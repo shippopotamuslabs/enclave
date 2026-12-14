@@ -47,6 +47,54 @@ fun resolveOptionalPackStatus(
     }
 
 /**
+ * Settings-row policy derived from one pack's facts (ENC-876): whether the pack
+ * needs a download action, whether it counts as registered, its derived status,
+ * and whether the download action shows.
+ */
+data class OptionalPackSettingsState(
+    val needsDownloadAction: Boolean,
+    val isRegistered: Boolean,
+    val status: OptionalPackStatus,
+    val showDownloadAction: Boolean,
+)
+
+/**
+ * Derives the settings-row policy for one optional pack from its decision state,
+ * completeness, soft-delete and registry facts, failed-download hit, and eligibility.
+ * Pure derivation; callers fetch the facts.
+ */
+fun resolveOptionalPackSettingsState(
+    decision: OptionalPackDecision,
+    isComplete: Boolean,
+    isDiffusionSoftDeleted: Boolean,
+    areUtilityRegistryEntriesAbsent: Boolean,
+    hasFailedDownload: Boolean,
+    isEligible: Boolean,
+): OptionalPackSettingsState {
+    val needsDownloadAction =
+        isDiffusionSoftDeleted ||
+            areUtilityRegistryEntriesAbsent ||
+            !isComplete
+    val isRegistered = !isDiffusionSoftDeleted && !areUtilityRegistryEntriesAbsent
+    val status =
+        resolveOptionalPackStatus(
+            decision = decision,
+            isComplete = isComplete,
+            isRegistered = isRegistered,
+            hasFailedDownload = hasFailedDownload,
+        )
+    val showDownloadAction =
+        isEligible &&
+            (hasFailedDownload || needsDownloadAction)
+    return OptionalPackSettingsState(
+        needsDownloadAction = needsDownloadAction,
+        isRegistered = isRegistered,
+        status = status,
+        showDownloadAction = showDownloadAction,
+    )
+}
+
+/**
  * Resolves the canonical catalog `packId` for [asset], or `null` when [asset] does not belong
  * to a catalog pack (including non-diffusion pack members when checking slot packs).
  */

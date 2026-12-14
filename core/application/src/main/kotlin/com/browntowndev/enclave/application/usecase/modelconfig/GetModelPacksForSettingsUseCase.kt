@@ -5,10 +5,9 @@ import com.browntowndev.enclave.application.usecase.download.VerifyModelPackComp
 import com.browntowndev.enclave.domain.model.download.LocalImagePackIds
 import com.browntowndev.enclave.domain.model.download.ModelPack
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
-import com.browntowndev.enclave.domain.model.download.ModelPackRole
 import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.download.OptionalPackStatus
-import com.browntowndev.enclave.domain.model.download.resolveOptionalPackStatus
+import com.browntowndev.enclave.domain.model.download.resolveOptionalPackSettingsState
 import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendLabels
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities
@@ -68,6 +67,13 @@ open class GetModelPacksForSettingsUseCase
             val sd15CpuFallbackActive = LocalImageGenerationBackendLabels.sd15CpuFallbackActive(capabilities)
             val decisions = optionalPackDecisionPort.getDecisions()
             val failedShas = failedDownloadShas.mapTo(mutableSetOf()) { it.lowercase() }
+            val presentUtilityTypes =
+                packs
+                    .flatMap { it.members }
+                    .mapNotNull { it.asset.metadata.utilityType }
+                    .distinct()
+                    .filter { utilityModelRepository.getByUtilityType(it) != null }
+                    .toSet()
 
             return packs.map { pack ->
                 val completeness =
@@ -76,39 +82,20 @@ open class GetModelPacksForSettingsUseCase
                     } else {
                         modelPackVerifier.verifyPack(pack)
                     } ?: incompleteCompleteness(pack)
-                val diffusionSha =
-                    pack.members
-                        .firstOrNull { it.role == ModelPackRole.DIFFUSION }
-                        ?.asset
-                        ?.metadata
-                        ?.sha256
-                val diffusionSoftDeleted = diffusionSha != null && diffusionSha in softDeletedDiffusionShas
-                val nonDiffusionMembers = pack.members.filter { it.role != ModelPackRole.DIFFUSION }
+                val diffusionSoftDeleted =
+                    pack.diffusionMemberSha256()?.let { it in softDeletedDiffusionShas } ?: false
                 val areUtilityRegistryEntriesAbsent =
-                    nonDiffusionMembers.isNotEmpty() &&
-                        nonDiffusionMembers.all { member ->
-                            val utilityType = member.asset.metadata.utilityType ?: return@all true
-                            utilityModelRepository.getByUtilityType(utilityType) == null
-                        }
+                    pack.areUtilityRegistryEntriesAbsent { it in presentUtilityTypes }
                 val (isEligible, disabledReason) = packEligibility(pack.packId, capabilities)
-                val needsDownloadAction =
-                    diffusionSoftDeleted ||
-                        areUtilityRegistryEntriesAbsent ||
-                        !completeness.isComplete
-                val decision = decisions[pack.packId] ?: OptionalPackDecision.NOT_CHOSEN
-                val hasFailedDownload =
-                    pack.members.any { it.asset.metadata.sha256.lowercase() in failedShas }
-                val isRegistered = !diffusionSoftDeleted && !areUtilityRegistryEntriesAbsent
-                val status =
-                    resolveOptionalPackStatus(
-                        decision = decision,
+                val settingsState =
+                    resolveOptionalPackSettingsState(
+                        decision = decisions[pack.packId] ?: OptionalPackDecision.NOT_CHOSEN,
                         isComplete = completeness.isComplete,
-                        isRegistered = isRegistered,
-                        hasFailedDownload = hasFailedDownload,
+                        isDiffusionSoftDeleted = diffusionSoftDeleted,
+                        areUtilityRegistryEntriesAbsent = areUtilityRegistryEntriesAbsent,
+                        hasFailedDownload = pack.hasMemberShaIn(failedShas),
+                        isEligible = isEligible,
                     )
-                val showDownloadAction =
-                    isEligible &&
-                        (hasFailedDownload || needsDownloadAction)
                 val displayPack =
                     if (pack.packId == LocalImagePackIds.SD15) {
                         pack.copy(
@@ -126,11 +113,11 @@ open class GetModelPacksForSettingsUseCase
                     completeness = completeness,
                     isDiffusionSoftDeleted = diffusionSoftDeleted,
                     areUtilityRegistryEntriesAbsent = areUtilityRegistryEntriesAbsent,
-                    showDownloadAction = showDownloadAction,
+                    showDownloadAction = settingsState.showDownloadAction,
                     disabledReason = disabledReason,
                     isEligible = isEligible,
                     sd15CpuFallbackActive = sd15CpuFallbackActive,
-                    status = status,
+                    status = settingsState.status,
                 )
             }
         }
