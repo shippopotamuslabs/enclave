@@ -1,6 +1,6 @@
 import * as functions from 'firebase-functions/v1';
 import * as admin from 'firebase-admin';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import { assertUserEntitled } from './entitlement/assertEntitled';
 import {
     BACKFILL_SYNC_FEED_RATE_LIMIT,
@@ -776,7 +776,7 @@ export async function runProductionBackfillSyncFeed(
 ): Promise<BackfillSyncFeedResult> {
     const metaRef = firestore.doc(`users/${uid}/sync_meta/state`);
     const nowMs = options.nowMs ?? (() => Date.now());
-    const generateLeaseId = options.generateLeaseId ?? (() => uuidv4());
+    const generateLeaseId = options.generateLeaseId ?? (() => randomUUID());
     const pageSize = Math.max(1, options.pageSize ?? BACKFILL_PAGE_SIZE);
     const leaseTtlMs = Math.max(1, options.leaseTtlMs ?? BACKFILL_LEASE_TTL_MS);
     const leaseId = generateLeaseId();
