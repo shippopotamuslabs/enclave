@@ -13,8 +13,10 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 class ChatGenerationProgressPersisterTest {
     @Test
@@ -182,6 +184,33 @@ class ChatGenerationProgressPersisterTest {
             assertTrue(snapshot.completedButNotSaved)
             assertTrue(snapshot.isComplete)
             assertEquals("hello", snapshot.content)
+        }
+
+    @Test
+    fun `applyState propagates Error unchanged when terminal persist fails with Error`() =
+        runTest {
+            val error = AssertionError("db write boom")
+            val chatRepository =
+                FakeChatPort().apply { persistAllMessageDataFailure = error }
+            val session =
+                ChatGenerationProgressPersister(
+                    chatRepository = chatRepository,
+                    messageRepository = FakeMessagePort(),
+                    embeddingEngine = FakeEmbeddingEngine(),
+                    extractedUrlTracker = FakeExtractedUrlTracker(),
+                ).startSession(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    assistantMessageId = MessageId("assistant"),
+                )
+
+            session.applyState(MessageGenerationState.GeneratingText("hello", ModelType.FAST))
+            val thrown =
+                assertThrows<AssertionError> {
+                    session.applyState(MessageGenerationState.Finished(ModelType.FAST))
+                }
+            assertSame(error, thrown)
         }
 
     private class FakeExtractedUrlTracker : ExtractedUrlTrackerPort {

@@ -51,7 +51,7 @@ internal class PersistAccumulatedChatMessagesUseCase(
                     messageRepository.saveEmbedding(accumulator.messageId, embedding)
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Throwable) {
+                } catch (_: Exception) {
                     // Degraded: assistant message saved without embedding.
                 }
             }
@@ -65,7 +65,7 @@ internal class PersistAccumulatedChatMessagesUseCase(
                 chatRepository.markWebSearchSourcesExtracted(extractedUrls.toList())
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 // Degraded: messages saved; extracted flags may lag until next persist.
             }
         }

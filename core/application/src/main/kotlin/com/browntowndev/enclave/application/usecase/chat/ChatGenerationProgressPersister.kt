@@ -103,11 +103,13 @@ class ChatGenerationProgressSession internal constructor(
             return true
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Throwable) {
+        } catch (e: Exception) {
             val modelType =
                 accumulatorManager.messages.values.firstOrNull()?.modelType ?: return false
             accumulatorManager.reduce(MessageGenerationState.CompletedButNotSaved(modelType, e))
             return false
+        } catch (t: Throwable) {
+            t.propagate()
         }
     }
 
@@ -127,3 +129,5 @@ class ChatGenerationProgressSession internal constructor(
         }
     }
 }
+
+private fun Throwable.propagate(): Nothing = throw this

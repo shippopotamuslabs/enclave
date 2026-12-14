@@ -45,8 +45,10 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 class GenerateChatResponseUseCaseImageToolTest {
     @Test
@@ -218,6 +220,86 @@ class GenerateChatResponseUseCaseImageToolTest {
             assertTrue(capturedPrompt.contains("attached_image_inspect"))
             assertTrue(capturedPrompt.contains("Inspect this"))
         }
+
+    @Test
+    fun `COUNCIL generic Exception from pipeline emits Failed snapshot`() =
+        runTest {
+            val pipelineExecutor = FakePipelineExecutor().apply { shouldThrow = RuntimeException("pipeline boom") }
+            val messageRepository =
+                fakeMessageRepository(
+                    currentMessage =
+                        Message(
+                            id = MessageId("1"),
+                            chatId = ChatId("chat"),
+                            content = Content(text = "Inspect this"),
+                            role = Role.USER,
+                        ),
+                )
+            val useCase =
+                createUseCase(
+                    inferenceFactory = FakeInferenceFactory(),
+                    messageRepository = messageRepository,
+                    activeModelProvider = fakeActiveModelProvider(fastConfig = fastTextConfig(), visionConfig = null),
+                    settingsRepository = fakeSettingsRepository(),
+                    pipelineExecutor = pipelineExecutor,
+                )
+
+            val emissions =
+                useCase(
+                    prompt = "Inspect this",
+                    userMessageId = MessageId("1"),
+                    assistantMessageId = MessageId("2"),
+                    chatId = ChatId("chat"),
+                    responseMode = ChatResponseMode.Council,
+                    backgroundInferenceEnabled = false,
+                ).toList()
+
+            val snapshot = emissions.last().messages.values.single()
+            assertTrue(snapshot.failureErrorCategory != null)
+            assertFalse(snapshot.completedButNotSaved)
+        }
+
+    @Test
+    fun `COUNCIL Error from pipeline propagates unchanged without emitting Failed`() =
+        runTest {
+            val error = FatalTestError(4)
+            val pipelineExecutor = FakePipelineExecutor().apply { shouldThrow = error }
+            val messageRepository =
+                fakeMessageRepository(
+                    currentMessage =
+                        Message(
+                            id = MessageId("1"),
+                            chatId = ChatId("chat"),
+                            content = Content(text = "Inspect this"),
+                            role = Role.USER,
+                        ),
+                )
+            val useCase =
+                createUseCase(
+                    inferenceFactory = FakeInferenceFactory(),
+                    messageRepository = messageRepository,
+                    activeModelProvider = fakeActiveModelProvider(fastConfig = fastTextConfig(), visionConfig = null),
+                    settingsRepository = fakeSettingsRepository(),
+                    pipelineExecutor = pipelineExecutor,
+                )
+
+            val thrown =
+                assertThrows<FatalTestError> {
+                    useCase(
+                        prompt = "Inspect this",
+                        userMessageId = MessageId("1"),
+                        assistantMessageId = MessageId("2"),
+                        chatId = ChatId("chat"),
+                        responseMode = ChatResponseMode.Council,
+                        backgroundInferenceEnabled = false,
+                    ).toList()
+                }
+            assertSame(error, thrown)
+        }
+
+    // No (String)/(Throwable) constructor, so coroutines stacktrace recovery
+    // cannot copy it across the flowOn boundary and assertSame stays meaningful.
+    private class FatalTestError(code: Int) : Error("fatal-$code")
 
     @Test
     fun `FAST non vision models expose attached image inspect when API vision is configured`() =

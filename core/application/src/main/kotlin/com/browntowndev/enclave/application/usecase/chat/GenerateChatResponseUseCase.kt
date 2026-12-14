@@ -428,18 +428,20 @@ open class GenerateChatResponseUseCase
                     )
                 } catch (e: InferenceBusyException) {
                     emitBusyState(ModelType.MAIN, e)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: IllegalStateException) {
                     emit(MessageGenerationState.Failed(e, ModelType.MAIN))
                 } catch (e: InferenceIOException) {
                     emit(MessageGenerationState.Failed(e, ModelType.MAIN))
-                } catch (e: CancellationException) {
-                    throw e
                 } catch (e: Exception) {
                     emit(MessageGenerationState.Failed(e, ModelType.MAIN))
-                } catch (e: Throwable) {
-                    emit(MessageGenerationState.Failed(RuntimeException(e), ModelType.MAIN))
+                } catch (t: Throwable) {
+                    t.propagate()
                 }
             }
+
+        private fun Throwable.propagate(): Nothing = throw this
 
         private suspend fun kotlinx.coroutines.flow.FlowCollector<MessageGenerationState>.emitBusyState(
             modelType: ModelType,

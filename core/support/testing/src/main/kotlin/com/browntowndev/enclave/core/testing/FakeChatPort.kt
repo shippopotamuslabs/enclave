@@ -328,8 +328,12 @@ class FakeChatPort(
     /** Every [markWebSearchSourcesExtracted] call, recorded for assertions (ENC-28). */
     val markWebSearchSourcesExtractedCalls = mutableListOf<List<String>>()
 
+    /** When set, [markWebSearchSourcesExtracted] records the call then throws this (ENC-272). */
+    var markWebSearchSourcesExtractedFailure: Throwable? = null
+
     override suspend fun markWebSearchSourcesExtracted(urls: List<String>) {
         markWebSearchSourcesExtractedCalls += urls
+        markWebSearchSourcesExtractedFailure?.let { throw it }
     }
 
     override suspend fun markWebSearchSourceExtracted(url: String) = Unit

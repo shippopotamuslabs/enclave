@@ -118,9 +118,13 @@ open class ExportArtifactDocumentsUseCase
                 Result.success(outcome)
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Throwable) {
+            } catch (e: Exception) {
                 Result.failure(e)
+            } catch (t: Throwable) {
+                t.propagate()
             }
+
+        private fun Throwable.propagate(): Nothing = throw this
 
         private fun sanitizeBaseFileName(title: String): String =
             title

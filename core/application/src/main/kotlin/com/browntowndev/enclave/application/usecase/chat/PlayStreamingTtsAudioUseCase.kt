@@ -8,6 +8,7 @@ import com.browntowndev.enclave.application.port.media.AudioPlayerPort
 import com.browntowndev.enclave.application.port.media.StreamingAudioConfig
 import com.browntowndev.enclave.application.port.media.StreamingAudioPlayerPort
 import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import javax.inject.Inject
@@ -132,6 +133,8 @@ class PlayStreamingTtsAudioUseCase
 
                         emit(StreamingPlaybackStatus.Completed)
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     streamingAudioPlayer.stop()
                     emit(StreamingPlaybackStatus.Error(e.message ?: "Unknown error", e))

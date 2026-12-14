@@ -13,8 +13,10 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 class ExportArtifactDocumentsUseCaseTest {
     @Test
@@ -197,6 +199,42 @@ class ExportArtifactDocumentsUseCaseTest {
                 )
             assertTrue(result.isFailure)
         }
+
+    @Test
+    fun `generator Error propagates instead of returning failure`() =
+        runTest {
+            val error = FatalTestError(3)
+            val useCase =
+                ExportArtifactDocumentsUseCase(
+                    documentGeneratorPort = ThrowingDocumentGenerator(error),
+                    shareMediaPort = FakeShareMedia(),
+                    saveBinaryToDownloadsPort = FakeSaveDownloads(),
+                )
+            val thrown =
+                assertThrows<FatalTestError> {
+                    useCase(
+                        ExportArtifactDocumentsCommand(
+                            documentJson = "{}",
+                            baseTitle = "T",
+                            format = ArtifactExportFormat.PDF,
+                            destination = ArtifactExportDestination.SHARE,
+                        ),
+                    )
+                }
+            assertSame(error, thrown)
+        }
+
+    // No (String)/(Throwable) constructor, so coroutines stacktrace recovery
+    // cannot copy it across the withContext boundary and assertSame stays meaningful.
+    private class FatalTestError(code: Int) : Error("fatal-$code")
+
+    private class ThrowingDocumentGenerator(
+        private val throwable: Throwable,
+    ) : DocumentGeneratorPort {
+        override suspend fun generateWordDocument(json: String): Result<ByteArray> = throw throwable
+
+        override suspend fun generatePdfDocument(json: String): Result<ByteArray> = throw throwable
+    }
 
     private class FakeDocumentGenerator(
         private val wordBytes: ByteArray = byteArrayOf(),

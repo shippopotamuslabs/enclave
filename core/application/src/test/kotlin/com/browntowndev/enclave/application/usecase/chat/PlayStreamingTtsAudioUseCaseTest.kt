@@ -26,11 +26,13 @@ import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.TtsAudioChunk
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -448,6 +450,52 @@ class PlayStreamingTtsAudioUseCaseTest {
             assertTrue(ttsFactory.createCalls.isEmpty())
             assertTrue(audioPlayer.playAudioCalls.isEmpty())
         }
+
+    @Test
+    fun `invoke propagates Error unchanged instead of emitting Error status`() =
+        runTest {
+            val ttsAsset = openAiAsset()
+            assignTtsAsset(ttsAsset)
+            apiKeyProvider.saveApiKey("alias-1", "test-api-key")
+            val error = FatalTestError(5)
+            val streamingService = FakeStreamingTtsService()
+            streamingService.chunks =
+                flow {
+                    throw error
+                }
+            ttsFactory.streamingService = streamingService
+
+            useCase("Hello").test {
+                awaitItem() // Initializing
+                awaitItem() // Playing
+                assertSame(error, awaitError())
+            }
+        }
+
+    @Test
+    fun `invoke propagates CancellationException unchanged instead of emitting Error status`() =
+        runTest {
+            val ttsAsset = openAiAsset()
+            assignTtsAsset(ttsAsset)
+            apiKeyProvider.saveApiKey("alias-1", "test-api-key")
+            val cancellation = CancellationException("cancelled")
+            val streamingService = FakeStreamingTtsService()
+            streamingService.chunks =
+                flow {
+                    throw cancellation
+                }
+            ttsFactory.streamingService = streamingService
+
+            useCase("Hello").test {
+                awaitItem() // Initializing
+                awaitItem() // Playing
+                assertSame(cancellation, awaitError())
+            }
+        }
+
+    // No (String)/(Throwable) constructor, so coroutines stacktrace recovery
+    // cannot copy it across Turbine's collection boundary for assertSame.
+    private class FatalTestError(code: Int) : Error("fatal-$code")
 
     @Test
     fun `stop does not throw when players have not been initialized`() {

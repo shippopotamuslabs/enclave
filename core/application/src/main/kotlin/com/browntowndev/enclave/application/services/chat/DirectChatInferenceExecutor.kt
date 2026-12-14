@@ -130,16 +130,16 @@ open class DirectChatInferenceExecutor
                     emit(MessageGenerationState.Failed(error = e, modelType = modelType))
                 } catch (e: ActiveModelConfigurationDecryptException) {
                     emit(MessageGenerationState.Failed(e, modelType))
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: IllegalStateException) {
                     emit(MessageGenerationState.Failed(e, modelType))
                 } catch (e: InferenceIOException) {
                     emit(MessageGenerationState.Failed(e, modelType))
-                } catch (e: CancellationException) {
-                    throw e
                 } catch (e: Exception) {
                     emit(MessageGenerationState.Failed(error = e, modelType = modelType))
-                } catch (e: Throwable) {
-                    emit(MessageGenerationState.Failed(error = RuntimeException(e), modelType = modelType))
+                } catch (t: Throwable) {
+                    t.propagate()
                 }
             }.flowOn(ioDispatcher)
 
@@ -200,16 +200,16 @@ open class DirectChatInferenceExecutor
                     emit(MessageGenerationState.Failed(error = e, modelType = modelType))
                 } catch (e: ActiveModelConfigurationDecryptException) {
                     emit(MessageGenerationState.Failed(e, modelType))
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: IllegalStateException) {
                     emit(MessageGenerationState.Failed(e, modelType))
                 } catch (e: InferenceIOException) {
                     emit(MessageGenerationState.Failed(e, modelType))
-                } catch (e: CancellationException) {
-                    throw e
                 } catch (e: Exception) {
                     emit(MessageGenerationState.Failed(error = e, modelType = modelType))
-                } catch (e: Throwable) {
-                    emit(MessageGenerationState.Failed(error = RuntimeException(e), modelType = modelType))
+                } catch (t: Throwable) {
+                    t.propagate()
                 }
             }.flowOn(ioDispatcher)
 
@@ -251,6 +251,8 @@ open class DirectChatInferenceExecutor
         override fun stop() {
             onDeviceInferenceCancellation.cancelActiveGeneration()
         }
+
+        private fun Throwable.propagate(): Nothing = throw this
 
         private fun generateWithService(
             prompt: String,

@@ -15,8 +15,10 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 class PersistAccumulatedChatMessagesUseCaseTest {
     private fun manager(chatRepository: FakeChatPort): ChatGenerationAccumulatorManager =
@@ -31,11 +33,12 @@ class PersistAccumulatedChatMessagesUseCaseTest {
     private fun persistUseCase(
         chatRepository: FakeChatPort,
         extractedUrls: Set<String> = emptySet(),
+        embeddingEngine: FakeEmbeddingEngine = FakeEmbeddingEngine(),
     ): PersistAccumulatedChatMessagesUseCase =
         PersistAccumulatedChatMessagesUseCase(
             chatRepository = chatRepository,
             messageRepository = FakeMessagePort(),
-            embeddingEngine = FakeEmbeddingEngine(),
+            embeddingEngine = embeddingEngine,
             extractedUrls = extractedUrls,
         )
 
@@ -231,5 +234,72 @@ class PersistAccumulatedChatMessagesUseCaseTest {
 
             assertEquals(assistantAcc.thinkingRaw.toString(), stitchedThinking)
             assertEquals(assistantAcc.content.toString(), stitchedAnswer)
+        }
+
+    @Test
+    fun `embedding Exception is degraded and message stays saved`() =
+        runTest {
+            val chatRepository = FakeChatPort()
+            val manager = manager(chatRepository)
+            val embeddingEngine = FakeEmbeddingEngine().apply { failure = IllegalStateException("embedding unavailable") }
+            val persistUseCase = persistUseCase(chatRepository, embeddingEngine = embeddingEngine)
+
+            manager.reduce(MessageGenerationState.GeneratingText("reply", ModelType.FAST))
+            manager.reduce(MessageGenerationState.Finished(ModelType.FAST))
+            persistUseCase(manager)
+
+            assertEquals(1, chatRepository.persistAllMessageDataCalls.size)
+            assertEquals("reply", chatRepository.persistAllMessageDataCalls.single().content)
+        }
+
+    @Test
+    fun `embedding Error propagates unchanged instead of degrading`() =
+        runTest {
+            val chatRepository = FakeChatPort()
+            val manager = manager(chatRepository)
+            val error = AssertionError("embedding boom")
+            val embeddingEngine = FakeEmbeddingEngine().apply { failure = error }
+            val persistUseCase = persistUseCase(chatRepository, embeddingEngine = embeddingEngine)
+
+            manager.reduce(MessageGenerationState.GeneratingText("reply", ModelType.FAST))
+            manager.reduce(MessageGenerationState.Finished(ModelType.FAST))
+
+            val thrown = assertThrows<AssertionError> { persistUseCase(manager) }
+            assertSame(error, thrown)
+            // The message write itself already happened before embedding.
+            assertEquals(1, chatRepository.persistAllMessageDataCalls.size)
+        }
+
+    @Test
+    fun `extracted-flag Exception is degraded and messages stay saved`() =
+        runTest {
+            val chatRepository = FakeChatPort().apply {
+                markWebSearchSourcesExtractedFailure = IllegalStateException("flag write failed")
+            }
+            val manager = manager(chatRepository)
+            val persistUseCase =
+                persistUseCase(chatRepository, extractedUrls = setOf("https://example.com/page1"))
+
+            manager.reduce(MessageGenerationState.GeneratingText("reply", ModelType.FAST))
+            manager.reduce(MessageGenerationState.Finished(ModelType.FAST))
+            persistUseCase(manager)
+
+            assertEquals(1, chatRepository.persistAllMessageDataCalls.size)
+        }
+
+    @Test
+    fun `extracted-flag Error propagates unchanged instead of degrading`() =
+        runTest {
+            val error = AssertionError("flag boom")
+            val chatRepository = FakeChatPort().apply { markWebSearchSourcesExtractedFailure = error }
+            val manager = manager(chatRepository)
+            val persistUseCase =
+                persistUseCase(chatRepository, extractedUrls = setOf("https://example.com/page1"))
+
+            manager.reduce(MessageGenerationState.GeneratingText("reply", ModelType.FAST))
+            manager.reduce(MessageGenerationState.Finished(ModelType.FAST))
+
+            val thrown = assertThrows<AssertionError> { persistUseCase(manager) }
+            assertSame(error, thrown)
         }
 }
