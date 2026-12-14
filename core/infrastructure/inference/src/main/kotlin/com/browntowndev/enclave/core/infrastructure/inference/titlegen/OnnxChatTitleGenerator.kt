@@ -65,6 +65,7 @@ internal data class GenerationDebug(
  * Session must already be open; the caller is responsible for closing it.
  */
 internal fun runTitleGeneration(
+    loggingPort: LoggingPort,
     session: ai.onnxruntime.OrtSession,
     tokenizer: Lfm2BpeTokenizer,
     config: TitleGenAssetConfig,
@@ -162,7 +163,7 @@ internal fun runTitleGeneration(
                 val logits: FloatArray? = lastStepLogits(logitsValue)
                 when {
                     logits == null -> {
-                        android.util.Log.w(
+                        loggingPort.warning(
                             GENERATION_TAG,
                             "Decoder output not [1, seq, vocab] float logits: ${describeLogitsShape(logitsValue)}",
                         )
@@ -171,7 +172,7 @@ internal fun runTitleGeneration(
                     else -> {
                         outputShape = "[1, 1, ${logits.size}]"
                         if (step == 0) {
-                            android.util.Log.d(GENERATION_TAG, "First-step logits: ${describeLogitsHealth(logits)}")
+                            loggingPort.debug(GENERATION_TAG, "First-step logits: ${describeLogitsHealth(logits)}")
                         }
                         val nextToken = argmax(logits)
                         if (nextToken == config.eosTokenId) {
@@ -196,7 +197,7 @@ internal fun runTitleGeneration(
     }
 
     if (generatedIds.isEmpty()) {
-        android.util.Log.w(GENERATION_TAG, "Greedy decode produced no tokens (inputTokens=${promptIds.size})")
+        loggingPort.warning(GENERATION_TAG, "Greedy decode produced no tokens (inputTokens=${promptIds.size})")
     }
 
     val rawDecode: String? =
@@ -278,7 +279,7 @@ private fun runDecoderStep(
     return try {
         session.run(stepInputs)
     } catch (e: Exception) {
-        android.util.Log.w(GENERATION_TAG, "Decoder step failed (step=$step)", e)
+        loggingPort.warning(GENERATION_TAG, "Decoder step failed (step=$step)", e)
         null
     } finally {
         inputIdsTensor.close()

@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
 import android.content.Context
-import android.util.Log
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.Data
@@ -13,6 +12,7 @@ import androidx.work.workDataOf
 import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.application.port.download.DownloadWorkSchedulerPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -29,6 +29,7 @@ open class DownloadWorkScheduler
     constructor(
         @param:ApplicationContext private val context: Context,
         private val workManager: WorkManager,
+        private val loggingPort: LoggingPort,
     ) : DownloadWorkSchedulerPort {
         companion object {
             private const val TAG = "DownloadWorkScheduler"
@@ -58,7 +59,7 @@ open class DownloadWorkScheduler
                         DownloadWorkKeys.KEY_TARGET_MODEL_ID to request.targetModelId?.value,
                     )
                 } catch (e: IllegalArgumentException) {
-                    Log.e(
+                    loggingPort.error(
                         TAG,
                         "Download work payload exceeds $MAX_WORK_DATA_BYTES bytes for ${request.files.size} file specs",
                         e,
@@ -109,7 +110,7 @@ open class DownloadWorkScheduler
                 val modelsDir = File(context.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
                 modelsDir.listFiles()?.forEach { file ->
                     if (file.extension == "tmp" || file.name.endsWith(ModelConfig.TEMP_META_EXTENSION)) {
-                        Log.d(TAG, "Deleting partial file: ${file.name}")
+                        loggingPort.debug(TAG, "Deleting partial file: ${file.name}")
                         file.delete()
                     }
                 }

@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.studio
 
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+
 import app.cash.turbine.test
 import com.browntowndev.enclave.application.port.repository.StudioAlbumAsset
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
@@ -254,6 +256,7 @@ class MultimodalViewModelTest {
                     localModelRepository,
                     mediaProviderRepository,
                 ),
+            loggingPort = FakeLoggingPort(),
         )
     }
 
@@ -351,6 +354,7 @@ class MultimodalViewModelTest {
                             localModelRepository,
                             mediaProviderRepository,
                         ),
+                    loggingPort = FakeLoggingPort(),
                 )
 
             viewModel.onPromptChange("blocked studio prompt but trusted")

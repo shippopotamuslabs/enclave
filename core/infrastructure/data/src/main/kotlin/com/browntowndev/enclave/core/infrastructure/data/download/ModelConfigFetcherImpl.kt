@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
 import android.content.Context
-import android.util.Log
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -20,6 +19,7 @@ import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.download.ModelUrlProviderPort
 import com.browntowndev.enclave.application.port.repository.ModelConfigFetcherPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -44,6 +44,7 @@ class ModelConfigFetcherImpl
         @param:ApplicationContext private val context: Context,
         private val okHttpClient: OkHttpClient,
         private val modelUrlProvider: ModelUrlProviderPort,
+        private val loggingPort: LoggingPort,
     ) : ModelConfigFetcherPort {
         companion object {
             private const val TAG = "ModelConfigFetcher"
@@ -85,7 +86,7 @@ class ModelConfigFetcherImpl
                     persistCatalogJson(bodyString)
                     Result.success(catalog)
                 } catch (e: Exception) {
-                    Log.e(TAG, "Failed to fetch model config: ${e.message}", e)
+                    loggingPort.error(TAG, "Failed to fetch model config: ${e.message}", e)
                     resolveCatalogAfterFetchFailure(e)
                 }
             }
@@ -95,14 +96,14 @@ class ModelConfigFetcherImpl
         private fun resolveCatalogAfterFetchFailure(cause: Exception): Result<ParsedModelCatalog> {
             lastSuccessfulCatalog?.let { cached ->
                 if (!isStaleCatalog(cached)) {
-                    Log.w(TAG, "Serving in-memory model catalog (${cached.packs.size} packs)")
+                    loggingPort.warning(TAG, "Serving in-memory model catalog (${cached.packs.size} packs)")
                     return Result.success(cached)
                 }
                 lastSuccessfulCatalog = null
             }
             loadCatalogFromDisk()?.let { catalog ->
                 lastSuccessfulCatalog = catalog
-                Log.w(TAG, "Serving on-disk model catalog (${catalog.packs.size} packs)")
+                loggingPort.warning(TAG, "Serving on-disk model catalog (${catalog.packs.size} packs)")
                 return Result.success(catalog)
             }
             return Result.failure(cause)
@@ -124,7 +125,7 @@ class ModelConfigFetcherImpl
             if (!isStaleCatalogJson(body)) {
                 return
             }
-            Log.w(TAG, "Discarding stale model catalog cache (legacy SDXL GGUF filename)")
+            loggingPort.warning(TAG, "Discarding stale model catalog cache (legacy SDXL GGUF filename)")
             file.delete()
             lastSuccessfulCatalog = null
         }
@@ -135,7 +136,7 @@ class ModelConfigFetcherImpl
             runCatching {
                 catalogCacheFile().writeText(bodyString)
             }.onFailure { error ->
-                Log.w(TAG, "Failed to persist model catalog cache: ${error.message}")
+                loggingPort.warning(TAG, "Failed to persist model catalog cache: ${error.message}")
             }
         }
 
@@ -147,18 +148,18 @@ class ModelConfigFetcherImpl
             val body =
                 runCatching { file.readText() }
                     .onFailure { error ->
-                        Log.w(TAG, "Failed to read model catalog cache: ${error.message}")
+                        loggingPort.warning(TAG, "Failed to read model catalog cache: ${error.message}")
                     }.getOrNull()
                     ?: return null
             if (isStaleCatalogJson(body)) {
-                Log.w(TAG, "Discarding stale model catalog cache (legacy SDXL GGUF filename)")
+                loggingPort.warning(TAG, "Discarding stale model catalog cache (legacy SDXL GGUF filename)")
                 file.delete()
                 return null
             }
             return runCatching {
                 parseCatalogFromJson(body)
             }.onFailure { error ->
-                Log.w(TAG, "Failed to parse model catalog cache: ${error.message}")
+                loggingPort.warning(TAG, "Failed to parse model catalog cache: ${error.message}")
             }.getOrNull()
         }
 
@@ -168,13 +169,13 @@ class ModelConfigFetcherImpl
             val remotePacks = configResponse.modelPacks.map(RemoteModelCatalogMapper::mapPack)
             val assets = toLocalModelAssets(remoteAssets)
             val packs = buildModelPacks(remotePacks, assets)
-            Log.i(TAG, "Parsed ${remoteAssets.size} model assets, ${packs.size} packs")
+            loggingPort.info(TAG, "Parsed ${remoteAssets.size} model assets, ${packs.size} packs")
             return ParsedModelCatalog(assets = assets, packs = packs)
         }
 
         private fun fetchRemoteConfigBody(): String {
             val configUrl = modelUrlProvider.getConfigUrl()
-            Log.i(TAG, "Fetching config from URL: $configUrl")
+            loggingPort.info(TAG, "Fetching config from URL: $configUrl")
             val request =
                 Request
                     .Builder()
@@ -310,7 +311,7 @@ class ModelConfigFetcherImpl
                     )
                 }
             return assets.map { asset ->
-                Log.d(TAG, "Model Asset File: ${asset.fileName}, configs: ${asset.configurations.size}")
+                loggingPort.debug(TAG, "Model Asset File: ${asset.fileName}, configs: ${asset.configurations.size}")
 
                 validateAsset(asset)
 

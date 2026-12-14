@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.download
 
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
@@ -80,6 +82,7 @@ class DownloadViewModelStartupTest {
                 com.browntowndev.enclave.application.usecase.download
                     .ParseDownloadProgressUseCase(progressParserPort),
             errorHandler = errorHandler,
+            loggingPort = FakeLoggingPort(),
             modelsResult = modelsResult,
             initialErrorMessage = null,
             autoStartDownloads = autoStartDownloads,
@@ -157,6 +160,7 @@ class DownloadViewModelStartupTest {
                             },
                         ),
                     errorHandler = errorHandler,
+                    loggingPort = FakeLoggingPort(),
                     modelsResult = modelsResult,
                     initialErrorMessage = "boom",
                     autoStartDownloads = false,

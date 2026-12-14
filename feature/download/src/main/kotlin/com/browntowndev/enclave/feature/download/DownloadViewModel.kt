@@ -1,11 +1,11 @@
 package com.browntowndev.enclave.feature.download
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.application.port.download.ModelDownloadOrchestratorPort
 import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
 import com.browntowndev.enclave.application.usecase.download.ParseDownloadProgressUseCase
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
@@ -38,6 +38,7 @@ class DownloadViewModel
         private val observeDownloadWork: ObserveDownloadWorkUseCase,
         private val parseDownloadProgress: ParseDownloadProgressUseCase,
         private val errorHandler: ViewModelErrorHandler,
+        private val loggingPort: LoggingPort,
         @Assisted private val modelsResult: DownloadModelsResult,
         @Assisted private val initialErrorMessage: String?,
         @Assisted private val autoStartDownloads: Boolean = true,
@@ -179,7 +180,7 @@ class DownloadViewModel
             // If there's an initial error from app initialization, set it and skip download logic
             // Don't try to download - let the user retry manually
             if (initialErrorMessage != null) {
-                Log.d(TAG, "[TRACE] init: App initialization failed, setting error and skipping download")
+                loggingPort.debug(TAG, "[TRACE] init: App initialization failed, setting error and skipping download")
                 errorHandler.handleError(TAG, "App initialization failed", Exception(initialErrorMessage), initialErrorMessage)
                 modelDownloadOrchestrator.setError(initialErrorMessage)
             } else {
@@ -193,12 +194,12 @@ class DownloadViewModel
                     // This allows UI layer to control when downloads start (e.g., after permission confirmation)
                     val modelsToDownload = modelsResult.modelsToDownload
                     if (autoStartDownloads && modelsToDownload.isNotEmpty()) {
-                        Log.d(TAG, "[TRACE] init: ${modelsToDownload.size} models to download (auto-start enabled)")
+                        loggingPort.debug(TAG, "[TRACE] init: ${modelsToDownload.size} models to download (auto-start enabled)")
                         startDownloads()
                     } else if (modelsToDownload.isEmpty()) {
-                        Log.d(TAG, "[TRACE] init: No models missing")
+                        loggingPort.debug(TAG, "[TRACE] init: No models missing")
                     } else {
-                        Log.d(
+                        loggingPort.debug(
                             TAG,
                             "[TRACE] init: ${modelsToDownload.size} models to download (auto-start disabled, waiting for UI trigger)",
                         )
@@ -214,7 +215,7 @@ class DownloadViewModel
          * past IDLE/CHECKING (e.g., due to a race condition during init).
          */
         fun checkModels() {
-            Log.d(TAG, "Checking models...")
+            loggingPort.debug(TAG, "Checking models...")
             viewModelScope.launch {
                 val modelsToDownload = modelsResult.modelsToDownload
                 if (modelsToDownload.isNotEmpty()) {
@@ -228,14 +229,14 @@ class DownloadViewModel
                             currentStatus != DownloadStatus.WIFI_BLOCKED &&
                             currentStatus != DownloadStatus.ERROR
                     if (downloadsStarted && isStalledStatus) {
-                        Log.d(TAG, "checkModels: downloadsStarted=true but status=$currentStatus, resetting guard")
+                        loggingPort.debug(TAG, "checkModels: downloadsStarted=true but status=$currentStatus, resetting guard")
                         downloadsStarted = false
                     }
-                    Log.d(TAG, "${modelsToDownload.size} models missing, starting downloads")
+                    loggingPort.debug(TAG, "${modelsToDownload.size} models missing, starting downloads")
                     // Start downloads
                     startDownloads()
                 } else {
-                    Log.d(TAG, "All models are ready")
+                    loggingPort.debug(TAG, "All models are ready")
                 }
             }
         }
@@ -244,7 +245,7 @@ class DownloadViewModel
          * Called when a download check is requested but should wait for the app to be fully foregrounded.
          */
         fun schedulePendingDownloadCheck() {
-            Log.d(TAG, "Scheduling pending download check for when app is foregrounded")
+            loggingPort.debug(TAG, "Scheduling pending download check for when app is foregrounded")
             hasPendingDownloadCheck = true
             // If already foregrounded, execute immediately
             if (isInForeground) {
@@ -259,11 +260,11 @@ class DownloadViewModel
          */
         fun startDownloads() {
             if (downloadsStarted) {
-                Log.d(TAG, "startDownloads: already started, skipping duplicate call")
+                loggingPort.debug(TAG, "startDownloads: already started, skipping duplicate call")
                 return
             }
             downloadsStarted = true
-            Log.d(TAG, "startDownloads called (wifiOnly=${_wifiOnly.value})")
+            loggingPort.debug(TAG, "startDownloads called (wifiOnly=${_wifiOnly.value})")
 
             viewModelScope.launch {
                 modelDownloadOrchestrator.startDownloads(modelsResult = modelsResult, wifiOnly = _wifiOnly.value)
@@ -278,7 +279,7 @@ class DownloadViewModel
          * Retries pending download check if one was blocked.
          */
         fun onAppForegrounded() {
-            Log.d(TAG, "App foregrounded")
+            loggingPort.debug(TAG, "App foregrounded")
             isInForeground = true
             // Re-trigger download check if there was a pending request
             if (hasPendingDownloadCheck) {
@@ -294,7 +295,7 @@ class DownloadViewModel
          * Used to track foreground state for race condition prevention.
          */
         fun onAppBackgrounded() {
-            Log.d(TAG, "App backgrounded")
+            loggingPort.debug(TAG, "App backgrounded")
             isInForeground = false
         }
 
@@ -302,7 +303,7 @@ class DownloadViewModel
          * Pause all downloads.
          */
         fun pauseDownloads() {
-            Log.i(TAG, "User action: pause downloads")
+            loggingPort.info(TAG, "User action: pause downloads")
             downloadsStarted = false
             modelDownloadOrchestrator.pauseDownloads()
         }
@@ -311,7 +312,7 @@ class DownloadViewModel
          * Resume downloads.
          */
         fun resumeDownloads() {
-            Log.i(TAG, "User action: resume downloads")
+            loggingPort.info(TAG, "User action: resume downloads")
             viewModelScope.launch {
                 modelDownloadOrchestrator.resumeDownloads()
             }
@@ -321,7 +322,7 @@ class DownloadViewModel
          * Cancel all downloads.
          */
         fun cancelDownloads() {
-            Log.i(TAG, "User action: cancel downloads")
+            loggingPort.info(TAG, "User action: cancel downloads")
             viewModelScope.launch {
                 modelDownloadOrchestrator.cancelDownloads()
             }
@@ -331,7 +332,7 @@ class DownloadViewModel
          * Retry failed downloads.
          */
         fun retryFailed() {
-            Log.i(TAG, "User action: retry failed downloads")
+            loggingPort.info(TAG, "User action: retry failed downloads")
             downloadsStarted = false
             viewModelScope.launch {
                 modelDownloadOrchestrator.pauseDownloads()
@@ -345,7 +346,7 @@ class DownloadViewModel
          * Override WiFi-only and download on mobile data.
          */
         fun downloadOnMobileData() {
-            Log.i(TAG, "User action: download on mobile data (override WiFi-only)")
+            loggingPort.info(TAG, "User action: download on mobile data (override WiFi-only)")
             _wifiOnly.value = false
             downloadsStarted = false
             viewModelScope.launch {
@@ -358,7 +359,7 @@ class DownloadViewModel
          * Toggle WiFi-only preference.
          */
         fun setWifiOnly(enabled: Boolean) {
-            Log.d(TAG, "User action: set WiFi-only to $enabled")
+            loggingPort.debug(TAG, "User action: set WiFi-only to $enabled")
             _wifiOnly.value = enabled
         }
 
@@ -379,7 +380,7 @@ class DownloadViewModel
                             val shouldLog = currentTime - lastTraceLogTime >= THROTTLE_MS
 
                             if (previousState != workInfo.lifecycle) {
-                                Log.d(
+                                loggingPort.debug(
                                     TAG,
                                     "[TRACE] observeWorkProgress: State changed " +
                                         "${previousState?.name ?: "NULL"} -> ${workInfo.lifecycle.name}",
@@ -392,7 +393,7 @@ class DownloadViewModel
                                 val progress = workInfo.progressPercent
                                 val totalBytes = workInfo.totalBytes
                                 val downloadedBytes = workInfo.downloadedBytes
-                                Log.d(
+                                loggingPort.debug(
                                     TAG,
                                     "[TRACE] observeWorkProgress: FLOW EMITTED - state=${workInfo.lifecycle}, " +
                                         "id=${workInfo.id}, progress=$progress, totalBytes=$totalBytes, downloadedBytes=$downloadedBytes",
@@ -404,7 +405,7 @@ class DownloadViewModel
 
                             if (progressUpdate != null) {
                                 if (shouldLog) {
-                                    Log.d(
+                                    loggingPort.debug(
                                         TAG,
                                         "[TRACE] observeWorkProgress: Calling updateFromProgressUpdate " +
                                             "with status=${progressUpdate.status}",

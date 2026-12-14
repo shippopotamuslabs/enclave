@@ -2,8 +2,8 @@ package com.browntowndev.enclave.core.infrastructure.data.local
 
 import android.content.Context
 import android.os.Build
-import android.util.Log
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.browntowndev.enclave.core.logging.LoggingPort
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import io.requery.android.database.sqlite.RequerySQLiteOpenHelperFactory
 import io.requery.android.database.sqlite.RequerySQLiteOpenHelperFactory.ConfigurationOptions
@@ -81,15 +81,19 @@ internal object SQLiteVecInstaller {
      * Failures are logged and swallowed per table: embeddings are
      * regenerable, so a prune bug must never brick database open.
      */
-    fun pruneOrphanedEmbeddings(db: SupportSQLiteDatabase) {
-        pruneOrphanedEmbeddings(db, "document_embeddings", "message")
-        pruneOrphanedEmbeddings(db, "memory_embeddings", "memories")
+    fun pruneOrphanedEmbeddings(
+        db: SupportSQLiteDatabase,
+        loggingPort: LoggingPort,
+    ) {
+        pruneOrphanedEmbeddings(db, "document_embeddings", "message", loggingPort)
+        pruneOrphanedEmbeddings(db, "memory_embeddings", "memories", loggingPort)
     }
 
     private fun pruneOrphanedEmbeddings(
         db: SupportSQLiteDatabase,
         embeddingTable: String,
         parentTable: String,
+        loggingPort: LoggingPort,
     ) {
         try {
             if (!tableExists(db, embeddingTable) || !tableExists(db, parentTable)) {
@@ -99,7 +103,7 @@ internal object SQLiteVecInstaller {
                 "DELETE FROM $embeddingTable WHERE id NOT IN (SELECT id FROM $parentTable)",
             )
         } catch (e: Exception) {
-            Log.w(TAG, "Failed to prune orphaned rows from $embeddingTable", e)
+            loggingPort.warning(TAG, "Failed to prune orphaned rows from $embeddingTable", e)
         }
     }
 

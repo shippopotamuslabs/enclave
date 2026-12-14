@@ -254,6 +254,7 @@ object DataModule {
     @Suppress("SpreadOperator")
     fun provideEnclaveDatabase(
         @ApplicationContext context: Context,
+        loggingPort: LoggingPort,
     ): EnclaveDatabase =
         Room
             .databaseBuilder(
@@ -280,7 +281,7 @@ object DataModule {
                         SQLiteVecInstaller.createEmbeddingTable(db)
                         SQLiteVecInstaller.createMemoryEmbeddingTable(db)
                         SQLiteVecInstaller.createArtifactBlockEmbeddingTable(db)
-                        SQLiteVecInstaller.pruneOrphanedEmbeddings(db)
+                        SQLiteVecInstaller.pruneOrphanedEmbeddings(db, loggingPort)
                     }
                 },
             ).build()

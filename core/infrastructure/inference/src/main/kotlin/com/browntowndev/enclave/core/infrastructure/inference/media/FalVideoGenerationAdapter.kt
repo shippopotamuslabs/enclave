@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.media
 
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.ModelGenerationOutputSchema
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
@@ -21,12 +22,14 @@ open class FalVideoGenerationAdapter(
     private val falService: FalService,
     private val outputSchemaResolver: FalOutputSchemaResolver,
     private val pollDelayMillis: Long,
+    private val loggingPort: LoggingPort,
 ) {
     @Inject
     constructor(
         falService: FalService,
         outputSchemaResolver: FalOutputSchemaResolver,
-    ) : this(falService, outputSchemaResolver, DEFAULT_POLL_DELAY_MILLIS)
+        loggingPort: LoggingPort,
+    ) : this(falService, outputSchemaResolver, DEFAULT_POLL_DELAY_MILLIS, loggingPort)
 
     open suspend fun generateVideo(
         prompt: String,
@@ -63,7 +66,7 @@ open class FalVideoGenerationAdapter(
                             },
                     )
                 val outputSchema = outputSchemaResolver.resolve(modelId = modelId, apiKey = apiKey, baseUrl = baseUrl)
-                val poller = FalQueuePoller(falService, pollDelayMillis, "fal video generation")
+                val poller = FalQueuePoller(falService, pollDelayMillis, "fal video generation", loggingPort)
                 val result = poller.pollUntilComplete(apiKey = apiKey, request = request)
                 FalMediaResponseDiagnostics.extractPayloadErrorMessage(result)?.let { message ->
                     throw IllegalStateException("fal video generation failed: $message")
@@ -104,6 +107,7 @@ open class FalVideoGenerationAdapter(
             val resultFetchUrl =
                 request.responseUrl ?: FalService.deriveResponseUrl(request.statusUrl)
             FalMediaResponseDiagnostics.logVideoUrlExtractionFailure(
+                loggingPort = loggingPort,
                 modelId = modelId,
                 request = request,
                 payload = payload,

@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.repository
 
-import android.util.Log
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import kotlinx.coroutines.async
@@ -41,6 +41,7 @@ internal object XaiModelCatalogSupport {
     private const val VIDEO_MODELS_PATH = "video-generation-models"
 
     suspend fun fetchModels(
+        loggingPort: LoggingPort,
         httpClient: Call.Factory,
         apiKey: String,
         baseUrl: String,
@@ -50,6 +51,7 @@ internal object XaiModelCatalogSupport {
             val languageModelsDeferred =
                 async {
                     fetchModelsFromEndpoint(
+                        loggingPort = loggingPort,
                         httpClient = httpClient,
                         apiKey = trimmedApiKey,
                         baseUrl = baseUrl,
@@ -60,6 +62,7 @@ internal object XaiModelCatalogSupport {
             val imageModelsDeferred =
                 async {
                     fetchModelsFromEndpoint(
+                        loggingPort = loggingPort,
                         httpClient = httpClient,
                         apiKey = trimmedApiKey,
                         baseUrl = baseUrl,
@@ -70,6 +73,7 @@ internal object XaiModelCatalogSupport {
             val videoModelsDeferred =
                 async {
                     fetchModelsFromEndpoint(
+                        loggingPort = loggingPort,
                         httpClient = httpClient,
                         apiKey = trimmedApiKey,
                         baseUrl = baseUrl,
@@ -95,6 +99,7 @@ internal object XaiModelCatalogSupport {
         }
 
     fun fetchModelDetail(
+        loggingPort: LoggingPort,
         httpClient: Call.Factory,
         apiKey: String,
         baseUrl: String,
@@ -140,7 +145,7 @@ internal object XaiModelCatalogSupport {
             }
         }
 
-        Log.e(TAG, "xAI model detail fetch failed for $modelId across all endpoints")
+        loggingPort.error(TAG, "xAI model detail fetch failed for $modelId across all endpoints")
         return null
     }
 
@@ -213,6 +218,7 @@ internal object XaiModelCatalogSupport {
     }
 
     private fun fetchModelsFromEndpoint(
+        loggingPort: LoggingPort,
         httpClient: Call.Factory,
         apiKey: String,
         baseUrl: String,
@@ -246,7 +252,7 @@ internal object XaiModelCatalogSupport {
         httpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 val errorBody = response.body.string()
-                Log.e(TAG, "xAI model discovery ($endpointPath) failed with HTTP ${response.code}: $errorBody")
+                loggingPort.error(TAG, "xAI model discovery ($endpointPath) failed with HTTP ${response.code}: $errorBody")
                 return emptyList()
             }
             val body = response.body.string()
