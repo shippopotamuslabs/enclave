@@ -2,9 +2,12 @@ package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.domain.model.telemetry.ExceptionRecord
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 
 /** Recording [TelemetryEventPort] fake (ENC-28). */
@@ -12,6 +15,7 @@ class FakeTelemetryEventPort : TelemetryEventPort {
     val emittedExceptions = mutableListOf<ExceptionRecord>()
     val emittedInferenceOutcomes = mutableListOf<InferenceOutcome>()
     val emittedToolOutcomes = mutableListOf<ToolOutcome>()
+    val emittedOperationOutcomes = mutableListOf<OperationOutcome>()
     val emittedProviderMetrics = mutableListOf<ProviderMetric>()
 
     /** When set, every emit throws this (ENC-315 silent-degradation tests). */
@@ -27,6 +31,11 @@ class FakeTelemetryEventPort : TelemetryEventPort {
         emittedToolOutcomes += outcome
     }
 
+    override suspend fun emitOperationOutcome(outcome: OperationOutcome) {
+        emitFailure?.let { throw it }
+        emittedOperationOutcomes += outcome
+    }
+
     override suspend fun emitException(record: ExceptionRecord) {
         emitFailure?.let { throw it }
         emittedExceptions += record
@@ -36,6 +45,18 @@ class FakeTelemetryEventPort : TelemetryEventPort {
         emitFailure?.let { throw it }
         emittedProviderMetrics += metric
     }
+}
+
+/** Mutable preset [TelemetryCorrelationProvider] fake (ENC-840). */
+class FakeTelemetryCorrelationProvider(
+    var context: TelemetryCorrelationContext =
+        TelemetryCorrelationContext(
+            sessionId = "test-session-id",
+            installIdHash = "test-install-hash",
+            appVersion = "test-version",
+        ),
+) : TelemetryCorrelationProvider {
+    override fun correlationContext(): TelemetryCorrelationContext = context
 }
 
 /** Toggleable [AutomaticErrorTrackingGate] fake (ENC-28). */

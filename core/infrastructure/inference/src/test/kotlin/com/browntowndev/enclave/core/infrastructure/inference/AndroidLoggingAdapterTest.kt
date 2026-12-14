@@ -3,7 +3,9 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import android.util.Log
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
+import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import io.mockk.every
@@ -28,6 +30,14 @@ class AndroidLoggingAdapterTest {
     private lateinit var adapter: AndroidLoggingAdapter
     private lateinit var crashlytics: FirebaseCrashlytics
     private lateinit var errorTrackingGate: FakeAutomaticErrorTrackingGate
+    private val correlationProvider =
+        FakeTelemetryCorrelationProvider(
+            TelemetryCorrelationContext(
+                sessionId = "session-123",
+                installIdHash = "install-hash-abc",
+                appVersion = "9.9.9",
+            ),
+        )
 
     @BeforeEach
     fun setup() {
@@ -35,7 +45,12 @@ class AndroidLoggingAdapterTest {
         crashlytics = mockk(relaxed = true)
         every { FirebaseCrashlytics.getInstance() } returns crashlytics
         errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true)
-        adapter = AndroidLoggingAdapter(errorTrackingGate = errorTrackingGate, isDebug = true)
+        adapter =
+            AndroidLoggingAdapter(
+                errorTrackingGate = errorTrackingGate,
+                correlationProvider = correlationProvider,
+                isDebug = true,
+            )
     }
 
     @AfterEach
@@ -45,7 +60,12 @@ class AndroidLoggingAdapterTest {
 
     @Test
     fun `debug and info are suppressed in release mode and enabled in debug mode`() {
-        val releaseAdapter = AndroidLoggingAdapter(errorTrackingGate = errorTrackingGate, isDebug = false)
+        val releaseAdapter =
+            AndroidLoggingAdapter(
+                errorTrackingGate = errorTrackingGate,
+                correlationProvider = correlationProvider,
+                isDebug = false,
+            )
 
         releaseAdapter.debug("GateTag", "secret prompt")
         releaseAdapter.info("GateTag", "secret info")
@@ -92,6 +112,17 @@ class AndroidLoggingAdapterTest {
                         !msg.contains("sk-ant-secretKey12345678")
                 },
             )
+        }
+    }
+
+    @Test
+    fun `recordExceptionalFailure mirrors correlation context as Crashlytics custom keys`() {
+        adapter.recordExceptionalFailure("TestTag", "boom", RuntimeException("Test exception"))
+
+        verify {
+            crashlytics.setCustomKey("session.id", "session-123")
+            crashlytics.setCustomKey("enclave.install.id_hash", "install-hash-abc")
+            crashlytics.setCustomKey("app.version", "9.9.9")
         }
     }
 

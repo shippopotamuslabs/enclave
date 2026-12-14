@@ -79,6 +79,7 @@ import com.browntowndev.enclave.application.port.repository.UtilityModelPort
 import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
 import com.browntowndev.enclave.application.port.security.CacCredentialPort
 import com.browntowndev.enclave.application.port.security.VaultMetadataPort
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadPort
 import com.browntowndev.enclave.application.port.update.UpdateCheckPreferencesPort
@@ -341,7 +342,8 @@ object DataModule {
     fun provideTelemetryOtelEmitter(
         tokenCache: FirebaseIdTokenCache,
         @InternalTelemetryLogging loggingPort: LoggingPort,
-    ): TelemetryOtelEmitter = OtelTelemetryEmitter(tokenCache, loggingPort)
+        correlationProvider: TelemetryCorrelationProvider,
+    ): TelemetryOtelEmitter = OtelTelemetryEmitter(tokenCache, loggingPort, correlationProvider)
 
     @Provides
     @Singleton

@@ -4,6 +4,7 @@ package com.browntowndev.enclave.app.telemetry
 
 import com.browntowndev.enclave.core.infrastructure.inference.AndroidLoggingAdapter
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
+import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
@@ -81,7 +82,10 @@ class TelemetryLoggingAdapterTest {
         val gate = FakeAutomaticErrorTrackingGate(enabled = false)
         val telemetryPort = FakeTelemetryEventPort()
         val crashlyticsSink = CrashlyticsSink()
-        val adapter = TelemetryLoggingAdapter(delegate = AndroidLoggingAdapter(gate))
+        val adapter =
+            TelemetryLoggingAdapter(
+                delegate = AndroidLoggingAdapter(gate, FakeTelemetryCorrelationProvider()),
+            )
 
         adapter.recordExceptionalFailure(
             "BoundaryTag",
@@ -99,7 +103,10 @@ class TelemetryLoggingAdapterTest {
         val gate = FakeAutomaticErrorTrackingGate(enabled = true)
         val telemetryPort = FakeTelemetryEventPort()
         val crashlyticsSink = CrashlyticsSink()
-        val adapter = TelemetryLoggingAdapter(delegate = AndroidLoggingAdapter(gate))
+        val adapter =
+            TelemetryLoggingAdapter(
+                delegate = AndroidLoggingAdapter(gate, FakeTelemetryCorrelationProvider()),
+            )
 
         adapter.recordExceptionalFailure(
             "BoundaryTag",

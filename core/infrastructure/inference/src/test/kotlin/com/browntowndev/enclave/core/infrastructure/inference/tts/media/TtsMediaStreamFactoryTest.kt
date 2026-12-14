@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference.tts.media
 
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
+import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.core.infrastructure.inference.AndroidLoggingAdapter
 import com.browntowndev.enclave.core.infrastructure.inference.FakeGoogleGenAiClientProviderPort
@@ -18,7 +19,8 @@ class TtsMediaStreamFactoryTest {
     private val httpClient: OkHttpClient = OkHttpClient()
     private val openAiClientProvider: OpenAiClientProviderPort = FakeOpenAiClientProviderPort()
     private val googleClientProvider: GoogleGenAiClientProviderPort = FakeGoogleGenAiClientProviderPort()
-    private val logger: AndroidLoggingAdapter = AndroidLoggingAdapter(FakeAutomaticErrorTrackingGate())
+    private val logger: AndroidLoggingAdapter =
+        AndroidLoggingAdapter(FakeAutomaticErrorTrackingGate(), FakeTelemetryCorrelationProvider())
     private lateinit var factory: TtsMediaStreamFactory
 
     @BeforeEach

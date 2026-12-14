@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.annotation.VisibleForTesting
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import javax.inject.Inject
@@ -19,12 +20,18 @@ class AndroidLoggingAdapter
     @VisibleForTesting
     internal constructor(
         private val errorTrackingGate: AutomaticErrorTrackingGate,
+        private val correlationProvider: TelemetryCorrelationProvider,
         private val isDebug: Boolean,
     ) : LoggingPort {
         @Inject
         constructor(
             errorTrackingGate: AutomaticErrorTrackingGate,
-        ) : this(errorTrackingGate = errorTrackingGate, isDebug = BuildConfig.DEBUG)
+            correlationProvider: TelemetryCorrelationProvider,
+        ) : this(
+            errorTrackingGate = errorTrackingGate,
+            correlationProvider = correlationProvider,
+            isDebug = BuildConfig.DEBUG,
+        )
 
         override fun debug(
             tag: String,
@@ -105,6 +112,12 @@ class AndroidLoggingAdapter
         ) {
             runCatching {
                 val crashlytics = FirebaseCrashlytics.getInstance()
+                // ENC-840: mirror the OTel correlation attributes as Crashlytics
+                // custom keys so the two stores pivot into each other.
+                val correlation = correlationProvider.correlationContext()
+                crashlytics.setCustomKey("session.id", correlation.sessionId)
+                crashlytics.setCustomKey("enclave.install.id_hash", correlation.installIdHash)
+                crashlytics.setCustomKey("app.version", correlation.appVersion)
                 crashlytics.log("$tag: $scrubbedMessage")
                 crashlytics.recordException(sanitizedThrowable)
             }.onFailure {

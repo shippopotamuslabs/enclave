@@ -32,6 +32,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
+import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
@@ -316,7 +317,7 @@ class Telemetry001InferenceTddRedTest {
         mockkStatic(FirebaseCrashlytics::class)
         val crashlytics = mockk<FirebaseCrashlytics>(relaxed = true)
         every { FirebaseCrashlytics.getInstance() } returns crashlytics
-        val adapter = AndroidLoggingAdapter(enabledErrorTrackingGate())
+        val adapter = AndroidLoggingAdapter(enabledErrorTrackingGate(), FakeTelemetryCorrelationProvider())
         adapter.error("TestTag", "Test message", null)
         verify(exactly = 0) { crashlytics.recordException(any()) }
     }
@@ -325,7 +326,7 @@ class Telemetry001InferenceTddRedTest {
     fun `TEL-052 AndroidLoggingAdapter error handles Crashlytics failure gracefully`() {
         mockkStatic(FirebaseCrashlytics::class)
         every { FirebaseCrashlytics.getInstance() } throws RuntimeException("Not initialized")
-        val adapter = AndroidLoggingAdapter(enabledErrorTrackingGate())
+        val adapter = AndroidLoggingAdapter(enabledErrorTrackingGate(), FakeTelemetryCorrelationProvider())
         val throwable = RuntimeException("Test")
         adapter.error("TestTag", "Test message", throwable)
         // android.util.Log is shadowed by Robolectric; assert the recorded log instead of a static mock.
@@ -341,7 +342,7 @@ class Telemetry001InferenceTddRedTest {
         mockkStatic(FirebaseCrashlytics::class)
         val crashlytics = mockk<FirebaseCrashlytics>(relaxed = true)
         every { FirebaseCrashlytics.getInstance() } returns crashlytics
-        val adapter = AndroidLoggingAdapter(enabledErrorTrackingGate())
+        val adapter = AndroidLoggingAdapter(enabledErrorTrackingGate(), FakeTelemetryCorrelationProvider())
         // ENC-271: only the exceptional path reaches Crashlytics.
         adapter.recordExceptionalFailure("TestTag", "Test message", RuntimeException("Test"))
         verify {

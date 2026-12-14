@@ -2,8 +2,12 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.telemetry
 
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toDomain
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
 import com.browntowndev.enclave.domain.model.telemetry.ExceptionRecord
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
@@ -17,6 +21,7 @@ import io.opentelemetry.api.common.AttributesBuilder
 import io.opentelemetry.api.logs.Logger
 import io.opentelemetry.api.logs.Severity
 import io.opentelemetry.api.metrics.DoubleHistogram
+import io.opentelemetry.api.metrics.LongCounter
 import io.opentelemetry.api.metrics.Meter
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
@@ -30,8 +35,10 @@ import javax.inject.Singleton
  * Inference/tool/exception outcomes become log records with structured
  * attributes (provider, model, tool, success, error) at the domain
  * record's own severity — expected failures stay outcome values, never
- * reclassified here. Provider metrics become real metric observations on
- * the metrics signal. Payloads were redacted when written to the outbox;
+ * reclassified here. Operation outcomes are dual-signal (log record plus
+ * a low-cardinality outcome counter, ENC-840). Provider metrics become
+ * real metric observations on the metrics signal. Payloads were redacted
+ * when written to the outbox;
  * every string emitted here is scrubbed again before it leaves the device.
  *
  * Delivery past this point is the SDK's (disk-buffered export to the
@@ -42,6 +49,7 @@ import javax.inject.Singleton
 class OtelTelemetryEmitter(
     private val tokenCache: FirebaseIdTokenCache,
     @InternalTelemetryLogging private val loggingPort: LoggingPort,
+    private val correlationProvider: TelemetryCorrelationProvider,
     private val loggerProvider: () -> Logger = {
         GlobalOpenTelemetry.get().getLogsBridge().loggerBuilder(INSTRUMENTATION_SCOPE_NAME).build()
     },
@@ -57,11 +65,22 @@ class OtelTelemetryEmitter(
             tokenCache.refresh()
             val logger = loggerProvider()
             var histogram: DoubleHistogram? = null
+            var operationCounter: LongCounter? = null
             events.forEach { entity ->
                 try {
                     when (val domain = entity.toDomain()) {
                         is InferenceOutcome -> emitInferenceOutcome(entity, domain, logger)
                         is ToolOutcome -> emitToolOutcome(entity, domain, logger)
+                        is OperationOutcome -> {
+                            val counter =
+                                operationCounter ?: meterProvider()
+                                    .counterBuilder(OPERATION_OUTCOMES_INSTRUMENT)
+                                    .setUnit("1")
+                                    .setDescription("Enclave operation outcomes")
+                                    .build()
+                                    .also { operationCounter = it }
+                            emitOperationOutcome(entity, domain, logger, counter)
+                        }
                         is ExceptionRecord -> emitExceptionRecord(entity, domain, logger)
                         is ProviderMetric -> {
                             val metricHistogram =
@@ -127,6 +146,80 @@ class OtelTelemetryEmitter(
             }
         emitLog(entity, outcome.severity, logger, attributes.build())
     }
+
+    /**
+     * Dual-signal emission (ENC-840): a structured log record for support
+     * drill-down (scrubbed error detail, correlation attributes) plus one
+     * low-cardinality counter observation for failure-rate alerting. The
+     * counter carries ONLY operation.name / operation.outcome and, on
+     * failure, enclave.failure.class / error.type — never error.message,
+     * session, correlation or install values. Both signals fire for
+     * successes and failures so rates have denominators.
+     */
+    private fun emitOperationOutcome(
+        entity: TelemetryEventEntity,
+        outcome: OperationOutcome,
+        logger: Logger,
+        counter: LongCounter,
+    ) {
+        val isFailure = outcome.outcome == OperationOutcomeKind.FAILURE
+        val correlation = correlationProvider.correlationContext()
+        val attributes =
+            baseAttributes(entity).apply {
+                put(AttributeKey.stringKey("operation.name"), scrub(outcome.operationName))
+                put(AttributeKey.stringKey("operation.outcome"), outcome.outcome.code)
+                if (isFailure) {
+                    put(
+                        AttributeKey.stringKey("enclave.failure.class"),
+                        failureClassCode(outcome),
+                    )
+                    outcome.errorType?.let {
+                        put(AttributeKey.stringKey("error.type"), it.code)
+                    }
+                    outcome.errorMessage?.let {
+                        put(AttributeKey.stringKey("error.message"), scrub(it))
+                    }
+                }
+                outcome.latencyMs?.let { put(AttributeKey.longKey("latency.ms"), it) }
+                outcome.retryAttempt?.let {
+                    put(AttributeKey.longKey("retry.attempt"), it.toLong())
+                }
+                outcome.isTerminal?.let { put(AttributeKey.booleanKey("is.terminal"), it) }
+                put(AttributeKey.stringKey("session.id"), scrub(correlation.sessionId))
+                put(
+                    AttributeKey.stringKey("enclave.install.id_hash"),
+                    scrub(correlation.installIdHash),
+                )
+                put(AttributeKey.stringKey("app.version"), scrub(correlation.appVersion))
+                outcome.correlationId?.let {
+                    put(AttributeKey.stringKey("correlation.id"), scrub(it))
+                }
+            }
+        emitLog(entity, outcome.severity, logger, attributes.build())
+        val counterAttributes =
+            Attributes
+                .builder()
+                .put(AttributeKey.stringKey("operation.name"), scrub(outcome.operationName))
+                .put(AttributeKey.stringKey("operation.outcome"), outcome.outcome.code)
+                .apply {
+                    if (isFailure) {
+                        put(
+                            AttributeKey.stringKey("enclave.failure.class"),
+                            failureClassCode(outcome),
+                        )
+                        outcome.errorType?.let {
+                            put(AttributeKey.stringKey("error.type"), it.code)
+                        }
+                    }
+                }.build()
+        counter.add(1L, counterAttributes)
+    }
+
+    private fun failureClassCode(outcome: OperationOutcome): String =
+        when (outcome.effectiveFailureClass) {
+            FailureClassification.EXPECTED -> "expected"
+            else -> "exceptional"
+        }
 
     private fun emitExceptionRecord(
         entity: TelemetryEventEntity,
@@ -225,5 +318,6 @@ class OtelTelemetryEmitter(
         private const val TAG = "OtelTelemetryEmitter"
         const val INSTRUMENTATION_SCOPE_NAME = "com.browntowndev.enclave.telemetry"
         const val PROVIDER_METRIC_INSTRUMENT = "enclave.provider.metric"
+        const val OPERATION_OUTCOMES_INSTRUMENT = "enclave.operation.outcomes"
     }
 }

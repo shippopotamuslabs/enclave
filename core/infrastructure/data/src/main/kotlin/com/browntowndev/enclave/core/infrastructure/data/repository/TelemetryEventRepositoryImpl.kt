@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toEnti
 import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadScheduler
 import com.browntowndev.enclave.domain.model.telemetry.ExceptionRecord
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import com.browntowndev.enclave.core.logging.LoggingPort
@@ -36,6 +37,10 @@ class TelemetryEventRepositoryImpl
         }
 
         override suspend fun emitToolOutcome(outcome: ToolOutcome) {
+            persist(outcome.toEntity())
+        }
+
+        override suspend fun emitOperationOutcome(outcome: OperationOutcome) {
             persist(outcome.toEntity())
         }
 
