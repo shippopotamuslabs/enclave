@@ -10,5 +10,5 @@ class ParseDownloadProgressUseCase
     constructor(
         private val port: DownloadProgressParserPort,
     ) {
-        operator fun invoke(currentDownloads: List<FileProgress>): DownloadProgressUpdate? = port.parseProgress(currentDownloads)
+        suspend operator fun invoke(currentDownloads: List<FileProgress>): DownloadProgressUpdate? = port.parseProgress(currentDownloads)
     }

@@ -9,7 +9,7 @@ class FakeDownloadProgressParserPort : DownloadProgressParserPort {
     var result: DownloadProgressUpdate? = null
     val parseCalls = mutableListOf<List<FileProgress>>()
 
-    override fun parseProgress(currentDownloads: List<FileProgress>): DownloadProgressUpdate? {
+    override suspend fun parseProgress(currentDownloads: List<FileProgress>): DownloadProgressUpdate? {
         parseCalls += currentDownloads
         return result
     }

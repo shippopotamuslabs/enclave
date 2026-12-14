@@ -5,9 +5,11 @@ import com.browntowndev.enclave.domain.model.download.FileProgress
 
 /**
  * Parses the latest observed download work into a progress update (ENC-21).
- * The WorkInfo-based parser lives in :core:infrastructure:data; implementations keep the
- * latest work internally so ViewModels never touch WorkManager types.
+ * The WorkInfo-based parser lives in :core:infrastructure:data so ViewModels
+ * never touch WorkManager types. Suspends so implementations observe the
+ * work current at parse time instead of serving an asynchronously cached
+ * snapshot that can lag the caller's own observation (ENC-863).
  */
 interface DownloadProgressParserPort {
-    fun parseProgress(currentDownloads: List<FileProgress>): DownloadProgressUpdate?
+    suspend fun parseProgress(currentDownloads: List<FileProgress>): DownloadProgressUpdate?
 }
