@@ -208,6 +208,11 @@ class ModelConfigFetcherImpl
                                 ?: throw IllegalArgumentException("Unknown pack member role: ${member.role}")
                         val asset = resolvePackMemberAsset(member, role, assets)
                         validatePackMember(role, member, asset)
+                        require(asset.metadata.requirement == remotePack.requirement) {
+                            "Pack ${remotePack.packId} (${remotePack.requirement.apiValue}) member " +
+                                "${member.fileName} has mismatched requirement: " +
+                                asset.metadata.requirement.apiValue
+                        }
                         ModelPackMember(role = role, asset = asset)
                     }
                 ModelPack(
@@ -215,6 +220,7 @@ class ModelConfigFetcherImpl
                     displayName = remotePack.displayName,
                     slot = remotePack.slot,
                     members = members,
+                    requirement = remotePack.requirement,
                 )
             }
         }
@@ -346,6 +352,7 @@ class ModelConfigFetcherImpl
                         mmprojLocalFileName = asset.mmprojFileName,
                         mmprojSha256 = asset.mmprojSha256,
                         mmprojSizeInBytes = asset.mmprojSizeInBytes,
+                        requirement = asset.requirement,
                     )
 
                 val configurations =

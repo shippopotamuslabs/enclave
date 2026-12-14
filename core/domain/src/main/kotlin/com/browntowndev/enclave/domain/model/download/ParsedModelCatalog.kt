@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.domain.model.download
 
+import com.browntowndev.enclave.domain.model.config.CatalogAssetRequirement
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
@@ -7,6 +8,30 @@ data class ParsedModelCatalog(
     val assets: List<LocalModelAsset>,
     val packs: List<ModelPack>,
 ) {
+    val essentialAssets: List<LocalModelAsset>
+        get() = assets.filter { it.isEssential }
+
+    val optionalAssets: List<LocalModelAsset>
+        get() = assets.filter { it.isOptional }
+
+    val essentialPacks: List<ModelPack>
+        get() = packs.filter { it.isEssential }
+
+    val optionalPacks: List<ModelPack>
+        get() = packs.filter { it.isOptional }
+
+    fun requirementForAssetSha256(sha256: String): CatalogAssetRequirement? {
+        val matches = assets.filter { it.metadata.sha256 == sha256 }
+        if (matches.isEmpty()) return null
+        return if (matches.any { it.isEssential }) {
+            CatalogAssetRequirement.ESSENTIAL
+        } else {
+            CatalogAssetRequirement.OPTIONAL
+        }
+    }
+
+    fun requirementForPack(packId: String): CatalogAssetRequirement? = packById(packId)?.requirement
+
     fun packById(packId: String): ModelPack? = packs.firstOrNull { it.packId == packId }
 
     fun memberFileNamesForPack(packId: String): Set<String> =

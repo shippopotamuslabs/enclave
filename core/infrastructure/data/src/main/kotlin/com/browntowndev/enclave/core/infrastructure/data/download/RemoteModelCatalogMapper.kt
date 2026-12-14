@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
+import com.browntowndev.enclave.domain.model.config.CatalogAssetRequirement
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.RemoteModelAsset
 import com.browntowndev.enclave.domain.model.config.RemoteModelConfiguration
@@ -22,8 +23,12 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
  * decoding, which failed the whole parse so the fetcher served its cache.
  */
 internal object RemoteModelCatalogMapper {
-    fun mapAsset(dto: RemoteModelAssetDto): RemoteModelAsset =
-        RemoteModelAsset(
+    fun mapAsset(dto: RemoteModelAssetDto): RemoteModelAsset {
+        val utilityType = dto.utilityType?.let(::requireUtilityType)
+        val requirement =
+            dto.requirement?.let(::requireRequirement)
+                ?: CatalogAssetRequirement.defaultForAsset(utilityType)
+        return RemoteModelAsset(
             displayName = dto.displayName,
             huggingFaceModelName = dto.huggingFaceModelName,
             huggingFacePath = dto.huggingFacePath,
@@ -32,13 +37,15 @@ internal object RemoteModelCatalogMapper {
             sizeInBytes = dto.sizeInBytes,
             modelFileFormat = dto.modelFileFormat?.let(::requireModelFileFormat),
             source = requireDownloadSource(dto.source),
-            utilityType = dto.utilityType?.let(::requireUtilityType),
+            utilityType = utilityType,
             isMultimodal = dto.isMultimodal,
             mmprojFileName = dto.mmprojFileName,
             mmprojSha256 = dto.mmprojSha256,
             mmprojSizeInBytes = dto.mmprojSizeInBytes,
             configurations = dto.configurations.map(::mapConfiguration),
+            requirement = requirement,
         )
+    }
 
     fun mapConfiguration(dto: RemoteModelConfigurationDto): RemoteModelConfiguration =
         RemoteModelConfiguration(
@@ -57,13 +64,18 @@ internal object RemoteModelCatalogMapper {
             defaultAssignments = dto.defaultAssignments.map(::requireModelType),
         )
 
-    fun mapPack(dto: RemoteModelPackDto): RemoteModelPack =
-        RemoteModelPack(
+    fun mapPack(dto: RemoteModelPackDto): RemoteModelPack {
+        val requirement =
+            dto.requirement?.let(::requireRequirement)
+                ?: CatalogAssetRequirement.defaultForPack()
+        return RemoteModelPack(
             packId = dto.packId,
             displayName = dto.displayName,
             slot = requireModelType(dto.slot),
             members = dto.members.map(::mapPackMember),
+            requirement = requirement,
         )
+    }
 
     fun mapPackMember(dto: RemoteModelPackMemberDto): RemoteModelPackMember =
         RemoteModelPackMember(
@@ -94,6 +106,10 @@ internal object RemoteModelCatalogMapper {
             "Unknown UtilityType in model catalog: $wireValue"
         }
     }
+
+    private fun requireRequirement(wireValue: String): CatalogAssetRequirement =
+        CatalogAssetRequirement.fromApiValue(wireValue)
+            ?: throw IllegalArgumentException("Unknown CatalogAssetRequirement in model catalog: $wireValue")
 
     private fun requireModelFileFormat(wireValue: String): ModelFileFormat =
         when (wireValue) {

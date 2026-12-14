@@ -8,6 +8,7 @@
       "sha256": "1cfadbb76a841c6a448870dda3f2f46209ae6d552a848ee4ab3205de76b5adfb",
       "sizeInBytes": 811591648,
       "source": "HF",
+      "requirement": "optional",
       "isMultimodal": true,
       "configurations": [
         {
@@ -34,6 +35,7 @@
       "sha256": "fd6cad5e60993df99704e693e7006658e54e49289cfe02e519f93cf741f27136",
       "sizeInBytes": 2012008384,
       "source": "HF",
+      "requirement": "optional",
       "isMultimodal": false,
       "configurations": [
         {
@@ -60,6 +62,7 @@
       "sha256": "a6ce2452d5b1ddd4279607a44ff1b580bfae57695bdcb09b394a7b5e089bb8ff",
       "sizeInBytes": 3407952352,
       "source": "HF",
+      "requirement": "optional",
       "isMultimodal": false,
       "configurations": [
         {
@@ -86,6 +89,7 @@
       "sha256": "0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0",
       "sizeInBytes": 3659530240,
       "source": "HF_PROXY",
+      "requirement": "optional",
       "isMultimodal": true,
       "configurations": [
         {
@@ -140,6 +144,7 @@
       "sizeInBytes": 1747190784,
       "modelFileFormat": "GGUF",
       "source": "HF",
+      "requirement": "optional",
       "isMultimodal": false,
       "configurations": [
         {
@@ -166,6 +171,7 @@
       "sizeInBytes": 3504486107,
       "modelFileFormat": "BIN",
       "source": "HF",
+      "requirement": "optional",
       "isMultimodal": false,
       "configurations": [
         {
@@ -192,6 +198,7 @@
       "modelFileFormat": "BIN",
       "source": "HF",
       "utilityType": "whisper",
+      "requirement": "essential",
       "isMultimodal": false,
       "configurations": []
     },
@@ -203,6 +210,7 @@
       "sizeInBytes": 90405214,
       "source": "HF",
       "utilityType": "onnx_model",
+      "requirement": "essential",
       "isMultimodal": false,
       "configurations": []
     },
@@ -214,6 +222,7 @@
       "sizeInBytes": 231508,
       "source": "HF",
       "utilityType": "onnx_vocab",
+      "requirement": "essential",
       "isMultimodal": false,
       "configurations": []
     },
@@ -226,6 +235,7 @@
       "sizeInBytes": 183442,
       "source": "HF",
       "utilityType": "title_generator_encoder",
+      "requirement": "essential",
       "isMultimodal": false,
       "configurations": []
     },
@@ -238,6 +248,7 @@
       "sizeInBytes": 293629952,
       "source": "HF",
       "utilityType": "title_generator_decoder",
+      "requirement": "essential",
       "isMultimodal": false,
       "configurations": []
     },
@@ -250,6 +261,7 @@
       "modelFileFormat": "BIN",
       "source": "HF",
       "utilityType": "sd15_qnn_pack",
+      "requirement": "optional",
       "isMultimodal": false,
       "configurations": []
     },
@@ -262,6 +274,7 @@
       "modelFileFormat": "BIN",
       "source": "HF",
       "utilityType": "sdxl_qnn_pack",
+      "requirement": "optional",
       "isMultimodal": false,
       "configurations": []
     },
@@ -273,6 +286,7 @@
       "sizeInBytes": 3747687306,
       "modelFileFormat": "BIN",
       "source": "HF",
+      "requirement": "optional",
       "isMultimodal": false,
       "configurations": [
         {
@@ -300,6 +314,7 @@
       "modelFileFormat": "BIN",
       "source": "HF",
       "utilityType": "juggernaut_xl_qnn_pack",
+      "requirement": "optional",
       "isMultimodal": false,
       "configurations": []
     },
@@ -312,6 +327,7 @@
       "sizeInBytes": 3297793,
       "source": "HF",
       "utilityType": "title_generator_tokenizer",
+      "requirement": "essential",
       "isMultimodal": false,
       "configurations": []
     }
@@ -321,6 +337,7 @@
       "packId": "sd15-t2i",
       "displayName": "Stable Diffusion 1.5 (NPU)",
       "slot": "image_generation",
+      "requirement": "optional",
       "members": [
         {
           "role": "diffusion",
@@ -337,6 +354,7 @@
       "packId": "sdxl-t2i",
       "displayName": "Stable Diffusion XL (NPU)",
       "slot": "image_generation",
+      "requirement": "optional",
       "members": [
         {
           "role": "diffusion",
@@ -353,6 +371,7 @@
       "packId": "juggernaut-xl-t2i",
       "displayName": "Juggernaut XL (NPU)",
       "slot": "image_edit",
+      "requirement": "optional",
       "members": [
         {
           "role": "diffusion",

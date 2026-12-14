@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.domain.model.download
 
+import com.browntowndev.enclave.domain.model.config.CatalogAssetRequirement
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -114,5 +115,51 @@ class ParsedModelCatalogTest {
         val juggernautPack = catalog.packById(ModelPackTestFixtures.JUGGERNAUT_PACK_ID)!!
 
         assertEquals(ModelType.IMAGE_EDIT, juggernautPack.slot)
+    }
+
+    @Test
+    fun `catalog exposes essential and optional classification queries`() {
+        val catalog =
+            ParsedModelCatalog(
+                assets =
+                    listOf(
+                        ModelPackTestFixtures.whisperAsset(),
+                        ModelPackTestFixtures.diffusionAsset(),
+                        ModelPackTestFixtures.sd15QnnPackUtilityAsset(),
+                    ),
+                packs = listOf(ModelPackTestFixtures.sd15Pack()),
+            )
+
+        assertEquals(listOf(ModelPackTestFixtures.WHISPER_SHA), catalog.essentialAssets.map { it.metadata.sha256 })
+        assertEquals(
+            listOf(ModelPackTestFixtures.DIFFUSION_SHA, ModelPackTestFixtures.SD15_QNN_PACK_SHA),
+            catalog.optionalAssets.map { it.metadata.sha256 },
+        )
+        assertTrue(catalog.essentialPacks.isEmpty())
+        assertEquals(listOf(ModelPackTestFixtures.PACK_ID), catalog.optionalPacks.map { it.packId })
+
+        assertEquals(CatalogAssetRequirement.ESSENTIAL, catalog.requirementForAssetSha256(ModelPackTestFixtures.WHISPER_SHA))
+        assertEquals(CatalogAssetRequirement.OPTIONAL, catalog.requirementForAssetSha256(ModelPackTestFixtures.DIFFUSION_SHA))
+        assertEquals(CatalogAssetRequirement.OPTIONAL, catalog.requirementForAssetSha256(ModelPackTestFixtures.SD15_QNN_PACK_SHA))
+        assertEquals(null, catalog.requirementForAssetSha256("unknown-sha"))
+
+        assertEquals(CatalogAssetRequirement.OPTIONAL, catalog.requirementForPack(ModelPackTestFixtures.PACK_ID))
+        assertEquals(null, catalog.requirementForPack("unknown-pack"))
+    }
+
+    @Test
+    fun `requirementForAssetSha256 returns essential when duplicate sha includes essential entry`() {
+        val sharedSha = "shared-sha"
+        val optionalCopy =
+            ModelPackTestFixtures.diffusionAsset().let { asset ->
+                asset.copy(metadata = asset.metadata.copy(sha256 = sharedSha, requirement = CatalogAssetRequirement.OPTIONAL))
+            }
+        val essentialCopy =
+            ModelPackTestFixtures.whisperAsset().let { asset ->
+                asset.copy(metadata = asset.metadata.copy(sha256 = sharedSha, requirement = CatalogAssetRequirement.ESSENTIAL))
+            }
+        val catalog = ParsedModelCatalog(assets = listOf(optionalCopy, essentialCopy), packs = emptyList())
+
+        assertEquals(CatalogAssetRequirement.ESSENTIAL, catalog.requirementForAssetSha256(sharedSha))
     }
 }
