@@ -11,7 +11,6 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.usecase.chat.AnalyzeImageUseCase
-import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -97,11 +96,7 @@ open class ImageInspectToolExecutor
             )
 
             val analysis =
-                try {
-                    analyzeImageUseCase(resolvedTarget.imageUris, question)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (t: Throwable) {
+                analyzeImageUseCase(resolvedTarget.imageUris, question).getOrElse { t ->
                     val rootCause = t.rootCause()
                     loggingPort.error(
                         TAG,

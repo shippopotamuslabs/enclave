@@ -10,6 +10,7 @@ import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.application.port.download.HashingPort
 import com.browntowndev.enclave.application.usecase.FakeUtilityModelPort
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.download.FinalizeDownloadUseCase
 import com.browntowndev.enclave.application.usecase.download.ResolveSd15QnnPackCatalogAssetUseCase
@@ -166,8 +167,9 @@ class DownloadFinalizeWorkerTest {
             ttsProviderId: TtsProviderId?,
             mediaProviderId: MediaProviderId?,
             liveVoiceProviderId: LiveVoiceProviderId?,
-        ) {
+        ): SetDefaultModelOutcome {
             calls += Call(modelType, localConfigId)
+            return SetDefaultModelOutcome.Success
         }
     }
 

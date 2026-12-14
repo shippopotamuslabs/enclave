@@ -23,16 +23,17 @@ open class DeleteModelPackUseCase
             replacementLocalConfigId: LocalModelConfigurationId? = null,
             replacementApiConfigId: ApiModelConfigurationId? = null,
             replacementMediaProviderId: MediaProviderId? = null,
-        ): Result<Unit> =
-            suspendRunCatching {
-                val catalog = resolveModelCatalog().getOrThrow()
-                val pack =
-                    catalog.packById(packId)
-                        ?: throw IllegalArgumentException("Unknown model pack: $packId")
+        ): Result<Unit> {
+            val catalog = resolveModelCatalog().getOrElse { return Result.failure(it) }
+            val pack =
+                catalog.packById(packId)
+                    ?: return Result.failure(IllegalArgumentException("Unknown model pack: $packId"))
 
-                val diffusion =
-                    pack.members.firstOrNull { it.role == ModelPackRole.DIFFUSION }
-                        ?: throw IllegalStateException("Pack $packId is missing diffusion member")
+            val diffusion =
+                pack.members.firstOrNull { it.role == ModelPackRole.DIFFUSION }
+                    ?: return Result.failure(IllegalStateException("Pack $packId is missing diffusion member"))
+
+            return suspendRunCatching {
                 deleteLocalModel(
                     modelId = diffusion.asset.metadata.id,
                     replacementLocalConfigId = replacementLocalConfigId,
@@ -55,4 +56,5 @@ open class DeleteModelPackUseCase
                     modelFileScanner.deleteModelFileByLocalFileName(member.asset.metadata.localFileName)
                 }
             }
+        }
     }

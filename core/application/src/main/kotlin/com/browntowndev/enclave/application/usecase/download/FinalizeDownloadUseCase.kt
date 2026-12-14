@@ -19,7 +19,6 @@ import com.browntowndev.enclave.domain.model.download.Sd15QnnPackCatalog
 import com.browntowndev.enclave.domain.model.download.SdxlQnnPackCatalog
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
-import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
@@ -298,13 +297,13 @@ class FinalizeDownloadUseCase
                                 assignAsDefault = false,
                             )
                         if (shouldAssignDefaultForSlot(modelType, asset)) {
-                            suspendRunCatching {
-                                setDefaultModelUseCase(
-                                    modelType = modelType,
-                                    localConfigId = resolved.selectedConfig.id,
-                                    apiConfigId = null,
-                                )
-                            }
+                            // Per-slot outcome is intentionally not surfaced here;
+                            // a rejected assignment leaves the slot unchanged.
+                            setDefaultModelUseCase(
+                                modelType = modelType,
+                                localConfigId = resolved.selectedConfig.id,
+                                apiConfigId = null,
+                            )
                         }
                     } catch (e: CancellationException) {
                         throw e

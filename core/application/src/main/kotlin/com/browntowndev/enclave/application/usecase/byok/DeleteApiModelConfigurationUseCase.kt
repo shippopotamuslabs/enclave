@@ -31,15 +31,19 @@ class DeleteApiModelConfigurationUseCaseImpl
             configurationId: ApiModelConfigurationId,
             replacementLocalConfigId: LocalModelConfigurationId?,
             replacementApiConfigId: ApiModelConfigurationId?,
-        ): Result<Unit> =
-            suspendRunCatching {
-                val needingReassignment = getModelTypesNeedingReassignment(configurationId)
+        ): Result<Unit> {
+            val needingReassignment =
+                suspendRunCatching { getModelTypesNeedingReassignment(configurationId) }
+                    .getOrElse { return Result.failure(it) }
 
-                if (needingReassignment.isNotEmpty()) {
-                    require(replacementLocalConfigId != null || replacementApiConfigId != null) {
-                        "Reassignment is required but no replacement was provided"
-                    }
+            if (needingReassignment.isNotEmpty()) {
+                if (replacementLocalConfigId == null && replacementApiConfigId == null) {
+                    return Result.failure(
+                        IllegalArgumentException("Reassignment is required but no replacement was provided"),
+                    )
+                }
 
+                suspendRunCatching {
                     needingReassignment.forEach { modelType ->
                         defaultModelRepository.setDefault(
                             modelType = modelType,
@@ -47,12 +51,15 @@ class DeleteApiModelConfigurationUseCaseImpl
                             apiConfigId = replacementApiConfigId,
                         )
                     }
-                }
+                }.getOrElse { return Result.failure(it) }
+            }
 
+            return suspendRunCatching {
                 transactionProvider.runInTransaction {
                     apiModelRepository.deleteConfiguration(configurationId)
                 }
             }
+        }
 
         override suspend fun getModelTypesNeedingReassignment(configurationId: ApiModelConfigurationId): List<ModelType> =
             defaultModelRepository

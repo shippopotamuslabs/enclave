@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
@@ -134,7 +135,7 @@ internal class TtsProvidersCoordinator
                             localConfigId = null,
                             apiConfigId = null,
                             ttsProviderId = TtsProviderId(asset.id),
-                        )
+                        ).failureOrNull()?.let { throw it }
                     } else if (previousDraft?.useAsDefault == true) {
                         assignmentsUseCases.clearDefaultModel(ModelType.TTS)
                     }
@@ -209,7 +210,7 @@ internal class TtsProvidersCoordinator
                         localConfigId = null,
                         apiConfigId = null,
                         ttsProviderId = ttsId,
-                    )
+                    ).failureOrNull()?.let { throw it }
                 }
 
                 currentApiKey.value = ""

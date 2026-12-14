@@ -12,14 +12,17 @@ class VerifyModelPackCompletenessUseCase
         private val modelPackVerifier: ModelPackVerifierPort,
         private val resolveModelCatalog: ResolveModelCatalogUseCase,
     ) {
-        suspend operator fun invoke(packId: String): Result<ModelPackCompleteness> =
-            suspendRunCatching {
-                val catalog = resolveModelCatalog().getOrThrow()
-                modelPackVerifier.verifyPackById(
-                    catalog,
-                    packId,
-                    ModelPackVerificationDepth.SIZE_ON_DISK,
-                )
-                    ?: throw IllegalArgumentException("Unknown model pack: $packId")
-            }
+        suspend operator fun invoke(packId: String): Result<ModelPackCompleteness> {
+            val catalog = resolveModelCatalog().getOrElse { return Result.failure(it) }
+            val completeness =
+                suspendRunCatching {
+                    modelPackVerifier.verifyPackById(
+                        catalog,
+                        packId,
+                        ModelPackVerificationDepth.SIZE_ON_DISK,
+                    )
+                }.getOrElse { return Result.failure(it) }
+            return completeness?.let { Result.success(it) }
+                ?: Result.failure(IllegalArgumentException("Unknown model pack: $packId"))
+        }
     }

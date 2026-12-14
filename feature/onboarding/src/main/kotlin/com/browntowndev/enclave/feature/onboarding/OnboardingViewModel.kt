@@ -11,6 +11,7 @@ import com.browntowndev.enclave.domain.model.download.LocalImagePackDownloadPoli
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
+import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboardingFlowModeUseCase
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
@@ -578,21 +579,20 @@ class OnboardingViewModel
                     }
                     // Honor the form's Use as Default toggle, mirroring Settings.
                     if (draft.useAsDefault) {
-                        try {
+                        val outcome =
                             setDefaultModelUseCase(
                                 modelType = ModelType.TTS,
                                 localConfigId = null,
                                 apiConfigId = null,
                                 ttsProviderId = result.getOrThrow(),
                             )
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            loggingPort.error(TAG, "Failed to set default TTS provider during completion", e)
+                        val failure = outcome.failureOrNull()
+                        if (failure != null) {
+                            loggingPort.error(TAG, "Failed to set default TTS provider during completion", failure)
                             _uiState.update {
                                 it.copy(
                                     isSaving = false,
-                                    saveError = e.message ?: "Failed to set default TTS provider",
+                                    saveError = failure.message ?: "Failed to set default TTS provider",
                                 )
                             }
                             return@launch

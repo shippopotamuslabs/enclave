@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.onboarding
 
 import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
+import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
@@ -156,7 +157,7 @@ internal class OnboardingMediaCoordinator(
                     localConfigId = null,
                     apiConfigId = null,
                     mediaProviderId = mediaId,
-                )
+                ).failureOrNull()?.let { throw it }
             }
         }
         return modelTypes

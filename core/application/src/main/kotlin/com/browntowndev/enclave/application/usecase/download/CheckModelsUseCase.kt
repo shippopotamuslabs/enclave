@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.application.usecase.download
 
-import com.browntowndev.enclave.domain.exception.ModelsDirectoryException
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -41,9 +40,15 @@ open class CheckModelsUseCase
                     utilityAssets = utilityAssets,
                 )
 
-            // Handle directory creation error
+            // Handle directory creation error: the scan flag is the typed outcome;
+            // callers branch on it instead of catching an exception.
             if (scan.directoryError) {
-                throw ModelsDirectoryException("Failed to create models directory")
+                return DownloadModelsResult(
+                    allModels = expectedModels,
+                    utilityAssets = utilityAssets,
+                    modelsToDownload = emptyList(),
+                    scanResult = scan,
+                )
             }
 
             // Use CheckModelEligibilityUseCase to determine which models need downloading

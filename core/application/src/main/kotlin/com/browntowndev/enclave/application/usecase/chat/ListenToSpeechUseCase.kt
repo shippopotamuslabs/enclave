@@ -38,7 +38,10 @@ open class ListenToSpeechUseCase
                 try {
                     val modelPath =
                         utilityModelFilePort.resolveUtilityModelPath(UtilityType.WHISPER)
-                            ?: throw IllegalStateException("Whisper model is not downloaded.")
+                    if (modelPath == null) {
+                        send(SpeechState.Error("Whisper model is not downloaded."))
+                        return@channelFlow
+                    }
 
                     whisperInferencePort.initialize(modelPath)
                     initialized = true

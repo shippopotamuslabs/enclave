@@ -11,6 +11,7 @@ import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.usecase.byok.SaveApiCredentialsUseCase
 import com.browntowndev.enclave.application.usecase.byok.SaveApiModelConfigurationUseCase
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 
 // ---------------------------------------------------------------------------
@@ -26,6 +27,8 @@ class FakeSetDefaultModelUseCase : SetDefaultModelUseCase {
 
     val recordedCalls: MutableList<Call> = mutableListOf()
 
+    var outcomeToReturn: SetDefaultModelOutcome = SetDefaultModelOutcome.Success
+
     override suspend fun invoke(
         modelType: ModelType,
         localConfigId: LocalModelConfigurationId?,
@@ -33,8 +36,9 @@ class FakeSetDefaultModelUseCase : SetDefaultModelUseCase {
         ttsProviderId: TtsProviderId?,
         mediaProviderId: MediaProviderId?,
         liveVoiceProviderId: LiveVoiceProviderId?,
-    ) {
+    ): SetDefaultModelOutcome {
         recordedCalls.add(Call(modelType, localConfigId, apiConfigId))
+        return outcomeToReturn
     }
 }
 

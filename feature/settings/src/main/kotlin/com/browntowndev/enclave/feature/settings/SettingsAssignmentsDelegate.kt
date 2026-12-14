@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,7 +54,7 @@ internal class SettingsAssignmentsDelegate
                     ttsProviderId = ttsProviderId,
                     mediaProviderId = mediaProviderId,
                     liveVoiceProviderId = liveVoiceProviderId,
-                )
+                ).failureOrNull()?.let { throw it }
                 onShowAssignmentDialog(assignmentState, false, null)
             }
         }

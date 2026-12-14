@@ -65,6 +65,7 @@ import com.browntowndev.enclave.application.usecase.byok.ClearDefaultModelUseCas
 import com.browntowndev.enclave.application.usecase.byok.FetchOpenRouterModelEndpointsUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.media.DeleteMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase
@@ -649,6 +650,8 @@ class FakeSetDefaultModelUseCase : SetDefaultModelUseCase {
 
     val calls = mutableListOf<Args>()
 
+    var outcomeToReturn: SetDefaultModelOutcome = SetDefaultModelOutcome.Success
+
     override suspend fun invoke(
         modelType: ModelType,
         localConfigId: LocalModelConfigurationId?,
@@ -656,8 +659,9 @@ class FakeSetDefaultModelUseCase : SetDefaultModelUseCase {
         ttsProviderId: TtsProviderId?,
         mediaProviderId: MediaProviderId?,
         liveVoiceProviderId: LiveVoiceProviderId?,
-    ) {
+    ): SetDefaultModelOutcome {
         calls += Args(modelType, localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId)
+        return outcomeToReturn
     }
 }
 

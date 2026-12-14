@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.settings
 import com.browntowndev.enclave.application.usecase.byok.DeleteApiCredentialsUseCase
 import com.browntowndev.enclave.application.usecase.byok.DeleteApiModelConfigurationUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
+import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.modelconfig.DeleteLocalModelConfigurationUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.DeleteLocalModelUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.DeleteModelPackUseCase
@@ -38,6 +39,27 @@ open class ExecuteModelDeletionWithReassignmentUseCase
                 return Result.failure(IllegalArgumentException("A replacement model is required"))
             }
 
+            if (target is ModelDeletionTarget.LocalModelPreset) {
+                val reassignmentFailure =
+                    suspendRunCatching {
+                        var failure: Throwable? = null
+                        for (modelType in modelTypesNeedingReassignment) {
+                            val slotFailure =
+                                setDefaultModelUseCase(modelType, replacementLocalConfigId, replacementApiConfigId)
+                                    .failureOrNull()
+                            if (slotFailure != null) {
+                                failure = slotFailure
+                                break
+                            }
+                        }
+                        failure
+                    }.getOrElse { return Result.failure(it) }
+                if (reassignmentFailure != null) return Result.failure(reassignmentFailure)
+                return suspendRunCatching {
+                    deleteLocalModelConfigurationUseCase(target.id).getOrThrow()
+                }
+            }
+
             return suspendRunCatching {
                 when (target) {
                     is ModelDeletionTarget.LocalModelAsset -> {
@@ -50,9 +72,6 @@ open class ExecuteModelDeletionWithReassignmentUseCase
                     }
 
                     is ModelDeletionTarget.LocalModelPreset -> {
-                        modelTypesNeedingReassignment.forEach { modelType ->
-                            setDefaultModelUseCase(modelType, replacementLocalConfigId, replacementApiConfigId)
-                        }
                         deleteLocalModelConfigurationUseCase(target.id).getOrThrow()
                     }
 

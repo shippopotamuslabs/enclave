@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDetailUseCase
+import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
@@ -101,7 +102,7 @@ internal class MediaProvidersCoordinator
                                 localConfigId = null,
                                 apiConfigId = null,
                                 mediaProviderId = MediaProviderId(asset.id),
-                            )
+                            ).failureOrNull()?.let { throw it }
                         }
                     } else if (previousDraft?.useAsDefault == true) {
                         val previousModelTypes =
@@ -237,7 +238,7 @@ internal class MediaProvidersCoordinator
                             localConfigId = null,
                             apiConfigId = null,
                             mediaProviderId = mediaId,
-                        )
+                        ).failureOrNull()?.let { throw it }
                     }
                 }
 

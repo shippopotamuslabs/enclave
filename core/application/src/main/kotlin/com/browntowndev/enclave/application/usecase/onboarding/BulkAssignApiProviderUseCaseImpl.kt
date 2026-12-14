@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.onboarding
 import com.browntowndev.enclave.application.usecase.byok.SaveApiCredentialsUseCase
 import com.browntowndev.enclave.application.usecase.byok.SaveApiModelConfigurationUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
+import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.settings.ApiPresetDraft
 import com.browntowndev.enclave.application.usecase.settings.ApiPresetRoutingPolicy
 import com.browntowndev.enclave.application.usecase.settings.toApiModelConfiguration
@@ -25,11 +26,15 @@ class BulkAssignApiProviderUseCaseImpl
             apiKey: String,
             presetDraft: ApiPresetDraft,
             targetSlots: List<ModelType>,
-        ): Result<ApiCredentialsId> =
-            suspendRunCatching {
-                require(credentials.provider.supportsChat) {
-                    "${credentials.provider.displayName} is media-only and cannot be assigned to chat model slots."
-                }
+        ): Result<ApiCredentialsId> {
+            if (!credentials.provider.supportsChat) {
+                return Result.failure(
+                    IllegalArgumentException(
+                        "${credentials.provider.displayName} is media-only and cannot be assigned to chat model slots.",
+                    ),
+                )
+            }
+            return suspendRunCatching {
                 val credentialsId = saveApiCredentialsUseCase(credentials, apiKey)
 
                 val persistedConfiguration =
@@ -42,14 +47,22 @@ class BulkAssignApiProviderUseCaseImpl
                         )
                 val configId = saveApiModelConfigurationUseCase(persistedConfiguration).getOrThrow()
 
-                for (slot in targetSlots) {
-                    setDefaultModelUseCase(
-                        modelType = slot,
-                        localConfigId = null,
-                        apiConfigId = configId,
-                    )
+                val assignmentFailure =
+                    targetSlots.firstNotNullOfOrNull { slot ->
+                        setDefaultModelUseCase(
+                            modelType = slot,
+                            localConfigId = null,
+                            apiConfigId = configId,
+                        ).failureOrNull()
+                    }
+                if (assignmentFailure != null) {
+                    Result.failure(assignmentFailure)
+                } else {
+                    Result.success(credentialsId)
                 }
-
-                credentialsId
-            }
+            }.fold(
+                onSuccess = { it },
+                onFailure = { Result.failure(it) },
+            )
+        }
     }

@@ -44,49 +44,70 @@ open class DeleteLocalModelUseCase
             replacementLocalConfigId: LocalModelConfigurationId? = null,
             replacementApiConfigId: ApiModelConfigurationId? = null,
             replacementMediaProviderId: MediaProviderId? = null,
-        ): Result<Unit> =
-            suspendRunCatching {
-                    // Step 1: Block deletion if this is the last model
-                    if (isLastModel(modelId)) {
-                        throw IllegalStateException("Cannot delete the last model. At least one local or API model must remain.")
-                    }
+        ): Result<Unit> {
+            // Step 1: Block deletion if this is the last model
+            val lastModel =
+                suspendRunCatching { isLastModel(modelId) }.getOrElse { return Result.failure(it) }
+            if (lastModel) {
+                return Result.failure(
+                    IllegalStateException("Cannot delete the last model. At least one local or API model must remain."),
+                )
+            }
 
-                    // Step 2: Check if reassignment is needed
-                    val needingReassignment = getModelTypesNeedingReassignment(modelId)
+            // Step 2: Check if reassignment is needed
+            val needingReassignment =
+                suspendRunCatching { getModelTypesNeedingReassignment(modelId) }
+                    .getOrElse { return Result.failure(it) }
 
-                    if (needingReassignment.isNotEmpty()) {
-                        // Reassignment required but no replacement given - this is a precondition failure
-                        // The UI should have called getModelTypesNeedingReassignment first and shown dialog
-                        require(
-                            replacementLocalConfigId != null ||
-                                replacementApiConfigId != null ||
-                                replacementMediaProviderId != null,
-                        ) {
-                            "Reassignment is required but no replacement was provided"
-                        }
+            if (needingReassignment.isNotEmpty()) {
+                // Reassignment required but no replacement given - this is a precondition failure
+                // The UI should have called getModelTypesNeedingReassignment first and shown dialog
+                val reassignment =
+                    reassignDefaults(
+                        needingReassignment,
+                        replacementLocalConfigId,
+                        replacementApiConfigId,
+                        replacementMediaProviderId,
+                    )
+                if (reassignment.isFailure) return reassignment
+            }
 
-                        // Step 3: Perform reassignment for ALL slots using this model
-                        needingReassignment.forEach { modelType ->
-                            defaultModelRepository.setDefault(
-                                modelType = modelType,
-                                localConfigId = replacementLocalConfigId,
-                                apiConfigId = replacementApiConfigId,
-                                mediaProviderId = replacementMediaProviderId,
-                            )
-                        }
-                    }
+            // Step 4: Soft-delete the model
+            return suspendRunCatching {
+                // Delete physical file
+                modelFileScanner.deleteModelFile(modelId)
 
-                    // Step 4: Soft-delete the model
-                    // Delete physical file
-                    modelFileScanner.deleteModelFile(modelId)
+                // Hard delete ALL configs for this model
+                localModelRepository.deleteAllConfigurationsForAsset(modelId)
 
-                    // Hard delete ALL configs for this model
-                    localModelRepository.deleteAllConfigurationsForAsset(modelId)
+                // LocalModelEntity is PRESERVED (soft-delete - metadata for re-download)
+                // NOT calling localModelRepository.deleteLocalModelMetadata() which would hard-delete
+            }
+        }
 
-                    // LocalModelEntity is PRESERVED (soft-delete - metadata for re-download)
-                    // NOT calling localModelRepository.deleteLocalModelMetadata() which would hard-delete
-                }.onFailure {
+        private suspend fun reassignDefaults(
+            modelTypes: List<ModelType>,
+            replacementLocalConfigId: LocalModelConfigurationId?,
+            replacementApiConfigId: ApiModelConfigurationId?,
+            replacementMediaProviderId: MediaProviderId?,
+        ): Result<Unit> {
+            if (replacementLocalConfigId == null && replacementApiConfigId == null && replacementMediaProviderId == null) {
+                return Result.failure(
+                    IllegalArgumentException("Reassignment is required but no replacement was provided"),
+                )
+            }
+            // Step 3: Perform reassignment for ALL slots using this model
+            return suspendRunCatching {
+                modelTypes.forEach { modelType ->
+                    defaultModelRepository.setDefault(
+                        modelType = modelType,
+                        localConfigId = replacementLocalConfigId,
+                        apiConfigId = replacementApiConfigId,
+                        mediaProviderId = replacementMediaProviderId,
+                    )
                 }
+            }
+        }
 
         /**
          * Checks if a model has any config that is currently a default.

@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.settings
 import com.browntowndev.enclave.application.usecase.FakeUtilityModelPort
 import com.browntowndev.enclave.application.usecase.byok.DeleteApiCredentialsUseCase
 import com.browntowndev.enclave.application.usecase.byok.DeleteApiModelConfigurationUseCase
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.DeleteLocalModelConfigurationUseCase
@@ -125,6 +126,8 @@ private class DeletionRecordingSetDefaultModelUseCase : SetDefaultModelUseCase {
 
     val calls = mutableListOf<Call>()
 
+    var outcomeToReturn: SetDefaultModelOutcome = SetDefaultModelOutcome.Success
+
     override suspend fun invoke(
         modelType: ModelType,
         localConfigId: LocalModelConfigurationId?,
@@ -132,8 +135,9 @@ private class DeletionRecordingSetDefaultModelUseCase : SetDefaultModelUseCase {
         ttsProviderId: TtsProviderId?,
         mediaProviderId: MediaProviderId?,
         liveVoiceProviderId: LiveVoiceProviderId?,
-    ) {
+    ): SetDefaultModelOutcome {
         calls += Call(modelType, localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId)
+        return outcomeToReturn
     }
 }
 
@@ -289,6 +293,31 @@ class ExecuteModelDeletionWithReassignmentUseCaseTest {
                 setDefaultModelUseCase.calls,
             )
             assertEquals(listOf(id), deleteLocalModelConfigurationUseCase.calls)
+        }
+
+    @Test
+    fun `invoke local preset deletion fails when setDefaultModel rejects the replacement`() =
+        runTest {
+            setDefaultModelUseCase.outcomeToReturn =
+                SetDefaultModelOutcome.InvalidAssignment("Replacement is not valid for this slot.")
+            val id = LocalModelConfigurationId("test-id")
+            val replacementId = LocalModelConfigurationId("replacement-id")
+
+            val result =
+                useCase(
+                    target = ModelDeletionTarget.LocalModelPreset(id),
+                    modelTypesNeedingReassignment = listOf(ModelType.MAIN),
+                    replacementLocalConfigId = replacementId,
+                    replacementApiConfigId = null,
+                )
+
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is IllegalArgumentException)
+            assertEquals(
+                "Replacement is not valid for this slot.",
+                result.exceptionOrNull()?.message,
+            )
+            assertEquals(emptyList<LocalModelConfigurationId>(), deleteLocalModelConfigurationUseCase.calls)
         }
 
     @Test

@@ -51,15 +51,31 @@ class PlayStreamingTtsAudioUseCase
 
                     val selection =
                         resolveAssignedModelSelectionUseCase(ModelType.TTS)
-                            ?: throw IllegalStateException("No TTS provider assigned.")
+                    if (selection == null) {
+                        val failure = IllegalStateException("No TTS provider assigned.")
+                        streamingAudioPlayer.stop()
+                        emit(StreamingPlaybackStatus.Error(failure.message.orEmpty(), failure))
+                        return@flow
+                    }
 
                     val ttsAsset =
                         selection.ttsAsset
-                            ?: throw IllegalStateException("Assigned TTS model selection is invalid.")
+                    if (ttsAsset == null) {
+                        val failure = IllegalStateException("Assigned TTS model selection is invalid.")
+                        streamingAudioPlayer.stop()
+                        emit(StreamingPlaybackStatus.Error(failure.message.orEmpty(), failure))
+                        return@flow
+                    }
 
                     val apiKey =
                         apiKeyProvider.getApiKey(ttsAsset.credentialAlias)
-                            ?: throw IllegalStateException("API key not found for TTS provider: ${ttsAsset.displayName}")
+                    if (apiKey == null) {
+                        val failure =
+                            IllegalStateException("API key not found for TTS provider: ${ttsAsset.displayName}")
+                        streamingAudioPlayer.stop()
+                        emit(StreamingPlaybackStatus.Error(failure.message.orEmpty(), failure))
+                        return@flow
+                    }
 
                     val streamingService =
                         ttsServiceFactory.createStreaming(

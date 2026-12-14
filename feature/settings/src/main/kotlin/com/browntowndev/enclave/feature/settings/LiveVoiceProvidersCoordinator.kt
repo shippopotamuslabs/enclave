@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.LiveVoiceProviderDraft
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
@@ -128,7 +129,7 @@ internal class LiveVoiceProvidersCoordinator
                             localConfigId = null,
                             apiConfigId = null,
                             liveVoiceProviderId = LiveVoiceProviderId(asset.id),
-                        )
+                        ).failureOrNull()?.let { throw it }
                     } else if (previousDraft?.useAsDefault == true) {
                         assignmentsUseCases.clearDefaultModel(ModelType.LIVE_VOICE)
                     }
@@ -203,7 +204,7 @@ internal class LiveVoiceProvidersCoordinator
                         localConfigId = null,
                         apiConfigId = null,
                         liveVoiceProviderId = liveVoiceId,
-                    )
+                    ).failureOrNull()?.let { throw it }
                 }
 
                 currentApiKey.value = ""

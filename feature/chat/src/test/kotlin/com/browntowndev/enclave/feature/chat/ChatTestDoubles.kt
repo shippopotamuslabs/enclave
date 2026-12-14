@@ -56,6 +56,7 @@ import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.SharePort
 import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.chat.AssistantPlaceholderResult
 import com.browntowndev.enclave.application.usecase.chat.ChatCapablePresets
@@ -661,6 +662,8 @@ class FakeChatSetDefaultModelUseCase : SetDefaultModelUseCase {
 
     val calls = mutableListOf<Args>()
 
+    var outcomeToReturn: SetDefaultModelOutcome = SetDefaultModelOutcome.Success
+
     override suspend fun invoke(
         modelType: ModelType,
         localConfigId: com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId?,
@@ -668,8 +671,9 @@ class FakeChatSetDefaultModelUseCase : SetDefaultModelUseCase {
         ttsProviderId: com.browntowndev.enclave.domain.model.config.TtsProviderId?,
         mediaProviderId: com.browntowndev.enclave.domain.model.config.MediaProviderId?,
         liveVoiceProviderId: LiveVoiceProviderId?,
-    ) {
+    ): SetDefaultModelOutcome {
         calls += Args(modelType, localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId)
+        return outcomeToReturn
     }
 }
 

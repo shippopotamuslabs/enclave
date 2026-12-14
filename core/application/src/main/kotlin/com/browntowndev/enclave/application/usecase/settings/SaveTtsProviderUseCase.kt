@@ -13,17 +13,19 @@ open class SaveTtsProviderUseCase
     constructor(
         private val repository: TtsProviderPort,
     ) {
-        open suspend operator fun invoke(draft: TtsProviderDraft): Result<TtsProviderId> =
-            suspendRunCatching {
-                if (draft.provider == ApiProvider.FAL) {
-                    val modelName = draft.modelName?.trim().orEmpty()
-                    require(modelName.isNotBlank()) {
-                        "fal.ai TTS requires a model ID."
-                    }
-                    require(ApiProviderModelPolicy.isFalTtsModelCandidate(modelName)) {
-                        "Model '$modelName' is not a supported fal.ai TTS endpoint."
-                    }
+        open suspend operator fun invoke(draft: TtsProviderDraft): Result<TtsProviderId> {
+            if (draft.provider == ApiProvider.FAL) {
+                val modelName = draft.modelName?.trim().orEmpty()
+                if (modelName.isBlank()) {
+                    return Result.failure(IllegalArgumentException("fal.ai TTS requires a model ID."))
                 }
+                if (!ApiProviderModelPolicy.isFalTtsModelCandidate(modelName)) {
+                    return Result.failure(
+                        IllegalArgumentException("Model '$modelName' is not a supported fal.ai TTS endpoint."),
+                    )
+                }
+            }
+            return suspendRunCatching {
                 val finalCredentialAlias = draft.sourceCredentialAlias?.takeIf { it.isNotBlank() } ?: draft.credentialAlias
                 repository.saveTtsProvider(
                     asset =
@@ -39,4 +41,5 @@ open class SaveTtsProviderUseCase
                     apiKey = draft.apiKey.takeIf { it.isNotBlank() },
                 )
             }
+        }
     }

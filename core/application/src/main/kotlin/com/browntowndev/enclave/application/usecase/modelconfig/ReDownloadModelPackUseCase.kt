@@ -20,17 +20,19 @@ open class ReDownloadModelPackUseCase
         private val verifyModelPackCompleteness: VerifyModelPackCompletenessUseCase,
         private val resolveModelCatalog: ResolveModelCatalogUseCase,
     ) {
-        open suspend operator fun invoke(packId: String): Result<List<ScheduledDownload>> =
-            suspendRunCatching {
-                val completeness = verifyModelPackCompleteness(packId).getOrThrow()
-                if (completeness.isComplete) {
-                    return@suspendRunCatching emptyList()
-                }
+        open suspend operator fun invoke(packId: String): Result<List<ScheduledDownload>> {
+            val completeness =
+                verifyModelPackCompleteness(packId).getOrElse { return Result.failure(it) }
+            if (completeness.isComplete) {
+                return Result.success(emptyList())
+            }
 
-                val catalog = resolveModelCatalog().getOrThrow()
-                val pack =
-                    catalog.packById(packId)
-                        ?: throw IllegalArgumentException("Unknown model pack: $packId")
+            val catalog = resolveModelCatalog().getOrElse { return Result.failure(it) }
+            val pack =
+                catalog.packById(packId)
+                    ?: return Result.failure(IllegalArgumentException("Unknown model pack: $packId"))
+
+            return suspendRunCatching {
 
                 val missingFileNames =
                     completeness.members
@@ -61,6 +63,7 @@ open class ReDownloadModelPackUseCase
                     enqueuePackDownload(specsToEnqueue)
                 }
             }
+        }
 
         private fun enqueuePackDownload(fileSpecs: List<DownloadFileSpec>): List<ScheduledDownload> {
             val sessionId = UUID.randomUUID().toString()

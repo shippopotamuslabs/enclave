@@ -24,21 +24,22 @@ class ResolveAssignedImageGenerationTargetUseCase
             if (resolved != null) {
                 return resolved
             }
-            return suspendRunCatching {
-                require(modelType == ModelType.IMAGE_GENERATION || modelType == ModelType.IMAGE_EDIT) {
-                    "Unsupported image model slot: $modelType"
-                }
-                val assignment =
-                    defaultModelRepository.getDefault(modelType)
-                        ?: throw IllegalStateException(modelType.noAssignmentMessage())
+            if (modelType != ModelType.IMAGE_GENERATION && modelType != ModelType.IMAGE_EDIT) {
+                return Result.failure(IllegalArgumentException("Unsupported image model slot: $modelType"))
+            }
+            val assignment =
+                suspendRunCatching { defaultModelRepository.getDefault(modelType) }
+                    .getOrElse { return Result.failure(it) }
+                    ?: return Result.failure(IllegalStateException(modelType.noAssignmentMessage()))
 
-                when {
-                    assignment.mediaProviderId != null ->
-                        resolveRemote(modelType, checkNotNull(assignment.mediaProviderId))
-                    assignment.localConfigId != null ->
-                        localStableDiffusionTargetResolver.resolve(checkNotNull(assignment.localConfigId))
-                    else -> throw IllegalStateException(modelType.noAssignmentMessage())
-                }
+            val mediaProviderId = assignment.mediaProviderId
+            val localConfigId = assignment.localConfigId
+            return when {
+                mediaProviderId != null ->
+                    suspendRunCatching { resolveRemote(modelType, mediaProviderId) }
+                localConfigId != null ->
+                    suspendRunCatching { localStableDiffusionTargetResolver.resolve(localConfigId) }
+                else -> Result.failure(IllegalStateException(modelType.noAssignmentMessage()))
             }
         }
 
