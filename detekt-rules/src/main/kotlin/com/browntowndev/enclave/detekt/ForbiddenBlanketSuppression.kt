@@ -80,11 +80,9 @@ class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
             val normalizedId = ruleId.substringAfterLast(':')
             if (normalizedId !in ENCLAVE_RULE_IDS) continue
             if (isTestSource && normalizedId in TEST_SOURCE_ALLOWLIST) continue
-            // ENC-779 sanctioned exception: UI_DESIGN_SPEC.md §1 names the
-            // shield red `Color.Red` a semantic exception, so ShieldOverlay
-            // may suppress ForbiddenRawColorLiteralInFeatures on that one
-            // declaration. File- and rule-specific; no other site qualifies.
-            if (normalizedId == SHIELD_OVERLAY_RULE_ID && path.endsWith(SHIELD_OVERLAY_PATH_SUFFIX)) continue
+            // Path-scoped sanctioned exceptions (ENC-779): each entry exempts
+            // one rule in one file only; no other site qualifies.
+            if (PATH_SCOPED_EXEMPTIONS.any { it.ruleId == normalizedId && path.endsWith(it.pathSuffix) }) continue
             report(
                 CodeSmell(
                     issue = issue,
@@ -112,8 +110,18 @@ class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
 
         private val TEST_SOURCE_ALLOWLIST = setOf("ForbiddenMockKInTests")
 
-        private const val SHIELD_OVERLAY_RULE_ID = "ForbiddenRawColorLiteralInFeatures"
-        private const val SHIELD_OVERLAY_PATH_SUFFIX = "/ShieldOverlay.kt"
+        /** One rule exempted in one file (matched by path suffix). */
+        private data class PathScopedExemption(val ruleId: String, val pathSuffix: String)
+
+        // UI_DESIGN_SPEC.md §1 names the shield red `Color.Red` a semantic
+        // exception, so ShieldOverlay may suppress the raw-color rule there.
+        private val PATH_SCOPED_EXEMPTIONS =
+            setOf(
+                PathScopedExemption(
+                    ruleId = "ForbiddenRawColorLiteralInFeatures",
+                    pathSuffix = "/ShieldOverlay.kt",
+                ),
+            )
 
         private val ENCLAVE_RULE_IDS =
             setOf(

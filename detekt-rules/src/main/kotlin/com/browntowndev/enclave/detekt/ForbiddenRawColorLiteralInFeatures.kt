@@ -70,12 +70,9 @@ class ForbiddenRawColorLiteralInFeatures(config: Config) : Rule(config) {
         if (!EnclavePathFilters.isEnforced(path)) {
             return
         }
-        // Screenshot fixtures are test sources: they pass literal colors as
-        // inputs to the components under test (e.g. shimmer base/highlight).
-        if (path.contains(SCREENSHOT_TEST_MARKER, ignoreCase = true)) {
-            return
-        }
-
+        // Screenshot fixtures are exempt through the shared enforced-path
+        // guard above: EnclavePathFilters treats /screenshotTest/ sources
+        // as test sources, so hex and named literals are handled identically.
         val selector = expression.selectorExpression?.text ?: return
         if (selector !in FORBIDDEN_NAMED_COLORS) {
             return
@@ -105,7 +102,6 @@ class ForbiddenRawColorLiteralInFeatures(config: Config) : Rule(config) {
 
         private const val COLOR_RECEIVER = "Color"
         private const val COLOR_RECEIVER_SUFFIX = ".Color"
-        private const val SCREENSHOT_TEST_MARKER = "/screenshotTest/"
 
         /** Named `Color` constants banned in enforced modules (ENC-779). */
         val FORBIDDEN_NAMED_COLORS: Set<String> =

@@ -11,6 +11,7 @@ internal object EnclavePathFilters {
             "/detekt-rules/",
             "/test/",
             "/androidTest/",
+            "/screenshotTest/",
         )
 
     private val ENFORCED_PATH_MARKERS =
