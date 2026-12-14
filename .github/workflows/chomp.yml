@@ -14,11 +14,14 @@ name: Chomp Review
 # merge, and a PR with unaddressed Chomp findings does not merge
 # (contracts/WORKFLOW.md).
 #
-# Supply-chain pinning: the reusable workflow and the forge_ref
-# scripts checkout are both pinned to the v2.7.5 release tag of
-# chomp-reviewer, not a mutable branch, and only the secrets the
-# reusable workflow declares are passed — never `secrets: inherit`.
-# Upgrade = bump both pins to the new tag in one commit.
+# Supply-chain pinning: the reusable workflow is pinned to the
+# v2.7.7 release tag of chomp-reviewer in the `uses:` ref below,
+# not a mutable branch, and only the secrets the reusable workflow
+# declares are passed — never `secrets: inherit`. Since v2.7.6 the
+# scripts checkout resolves to the workflow's own pinned commit
+# (CHOMP-102), so the version lives in exactly one place and there
+# is no chomp_ref input to desync.
+# Upgrade = bump the `uses:` ref to the new tag in one commit.
 #
 # The Chomp engine is enabled via the chomp_agent input below
 # (CHOMP-30, 2026-10-30): the agent's consolidated review replaces
@@ -34,9 +37,8 @@ permissions:
 
 jobs:
   chomp-review:
-    uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-review.yml@v2.7.5
+    uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-review.yml@v2.7.7
     with:
-      chomp_ref: v2.7.5
       chomp_agent: "on"
     secrets:
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
