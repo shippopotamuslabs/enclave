@@ -51,7 +51,6 @@ import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.settings.AppTheme
-import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -350,23 +349,6 @@ class SettingsViewModelTest {
                 ),
                 errorHandler,
             )
-        val cacDelegate =
-            SettingsCacDelegate(
-                settingsUseCases.preferences,
-                com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(
-                    com.browntowndev.enclave.core.testing
-                        .FakeCloudSyncPort(),
-                ),
-                com.browntowndev.enclave.application.usecase.cac.TestCacConnectionUseCase(
-                    com.browntowndev.enclave.core.testing
-                        .FakeSettingsPort(),
-                    com.browntowndev.enclave.core.testing
-                        .FakeCacCredentialPort(),
-                    com.browntowndev.enclave.core.testing
-                        .FakeCacConnectionTesterPort(),
-                ),
-                errorHandler,
-            )
         val assignmentsDelegate = SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler)
 
         createUnsubscribedViewModel = {
@@ -390,7 +372,6 @@ class SettingsViewModelTest {
                 localModelsDelegate = localModelsDelegate,
                 apiProvidersDelegate = apiProvidersDelegate,
                 searchDelegate = searchDelegate,
-                cacDelegate = cacDelegate,
                 assignmentsDelegate = assignmentsDelegate,
                 deletionHelper = deletionHelper,
                 errorHandler = errorHandler,
@@ -653,137 +634,6 @@ class SettingsViewModelTest {
             assertEquals(listOf("x-api-key"), saveXApiKeyCalls)
             assertEquals("", viewModel.uiState.value.xSearchEditor.currentApiKey)
             assertEquals(false, viewModel.uiState.value.xSearchEditor.enabled)
-        }
-
-    @Test
-    fun `cac editor defaults empty and cannot save`() =
-        runTest {
-            val editor = viewModel.uiState.value.cacEditor
-
-            assertEquals(CacEditorUiState(), editor)
-            assertFalse(editor.canSave)
-            assertFalse(editor.hasPassword)
-        }
-
-    @Test
-    fun `cac editor reflects persisted config and stored password presence`() =
-        runTest {
-            settingsFlow.value =
-                SettingsData(
-                    cacConfig =
-                        CacConfig(
-                            daemonUrl = "https://stored.example.com",
-                            defaultEnvironment = "stratum",
-                            defaultProject = "cac-live-test",
-                        ),
-                    cacPasswordPresent = true,
-                )
-            runCurrent()
-
-            val editor = viewModel.uiState.value.cacEditor
-            assertEquals("https://stored.example.com", editor.url)
-            assertEquals("stratum", editor.defaultEnvironment)
-            assertEquals("cac-live-test", editor.defaultProject)
-            assertEquals("", editor.currentPassword)
-            assertTrue(editor.passwordPresent)
-            assertTrue(editor.canSave)
-        }
-
-    @Test
-    fun `cac editor save enablement follows entered url and password`() =
-        runTest {
-            viewModel.onCacUrlChange("https://daemon.example.com")
-            assertFalse(viewModel.uiState.value.cacEditor.canSave)
-
-            viewModel.onCacPasswordChange("secret")
-            val editor = viewModel.uiState.value.cacEditor
-            assertEquals("secret", editor.currentPassword)
-            assertTrue(editor.canSave)
-        }
-
-    @Test
-    fun `cac connection test success is invalidated by url or password changes`() =
-        runTest {
-            viewModel.onCacUrlChange("https://daemon.example.com")
-            viewModel.onCacPasswordChange("secret")
-            viewModel.onCacConnectionTestSucceeded(listOf("stratum", "default"))
-
-            var editor = viewModel.uiState.value.cacEditor
-            assertEquals(CacConnectionTestStatus.SUCCESS, editor.connectionTestStatus)
-            assertNotNull(editor.connectionTestFingerprint)
-            assertEquals(listOf("stratum", "default"), editor.environments)
-
-            // Re-entering the same value keeps the successful result.
-            viewModel.onCacUrlChange("https://daemon.example.com")
-            assertEquals(CacConnectionTestStatus.SUCCESS, viewModel.uiState.value.cacEditor.connectionTestStatus)
-
-            viewModel.onCacUrlChange("https://other.example.com")
-            editor = viewModel.uiState.value.cacEditor
-            assertEquals(CacConnectionTestStatus.IDLE, editor.connectionTestStatus)
-            assertEquals(null, editor.connectionTestFingerprint)
-
-            viewModel.onCacConnectionTestSucceeded(listOf("stratum"))
-            viewModel.onCacPasswordChange("different")
-            editor = viewModel.uiState.value.cacEditor
-            assertEquals(CacConnectionTestStatus.IDLE, editor.connectionTestStatus)
-            assertEquals(null, editor.connectionTestFingerprint)
-        }
-
-    @Test
-    fun `onSaveCacSettings saves trimmed config and entered password`() =
-        runTest {
-            viewModel.onCacUrlChange("  https://daemon.example.com  ")
-            viewModel.onCacDefaultEnvironmentChange(" stratum ")
-            viewModel.onCacProjectChange(" cac-live-test ")
-            viewModel.onCacPasswordChange("secret")
-
-            var succeeded = false
-            viewModel.onSaveCacSettings(onSuccess = { succeeded = true })
-            advanceUntilIdle()
-
-            assertEquals(
-                listOf(
-                    CacConfig(
-                        daemonUrl = "https://daemon.example.com",
-                        defaultEnvironment = "stratum",
-                        defaultProject = "cac-live-test",
-                    ),
-                ),
-                saveCacConfigUseCase.calls,
-            )
-            assertEquals(listOf("secret"), saveCacMcpPasswordUseCase.calls)
-            assertEquals("", viewModel.uiState.value.cacEditor.currentPassword)
-            assertTrue(succeeded)
-        }
-
-    @Test
-    fun `onClearCacMcpPassword clears entered password and stored credential`() =
-        runTest {
-            viewModel.onCacPasswordChange("secret")
-
-            viewModel.onClearCacMcpPassword()
-            advanceUntilIdle()
-
-            assertEquals(1, clearCacMcpPasswordUseCase.callCount)
-            assertEquals("", viewModel.uiState.value.cacEditor.currentPassword)
-        }
-
-    @Test
-    fun `onRemoveCacSettings clears editor state and stored credentials`() =
-        runTest {
-            viewModel.onCacUrlChange("https://daemon.example.com")
-            viewModel.onCacPasswordChange("secret")
-            viewModel.onCacDefaultEnvironmentChange("stratum")
-            viewModel.onCacConnectionTestSucceeded(listOf("stratum"))
-
-            var succeeded = false
-            viewModel.onRemoveCacSettings(onSuccess = { succeeded = true })
-            advanceUntilIdle()
-
-            assertEquals(1, clearCacMcpPasswordUseCase.callCount)
-            assertEquals(1, clearCacConfigUseCase.callCount)
-            assertEquals(CacEditorUiState(), viewModel.uiState.value.cacEditor)
-            assertTrue(succeeded)
         }
 
     @Test
@@ -1545,38 +1395,6 @@ class SettingsViewModelTest {
             val updatedPack = viewModel.uiState.value.localModelsSheet.modelPacks.single()
             assertEquals(OptionalPackStatusUi.FAILED, updatedPack.status)
             assertEquals("Download failed", updatedPack.statusLabel)
-        }
-
-    @Test
-    fun `onSaveCacSettings reads latest persisted config when uiState is unsubscribed`() =
-        runTest {
-            val unsubscribedViewModel = createUnsubscribedViewModel()
-            settingsFlow.value =
-                SettingsData(
-                    cacConfig =
-                        CacConfig(
-                            daemonUrl = "https://fresh-cac.example.com",
-                            defaultEnvironment = "stratum",
-                            defaultProject = "enclave",
-                        ),
-                    cacPasswordPresent = true,
-                )
-
-            var succeeded = false
-            unsubscribedViewModel.onSaveCacSettings(onSuccess = { succeeded = true })
-            advanceUntilIdle()
-
-            assertTrue(succeeded)
-            assertEquals(
-                listOf(
-                    CacConfig(
-                        daemonUrl = "https://fresh-cac.example.com",
-                        defaultEnvironment = "stratum",
-                        defaultProject = "enclave",
-                    ),
-                ),
-                saveCacConfigUseCase.calls,
-            )
         }
 
     @Test

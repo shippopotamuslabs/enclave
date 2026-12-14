@@ -93,7 +93,6 @@ data class SettingsUiState(
     val deletion: DeletionFlowUiState = DeletionFlowUiState(),
     val vaultReauthSheet: VaultReauthSheetState = VaultReauthSheetState.Hidden,
     val currentApiKey: String = "",
-    val cacEditor: CacEditorUiState = CacEditorUiState(),
 )
 
 /**

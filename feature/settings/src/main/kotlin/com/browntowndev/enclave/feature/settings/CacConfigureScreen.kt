@@ -55,7 +55,7 @@ private const val CAC_MCP_PASSWORD_HINT =
 @Composable
 internal fun CacConfigureRoute(
     onNavigateBack: () -> Unit,
-    viewModel: SettingsViewModel = hiltViewModel(),
+    viewModel: CacConfigureViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -67,7 +67,7 @@ internal fun CacConfigureRoute(
     }
 
     CacConfigureScreen(
-        editorState = uiState.cacEditor,
+        editorState = uiState,
         onNavigateBack = onNavigateBack,
         onCacUrlChange = viewModel::onCacUrlChange,
         onCacPasswordChange = viewModel::onCacPasswordChange,

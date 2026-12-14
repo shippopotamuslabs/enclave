@@ -138,23 +138,6 @@ class SettingsViewModelEventTest {
                 ),
                 errorHandler,
             )
-        val cacDelegate =
-            SettingsCacDelegate(
-                settingsUseCases.preferences,
-                com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(
-                    com.browntowndev.enclave.core.testing
-                        .FakeCloudSyncPort(),
-                ),
-                com.browntowndev.enclave.application.usecase.cac.TestCacConnectionUseCase(
-                    com.browntowndev.enclave.core.testing
-                        .FakeSettingsPort(),
-                    com.browntowndev.enclave.core.testing
-                        .FakeCacCredentialPort(),
-                    com.browntowndev.enclave.core.testing
-                        .FakeCacConnectionTesterPort(),
-                ),
-                errorHandler,
-            )
         val assignmentsDelegate = SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler)
 
         val dataControlsDelegate = SettingsDataControlsDelegate(settingsUseCases.dataControls, settingsUseCases.preferences, errorHandler)
@@ -180,7 +163,6 @@ class SettingsViewModelEventTest {
                 localModelsDelegate = localModelsDelegate,
                 apiProvidersDelegate = apiProvidersDelegate,
                 searchDelegate = searchDelegate,
-                cacDelegate = cacDelegate,
                 assignmentsDelegate = assignmentsDelegate,
                 deletionHelper = deletionHelper,
                 errorHandler = errorHandler,
