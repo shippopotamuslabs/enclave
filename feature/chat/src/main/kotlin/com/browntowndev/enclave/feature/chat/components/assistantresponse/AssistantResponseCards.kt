@@ -318,7 +318,7 @@ internal fun MediaCard(
                                 Modifier
                                     .fillMaxSize()
                                     .background(
-                                        androidx.compose.ui.graphics.Color.Black
+                                        EnclaveThemeAccessor.colors.mediaStage
                                             .copy(alpha = 0.4f),
                                     ),
                             contentAlignment = Alignment.Center,
@@ -328,7 +328,7 @@ internal fun MediaCard(
                                 style =
                                     EnclaveThemeAccessor.spec.typography.titleMedium.copy(
                                         fontWeight = FontWeight.Bold,
-                                        color = androidx.compose.ui.graphics.Color.White,
+                                        color = EnclaveThemeAccessor.colors.onMedia,
                                     ),
                             )
                         }

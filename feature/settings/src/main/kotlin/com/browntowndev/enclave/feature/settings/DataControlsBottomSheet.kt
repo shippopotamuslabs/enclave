@@ -12,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -23,6 +22,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDestructiveRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
@@ -187,7 +187,7 @@ internal fun DataControlsContent(
     val pending = dc.pendingAction
     if (pending != null) {
         val activeRow = allRows.first { it.pending == pending }
-        AlertDialog(
+        EnclaveAlertDialog(
             onDismissRequest = { if (!dc.isDeleting) actions.onDismissConfirmation() },
             properties =
                 DialogProperties(
