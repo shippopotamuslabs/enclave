@@ -26,14 +26,35 @@ plugins {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        google()
+        // ENC-838: com.github.requery:sqlite-android is JitPack-only
+        // (Central and Google's mirror 404 it). A Central 429 on that
+        // probe is fatal and aborts resolution before JitPack is
+        // reached, so exclude the group everywhere except JitPack.
+        google {
+            content {
+                excludeGroup("com.github.requery")
+            }
+        }
         // ENC-404: Maven Central mirror first (see pluginManagement above).
         maven {
             name = "MavenCentralMirror"
             url = uri("https://maven-central.storage-download.googleapis.com/maven2")
+            content {
+                excludeGroup("com.github.requery")
+            }
         }
-        mavenCentral()
-        maven { url = uri("https://jitpack.io") }
+        mavenCentral {
+            content {
+                excludeGroup("com.github.requery")
+            }
+        }
+        maven {
+            name = "JitPack"
+            url = uri("https://jitpack.io")
+            content {
+                includeGroup("com.github.requery")
+            }
+        }
         maven { url = uri("https://maven.mozilla.org/maven2/") }
     }
 }
