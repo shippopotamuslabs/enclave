@@ -1,18 +1,17 @@
 package com.browntowndev.enclave.core.testing
 
-import com.browntowndev.enclave.domain.model.telemetry.ExceptionRecord
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
+import com.browntowndev.enclave.application.port.telemetry.ExceptionalFailurePort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 
 /** Recording [TelemetryEventPort] fake (ENC-28). */
 class FakeTelemetryEventPort : TelemetryEventPort {
-    val emittedExceptions = mutableListOf<ExceptionRecord>()
     val emittedInferenceOutcomes = mutableListOf<InferenceOutcome>()
     val emittedToolOutcomes = mutableListOf<ToolOutcome>()
     val emittedOperationOutcomes = mutableListOf<OperationOutcome>()
@@ -36,11 +35,6 @@ class FakeTelemetryEventPort : TelemetryEventPort {
         emittedOperationOutcomes += outcome
     }
 
-    override suspend fun emitException(record: ExceptionRecord) {
-        emitFailure?.let { throw it }
-        emittedExceptions += record
-    }
-
     override suspend fun emitProviderMetric(metric: ProviderMetric) {
         emitFailure?.let { throw it }
         emittedProviderMetrics += metric
@@ -57,6 +51,30 @@ class FakeTelemetryCorrelationProvider(
         ),
 ) : TelemetryCorrelationProvider {
     override fun correlationContext(): TelemetryCorrelationContext = context
+}
+
+/** Recording [ExceptionalFailurePort] fake (ENC-281). */
+class FakeExceptionalFailurePort : ExceptionalFailurePort {
+    data class RecordedFailure(
+        val tag: String,
+        val message: String,
+        val throwable: Throwable,
+    )
+
+    val recordedFailures = mutableListOf<RecordedFailure>()
+    val trackingEnabledCalls = mutableListOf<Boolean>()
+
+    override fun recordExceptionalFailure(
+        tag: String,
+        message: String,
+        throwable: Throwable,
+    ) {
+        recordedFailures += RecordedFailure(tag, message, throwable)
+    }
+
+    override fun setExceptionalTrackingEnabled(enabled: Boolean) {
+        trackingEnabledCalls += enabled
+    }
 }
 
 /** Toggleable [AutomaticErrorTrackingGate] fake (ENC-28). */

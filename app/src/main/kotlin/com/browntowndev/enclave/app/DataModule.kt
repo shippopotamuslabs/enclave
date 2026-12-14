@@ -9,10 +9,12 @@ import com.browntowndev.enclave.app.telemetry.TelemetryCorrelationProviderImpl
 import com.browntowndev.enclave.app.telemetry.TelemetryLoggingAdapter
 import com.browntowndev.enclave.core.infrastructure.data.FirebaseAvailability
 import com.browntowndev.enclave.core.infrastructure.data.repository.TelemetryEventRepositoryImpl
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryRouter
 import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadConfig
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryClientBuild
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
+import com.browntowndev.enclave.application.port.telemetry.ExceptionalFailurePort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
@@ -85,4 +87,8 @@ abstract class AppBindingModule {
     @Binds
     @Singleton
     abstract fun bindTelemetryCorrelationProvider(impl: TelemetryCorrelationProviderImpl): TelemetryCorrelationProvider
+
+    @Binds
+    @Singleton
+    abstract fun bindExceptionalFailurePort(impl: TelemetryRouter): ExceptionalFailurePort
 }

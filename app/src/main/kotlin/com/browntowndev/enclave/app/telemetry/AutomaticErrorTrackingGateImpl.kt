@@ -6,8 +6,8 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadScheduler
 import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
+import com.browntowndev.enclave.application.port.telemetry.ExceptionalFailurePort
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
-import com.google.firebase.crashlytics.FirebaseCrashlytics
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,15 +48,16 @@ class AutomaticErrorTrackingCoordinator
     @Inject
     constructor(
         gate: AutomaticErrorTrackingGateImpl,
+        exceptionalFailurePort: ExceptionalFailurePort,
         telemetryUploadScheduler: TelemetryUploadScheduler,
         @ApplicationScope applicationScope: CoroutineScope,
     ) {
         init {
             gate.isEnabledFlow
                 .onEach { isEnabled ->
-                    runCatching {
-                        FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(isEnabled)
-                    }
+                    // ENC-281: the router owns every Crashlytics SDK call,
+                    // including the collection toggle (guarded there).
+                    exceptionalFailurePort.setExceptionalTrackingEnabled(isEnabled)
                     if (isEnabled) {
                         telemetryUploadScheduler.schedule()
                     } else {

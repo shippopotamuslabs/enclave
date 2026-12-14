@@ -9,9 +9,9 @@ import java.nio.file.Files
 
 class EnclaveRulesTest {
     @Test
-    fun provider_registersAllTwelveRules() {
+    fun provider_registersAllThirteenRules() {
         val ruleSet = EnclaveRuleSetProvider().instance(Config.empty)
-        assertEquals(12, ruleSet.rules.size)
+        assertEquals(13, ruleSet.rules.size)
         assertEquals("enclave", ruleSet.id)
     }
 
@@ -525,6 +525,20 @@ class EnclaveRulesTest {
     }
 
     @Test
+    fun portInViewModel_allowsExemptExceptionalFailurePort() {
+        val ktFile =
+            compileSnippet(
+                "app/src/main/kotlin/AutomaticErrorTrackingGateImpl.kt",
+                """
+                class AutomaticErrorTrackingCoordinator(private val exceptionalFailurePort: ExceptionalFailurePort)
+                """.trimIndent(),
+            )
+        val rule = ForbiddenPortInViewModel(Config.empty)
+        rule.visitFile(ktFile)
+        assertTrue(rule.findings.isEmpty())
+    }
+
+    @Test
     fun portInViewModel_allowsExemptLoggingPort() {
         val ktFile =
             compileSnippet(
@@ -702,6 +716,96 @@ class EnclaveRulesTest {
                 fun f() {
                     try { g() } catch (e: Exception) { h(e) }
                 }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    // ---- ENC-281 ForbiddenTelemetrySdkOutsideRouter ----
+
+    private fun telemetrySdkFindings(
+        relativePath: String,
+        code: String,
+    ): Int {
+        val ktFile = compileSnippet(relativePath, code)
+        val rule = ForbiddenTelemetrySdkOutsideRouter(Config.empty)
+        rule.visitFile(ktFile)
+        return rule.findings.size
+    }
+
+    @Test
+    fun telemetrySdk_flagsCrashlyticsImportInFeatureMain() {
+        val findings =
+            telemetrySdkFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                import com.google.firebase.crashlytics.FirebaseCrashlytics
+                fun f() { FirebaseCrashlytics.getInstance() }
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun telemetrySdk_flagsOtelImportInInferenceMain() {
+        val findings =
+            telemetrySdkFindings(
+                "core/infrastructure/inference/src/main/kotlin/Probe.kt",
+                """
+                import io.opentelemetry.api.GlobalOpenTelemetry
+                fun f() { GlobalOpenTelemetry.get() }
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun telemetrySdk_allowsCrashlyticsImportInDataTelemetryRouter() {
+        val findings =
+            telemetrySdkFindings(
+                "core/infrastructure/data/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/data/telemetry/TelemetryRouter.kt",
+                """
+                import com.google.firebase.crashlytics.FirebaseCrashlytics
+                fun f() { FirebaseCrashlytics.getInstance() }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun telemetrySdk_allowsOtelImportInDataRemoteTelemetryEmitter() {
+        val findings =
+            telemetrySdkFindings(
+                "core/infrastructure/data/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/data/remote/telemetry/OtelTelemetryEmitter.kt",
+                """
+                import io.opentelemetry.api.GlobalOpenTelemetry
+                fun f() { GlobalOpenTelemetry.get() }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun telemetrySdk_allowsOtelImportInOtelSdkInitializerBootstrap() {
+        val findings =
+            telemetrySdkFindings(
+                "app/src/main/kotlin/com/browntowndev/enclave/app/telemetry/OtelSdkInitializer.kt",
+                """
+                import io.opentelemetry.android.agent.OpenTelemetryRumInitializer
+                fun f() { OpenTelemetryRumInitializer.initialize }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun telemetrySdk_skipsCrashlyticsImportInTestSources() {
+        val findings =
+            telemetrySdkFindings(
+                "feature/chat/src/test/kotlin/ProbeTest.kt",
+                """
+                import com.google.firebase.crashlytics.FirebaseCrashlytics
+                fun f() { FirebaseCrashlytics.getInstance() }
                 """.trimIndent(),
             )
         assertEquals(0, findings)

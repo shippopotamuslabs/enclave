@@ -5,7 +5,6 @@ import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toEnti
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
-import com.browntowndev.enclave.domain.model.telemetry.ExceptionRecord
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -56,6 +55,7 @@ class OtelTelemetryEmitterTest {
     private val capturedLogs = mutableListOf<CapturedLog>()
     private val capturedMetrics = mutableListOf<CapturedMetric>()
     private val capturedCounters = mutableListOf<CapturedCounter>()
+    private val loggingPort = FakeLoggingPort()
 
     private val correlationProvider =
         FakeTelemetryCorrelationProvider(
@@ -180,7 +180,7 @@ class OtelTelemetryEmitterTest {
             )
         return OtelTelemetryEmitter(
             tokenCache = tokenCache,
-            loggingPort = FakeLoggingPort(),
+            loggingPort = loggingPort,
             correlationProvider = correlationProvider,
             loggerProvider = { fakeLogger() },
             meterProvider = { fakeMeter() },
@@ -238,7 +238,7 @@ class OtelTelemetryEmitterTest {
         }
 
     @Test
-    fun `tool outcome and exception record become structured log records`() =
+    fun `tool outcome becomes a structured log record`() =
         runTest {
             val tool =
                 ToolOutcome(
@@ -252,21 +252,11 @@ class OtelTelemetryEmitterTest {
                     provider = "Tavily",
                     modelId = null,
                 )
-            val exception =
-                ExceptionRecord(
-                    eventId = "evt-exc-1",
-                    timestampMs = 20L,
-                    tag = "ToolExecutor",
-                    message = "boom",
-                    throwableType = "IllegalStateException",
-                    stackTrace = "at com.example.Tool.run",
-                    severity = TelemetrySeverity.ERROR,
-                )
 
-            val result = emitter().emitBatch(listOf(tool.toEntity(), exception.toEntity()))
+            val result = emitter().emitBatch(listOf(tool.toEntity()))
 
             assertTrue(result.isSuccess)
-            assertEquals(2, capturedLogs.size)
+            assertEquals(1, capturedLogs.size)
             val toolLog = capturedLogs[0]
             assertEquals(Severity.INFO, toolLog.severity)
             assertEquals("web_search", stringAttr(toolLog.attributes, "tool.name"))
@@ -275,13 +265,45 @@ class OtelTelemetryEmitterTest {
                 true,
                 toolLog.attributes.asMap()[AttributeKey.booleanKey("success")],
             )
-            val exceptionLog = capturedLogs[1]
-            assertEquals(Severity.ERROR, exceptionLog.severity)
-            assertEquals("ToolExecutor", stringAttr(exceptionLog.attributes, "exception.tag"))
-            assertEquals("boom", stringAttr(exceptionLog.attributes, "exception.message"))
+        }
+
+    // ENC-281: rows persisted under the legacy kind before the OTLP
+    // exception path was deleted are consumed and dropped — the batch
+    // still succeeds (so the upload adapter deletes them) and sibling
+    // events are still emitted.
+    @Test
+    fun `legacy exception-record row is skipped and the batch still succeeds`() =
+        runTest {
+            val legacy =
+                TelemetryEventEntity(
+                    id = "evt-exc-legacy",
+                    eventType = "EXCEPTION_RECORD",
+                    timestampMs = 20L,
+                    severity = "ERROR",
+                    payloadJson =
+                        """{"eventId":"evt-exc-legacy","timestampMs":20,"tag":"ToolExecutor","message":"boom","throwableType":"IllegalStateException","stackTrace":"at com.example.Tool.run","severity":"ERROR","classification":"EXCEPTIONAL"}""",
+                )
+            val tool =
+                ToolOutcome(
+                    eventId = "evt-tool-2",
+                    timestampMs = 30L,
+                    toolName = "web_search",
+                    latencyMs = 55L,
+                    success = true,
+                    errorMessage = null,
+                    severity = TelemetrySeverity.INFO,
+                    provider = "Tavily",
+                    modelId = null,
+                )
+
+            val result = emitter().emitBatch(listOf(legacy, tool.toEntity()))
+
+            assertTrue(result.isSuccess)
+            assertEquals(1, capturedLogs.size)
+            assertEquals("TOOL_OUTCOME", capturedLogs.single().body)
             assertEquals(
-                "IllegalStateException",
-                stringAttr(exceptionLog.attributes, "exception.type"),
+                listOf("OtelTelemetryEmitter" to "Dropping legacy telemetry event EXCEPTION_RECORD"),
+                loggingPort.warningCalls,
             )
         }
 

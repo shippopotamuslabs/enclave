@@ -46,7 +46,10 @@ class ForbiddenPortInViewModel(config: Config) : Rule(config) {
             // Exempt infrastructure ports (ENC-22): logging is cross-cutting
             // telemetry, and the download orchestrator is the assisted,
             // session-scoped runtime its ViewModel exists to drive (ENC-21).
-            // Neither is a repository/data-source port.
+            // Neither is a repository/data-source port. ExceptionalFailurePort
+            // joins them in ENC-281: telemetry emission facades are app-shell
+            // mechanisms owned by the boundary, not outbound ports/use cases
+            // (gospel observability profile), same family as LoggingPort.
             if (typeText in EXEMPT_PORTS) {
                 return@forEach
             }
@@ -66,6 +69,6 @@ class ForbiddenPortInViewModel(config: Config) : Rule(config) {
     companion object {
         private const val PORT_SUFFIX = "Port"
 
-        val EXEMPT_PORTS: Set<String> = setOf("LoggingPort", "ModelDownloadOrchestratorPort")
+        val EXEMPT_PORTS: Set<String> = setOf("LoggingPort", "ModelDownloadOrchestratorPort", "ExceptionalFailurePort")
     }
 }

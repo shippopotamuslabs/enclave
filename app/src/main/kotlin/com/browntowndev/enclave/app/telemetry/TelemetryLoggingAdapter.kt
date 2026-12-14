@@ -8,9 +8,10 @@ import javax.inject.Singleton
 /**
  * Sink-separated [LoggingPort] adapter (ENC-271, ENC-672): [error] delegates
  * locally only and never emits telemetry; [recordExceptionalFailure] delegates
- * to the internal logging port, whose Crashlytics leg (gated by
- * `AutomaticErrorTrackingGate`) is the single home for exceptional failure
- * records. No OTLP `ExceptionRecord` is emitted from this adapter.
+ * to the internal logging port, which logs locally and forwards to the
+ * telemetry router (`ExceptionalFailurePort`, ENC-281) — the single home
+ * for exceptional failure records in Crashlytics. No OTLP exception
+ * record is emitted from this adapter.
  */
 @Singleton
 class TelemetryLoggingAdapter
@@ -48,7 +49,7 @@ class TelemetryLoggingAdapter
         }
 
         // ENC-271: error() is local-only (canon section 11: one home per class).
-        // It never persists an OTLP ExceptionRecord; exceptional failures are
+        // It never persists an OTLP exception record; exceptional failures are
         // recorded exactly once via recordExceptionalFailure at the boundary.
         override fun error(
             tag: String,
@@ -58,10 +59,10 @@ class TelemetryLoggingAdapter
             delegate.error(tag, message, throwable)
         }
 
-        // ENC-672: Crashlytics via the delegate is the single home for
-        // exceptional failures. The former OTLP ExceptionRecord fan-out
-        // is removed; OTel gets at most a bare counter, landing with
-        // ENC-840/ENC-281.
+        // ENC-672/ENC-281: Crashlytics via the delegate (router) is the
+        // single home for exceptional failures; no OTLP exception record
+        // is emitted and the router emits no counter (callers' outcome
+        // emission owns the sanctioned bare counter, ENC-840).
         override fun recordExceptionalFailure(
             tag: String,
             message: String,

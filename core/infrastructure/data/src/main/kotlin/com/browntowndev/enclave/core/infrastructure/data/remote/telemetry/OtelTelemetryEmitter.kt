@@ -1,9 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.telemetry
 
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
-import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toDomain
+import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toDomainOrNull
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
-import com.browntowndev.enclave.domain.model.telemetry.ExceptionRecord
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -33,7 +32,7 @@ import javax.inject.Singleton
  * Emits outbox telemetry events through the OpenTelemetry SDK (ENC-313),
  * replacing the hand-rolled OTLP JSON encoder + OkHttp transport.
  *
- * Inference/tool/exception outcomes become log records with structured
+ * Inference/tool outcomes become log records with structured
  * attributes (provider, model, tool, success, error) at the domain
  * record's own severity — expected failures stay outcome values, never
  * reclassified here. Operation outcomes are dual-signal (log record plus
@@ -69,7 +68,12 @@ class OtelTelemetryEmitter(
             var operationCounter: LongCounter? = null
             events.forEach { entity ->
                 try {
-                    when (val domain = entity.toDomain()) {
+                    when (val domain = entity.toDomainOrNull()) {
+                        // ENC-281: legacy exception-record rows (written before
+                        // the OTLP path was deleted) are consumed and dropped
+                        // here; the batch still succeeds and the upload
+                        // adapter deletes the row with the rest of the batch.
+                        null -> loggingPort.warning(TAG, "Dropping legacy telemetry event ${entity.eventType}")
                         is InferenceOutcome -> emitInferenceOutcome(entity, domain, logger)
                         is ToolOutcome -> emitToolOutcome(entity, domain, logger)
                         is OperationOutcome -> {
@@ -82,7 +86,6 @@ class OtelTelemetryEmitter(
                                     .also { operationCounter = it }
                             emitOperationOutcome(entity, domain, logger, counter)
                         }
-                        is ExceptionRecord -> emitExceptionRecord(entity, domain, logger)
                         is ProviderMetric -> {
                             val metricHistogram =
                                 histogram ?: meterProvider()
@@ -244,21 +247,6 @@ class OtelTelemetryEmitter(
             FailureClassification.EXCEPTIONAL -> "exceptional"
             else -> "expected"
         }
-
-    private fun emitExceptionRecord(
-        entity: TelemetryEventEntity,
-        record: ExceptionRecord,
-        logger: Logger,
-    ) {
-        val attributes =
-            baseAttributes(entity).apply {
-                put(AttributeKey.stringKey("exception.tag"), scrub(record.tag))
-                put(AttributeKey.stringKey("exception.message"), scrub(record.message))
-                put(AttributeKey.stringKey("exception.type"), scrub(record.throwableType))
-                put(AttributeKey.stringKey("exception.stacktrace"), scrub(record.stackTrace))
-            }
-        emitLog(entity, record.severity, logger, attributes.build())
-    }
 
     private fun recordProviderMetric(
         metric: ProviderMetric,

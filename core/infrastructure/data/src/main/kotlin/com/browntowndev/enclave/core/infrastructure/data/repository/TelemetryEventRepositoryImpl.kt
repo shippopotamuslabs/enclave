@@ -4,7 +4,6 @@ import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toEntity
 import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadScheduler
-import com.browntowndev.enclave.domain.model.telemetry.ExceptionRecord
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
@@ -43,10 +42,6 @@ class TelemetryEventRepositoryImpl
 
         override suspend fun emitOperationOutcome(outcome: OperationOutcome) {
             persist(outcome.toEntity())
-        }
-
-        override suspend fun emitException(record: ExceptionRecord) {
-            persist(record.toEntity())
         }
 
         override suspend fun emitProviderMetric(metric: ProviderMetric) {

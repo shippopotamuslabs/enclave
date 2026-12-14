@@ -59,7 +59,6 @@ dependencies {
     // LiteRT
     implementation(libs.litertlm.android)
     implementation(libs.onnxruntime.android)
-    implementation(libs.firebase.crashlytics)
 
     // OpenAI
     implementation(libs.openai.java)

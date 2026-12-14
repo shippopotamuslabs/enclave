@@ -93,7 +93,6 @@ import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
-import com.browntowndev.enclave.domain.model.telemetry.ExceptionRecord
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
@@ -124,6 +123,7 @@ import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import javax.inject.Provider
 import kotlin.io.path.readText
+import kotlin.reflect.full.declaredFunctions
 import kotlin.reflect.full.memberFunctions
 
 /**
@@ -161,14 +161,16 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             }
         }
 
+    // ENC-281: the OTLP exception write path is deleted; exceptional
+    // records live in Crashlytics via the router only. The exact port
+    // surface is asserted so a write path cannot quietly return.
     @Test
-    fun `TEL-011 TelemetryEventPort emitException succeeds`() =
-        runTest {
-            val repository = telemetryEventRepository()
-            assertDoesNotThrow {
-                repository.emitException(sampleExceptionRecord())
-            }
-        }
+    fun `TEL-011 TelemetryEventPort has no exception write path (ENC-281)`() {
+        assertEquals(
+            setOf("emitInferenceOutcome", "emitToolOutcome", "emitOperationOutcome", "emitProviderMetric"),
+            TelemetryEventPort::class.declaredFunctions.map { it.name }.toSet(),
+        )
+    }
 
     @Test
     fun `TEL-012 TelemetryEventPort emitProviderMetric succeeds`() =
@@ -412,15 +414,21 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             assertEquals("TOOL_OUTCOME", dao.insertedEvents.single().eventType)
         }
 
+    // ENC-281: no exception record is buffered anymore — the repository
+    // exposes only the four outcome/metric emits (legacy rows are
+    // dropped at upload; see OtelTelemetryEmitterTest).
     @Test
-    fun `TEL-026 TelemetryEventRepositoryImpl buffers ExceptionRecord`() =
-        runTest {
-            val dao = FakeTelemetryEventDao()
-            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort(), FakeAutomaticErrorTrackingGate(enabled = true))
-            repository.emitException(sampleExceptionRecord())
-            assertEquals(1, dao.insertedEvents.size)
-            assertEquals("EXCEPTION_RECORD", dao.insertedEvents.single().eventType)
-        }
+    fun `TEL-026 TelemetryEventRepositoryImpl buffers no exception record (ENC-281)`() {
+        val emitMethods =
+            TelemetryEventRepositoryImpl::class.declaredFunctions
+                .map { it.name }
+                .filter { it.startsWith("emit") }
+                .toSet()
+        assertEquals(
+            setOf("emitInferenceOutcome", "emitToolOutcome", "emitOperationOutcome", "emitProviderMetric"),
+            emitMethods,
+        )
+    }
 
     @Test
     fun `TEL-027 TelemetryEventRepositoryImpl triggers eviction at 50k rows`() =
@@ -927,22 +935,28 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             assertEquals("PROVIDER_METRIC", dao.insertedEvents.single().eventType)
         }
 
+    // ENC-281: redaction-before-persistence still applies to every
+    // remaining kind; exercised here via InferenceOutcome errorMessage
+    // (the former exception-record case has no write path anymore).
     @Test
     fun `TEL-061 TelemetryEventRepositoryImpl redacts sensitive fields before persistence`() =
         runTest {
             val dao = FakeTelemetryEventDao()
             val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort(), FakeAutomaticErrorTrackingGate(enabled = true))
-            val record =
-                ExceptionRecord(
+            val outcome =
+                InferenceOutcome(
                     eventId = "evt-pii",
                     timestampMs = 1_717_000_000_000L,
-                    tag = "Tool",
-                    message = "Failed for user@example.com with card 4111-1111-1111-1111",
-                    throwableType = "RuntimeException",
-                    stackTrace = "at com.example.Tool.run(/home/user/secret.txt:42)",
+                    provider = "OpenAI",
+                    modelId = "gpt-test",
+                    latencyMs = 10L,
+                    tokenCount = null,
+                    costUsd = null,
+                    success = false,
+                    errorMessage = "Failed for user@example.com with card 4111-1111-1111-1111 at /home/user/secret.txt",
                     severity = TelemetrySeverity.ERROR,
                 )
-            repository.emitException(record)
+            repository.emitInferenceOutcome(outcome)
             val entity = dao.insertedEvents.single()
             assertFalse(entity.payloadJson.contains("user@example.com"))
             assertFalse(entity.payloadJson.contains("4111-1111-1111-1111"))
@@ -1254,17 +1268,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             severity = TelemetrySeverity.INFO,
         )
 
-    private fun sampleExceptionRecord() =
-        ExceptionRecord(
-            eventId = "evt-3",
-            timestampMs = 1_717_000_000_000L,
-            tag = "InferenceService",
-            message = "Connection timeout",
-            throwableType = "java.io.IOException",
-            stackTrace = "at com.example.InferenceService.connect(InferenceService.kt:10)",
-            severity = TelemetrySeverity.ERROR,
-        )
-
     private fun sampleProviderMetric() =
         ProviderMetric(
             eventId = "evt-4",
@@ -1406,7 +1409,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             repository.emitInferenceOutcome(sampleInferenceOutcome())
             repository.emitToolOutcome(sampleToolOutcome())
             repository.emitProviderMetric(sampleProviderMetric())
-            repository.emitException(sampleExceptionRecord())
 
             assertTrue(dao.insertedEvents.isEmpty())
             assertTrue(uniqueWorkInfos(workManager, TelemetryUploadScheduler.ONE_TIME_WORK_NAME).isEmpty())

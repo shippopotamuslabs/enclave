@@ -23,6 +23,7 @@ class EnclaveRuleSetProvider : RuleSetProvider {
                 ForbiddenDomainLogging(config),
                 ForbiddenJsonEncodingInApplication(config),
                 SwallowedCancellationInSuspend(config),
+                ForbiddenTelemetrySdkOutsideRouter(config),
             ),
         )
 

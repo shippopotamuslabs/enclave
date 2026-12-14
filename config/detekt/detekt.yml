@@ -40,6 +40,8 @@ enclave:
     active: true
   SwallowedCancellationInSuspend:
     active: true
+  ForbiddenTelemetrySdkOutsideRouter:
+    active: true
 
 potential-bugs:
   active: true

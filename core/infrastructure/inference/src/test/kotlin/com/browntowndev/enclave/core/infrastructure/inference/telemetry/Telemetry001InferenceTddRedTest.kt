@@ -1,5 +1,5 @@
-// MockK is used only for Anthropic/OpenAI Java SDK clients (com.anthropic.*, com.openai.*) and the
-// Firebase Crashlytics static facade (com.google.firebase.crashlytics.*), third-party SDK boundaries.
+// MockK is used only for Anthropic/OpenAI Java SDK clients (com.anthropic.*, com.openai.*),
+// third-party SDK boundaries.
 @file:Suppress("ForbiddenMockKInTests")
 
 package com.browntowndev.enclave.core.infrastructure.inference.telemetry
@@ -31,8 +31,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
-import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
+import com.browntowndev.enclave.core.testing.FakeExceptionalFailurePort
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
@@ -43,7 +42,6 @@ import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
-import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
@@ -59,7 +57,6 @@ import com.browntowndev.enclave.core.infrastructure.inference.GoogleSdkResult
 import com.browntowndev.enclave.core.infrastructure.inference.RustCompatibleInferenceService
 import com.browntowndev.enclave.core.infrastructure.inference.RustLoopInferenceService
 import com.browntowndev.enclave.core.infrastructure.inference.openai.StreamedOpenAiResponse
-import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.openai.client.OpenAIClient
 import com.openai.models.chat.completions.ChatCompletionCreateParams
 import com.openai.models.responses.ResponseCreateParams
@@ -312,23 +309,24 @@ class Telemetry001InferenceTddRedTest {
             assertEquals(TelemetrySeverity.WARNING, outcome.severity)
         }
 
+    // ENC-281: the adapter logs locally only and delegates exceptional
+    // recording to the router behind ExceptionalFailurePort; Crashlytics
+    // SDK behavior itself is covered by TelemetryRouterTest in :data.
     @Test
-    fun `TEL-051 AndroidLoggingAdapter error does not report when throwable is null`() {
-        mockkStatic(FirebaseCrashlytics::class)
-        val crashlytics = mockk<FirebaseCrashlytics>(relaxed = true)
-        every { FirebaseCrashlytics.getInstance() } returns crashlytics
-        val adapter = AndroidLoggingAdapter(enabledErrorTrackingGate(), FakeTelemetryCorrelationProvider())
+    fun `TEL-051 AndroidLoggingAdapter error does not delegate exceptionally when throwable is null`() {
+        val exceptionalFailurePort = FakeExceptionalFailurePort()
+        val adapter = AndroidLoggingAdapter(exceptionalFailurePort)
         adapter.error("TestTag", "Test message", null)
-        verify(exactly = 0) { crashlytics.recordException(any()) }
+        assertTrue(exceptionalFailurePort.recordedFailures.isEmpty())
     }
 
     @Test
-    fun `TEL-052 AndroidLoggingAdapter error handles Crashlytics failure gracefully`() {
-        mockkStatic(FirebaseCrashlytics::class)
-        every { FirebaseCrashlytics.getInstance() } throws RuntimeException("Not initialized")
-        val adapter = AndroidLoggingAdapter(enabledErrorTrackingGate(), FakeTelemetryCorrelationProvider())
+    fun `TEL-052 AndroidLoggingAdapter error is local-only and preserves the throwable locally`() {
+        val exceptionalFailurePort = FakeExceptionalFailurePort()
+        val adapter = AndroidLoggingAdapter(exceptionalFailurePort)
         val throwable = RuntimeException("Test")
         adapter.error("TestTag", "Test message", throwable)
+        assertTrue(exceptionalFailurePort.recordedFailures.isEmpty())
         // android.util.Log is shadowed by Robolectric; assert the recorded log instead of a static mock.
         val logItem = ShadowLog.getLogsForTag("TestTag").single()
         assertEquals(Log.ERROR, logItem.type)
@@ -338,18 +336,18 @@ class Telemetry001InferenceTddRedTest {
     }
 
     @Test
-    fun `TEL-053 AndroidLoggingAdapter recordExceptionalFailure uses crashlytics log for breadcrumbs not setCustomKey`() {
-        mockkStatic(FirebaseCrashlytics::class)
-        val crashlytics = mockk<FirebaseCrashlytics>(relaxed = true)
-        every { FirebaseCrashlytics.getInstance() } returns crashlytics
-        val adapter = AndroidLoggingAdapter(enabledErrorTrackingGate(), FakeTelemetryCorrelationProvider())
-        // ENC-271: only the exceptional path reaches Crashlytics.
-        adapter.recordExceptionalFailure("TestTag", "Test message", RuntimeException("Test"))
-        verify {
-            crashlytics.log(match { it.contains("TestTag") && it.contains("Test message") })
-        }
-        verify(exactly = 0) { crashlytics.setCustomKey("LogTag", any<String>()) }
-        verify(exactly = 0) { crashlytics.setCustomKey("Message", any<String>()) }
+    fun `TEL-053 AndroidLoggingAdapter recordExceptionalFailure delegates exceptionally exactly once`() {
+        val exceptionalFailurePort = FakeExceptionalFailurePort()
+        val adapter = AndroidLoggingAdapter(exceptionalFailurePort)
+        // ENC-271: only the exceptional path delegates; error() never does.
+        val throwable = RuntimeException("Test")
+        adapter.error("TestTag", "Test message", throwable)
+        assertTrue(exceptionalFailurePort.recordedFailures.isEmpty())
+        adapter.recordExceptionalFailure("TestTag", "Test message", throwable)
+        val recorded = exceptionalFailurePort.recordedFailures.single()
+        assertEquals("TestTag", recorded.tag)
+        assertEquals("Test message", recorded.message)
+        assertEquals(throwable, recorded.throwable)
     }
 
     @Test
@@ -581,7 +579,4 @@ class Telemetry001InferenceTddRedTest {
                 behavior(host)
             }
     }
-
-    private fun enabledErrorTrackingGate(): AutomaticErrorTrackingGate =
-        FakeAutomaticErrorTrackingGate(enabled = true)
 }

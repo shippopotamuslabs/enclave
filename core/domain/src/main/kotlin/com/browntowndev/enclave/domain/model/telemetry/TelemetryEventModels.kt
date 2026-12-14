@@ -31,17 +31,6 @@ data class ToolOutcome(
     val errorType: OperationErrorType? = null,
 )
 
-data class ExceptionRecord(
-    val eventId: String,
-    val timestampMs: Long,
-    val tag: String,
-    val message: String,
-    val throwableType: String,
-    val stackTrace: String,
-    val severity: TelemetrySeverity,
-    val classification: FailureClassification = FailureClassification.EXCEPTIONAL,
-)
-
 data class ProviderMetric(
     val eventId: String,
     val timestampMs: Long,
