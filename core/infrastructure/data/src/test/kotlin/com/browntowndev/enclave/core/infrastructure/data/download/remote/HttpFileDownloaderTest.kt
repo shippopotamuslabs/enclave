@@ -280,6 +280,91 @@ class HttpFileDownloaderTest {
             assertEquals(totalContent, File(result.filePath).readText())
         }
 
+    private suspend fun downloadResumeRestartScenario(
+        firstHeaders: Map<String, String>,
+        firstBody: ByteArray,
+    ) {
+        val existingContent = "existing partial content"
+        val newContent = " - added content"
+        val totalContent = existingContent + newContent
+        File(tempDir, "test-model.gguf.tmp").writeText(existingContent)
+
+        var requestCount = 0
+        handler = { request ->
+            requestCount++
+            if (requestCount == 1) {
+                contentResponse(request, firstBody, code = 206, extraHeaders = firstHeaders)
+            } else {
+                contentResponse(request, totalContent.toByteArray(StandardCharsets.UTF_8))
+            }
+        }
+
+        val result =
+            httpFileDownloader.downloadFile(
+                config = createTestConfig(totalContent),
+                downloadUrl = "https://example.com/model.gguf",
+                targetDirPath = tempDir.absolutePath,
+                existingBytes = existingContent.length.toLong(),
+                progressCallback = null,
+            )
+
+        assertFalse(result.isResumed)
+        assertEquals(totalContent, File(result.filePath).readText())
+    }
+
+    @Test
+    fun downloadFile_restartsFromScratch_whenResumeRangeStartMismatches() =
+        kotlinx.coroutines.test.runTest {
+            val existingContent = "existing partial content"
+            val totalContent = existingContent + " - added content"
+            downloadResumeRestartScenario(
+                firstHeaders =
+                    mapOf(
+                        "Content-Range" to "bytes 0-${totalContent.length - 1}/${totalContent.length}",
+                    ),
+                firstBody = totalContent.toByteArray(StandardCharsets.UTF_8),
+            )
+        }
+
+    @Test
+    fun downloadFile_restartsFromScratch_whenResumeRangeTotalMismatches() =
+        kotlinx.coroutines.test.runTest {
+            val existingContent = "existing partial content"
+            val totalContent = existingContent + " - added content"
+            downloadResumeRestartScenario(
+                firstHeaders =
+                    mapOf(
+                        "Content-Range" to
+                            "bytes ${existingContent.length}-${totalContent.length - 1}/${totalContent.length + 100}",
+                    ),
+                firstBody = " - added content".toByteArray(StandardCharsets.UTF_8),
+            )
+        }
+
+    @Test
+    fun downloadFile_restartsFromScratch_whenResumeContentRangeMissingOrMalformed() =
+        kotlinx.coroutines.test.runTest {
+            val existingContent = "existing partial content"
+            val totalContent = existingContent + " - added content"
+            downloadResumeRestartScenario(
+                firstHeaders =
+                    mapOf(
+                        // Missing "bytes " prefix and malformed total
+                        "Content-Range" to "${existingContent.length}-${totalContent.length - 1}/bogus",
+                    ),
+                firstBody = " - added content".toByteArray(StandardCharsets.UTF_8),
+            )
+        }
+
+    @Test
+    fun downloadFile_restartsFromScratch_whenResumeContentRangeAbsent() =
+        kotlinx.coroutines.test.runTest {
+            downloadResumeRestartScenario(
+                firstHeaders = emptyMap(),
+                firstBody = " - added content".toByteArray(StandardCharsets.UTF_8),
+            )
+        }
+
     @Test
     fun downloadFile_restartsFromScratch_whenServerIgnoresRangeHeader() =
         kotlinx.coroutines.test.runTest {
