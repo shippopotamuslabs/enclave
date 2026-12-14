@@ -92,6 +92,7 @@ fun EnclaveNavGraph(
                 }
             },
             onShowSnackbar = onShowSnackbar,
+            onNavigateToSettings = { navController.navigate(Routes.SETTINGS_GRAPH) },
         )
 
     // Tracks the effective models result for the download screen. Normally equals the startup

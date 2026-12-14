@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -34,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,6 +55,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -60,6 +63,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.browntowndev.enclave.core.ui.component.VideoPlayer
+import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSelectionMark
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveButtonShadowOffset
@@ -113,10 +117,19 @@ internal fun StudioGalleryPane(
     onMediaClick: (String) -> Unit,
     onMediaLongClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    isGenerationConfigured: Boolean = true,
+    onNavigateToSettings: () -> Unit = {},
 ) {
     Box(modifier = modifier) {
         if (groupedGallery.isEmpty() && !isGenerating) {
-            EmptyStudioState(topPadding = topPadding)
+            if (!isGenerationConfigured) {
+                UnconfiguredImageStudioState(
+                    onNavigateToSettings = onNavigateToSettings,
+                    topPadding = topPadding,
+                )
+            } else {
+                EmptyStudioState(topPadding = topPadding)
+            }
         } else {
             StudioGalleryList(
                 groupedGallery = groupedGallery,
@@ -807,6 +820,69 @@ private fun EmptyStudioState(
                 style = EnclaveThemeAccessor.spec.typography.bodyLarge,
                 color = EnclaveThemeAccessor.colors.textMuted,
                 textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun UnconfiguredImageStudioState(
+    onNavigateToSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+    topPadding: Dp = 0.dp,
+) {
+    Box(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .padding(top = topPadding),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = ShippopotamusSpacing.s32),
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .size(72.dp)
+                        .enclaveSurface(
+                            backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
+                            borderColor = enclaveBorderColor(),
+                            withShadow = true,
+                            shadowColor = enclaveShadowColor(),
+                            shadowOffset = enclaveButtonShadowOffset(),
+                        ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    modifier = Modifier.size(36.dp),
+                    tint = EnclaveThemeAccessor.colors.textMuted,
+                )
+            }
+            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
+            Text(
+                text = STUDIO_IMAGE_UNCONFIGURED_TITLE,
+                style = EnclaveThemeAccessor.spec.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = EnclaveThemeAccessor.colors.textPrimary,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
+            Text(
+                text = STUDIO_IMAGE_UNCONFIGURED_BODY,
+                style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                color = EnclaveThemeAccessor.colors.textMuted,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s24))
+            EnclavePrimaryButton(
+                text = STUDIO_IMAGE_UNCONFIGURED_CTA,
+                icon = Icons.Default.Settings,
+                onClick = onNavigateToSettings,
+                modifier = Modifier.widthIn(max = 260.dp),
             )
         }
     }

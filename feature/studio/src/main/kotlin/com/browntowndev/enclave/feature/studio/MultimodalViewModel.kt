@@ -151,6 +151,22 @@ class MultimodalViewModel
                     }
                 }.distinctUntilChanged()
 
+        private val hasImageGenerationModelFlow =
+            combine(
+                observeDefaultModelAssignments(),
+                overrideCoordinator.state,
+            ) { assignments, overrideState ->
+                val hasDefault =
+                    assignments.any { assignment ->
+                        assignment.modelType == ModelType.IMAGE_GENERATION &&
+                            (assignment.mediaProviderId != null || assignment.localConfigId != null)
+                    }
+                val hasEligibleImageOverride =
+                    overrideState.committedOverride is StudioModelOverride.Local ||
+                        overrideState.committedOverride is StudioModelOverride.MediaProvider
+                hasDefault || hasEligibleImageOverride
+            }.distinctUntilChanged()
+
         private val hasImageEditModelFlow =
             observeDefaultModelAssignments()
                 .map { assignments ->
@@ -267,13 +283,15 @@ class MultimodalViewModel
                 _isCapabilitiesLoading,
                 activeProviderFlow,
                 activeModelDisplayNameFlow,
-            ) { capabilities, isCapabilitiesLoading, activeProvider, activeModelDisplayName ->
+                hasImageGenerationModelFlow,
+            ) { capabilities, isCapabilitiesLoading, activeProvider, activeModelDisplayName, hasImageGeneration ->
                 CapabilitiesPlaybackInputs(
                     capabilities = capabilities,
                     isCapabilitiesLoading =
                         isCapabilitiesLoading &&
                             remoteCapabilitiesCoordinator.requiresRemoteCapabilitiesLoading(activeProvider),
                     activeModelDisplayName = activeModelDisplayName,
+                    hasImageGenerationModel = hasImageGeneration,
                 )
             }
 
@@ -290,6 +308,7 @@ class MultimodalViewModel
                     isCapabilitiesLoading = capabilitiesPlayback.isCapabilitiesLoading,
                     speechState = speechState,
                     isPlayingTts = isPlayingTts,
+                    hasImageGenerationModel = capabilitiesPlayback.hasImageGenerationModel,
                     hasImageEditModel = hasImageEdit,
                     hasImageToVideoModel = hasImageToVideo,
                     activeModelDisplayName = capabilitiesPlayback.activeModelDisplayName,
@@ -529,6 +548,7 @@ class MultimodalViewModel
                         speechState = playbackInputs.speechState,
                         isPlayingTts = playbackInputs.isPlayingTts,
                         referenceMediaType = promptInputs.referenceMediaType,
+                        hasImageGenerationModel = playbackInputs.hasImageGenerationModel,
                         hasImageEditModel = playbackInputs.hasImageEditModel,
                         hasImageToVideoModel = playbackInputs.hasImageToVideoModel,
                         activeModelDisplayName = playbackInputs.activeModelDisplayName,
@@ -601,6 +621,12 @@ class MultimodalViewModel
 
             viewModelScope.launch {
                 try {
+                    if (promptCoordinator.mediaType.value == MediaCapability.IMAGE) {
+                        val resolved = resolvedStudioModelFlow.first()
+                        if (resolved.mediaProviderId == null && resolved.localConfigId == null) {
+                            return@launch
+                        }
+                    }
                     val baselineMediaCountForPrompt =
                         uiState.value.groupedGallery
                             .find { group -> group.prompt == submittedPrompt }

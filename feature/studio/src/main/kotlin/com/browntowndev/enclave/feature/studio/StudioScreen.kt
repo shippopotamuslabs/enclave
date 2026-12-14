@@ -48,6 +48,7 @@ fun StudioScreen(
     onNavigateToGallery: () -> Unit,
     onMediaClick: (String) -> Unit,
     onShowSnackbar: (String, String?, (() -> Unit)?) -> Unit,
+    onNavigateToSettings: () -> Unit = {},
     viewModel: MultimodalViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -62,6 +63,7 @@ fun StudioScreen(
             }
         }
     val generationPlaceholderCount = uiState.activeGenerationRemainingPlaceholderCount
+    val isGenerationConfigured = uiState.isGenerationConfigured
     var scrollOnGenerationStart by remember { mutableStateOf(false) }
     val imagePickerLauncher =
         rememberLauncherForActivityResult(
@@ -168,6 +170,7 @@ fun StudioScreen(
                 isContinualGenerationActive = uiState.isContinualGenerationActive,
                 hasImageEditModel = uiState.hasImageEditModel,
                 hasImageToVideoModel = uiState.hasImageToVideoModel,
+                isGenerationConfigured = isGenerationConfigured,
                 onPromptChange = viewModel::onPromptChange,
                 onReferenceImageClick = {
                     val isEnabled = when (uiState.mediaType) {
@@ -202,6 +205,7 @@ fun StudioScreen(
                     }
                     viewModel.generate()
                 },
+                onNavigateToSettings = onNavigateToSettings,
             )
         },
     ) { chrome ->
@@ -213,6 +217,8 @@ fun StudioScreen(
             generationPlaceholderCount = generationPlaceholderCount,
             listState = listState,
             topPadding = chrome.top,
+            isGenerationConfigured = isGenerationConfigured,
+            onNavigateToSettings = onNavigateToSettings,
             onMediaClick = { id ->
                 if (uiState.selectedMediaItemIds.isNotEmpty()) {
                     val asset = groupedGallery.flatMap { it.mediaItems }.find { it.id == id }

@@ -30,4 +30,5 @@ data class StudioNavActions(
     val onNavigateToGalleryDetail: (albumId: String, assetId: String) -> Unit,
     val onSendToStudioFromGallery: (assetId: String, mode: String, prompt: String?) -> Unit,
     val onShowSnackbar: (message: String, actionLabel: String?, onActionClick: (() -> Unit)?) -> Unit,
+    val onNavigateToSettings: () -> Unit = {},
 )

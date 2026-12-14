@@ -207,6 +207,15 @@ class StudioUiStateReducerTest {
         assertEquals(null, state.activeModelDisplayName)
     }
 
+    @Test
+    fun reduce_defaultsHasImageGenerationModelToFalseAndPropagatesTrue() {
+        val defaultState = reducer.reduce(baseParams())
+        val configuredState = reducer.reduce(baseParams().copy(hasImageGenerationModel = true))
+
+        assertFalse(defaultState.hasImageGenerationModel)
+        assertTrue(configuredState.hasImageGenerationModel)
+    }
+
     private fun baseParams(
         prompt: String = "",
         isGenerating: Boolean = false,
