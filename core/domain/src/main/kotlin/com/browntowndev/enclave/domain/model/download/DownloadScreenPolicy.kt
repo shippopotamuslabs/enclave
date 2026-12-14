@@ -159,10 +159,7 @@ object DownloadScreenPlanner {
         if (asset.metadata.requirement.isEssential) {
             return null
         }
-        val qnnPackId =
-            imagePackIdForUtilityType(QnnPackResolution.resolveUtilityType(asset, qnnUtilityLookup))
-        return qnnPackId
-            ?: resolveOptionalPackId(asset, catalog = null)
+        return resolveOptionalPackId(asset, catalog = null, qnnUtilityLookup = qnnUtilityLookup)
             ?: asset.metadata.localFileName.takeIf { it.isNotBlank() }?.let { "asset:$it" }
             ?: "asset:${asset.metadata.sha256}"
     }

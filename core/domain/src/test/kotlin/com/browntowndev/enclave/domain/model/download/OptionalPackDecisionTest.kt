@@ -355,5 +355,27 @@ class OptionalPackDecisionTest {
         )
         assertNull(imagePackIdForUtilityType(com.browntowndev.enclave.domain.model.config.UtilityType.WHISPER))
         assertNull(imagePackIdForUtilityType(null))
+
+        val typelessSd15 =
+            ModelPackTestFixtures.sd15QnnPackUtilityAsset().copy(
+                metadata =
+                    ModelPackTestFixtures.sd15QnnPackUtilityAsset().metadata.copy(
+                        utilityType = null,
+                        sha256 = "custom-sha",
+                        localFileName = "custom.zip",
+                        remoteFileName = "custom-remote.zip",
+                    ),
+            )
+        val lookup =
+            QnnPackUtilityLookup(
+                bySha =
+                    mapOf(
+                        typelessSd15.metadata.sha256.lowercase() to
+                            com.browntowndev.enclave.domain.model.config.UtilityType.SD15_QNN_PACK,
+                    ),
+                byFileName = emptyMap(),
+            )
+        assertEquals(LocalImagePackIds.SD15, resolveOptionalPackId(typelessSd15, catalog = null, qnnUtilityLookup = lookup))
+        assertEquals("asset:custom-remote.zip", resolveOptionalPackId(typelessSd15, catalog = null))
     }
 }

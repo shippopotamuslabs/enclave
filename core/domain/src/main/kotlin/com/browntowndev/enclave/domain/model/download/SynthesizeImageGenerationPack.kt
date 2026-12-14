@@ -9,7 +9,7 @@ import com.browntowndev.enclave.domain.model.media.LocalStableDiffusionModelPoli
  * Used only as a fallback; member metadata (SHA/size) comes from registry, not remote config.
  */
 object SynthesizeImageGenerationPack {
-    const val FALLBACK_PACK_ID = "sd15-t2i"
+    const val FALLBACK_PACK_ID = LocalImagePackIds.SD15
 
     fun fromLocalAssets(localAssets: List<LocalModelAsset>): ModelPack? {
         val diffusion = localAssets.firstOrNull { LocalStableDiffusionModelPolicy.supports(it) } ?: return null

@@ -91,10 +91,6 @@ fun resolveOptionalPackSettingsState(
 }
 
 /**
- * Resolves the canonical catalog `packId` for [asset], or `null` when [asset] does not belong
- * to a catalog pack (including non-diffusion pack members when checking slot packs).
- */
-/**
  * Canonical pack id for a QNN utility pack type, or null for other utility types.
  * Single source of truth for the utility-type to pack mapping (ENC-877).
  */
@@ -106,12 +102,22 @@ fun imagePackIdForUtilityType(utilityType: UtilityType?): String? =
         else -> null
     }
 
+/**
+ * Resolves the canonical catalog `packId` for [asset], or `null` when no step matches.
+ *
+ * Precedence: registry descriptor, then QNN utility pack (metadata utility type,
+ * [qnnUtilityLookup], or catalog-variant inference via [QnnPackResolution.packIdFor]),
+ * then a catalog diffusion member with a matching sha. QNN utility assets resolve
+ * even when [catalog] is null; non-diffusion catalog members return null when
+ * checking slot packs and no earlier step matches.
+ */
 fun resolveCatalogPackId(
     asset: LocalModelAsset,
     catalog: ParsedModelCatalog?,
+    qnnUtilityLookup: QnnPackUtilityLookup = QnnPackUtilityLookup.EMPTY,
 ): String? {
     LocalImageGenerationModelRegistry.descriptorFor(asset)?.packId?.let { return it }
-    imagePackIdForUtilityType(asset.metadata.utilityType)?.let { return it }
+    QnnPackResolution.packIdFor(asset, qnnUtilityLookup)?.let { return it }
     return catalog?.packs
         ?.firstOrNull { pack ->
             pack.members.any { member ->
@@ -130,10 +136,11 @@ fun resolveCatalogPackId(
 fun resolveOptionalPackId(
     asset: LocalModelAsset,
     catalog: ParsedModelCatalog?,
+    qnnUtilityLookup: QnnPackUtilityLookup = QnnPackUtilityLookup.EMPTY,
 ): String? {
     if (asset.metadata.requirement.isEssential) {
         return null
     }
-    return resolveCatalogPackId(asset, catalog)
+    return resolveCatalogPackId(asset, catalog, qnnUtilityLookup)
         ?: asset.metadata.remoteFileName.takeIf { it.isNotBlank() }?.let { "asset:$it" }
 }
