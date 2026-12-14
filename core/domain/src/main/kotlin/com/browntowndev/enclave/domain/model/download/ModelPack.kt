@@ -9,13 +9,10 @@ data class ModelPack(
     val displayName: String,
     val slot: ModelType,
     val members: List<ModelPackMember>,
-    val requirement: CatalogAssetRequirement = CatalogAssetRequirement.defaultForPack(),
+    val requirement: CatalogAssetRequirement = CatalogAssetRequirement.OPTIONAL,
 ) {
     val isEssential: Boolean
         get() = requirement.isEssential
-
-    val isOptional: Boolean
-        get() = requirement.isOptional
 }
 
 data class ModelPackMember(

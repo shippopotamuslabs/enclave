@@ -67,7 +67,7 @@ internal object RemoteModelCatalogMapper {
     fun mapPack(dto: RemoteModelPackDto): RemoteModelPack {
         val requirement =
             dto.requirement?.let(::requireRequirement)
-                ?: CatalogAssetRequirement.defaultForPack()
+                ?: CatalogAssetRequirement.OPTIONAL
         return RemoteModelPack(
             packId = dto.packId,
             displayName = dto.displayName,

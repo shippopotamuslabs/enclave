@@ -8,7 +8,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import java.io.File
 
 class ModelConfigJsonCatalogTest {
     private val json = Json { ignoreUnknownKeys = true }
@@ -117,17 +116,5 @@ class ModelConfigJsonCatalogTest {
                     it.jsonObject["configId"]!!.jsonPrimitive.content == configId
                 }.jsonObject
         assertEquals(expected, config["displayName"]!!.jsonPrimitive.content)
-    }
-
-    private fun resolveRepoRootModelConfig(): File {
-        val moduleDir = File(System.getProperty("user.dir"))
-        val candidates =
-            listOf(
-                File(moduleDir, "model_config.json"),
-                File(moduleDir.parentFile?.parentFile?.parentFile, "model_config.json"),
-                File(moduleDir.parentFile?.parentFile, "model_config.json"),
-                File(moduleDir.parentFile, "model_config.json"),
-            )
-        return candidates.first { it.exists() }
     }
 }

@@ -18,9 +18,6 @@ enum class CatalogAssetRequirement(
     val isEssential: Boolean
         get() = this == ESSENTIAL
 
-    val isOptional: Boolean
-        get() = this == OPTIONAL
-
     companion object {
         fun fromApiValue(value: String?): CatalogAssetRequirement? =
             entries.firstOrNull { entry -> entry.apiValue == value }
@@ -35,11 +32,5 @@ enum class CatalogAssetRequirement(
             } else {
                 OPTIONAL
             }
-
-        /**
-         * Fallback classification for model packs when a legacy live/cached
-         * catalog predates the explicit `requirement` field.
-         */
-        fun defaultForPack(): CatalogAssetRequirement = OPTIONAL
     }
 }

@@ -48,11 +48,6 @@ class CatalogAssetRequirementTest {
     }
 
     @Test
-    fun `defaultForPack returns optional`() {
-        assertEquals(CatalogAssetRequirement.OPTIONAL, CatalogAssetRequirement.defaultForPack())
-    }
-
-    @Test
     fun `fromApiValue parses exact wire values and rejects unknown`() {
         assertEquals(CatalogAssetRequirement.ESSENTIAL, CatalogAssetRequirement.fromApiValue("essential"))
         assertEquals(CatalogAssetRequirement.OPTIONAL, CatalogAssetRequirement.fromApiValue("optional"))

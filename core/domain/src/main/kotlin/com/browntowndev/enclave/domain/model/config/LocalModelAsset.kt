@@ -5,16 +5,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 data class LocalModelAsset(
     val metadata: LocalModelMetadata,
     val configurations: List<LocalModelConfiguration>,
-) {
-    val requirement: CatalogAssetRequirement
-        get() = metadata.requirement
-
-    val isEssential: Boolean
-        get() = metadata.requirement.isEssential
-
-    val isOptional: Boolean
-        get() = metadata.requirement.isOptional
-}
+)
 
 /**
  * Resolves a list of LocalModelAsset into a slot-based map using defaultAssignments

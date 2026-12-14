@@ -883,13 +883,7 @@ class ModelConfigFetcherImplTest {
     @Test
     fun `toLocalModelAssets parses shipped model_config json`() =
         runTest {
-            val configFile =
-                listOf(
-                    java.io.File("model_config.json"),
-                    java.io.File("../model_config.json"),
-                    java.io.File("../../model_config.json"),
-                    java.io.File("../../../model_config.json"),
-                ).first { it.exists() }
+            val configFile = resolveRepoRootModelConfig()
             val body = configFile.readText()
 
             mockConfigResponse(body)
@@ -1045,13 +1039,7 @@ class ModelConfigFetcherImplTest {
         runTest {
             // Parse the SHIPPED model_config.json rather than hand-crafted JSON so the
             // scenario is red until the production catalog carries all three image packs.
-            val configFile =
-                listOf(
-                    java.io.File("model_config.json"),
-                    java.io.File("../model_config.json"),
-                    java.io.File("../../model_config.json"),
-                    java.io.File("../../../model_config.json"),
-                ).first { it.exists() }
+            val configFile = resolveRepoRootModelConfig()
             mockConfigResponse(configFile.readText())
 
             val result = fetcher.fetchParsedCatalog()
@@ -1125,13 +1113,7 @@ class ModelConfigFetcherImplTest {
                 """.trimIndent(),
             )
 
-            val configFile =
-                listOf(
-                    java.io.File("model_config.json"),
-                    java.io.File("../model_config.json"),
-                    java.io.File("../../model_config.json"),
-                    java.io.File("../../../model_config.json"),
-                ).first { it.exists() }
+            val configFile = resolveRepoRootModelConfig()
             mockConfigResponse(configFile.readText())
 
             val result = fetcher.fetchParsedCatalog()
@@ -1195,33 +1177,57 @@ class ModelConfigFetcherImplTest {
     @Test
     fun `fetchParsedCatalog classifies shipped catalog assets and packs and derives identical defaults when requirement omitted`() =
         runTest {
-            val configFile =
-                listOf(
-                    java.io.File("model_config.json"),
-                    java.io.File("../model_config.json"),
-                    java.io.File("../../model_config.json"),
-                    java.io.File("../../../model_config.json"),
-                ).first { it.exists() }
+            val configFile = resolveRepoRootModelConfig()
             val explicitJson = configFile.readText()
             mockConfigResponse(explicitJson)
 
             val explicitCatalog = fetcher.fetchParsedCatalog().getOrThrow()
 
-            assertEquals(6, explicitCatalog.essentialAssets.size)
-            assertEquals(10, explicitCatalog.optionalAssets.size)
-            assertTrue(explicitCatalog.essentialPacks.isEmpty())
-            assertEquals(3, explicitCatalog.optionalPacks.size)
+            val byFileAndUtility =
+                explicitCatalog.assets.associateBy { it.metadata.localFileName to it.metadata.utilityType }
             assertEquals(
                 CatalogAssetRequirement.ESSENTIAL,
-                explicitCatalog.requirementForAssetSha256(ModelPackTestFixtures.WHISPER_SHA),
+                byFileAndUtility["ggml-base.en.bin" to UtilityType.WHISPER]?.metadata?.requirement,
+            )
+            assertEquals(
+                CatalogAssetRequirement.ESSENTIAL,
+                byFileAndUtility["model.onnx" to UtilityType.ONNX_MODEL]?.metadata?.requirement,
+            )
+            assertEquals(
+                CatalogAssetRequirement.ESSENTIAL,
+                byFileAndUtility["vocab.txt" to UtilityType.ONNX_VOCAB]?.metadata?.requirement,
+            )
+            assertEquals(
+                CatalogAssetRequirement.ESSENTIAL,
+                byFileAndUtility["model_q4.onnx" to UtilityType.TITLE_GENERATOR_ENCODER]?.metadata?.requirement,
             )
             assertEquals(
                 CatalogAssetRequirement.OPTIONAL,
-                explicitCatalog.requirementForAssetSha256(ModelPackTestFixtures.SDXL_DIFFUSION_SHA),
+                byFileAndUtility["gemma-4-E4B-it.litertlm" to null]?.metadata?.requirement,
             )
             assertEquals(
                 CatalogAssetRequirement.OPTIONAL,
-                explicitCatalog.requirementForPack(ModelPackTestFixtures.JUGGERNAUT_PACK_ID),
+                byFileAndUtility["stable-diffusion-v1-5-Q4_0.gguf" to null]?.metadata?.requirement,
+            )
+            assertEquals(
+                CatalogAssetRequirement.OPTIONAL,
+                byFileAndUtility["AnythingV5_qnn2.28_8gen2.zip" to UtilityType.SD15_QNN_PACK]?.metadata?.requirement,
+            )
+            assertEquals(
+                CatalogAssetRequirement.OPTIONAL,
+                byFileAndUtility["juggernaut_qnn2.28_8gen3.zip" to null]?.metadata?.requirement,
+            )
+            assertEquals(
+                CatalogAssetRequirement.OPTIONAL,
+                explicitCatalog.packById(ModelPackTestFixtures.PACK_ID)?.requirement,
+            )
+            assertEquals(
+                CatalogAssetRequirement.OPTIONAL,
+                explicitCatalog.packById(ModelPackTestFixtures.SDXL_PACK_ID)?.requirement,
+            )
+            assertEquals(
+                CatalogAssetRequirement.OPTIONAL,
+                explicitCatalog.packById(ModelPackTestFixtures.JUGGERNAUT_PACK_ID)?.requirement,
             )
 
             // Simulate pre-ENC-857 live config (no "requirement" key anywhere in JSON).
@@ -1234,8 +1240,8 @@ class ModelConfigFetcherImplTest {
             val legacyCatalog = fetcher.fetchParsedCatalog().getOrThrow()
 
             assertEquals(
-                explicitCatalog.assets.map { it.metadata.sha256 to it.requirement },
-                legacyCatalog.assets.map { it.metadata.sha256 to it.requirement },
+                explicitCatalog.assets.map { it.metadata.sha256 to it.metadata.requirement },
+                legacyCatalog.assets.map { it.metadata.sha256 to it.metadata.requirement },
             )
             assertEquals(
                 explicitCatalog.packs.map { it.packId to it.requirement },
