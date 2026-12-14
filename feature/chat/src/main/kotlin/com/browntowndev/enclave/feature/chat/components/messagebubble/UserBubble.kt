@@ -275,7 +275,7 @@ private fun FullscreenImageDialog(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.8f))
+                    .background(EnclaveThemeAccessor.colors.mediaStage.copy(alpha = 0.8f))
                     .systemBarsPadding(),
         ) {
             AsyncImage(
@@ -295,7 +295,7 @@ private fun FullscreenImageDialog(
                     Modifier
                         .align(Alignment.TopEnd)
                         .padding(16.dp),
-                iconTint = Color.White,
+                iconTint = EnclaveThemeAccessor.colors.onMedia,
             )
         }
     }

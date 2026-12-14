@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.domain.util.SystemClock
+
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
@@ -73,7 +75,7 @@ class GenerateChatResponseUseCaseSearchToolTest {
             searchIntentClassifier = FakeSearchIntentClassifier(),
             toolExecutor = FakeToolExecutor(),
             ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
-        )
+            clock = SystemClock(),)
 
     @Test
     fun `FAST mode exposes web_search for non-local active models`() =
@@ -118,7 +120,7 @@ class GenerateChatResponseUseCaseSearchToolTest {
                         ),
                     embeddingEngine = FakeEmbeddingEngine(),
                     inferenceLockManager = FakeInferenceLockManager(),
-                )
+                    clock = SystemClock(),)
 
             useCase(
                 prompt = "Find recent Android agent news",
@@ -192,7 +194,7 @@ class GenerateChatResponseUseCaseSearchToolTest {
                         ),
                     embeddingEngine = FakeEmbeddingEngine(),
                     inferenceLockManager = FakeInferenceLockManager(),
-                )
+                    clock = SystemClock(),)
 
             useCase(
                 prompt = "hello",

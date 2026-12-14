@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 
+import com.browntowndev.enclave.domain.util.SystemClock
+
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.application.port.repository.SettingsData
@@ -56,7 +58,7 @@ class CacLifecycleStubDaemonTest {
         credentialPort = FakeCacCredentialPort()
         val sessionPort = CacSessionPortImpl(CacMcpClient(server.okHttpClient), settingsPort, credentialPort)
         store = CacChatBindingStore(dao)
-        manager = CacSessionLifecycleService(sessionPort, store, settingsPort, FakeCacPendingStopSchedulerPort())
+        manager = CacSessionLifecycleService(sessionPort, store, settingsPort, FakeCacPendingStopSchedulerPort(), clock = SystemClock())
     }
 
     @AfterEach

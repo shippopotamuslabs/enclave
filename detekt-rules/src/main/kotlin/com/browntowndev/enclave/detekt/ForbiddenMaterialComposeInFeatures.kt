@@ -200,6 +200,14 @@ class ForbiddenMaterialComposeInFeatures(config: Config) : Rule(config) {
                 "androidx.compose.material3.AssistChip",
                 "androidx.compose.material3.ModalBottomSheet",
                 "androidx.compose.material3.BottomSheetScaffold",
+                // ENC-779: dialog, switch, divider, and progress chrome all
+                // have Enclave* primitives (EnclaveAlertDialog,
+                // EnclaveToggleRow/EnclaveSwitch, EnclaveDivider,
+                // EnclaveCircularProgressIndicator).
+                "androidx.compose.material3.AlertDialog",
+                "androidx.compose.material3.CircularProgressIndicator",
+                "androidx.compose.material3.HorizontalDivider",
+                "androidx.compose.material3.Switch",
                 // Material 2 (legacy)
                 "androidx.compose.material.Button",
                 "androidx.compose.material.Card",

@@ -387,7 +387,7 @@ class ChatViewModelTest {
         runTest {
             val collectJob = backgroundScope.launch { chatViewModel.uiState.collect { } }
             chatViewModel.onMicClick()
-            chatUseCases.listenToSpeechUseCase.events.emit(SpeechState.Listening(0f))
+            chatUseCases.listenToSpeechUseCase.events.emit(SpeechState.Listening(0f, tick = 0L))
             runCurrent()
             chatViewModel.onMicClick()
             runCurrent()

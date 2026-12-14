@@ -48,6 +48,29 @@ class EnclaveTypographySpecTest {
     }
 
     @Test
+    fun preservedOffScaleTokens_bothFamiliesCarryEnc782Values() {
+        // ENC-782: the preserved feature values live in the theme layer as
+        // named tokens, identical in both families, so rendering is unchanged.
+        for (spec in listOf(NeoBrutalistSpec.resolve(dark = true), TonalSpec.resolve(dark = false))) {
+            val typography = spec.typography
+            assertEquals(15.sp, typography.chatIndicator.fontSize)
+            assertEquals(FontWeight.SemiBold, typography.chatIndicator.fontWeight)
+            assertEquals(typography.titleMedium.lineHeight, typography.chatIndicator.lineHeight)
+            assertEquals(10.sp, typography.artifactBadge.fontSize)
+            assertEquals(FontWeight.Black, typography.artifactBadge.fontWeight)
+            assertEquals(0.2.sp, typography.toolCallLetterSpacing)
+            assertEquals(1.sp, typography.onboardingHeadingLetterSpacing)
+            assertEquals(0.5.sp, typography.onboardingSubheadingLetterSpacing)
+            assertEquals(0.8.sp, typography.statLabelLetterSpacing)
+        }
+        assertEquals(18.sp, LlmAssistantBodyTextStyle.fontSize)
+        assertEquals(29.sp, LlmAssistantBodyTextStyle.lineHeight)
+        assertEquals(LlmBodyTextStyle.fontFamily, LlmAssistantBodyTextStyle.fontFamily)
+        assertEquals(LlmBodyTextStyle.fontWeight, LlmAssistantBodyTextStyle.fontWeight)
+        assertEquals(LlmBodyTextStyle.letterSpacing, LlmAssistantBodyTextStyle.letterSpacing)
+    }
+
+    @Test
     fun neoBridgeTypography_matchesFormerTypeKtValuesVerbatim() {
         val typography = TypographyResolver.resolve(NeoBrutalistSpec.resolve(dark = true))
 

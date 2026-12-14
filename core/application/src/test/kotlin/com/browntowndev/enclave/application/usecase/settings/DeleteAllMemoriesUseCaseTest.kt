@@ -29,10 +29,10 @@ class DeleteAllMemoriesUseCaseTest {
             runTest {
                 memoriesRepository.setMemories(
                     listOf(
-                        Memory(id = "mem-1", category = MemoryCategory.FACTS, content = "a"),
-                        Memory(id = "mem-2", category = MemoryCategory.FACTS, content = "b"),
-                        Memory(id = "mem-3", category = MemoryCategory.FACTS, content = "c"),
-                        Memory(id = "mem-4", category = MemoryCategory.FACTS, content = "d"),
+                        Memory(id = "mem-1", category = MemoryCategory.FACTS, content = "a", createdAt = 0L, updatedAt = 0L),
+                        Memory(id = "mem-2", category = MemoryCategory.FACTS, content = "b", createdAt = 0L, updatedAt = 0L),
+                        Memory(id = "mem-3", category = MemoryCategory.FACTS, content = "c", createdAt = 0L, updatedAt = 0L),
+                        Memory(id = "mem-4", category = MemoryCategory.FACTS, content = "d", createdAt = 0L, updatedAt = 0L),
                     ),
                 )
                 useCase()
@@ -54,7 +54,7 @@ class DeleteAllMemoriesUseCaseTest {
         fun `E3 propagates deleteMemory failures`() =
             runTest {
                 memoriesRepository.setMemories(
-                    listOf(Memory(id = "mem-X", category = MemoryCategory.FACTS, content = "x")),
+                    listOf(Memory(id = "mem-X", category = MemoryCategory.FACTS, content = "x", createdAt = 0L, updatedAt = 0L)),
                 )
                 memoriesRepository.deleteMemoryFailure = RuntimeException("db locked")
                 val thrown =

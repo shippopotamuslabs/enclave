@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.domain.util.SystemClock
+
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeMessagePort
@@ -25,7 +27,7 @@ class GenerateChatResponseUseCaseTelemetryPersistenceTest {
                     userMessageId = MessageId("user-1"),
                     defaultAssistantMessageId = TelemetryTestFixtures.mOpenAi1,
                     chatRepository = chatRepository,
-                )
+                    clock = SystemClock(),)
             manager.reduce(
                 MessageGenerationState.TelemetryCaptured(
                     telemetry = TelemetryTestFixtures.telOpenAi1,

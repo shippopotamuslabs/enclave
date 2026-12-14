@@ -78,7 +78,7 @@ class RegenerateEmbeddingsUseCase
                                         task()
                                     } catch (c: CancellationException) {
                                         throw c
-                                    } catch (_: Exception) {
+                                    } catch (ignored: Exception) {
                                         // Per-item failures are isolated between tasks.
                                     } finally {
                                         mutex.withLock {
@@ -129,7 +129,7 @@ class RegenerateEmbeddingsUseCase
             val doc: JsonObject =
                 try {
                     val jsonText = storePort.documentJson(id) ?: return
-                    Json { ignoreUnknownKeys = true }.parseToJsonElement(jsonText) as JsonObject
+                    json.parseToJsonElement(jsonText) as JsonObject
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -148,7 +148,7 @@ class RegenerateEmbeddingsUseCase
                         storePort.recordDocumentBlockEmbedding(compositeId, embedding, hash)
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (_: Exception) {
+                    } catch (ignored: Exception) {
                         // Per-block failures are isolated between blocks.
                     }
                 }
@@ -160,4 +160,10 @@ class RegenerateEmbeddingsUseCase
                 .getInstance("SHA-256")
                 .digest(toByteArray())
                 .joinToString("") { "%02x".format(it) }
+
+        private companion object {
+            // ENC-782: singleton Json (identical config to the former
+            // per-invocation allocation in processDocument).
+            private val json = Json { ignoreUnknownKeys = true }
+        }
     }

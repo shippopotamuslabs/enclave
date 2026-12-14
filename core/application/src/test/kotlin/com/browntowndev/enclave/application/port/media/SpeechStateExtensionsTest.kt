@@ -8,7 +8,7 @@ class SpeechStateExtensionsTest {
     @Test
     fun `isActiveVoiceInput is true during capture pipeline states`() {
         assertTrue(SpeechState.ModelLoading.isActiveVoiceInput)
-        assertTrue(SpeechState.Listening(volume = 0f).isActiveVoiceInput)
+        assertTrue(SpeechState.Listening(volume = 0f, tick = 0L).isActiveVoiceInput)
         assertTrue(SpeechState.Transcribing.isActiveVoiceInput)
     }
 

@@ -12,6 +12,7 @@ import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.impl.utils.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.infrastructure.data.download.ModelDownloadWorker
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.google.common.util.concurrent.Futures
@@ -59,7 +60,7 @@ class DownloadWorkRepositoryTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
         workManager = WorkManager.getInstance(context)
         // Inject UnconfinedTestDispatcher to bypass threading issues in tests
-        repository = DownloadWorkRepository(workManager, UnconfinedTestDispatcher())
+        repository = DownloadWorkRepository(workManager, UnconfinedTestDispatcher(), FakeLoggingPort())
     }
 
     private fun downloadRequest(configure: OneTimeWorkRequest.Builder.() -> Unit = {}): OneTimeWorkRequest =

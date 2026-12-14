@@ -16,10 +16,10 @@ class InferenceOrchestratorObserveKeyLoggingTest {
         val logIndex = source.indexOf("\"InfOrch\"")
 
         assertTrue(debugGuardIndex >= 0, "Expected if (BuildConfig.DEBUG) guard in InferenceOrchestrator")
-        assertTrue(logIndex >= 0, "Expected InfOrch Log.d in InferenceOrchestrator")
+        assertTrue(logIndex >= 0, "Expected InfOrch logging call in InferenceOrchestrator")
         assertTrue(
             debugGuardIndex < logIndex,
-            "InfOrch Log.d must appear inside BuildConfig.DEBUG block",
+            "InfOrch logging call must appear inside BuildConfig.DEBUG block",
         )
     }
 

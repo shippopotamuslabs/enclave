@@ -510,7 +510,8 @@ private fun LocalModelAssetCard(
             rememberSwipeToDismissBoxState(
                 confirmValueChange = { value ->
                     if (value == SwipeToDismissBoxValue.EndToStart) {
-                        onRequestDeleteAsset!!(asset)
+                        // isLocalModelAssetSwipeable guards this block on a non-null callback.
+                        onRequestDeleteAsset?.invoke(asset)
                         false
                     } else {
                         true

@@ -78,7 +78,9 @@ private fun shouldPreferArtifactContent(
  */
 data class ArtifactGenerationResult(
     val request: ArtifactGenerationRequest,
-    val generatedAt: Long = System.currentTimeMillis(),
+    // Supplied by the caller from its injected Clock (ENC-776): domain
+    // code must not read the system clock directly.
+    val generatedAt: Long,
 ) {
     val isPdf: Boolean get() = request.targetFormat == MimeType.PDF
     val isWord: Boolean get() = request.targetFormat == MimeType.WORD

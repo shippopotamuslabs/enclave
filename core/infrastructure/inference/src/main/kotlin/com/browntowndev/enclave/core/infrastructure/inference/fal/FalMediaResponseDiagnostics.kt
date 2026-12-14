@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.fal
 
-import android.util.Log
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.media.ModelGenerationOutputSchema
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -18,14 +18,16 @@ internal object FalMediaResponseDiagnostics {
     private const val URL_LOG_MAX_CHARS = 256
 
     fun logResultFetchFailure(
+        loggingPort: LoggingPort,
         modelId: String,
         fetchUrl: String,
         error: Throwable,
     ) {
-        Log.w(TAG, "fal result fetch failed modelId=$modelId url=$fetchUrl error=${error.message}")
+        loggingPort.warning(TAG, "fal result fetch failed modelId=$modelId url=$fetchUrl error=${error.message}")
     }
 
     fun logVideoUrlExtractionFailure(
+        loggingPort: LoggingPort,
         modelId: String,
         request: FalRequest,
         payload: JsonObject,
@@ -34,7 +36,7 @@ internal object FalMediaResponseDiagnostics {
         resultFetchUrl: String?,
     ) {
         val errorHint = extractPayloadErrorMessage(payload)
-        Log.w(
+        loggingPort.warning(
             TAG,
             buildString {
                 append("No fal video URL extracted")

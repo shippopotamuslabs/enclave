@@ -18,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveGroupDivider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
@@ -162,7 +161,7 @@ private fun StatRow(
             style = EnclaveThemeAccessor.spec.typography.labelSmall,
             color = EnclaveThemeAccessor.colors.accent,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp,
+            letterSpacing = EnclaveThemeAccessor.spec.typography.statLabelLetterSpacing,
         )
         Column(horizontalAlignment = Alignment.End) {
             Text(

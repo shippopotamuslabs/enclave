@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference.media.local
 
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+
 import android.app.ActivityManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
@@ -81,6 +83,7 @@ class LocalStableDiffusionImageGeneratorFailureTest {
             nativeRuntime = runtime,
             inferenceLockManager = lockManager,
             studioRepository = studioRepository,
+            loggingPort = FakeLoggingPort(),
             dispatcher = Dispatchers.Unconfined,
         )
 
@@ -296,6 +299,7 @@ class LocalStableDiffusionImageGeneratorFailureTest {
                     nativeRuntime = runtime,
                     inferenceLockManager = lockManager,
                     studioRepository = studioRepository,
+                    loggingPort = FakeLoggingPort(),
                     dispatcher = Dispatchers.Unconfined,
                 )
 

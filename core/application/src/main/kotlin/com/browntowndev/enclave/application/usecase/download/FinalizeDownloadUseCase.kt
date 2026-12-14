@@ -309,6 +309,7 @@ class FinalizeDownloadUseCase
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
+
                         // Per-slot failures are isolated between slots.
                     }
                 }

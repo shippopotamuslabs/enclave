@@ -11,6 +11,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryIconButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 
+// UI_DESIGN_SPEC.md §1 sanctions shield red `Color.Red` as a semantic
+// exception, so the named-color ban is suppressed for this declaration
+// only (ENC-779; the ENC-778 blanket-suppression rule allowlists this
+// file + rule pair specifically).
+@Suppress("ForbiddenRawColorLiteralInFeatures")
 @Composable
 fun ShieldOverlay(
     reason: String,

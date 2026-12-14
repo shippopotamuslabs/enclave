@@ -20,7 +20,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.core.ui.component.XIcon
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
@@ -86,7 +85,6 @@ fun WebSearchSourceRow(
                 style =
                     EnclaveThemeAccessor.spec.typography.bodyMedium.copy(
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp,
                     ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -97,7 +95,6 @@ fun WebSearchSourceRow(
                     text = source.content,
                     style =
                         EnclaveThemeAccessor.spec.typography.bodySmall.copy(
-                            fontSize = 12.sp,
                             color = EnclaveThemeAccessor.colors.textMuted.copy(alpha = 0.8f),
                         ),
                     maxLines = 2,
@@ -109,7 +106,6 @@ fun WebSearchSourceRow(
                 text = domain,
                 style =
                     EnclaveThemeAccessor.spec.typography.labelSmall.copy(
-                        fontSize = 11.sp,
                         color = EnclaveThemeAccessor.colors.textMuted,
                     ),
                 maxLines = 1,

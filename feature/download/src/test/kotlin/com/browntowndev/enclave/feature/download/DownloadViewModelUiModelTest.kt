@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.download
 
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -67,6 +69,7 @@ class DownloadViewModelUiModelTest {
                         override fun parseProgress(currentDownloads: List<com.browntowndev.enclave.domain.model.download.FileProgress>) = null
                     }),
                 errorHandler = errorHandler,
+                loggingPort = FakeLoggingPort(),
                 modelsResult = result,
                 initialErrorMessage = null,
                 autoStartDownloads = false,
@@ -102,6 +105,7 @@ class DownloadViewModelUiModelTest {
                         override fun parseProgress(currentDownloads: List<com.browntowndev.enclave.domain.model.download.FileProgress>) = null
                     }),
                 errorHandler = errorHandler,
+                loggingPort = FakeLoggingPort(),
                 modelsResult = result,
                 initialErrorMessage = null,
                 autoStartDownloads = false,
@@ -162,6 +166,7 @@ class DownloadViewModelUiModelTest {
                         override fun parseProgress(currentDownloads: List<com.browntowndev.enclave.domain.model.download.FileProgress>) = null
                     }),
                 errorHandler = errorHandler,
+                loggingPort = FakeLoggingPort(),
                 modelsResult = modelsResult,
                 initialErrorMessage = null,
                 autoStartDownloads = false,
@@ -221,6 +226,7 @@ class DownloadViewModelUiModelTest {
                         override fun parseProgress(currentDownloads: List<com.browntowndev.enclave.domain.model.download.FileProgress>) = null
                     }),
                 errorHandler = errorHandler,
+                loggingPort = FakeLoggingPort(),
                 modelsResult = modelsResult,
                 initialErrorMessage = null,
                 autoStartDownloads = false,
@@ -255,6 +261,7 @@ class DownloadViewModelUiModelTest {
                         override fun parseProgress(currentDownloads: List<com.browntowndev.enclave.domain.model.download.FileProgress>) = null
                     }),
                 errorHandler = errorHandler,
+                loggingPort = FakeLoggingPort(),
                 modelsResult = result,
                 initialErrorMessage = null,
                 autoStartDownloads = false,

@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.media.local
 
 import android.app.ActivityManager
 import android.content.Context
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.resolvedImg2ImgDenoiseStrength
@@ -51,6 +52,7 @@ open class LocalStableDiffusionImageGenerator
         private val nativeRuntime: NativeLocalImageGenRuntime,
         private val inferenceLockManager: InferenceLockManager,
         private val studioRepository: StudioPort,
+        private val loggingPort: LoggingPort,
         private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     ) {
         open suspend fun generate(
@@ -173,7 +175,7 @@ open class LocalStableDiffusionImageGenerator
                                     val result = engine.generate(nativeRequest).getOrThrow()
                                     val elapsed = System.currentTimeMillis() - started
                                     if (elapsed > SLOW_GENERATION_WARNING_MS) {
-                                        android.util.Log.w(
+                                        loggingPort.warning(
                                             TAG,
                                             "Local generation exceeded ${SLOW_GENERATION_WARNING_MS}ms (elapsed=$elapsed)",
                                         )

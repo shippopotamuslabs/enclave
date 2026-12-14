@@ -75,7 +75,6 @@ fun EnclavePrimaryButton(
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true)
 @Composable
 private fun EnclavePrimaryButtonPreview() {

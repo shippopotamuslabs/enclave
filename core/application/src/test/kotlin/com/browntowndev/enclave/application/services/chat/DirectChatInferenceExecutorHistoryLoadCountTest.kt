@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.services.chat
 
+import com.browntowndev.enclave.domain.util.SystemClock
+
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.usecase.FakeInferenceFactory
@@ -115,7 +117,7 @@ class DirectChatInferenceExecutorHistoryLoadCountTest {
                     searchIntentClassifier = FakeSearchIntentClassifier(),
                     toolExecutor = FakeToolExecutor(),
                     ioDispatcher = Dispatchers.Unconfined,
-                )
+                    clock = SystemClock(),)
 
             executor
                 .execute(
@@ -184,7 +186,7 @@ class DirectChatInferenceExecutorHistoryLoadCountTest {
                 mediaProviderRepository = FakeMediaProviderPort(),
                 mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                 getProviderCapabilitiesUseCase = capabilities,
-            )
+                clock = SystemClock(),)
 
             val request = preparer(
                 prompt = "what is it?",

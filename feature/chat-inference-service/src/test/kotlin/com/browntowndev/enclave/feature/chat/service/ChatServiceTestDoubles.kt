@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.chat.service
 
+import com.browntowndev.enclave.domain.util.SystemClock
+
 import android.content.ContextWrapper
 import com.browntowndev.enclave.application.services.chat.DirectChatInferenceExecutor
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
@@ -106,7 +108,7 @@ class FakeDirectChatInferenceExecutor :
         searchIntentClassifier = FakeSearchIntentClassifier(),
         toolExecutor = FakeToolExecutor(),
         ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
-    ) {
+        clock = SystemClock(),) {
     val executeCalls = mutableListOf<RecordedExecuteCall>()
     var stopCount = 0
         private set

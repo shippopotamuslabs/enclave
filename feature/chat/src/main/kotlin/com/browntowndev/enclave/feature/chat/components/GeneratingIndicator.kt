@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.core.ui.component.ShimmerText
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
@@ -51,10 +49,7 @@ fun GeneratingIndicator(modifier: Modifier = Modifier) {
                 baseColor = grayColor,
                 highlightColor = highlightColor,
                 style =
-                    EnclaveThemeAccessor.spec.typography.titleMedium.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.sp,
-                    ),
+                    EnclaveThemeAccessor.spec.typography.chatIndicator,
             )
         }
     }

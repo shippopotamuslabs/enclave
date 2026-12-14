@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference.titlegen
 
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+
 import ai.onnxruntime.OrtEnvironment
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
@@ -43,6 +45,7 @@ class TitleGenOnnxIntegrationTest {
         session.use { openSession ->
             val generation =
                 runTitleGeneration(
+                    loggingPort = FakeLoggingPort(),
                     session = openSession,
                     tokenizer = tokenizer,
                     config = config,

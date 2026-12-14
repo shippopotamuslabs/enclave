@@ -29,6 +29,7 @@ class OnDeviceInferenceCancellationImpl
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
+
                     // Best-effort stop; engine may already be idle or shut down.
                 }
             }

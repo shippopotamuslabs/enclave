@@ -83,7 +83,9 @@ data class ToolDefinition(
                                 val exampleElement: JsonElement =
                                     when {
                                         itemsObj?.firstEnumValue() != null -> {
-                                            itemsObj.firstEnumValue()!!
+                                            requireNotNull(itemsObj?.firstEnumValue()) {
+                                                "Array items enum value was checked non-null above"
+                                            }
                                         }
                                         itemsObj?.containsKey("oneOf") == true ||
                                             itemsObj?.containsKey("anyOf") == true ||
@@ -135,7 +137,9 @@ data class ToolDefinition(
                             val inner =
                                 when {
                                     itemsObj?.firstEnumValue() != null -> {
-                                        itemsObj.firstEnumValue()!!.exampleLiteral()
+                                        requireNotNull(itemsObj?.firstEnumValue()) {
+                                            "Array items enum value was checked non-null above"
+                                        }.exampleLiteral()
                                     }
                                     itemsObj?.containsKey("oneOf") == true ||
                                         itemsObj?.containsKey("anyOf") == true ||

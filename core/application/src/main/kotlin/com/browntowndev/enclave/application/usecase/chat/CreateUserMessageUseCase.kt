@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.TransactionProvider
+import com.browntowndev.enclave.domain.util.Clock
 import java.util.Date
 import java.util.UUID
 import javax.inject.Inject
@@ -37,6 +38,7 @@ open class CreateUserMessageUseCase
         private val transactionProvider: TransactionProvider,
         private val messageRepository: MessagePort,
         private val chatRepository: ChatPort,
+        private val clock: Clock,
     ) {
         /**
          * Processes a prompt by saving the user message to the database.
@@ -53,7 +55,7 @@ open class CreateUserMessageUseCase
             transactionProvider.runInTransaction {
                 // If message.chatId is null, create a new chat and update message.chatId
                 if (message.chatId == null) {
-                    val now = Date()
+                    val now = Date(clock.currentTimeMillis())
                     val chatName = generateChatName(message.content.text)
                     val newChat =
                         Chat(
@@ -73,7 +75,7 @@ open class CreateUserMessageUseCase
                     )
                 } else {
                     val chatId = checkNotNull(message.chatId)
-                    val now = System.currentTimeMillis()
+                    val now = clock.currentTimeMillis()
                     val updatedMessage = message.copy(createdAt = now)
                     val userMessageId = messageRepository.saveMessage(updatedMessage)
                     UserPromptResult(

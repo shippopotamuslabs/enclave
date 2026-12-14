@@ -255,6 +255,10 @@ object DataModule {
     @Suppress("SpreadOperator")
     fun provideEnclaveDatabase(
         @ApplicationContext context: Context,
+        // Internal (logcat) port, not the telemetry adapter: TelemetryEventRepositoryImpl
+        // depends on this database's DAOs, and the telemetry LoggingPort adapter depends on
+        // that repository's use case — the unqualified port would close a Dagger cycle.
+        @InternalTelemetryLogging loggingPort: LoggingPort,
     ): EnclaveDatabase =
         Room
             .databaseBuilder(
@@ -281,7 +285,7 @@ object DataModule {
                         SQLiteVecInstaller.createEmbeddingTable(db)
                         SQLiteVecInstaller.createMemoryEmbeddingTable(db)
                         SQLiteVecInstaller.createArtifactBlockEmbeddingTable(db)
-                        SQLiteVecInstaller.pruneOrphanedEmbeddings(db)
+                        SQLiteVecInstaller.pruneOrphanedEmbeddings(db, loggingPort)
                     }
                 },
             ).build()

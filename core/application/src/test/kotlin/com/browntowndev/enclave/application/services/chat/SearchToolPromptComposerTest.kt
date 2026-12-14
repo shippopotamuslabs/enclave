@@ -130,8 +130,8 @@ class SearchToolPromptComposerTest {
     fun `compose formats core memories correctly`() {
         val memories =
             listOf(
-                Memory(category = MemoryCategory.CORE_IDENTITY, content = "I am a helpful assistant."),
-                Memory(category = MemoryCategory.PREFERENCES, content = "User prefers short answers."),
+                Memory(category = MemoryCategory.CORE_IDENTITY, content = "I am a helpful assistant.", createdAt = 0L, updatedAt = 0L),
+                Memory(category = MemoryCategory.PREFERENCES, content = "User prefers short answers.", createdAt = 0L, updatedAt = 0L),
             )
         val composed =
             composer.compose(
@@ -152,7 +152,7 @@ class SearchToolPromptComposerTest {
     fun `composeVolatileTurnContext formats retrieved memories correctly`() {
         val memories =
             listOf(
-                Memory(category = MemoryCategory.FACTS, content = "The sky is blue."),
+                Memory(category = MemoryCategory.FACTS, content = "The sky is blue.", createdAt = 0L, updatedAt = 0L),
             )
         val composed =
             composer.composeVolatileTurnContext(
@@ -168,7 +168,7 @@ class SearchToolPromptComposerTest {
     fun `compose omits retrieved memories from stable system prompt`() {
         val memories =
             listOf(
-                Memory(category = MemoryCategory.FACTS, content = "The sky is blue."),
+                Memory(category = MemoryCategory.FACTS, content = "The sky is blue.", createdAt = 0L, updatedAt = 0L),
             )
         val composed =
             composer.compose(
@@ -245,7 +245,7 @@ class SearchToolPromptComposerTest {
     fun `PP-01 compose renders PSYCHOLOGICAL PROFILE section when profile memory present`() {
         val memories =
             listOf(
-                Memory(category = MemoryCategory.PSYCH_PROFILE, content = "User avoids confrontation in disagreements."),
+                Memory(category = MemoryCategory.PSYCH_PROFILE, content = "User avoids confrontation in disagreements.", createdAt = 0L, updatedAt = 0L),
             )
         val composed =
             composer.compose(
@@ -263,7 +263,7 @@ class SearchToolPromptComposerTest {
     fun `PP-02 compose omits PSYCHOLOGICAL PROFILE section when no profile memory present`() {
         val memories =
             listOf(
-                Memory(category = MemoryCategory.CORE_IDENTITY, content = "Software engineer."),
+                Memory(category = MemoryCategory.CORE_IDENTITY, content = "Software engineer.", createdAt = 0L, updatedAt = 0L),
             )
         val composed =
             composer.compose(
@@ -280,8 +280,8 @@ class SearchToolPromptComposerTest {
     fun `PP-03 compose renders PSYCH_PROFILE section after ABOUT THE USER block`() {
         val memories =
             listOf(
-                Memory(category = MemoryCategory.CORE_IDENTITY, content = "Developer."),
-                Memory(category = MemoryCategory.PSYCH_PROFILE, content = "Tends toward perfectionism."),
+                Memory(category = MemoryCategory.CORE_IDENTITY, content = "Developer.", createdAt = 0L, updatedAt = 0L),
+                Memory(category = MemoryCategory.PSYCH_PROFILE, content = "Tends toward perfectionism.", createdAt = 0L, updatedAt = 0L),
             )
         val composed =
             composer.compose(
@@ -299,7 +299,7 @@ class SearchToolPromptComposerTest {
 
     @Test
     fun `compact static prompt omits psych profile and active tool examples`() {
-        val profileMemory = Memory(category = MemoryCategory.PSYCH_PROFILE, content = "Avoids vulnerability.")
+        val profileMemory = Memory(category = MemoryCategory.PSYCH_PROFILE, content = "Avoids vulnerability.", createdAt = 0L, updatedAt = 0L)
         val prompt =
             composer.compose(
                 baseSystemPrompt = "Be concise.",
@@ -329,7 +329,7 @@ class SearchToolPromptComposerTest {
     fun `PP-04 PSYCH_PROFILE content appears in stable compose output not volatile context`() {
         // The retrieval layer already excludes PSYCH_PROFILE (MemoryRetrievalPolicy.CHAT_EXCLUDED_CATEGORIES).
         // This test verifies the stable system prompt is the correct injection path.
-        val profileMemory = Memory(category = MemoryCategory.PSYCH_PROFILE, content = "Avoids vulnerability.")
+        val profileMemory = Memory(category = MemoryCategory.PSYCH_PROFILE, content = "Avoids vulnerability.", createdAt = 0L, updatedAt = 0L)
         val composed =
             composer.compose(
                 baseSystemPrompt = "Base",

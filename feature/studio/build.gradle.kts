@@ -39,6 +39,7 @@ tasks.withType<Test>().configureEach {
 dependencies {
     implementation(project(":core:domain"))
     implementation(project(":core:application"))
+    implementation(project(":core:infrastructure:logging"))
     implementation(project(":core:presentation:ui"))
 
     // AndroidX Core
@@ -82,6 +83,7 @@ dependencies {
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
+    testImplementation(libs.robolectric.junit.platform)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(project(":core:support:testing"))
