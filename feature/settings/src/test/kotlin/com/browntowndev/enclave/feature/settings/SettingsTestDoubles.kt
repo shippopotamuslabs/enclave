@@ -141,8 +141,13 @@ import com.browntowndev.enclave.application.usecase.settings.UpdateShowSearchPro
 import com.browntowndev.enclave.application.usecase.settings.UpdateThemeUseCase
 import com.browntowndev.enclave.application.usecase.settings.UpdateXSearchEnabledUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 
 /**
  * Recording [ViewModelErrorHandler] fake for settings tests (ENC-28): the
@@ -1236,3 +1241,14 @@ class FakeSettingsUseCases(
     override val memories: FakeSettingsMemoriesUseCases = FakeSettingsMemoriesUseCases(),
     override val dataControls: FakeSettingsDataControlsUseCases = FakeSettingsDataControlsUseCases(),
 ) : com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
+
+/**
+ * Keeps [SettingsViewModel.uiState] subscribed in unit tests when [kotlinx.coroutines.flow.SharingStarted.WhileSubscribed]
+ * is active, matching how the Compose route collects state.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun SettingsViewModel.subscribeUiStateForTest(): TestScope {
+    val scope = TestScope(UnconfinedTestDispatcher())
+    scope.launch { uiState.collect {} }
+    return scope
+}

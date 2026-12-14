@@ -12,8 +12,11 @@ import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesPort
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -134,10 +137,17 @@ class OssLicensesBottomSheetTest {
     @Nested
     inner class ViewModelEndToEnd {
         private lateinit var viewModel: SettingsViewModel
+        private lateinit var uiStateSubscription: TestScope
 
         @BeforeEach
         fun setup() {
             viewModel = buildMinimalViewModel()
+            uiStateSubscription = viewModel.subscribeUiStateForTest()
+        }
+
+        @AfterEach
+        fun tearDown() {
+            uiStateSubscription.cancel()
         }
 
         // S3-01

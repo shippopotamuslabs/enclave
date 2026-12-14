@@ -51,6 +51,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+private const val STATE_SHARING_TIMEOUT_MS = 5_000L
+
 @Suppress("TooManyFunctions", "LargeClass")
 @HiltViewModel
 internal class SettingsViewModel
@@ -139,14 +141,29 @@ internal class SettingsViewModel
         private val cacEditorFlow =
             combine(persistedSettingsFlow, _cacState, _currentCacPassword) { persisted, transient, password ->
                 cacDelegate.buildCacEditorUiState(persisted, transient, password)
-            }
+            }.distinctUntilChanged()
 
         private val usageSpendSummaryFlow =
-            _usageSpendPeriod.flatMapLatest { period ->
-                observeUsageSpendSummaryUseCase(period.toDomain())
-            }
+            _usageSpendPeriod
+                .flatMapLatest { period ->
+                    observeUsageSpendSummaryUseCase(period.toDomain())
+                }.distinctUntilChanged()
 
-        private val _themeFamily = MutableStateFlow(ThemeFamilyUi.Tonal)
+        private val themeFamilyFlow =
+            observeThemePreferencesUseCase()
+                .map { prefs ->
+                    when (prefs.family) {
+                        ThemeFamily.Tonal -> ThemeFamilyUi.Tonal
+                        ThemeFamily.NeoBrutalist -> ThemeFamilyUi.NeoBrutalist
+                    }
+                }.distinctUntilChanged()
+
+        private val _themeFamily: StateFlow<ThemeFamilyUi> =
+            themeFamilyFlow.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STATE_SHARING_TIMEOUT_MS),
+                initialValue = ThemeFamilyUi.Tonal,
+            )
 
         val uiState: StateFlow<SettingsUiState> =
             combine(
@@ -192,22 +209,9 @@ internal class SettingsViewModel
                 state.copy(home = state.home.copy(themeFamily = family), currentApiKey = apiKey, cacEditor = cacEditor)
             }.stateIn(
                 scope = viewModelScope,
-                started = SharingStarted.Eagerly,
+                started = SharingStarted.WhileSubscribed(STATE_SHARING_TIMEOUT_MS),
                 initialValue = SettingsUiState(),
             )
-
-        init {
-            localModelsDelegate.observeActiveLocalModels(viewModelScope, localModelAssetsFlow, _localModelsState)
-            viewModelScope.launch {
-                observeThemePreferencesUseCase().collect { prefs ->
-                    _themeFamily.value =
-                        when (prefs.family) {
-                            ThemeFamily.Tonal -> ThemeFamilyUi.Tonal
-                            ThemeFamily.NeoBrutalist -> ThemeFamilyUi.NeoBrutalist
-                        }
-                }
-            }
-        }
 
         fun onThemeFamilyChange(family: ThemeFamilyUi) {
             viewModelScope.launch {

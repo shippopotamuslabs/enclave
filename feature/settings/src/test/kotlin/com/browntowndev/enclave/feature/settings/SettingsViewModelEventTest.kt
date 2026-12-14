@@ -14,8 +14,11 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapp
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.domain.model.config.*
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -26,6 +29,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 @ExtendWith(MainDispatcherRule::class)
 class SettingsViewModelEventTest {
     private lateinit var viewModel: SettingsViewModel
+    private lateinit var uiStateSubscription: TestScope
     private val memoriesRepository =
         com.browntowndev.enclave.core.testing
             .FakeMemoriesPort()
@@ -195,6 +199,12 @@ class SettingsViewModelEventTest {
                 observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(FakeThemePreferencesPort()),
                 setThemeFamilyUseCase = SetThemeFamilyUseCase(FakeThemePreferencesPort()),
             )
+        uiStateSubscription = viewModel.subscribeUiStateForTest()
+    }
+
+    @AfterEach
+    fun tearDown() {
+        uiStateSubscription.cancel()
     }
 
     @Test

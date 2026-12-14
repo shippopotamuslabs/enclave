@@ -21,18 +21,6 @@ internal class SettingsLocalModelsDelegate
         private val deletionHelper: SettingsDeletionHelper,
         private val errorHandler: ViewModelErrorHandler,
     ) {
-        fun observeActiveLocalModels(
-            scope: CoroutineScope,
-            localModelAssetsFlow: kotlinx.coroutines.flow.Flow<List<com.browntowndev.enclave.domain.model.config.LocalModelAsset>>,
-            localModelsState: MutableStateFlow<LocalModelsTransientState>,
-        ) {
-            scope.launch {
-                localModelAssetsFlow.collect { assets ->
-                    localModelsState.update { it.copy(availableToDownloadModels = assets) }
-                }
-            }
-        }
-
         fun onShowModelConfigSheet(
             localModelsState: MutableStateFlow<LocalModelsTransientState>,
             show: Boolean,

@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
+import app.cash.turbine.test
 import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.theme.ObserveThemePreferencesUseCase
@@ -50,10 +51,13 @@ import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -116,6 +120,8 @@ class SettingsViewModelTest {
     private val logoutUseCase = FakeLogoutUseCase()
     private val getAuthStateUseCase = FakeGetAuthStateUseCase()
     private val entitlementPort = FakeEntitlementPort()
+    private val themePreferencesPort = FakeThemePreferencesPort()
+    private lateinit var uiStateSubscription: TestScope
 
     private val memoriesRepository =
         com.browntowndev.enclave.core.testing
@@ -390,9 +396,15 @@ class SettingsViewModelTest {
                         com.browntowndev.enclave.core.testing.download
                             .FakeDownloadWorkObserverPort(),
                     ),
-                observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(FakeThemePreferencesPort()),
-                setThemeFamilyUseCase = SetThemeFamilyUseCase(FakeThemePreferencesPort()),
+                observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(themePreferencesPort),
+                setThemeFamilyUseCase = SetThemeFamilyUseCase(themePreferencesPort),
             )
+        uiStateSubscription = viewModel.subscribeUiStateForTest()
+    }
+
+    @AfterEach
+    fun tearDown() {
+        uiStateSubscription.cancel()
     }
 
     @Test
@@ -423,6 +435,21 @@ class SettingsViewModelTest {
         runTest {
             assertEquals(AppThemeUi.SYSTEM, viewModel.uiState.value.home.theme)
             assertTrue(viewModel.uiState.value.home.hapticResponse)
+        }
+
+    @Test
+    fun `theme family preference flows reactively into home state`() =
+        runTest {
+            viewModel.uiState.test {
+                val initial = awaitItem()
+                assertEquals(ThemeFamilyUi.Tonal, initial.home.themeFamily)
+
+                viewModel.onThemeFamilyChange(ThemeFamilyUi.NeoBrutalist)
+
+                val updated = awaitItem()
+                assertEquals(ThemeFamilyUi.NeoBrutalist, updated.home.themeFamily)
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
     @Test
