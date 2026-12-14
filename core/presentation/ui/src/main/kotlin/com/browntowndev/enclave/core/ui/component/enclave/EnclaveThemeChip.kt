@@ -58,7 +58,6 @@ fun EnclaveThemeChip(
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveThemeChipPreview() {

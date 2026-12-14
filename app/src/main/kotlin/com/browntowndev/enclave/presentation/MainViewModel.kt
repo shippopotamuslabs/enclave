@@ -161,7 +161,6 @@ class MainViewModel
             }
         }
 
-        @Suppress("TooGenericExceptionCaught")
         private fun initializeApp() {
             viewModelScope.launch {
                 val isLocked = vaultSession.isVaultLocked()

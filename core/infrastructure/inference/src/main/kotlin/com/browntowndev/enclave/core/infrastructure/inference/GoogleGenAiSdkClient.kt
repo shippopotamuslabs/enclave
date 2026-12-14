@@ -61,7 +61,7 @@ internal class GoogleGenAiSdkClientImpl(
         modelsApiProvider: () -> Models,
         modelType: ModelType,
         loggingPort: LoggingPort,
-        @Suppress("UnusedPrivateParameter", "UnusedPrivateProperty") dummy: Unit = Unit,
+        @Suppress("UnusedPrivateProperty") dummy: Unit = Unit,
     ) : this(
         clientProvider = { throw UnsupportedOperationException("Caches require Client, but only Models provider was supplied") },
         modelType = modelType,

@@ -200,7 +200,7 @@ open class GenerateChatResponseUseCase
                                 extractedUrlTracker.clear()
                             }
                         }
-                    } catch (_: Throwable) {
+                    } catch (ignored: Throwable) {
                         // Degraded: post-turn persistence/embedding failure is tolerated;
                         // the terminal outcome was already emitted to the collector.
                     }

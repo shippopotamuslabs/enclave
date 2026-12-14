@@ -73,7 +73,6 @@ fun EnclaveNavRow(
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveNavRowPreview() {

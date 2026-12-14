@@ -82,7 +82,6 @@ fun EnclaveSearchField(
     )
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveSearchFieldPreview() {

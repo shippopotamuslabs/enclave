@@ -62,7 +62,6 @@ fun EnclaveGroupDivider(modifier: Modifier = Modifier) {
     )
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveSettingsSectionPreview() {

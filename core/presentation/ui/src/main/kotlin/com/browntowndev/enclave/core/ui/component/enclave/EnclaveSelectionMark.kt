@@ -58,7 +58,6 @@ fun EnclaveSelectionMark(
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true, backgroundColor = 0xFF333333)
 @Composable
 private fun EnclaveSelectionMarkPreview() {

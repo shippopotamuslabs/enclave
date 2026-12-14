@@ -78,7 +78,7 @@ class RegenerateEmbeddingsUseCase
                                         task()
                                     } catch (c: CancellationException) {
                                         throw c
-                                    } catch (_: Exception) {
+                                    } catch (ignored: Exception) {
                                         // Per-item failures are isolated between tasks.
                                     } finally {
                                         mutex.withLock {
@@ -148,7 +148,7 @@ class RegenerateEmbeddingsUseCase
                         storePort.recordDocumentBlockEmbedding(compositeId, embedding, hash)
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (_: Exception) {
+                    } catch (ignored: Exception) {
                         // Per-block failures are isolated between blocks.
                     }
                 }

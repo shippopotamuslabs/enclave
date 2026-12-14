@@ -387,7 +387,6 @@ private fun ConfigSelectionCard(
     )
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true, name = "Assignment Selection Content")
 @Composable
 private fun PreviewAssignmentSelectionContent() {

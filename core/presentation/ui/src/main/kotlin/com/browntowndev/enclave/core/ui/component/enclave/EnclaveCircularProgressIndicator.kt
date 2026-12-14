@@ -104,7 +104,6 @@ fun EnclaveCircularProgressIndicator(
 
 @Preview(showBackground = true, backgroundColor = 0xFF18181B)
 @Composable
-@Suppress("UnusedPrivateMember")
 private fun EnclaveCircularProgressIndicatorPreview() {
     EnclaveTheme {
         EnclaveCircularProgressIndicator()
@@ -113,7 +112,6 @@ private fun EnclaveCircularProgressIndicatorPreview() {
 
 @Preview(showBackground = true, backgroundColor = 0xFF18181B)
 @Composable
-@Suppress("UnusedPrivateMember")
 private fun EnclaveCircularProgressIndicatorDeterminatePreview() {
     EnclaveTheme {
         EnclaveCircularProgressIndicator(progress = { 0.6f })
