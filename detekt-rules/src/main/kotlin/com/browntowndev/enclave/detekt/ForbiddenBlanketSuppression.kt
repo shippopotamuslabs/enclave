@@ -1,0 +1,115 @@
+package com.browntowndev.enclave.detekt
+
+import io.gitlab.arturbosch.detekt.api.CodeSmell
+import io.gitlab.arturbosch.detekt.api.Config
+import io.gitlab.arturbosch.detekt.api.Debt
+import io.gitlab.arturbosch.detekt.api.Entity
+import io.gitlab.arturbosch.detekt.api.Issue
+import io.gitlab.arturbosch.detekt.api.Rule
+import io.gitlab.arturbosch.detekt.api.Severity
+import org.jetbrains.kotlin.psi.KtAnnotationEntry
+import org.jetbrains.kotlin.psi.KtExpression
+import org.jetbrains.kotlin.psi.KtLiteralStringTemplateEntry
+import org.jetbrains.kotlin.psi.KtStringTemplateExpression
+
+/**
+ * Enforces narrow suppressions (ENC-778): a blanket `@file:Suppress` header
+ * silences every present and future finding of the named rules in a file, so
+ * debt hides instead of being fixed or filed. File-level suppressions are
+ * capped at [MAX_FILE_LEVEL_SUPPRESSIONS] rule IDs; anything wider belongs on
+ * the specific declaration that needs it. Suppressing a custom `enclave` rule
+ * is forbidden at any level, because those rules encode architecture and
+ * testing contracts — the one sanctioned exception is
+ * `ForbiddenMockKInTests` in test sources, where MockK is allowed for
+ * third-party SDK types with a justification comment (see
+ * [ForbiddenMockKInTests]). Matching is syntax-only (annotation entries and
+ * their string arguments), mirroring the other rules in this set.
+ */
+class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
+    override val issue =
+        Issue(
+            id = "ForbiddenBlanketSuppression",
+            severity = Severity.CodeSmell,
+            description =
+                "Do not use blanket suppressions. A @file:Suppress may name at most " +
+                    "$MAX_FILE_LEVEL_SUPPRESSIONS rules, and custom enclave rules may not be " +
+                    "suppressed outside the test-source ForbiddenMockKInTests allowlist. " +
+                    "Fix the finding or suppress it on the specific declaration instead.",
+            debt = Debt.TWENTY_MINS,
+        )
+
+    override fun visitAnnotationEntry(annotationEntry: KtAnnotationEntry) {
+        super.visitAnnotationEntry(annotationEntry)
+        if (annotationEntry.shortName?.asString() != SUPPRESS_ANNOTATION) return
+        val ruleIds = annotationEntry.valueArguments.mapNotNull { argument -> stringValue(argument.getArgumentExpression()) }
+        if (ruleIds.isEmpty()) return
+
+        val path = annotationEntry.containingKtFile.virtualFilePath ?: ""
+        val isTestSource = TestPathFilters.isTestSource(path)
+
+        for (ruleId in ruleIds) {
+            val normalizedId = ruleId.substringAfterLast(':')
+            if (normalizedId !in ENCLAVE_RULE_IDS) continue
+            if (isTestSource && normalizedId in TEST_SOURCE_ALLOWLIST) continue
+            report(
+                CodeSmell(
+                    issue = issue,
+                    entity = Entity.from(annotationEntry),
+                    message =
+                        "Forbidden suppression of custom enclave rule `$normalizedId`. Fix the finding " +
+                            "instead of suppressing the contract it enforces (ENC-778).",
+                ),
+            )
+        }
+
+        val isFileLevel = annotationEntry.useSiteTarget?.text == FILE_USE_SITE_TARGET
+        if (isFileLevel && ruleIds.size > MAX_FILE_LEVEL_SUPPRESSIONS) {
+            report(
+                CodeSmell(
+                    issue = issue,
+                    entity = Entity.from(annotationEntry),
+                    message =
+                        "Blanket @file:Suppress names ${ruleIds.size} rules; at most " +
+                            "$MAX_FILE_LEVEL_SUPPRESSIONS are allowed. Remove the header, fix the " +
+                            "findings, and suppress any remainder on the specific declaration (ENC-778).",
+                ),
+            )
+        }
+    }
+
+    private fun stringValue(expression: KtExpression?): String? =
+        when (expression) {
+            is KtStringTemplateExpression ->
+                expression.entries.singleOrNull()?.let { entry ->
+                    (entry as? KtLiteralStringTemplateEntry)?.text
+                }
+            else -> null
+        }
+
+    companion object {
+        private const val SUPPRESS_ANNOTATION = "Suppress"
+        private const val FILE_USE_SITE_TARGET = "file"
+        private const val MAX_FILE_LEVEL_SUPPRESSIONS = 3
+
+        private val TEST_SOURCE_ALLOWLIST = setOf("ForbiddenMockKInTests")
+
+        private val ENCLAVE_RULE_IDS =
+            setOf(
+                "ForbiddenMaterialComposeInFeatures",
+                "ForbiddenRawColorLiteralInFeatures",
+                "ForbiddenMockKInTests",
+                "ForbiddenVerifyInViewModelTests",
+                "ForbiddenRepositoryInViewModel",
+                "ForbiddenDomainTypeInComposable",
+                "ForbiddenPortInViewModel",
+                "ForbiddenDomainTypeInUiState",
+                "ForbiddenUseCaseInFeatureMapper",
+                "ForbiddenDomainLogging",
+                "ForbiddenJsonEncodingInApplication",
+                "ForbiddenNonNullAssertion",
+                "ForbiddenSystemClockInCore",
+                "ForbiddenDirectAndroidLog",
+                "ForbiddenBlanketSuppression",
+            )
+    }
+}

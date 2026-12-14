@@ -9,9 +9,9 @@ import java.nio.file.Files
 
 class EnclaveRulesTest {
     @Test
-    fun provider_registersAllFourteenRules() {
+    fun provider_registersAllFifteenRules() {
         val ruleSet = EnclaveRuleSetProvider().instance(Config.empty)
-        assertEquals(14, ruleSet.rules.size)
+        assertEquals(15, ruleSet.rules.size)
         assertEquals("enclave", ruleSet.id)
     }
 
@@ -855,6 +855,126 @@ class EnclaveRulesTest {
                 """
                 class AuditLog { fun d(tag: String, message: String) {} }
                 fun f(log: AuditLog) { log.d("Tag", "hello") }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    // ---- ENC-778: ForbiddenBlanketSuppression ----
+
+    private fun blanketSuppressionFindings(
+        relativePath: String,
+        code: String,
+    ): Int {
+        val ktFile = compileSnippet(relativePath, code)
+        val rule = ForbiddenBlanketSuppression(Config.empty)
+        rule.visitFile(ktFile)
+        return rule.findings.size
+    }
+
+    @Test
+    fun blanketSuppression_flagsFileHeaderWithMoreThanThreeRuleIds() {
+        val findings =
+            blanketSuppressionFindings(
+                "core/application/src/main/kotlin/Probe.kt",
+                """
+                @file:Suppress("MaxLineLength", "MagicNumber", "LongMethod", "LargeClass")
+
+                package probe
+
+                class Probe
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun blanketSuppression_allowsFileHeaderWithThreeOrFewerRuleIds() {
+        val findings =
+            blanketSuppressionFindings(
+                "core/application/src/main/kotlin/Probe.kt",
+                """
+                @file:Suppress("MaxLineLength", "MagicNumber", "LongMethod")
+
+                package probe
+
+                class Probe
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun blanketSuppression_flagsEnclaveRuleSuppressionInMainSources() {
+        val findings =
+            blanketSuppressionFindings(
+                "core/application/src/main/kotlin/Probe.kt",
+                """
+                @file:Suppress("ForbiddenNonNullAssertion")
+
+                package probe
+
+                class Probe
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun blanketSuppression_flagsEnclaveRuleSuppressionOnADeclarationInMainSources() {
+        val findings =
+            blanketSuppressionFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                @Suppress("ForbiddenDomainLogging")
+                class Probe
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun blanketSuppression_allowsForbiddenMockKInTestsSuppressionInTestSources() {
+        val findings =
+            blanketSuppressionFindings(
+                "core/infrastructure/data/src/test/kotlin/ProbeTest.kt",
+                """
+                @file:Suppress("ForbiddenMockKInTests")
+
+                package probe
+
+                class ProbeTest
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun blanketSuppression_flagsForbiddenMockKInTestsSuppressionInMainSources() {
+        val findings =
+            blanketSuppressionFindings(
+                "core/infrastructure/data/src/main/kotlin/Probe.kt",
+                """
+                @file:Suppress("ForbiddenMockKInTests")
+
+                package probe
+
+                class Probe
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun blanketSuppression_allowsOrdinarySingleRuleSuppressionOnADeclaration() {
+        val findings =
+            blanketSuppressionFindings(
+                "core/application/src/main/kotlin/Probe.kt",
+                """
+                class Probe {
+                    @Suppress("LongMethod")
+                    fun f() {}
+                }
                 """.trimIndent(),
             )
         assertEquals(0, findings)
