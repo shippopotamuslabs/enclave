@@ -37,6 +37,8 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.onboarding.OnboardingViewModel
 
+// ENC-782: the uppercase heading letter-spacing is off-scale (heading tokens carry 0.sp); preserve-mode, suppressed here only.
+@Suppress("ForbiddenRawTypographyAndShapeLiteralsInFeatures")
 @Composable
 fun WelcomeAgeGateStep(
     ageConfirmed: Boolean,

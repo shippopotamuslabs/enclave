@@ -20,6 +20,8 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * Engine loading indicator shown during ENGINE_LOADING state.
  * Shows a gray shimmer "Loading [model] engine..." text with animated orb.
  */
+// ENC-782: 15.sp is off-scale (the titleMedium token is 16.sp in both families); preserve-mode, suppressed here only.
+@Suppress("ForbiddenRawTypographyAndShapeLiteralsInFeatures")
 @Composable
 fun EngineLoadingIndicator(
     modelDisplayName: String,

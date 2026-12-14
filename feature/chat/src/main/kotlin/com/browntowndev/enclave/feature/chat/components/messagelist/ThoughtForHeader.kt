@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.R
 
+// ENC-782: 15.sp is off-scale (the titleMedium token is 16.sp in both families); preserve-mode, suppressed here only.
+@Suppress("ForbiddenRawTypographyAndShapeLiteralsInFeatures")
 @Composable
 internal fun ThoughtForHeader(
     modifier: Modifier = Modifier,

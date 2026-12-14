@@ -24,6 +24,8 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
+// ENC-782: the uppercase heading letter-spacing is off-scale (heading tokens carry 0.sp); preserve-mode, suppressed here only.
+@Suppress("ForbiddenRawTypographyAndShapeLiteralsInFeatures")
 @Composable
 fun CompletionStep(
     isSaving: Boolean,

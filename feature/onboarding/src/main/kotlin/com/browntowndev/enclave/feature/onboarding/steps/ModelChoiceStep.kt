@@ -46,6 +46,8 @@ import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiStat
 import com.browntowndev.enclave.feature.onboarding.ModelChoice
 import androidx.compose.runtime.saveable.rememberSaveable
 
+// ENC-782: the uppercase heading letter-spacing is off-scale (heading tokens carry 0.sp); preserve-mode, suppressed here only.
+@Suppress("ForbiddenRawTypographyAndShapeLiteralsInFeatures")
 @Composable
 fun ModelChoiceStep(
     selectedModelChoice: ModelChoice,

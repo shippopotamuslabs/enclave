@@ -49,6 +49,8 @@ fun ToolCallBanner(
     }
 }
 
+// ENC-782: 0.2.sp letter-spacing is off-scale (the bodyMedium token carries 0.sp); preserve-mode, suppressed here only.
+@Suppress("ForbiddenRawTypographyAndShapeLiteralsInFeatures")
 @Composable
 internal fun ToolCallBannerContent(
     banner: ToolCallBannerUi,

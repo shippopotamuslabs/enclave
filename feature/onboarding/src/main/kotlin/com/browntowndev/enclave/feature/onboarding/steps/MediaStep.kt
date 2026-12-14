@@ -42,7 +42,8 @@ import com.browntowndev.enclave.feature.onboarding.MediaConfigureUiState
 import com.browntowndev.enclave.feature.onboarding.TtsConfigureCallbacks
 import com.browntowndev.enclave.feature.onboarding.TtsConfigureUiState
 
-@Suppress("UnusedParameter")
+// ENC-782: the uppercase heading letter-spacing is off-scale (heading tokens carry 0.sp); preserve-mode, suppressed here only.
+@Suppress("UnusedParameter", "ForbiddenRawTypographyAndShapeLiteralsInFeatures")
 @Composable
 fun MediaStep(
     isTtsConfigured: Boolean,

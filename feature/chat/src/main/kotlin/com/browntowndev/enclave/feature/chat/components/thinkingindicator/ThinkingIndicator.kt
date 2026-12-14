@@ -87,6 +87,8 @@ fun ThinkingIndicator(
     }
 }
 
+// ENC-782: 15.sp is off-scale (the titleMedium token is 16.sp in both families); preserve-mode, suppressed here only.
+@Suppress("ForbiddenRawTypographyAndShapeLiteralsInFeatures")
 @Composable
 private fun ThinkingIndicatorLabel(
     elapsedSeconds: Int,

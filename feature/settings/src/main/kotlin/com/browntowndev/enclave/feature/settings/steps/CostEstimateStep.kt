@@ -143,6 +143,8 @@ internal fun CostEstimateStep(
     }
 }
 
+// ENC-782: 0.8.sp letter-spacing is off-scale (the labelSmall token carries 0.sp); preserve-mode, suppressed here only.
+@Suppress("ForbiddenRawTypographyAndShapeLiteralsInFeatures")
 @Composable
 private fun StatRow(
     label: String,

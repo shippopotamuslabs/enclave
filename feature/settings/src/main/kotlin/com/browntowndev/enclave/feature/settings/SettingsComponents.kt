@@ -163,7 +163,7 @@ internal fun SettingsAssignmentRowSkeleton(
                     Modifier
                         .width(80.dp)
                         .height(16.dp)
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner))
                         .shimmerEffect(
                             progressState = progressState,
                             baseColor = baseColor,
@@ -176,7 +176,7 @@ internal fun SettingsAssignmentRowSkeleton(
                     Modifier
                         .width(150.dp)
                         .height(18.dp)
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner))
                         .shimmerEffect(
                             progressState = progressState,
                             baseColor = baseColor,
@@ -189,7 +189,7 @@ internal fun SettingsAssignmentRowSkeleton(
                     Modifier
                         .width(110.dp)
                         .height(12.dp)
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner))
                         .shimmerEffect(
                             progressState = progressState,
                             baseColor = baseColor,
@@ -201,7 +201,7 @@ internal fun SettingsAssignmentRowSkeleton(
             modifier =
                 Modifier
                     .size(36.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.smallCorner))
                     .shimmerEffect(
                         progressState = progressState,
                         baseColor = baseColor,

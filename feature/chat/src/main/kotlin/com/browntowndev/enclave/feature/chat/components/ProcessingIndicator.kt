@@ -55,6 +55,8 @@ fun ProcessingIndicator(
     }
 }
 
+// ENC-782: 15.sp is off-scale (the titleMedium token is 16.sp in both families); preserve-mode, suppressed here only.
+@Suppress("ForbiddenRawTypographyAndShapeLiteralsInFeatures")
 @Composable
 private fun ProcessingIndicatorLabel() {
     val grayColor = EnclaveThemeAccessor.colors.textMuted

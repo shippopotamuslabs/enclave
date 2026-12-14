@@ -155,6 +155,8 @@ private fun PreviewCompletedStepRow() {
     }
 }
 
+// ENC-782: the 10.sp badge size is off-scale (the labelSmall token is 11.sp in both families); suppressed here only.
+@Suppress("ForbiddenRawTypographyAndShapeLiteralsInFeatures")
 @Composable
 internal fun ArtifactCard(
     card: ArtifactCardUiModel,
@@ -225,7 +227,6 @@ internal fun ArtifactCard(
                     style =
                         EnclaveThemeAccessor.spec.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.sp,
                         ),
                     color = EnclaveThemeAccessor.colors.textPrimary,
                     maxLines = 1,
@@ -358,7 +359,6 @@ internal fun MediaCard(
                     style =
                         EnclaveThemeAccessor.spec.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.sp,
                         ),
                     color = if (loadError) EnclaveThemeAccessor.colors.error else EnclaveThemeAccessor.colors.textPrimary,
                     maxLines = 1,
