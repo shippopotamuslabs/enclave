@@ -336,6 +336,149 @@ class HttpFileDownloaderTest {
         }
 
     @Test
+    fun downloadFile_restartsFromScratch_whenResumeRangeTotalMismatches() =
+        kotlinx.coroutines.test.runTest {
+            val existingContent = "existing partial content"
+            val newContent = " - added content"
+            val totalContent = existingContent + newContent
+            val existingFile = File(tempDir, "test-model.gguf.tmp")
+            existingFile.writeText(existingContent)
+
+            val testConfig =
+                FileDownloaderPort.FileDownloadConfig(
+                    filename = "test-model.gguf",
+                    expectedSha256 = computeSha256(totalContent),
+                    expectedSizeBytes = totalContent.length.toLong(),
+                )
+
+            var requestCount = 0
+            handler = { request ->
+                requestCount++
+                if (requestCount == 1) {
+                    contentResponse(
+                        request,
+                        newContent.toByteArray(StandardCharsets.UTF_8),
+                        code = 206,
+                        extraHeaders =
+                            mapOf(
+                                "Content-Range" to
+                                    "bytes ${existingContent.length}-${totalContent.length - 1}/${totalContent.length + 100}",
+                            ),
+                    )
+                } else {
+                    contentResponse(request, totalContent.toByteArray(StandardCharsets.UTF_8))
+                }
+            }
+
+            val result =
+                httpFileDownloader.downloadFile(
+                    config = testConfig,
+                    downloadUrl = "https://example.com/model.gguf",
+                    targetDirPath = tempDir.absolutePath,
+                    existingBytes = existingContent.length.toLong(),
+                    progressCallback = null,
+                )
+
+            assertFalse(result.isResumed)
+            assertEquals(2, requestCount)
+            assertEquals(totalContent, File(result.filePath).readText())
+        }
+
+    @Test
+    fun downloadFile_restartsFromScratch_whenResumeContentRangeMissingOrMalformed() =
+        kotlinx.coroutines.test.runTest {
+            val existingContent = "existing partial content"
+            val newContent = " - added content"
+            val totalContent = existingContent + newContent
+            val existingFile = File(tempDir, "test-model.gguf.tmp")
+            existingFile.writeText(existingContent)
+
+            val testConfig =
+                FileDownloaderPort.FileDownloadConfig(
+                    filename = "test-model.gguf",
+                    expectedSha256 = computeSha256(totalContent),
+                    expectedSizeBytes = totalContent.length.toLong(),
+                )
+
+            var requestCount = 0
+            handler = { request ->
+                requestCount++
+                when (requestCount) {
+                    1 ->
+                        contentResponse(
+                            request,
+                            newContent.toByteArray(StandardCharsets.UTF_8),
+                            code = 206,
+                            extraHeaders =
+                                mapOf(
+                                    // Missing "bytes " prefix and malformed total
+                                    "Content-Range" to "${existingContent.length}-${totalContent.length - 1}/bogus",
+                                ),
+                        )
+                    else ->
+                        contentResponse(request, totalContent.toByteArray(StandardCharsets.UTF_8))
+                }
+            }
+
+            val result =
+                httpFileDownloader.downloadFile(
+                    config = testConfig,
+                    downloadUrl = "https://example.com/model.gguf",
+                    targetDirPath = tempDir.absolutePath,
+                    existingBytes = existingContent.length.toLong(),
+                    progressCallback = null,
+                )
+
+            assertFalse(result.isResumed)
+            assertEquals(2, requestCount)
+            assertEquals(totalContent, File(result.filePath).readText())
+        }
+
+    @Test
+    fun downloadFile_restartsFromScratch_whenResumeContentRangeAbsent() =
+        kotlinx.coroutines.test.runTest {
+            val existingContent = "existing partial content"
+            val newContent = " - added content"
+            val totalContent = existingContent + newContent
+            val existingFile = File(tempDir, "test-model.gguf.tmp")
+            existingFile.writeText(existingContent)
+
+            val testConfig =
+                FileDownloaderPort.FileDownloadConfig(
+                    filename = "test-model.gguf",
+                    expectedSha256 = computeSha256(totalContent),
+                    expectedSizeBytes = totalContent.length.toLong(),
+                )
+
+            var requestCount = 0
+            handler = { request ->
+                requestCount++
+                if (requestCount == 1) {
+                    contentResponse(
+                        request,
+                        newContent.toByteArray(StandardCharsets.UTF_8),
+                        code = 206,
+                    )
+                } else {
+                    contentResponse(request, totalContent.toByteArray(StandardCharsets.UTF_8))
+                }
+            }
+
+            val result =
+                httpFileDownloader.downloadFile(
+                    config = testConfig,
+                    downloadUrl = "https://example.com/model.gguf",
+                    targetDirPath = tempDir.absolutePath,
+                    existingBytes = existingContent.length.toLong(),
+                    progressCallback = null,
+                )
+
+            assertFalse(result.isResumed)
+            assertEquals(2, requestCount)
+            assertEquals(totalContent, File(result.filePath).readText())
+        }
+
+    @Test
     fun downloadFile_restartsFromScratch_whenServerIgnoresRangeHeader() =
         kotlinx.coroutines.test.runTest {
             val existingContent = "partial stale content"

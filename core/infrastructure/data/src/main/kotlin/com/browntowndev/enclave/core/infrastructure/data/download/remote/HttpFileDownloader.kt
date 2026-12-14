@@ -35,6 +35,8 @@ class HttpFileDownloader
             private const val HTTP_RANGE_NOT_SATISFIABLE = 416
             private const val HTTP_PARTIAL_CONTENT = 206
             private const val MAX_REDIRECTS = 5
+            private val CONTENT_RANGE_REGEX =
+                Regex("""^bytes\s+(\d+)-(\d+)/(\d+|\*)$""", RegexOption.IGNORE_CASE)
         }
 
         override suspend fun downloadFile(
@@ -116,22 +118,12 @@ class HttpFileDownloader
                     // for a different total) splices corrupt bytes into the temp
                     // file and guarantees an SHA-256 mismatch (ENC-837).
                     val contentRange = initialResponse.header("Content-Range")
-                    val rangeStart =
-                        contentRange
-                            ?.substringAfter("bytes ")
-                            ?.substringBefore("-")
-                            ?.trim()
-                            ?.toLongOrNull()
-                    val rangeTotal = contentRange?.split("/")?.lastOrNull()?.toLongOrNull()
-                    if (rangeStart == null ||
-                        rangeStart != existingBytes ||
-                        (rangeTotal != null && rangeTotal != config.expectedSizeBytes)
-                    ) {
+                    if (!isValidResumeContentRange(contentRange, existingBytes, config.expectedSizeBytes)) {
                         initialResponse.close()
                         logger.warning(
                             TAG,
-                            "HTTP 206 Content-Range mismatch for $filename: start=$rangeStart " +
-                                "total=$rangeTotal, requested=$existingBytes/${config.expectedSizeBytes}. " +
+                            "HTTP 206 Content-Range mismatch for $filename: Content-Range='$contentRange', " +
+                                "requested=$existingBytes/${config.expectedSizeBytes}. " +
                                 "Deleting temp files and restarting.",
                         )
                         tempFile.delete()
@@ -446,6 +438,21 @@ class HttpFileDownloader
                 hop++
             }
             error("Unreachable redirect loop termination")
+        }
+
+        private fun isValidResumeContentRange(
+            contentRange: String?,
+            expectedStart: Long,
+            expectedSizeBytes: Long,
+        ): Boolean {
+            val match = CONTENT_RANGE_REGEX.matchEntire(contentRange?.trim().orEmpty()) ?: return false
+            val rangeStart = match.groupValues[1].toLongOrNull() ?: return false
+            val rangeEnd = match.groupValues[2].toLongOrNull() ?: return false
+            if (rangeStart != expectedStart || rangeEnd < rangeStart) {
+                return false
+            }
+            val totalToken = match.groupValues[3]
+            return totalToken == "*" || totalToken.toLongOrNull() == expectedSizeBytes
         }
 
         private fun openWriteChannel(
