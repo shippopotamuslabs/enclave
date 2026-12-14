@@ -41,7 +41,7 @@ class ModelDownloadOrchestratorImplTest {
     private class FakeDownloadWorkScheduler(
         context: Context,
         workManager: WorkManager,
-    ) : DownloadWorkScheduler(context, workManager) {
+    ) : DownloadWorkScheduler(context, workManager, FakeLoggingPort()) {
         val enqueuedRequests = mutableListOf<DownloadWorkRequest>()
         var enqueueFailure: Throwable? = null
         var cancelCalls = 0

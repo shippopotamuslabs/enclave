@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.studio
 
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -359,6 +361,7 @@ class StudioMediaTasksRedTest {
                         ),
                 ),
             getStudioCapablePresetsUseCase = GetStudioCapablePresetsUseCase(localModelRepository, mediaProviderRepository),
+            loggingPort = FakeLoggingPort(),
         )
     }
 

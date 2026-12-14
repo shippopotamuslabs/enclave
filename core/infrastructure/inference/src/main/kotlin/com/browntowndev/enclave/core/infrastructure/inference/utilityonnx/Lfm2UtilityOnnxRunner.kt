@@ -45,6 +45,7 @@ internal class Lfm2UtilityOnnxRunner(
                     try {
                         val result =
                             runTitleGeneration(
+                                loggingPort = loggingPort,
                                 session = session,
                                 tokenizer = tokenizer,
                                 config = config,

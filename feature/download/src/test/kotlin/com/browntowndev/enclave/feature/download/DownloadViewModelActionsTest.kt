@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.download
 
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
@@ -79,6 +81,7 @@ class DownloadViewModelActionsTest {
                     },
                 ),
             errorHandler = errorHandler,
+            loggingPort = FakeLoggingPort(),
             modelsResult = modelsResult,
             initialErrorMessage = initialErrorMessage,
             autoStartDownloads = autoStartDownloads,

@@ -42,6 +42,25 @@ enclave:
     active: true
   ForbiddenSystemClockInCore:
     active: true
+  ForbiddenDirectAndroidLog:
+    active: true
+    # ENC-777: named files with no LoggingPort injection path. AndroidLoggingAdapter
+    # and GlobalErrorHandler are allowlisted inside the rule itself (bootstrap
+    # adapters that legitimately wrap android.util.Log). The files below are
+    # static/companion/native-bootstrap contexts: ImageDownscaler is a static
+    # utility object called across modules; TitleGenHarnessDiagnostics is the
+    # on-device harness bridge (it hosts the harness LoggingPort that forwards
+    # to logcat); JniLlamaEngine's companion init loads the native library
+    # before any instance exists (all instance logging in that file is
+    # migrated to LoggingPort); LocalImageGenNative and QnnRuntimeBootstrap
+    # are native bootstrap objects in the leaf local-image-gen module, which
+    # has no DI graph or logging dependency.
+    excludes:
+      - '**/ImageDownscaler.kt'
+      - '**/TitleGenHarnessDiagnostics.kt'
+      - '**/JniLlamaEngine.kt'
+      - '**/LocalImageGenNative.kt'
+      - '**/QnnRuntimeBootstrap.kt'
 
 potential-bugs:
   active: true

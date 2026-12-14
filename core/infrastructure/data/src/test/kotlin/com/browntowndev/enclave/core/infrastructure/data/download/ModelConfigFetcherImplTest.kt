@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
 import androidx.test.core.app.ApplicationProvider
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.RemoteModelAsset
 import com.browntowndev.enclave.domain.model.config.RemoteModelConfiguration
@@ -72,6 +73,7 @@ class ModelConfigFetcherImplTest {
                 ApplicationProvider.getApplicationContext(),
                 okHttpClient,
                 FakeModelUrlProvider(),
+                FakeLoggingPort(),
             )
     }
 

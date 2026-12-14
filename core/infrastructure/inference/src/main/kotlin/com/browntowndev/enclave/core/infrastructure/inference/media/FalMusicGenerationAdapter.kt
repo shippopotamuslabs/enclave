@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.media
 
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.MusicGenerationSettings
 import com.browntowndev.enclave.core.infrastructure.inference.fal.FalOutputSchemaResolver
@@ -16,12 +17,14 @@ open class FalMusicGenerationAdapter(
     private val falService: FalService,
     private val outputSchemaResolver: FalOutputSchemaResolver,
     private val pollDelayMillis: Long,
+    private val loggingPort: LoggingPort,
 ) {
     @Inject
     constructor(
         falService: FalService,
         outputSchemaResolver: FalOutputSchemaResolver,
-    ) : this(falService, outputSchemaResolver, DEFAULT_POLL_DELAY_MILLIS)
+        loggingPort: LoggingPort,
+    ) : this(falService, outputSchemaResolver, DEFAULT_POLL_DELAY_MILLIS, loggingPort)
 
     open suspend fun generateMusic(
         prompt: String,
@@ -48,7 +51,7 @@ open class FalMusicGenerationAdapter(
                             },
                     )
                 val outputSchema = outputSchemaResolver.resolve(modelId = modelId, apiKey = apiKey, baseUrl = baseUrl)
-                val poller = FalQueuePoller(falService, pollDelayMillis, "fal music generation")
+                val poller = FalQueuePoller(falService, pollDelayMillis, "fal music generation", loggingPort)
                 val result = poller.pollUntilComplete(apiKey = apiKey, request = request)
                 val mediaUrl =
                     falService.primaryMediaUrls(result, outputSchema).firstOrNull()

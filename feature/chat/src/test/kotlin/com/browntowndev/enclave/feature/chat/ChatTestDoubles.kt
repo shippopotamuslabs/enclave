@@ -810,6 +810,7 @@ class RecordingInferenceOrchestrator(
     savedStateHandle: androidx.lifecycle.SavedStateHandle,
     pipelineExecutor: PipelineExecutorPort,
     applicationScope: kotlinx.coroutines.CoroutineScope,
+    loggingPort: com.browntowndev.enclave.core.logging.LoggingPort = FakeLoggingPort(),
 ) : com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator(
         chatUseCases = chatUseCases,
         settingsUseCases = settingsUseCases,
@@ -820,6 +821,7 @@ class RecordingInferenceOrchestrator(
         savedStateHandle = savedStateHandle,
         stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(pipelineExecutor),
         applicationScope = applicationScope,
+        loggingPort = loggingPort,
     ) {
     var clearOptimisticUserCalls = 0
 

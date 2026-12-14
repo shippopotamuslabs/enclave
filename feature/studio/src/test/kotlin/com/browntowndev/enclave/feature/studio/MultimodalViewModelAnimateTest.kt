@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.studio
 
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase
 import com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase
@@ -181,6 +183,7 @@ class MultimodalViewModelAnimateTest {
                             ),
                     ),
                 getStudioCapablePresetsUseCase = GetStudioCapablePresetsUseCase(localModelRepository, mediaProviderRepository),
+                loggingPort = FakeLoggingPort(),
             )
     }
 

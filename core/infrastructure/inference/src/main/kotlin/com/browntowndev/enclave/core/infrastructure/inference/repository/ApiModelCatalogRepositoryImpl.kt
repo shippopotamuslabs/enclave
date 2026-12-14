@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.repository
 
-import android.util.Log
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint
@@ -109,6 +109,7 @@ private fun fetchFalModels(
     httpClient: Call.Factory,
     apiKey: String,
     baseUrl: String?,
+    loggingPort: LoggingPort,
 ): Pair<List<DiscoveredApiModel>, Boolean> {
     val trimmedApiKey = apiKey.trim()
     val discovered = mutableListOf<DiscoveredApiModel>()
@@ -146,7 +147,7 @@ private fun fetchFalModels(
             return Pair(mergeFalFeaturedModels(discovered), false)
         }
         if (pageIndex == FAL_MAX_PAGES - 1) {
-            Log.w("ApiModelCatalog", "FAL model discovery truncated at $FAL_MAX_PAGES pages. Some models might be missing.")
+            loggingPort.warning("ApiModelCatalog", "FAL model discovery truncated at $FAL_MAX_PAGES pages. Some models might be missing.")
         }
     }
     return Pair(mergeFalFeaturedModels(discovered), true)
@@ -304,6 +305,7 @@ class ApiModelCatalogRepositoryImpl
         private val openAiClientProvider: OpenAiClientProvider,
         private val googleGenAiClientProvider: GoogleGenAiClientProvider,
         private val httpClient: Call.Factory,
+        private val loggingPort: LoggingPort,
     ) : ApiModelCatalogPort {
         override suspend fun fetchModels(
             provider: ApiProvider,
@@ -350,6 +352,7 @@ class ApiModelCatalogRepositoryImpl
                     ApiProvider.XAI ->
                         ApiModelCatalogResult(
                             XaiModelCatalogSupport.fetchModels(
+                                loggingPort = loggingPort,
                                 httpClient = httpClient,
                                 apiKey = apiKey,
                                 baseUrl = checkNotNull(resolvedBaseUrl),
@@ -362,6 +365,7 @@ class ApiModelCatalogRepositoryImpl
                                 httpClient = httpClient,
                                 apiKey = apiKey,
                                 baseUrl = resolvedBaseUrl,
+                                loggingPort = loggingPort,
                             )
                         ApiModelCatalogResult(models = models, isTruncated = isTruncated)
                     }
@@ -413,6 +417,7 @@ class ApiModelCatalogRepositoryImpl
                     ApiProvider.XAI ->
                         XaiModelCatalogSupport
                             .fetchModelDetail(
+                                loggingPort = loggingPort,
                                 httpClient = httpClient,
                                 apiKey = apiKey,
                                 baseUrl = checkNotNull(resolvedBaseUrl),
