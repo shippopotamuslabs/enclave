@@ -33,7 +33,7 @@ open class DeleteModelPackUseCase
                     ?: return Result.failure(IllegalArgumentException("Unknown model pack: $packId"))
 
             val diffusion =
-                pack.members.firstOrNull { it.role == ModelPackRole.DIFFUSION }
+                pack.diffusionMember()
                     ?: return Result.failure(IllegalStateException("Pack $packId is missing diffusion member"))
 
             return suspendRunCatching {

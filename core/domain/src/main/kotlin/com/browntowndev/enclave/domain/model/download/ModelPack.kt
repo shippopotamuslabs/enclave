@@ -15,9 +15,13 @@ data class ModelPack(
     val isEssential: Boolean
         get() = requirement.isEssential
 
+    /** The diffusion member, or null when the pack has no diffusion member. */
+    fun diffusionMember(): ModelPackMember? =
+        members.firstOrNull { it.role == ModelPackRole.DIFFUSION }
+
     /** Sha256 of the diffusion member, or null when the pack has no diffusion member. */
     fun diffusionMemberSha256(): String? =
-        members.firstOrNull { it.role == ModelPackRole.DIFFUSION }?.asset?.metadata?.sha256
+        diffusionMember()?.asset?.metadata?.sha256
 
     /**
      * True when the pack has non-diffusion members and none of their utility types

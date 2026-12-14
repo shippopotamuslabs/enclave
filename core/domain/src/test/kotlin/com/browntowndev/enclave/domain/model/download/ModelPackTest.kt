@@ -15,10 +15,13 @@ class ModelPackTest {
                 ModelPackMember(ModelPackRole.DIFFUSION, ModelPackTestFixtures.diffusionAsset()),
                 ModelPackMember(ModelPackRole.VAE, ModelPackTestFixtures.vaeAsset()),
             )
+        assertEquals(ModelPackRole.DIFFUSION, withDiffusion.diffusionMember()?.role)
+        assertEquals(ModelPackTestFixtures.DIFFUSION_SHA, withDiffusion.diffusionMember()?.asset?.metadata?.sha256)
         assertEquals(ModelPackTestFixtures.DIFFUSION_SHA, withDiffusion.diffusionMemberSha256())
 
         val withoutDiffusion =
             packWith(ModelPackMember(ModelPackRole.VAE, ModelPackTestFixtures.vaeAsset()))
+        assertNull(withoutDiffusion.diffusionMember())
         assertNull(withoutDiffusion.diffusionMemberSha256())
     }
 

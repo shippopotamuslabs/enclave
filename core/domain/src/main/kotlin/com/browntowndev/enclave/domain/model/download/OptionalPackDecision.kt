@@ -32,7 +32,7 @@ enum class OptionalPackStatus {
     FAILED,
 }
 
-fun resolveOptionalPackStatus(
+internal fun resolveOptionalPackStatus(
     decision: OptionalPackDecision,
     isComplete: Boolean,
     isRegistered: Boolean,
@@ -47,13 +47,10 @@ fun resolveOptionalPackStatus(
     }
 
 /**
- * Settings-row policy derived from one pack's facts (ENC-876): whether the pack
- * needs a download action, whether it counts as registered, its derived status,
- * and whether the download action shows.
+ * Settings-row policy derived from one pack's facts (ENC-876): its derived
+ * status and whether the download action shows.
  */
 data class OptionalPackSettingsState(
-    val needsDownloadAction: Boolean,
-    val isRegistered: Boolean,
     val status: OptionalPackStatus,
     val showDownloadAction: Boolean,
 )
@@ -87,8 +84,6 @@ fun resolveOptionalPackSettingsState(
         isEligible &&
             (hasFailedDownload || needsDownloadAction)
     return OptionalPackSettingsState(
-        needsDownloadAction = needsDownloadAction,
-        isRegistered = isRegistered,
         status = status,
         showDownloadAction = showDownloadAction,
     )

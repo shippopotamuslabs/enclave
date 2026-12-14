@@ -231,8 +231,6 @@ class OptionalPackDecisionTest {
         // Incomplete but otherwise clean: needs download, registered, not chosen, shows action.
         assertEquals(
             OptionalPackSettingsState(
-                needsDownloadAction = true,
-                isRegistered = true,
                 status = OptionalPackStatus.NOT_CHOSEN,
                 showDownloadAction = true,
             ),
@@ -248,8 +246,6 @@ class OptionalPackDecisionTest {
         // Complete and clean: downloaded, no action needed or shown.
         assertEquals(
             OptionalPackSettingsState(
-                needsDownloadAction = false,
-                isRegistered = true,
                 status = OptionalPackStatus.DOWNLOADED,
                 showDownloadAction = false,
             ),
@@ -265,8 +261,6 @@ class OptionalPackDecisionTest {
         // Complete but a download failed: still downloaded by status precedence, action shows for retry.
         assertEquals(
             OptionalPackSettingsState(
-                needsDownloadAction = false,
-                isRegistered = true,
                 status = OptionalPackStatus.DOWNLOADED,
                 showDownloadAction = true,
             ),
@@ -282,8 +276,6 @@ class OptionalPackDecisionTest {
         // Soft-deleted diffusion: needs download, not registered.
         assertEquals(
             OptionalPackSettingsState(
-                needsDownloadAction = true,
-                isRegistered = false,
                 status = OptionalPackStatus.NOT_CHOSEN,
                 showDownloadAction = true,
             ),
@@ -299,8 +291,6 @@ class OptionalPackDecisionTest {
         // Absent utility registry entries with an ineligible device: needs download, action hidden.
         assertEquals(
             OptionalPackSettingsState(
-                needsDownloadAction = true,
-                isRegistered = false,
                 status = OptionalPackStatus.NOT_CHOSEN,
                 showDownloadAction = false,
             ),
@@ -316,8 +306,6 @@ class OptionalPackDecisionTest {
         // Declined and incomplete: declined status, action still offered when eligible.
         assertEquals(
             OptionalPackSettingsState(
-                needsDownloadAction = true,
-                isRegistered = true,
                 status = OptionalPackStatus.DECLINED,
                 showDownloadAction = true,
             ),
@@ -333,8 +321,6 @@ class OptionalPackDecisionTest {
         // Chosen, incomplete, failed: failed status wins over chosen.
         assertEquals(
             OptionalPackSettingsState(
-                needsDownloadAction = true,
-                isRegistered = true,
                 status = OptionalPackStatus.FAILED,
                 showDownloadAction = true,
             ),

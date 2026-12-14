@@ -68,12 +68,7 @@ open class GetModelPacksForSettingsUseCase
             val decisions = optionalPackDecisionPort.getDecisions()
             val failedShas = failedDownloadShas.mapTo(mutableSetOf()) { it.lowercase() }
             val presentUtilityTypes =
-                packs
-                    .flatMap { it.members }
-                    .mapNotNull { it.asset.metadata.utilityType }
-                    .distinct()
-                    .filter { utilityModelRepository.getByUtilityType(it) != null }
-                    .toSet()
+                utilityModelRepository.getAllActive().mapTo(mutableSetOf()) { it.utilityType }
 
             return packs.map { pack ->
                 val completeness =
