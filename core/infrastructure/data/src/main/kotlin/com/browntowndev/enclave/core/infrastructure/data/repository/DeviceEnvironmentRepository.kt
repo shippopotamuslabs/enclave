@@ -10,6 +10,7 @@ import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPor
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 
 /**
  * Repository for device environment checks.
@@ -82,6 +83,8 @@ class DeviceEnvironmentRepository
                 }
 
                 hasSpace
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Error checking storage: ${e.message}")
                 true

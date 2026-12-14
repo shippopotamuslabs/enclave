@@ -9,9 +9,9 @@ import java.nio.file.Files
 
 class EnclaveRulesTest {
     @Test
-    fun provider_registersAllElevenRules() {
+    fun provider_registersAllTwelveRules() {
         val ruleSet = EnclaveRuleSetProvider().instance(Config.empty)
-        assertEquals(11, ruleSet.rules.size)
+        assertEquals(12, ruleSet.rules.size)
         assertEquals("enclave", ruleSet.id)
     }
 
@@ -550,5 +550,160 @@ class EnclaveRulesTest {
         val rule = ForbiddenRepositoryInViewModel(Config.empty)
         rule.visitFile(ktFile)
         assertEquals(1, rule.findings.size)
+    }
+
+    // ---- ENC-775 SwallowedCancellationInSuspend ----
+
+    private fun swallowedCancellationFindings(code: String): Int {
+        val ktFile = compileSnippet("feature/chat/src/main/kotlin/Probe.kt", code)
+        val rule = SwallowedCancellationInSuspend(Config.empty)
+        rule.visitFile(ktFile)
+        return rule.findings.size
+    }
+
+    @Test
+    fun swallowedCancellation_flagsRunCatchingInSuspendFun() {
+        val findings =
+            swallowedCancellationFindings(
+                """
+                suspend fun f(): Int {
+                    val r = runCatching { g() }
+                    return r.getOrNull() ?: 0
+                }
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun swallowedCancellation_flagsCatchExceptionWithoutRethrowInSuspendFun() {
+        val findings =
+            swallowedCancellationFindings(
+                """
+                suspend fun f() {
+                    try { g() } catch (e: Exception) { h(e) }
+                }
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun swallowedCancellation_flagsRunCatchingInLaunchLambda() {
+        val findings =
+            swallowedCancellationFindings(
+                """
+                fun f(scope: Scope) {
+                    scope.launch { runCatching { g() } }
+                }
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun swallowedCancellation_flagsCatchThrowableInAsyncLambda() {
+        val findings =
+            swallowedCancellationFindings(
+                """
+                fun f(scope: Scope) {
+                    scope.async {
+                        try { g() } catch (t: Throwable) { h(t) }
+                    }
+                }
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun swallowedCancellation_allowsSuspendRunCatchingInSuspendFun() {
+        val findings =
+            swallowedCancellationFindings(
+                """
+                suspend fun f(): Int {
+                    val r = suspendRunCatching { g() }
+                    return r.getOrNull() ?: 0
+                }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun swallowedCancellation_allowsCatchExceptionWithCancellationCatchFirst() {
+        val findings =
+            swallowedCancellationFindings(
+                """
+                suspend fun f() {
+                    try {
+                        g()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        h(e)
+                    }
+                }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun swallowedCancellation_allowsCatchExceptionWithIsGuardRethrow() {
+        val findings =
+            swallowedCancellationFindings(
+                """
+                suspend fun f() {
+                    try {
+                        g()
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        h(e)
+                    }
+                }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun swallowedCancellation_allowsCatchIOExceptionInSuspendFun() {
+        val findings =
+            swallowedCancellationFindings(
+                """
+                suspend fun f() {
+                    try { g() } catch (e: IOException) { h(e) }
+                }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun swallowedCancellation_allowsRunCatchingInNonSuspendFun() {
+        val findings =
+            swallowedCancellationFindings(
+                """
+                fun f(): Int {
+                    val r = runCatching { g() }
+                    return r.getOrNull() ?: 0
+                }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun swallowedCancellation_allowsCatchExceptionInNonSuspendFun() {
+        val findings =
+            swallowedCancellationFindings(
+                """
+                fun f() {
+                    try { g() } catch (e: Exception) { h(e) }
+                }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
     }
 }

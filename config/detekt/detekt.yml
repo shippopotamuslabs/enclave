@@ -38,6 +38,8 @@ enclave:
     active: true
   ForbiddenJsonEncodingInApplication:
     active: true
+  SwallowedCancellationInSuspend:
+    active: true
 
 potential-bugs:
   active: true

@@ -7,8 +7,10 @@ import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.application.usecase.chat.ChatTitleSanitizer
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import java.io.File
 import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
 
 /**
  * On-device diagnostic runner for the chat title generator lane.
@@ -195,6 +197,8 @@ object TitleGenHarnessDiagnostics {
                     failureDetail = generation.failureDetail,
                 )
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(LOG_TAG, "Harness run failed", e)
             Report(
@@ -211,7 +215,7 @@ object TitleGenHarnessDiagnostics {
                 generatedTokenIds = emptyList(),
                 rawDecode = null,
                 sanitizedTitle = null,
-                portGenerateTitle = runCatching { portGenerateTitle(userPrompt) }.getOrNull(),
+                portGenerateTitle = suspendRunCatching { portGenerateTitle(userPrompt) }.getOrNull(),
                 failureStage = "exception",
                 failureDetail = "${e.javaClass.simpleName}: ${e.message}",
             )
@@ -243,7 +247,7 @@ object TitleGenHarnessDiagnostics {
             generatedTokenIds = emptyList(),
             rawDecode = null,
             sanitizedTitle = null,
-            portGenerateTitle = runCatching { portGenerateTitle(userPrompt) }.getOrNull(),
+            portGenerateTitle = suspendRunCatching { portGenerateTitle(userPrompt) }.getOrNull(),
             failureStage = stage,
             failureDetail = detail,
         )
@@ -274,7 +278,7 @@ object TitleGenHarnessDiagnostics {
             generatedTokenIds = emptyList(),
             rawDecode = null,
             sanitizedTitle = null,
-            portGenerateTitle = runCatching { portGenerateTitle(userPrompt) }.getOrNull(),
+            portGenerateTitle = suspendRunCatching { portGenerateTitle(userPrompt) }.getOrNull(),
             failureStage = stage,
             failureDetail = detail,
         )

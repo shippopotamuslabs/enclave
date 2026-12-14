@@ -124,6 +124,8 @@ class ModelDownloadWorker
                                 setProgress(progressTracker.serializeToWorkData())
                                 updateNotificationForeground()
                                 progressTracker.markProgressUpdated()
+                            } catch (e: CancellationException) {
+                                throw e
                             } catch (e: Exception) {
                                 logger.warning(TAG, "Failed to update progress: ${e.message}")
                             }

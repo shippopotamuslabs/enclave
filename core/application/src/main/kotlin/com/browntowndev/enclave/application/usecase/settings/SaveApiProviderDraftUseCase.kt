@@ -6,6 +6,7 @@ import com.browntowndev.enclave.application.usecase.byok.SaveApiModelConfigurati
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
@@ -18,7 +19,7 @@ open class SaveApiProviderDraftUseCase
         private val apiModelRepository: ApiModelPort,
     ) {
         open suspend operator fun invoke(draft: ApiProviderDraft): Result<ApiProviderDraftSaveResult> =
-            Result.runCatching {
+            suspendRunCatching {
                 val existingAssets = getApiModelAssetsUseCase().first()
                 val isNewAsset = draft.id.value.isEmpty()
                 val linkedExistingAsset =

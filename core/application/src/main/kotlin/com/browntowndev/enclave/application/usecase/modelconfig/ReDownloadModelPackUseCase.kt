@@ -9,6 +9,7 @@ import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
 import com.browntowndev.enclave.domain.model.download.ModelPackMember
 import com.browntowndev.enclave.domain.model.download.ScheduledDownload
 import com.browntowndev.enclave.application.port.download.DownloadWorkSchedulerPort
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import java.util.UUID
 import javax.inject.Inject
 
@@ -20,10 +21,10 @@ open class ReDownloadModelPackUseCase
         private val resolveModelCatalog: ResolveModelCatalogUseCase,
     ) {
         open suspend operator fun invoke(packId: String): Result<List<ScheduledDownload>> =
-            runCatching {
+            suspendRunCatching {
                 val completeness = verifyModelPackCompleteness(packId).getOrThrow()
                 if (completeness.isComplete) {
-                    return@runCatching emptyList()
+                    return@suspendRunCatching emptyList()
                 }
 
                 val catalog = resolveModelCatalog().getOrThrow()

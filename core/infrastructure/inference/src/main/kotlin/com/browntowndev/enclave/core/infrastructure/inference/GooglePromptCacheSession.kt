@@ -5,6 +5,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.google.genai.types.Content
 import com.google.genai.types.Part
+import kotlinx.coroutines.CancellationException
 
 /**
  * Server-side CachedContent lifecycle for Google GenAI agent turns.
@@ -35,6 +36,8 @@ internal class GooglePromptCacheSession(
         if (cacheToDelete != null) {
             try {
                 sdkClient.deleteCachedContent(cacheToDelete)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 loggingPort.warning(tag, "Failed to delete cached content on closeSession: ${e.message}")
             }
@@ -116,6 +119,8 @@ internal class GooglePromptCacheSession(
                     )
                 activeCacheName = cacheName
                 cachedSignature = stableSignature
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 loggingPort.warning(
                     tag,
@@ -148,6 +153,8 @@ internal class GooglePromptCacheSession(
     private suspend fun deleteCacheQuietly(name: String) {
         try {
             sdkClient.deleteCachedContent(name)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             loggingPort.warning(tag, "Failed to delete cached content: ${e.message}")
         }

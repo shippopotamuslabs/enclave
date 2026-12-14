@@ -38,6 +38,7 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
 import kotlinx.coroutines.CoroutineScope
@@ -129,7 +130,7 @@ class FirestoreDataSource
             }
 
         override suspend fun syncRemoteChangesFromCloud(): Result<CloudSyncEventReplayResult> =
-            runCatching {
+            suspendRunCatching {
                 val userId = syncContext.userIdProvider() ?: throw IllegalStateException("Not signed in")
                 if (!syncContext.cryptoManager.hasCachedKey()) {
                     throw IllegalStateException("Vault locked")
@@ -194,7 +195,7 @@ class FirestoreDataSource
             }
 
         override suspend fun getRemainingEventsCount(): Result<Long> =
-            runCatching {
+            suspendRunCatching {
                 val userId = syncContext.userIdProvider() ?: throw IllegalStateException("Not signed in")
                 eventApplyMutex.withLock {
                     hydrationRecovery.resetStaleCursorIfLocalStoreEmpty(userId)
@@ -240,7 +241,7 @@ class FirestoreDataSource
             }
 
         override suspend fun bootstrapFeatureSettings(): Result<Unit> =
-            runCatching {
+            suspendRunCatching {
                 val userId = syncContext.userIdProvider() ?: throw IllegalStateException("Not signed in")
                 if (!syncContext.cryptoManager.hasCachedKey()) {
                     throw IllegalStateException("Vault locked")
@@ -249,14 +250,14 @@ class FirestoreDataSource
                     adapterRegistry.adapters
                         .filterIsInstance<SearchToolSettingsSyncHandler>()
                         .singleOrNull()
-                        ?: return@runCatching
+                        ?: return@suspendRunCatching
                 val snapshot =
                     syncContext.firestore
                         .document("users/$userId/search_tool_settings/main")
                         .get()
                         .await()
-                if (!snapshot.exists()) return@runCatching
-                val record = handler.fromFirestore(snapshot) ?: return@runCatching
+                if (!snapshot.exists()) return@suspendRunCatching
+                val record = handler.fromFirestore(snapshot) ?: return@suspendRunCatching
                 handler.upsertLocal(record, snapshot, overwrite = false)
             }
 

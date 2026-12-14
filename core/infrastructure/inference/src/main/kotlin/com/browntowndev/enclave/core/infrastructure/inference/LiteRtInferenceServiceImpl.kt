@@ -212,6 +212,8 @@ class LiteRtInferenceServiceImpl
                             loggingPort.warning(TAG, "LiteRT inference failed; resetting engine and retrying once", e)
                             try {
                                 conversationManager.closeEngine()
+                            } catch (e: CancellationException) {
+                                throw e
                             } catch (teardownError: Throwable) {
                                 loggingPort.warning(TAG, "Failed to close engine during inference reset", teardownError)
                             }

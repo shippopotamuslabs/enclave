@@ -26,6 +26,7 @@ import com.browntowndev.enclave.domain.model.config.mediaModelTypesFor
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -219,6 +220,8 @@ internal class OnboardingMediaCoordinator(
                             ),
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 loggingPort.error(TAG, "Media model discovery failed", e)
                 uiState.update { current ->
@@ -280,6 +283,8 @@ internal class OnboardingMediaCoordinator(
                             },
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 loggingPort.error(TAG, "fal.ai model detail fetch failed", e)
             }

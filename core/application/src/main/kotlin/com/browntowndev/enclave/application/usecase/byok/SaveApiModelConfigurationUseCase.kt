@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.byok
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import javax.inject.Inject
 
 interface SaveApiModelConfigurationUseCase {
@@ -18,7 +19,7 @@ class SaveApiModelConfigurationUseCaseImpl
             apiModelRepository.getCredentialsById(configuration.apiCredentialsId)
                 ?: return Result.failure(IllegalArgumentException("Parent credentials not found"))
 
-            return Result.runCatching {
+            return suspendRunCatching {
                 apiModelRepository.saveConfiguration(configuration)
             }
         }

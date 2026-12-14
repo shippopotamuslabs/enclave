@@ -9,6 +9,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -45,6 +46,8 @@ class RoomCommittedInferencePromptStore
                             updatedAt = System.currentTimeMillis(),
                         ),
                     )
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     cache.remove(userMessageId, content)
                     logger.error(
@@ -129,6 +132,8 @@ class RoomCommittedInferencePromptStore
             scope.launch(Dispatchers.IO) {
                 try {
                     dao.deleteByMessageId(userMessageId)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     logger.error(
                         "RoomCommittedInferencePromptStore",

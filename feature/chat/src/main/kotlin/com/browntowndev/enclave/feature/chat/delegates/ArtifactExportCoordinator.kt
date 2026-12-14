@@ -11,6 +11,7 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.UpdateArtifactExportPreferenceUseCase
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel
 import com.browntowndev.enclave.feature.chat.ArtifactExportSheetState
 import com.browntowndev.enclave.feature.chat.ArtifactExportWizardStep
@@ -184,7 +185,7 @@ class ArtifactExportCoordinator
                 return visible.documentJson
             }
             val chatId = currentChatId ?: initialChatId ?: return null
-            return runCatching {
+            return suspendRunCatching {
                 chatUseCases.getChat(chatId)
                     .first()
                     .firstOrNull { message -> message.id.value == visible.messageId }

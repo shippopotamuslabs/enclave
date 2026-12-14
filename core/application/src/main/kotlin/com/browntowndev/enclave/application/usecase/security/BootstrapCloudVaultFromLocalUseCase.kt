@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.security
 import com.browntowndev.enclave.domain.model.security.VaultMetadata
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.security.VaultMetadataPort
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import javax.inject.Inject
 
 /**
@@ -20,7 +21,7 @@ open class BootstrapCloudVaultFromLocalUseCase
         private val cloudSyncPort: CloudSyncPort,
     ) {
         open suspend operator fun invoke(): Result<Unit> =
-            runCatching {
+            suspendRunCatching {
                 val salt =
                     vaultMetadataPort
                         .getVaultSalt()

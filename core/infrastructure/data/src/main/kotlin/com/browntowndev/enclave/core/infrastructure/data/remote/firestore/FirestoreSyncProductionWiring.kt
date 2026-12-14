@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapte
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreSensitiveFieldRepairer
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
@@ -209,7 +210,7 @@ internal class RoomFirestoreSyncLocalStore(
         val decodeSnapshot =
             if (repaired != original) {
                 cache?.invalidate(path)
-                runCatching {
+                suspendRunCatching {
                     docRef.set(repaired, SetOptions.merge()).await()
                 }.onFailure { failure ->
                     loggingPort.error(

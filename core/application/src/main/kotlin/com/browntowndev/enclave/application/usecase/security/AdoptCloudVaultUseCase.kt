@@ -6,6 +6,7 @@ import com.browntowndev.enclave.application.port.security.BiometricPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.security.VaultMetadataPort
 import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import javax.inject.Inject
 
 /**
@@ -28,7 +29,7 @@ open class AdoptCloudVaultUseCase
         private val cloudSyncPort: CloudSyncPort,
     ) {
         open suspend operator fun invoke(payload: VaultReconciliationOutcome.MismatchRequiresClobber): Result<Unit> =
-            runCatching {
+            suspendRunCatching {
                 cloudSyncPort.stopListeningAndAwait()
                 cleanupRepository.clearAllData()
                 cryptoManager.cacheDek(payload.cloudDek).getOrThrow()

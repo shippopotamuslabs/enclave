@@ -4,6 +4,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.application.port.inference.ChatTitleGeneratorPort
 import com.browntowndev.enclave.application.port.repository.ChatPort
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 
 /**
  * Generates a chat title on-device and applies it via [ChatPort.renameChat].
@@ -31,6 +32,8 @@ open class GenerateChatTitleUseCase
             val raw =
                 try {
                     titleGenerator.generateTitle(prompt)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (_: Exception) {
                     // Degraded: fall back to the existing chat title.
                     null

@@ -10,6 +10,7 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import javax.inject.Inject
 
 open class ExecuteModelDeletionWithReassignmentUseCase
@@ -37,7 +38,7 @@ open class ExecuteModelDeletionWithReassignmentUseCase
                 return Result.failure(IllegalArgumentException("A replacement model is required"))
             }
 
-            return Result.runCatching {
+            return suspendRunCatching {
                 when (target) {
                     is ModelDeletionTarget.LocalModelAsset -> {
                         deleteLocalModelUseCase(

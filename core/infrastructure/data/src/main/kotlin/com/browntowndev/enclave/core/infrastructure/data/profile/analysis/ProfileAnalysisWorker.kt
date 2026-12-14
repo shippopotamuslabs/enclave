@@ -20,6 +20,7 @@ import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 
 @Keep
 @HiltWorker
@@ -51,6 +52,8 @@ class ProfileAnalysisWorker
                 handleRetry(e)
             } catch (e: IOException) {
                 handleRetry(e)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Result.failure(workDataOf(KEY_STATUS to "failed", KEY_ERROR to (e.message ?: "Unknown error")))
             }

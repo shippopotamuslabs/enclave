@@ -27,6 +27,7 @@ import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTrac
 import com.browntowndev.enclave.application.usecase.inference.RegisterAllowedExtractUrlsUseCase
 import com.browntowndev.enclave.application.usecase.inference.RequestOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.domain.util.WebSearchResultParser
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import com.browntowndev.enclave.feature.chat.mapping.ToolCallBannerMapper
@@ -630,7 +631,7 @@ class LiveVoiceCoordinator
                             put("tool", event.name)
                         }.toString()
                     scope.launch {
-                        runCatching {
+                        suspendRunCatching {
                             session?.sendToolResult(event.callId, event.name, disallowedJson)
                         }
                     }
@@ -691,7 +692,7 @@ class LiveVoiceCoordinator
                             )
                             if (generation != sessionGeneration) return@launch
                             val errorJson = buildToolErrorJson(e.message)
-                            runCatching {
+                            suspendRunCatching {
                                 session?.sendToolResult(event.callId, event.name, errorJson)
                             }
                         } finally {

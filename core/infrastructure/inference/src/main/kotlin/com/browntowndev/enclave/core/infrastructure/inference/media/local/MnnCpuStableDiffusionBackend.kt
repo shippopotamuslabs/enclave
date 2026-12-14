@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.media.local
 
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendKind
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationError
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.localimagegen.LocalImageGenConstants
 import com.browntowndev.enclave.localimagegen.NativeImageGenGenerateParams
 import com.browntowndev.enclave.localimagegen.NativeLocalImageGenRuntime
@@ -24,7 +25,7 @@ open class MnnCpuStableDiffusionBackend
         override suspend fun generate(
             request: LocalImageGenerationNativeRequest,
         ): Result<LocalImageGenerationNativeResult> =
-            runCatching {
+            suspendRunCatching {
                 val probe = nativeRuntime.probe(kind)
                 if (probe < 1) {
                     throw LocalImageGenerationError.RuntimeNotPackaged(

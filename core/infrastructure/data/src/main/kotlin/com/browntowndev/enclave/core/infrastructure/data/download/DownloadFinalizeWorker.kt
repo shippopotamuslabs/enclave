@@ -13,8 +13,10 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.util.formatBytes
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -63,12 +65,14 @@ class DownloadFinalizeWorker
             } catch (e: ForegroundServiceStartNotAllowedException) {
                 logger.warning(TAG, "Foreground not allowed (app not in foreground), returning retry: ${e.message}")
                 return Result.retry()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logger.warning(TAG, "Failed to promote finalize worker to foreground: ${e.message}")
             }
 
             return try {
-                runCatching {
+                suspendRunCatching {
                     setProgress(
                         workDataOf(
                             DownloadWorkKeys.KEY_WORKER_STAGE to DownloadWorkKeys.STAGE_FINALIZE,
@@ -154,7 +158,7 @@ class DownloadFinalizeWorker
             bytesExtracted: Long,
             totalBytes: Long,
         ) {
-            runCatching {
+            suspendRunCatching {
                 setProgress(
                     workDataOf(
                         DownloadWorkKeys.KEY_WORKER_STAGE to DownloadWorkKeys.STAGE_FINALIZE,

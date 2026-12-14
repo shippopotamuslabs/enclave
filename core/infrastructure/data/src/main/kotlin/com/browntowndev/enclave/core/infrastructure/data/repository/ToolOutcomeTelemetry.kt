@@ -5,6 +5,7 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import java.util.UUID
 
@@ -23,7 +24,7 @@ internal suspend fun TelemetryEventPort?.emitToolExecutionOutcome(
 ) {
     val port = this ?: return
     val completedAtMs = System.currentTimeMillis()
-    runCatching {
+    suspendRunCatching {
         port.emitToolOutcome(
             ToolOutcome(
                 eventId = UUID.randomUUID().toString(),

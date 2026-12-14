@@ -4,6 +4,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapte
 import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.Message
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.tasks.await
 
@@ -33,7 +34,7 @@ internal class FirestorePendingSyncEngine(
     }
 
     suspend fun syncAllLocalDataToCloud(userId: String): Result<Unit> =
-        runCatching {
+        suspendRunCatching {
             assertSyncOwnerMatches(userId)
             adapters.forEach { it.claimPending() }
             syncPendingChangesInternal(userId).getOrThrow()
@@ -46,7 +47,7 @@ internal class FirestorePendingSyncEngine(
         chats: List<Chat>,
         messages: List<Message>,
     ): Result<Unit> =
-        runCatching {
+        suspendRunCatching {
             assertSyncOwnerMatches(userId)
             val metadata = syncMetadata()
             val allEntities = mutableListOf<Pair<String, Map<String, Any?>>>()
@@ -127,7 +128,7 @@ internal class FirestorePendingSyncEngine(
         )
 
     private suspend fun syncPendingChangesInternal(userId: String): Result<Unit> =
-        runCatching {
+        suspendRunCatching {
             assertSyncOwnerMatches(userId)
             for (adapter in adapters) {
                 syncAdapterPendingChanges(adapter, userId)

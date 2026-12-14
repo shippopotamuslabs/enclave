@@ -10,6 +10,7 @@ import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.MemoriesPort
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -59,6 +60,8 @@ open class ManageMemoriesToolExecutor
                         val cat =
                             try {
                                 MemoryCategory.valueOf(categoryStr.uppercase())
+                            } catch (e: CancellationException) {
+                                throw e
                             } catch (_: Exception) {
                                 MemoryCategory.FACTS
                             }
@@ -92,6 +95,8 @@ open class ManageMemoriesToolExecutor
                             )
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 resultJson = Json.encodeToString(ManageMemoriesResult(status = "error", message = e.message))
             }

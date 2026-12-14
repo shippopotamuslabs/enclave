@@ -19,6 +19,7 @@ import com.browntowndev.enclave.domain.model.download.Sd15QnnPackCatalog
 import com.browntowndev.enclave.domain.model.download.SdxlQnnPackCatalog
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
@@ -297,7 +298,7 @@ class FinalizeDownloadUseCase
                                 assignAsDefault = false,
                             )
                         if (shouldAssignDefaultForSlot(modelType, asset)) {
-                            runCatching {
+                            suspendRunCatching {
                                 setDefaultModelUseCase(
                                     modelType = modelType,
                                     localConfigId = resolved.selectedConfig.id,
@@ -305,6 +306,8 @@ class FinalizeDownloadUseCase
                                 )
                             }
                         }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (_: Exception) {
                         // Per-slot failures are isolated between slots.
                     }

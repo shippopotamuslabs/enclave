@@ -5,6 +5,7 @@ import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 import com.browntowndev.enclave.application.port.repository.TtsProviderPort
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import javax.inject.Inject
 
 open class SaveTtsProviderUseCase
@@ -13,7 +14,7 @@ open class SaveTtsProviderUseCase
         private val repository: TtsProviderPort,
     ) {
         open suspend operator fun invoke(draft: TtsProviderDraft): Result<TtsProviderId> =
-            Result.runCatching {
+            suspendRunCatching {
                 if (draft.provider == ApiProvider.FAL) {
                     val modelName = draft.modelName?.trim().orEmpty()
                     require(modelName.isNotBlank()) {

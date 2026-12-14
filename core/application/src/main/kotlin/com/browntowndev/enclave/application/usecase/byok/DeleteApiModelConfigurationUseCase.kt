@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.TransactionProvider
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
@@ -31,7 +32,7 @@ class DeleteApiModelConfigurationUseCaseImpl
             replacementLocalConfigId: LocalModelConfigurationId?,
             replacementApiConfigId: ApiModelConfigurationId?,
         ): Result<Unit> =
-            Result.runCatching {
+            suspendRunCatching {
                 val needingReassignment = getModelTypesNeedingReassignment(configurationId)
 
                 if (needingReassignment.isNotEmpty()) {

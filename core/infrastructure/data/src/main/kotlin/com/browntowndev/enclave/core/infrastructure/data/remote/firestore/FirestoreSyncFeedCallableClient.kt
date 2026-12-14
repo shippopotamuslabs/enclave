@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
 import com.browntowndev.enclave.core.infrastructure.data.sync.isPermissionDenied
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.google.firebase.functions.FirebaseFunctions
 import kotlinx.coroutines.tasks.await
 
@@ -50,8 +51,8 @@ internal open class FirestoreSyncFeedCallableClient(
         userId: String,
         data: Map<String, Any> = emptyMap(),
     ): BackfillSyncFeedResult? =
-        runCatching {
-            val payload = call(BACKFILL_CALLABLE, data) as? Map<*, *> ?: return@runCatching null
+        suspendRunCatching {
+            val payload = call(BACKFILL_CALLABLE, data) as? Map<*, *> ?: return@suspendRunCatching null
             BackfillSyncFeedResult(
                 status = payload["status"] as? String ?: "unknown",
                 eventsWritten = (payload["eventsWritten"] as? Number)?.toInt() ?: 0,

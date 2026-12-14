@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.qualifier.ApplicationScope
 import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -25,6 +26,8 @@ class OnDeviceInferenceCancellationImpl
             applicationScope.launch(Dispatchers.Default) {
                 try {
                     llamaChatSessionManagerProvider.get().stopCurrentGeneration()
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (_: Exception) {
                     // Best-effort stop; engine may already be idle or shut down.
                 }

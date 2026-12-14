@@ -6,6 +6,7 @@ import androidx.room.RawQuery
 import androidx.room.Transaction
 import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.sqlite.db.SupportSQLiteQuery
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 
 @Dao
 @Suppress("TooManyFunctions")
@@ -45,13 +46,13 @@ interface CleanupDao {
         deleteStudioMedia()
         deleteStudioAlbums()
         deleteEmbeddings()
-        runCatching {
+        suspendRunCatching {
             deleteMemoryEmbeddings(SimpleSQLiteQuery("DELETE FROM memory_embeddings"))
         }
-        runCatching {
+        suspendRunCatching {
             deleteDocumentEmbeddings(SimpleSQLiteQuery("DELETE FROM document_embeddings"))
         }
-        runCatching {
+        suspendRunCatching {
             deleteArtifactBlockEmbeddings(SimpleSQLiteQuery("DELETE FROM artifact_block_embeddings"))
         }
         deleteWebSearchSources()

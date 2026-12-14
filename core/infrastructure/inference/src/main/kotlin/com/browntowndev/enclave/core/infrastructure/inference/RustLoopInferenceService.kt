@@ -65,6 +65,7 @@ import com.browntowndev.enclave.domain.util.WebSearchResultParser
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.clearAppendOnlyOnRustCompactionBoundary
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.resetAppendOnlyForNewPrompt
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.emitInferenceExecutionOutcome
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -924,7 +925,7 @@ class RustLoopInferenceService(
 
     private suspend fun handleReadContextReference(call: AgentToolCall): AgentToolResult {
         val referenceId =
-            runCatching {
+            suspendRunCatching {
                 Json
                     .parseToJsonElement(call.argumentsJson)
                     .jsonObject["reference_id"]

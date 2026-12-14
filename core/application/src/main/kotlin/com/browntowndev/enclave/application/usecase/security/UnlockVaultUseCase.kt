@@ -7,6 +7,7 @@ import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.security.decryptLegacyFallback
 import com.browntowndev.enclave.application.port.security.unwrapDekWithFallback
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 
 /**
  * Unlocks an existing vault by deriving a transient KEK from [password] + [salt], unwrapping the
@@ -61,6 +62,8 @@ open class UnlockVaultUseCase
                     }
                 }
                 Result.success(Unit)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 cryptoManager.clearKey()
                 Result.failure(e)

@@ -31,6 +31,7 @@ import com.browntowndev.enclave.domain.model.media.ShareDocumentBytesInput
 import com.browntowndev.enclave.application.port.docgen.DocumentGeneratorPort
 import com.browntowndev.enclave.application.port.media.SaveBinaryToDownloadsPort
 import com.browntowndev.enclave.application.port.media.ShareMediaPort
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -115,6 +116,8 @@ open class ExportArtifactDocumentsUseCase
                         }
                     }
                 Result.success(outcome)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Throwable) {
                 Result.failure(e)
             }

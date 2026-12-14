@@ -201,6 +201,9 @@ class InferenceFactoryImpl
                     withContext(Dispatchers.IO) {
                         resolveService(modelType, defaultAssignment)
                     }
+                } catch (e: CancellationException) {
+                    inferenceLockManager.releaseLock(lockType)
+                    throw e
                 } catch (e: Exception) {
                     inferenceLockManager.releaseLock(lockType)
                     throw e
@@ -231,6 +234,9 @@ class InferenceFactoryImpl
                     withContext(Dispatchers.IO) {
                         resolveLocalServiceForConfigId(configId)
                     }
+                } catch (e: CancellationException) {
+                    inferenceLockManager.releaseLock(lockType)
+                    throw e
                 } catch (e: Exception) {
                     inferenceLockManager.releaseLock(lockType)
                     throw e
@@ -269,6 +275,8 @@ class InferenceFactoryImpl
             val asset =
                 try {
                     localModelRepository.getAssetByConfigId(configId)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     loggingPort.error(TAG, "Failed to fetch override asset for config $configId.", e)
                     null
@@ -482,6 +490,8 @@ class InferenceFactoryImpl
             val asset =
                 try {
                     localModelRepository.getAssetByConfigId(localConfigId)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     loggingPort.error(TAG, "Failed to fetch registered asset.", e)
                     null

@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.security.VaultMetadataPort
 import com.browntowndev.enclave.application.port.security.parseSalt
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import javax.inject.Inject
 
 /**
@@ -54,7 +55,7 @@ open class UnlockVaultFromStoredMetadataUseCase
         }
 
         private suspend fun unlockFromCloudMetadata(password: String): Result<Unit> =
-            runCatching {
+            suspendRunCatching {
                 val cloudMetadata =
                     cloudSyncPort.fetchVaultMetadata().getOrThrow()
                         ?: error("Cloud vault metadata missing")
