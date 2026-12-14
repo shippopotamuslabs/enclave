@@ -74,12 +74,17 @@ runs:
     # caches/<version>/cc-keystore (version tracks the wrapper pin in
     # gradle/wrapper/gradle-wrapper.properties); persist it alongside or
     # a fresh VM generates a new key and can never decrypt a restored entry.
+    # The configuration cache also tracks instrumented plugin jars under
+    # the transforms cache as inputs; they must exist at lookup or the
+    # entry is discarded as removed. Persist only the instrumented
+    # subtree (not all transforms) to bound cache size.
     - uses: actions/cache@v4
       if: ${{ inputs.persist-config-cache == 'true' }}
       with:
         path: |
           .gradle/configuration-cache
           .ci-gradle-home/caches/9.8.1/cc-keystore
+          .ci-gradle-home/caches/9.8.1/transforms/*/transformed/instrumented
         key: ${{ runner.os }}-gradle-configcache-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: |
           ${{ runner.os }}-gradle-configcache-${{ github.job }}-${{ strategy.job-index }}-
