@@ -8,6 +8,7 @@ import com.browntowndev.enclave.application.usecase.sync.SyncPendingChangesUseCa
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerResult
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.Clock
@@ -45,7 +46,7 @@ class SyncWorker
             const val OPERATION_NAME = "cloud.sync"
         }
 
-        override suspend fun runWork(recorder: WorkerFailureRecorder): Result {
+        internal override suspend fun runWork(recorder: WorkerFailureRecorder): WorkerResult {
             val originUid =
                 verifySyncOriginUid(
                     originUid = inputData.getString(CloudSyncTrigger.KEY_ORIGIN_UID),
@@ -55,19 +56,19 @@ class SyncWorker
                 )
             if (originUid == null) {
                 recorder.recordFailure(OperationErrorType.AUTH_UNAUTHENTICATED, "origin_uid_mismatch")
-                return Result.failure()
+                return WorkerResult.failure()
             }
 
             return when (val outcome = syncPendingChangesUseCase()) {
                 SyncPendingChangesUseCase.Outcome.Success -> {
                     loggingPort.debug(TAG, "Sync completed successfully")
-                    Result.success()
+                    WorkerResult.success()
                 }
                 is SyncPendingChangesUseCase.Outcome.Failed -> {
                     loggingPort.warning(TAG, "Sync failed: ${outcome.cause?.message}")
                     val errorType = outcome.cause.syncOperationErrorType()
                     recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, outcome.cause))
-                    if (outcome.cause.isPermissionDenied()) Result.failure() else Result.retry()
+                    if (outcome.cause.isPermissionDenied()) WorkerResult.failure() else WorkerResult.retry()
                 }
             }
         }

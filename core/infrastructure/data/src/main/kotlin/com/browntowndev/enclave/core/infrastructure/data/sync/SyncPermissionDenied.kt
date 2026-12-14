@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.sync
 
-import androidx.work.ListenableWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerResult
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.causeChain
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.genericOperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -13,7 +13,7 @@ import com.google.firebase.storage.StorageException
  * True when any error in the causal chain is a server-side subscription denial:
  * Firestore / Functions `PERMISSION_DENIED`, or Storage `not-authorized`
  * ([StorageException.ERROR_NOT_AUTHORIZED]). Callers use this to stop cleanly
- * ([androidx.work.ListenableWorker.Result.failure]) instead of retrying forever
+ * ([WorkerResult.failure]) instead of retrying forever
  * against a gate that will never open.
  */
 internal fun Throwable?.isPermissionDenied(): Boolean {
@@ -34,15 +34,15 @@ internal fun Throwable?.isPermissionDenied(): Boolean {
 }
 
 /**
- * Maps collected worker failures to a [ListenableWorker.Result]: no failures
+ * Maps collected worker failures to a [WorkerResult]: no failures
  * succeeds, any subscription denial stops terminally instead of retrying
  * forever, and anything else keeps the existing retry behavior.
  */
-internal fun List<Throwable>.toWorkerResult(): ListenableWorker.Result =
+internal fun List<Throwable>.toWorkerResult(): WorkerResult =
     when {
-        isEmpty() -> ListenableWorker.Result.success()
-        any { it.isPermissionDenied() } -> ListenableWorker.Result.failure()
-        else -> ListenableWorker.Result.retry()
+        isEmpty() -> WorkerResult.success()
+        any { it.isPermissionDenied() } -> WorkerResult.failure()
+        else -> WorkerResult.retry()
     }
 
 /**

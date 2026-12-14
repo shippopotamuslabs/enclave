@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
-import androidx.work.ListenableWorker
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
@@ -11,14 +10,9 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.junit.jupiter.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class)
-@Tag("slow")
 @DisplayName("WorkerOperationTelemetry")
 class WorkerOperationTelemetryTest {
     private val telemetryEventPort = FakeTelemetryEventPort()
@@ -48,7 +42,7 @@ class WorkerOperationTelemetryTest {
     }
 
     private suspend fun emit(
-        result: ListenableWorker.Result,
+        kind: WorkerResultKind,
         pendingFailure: WorkerFailureContext? = null,
         logger: StubLoggingPort = loggingPort,
     ) {
@@ -57,7 +51,7 @@ class WorkerOperationTelemetryTest {
             logger = logger,
             tag = "TestWorker",
             operationName = "test.operation",
-            result = result,
+            kind = kind,
             startedMs = 1_000L,
             nowMs = 1_250L,
             retryAttempt = 0,
@@ -70,7 +64,7 @@ class WorkerOperationTelemetryTest {
     @Test
     fun `success without a recorded failure emits SUCCESS and records nothing exceptional`() =
         runTest {
-            emit(ListenableWorker.Result.success())
+            emit(WorkerResultKind.SUCCESS)
 
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
@@ -83,7 +77,7 @@ class WorkerOperationTelemetryTest {
     fun `success with a recorded failure emits EXPECTED failure`() =
         runTest {
             emit(
-                ListenableWorker.Result.success(),
+                WorkerResultKind.SUCCESS,
                 pendingFailure = WorkerFailureContext(OperationErrorType.AUTH_NOT_ENTITLED, "subscription_required"),
             )
 
@@ -101,7 +95,7 @@ class WorkerOperationTelemetryTest {
         runTest {
             val cause = RuntimeException("transient")
             emit(
-                ListenableWorker.Result.retry(),
+                WorkerResultKind.RETRY,
                 pendingFailure = WorkerFailureContext.forAttempt(OperationErrorType.NETWORK_TIMEOUT, 0, cause),
             )
 
@@ -116,7 +110,7 @@ class WorkerOperationTelemetryTest {
         runTest {
             val cause = IllegalStateException("real cause")
             emit(
-                ListenableWorker.Result.failure(),
+                WorkerResultKind.FAILURE,
                 pendingFailure = WorkerFailureContext(OperationErrorType.HTTP_5XX, "http_5xx after 1 attempts", cause),
             )
 
@@ -132,7 +126,7 @@ class WorkerOperationTelemetryTest {
     fun `failure without a throwable synthesizes a bounded IllegalStateException exactly once`() =
         runTest {
             emit(
-                ListenableWorker.Result.failure(),
+                WorkerResultKind.FAILURE,
                 pendingFailure = WorkerFailureContext(OperationErrorType.VALIDATION_FAILED, "missing_chat_id"),
             )
 
@@ -140,6 +134,36 @@ class WorkerOperationTelemetryTest {
             val recorded = loggingPort.exceptionalCalls.single().third
             assertTrue(recorded is IllegalStateException)
             assertEquals("missing_chat_id", recorded.message)
+        }
+
+    @Test
+    fun `retry without a recorded failure emits EXPECTED with the fallback message`() =
+        runTest {
+            emit(WorkerResultKind.RETRY)
+
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
+            assertEquals("test_retry", outcome.errorMessage)
+            assertEquals(false, outcome.isTerminal)
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
+        }
+
+    @Test
+    fun `failure without a recorded failure synthesizes the fallback IllegalStateException`() =
+        runTest {
+            emit(WorkerResultKind.FAILURE)
+
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
+            assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
+            assertEquals("test_failed", outcome.errorMessage)
+            assertEquals(true, outcome.isTerminal)
+            val recorded = loggingPort.exceptionalCalls.single().third
+            assertTrue(recorded is IllegalStateException)
+            assertEquals("test_failed", recorded.message)
+            assertEquals("test_failed", loggingPort.exceptionalCalls.single().second)
         }
 
     @Test
@@ -155,11 +179,11 @@ class WorkerOperationTelemetryTest {
             // Both the exceptional-record warning path and the
             // emit-failure warning path must swallow the secondary throw.
             emit(
-                ListenableWorker.Result.failure(),
+                WorkerResultKind.FAILURE,
                 pendingFailure = WorkerFailureContext(OperationErrorType.UNKNOWN, "test_failed"),
                 logger = logger,
             )
-            emit(ListenableWorker.Result.retry(), logger = logger)
+            emit(WorkerResultKind.RETRY, logger = logger)
         }
 
     @Test
@@ -168,7 +192,7 @@ class WorkerOperationTelemetryTest {
             val logger = StubLoggingPort(recordFailure = RuntimeException("record sink broken"))
             val cause = RuntimeException("real cause")
             emit(
-                ListenableWorker.Result.failure(),
+                WorkerResultKind.FAILURE,
                 pendingFailure = WorkerFailureContext(OperationErrorType.HTTP_5XX, "http_5xx", cause),
                 logger = logger,
             )
@@ -184,7 +208,7 @@ class WorkerOperationTelemetryTest {
 
             assertThrows<CancellationException> {
                 emit(
-                    ListenableWorker.Result.failure(),
+                    WorkerResultKind.FAILURE,
                     pendingFailure = WorkerFailureContext(OperationErrorType.UNKNOWN, "test_failed"),
                     logger = logger,
                 )

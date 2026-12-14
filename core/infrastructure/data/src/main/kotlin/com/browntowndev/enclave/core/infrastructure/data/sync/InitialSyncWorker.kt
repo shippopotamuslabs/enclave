@@ -8,6 +8,7 @@ import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerResult
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
@@ -47,7 +48,7 @@ class InitialSyncWorker
             const val KEY_TOTAL_ESTIMATE = "total_estimate"
         }
 
-        override suspend fun runWork(recorder: WorkerFailureRecorder): Result {
+        internal override suspend fun runWork(recorder: WorkerFailureRecorder): WorkerResult {
             val originUid =
                 verifySyncOriginUid(
                     originUid = inputData.getString(CloudSyncTrigger.KEY_ORIGIN_UID),
@@ -57,7 +58,7 @@ class InitialSyncWorker
                 )
             if (originUid == null) {
                 recorder.recordFailure(OperationErrorType.AUTH_UNAUTHENTICATED, "origin_uid_mismatch")
-                return Result.failure()
+                return WorkerResult.failure()
             }
 
             return try {
@@ -84,7 +85,7 @@ class InitialSyncWorker
                         // Synced-down media only carries metadata + encrypted remote URL; pull the bytes
                         // down and decrypt them so the gallery has local files to render.
                         cloudSyncTrigger.triggerMediaDownload()
-                        Result.success()
+                        WorkerResult.success()
                     }
                     is StartCloudSyncResult.SubscriptionRequired -> {
                         loggingPort.info(TAG, "Initial sync skipped: subscription required")
@@ -92,14 +93,14 @@ class InitialSyncWorker
                         // stays success, but the outcome records the expected
                         // entitlement rejection (ENC-842).
                         recorder.recordFailure(OperationErrorType.AUTH_NOT_ENTITLED, "subscription_required")
-                        Result.success()
+                        WorkerResult.success()
                     }
                     is StartCloudSyncResult.Failed -> {
                         val error = syncResult.cause
                         loggingPort.error(TAG, "Initial sync failed", error)
                         val errorType = error.syncOperationErrorType()
                         recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, error))
-                        Result.failure(
+                        WorkerResult.failure(
                             workDataOf(KEY_PROGRESS_STATUS to (error.message ?: "Unknown sync error")),
                         )
                     }
@@ -111,16 +112,16 @@ class InitialSyncWorker
                 loggingPort.error(TAG, "Initial sync worker threw IOException", e)
                 val errorType = e.syncOperationErrorType()
                 recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
-                Result.retry()
+                WorkerResult.retry()
             } catch (e: Exception) {
                 loggingPort.error(TAG, "Initial sync worker threw exception", e)
                 val errorType = e.syncOperationErrorType()
                 recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
                 val cause = e.cause
                 if (cause is IOException) {
-                    Result.retry()
+                    WorkerResult.retry()
                 } else {
-                    Result.failure(
+                    WorkerResult.failure(
                         workDataOf(KEY_PROGRESS_STATUS to (e.message ?: "Sync process threw exception")),
                     )
                 }

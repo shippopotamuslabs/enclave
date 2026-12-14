@@ -8,6 +8,7 @@ import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerResult
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.genericOperationErrorType
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
@@ -50,11 +51,11 @@ class CacSessionStopWorker
             const val KEY_CHAT_ID = "cac_chat_id"
         }
 
-        override suspend fun runWork(recorder: WorkerFailureRecorder): Result {
+        internal override suspend fun runWork(recorder: WorkerFailureRecorder): WorkerResult {
             val chatId = inputData.getString(KEY_CHAT_ID)
             if (chatId == null) {
                 recorder.recordFailure(OperationErrorType.VALIDATION_FAILED, "missing_chat_id")
-                return Result.failure()
+                return WorkerResult.failure()
             }
             // processPendingStop can throw outside its own handling
             // (binding-store/settings failures): guard it so the throw
@@ -70,17 +71,17 @@ class CacSessionStopWorker
                 } catch (e: Exception) {
                     val errorType = e.genericOperationErrorType()
                     recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
-                    return Result.retry()
+                    return WorkerResult.retry()
                 }
             return when (outcome) {
-                CacPendingStopOutcome.Cleared -> Result.success()
+                CacPendingStopOutcome.Cleared -> WorkerResult.success()
                 CacPendingStopOutcome.Retry -> {
                     recorder.recordFailure(OperationErrorType.NETWORK_OFFLINE, "stop_retry")
-                    Result.retry()
+                    WorkerResult.retry()
                 }
                 CacPendingStopOutcome.Mismatch -> {
                     recorder.recordFailure(OperationErrorType.VALIDATION_FAILED, "daemon_mismatch")
-                    Result.failure()
+                    WorkerResult.failure()
                 }
             }
         }

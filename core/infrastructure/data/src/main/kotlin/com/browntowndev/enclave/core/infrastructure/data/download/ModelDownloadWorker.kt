@@ -13,6 +13,7 @@ import com.browntowndev.enclave.core.infrastructure.data.download.remote.Downloa
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerResult
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.FileStatus
@@ -70,7 +71,7 @@ class ModelDownloadWorker
             private val json = Json { ignoreUnknownKeys = true }
         }
 
-        override suspend fun runWork(recorder: WorkerFailureRecorder): Result {
+        internal override suspend fun runWork(recorder: WorkerFailureRecorder): WorkerResult {
             promoteToForegroundOrRetry(recorder)?.let { return it }
 
             val requestKind = inputData.getString(DownloadWorkKeys.KEY_REQUEST_KIND) ?: ""
@@ -86,12 +87,12 @@ class ModelDownloadWorker
             if (specs == null) {
                 logger.error(TAG, "No download files specified (key ${DownloadWorkKeys.KEY_DOWNLOAD_FILES} not found)")
                 recorder.recordFailure(OperationErrorType.VALIDATION_FAILED, "no_files_specified")
-                return Result.failure(workDataOf(DownloadWorkKeys.KEY_ERROR_MESSAGE to "No files specified"))
+                return WorkerResult.failure(workDataOf(DownloadWorkKeys.KEY_ERROR_MESSAGE to "No files specified"))
             }
 
             if (specs.isEmpty()) {
                 logger.warning(TAG, "No valid file specs to download")
-                return Result.success(
+                return WorkerResult.success(
                     workDataOf(
                         DownloadWorkKeys.KEY_SESSION_ID to sessionId,
                         DownloadWorkKeys.KEY_REQUEST_KIND to requestKind,
@@ -203,7 +204,7 @@ class ModelDownloadWorker
                             } else {
                                 logger.error(TAG, "Max retry attempts ($currentAttempt) exceeded, failing permanently")
                             }
-                            Result.failure(
+                            WorkerResult.failure(
                                 workDataOf(
                                     DownloadWorkKeys.KEY_ERROR_MESSAGE to
                                         buildTerminalFailureMessage(progressTracker, currentAttempt + 1),
@@ -219,12 +220,12 @@ class ModelDownloadWorker
                                 "Download completed with ${outcome.failuresBySha.size} failed out of " +
                                     "${uniqueSpecs.size}, will retry (attempt $currentAttempt)",
                             )
-                            Result.retry()
+                            WorkerResult.retry()
                         }
                     } else {
                         logger.info(TAG, "All ${uniqueSpecs.size} unique file specs downloaded successfully")
                         val shasJson = Json.encodeToString(outcome.downloadedShas)
-                        Result.success(
+                        WorkerResult.success(
                             workDataOf(
                                 DownloadWorkKeys.KEY_SESSION_ID to sessionId,
                                 DownloadWorkKeys.KEY_REQUEST_KIND to requestKind,
@@ -241,7 +242,7 @@ class ModelDownloadWorker
                     val errorType = DownloadHttpErrors.operationErrorType(e)
                     recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
                     if (runAttemptCount >= ModelConfig.MAX_RETRY_ATTEMPTS) {
-                        Result.failure(
+                        WorkerResult.failure(
                             workDataOf(
                                 DownloadWorkKeys.KEY_ERROR_MESSAGE to
                                     "Download failed after ${runAttemptCount + 1} attempts: ${e.message}",
@@ -252,7 +253,7 @@ class ModelDownloadWorker
                             ),
                         )
                     } else {
-                        Result.retry()
+                        WorkerResult.retry()
                     }
                 } finally {
                     progressChannel.close()
@@ -299,7 +300,7 @@ class ModelDownloadWorker
          * guarded promotion) instead of escaping doWork with no
          * outcome emitted.
          */
-        private suspend fun promoteToForegroundOrRetry(recorder: WorkerFailureRecorder): Result? =
+        private suspend fun promoteToForegroundOrRetry(recorder: WorkerFailureRecorder): WorkerResult? =
             try {
                 notificationManager.createNotificationChannel()
                 val cancelIntent =
@@ -312,23 +313,23 @@ class ModelDownloadWorker
             } catch (e: ForegroundServiceStartNotAllowedException) {
                 logger.warning(TAG, "Foreground not allowed (app not in foreground), returning retry: ${e.message}")
                 recorder.recordFailure(DownloadHttpErrors.operationErrorType(e), "foreground_not_allowed", e)
-                Result.retry()
+                WorkerResult.retry()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 logger.warning(TAG, "Failed to promote download worker to foreground: ${e.message}")
                 val errorType = DownloadHttpErrors.operationErrorType(e)
                 recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
-                Result.retry()
+                WorkerResult.retry()
             }
 
         private fun failWithError(
             recorder: WorkerFailureRecorder,
             errorMessage: String,
             sessionId: String? = null,
-        ): Result {
+        ): WorkerResult {
             recorder.recordFailure(OperationErrorType.VALIDATION_FAILED, "missing_session_id")
-            return Result.failure(
+            return WorkerResult.failure(
                 workDataOf(
                     DownloadWorkKeys.KEY_ERROR_MESSAGE to errorMessage,
                     DownloadWorkKeys.KEY_WORKER_STAGE to STAGE_DOWNLOAD,

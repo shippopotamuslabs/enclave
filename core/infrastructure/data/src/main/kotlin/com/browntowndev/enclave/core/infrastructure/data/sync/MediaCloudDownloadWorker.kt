@@ -7,6 +7,7 @@ import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.sync.DownloadStudioMediaFromCloudUseCase
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerResult
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.Clock
@@ -42,7 +43,7 @@ class MediaCloudDownloadWorker
             const val OPERATION_NAME = "media.cloud.download"
         }
 
-        override suspend fun runWork(recorder: WorkerFailureRecorder): Result {
+        internal override suspend fun runWork(recorder: WorkerFailureRecorder): WorkerResult {
             val userId =
                 verifySyncOriginUid(
                     originUid = inputData.getString(CloudSyncTrigger.KEY_ORIGIN_UID),
@@ -52,20 +53,20 @@ class MediaCloudDownloadWorker
                 )
             if (userId == null) {
                 recorder.recordFailure(OperationErrorType.AUTH_UNAUTHENTICATED, "origin_uid_mismatch")
-                return Result.failure()
+                return WorkerResult.failure()
             }
 
             return when (val outcome = downloadStudioMediaFromCloudUseCase(userId)) {
                 DownloadStudioMediaFromCloudUseCase.Outcome.Locked -> {
                     loggingPort.debug(TAG, "Vault locked; deferring media download")
                     recorder.recordFailure(OperationErrorType.AUTH_UNAUTHENTICATED, "vault_locked")
-                    Result.retry()
+                    WorkerResult.retry()
                 }
-                DownloadStudioMediaFromCloudUseCase.Outcome.NoWork -> Result.success()
+                DownloadStudioMediaFromCloudUseCase.Outcome.NoWork -> WorkerResult.success()
                 DownloadStudioMediaFromCloudUseCase.Outcome.Aborted -> {
                     loggingPort.warning(TAG, "Aborting media download: auth or vault state changed")
                     recorder.recordFailure(OperationErrorType.AUTH_UNAUTHENTICATED, "session_aborted")
-                    Result.failure()
+                    WorkerResult.failure()
                 }
                 is DownloadStudioMediaFromCloudUseCase.Outcome.Completed -> {
                     if (outcome.failures.isNotEmpty()) {

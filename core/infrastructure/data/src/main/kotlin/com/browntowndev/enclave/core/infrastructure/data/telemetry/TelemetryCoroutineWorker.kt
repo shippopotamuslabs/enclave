@@ -38,6 +38,11 @@ class WorkerFailureRecorder {
  * [WorkerOperationTelemetry.emitForResult] before returning the result.
  * Subclasses supply only their operation identity and fallback labels.
  *
+ * [runWork] returns a [WorkerResult]. Its kind is chosen where the
+ * WorkManager result is created, and emission maps that kind instead of
+ * inspecting the restricted result subclasses. The WorkManager result
+ * itself is returned unchanged.
+ *
  * `CancellationException` thrown by [runWork] propagates before
  * emission, emitting nothing (WorkManager cancellation) — unchanged
  * from the per-worker wrappers this replaces.
@@ -60,13 +65,13 @@ abstract class TelemetryCoroutineWorker(
     final override suspend fun doWork(): Result {
         val recorder = WorkerFailureRecorder()
         val startedMs = workerClock.currentTimeMillis()
-        val result = runWork(recorder)
+        val workerResult = runWork(recorder)
         WorkerOperationTelemetry.emitForResult(
             telemetryEventPort = telemetryEventPort,
             logger = workerLogger,
             tag = telemetryTag,
             operationName = telemetryOperationName,
-            result = result,
+            kind = workerResult.kind,
             startedMs = startedMs,
             nowMs = workerClock.currentTimeMillis(),
             retryAttempt = runAttemptCount,
@@ -74,8 +79,8 @@ abstract class TelemetryCoroutineWorker(
             retryFallbackMessage = telemetryRetryFallbackMessage,
             failureFallbackMessage = telemetryFailureFallbackMessage,
         )
-        return result
+        return workerResult.workResult
     }
 
-    protected abstract suspend fun runWork(recorder: WorkerFailureRecorder): Result
+    internal abstract suspend fun runWork(recorder: WorkerFailureRecorder): WorkerResult
 }

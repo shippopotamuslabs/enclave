@@ -16,6 +16,7 @@ import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerResult
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.formatBytes
@@ -65,7 +66,7 @@ class DownloadFinalizeWorker
 
         private var lastNotificationUpdateMs = 0L
 
-        override suspend fun runWork(recorder: WorkerFailureRecorder): Result {
+        internal override suspend fun runWork(recorder: WorkerFailureRecorder): WorkerResult {
             try {
                 notificationManager.createNotificationChannel()
                 val cancelIntent =
@@ -81,7 +82,7 @@ class DownloadFinalizeWorker
             } catch (e: ForegroundServiceStartNotAllowedException) {
                 logger.warning(TAG, "Foreground not allowed (app not in foreground), returning retry: ${e.message}")
                 recorder.recordFailure(DownloadHttpErrors.operationErrorType(e), "foreground_not_allowed", e)
-                return Result.retry()
+                return WorkerResult.retry()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -165,7 +166,7 @@ class DownloadFinalizeWorker
                             outcome.cause?.let { DownloadHttpErrors.operationErrorType(it) }
                                 ?: DownloadHttpErrors.operationErrorType(outcome.message)
                         recorder.recordFailure(WorkerFailureContext(errorType, errorType.code, outcome.cause))
-                        Result.retry()
+                        WorkerResult.retry()
                     }
                     is FinalizeDownloadUseCase.Outcome.Failure -> {
                         val errorType =
@@ -194,7 +195,7 @@ class DownloadFinalizeWorker
                     )
                 } else {
                     recorder.recordFailure(failure)
-                    Result.retry()
+                    WorkerResult.retry()
                 }
             }
         }
@@ -202,8 +203,8 @@ class DownloadFinalizeWorker
         private fun successResult(
             sessionId: String,
             requestKind: String,
-        ): Result =
-            Result.success(
+        ): WorkerResult =
+            WorkerResult.success(
                 workDataOf(
                     DownloadWorkKeys.KEY_SESSION_ID to sessionId,
                     DownloadWorkKeys.KEY_REQUEST_KIND to requestKind,
@@ -274,9 +275,9 @@ class DownloadFinalizeWorker
             sessionId: String = "",
             requestKind: String = "",
             failure: WorkerFailureContext,
-        ): Result {
+        ): WorkerResult {
             recorder.recordFailure(failure)
-            return Result.failure(
+            return WorkerResult.failure(
                 workDataOf(
                     DownloadWorkKeys.KEY_ERROR_MESSAGE to errorMessage,
                     DownloadWorkKeys.KEY_SESSION_ID to sessionId,

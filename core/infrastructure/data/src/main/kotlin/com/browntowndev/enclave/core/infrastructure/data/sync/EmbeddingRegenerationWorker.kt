@@ -9,6 +9,7 @@ import com.browntowndev.enclave.application.usecase.inference.RegenerateEmbeddin
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerResult
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.genericOperationErrorType
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -50,7 +51,7 @@ class EmbeddingRegenerationWorker
             const val OPERATION_NAME = "embedding.regeneration"
         }
 
-        override suspend fun runWork(recorder: WorkerFailureRecorder): Result {
+        internal override suspend fun runWork(recorder: WorkerFailureRecorder): WorkerResult {
             // Coordinator/progress calls sit outside runPendingBatch's
             // guard: wrap the whole body so their failures record a
             // bounded failure and retry instead of escaping doWork,
@@ -69,19 +70,19 @@ class EmbeddingRegenerationWorker
             } catch (e: Exception) {
                 val errorType = e.genericOperationErrorType()
                 recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
-                return Result.retry()
+                return WorkerResult.retry()
             }
         }
 
-        private suspend fun drainPendingBatches(recorder: WorkerFailureRecorder): Result {
+        private suspend fun drainPendingBatches(recorder: WorkerFailureRecorder): WorkerResult {
             var pending = coordinator.consumePending()
             while (!pending.isEmpty()) {
                 if (!runPendingBatch(recorder, pending)) {
-                    return Result.retry()
+                    return WorkerResult.retry()
                 }
                 pending = coordinator.consumePending()
             }
-            return Result.success()
+            return WorkerResult.success()
         }
 
         private suspend fun runGuardedCleanup(cleanup: suspend () -> Unit) {

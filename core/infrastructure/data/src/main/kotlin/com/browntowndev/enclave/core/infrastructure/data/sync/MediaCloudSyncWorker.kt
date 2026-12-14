@@ -7,6 +7,7 @@ import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.sync.SyncStudioMediaToCloudUseCase
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerResult
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.Clock
@@ -44,7 +45,7 @@ class MediaCloudSyncWorker
             const val OPERATION_NAME = "media.cloud.sync"
         }
 
-        override suspend fun runWork(recorder: WorkerFailureRecorder): Result {
+        internal override suspend fun runWork(recorder: WorkerFailureRecorder): WorkerResult {
             val userId =
                 verifySyncOriginUid(
                     originUid = inputData.getString(CloudSyncTrigger.KEY_ORIGIN_UID),
@@ -54,20 +55,20 @@ class MediaCloudSyncWorker
                 )
             if (userId == null) {
                 recorder.recordFailure(OperationErrorType.AUTH_UNAUTHENTICATED, "origin_uid_mismatch")
-                return Result.failure()
+                return WorkerResult.failure()
             }
 
             return when (val outcome = syncStudioMediaToCloudUseCase(userId)) {
                 SyncStudioMediaToCloudUseCase.Outcome.Locked -> {
                     loggingPort.debug(TAG, "Vault locked; deferring media sync")
                     recorder.recordFailure(OperationErrorType.AUTH_UNAUTHENTICATED, "vault_locked")
-                    Result.retry()
+                    WorkerResult.retry()
                 }
-                SyncStudioMediaToCloudUseCase.Outcome.NoWork -> Result.success()
+                SyncStudioMediaToCloudUseCase.Outcome.NoWork -> WorkerResult.success()
                 SyncStudioMediaToCloudUseCase.Outcome.Aborted -> {
                     loggingPort.warning(TAG, "Aborting media sync: auth or vault state changed")
                     recorder.recordFailure(OperationErrorType.AUTH_UNAUTHENTICATED, "session_aborted")
-                    Result.failure()
+                    WorkerResult.failure()
                 }
                 is SyncStudioMediaToCloudUseCase.Outcome.Completed -> {
                     if (outcome.failures.isEmpty()) {
