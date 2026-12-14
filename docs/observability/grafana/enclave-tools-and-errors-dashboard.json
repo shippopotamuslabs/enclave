@@ -1,0 +1,610 @@
+{
+ "title": "Enclave \u2014 Tools & Errors",
+ "uid": "enclave-tools-and-errors",
+ "description": "Logs, BigQuery, and telemetry pipeline visibility for Enclave errors: tool outcomes and error messages, inference failures, Crashlytics exceptions, and telemetry emit failures. Exceptions row migrated to Crashlytics BigQuery export (firebase_crashlytics, streaming) on 2026-12-13; Tools/Inference rows remain on Loki via otelProxy.",
+ "tags": [
+  "enclave",
+  "errors",
+  "otel"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 39,
+ "version": 1,
+ "refresh": "1m",
+ "time": {
+  "from": "now-7d",
+  "to": "now"
+ },
+ "editable": true,
+ "graphTooltip": 0,
+ "links": [],
+ "templating": {
+  "list": [
+   {
+    "name": "DS_LOKI",
+    "label": "Loki \u2014 PLACEHOLDER, pick at import",
+    "type": "datasource",
+    "query": "loki",
+    "regex": "",
+    "hide": 0,
+    "includeAll": false,
+    "multi": false,
+    "skipUrlSync": false,
+    "options": [],
+    "current": {
+     "selected": false,
+     "text": "PLACEHOLDER_DS_LOKI",
+     "value": "PLACEHOLDER_DS_LOKI"
+    }
+   },
+   {
+    "name": "DS_BIGQUERY",
+    "label": "BigQuery \u2014 PLACEHOLDER, pick at import",
+    "type": "datasource",
+    "query": "grafana-bigquery-datasource",
+    "regex": "",
+    "hide": 0,
+    "includeAll": false,
+    "multi": false,
+    "skipUrlSync": false,
+    "options": [],
+    "current": {
+     "selected": false,
+     "text": "PLACEHOLDER_DS_BIGQUERY",
+     "value": "PLACEHOLDER_DS_BIGQUERY"
+    }
+   },
+   {
+    "name": "app_version",
+    "label": "App version",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-bigquery-datasource",
+     "uid": "${DS_BIGQUERY}"
+    },
+    "query": "SELECT DISTINCT application.display_version AS __text, application.display_version AS __value FROM `enclave-497101.firebase_crashlytics.com_browntowndev_enclave_ANDROID_REALTIME` ORDER BY 1",
+    "refresh": 1,
+    "hide": 0,
+    "includeAll": true,
+    "multi": true,
+    "sort": 0,
+    "skipUrlSync": false,
+    "options": [],
+    "current": {
+     "selected": false,
+     "text": "",
+     "value": ""
+    }
+   },
+   {
+    "name": "issue_id",
+    "label": "Issue",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-bigquery-datasource",
+     "uid": "${DS_BIGQUERY}"
+    },
+    "query": "SELECT DISTINCT issue_id AS __text, issue_id AS __value FROM `enclave-497101.firebase_crashlytics.com_browntowndev_enclave_ANDROID_REALTIME` ORDER BY 1",
+    "refresh": 1,
+    "hide": 0,
+    "includeAll": true,
+    "multi": true,
+    "sort": 0,
+    "skipUrlSync": false,
+    "options": [],
+    "current": {
+     "selected": false,
+     "text": "",
+     "value": ""
+    }
+   }
+  ]
+ },
+ "panels": [
+  {
+   "id": 12,
+   "type": "row",
+   "title": "Tools",
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 0
+   },
+   "collapsed": false,
+   "panels": []
+  },
+  {
+   "id": 8,
+   "type": "table",
+   "title": "Tool outcomes by tool",
+   "gridPos": {
+    "h": 9,
+    "w": 8,
+    "x": 0,
+    "y": 1
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "${DS_LOKI}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (enclave_tool_name, enclave_tool_outcome) (count_over_time({service_name=\"Enclave\"} |= \"enclave_tool_name\" | regexp \"(?P<enclave_tool_name>[a-zA-Z0-9_]+)\\\" outcome=(?P<enclave_tool_outcome>\\w+)\" [$__interval]))",
+     "datasource": {
+      "type": "loki",
+      "uid": "${DS_LOKI}"
+     },
+     "instant": true,
+     "format": "table"
+    },
+    {
+     "refId": "B",
+     "expr": "sum by (enclave_tool_name) (count_over_time({service_name=\"Enclave\"} |= \"enclave_tool_name\" | regexp \"(?P<enclave_tool_name>[a-zA-Z0-9_]+)\\\" outcome=(?P<enclave_tool_outcome>\\w+)\" [$__interval]))",
+     "datasource": {
+      "type": "loki",
+      "uid": "${DS_LOKI}"
+     },
+     "instant": true,
+     "format": "table"
+    },
+    {
+     "refId": "C",
+     "expr": "sum by (enclave_tool_name) (count_over_time({service_name=\"Enclave\"} |= \"enclave_tool_name\" | regexp \"(?P<enclave_tool_name>[a-zA-Z0-9_]+)\\\" outcome=(?P<enclave_tool_outcome>\\w+)\" | enclave_tool_outcome=\"error\" [$__interval]))",
+     "datasource": {
+      "type": "loki",
+      "uid": "${DS_LOKI}"
+     },
+     "instant": true,
+     "format": "table"
+    }
+   ],
+   "description": "Tool calls split by tool and outcome, derived from parsed enclave_tool_name and enclave_tool_outcome labels.",
+   "transformations": [
+    {
+     "id": "merge",
+     "options": {}
+    },
+    {
+     "id": "organize",
+     "options": {
+      "renameByName": {
+       "Value #A": "Calls",
+       "Value #B": "Total calls",
+       "Value #C": "Errors"
+      }
+     }
+    },
+    {
+     "id": "calculateField",
+     "options": {
+      "mode": "binary",
+      "reduce": {
+       "reducer": "sum"
+      },
+      "binary": {
+       "left": "Errors",
+       "operator": "/",
+       "right": "Total calls"
+      },
+      "alias": "Failure %",
+      "replaceFields": false
+     }
+    }
+   ],
+   "options": {},
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   }
+  },
+  {
+   "id": 6,
+   "type": "barchart",
+   "title": "Tool failure %",
+   "gridPos": {
+    "h": 9,
+    "w": 8,
+    "x": 8,
+    "y": 1
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "${DS_LOKI}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (enclave_tool_name) (count_over_time({service_name=\"Enclave\"} |= \"enclave_tool_name\" | regexp \"(?P<enclave_tool_name>[a-zA-Z0-9_]+)\\\" outcome=(?P<enclave_tool_outcome>\\w+)\" | enclave_tool_outcome=\"error\" [$__interval])) / sum by (enclave_tool_name) (count_over_time({service_name=\"Enclave\"} |= \"enclave_tool_name\" | regexp \"(?P<enclave_tool_name>[a-zA-Z0-9_]+)\\\" outcome=(?P<enclave_tool_outcome>\\w+)\" [$__interval])) * 100",
+     "datasource": {
+      "type": "loki",
+      "uid": "${DS_LOKI}"
+     },
+     "instant": true,
+     "format": "table"
+    }
+   ],
+   "description": "Share of tool calls with outcome error, by tool.",
+   "transformations": [
+    {
+     "id": "merge",
+     "options": {}
+    },
+    {
+     "id": "organize",
+     "options": {
+      "renameByName": {
+       "Value": "Failure %"
+      }
+     }
+    }
+   ],
+   "options": {},
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   }
+  },
+  {
+   "id": 7,
+   "type": "table",
+   "title": "Top tool error messages",
+   "gridPos": {
+    "h": 9,
+    "w": 8,
+    "x": 16,
+    "y": 1
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "${DS_LOKI}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "topk(20, sum by (enclave_tool_error_message) (count_over_time({service_name=\"Enclave\"} |= \"enclave_tool_error_message\" | regexp \"error_message=(?P<enclave_tool_error_message>.+?)(?:\\s\\w+=|$)\" | enclave_tool_outcome=\"error\" [$__interval])))",
+     "datasource": {
+      "type": "loki",
+      "uid": "${DS_LOKI}"
+     },
+     "instant": true,
+     "format": "table"
+    }
+   ],
+   "description": "Most frequent enclave_tool_error_message values among tool calls with outcome error.",
+   "transformations": [
+    {
+     "id": "merge",
+     "options": {}
+    },
+    {
+     "id": "organize",
+     "options": {
+      "renameByName": {
+       "enclave_tool_error_message": "Error message",
+       "Value": "Count"
+      }
+     }
+    }
+   ],
+   "options": {},
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   }
+  },
+  {
+   "id": 13,
+   "type": "row",
+   "title": "Inference failures",
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 10
+   },
+   "collapsed": false,
+   "panels": []
+  },
+  {
+   "id": 5,
+   "type": "timeseries",
+   "title": "Inference failures per hour by provider",
+   "gridPos": {
+    "h": 9,
+    "w": 8,
+    "x": 0,
+    "y": 11
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "${DS_LOKI}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (provider) (count_over_time({service_name=\"Enclave\"} |= \"inference_failures\" | regexp \"provider=(?P<provider>\\w+)\" [1h]))",
+     "datasource": {
+      "type": "loki",
+      "uid": "${DS_LOKI}"
+     },
+     "legendFormat": "{{provider}}",
+     "step": "1h",
+     "interval": "1h"
+    }
+   ],
+   "description": "Hourly count of inference_failures log lines, split by provider.",
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   }
+  },
+  {
+   "id": 2,
+   "type": "table",
+   "title": "Top inference error messages",
+   "gridPos": {
+    "h": 9,
+    "w": 8,
+    "x": 8,
+    "y": 11
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "${DS_LOKI}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "topk(20, sum by (enclave_inference_error) (count_over_time({service_name=\"Enclave\"} |= \"inference_failures\" | regexp \"enclave_inference_error=(?P<enclave_inference_error>.+?)(?:\\s\\w+=|$)\" [1h])))",
+     "datasource": {
+      "type": "loki",
+      "uid": "${DS_LOKI}"
+     },
+     "instant": true,
+     "format": "table"
+    }
+   ],
+   "description": "Most frequent enclave_inference_error values among inference_failures lines.",
+   "transformations": [
+    {
+     "id": "merge",
+     "options": {}
+    },
+    {
+     "id": "organize",
+     "options": {
+      "renameByName": {
+       "enclave_inference_error": "Error",
+       "Value": "Count"
+      }
+     }
+    }
+   ],
+   "options": {},
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   }
+  },
+  {
+   "id": 14,
+   "type": "row",
+   "title": "Exceptions",
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 20
+   },
+   "collapsed": false,
+   "panels": []
+  },
+  {
+   "id": 1,
+   "type": "timeseries",
+   "title": "Exceptions per hour (Crashlytics)",
+   "gridPos": {
+    "h": 9,
+    "w": 8,
+    "x": 0,
+    "y": 21
+   },
+   "datasource": {
+    "type": "grafana-bigquery-datasource",
+    "uid": "${DS_BIGQUERY}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-bigquery-datasource",
+      "uid": "${DS_BIGQUERY}"
+     },
+     "rawSql": "SELECT TIMESTAMP_TRUNC(event_timestamp, HOUR) AS time, IF(is_fatal, 'fatal', 'non-fatal') AS metric, COUNT(*) AS value FROM `enclave-497101.firebase_crashlytics.com_browntowndev_enclave_ANDROID_REALTIME` WHERE $__timeFilter(event_timestamp) GROUP BY time, metric ORDER BY time",
+     "format": "table"
+    }
+   ],
+   "description": "Captured exceptions per hour by class. Bad: any spike or a new exception type.",
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   }
+  },
+  {
+   "id": 9,
+   "type": "table",
+   "title": "Recent exceptions",
+   "gridPos": {
+    "h": 9,
+    "w": 8,
+    "x": 8,
+    "y": 21
+   },
+   "datasource": {
+    "type": "grafana-bigquery-datasource",
+    "uid": "${DS_BIGQUERY}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-bigquery-datasource",
+      "uid": "${DS_BIGQUERY}"
+     },
+     "rawSql": "SELECT event_timestamp AS time, issue_title, issue_subtitle, IF(is_fatal, 'fatal', 'non-fatal') AS fatality, application.display_version AS app_version, user.id AS user_id, (SELECT value FROM UNNEST(custom_keys) WHERE key = 'session.id') AS session_id, (SELECT value FROM UNNEST(custom_keys) WHERE key = 'correlation.id') AS correlation_id FROM `enclave-497101.firebase_crashlytics.com_browntowndev_enclave_ANDROID_REALTIME` WHERE $__timeFilter(event_timestamp) ORDER BY event_timestamp DESC LIMIT 50",
+     "format": "table"
+    }
+   ],
+   "description": "50 most recent exceptions. Bad: the same exception repeating rapidly.",
+   "options": {},
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   }
+  },
+  {
+   "id": 4,
+   "type": "table",
+   "title": "Exception detail (Crashlytics)",
+   "gridPos": {
+    "h": 9,
+    "w": 8,
+    "x": 16,
+    "y": 21
+   },
+   "datasource": {
+    "type": "grafana-bigquery-datasource",
+    "uid": "${DS_BIGQUERY}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-bigquery-datasource",
+      "uid": "${DS_BIGQUERY}"
+     },
+     "rawSql": "SELECT event_timestamp AS time, issue_title, (SELECT STRING_AGG(CONCAT(type, ': ', IFNULL(exception_message, '')), ' <- ') FROM UNNEST(exceptions)) AS exception_chain, blame_frame.symbol AS blame_symbol, device.manufacturer AS manufacturer, device.model AS model, operating_system.display_version AS os_version FROM `enclave-497101.firebase_crashlytics.com_browntowndev_enclave_ANDROID_REALTIME` WHERE $__timeFilter(event_timestamp) ORDER BY event_timestamp DESC LIMIT 50",
+     "format": "table"
+    }
+   ],
+   "description": "Full exception records incl. exception_stacktrace (expand a row). Bad: any unexpected crash path.",
+   "options": {},
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   }
+  },
+  {
+   "id": 10,
+   "type": "table",
+   "title": "Top Crashlytics issues",
+   "gridPos": {
+    "h": 9,
+    "w": 8,
+    "x": 0,
+    "y": 30
+   },
+   "datasource": {
+    "type": "grafana-bigquery-datasource",
+    "uid": "${DS_BIGQUERY}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-bigquery-datasource",
+      "uid": "${DS_BIGQUERY}"
+     },
+     "rawSql": "SELECT issue_id, issue_title, issue_subtitle, COUNT(*) AS events, COUNT(DISTINCT user.id) AS users, MIN(event_timestamp) AS first_seen, MAX(event_timestamp) AS last_seen FROM `enclave-497101.firebase_crashlytics.com_browntowndev_enclave_ANDROID_REALTIME` WHERE $__timeFilter(event_timestamp) GROUP BY issue_id, issue_title, issue_subtitle ORDER BY events DESC LIMIT 10",
+     "format": "table"
+    }
+   ],
+   "options": {},
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   }
+  },
+  {
+   "id": 11,
+   "type": "table",
+   "title": "Exceptions by app version",
+   "gridPos": {
+    "h": 9,
+    "w": 8,
+    "x": 8,
+    "y": 30
+   },
+   "datasource": {
+    "type": "grafana-bigquery-datasource",
+    "uid": "${DS_BIGQUERY}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-bigquery-datasource",
+      "uid": "${DS_BIGQUERY}"
+     },
+     "rawSql": "SELECT application.display_version AS app_version, application.build_version AS build, COUNTIF(is_fatal) AS fatals, COUNTIF(NOT is_fatal) AS non_fatals, COUNT(*) AS total FROM `enclave-497101.firebase_crashlytics.com_browntowndev_enclave_ANDROID_REALTIME` WHERE $__timeFilter(event_timestamp) GROUP BY app_version, build ORDER BY total DESC",
+     "format": "table"
+    }
+   ],
+   "options": {},
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   }
+  },
+  {
+   "id": 15,
+   "type": "row",
+   "title": "Telemetry pipeline",
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 39
+   },
+   "collapsed": false,
+   "panels": []
+  },
+  {
+   "id": 3,
+   "type": "logs",
+   "title": "Telemetry emit errors",
+   "gridPos": {
+    "h": 9,
+    "w": 8,
+    "x": 0,
+    "y": 40
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "${DS_LOKI}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "{service_name=\"Enclave\"} | enclave_emit_error!=\"\"",
+     "datasource": {
+      "type": "loki",
+      "uid": "${DS_LOKI}"
+     }
+    }
+   ],
+   "options": {
+    "showTime": true,
+    "showLabels": true,
+    "wrapLogMessage": true,
+    "sortOrder": "Descending"
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   }
+  }
+ ]
+}

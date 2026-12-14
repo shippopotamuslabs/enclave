@@ -1,15 +1,35 @@
 # ENC-844 — Grafana operation-outcomes dashboard + alerts (import runbook)
 
-Status: **artifacts only, not live-verified.** Nothing in this directory has
-been imported into Grafana Cloud. Import and the verification checklist below
-are manual console steps (Sean); the ENC-844 ticket comment carries this
-runbook for that purpose. No app code is involved: emission already exists
-(ENC-840 counter + log record, ENC-281 router, ENC-482 `otelProxy`).
+Status: **LIVE in Grafana Cloud since 2026-12-14** (stack
+`shippopotamuslabs.grafana.net`, folder **Enclave**). The operation-outcomes
+dashboard below was imported and the four alert rules created on 2026-12-14;
+both were verified by API read-back the same day. This directory now also
+carries repo specs for the two pre-existing Enclave dashboards
+(Tools & Errors, Inference Overview) so Grafana and the repo hold the same
+merged state. No app code is involved: emission already exists (ENC-840
+counter + log record, ENC-281 router, ENC-482 `otelProxy`).
+
+**Live state (verified 2026-12-14):**
+
+| Artifact | Live state |
+|---|---|
+| Operation Outcomes dashboard | uid `enclave-operation-outcomes`, folder Enclave, v1; DS variables bound to `grafanacloud-prom` / `grafanacloud-logs` |
+| Tools & Errors dashboard | uid `smq29j8`, folder Enclave, v8 (unchanged); BigQuery panels query the `enclave-497101` Crashlytics export (verified in the saved model 2026-12-14) |
+| Inference Overview dashboard | uid `smwq7b5`, folder Enclave, v2 |
+| Alert rules | 4 rules in group `enclave-operation-outcomes` (folder Enclave); `EnclaveOperationOutcomesExportAbsent` is **paused** until a metric baseline exists |
+| Notifications | The stack's only contact point is Grafana's `empty` one: rules evaluate and show state but deliver nothing until a real contact point is configured |
+
+Still unverified: the assumed Mimir metric name. As of 2026-12-14 **no
+`enclave_*` series exist in Mimir at all**, so the dashboards render "No
+data" and the metric-name checklist below stays open until opted-in traffic
+flows. That is the consent/entitlement gate, not a dashboard defect.
 
 | File | Purpose |
 |---|---|
-| `enclave-operation-outcomes-dashboard.json` | Importable dashboard model: expected ratio/rate, exceptional rate, volume, Loki support lookup |
-| `enclave-alert-rules.json` | Ruler groups+rules for Grafana alerting (PromQL only) |
+| `enclave-operation-outcomes-dashboard.json` | Dashboard model: expected ratio/rate, exceptional rate, volume, Loki support lookup (live, see above) |
+| `enclave-alert-rules.json` | Ruler groups+rules for Grafana alerting (PromQL only); spec of the live rules |
+| `enclave-tools-and-errors-dashboard.json` | Spec of the live Tools & Errors dashboard (uid `smq29j8`): Loki tool/inference rows + Crashlytics BigQuery exceptions row |
+| `enclave-inference-overview-dashboard.json` | Spec of the live Inference Overview dashboard (uid `smwq7b5`): inference volume, cost, latency |
 | `README.md` | This runbook |
 
 Related, separate systems (do not conflate, per
@@ -94,6 +114,10 @@ series.
 
 ## Import the dashboard (Grafana Cloud UI)
 
+*Done 2026-12-14: the dashboard JSON was pasted into the Import dialog
+(the raw file works as-is; Grafana upgraded schemaVersion 39 → 42 on
+import). Kept here for re-imports.*
+
 1. Grafana Cloud → **Dashboards → New → Import**.
 2. Upload `enclave-operation-outcomes-dashboard.json` (or paste its JSON).
 3. In the import dialog, pick real datasources for the two placeholders:
@@ -108,6 +132,14 @@ series.
    (`.*` default) template variables appear at the top of the dashboard.
 
 ## Import the alert rules (ruler API)
+
+*Done 2026-12-14 by the UI alternative below (no service-account token was
+used): the four rules were created in Alerting → New alert rule with the
+file's expressions, labels, annotations and `for` durations, group
+`enclave-operation-outcomes`, datasource `grafanacloud-prom`, contact point
+`empty`; `EnclaveOperationOutcomesExportAbsent` was then paused (its
+preview was already firing on absent data, as its caveat predicts). The
+ruler API path below remains the scripted option for re-creation.*
 
 The rules file is Prometheus ruler format (`groups` + `rules` with
 `expr`/`for`/`labels`/`annotations`) plus a top-level `_meta` documentation
@@ -186,6 +218,12 @@ is reasonable.
 
 ## Verification checklist (manual, in Grafana Cloud)
 
+*Import-side checks were verified by API read-back on 2026-12-14: the
+dashboard exists with all seven panels and the intended variable bindings,
+and the four rules exist with the intended labels, durations and pause
+state. Steps 1–6 below still require live opted-in traffic and remain
+open.*
+
 1. **Metric name.** Explore (Prometheus/Mimir): search
    `enclave_operation_outcomes_total`. If empty, try
    `enclave_operation_outcomes` and, if that hits, find-and-replace as
@@ -242,7 +280,11 @@ is reasonable.
 
 - Metric/label sanitization (`_total`, underscores) and Loki structured
   metadata/selector assumptions — unverified until checklist steps 1–5 run
-  against the live stack.
-- Ruler API import acceptance and datasource binding after import —
-  unverified until step 6.
+  against live traffic. As of 2026-12-14 no `enclave_*` series exist in
+  Mimir, so there is nothing to check against yet.
+- The ruler API import path itself was not exercised (the rules were
+  created through the UI); datasource binding of the imported dashboard
+  and rules was verified by read-back on 2026-12-14.
 - Thresholds are guesses with safe routing, not calibrated SLOs.
+- Alert notifications deliver nowhere until a real contact point replaces
+  the stack's `empty` one.
