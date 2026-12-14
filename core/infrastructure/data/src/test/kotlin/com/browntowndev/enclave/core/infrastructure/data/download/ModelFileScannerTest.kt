@@ -274,7 +274,7 @@ class ModelFileScannerTest {
                     huggingFaceModelName = "xororz/sdxl-qnn",
                     remoteFileName = filename,
                     localFileName = filename,
-                    sha256 = "5250591bc45e58490c2fd3c0e0e7d4d166ba1aa6f443d5ebdb962c95a9e99f83",
+                    sha256 = "c0fcb6dfc0f036a9bc3904e42c6961d57a749fc1f57c34394c770b5754ae824c",
                     sizeInBytes = 100L,
                     modelFileFormat = ModelFileFormat.BIN,
                     source = DownloadSource.HUGGING_FACE,

@@ -377,7 +377,7 @@ class ModelPackVerifierImplTest {
                         remoteFileName = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
                         localFileName = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
                         sha256 = "unused-after-install",
-                        sizeInBytes = 3_504_485_672L,
+                        sizeInBytes = 3_504_486_107L,
                         modelFileFormat = ModelFileFormat.BIN,
                         source = DownloadSource.HUGGING_FACE,
                         utilityType = UtilityType.SDXL_QNN_PACK,

@@ -531,7 +531,7 @@ class SetDefaultModelUseCaseTest {
             val configId = LocalModelConfigurationId("sdxl-local-config")
             localModelRepository.seedAssetForConfig(
                 configId,
-                localAsset(configId, "5250591bc45e58490c2fd3c0e0e7d4d166ba1aa6f443d5ebdb962c95a9e99f83"),
+                localAsset(configId, LocalImageGenerationModelRegistry.SDXL_QNN_SHA256),
             )
 
             capabilityPort.capabilities =
@@ -563,7 +563,7 @@ class SetDefaultModelUseCaseTest {
             val configId = LocalModelConfigurationId("sdxl-local-config")
             localModelRepository.seedAssetForConfig(
                 configId,
-                localAsset(configId, "5250591bc45e58490c2fd3c0e0e7d4d166ba1aa6f443d5ebdb962c95a9e99f83"),
+                localAsset(configId, LocalImageGenerationModelRegistry.SDXL_QNN_SHA256),
             )
 
             capabilityPort.capabilities =
@@ -599,7 +599,7 @@ class SetDefaultModelUseCaseTest {
             val configId = LocalModelConfigurationId("sdxl-local-config")
             localModelRepository.seedAssetForConfig(
                 configId,
-                localAsset(configId, "5250591bc45e58490c2fd3c0e0e7d4d166ba1aa6f443d5ebdb962c95a9e99f83"),
+                localAsset(configId, LocalImageGenerationModelRegistry.SDXL_QNN_SHA256),
             )
 
             capabilityPort.capabilities =
@@ -643,7 +643,7 @@ class SetDefaultModelUseCaseTest {
             java.io.File(modelDir, "vae_encoder.bin").writeText("encoder")
             localModelRepository.seedAssetForConfig(
                 configId,
-                localAsset(configId, "5250591bc45e58490c2fd3c0e0e7d4d166ba1aa6f443d5ebdb962c95a9e99f83"),
+                localAsset(configId, LocalImageGenerationModelRegistry.SDXL_QNN_SHA256),
             )
             capabilityPort.capabilities =
                 LocalImageGenerationCapabilities(
@@ -681,7 +681,7 @@ class SetDefaultModelUseCaseTest {
                     .toFile()
             localModelRepository.seedAssetForConfig(
                 configId,
-                localAsset(configId, "5250591bc45e58490c2fd3c0e0e7d4d166ba1aa6f443d5ebdb962c95a9e99f83"),
+                localAsset(configId, LocalImageGenerationModelRegistry.SDXL_QNN_SHA256),
             )
             capabilityPort.capabilities =
                 LocalImageGenerationCapabilities(
