@@ -20,6 +20,7 @@ data class LocalModelMetadata(
     val mmprojLocalFileName: String? = null,
     val mmprojSha256: String? = null,
     val mmprojSizeInBytes: Long? = null,
+    val requirement: CatalogAssetRequirement = CatalogAssetRequirement.defaultForAsset(utilityType),
 )
 
 data class LocalModelArtifact(

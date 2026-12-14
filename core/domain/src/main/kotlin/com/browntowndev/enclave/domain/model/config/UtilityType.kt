@@ -29,6 +29,30 @@ enum class UtilityType(
     ;
 
     /**
+     * Whether this utility type is an essential app-owned utility required for
+     * core app functionality (voice-to-text, embeddings, chat title naming) as
+     * opposed to an optional local capability pack member (image generation).
+     */
+    val isEssentialUtility: Boolean
+        get() =
+            when (this) {
+                WHISPER,
+                ONNX,
+                ONNX_MODEL,
+                ONNX_VOCAB,
+                TITLE_GENERATOR_ENCODER,
+                TITLE_GENERATOR_DECODER,
+                TITLE_GENERATOR_TOKENIZER,
+                -> true
+                FLUX2_VAE,
+                QWEN3_TEXT_ENCODER,
+                SD15_QNN_PACK,
+                SDXL_QNN_PACK,
+                JUGGERNAUT_XL_QNN_PACK,
+                -> false
+            }
+
+    /**
      * Returns the human-readable display name for download UI and notifications.
      */
     fun displayName(): String =

@@ -13,4 +13,5 @@ data class RemoteModelPack(
     val displayName: String,
     val slot: ModelType,
     val members: List<RemoteModelPackMember>,
+    val requirement: CatalogAssetRequirement = CatalogAssetRequirement.OPTIONAL,
 )

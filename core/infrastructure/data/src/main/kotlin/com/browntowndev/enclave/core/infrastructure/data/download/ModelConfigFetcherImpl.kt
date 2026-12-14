@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.download
 
 import android.content.Context
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.config.CatalogAssetRequirement
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -207,7 +208,7 @@ class ModelConfigFetcherImpl
                             ModelPackRole.fromApiValue(member.role)
                                 ?: throw IllegalArgumentException("Unknown pack member role: ${member.role}")
                         val asset = resolvePackMemberAsset(member, role, assets)
-                        validatePackMember(role, member, asset)
+                        validatePackMember(role, member, asset, remotePack.requirement)
                         ModelPackMember(role = role, asset = asset)
                     }
                 ModelPack(
@@ -215,6 +216,7 @@ class ModelConfigFetcherImpl
                     displayName = remotePack.displayName,
                     slot = remotePack.slot,
                     members = members,
+                    requirement = remotePack.requirement,
                 )
             }
         }
@@ -262,7 +264,12 @@ class ModelConfigFetcherImpl
             role: ModelPackRole,
             member: RemoteModelPackMember,
             asset: LocalModelAsset,
+            packRequirement: CatalogAssetRequirement,
         ) {
+            require(asset.metadata.requirement == packRequirement) {
+                "Pack (${packRequirement.apiValue}) member ${member.fileName} " +
+                    "has mismatched requirement: ${asset.metadata.requirement.apiValue}"
+            }
             when (role) {
                 ModelPackRole.DIFFUSION -> {
                     require(member.utilityType == null) {
@@ -346,6 +353,7 @@ class ModelConfigFetcherImpl
                         mmprojLocalFileName = asset.mmprojFileName,
                         mmprojSha256 = asset.mmprojSha256,
                         mmprojSizeInBytes = asset.mmprojSizeInBytes,
+                        requirement = asset.requirement,
                     )
 
                 val configurations =

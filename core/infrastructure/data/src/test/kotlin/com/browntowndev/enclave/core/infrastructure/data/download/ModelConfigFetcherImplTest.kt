@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.download
 
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.domain.model.config.CatalogAssetRequirement
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.RemoteModelAsset
 import com.browntowndev.enclave.domain.model.config.RemoteModelConfiguration
@@ -882,13 +883,7 @@ class ModelConfigFetcherImplTest {
     @Test
     fun `toLocalModelAssets parses shipped model_config json`() =
         runTest {
-            val configFile =
-                listOf(
-                    java.io.File("model_config.json"),
-                    java.io.File("../model_config.json"),
-                    java.io.File("../../model_config.json"),
-                    java.io.File("../../../model_config.json"),
-                ).first { it.exists() }
+            val configFile = resolveRepoRootModelConfig()
             val body = configFile.readText()
 
             mockConfigResponse(body)
@@ -1044,13 +1039,7 @@ class ModelConfigFetcherImplTest {
         runTest {
             // Parse the SHIPPED model_config.json rather than hand-crafted JSON so the
             // scenario is red until the production catalog carries all three image packs.
-            val configFile =
-                listOf(
-                    java.io.File("model_config.json"),
-                    java.io.File("../model_config.json"),
-                    java.io.File("../../model_config.json"),
-                    java.io.File("../../../model_config.json"),
-                ).first { it.exists() }
+            val configFile = resolveRepoRootModelConfig()
             mockConfigResponse(configFile.readText())
 
             val result = fetcher.fetchParsedCatalog()
@@ -1124,13 +1113,7 @@ class ModelConfigFetcherImplTest {
                 """.trimIndent(),
             )
 
-            val configFile =
-                listOf(
-                    java.io.File("model_config.json"),
-                    java.io.File("../model_config.json"),
-                    java.io.File("../../model_config.json"),
-                    java.io.File("../../../model_config.json"),
-                ).first { it.exists() }
+            val configFile = resolveRepoRootModelConfig()
             mockConfigResponse(configFile.readText())
 
             val result = fetcher.fetchParsedCatalog()
@@ -1189,6 +1172,163 @@ class ModelConfigFetcherImplTest {
             modelAssets.forEach { asset ->
                 assertEquals("model_quantized.onnx", asset.metadata.remoteFileName)
             }
+        }
+
+    @Test
+    fun `fetchParsedCatalog classifies shipped catalog assets and packs and derives identical defaults when requirement omitted`() =
+        runTest {
+            val configFile = resolveRepoRootModelConfig()
+            val explicitJson = configFile.readText()
+            mockConfigResponse(explicitJson)
+
+            val explicitCatalog = fetcher.fetchParsedCatalog().getOrThrow()
+
+            val byFileAndUtility =
+                explicitCatalog.assets.associateBy { it.metadata.localFileName to it.metadata.utilityType }
+            assertEquals(
+                CatalogAssetRequirement.ESSENTIAL,
+                byFileAndUtility["ggml-base.en.bin" to UtilityType.WHISPER]?.metadata?.requirement,
+            )
+            assertEquals(
+                CatalogAssetRequirement.ESSENTIAL,
+                byFileAndUtility["model.onnx" to UtilityType.ONNX_MODEL]?.metadata?.requirement,
+            )
+            assertEquals(
+                CatalogAssetRequirement.ESSENTIAL,
+                byFileAndUtility["vocab.txt" to UtilityType.ONNX_VOCAB]?.metadata?.requirement,
+            )
+            assertEquals(
+                CatalogAssetRequirement.ESSENTIAL,
+                byFileAndUtility["model_q4.onnx" to UtilityType.TITLE_GENERATOR_ENCODER]?.metadata?.requirement,
+            )
+            assertEquals(
+                CatalogAssetRequirement.OPTIONAL,
+                byFileAndUtility["gemma-4-E4B-it.litertlm" to null]?.metadata?.requirement,
+            )
+            assertEquals(
+                CatalogAssetRequirement.OPTIONAL,
+                byFileAndUtility["stable-diffusion-v1-5-Q4_0.gguf" to null]?.metadata?.requirement,
+            )
+            assertEquals(
+                CatalogAssetRequirement.OPTIONAL,
+                byFileAndUtility["AnythingV5_qnn2.28_8gen2.zip" to UtilityType.SD15_QNN_PACK]?.metadata?.requirement,
+            )
+            assertEquals(
+                CatalogAssetRequirement.OPTIONAL,
+                byFileAndUtility["juggernaut_qnn2.28_8gen3.zip" to null]?.metadata?.requirement,
+            )
+            assertEquals(
+                CatalogAssetRequirement.OPTIONAL,
+                explicitCatalog.packById(ModelPackTestFixtures.PACK_ID)?.requirement,
+            )
+            assertEquals(
+                CatalogAssetRequirement.OPTIONAL,
+                explicitCatalog.packById(ModelPackTestFixtures.SDXL_PACK_ID)?.requirement,
+            )
+            assertEquals(
+                CatalogAssetRequirement.OPTIONAL,
+                explicitCatalog.packById(ModelPackTestFixtures.JUGGERNAUT_PACK_ID)?.requirement,
+            )
+
+            // Simulate pre-ENC-857 live config (no "requirement" key anywhere in JSON).
+            val legacyJson =
+                explicitJson
+                    .replace(Regex("""\s*"requirement":\s*"(essential|optional)",?\r?\n"""), "\n")
+            assertFalse(legacyJson.contains("\"requirement\""))
+            mockConfigResponse(legacyJson)
+
+            val legacyCatalog = fetcher.fetchParsedCatalog().getOrThrow()
+
+            assertEquals(
+                explicitCatalog.assets.map { it.metadata.sha256 to it.metadata.requirement },
+                legacyCatalog.assets.map { it.metadata.sha256 to it.metadata.requirement },
+            )
+            assertEquals(
+                explicitCatalog.packs.map { it.packId to it.requirement },
+                legacyCatalog.packs.map { it.packId to it.requirement },
+            )
+        }
+
+    @Test
+    fun `fetchParsedCatalog rejects unknown requirement and pack member requirement mismatches`() =
+        runTest {
+            val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+            java.io.File(context.filesDir, "model_config_cache.json").delete()
+
+            val unknownReqJson =
+                """
+                {
+                  "assets": [
+                    {
+                      "huggingFaceModelName": "ggerganov/whisper.cpp",
+                      "fileName": "ggml-base.en.bin",
+                      "sha256": "whisper-sha",
+                      "sizeInBytes": 147964211,
+                      "source": "HF",
+                      "utilityType": "whisper",
+                      "requirement": "mandatory",
+                      "configurations": []
+                    }
+                  ],
+                  "modelPacks": []
+                }
+                """.trimIndent()
+            mockConfigResponse(unknownReqJson)
+            val unknownResult = fetcher.fetchParsedCatalog()
+            assertTrue(unknownResult.isFailure)
+            assertTrue(
+                unknownResult.exceptionOrNull()?.message?.contains("Unknown CatalogAssetRequirement") == true,
+            )
+
+            val mismatchedPackJson =
+                """
+                {
+                  "assets": [
+                    {
+                      "displayName": "${ModelPackTestFixtures.PACK_DISPLAY}",
+                      "huggingFaceModelName": "gpustack/stable-diffusion-v1-5-GGUF",
+                      "fileName": "${ModelPackTestFixtures.DIFFUSION_FILE}",
+                      "sha256": "${ModelPackTestFixtures.DIFFUSION_SHA}",
+                      "sizeInBytes": 1747190784,
+                      "modelFileFormat": "GGUF",
+                      "source": "HF",
+                      "requirement": "optional",
+                      "configurations": [
+                        {
+                          "configId": "${ModelPackTestFixtures.SD15_CONFIG_ID}",
+                          "displayName": "${ModelPackTestFixtures.PACK_DISPLAY}",
+                          "systemPrompt": "",
+                          "temperature": 0.0,
+                          "topK": 1,
+                          "topP": 1.0,
+                          "minP": 0.0,
+                          "repetitionPenalty": 1.0,
+                          "maxTokens": 0,
+                          "contextWindow": 0,
+                          "defaultAssignments": ["image_generation"]
+                        }
+                      ]
+                    }
+                  ],
+                  "modelPacks": [
+                    {
+                      "packId": "${ModelPackTestFixtures.PACK_ID}",
+                      "displayName": "${ModelPackTestFixtures.PACK_DISPLAY}",
+                      "slot": "image_generation",
+                      "requirement": "essential",
+                      "members": [
+                        { "role": "diffusion", "fileName": "${ModelPackTestFixtures.DIFFUSION_FILE}" }
+                      ]
+                    }
+                  ]
+                }
+                """.trimIndent()
+            mockConfigResponse(mismatchedPackJson)
+            val mismatchResult = fetcher.fetchParsedCatalog()
+            assertTrue(mismatchResult.isFailure)
+            assertTrue(
+                mismatchResult.exceptionOrNull()?.message?.contains("mismatched requirement") == true,
+            )
         }
 }
 

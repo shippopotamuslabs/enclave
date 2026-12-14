@@ -23,6 +23,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
  * @property mmprojSha256 SHA256 of the multimodal projector file
  * @property mmprojSizeInBytes Size of the multimodal projector file
  * @property configurations List of tuning presets for this asset
+ * @property requirement Whether this asset is essential or optional
  */
 data class RemoteModelAsset(
     val displayName: String = "",
@@ -39,6 +40,7 @@ data class RemoteModelAsset(
     val mmprojSha256: String? = null,
     val mmprojSizeInBytes: Long? = null,
     val configurations: List<RemoteModelConfiguration> = emptyList(),
+    val requirement: CatalogAssetRequirement = CatalogAssetRequirement.defaultForAsset(utilityType),
 )
 
 /**

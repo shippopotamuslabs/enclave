@@ -14,6 +14,9 @@ import kotlinx.serialization.json.JsonNames
  * UtilityType.apiValue, DownloadSource.sourceName, ModelFileFormat serial
  * names, LocalModelConfigurationId.value); RemoteModelCatalogMapper converts
  * them to the plain domain models and rejects unknown values.
+ * `requirement` is optional on the wire for backwards compatibility with
+ * live/cached catalogs that predate ENC-857 (derived from utilityType/role
+ * when absent), while unknown non-null values are rejected by the mapper.
  */
 @Serializable
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
@@ -33,6 +36,7 @@ internal data class RemoteModelAssetDto(
     val mmprojSha256: String? = null,
     val mmprojSizeInBytes: Long? = null,
     val configurations: List<RemoteModelConfigurationDto> = emptyList(),
+    val requirement: String? = null,
 )
 
 @Serializable
@@ -65,4 +69,5 @@ internal data class RemoteModelPackDto(
     val displayName: String,
     val slot: String,
     val members: List<RemoteModelPackMemberDto>,
+    val requirement: String? = null,
 )
