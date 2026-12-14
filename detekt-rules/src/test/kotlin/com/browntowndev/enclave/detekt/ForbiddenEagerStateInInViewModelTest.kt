@@ -169,7 +169,7 @@ class ForbiddenEagerStateInInViewModelTest {
 
     @Test
     fun flagsEagerlyInViewModelExtendingIntermediateBase() {
-        val count =
+        val sameFileBaseCount =
             findings(
                 "feature/settings/src/main/kotlin/BaseBadViewModel.kt",
                 """
@@ -179,6 +179,16 @@ class ForbiddenEagerStateInInViewModelTest {
                 }
                 """.trimIndent(),
             )
-        assertEquals(1, count)
+        val namedBaseCount =
+            findings(
+                "feature/settings/src/main/kotlin/NamedBaseBadViewModel.kt",
+                """
+                class NamedBaseBadViewModel : BaseViewModel() {
+                    val a = flow.stateIn(viewModelScope, SharingStarted.Eagerly, Unit)
+                }
+                """.trimIndent(),
+            )
+        assertEquals(1, sameFileBaseCount)
+        assertEquals(1, namedBaseCount)
     }
 }
