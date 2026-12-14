@@ -4,7 +4,8 @@ package com.browntowndev.enclave.core.logging
  * Outer-layer logging port (ENC-270: owned by :core:infrastructure:logging, never by
  * :core:domain). Sink separation (ENC-271, canon section 11): [error] is
  * local operational logging only; [recordExceptionalFailure] is the sole
- * path to the crash sink (Crashlytics) and the persisted exception record.
+ * path to the crash sink (Crashlytics), the single home for exceptional
+ * failure records (ENC-672).
  */
 interface LoggingPort {
     fun debug(
@@ -43,8 +44,8 @@ interface LoggingPort {
      * renders the failure, never by code that propagates it. Abstract on
      * purpose (ENC-271/Chomp): every implementation consciously chooses its
      * sink behavior instead of silently downgrading to local-only [error].
-     * Production adapters route exceptional failures to the crash sink and
-     * the persisted exception record from here.
+     * Production adapters route exceptional failures to the crash sink
+     * (Crashlytics) from here; OTLP receives no exception record (ENC-672).
      */
     fun recordExceptionalFailure(
         tag: String,
