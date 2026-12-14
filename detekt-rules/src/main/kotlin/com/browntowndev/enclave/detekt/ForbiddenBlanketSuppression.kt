@@ -9,6 +9,7 @@ import io.gitlab.arturbosch.detekt.api.Rule
 import io.gitlab.arturbosch.detekt.api.Severity
 import org.jetbrains.kotlin.psi.KtAnnotationEntry
 import org.jetbrains.kotlin.psi.KtExpression
+import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtLiteralStringTemplateEntry
 import org.jetbrains.kotlin.psi.KtStringTemplateExpression
 
@@ -38,6 +39,32 @@ class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
             debt = Debt.TWENTY_MINS,
         )
 
+    override fun visitKtFile(file: KtFile) {
+        // The cap applies to the file's file-level suppressions in aggregate:
+        // splitting one blanket header into several @file:Suppress entries of
+        // three IDs each must not bypass it (ENC-778).
+        val fileLevelEntries =
+            file.fileAnnotationList?.annotationEntries.orEmpty()
+                .filter { entry -> entry.shortName?.asString() == SUPPRESS_ANNOTATION }
+        val aggregatedIds =
+            fileLevelEntries.flatMap { entry ->
+                entry.valueArguments.mapNotNull { argument -> stringValue(argument.getArgumentExpression()) }
+            }
+        if (aggregatedIds.distinct().size > MAX_FILE_LEVEL_SUPPRESSIONS) {
+            report(
+                CodeSmell(
+                    issue = issue,
+                    entity = Entity.from(fileLevelEntries.first()),
+                    message =
+                        "Blanket @file:Suppress names ${aggregatedIds.distinct().size} rules in aggregate; at most " +
+                            "$MAX_FILE_LEVEL_SUPPRESSIONS are allowed per file. Remove the header, fix the " +
+                            "findings, and suppress any remainder on the specific declaration (ENC-778).",
+                ),
+            )
+        }
+        super.visitKtFile(file)
+    }
+
     override fun visitAnnotationEntry(annotationEntry: KtAnnotationEntry) {
         super.visitAnnotationEntry(annotationEntry)
         if (annotationEntry.shortName?.asString() != SUPPRESS_ANNOTATION) return
@@ -61,20 +88,6 @@ class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
                 ),
             )
         }
-
-        val isFileLevel = annotationEntry.useSiteTarget?.text == FILE_USE_SITE_TARGET
-        if (isFileLevel && ruleIds.size > MAX_FILE_LEVEL_SUPPRESSIONS) {
-            report(
-                CodeSmell(
-                    issue = issue,
-                    entity = Entity.from(annotationEntry),
-                    message =
-                        "Blanket @file:Suppress names ${ruleIds.size} rules; at most " +
-                            "$MAX_FILE_LEVEL_SUPPRESSIONS are allowed. Remove the header, fix the " +
-                            "findings, and suppress any remainder on the specific declaration (ENC-778).",
-                ),
-            )
-        }
     }
 
     private fun stringValue(expression: KtExpression?): String? =
@@ -88,7 +101,6 @@ class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
 
     companion object {
         private const val SUPPRESS_ANNOTATION = "Suppress"
-        private const val FILE_USE_SITE_TARGET = "file"
         private const val MAX_FILE_LEVEL_SUPPRESSIONS = 3
 
         private val TEST_SOURCE_ALLOWLIST = setOf("ForbiddenMockKInTests")

@@ -905,6 +905,40 @@ class EnclaveRulesTest {
     }
 
     @Test
+    fun blanketSuppression_flagsSplitFileHeadersExceedingCapInAggregate() {
+        val findings =
+            blanketSuppressionFindings(
+                "core/application/src/main/kotlin/Probe.kt",
+                """
+                @file:Suppress("MaxLineLength", "MagicNumber", "LongMethod")
+                @file:Suppress("LargeClass", "LongParameterList", "TooManyFunctions")
+
+                package probe
+
+                class Probe
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun blanketSuppression_allowsSplitFileHeadersWithinCapInAggregate() {
+        val findings =
+            blanketSuppressionFindings(
+                "core/application/src/main/kotlin/Probe.kt",
+                """
+                @file:Suppress("MaxLineLength", "MagicNumber")
+                @file:Suppress("LongMethod")
+
+                package probe
+
+                class Probe
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
     fun blanketSuppression_flagsEnclaveRuleSuppressionInMainSources() {
         val findings =
             blanketSuppressionFindings(
