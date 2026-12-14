@@ -74,6 +74,41 @@ class DataStoreOptionalPackDecisionStoreTest {
         }
 
     @Test
+    fun `setDecisions writes every decision in one update`() =
+        runTest {
+            val file = tempDir.resolve("decisions-${System.nanoTime()}.preferences_pb").toFile()
+            val store = createStore(backgroundScope, file)
+
+            store.setDecisions(
+                mapOf(
+                    "sd15-t2i" to OptionalPackDecision.DECLINED,
+                    "sdxl-t2i" to OptionalPackDecision.CHOSEN,
+                ),
+            )
+            assertEquals(
+                mapOf(
+                    "sd15-t2i" to OptionalPackDecision.DECLINED,
+                    "sdxl-t2i" to OptionalPackDecision.CHOSEN,
+                ),
+                store.getDecisions(),
+            )
+
+            store.setDecisions(
+                mapOf(
+                    "sd15-t2i" to OptionalPackDecision.NOT_CHOSEN,
+                    "juggernaut-xl-t2i" to OptionalPackDecision.DECLINED,
+                ),
+            )
+            assertEquals(
+                mapOf(
+                    "sdxl-t2i" to OptionalPackDecision.CHOSEN,
+                    "juggernaut-xl-t2i" to OptionalPackDecision.DECLINED,
+                ),
+                store.getDecisions(),
+            )
+        }
+
+    @Test
     fun `unknown wire value falls back safely to NOT_CHOSEN`() =
         runTest {
             val file = tempDir.resolve("decisions-${System.nanoTime()}.preferences_pb").toFile()

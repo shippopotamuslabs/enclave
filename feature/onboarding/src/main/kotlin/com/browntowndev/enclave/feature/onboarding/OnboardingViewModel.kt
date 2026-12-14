@@ -166,12 +166,7 @@ class OnboardingViewModel
             val step = state.currentStep
             if (step > 0) {
                 val previousStep =
-                    if (step == 3 &&
-                        (
-                            state.selectedModelChoice == ModelChoice.LOCAL ||
-                                state.selectedModelChoice == ModelChoice.SET_UP_LATER
-                        )
-                    ) {
+                    if (step == 3 && state.selectedModelChoice == ModelChoice.LOCAL) {
                         1
                     } else {
                         step - 1

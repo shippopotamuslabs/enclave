@@ -2,14 +2,9 @@ package com.browntowndev.enclave.application.usecase.onboarding
 
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
-import com.browntowndev.enclave.domain.model.config.CatalogAssetRequirement
-import com.browntowndev.enclave.domain.model.config.LocalModelAsset
-import com.browntowndev.enclave.domain.model.config.LocalModelId
-import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
-import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.DisplayName
@@ -24,8 +19,8 @@ class SkipOnboardingOptionalSetupUseCaseTest {
         val catalog = optionalCatalog()
 
         assertEquals(
-            setOf(ModelPackTestFixtures.PACK_ID, "asset:${STANDALONE_OPTIONAL_FILE}"),
-            catalog.optionalPackIds(),
+            setOf(ModelPackTestFixtures.PACK_ID, "asset:${ModelPackTestFixtures.STANDALONE_OPTIONAL_FILE}"),
+            catalog.optionalPackDecisionIds(),
         )
     }
 
@@ -38,7 +33,7 @@ class SkipOnboardingOptionalSetupUseCaseTest {
                 FakeOptionalPackDecisionPort(
                     mapOf(
                         ModelPackTestFixtures.PACK_ID to OptionalPackDecision.DECLINED,
-                        "asset:$STANDALONE_OPTIONAL_FILE" to OptionalPackDecision.CHOSEN,
+                        "asset:${ModelPackTestFixtures.STANDALONE_OPTIONAL_FILE}" to OptionalPackDecision.CHOSEN,
                     ),
                 )
             val useCase = SkipOnboardingOptionalSetupUseCase(modelConfigFetcher, decisionPort)
@@ -48,7 +43,7 @@ class SkipOnboardingOptionalSetupUseCaseTest {
             assertEquals(OptionalPackDecision.NOT_CHOSEN, decisionPort.getDecision(ModelPackTestFixtures.PACK_ID))
             assertEquals(
                 OptionalPackDecision.NOT_CHOSEN,
-                decisionPort.getDecision("asset:$STANDALONE_OPTIONAL_FILE"),
+                decisionPort.getDecision("asset:${ModelPackTestFixtures.STANDALONE_OPTIONAL_FILE}"),
             )
             assertEquals(emptyMap<String, OptionalPackDecision>(), decisionPort.getDecisions())
         }
@@ -88,34 +83,60 @@ class SkipOnboardingOptionalSetupUseCaseTest {
             assertEquals(OptionalPackDecision.DECLINED, decisionPort.getDecision(essentialId))
         }
 
+    @Test
+    @DisplayName("OB-28 - skipping resets standalone assets under fallback decision keys")
+    fun `OB-28 skipping resets standalone assets under fallback decision keys`() =
+        runTest {
+            val base = ModelPackTestFixtures.standaloneOptionalAsset()
+            val localOnly =
+                base.copy(
+                    metadata =
+                        base.metadata.copy(
+                            remoteFileName = "",
+                            localFileName = "local-only.gguf",
+                            sha256 = "local-only-sha",
+                        ),
+                )
+            val shaOnly =
+                base.copy(
+                    metadata =
+                        base.metadata.copy(
+                            remoteFileName = "",
+                            localFileName = "",
+                            sha256 = "sha-only-sha",
+                        ),
+                )
+            modelConfigFetcher.persistedCatalogResult =
+                Result.success(
+                    ParsedModelCatalog(
+                        assets = listOf(localOnly, shaOnly),
+                        packs = emptyList(),
+                    ),
+                )
+            val decisionPort =
+                FakeOptionalPackDecisionPort(
+                    mapOf(
+                        "asset:local-only.gguf" to OptionalPackDecision.DECLINED,
+                        "asset:sha-only-sha" to OptionalPackDecision.CHOSEN,
+                    ),
+                )
+
+            SkipOnboardingOptionalSetupUseCase(modelConfigFetcher, decisionPort)()
+
+            assertEquals(OptionalPackDecision.NOT_CHOSEN, decisionPort.getDecision("asset:local-only.gguf"))
+            assertEquals(OptionalPackDecision.NOT_CHOSEN, decisionPort.getDecision("asset:sha-only-sha"))
+            assertEquals(emptyMap<String, OptionalPackDecision>(), decisionPort.getDecisions())
+        }
+
     private fun optionalCatalog(): ParsedModelCatalog =
         ParsedModelCatalog(
             assets =
                 listOf(
                     ModelPackTestFixtures.diffusionAsset(),
                     ModelPackTestFixtures.whisperAsset(),
-                    standaloneOptionalAsset(),
+                    ModelPackTestFixtures.standaloneOptionalAsset(),
                 ),
             packs = listOf(ModelPackTestFixtures.sd15Pack()),
         )
 
-    private fun standaloneOptionalAsset(): LocalModelAsset =
-        LocalModelAsset(
-            metadata =
-                LocalModelMetadata(
-                    id = LocalModelId("standalone-chat"),
-                    huggingFaceModelName = "hf/standalone-chat",
-                    remoteFileName = STANDALONE_OPTIONAL_FILE,
-                    localFileName = STANDALONE_OPTIONAL_FILE,
-                    sha256 = "standalone-chat-sha",
-                    sizeInBytes = 100L,
-                    modelFileFormat = ModelFileFormat.BIN,
-                    requirement = CatalogAssetRequirement.OPTIONAL,
-                ),
-            configurations = emptyList(),
-        )
-
-    private companion object {
-        const val STANDALONE_OPTIONAL_FILE = "standalone-chat.gguf"
-    }
 }

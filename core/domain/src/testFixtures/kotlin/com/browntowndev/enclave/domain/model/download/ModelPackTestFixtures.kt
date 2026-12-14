@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.domain.model.download
 
+import com.browntowndev.enclave.domain.model.config.CatalogAssetRequirement
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -21,6 +22,8 @@ object ModelPackTestFixtures {
     const val PACK_INCOMPLETE_MESSAGE =
         "Local image pack is not fully downloaded. Download all pack files from Local AI Models before assigning."
     const val WHISPER_SHA = "a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002"
+    const val STANDALONE_OPTIONAL_FILE = "standalone-chat.gguf"
+    const val STANDALONE_OPTIONAL_SHA = "standalone-chat-sha"
     const val TOTAL_MEMBERS = 1
 
     // SDXL pack fixtures (verified metadata from spec.md).
@@ -84,6 +87,22 @@ object ModelPackTestFixtures {
             sizeInBytes = 147_964_211L,
             utilityType = com.browntowndev.enclave.domain.model.config.UtilityType.WHISPER,
             format = ModelFileFormat.BIN,
+        )
+
+    fun standaloneOptionalAsset(): LocalModelAsset =
+        LocalModelAsset(
+            metadata =
+                LocalModelMetadata(
+                    id = LocalModelId("standalone-chat"),
+                    huggingFaceModelName = "hf/standalone-chat",
+                    remoteFileName = STANDALONE_OPTIONAL_FILE,
+                    localFileName = STANDALONE_OPTIONAL_FILE,
+                    sha256 = STANDALONE_OPTIONAL_SHA,
+                    sizeInBytes = 100L,
+                    modelFileFormat = ModelFileFormat.BIN,
+                    requirement = CatalogAssetRequirement.OPTIONAL,
+                ),
+            configurations = emptyList(),
         )
 
     fun vaeAsset(): LocalModelAsset =

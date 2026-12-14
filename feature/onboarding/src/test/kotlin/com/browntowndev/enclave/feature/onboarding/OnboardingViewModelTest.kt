@@ -27,15 +27,10 @@ import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.FakeResolveOnboardingFlowModeUseCase
 import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.domain.model.config.CatalogAssetRequirement
-import com.browntowndev.enclave.domain.model.config.LocalModelAsset
-import com.browntowndev.enclave.domain.model.config.LocalModelId
-import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
-import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
@@ -133,6 +128,10 @@ private class FailingOptionalPackDecisionPort : OptionalPackDecisionPort {
         packId: String,
         decision: OptionalPackDecision,
     ) {
+        throw IllegalStateException("decision store unavailable")
+    }
+
+    override suspend fun setDecisions(decisions: Map<String, OptionalPackDecision>) {
         throw IllegalStateException("decision store unavailable")
     }
 }
@@ -1528,7 +1527,7 @@ class OnboardingViewModelTest {
             fakeModelConfigFetcher.persistedCatalogResult = Result.success(optionalCatalog())
             fakeOptionalPackDecisions.setDecision(ModelPackTestFixtures.PACK_ID, OptionalPackDecision.DECLINED)
             fakeOptionalPackDecisions.setDecision(
-                "asset:$STANDALONE_OPTIONAL_FILE",
+                "asset:${ModelPackTestFixtures.STANDALONE_OPTIONAL_FILE}",
                 OptionalPackDecision.CHOSEN,
             )
 
@@ -1551,7 +1550,7 @@ class OnboardingViewModelTest {
                 assertEquals(OptionalPackDecision.NOT_CHOSEN, fakeOptionalPackDecisions.getDecision(ModelPackTestFixtures.PACK_ID))
                 assertEquals(
                     OptionalPackDecision.NOT_CHOSEN,
-                    fakeOptionalPackDecisions.getDecision("asset:$STANDALONE_OPTIONAL_FILE"),
+                    fakeOptionalPackDecisions.getDecision("asset:${ModelPackTestFixtures.STANDALONE_OPTIONAL_FILE}"),
                 )
                 assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
                 cancelAndIgnoreRemainingEvents()
@@ -1634,29 +1633,52 @@ class OnboardingViewModelTest {
             }
         }
 
+    @Test
+    @DisplayName("OB-29 - SET_UP_LATER backs out of completion to the media step")
+    fun `OB-29 set up later backs out of completion to media step`() =
+        runTest {
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            viewModel.onModelChoiceSelected(ModelChoice.SET_UP_LATER)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            assertEquals(3, viewModel.uiState.value.currentStep)
+
+            viewModel.onPreviousStep()
+
+            assertEquals(2, viewModel.uiState.value.currentStep)
+
+            viewModel.onPreviousStep()
+
+            assertEquals(1, viewModel.uiState.value.currentStep)
+        }
+
+    @Test
+    @DisplayName("OB-30 - LOCAL backs out of completion straight to model choice")
+    fun `OB-30 local backs out of completion straight to model choice`() =
+        runTest {
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            viewModel.onModelChoiceSelected(ModelChoice.LOCAL)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            assertEquals(3, viewModel.uiState.value.currentStep)
+
+            viewModel.onPreviousStep()
+
+            assertEquals(1, viewModel.uiState.value.currentStep)
+        }
+
     private fun optionalCatalog(): ParsedModelCatalog =
         ParsedModelCatalog(
-            assets = listOf(ModelPackTestFixtures.diffusionAsset(), standaloneOptionalAsset()),
+            assets = listOf(ModelPackTestFixtures.diffusionAsset(), ModelPackTestFixtures.standaloneOptionalAsset()),
             packs = listOf(ModelPackTestFixtures.sd15Pack()),
         )
 
-    private fun standaloneOptionalAsset(): LocalModelAsset =
-        LocalModelAsset(
-            metadata =
-                LocalModelMetadata(
-                    id = LocalModelId("standalone-chat"),
-                    huggingFaceModelName = "hf/standalone-chat",
-                    remoteFileName = STANDALONE_OPTIONAL_FILE,
-                    localFileName = STANDALONE_OPTIONAL_FILE,
-                    sha256 = "standalone-chat-sha",
-                    sizeInBytes = 100L,
-                    modelFileFormat = ModelFileFormat.BIN,
-                    requirement = CatalogAssetRequirement.OPTIONAL,
-                ),
-            configurations = emptyList(),
-        )
-
-    private companion object {
-        const val STANDALONE_OPTIONAL_FILE = "standalone-chat.gguf"
-    }
 }

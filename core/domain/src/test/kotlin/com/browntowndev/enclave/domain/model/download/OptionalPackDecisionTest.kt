@@ -166,4 +166,63 @@ class OptionalPackDecisionTest {
         assertEquals("asset:chat.gguf", resolveOptionalPackId(chatAsset, catalog = catalog))
         assertNull(resolveOptionalPackId(ModelPackTestFixtures.whisperAsset(), catalog = catalog))
     }
+
+    @Test
+    fun `optionalPackDecisionIds covers optional packs and standalone assets with fallback keys`() {
+        val diffusion = ModelPackTestFixtures.diffusionAsset()
+        val uppercaseShaCopy =
+            diffusion.copy(
+                metadata = diffusion.metadata.copy(sha256 = diffusion.metadata.sha256.uppercase()),
+            )
+        val base = ModelPackTestFixtures.standaloneOptionalAsset()
+        val localOnly =
+            base.copy(
+                metadata =
+                    base.metadata.copy(
+                        remoteFileName = "",
+                        localFileName = "local-only.gguf",
+                        sha256 = "local-only-sha",
+                    ),
+            )
+        val shaOnly =
+            base.copy(
+                metadata =
+                    base.metadata.copy(
+                        remoteFileName = "",
+                        localFileName = "",
+                        sha256 = "sha-only-sha",
+                    ),
+            )
+        val essentialPack =
+            ModelPack(
+                packId = "essential-pack",
+                displayName = "Essential Pack",
+                slot = ModelType.IMAGE_GENERATION,
+                members = listOf(ModelPackMember(ModelPackRole.DIFFUSION, ModelPackTestFixtures.whisperAsset())),
+                requirement = CatalogAssetRequirement.ESSENTIAL,
+            )
+        val catalog =
+            ParsedModelCatalog(
+                assets =
+                    listOf(
+                        diffusion,
+                        uppercaseShaCopy,
+                        ModelPackTestFixtures.whisperAsset(),
+                        base,
+                        localOnly,
+                        shaOnly,
+                    ),
+                packs = listOf(ModelPackTestFixtures.sd15Pack(), essentialPack),
+            )
+
+        assertEquals(
+            setOf(
+                ModelPackTestFixtures.PACK_ID,
+                "asset:${ModelPackTestFixtures.STANDALONE_OPTIONAL_FILE}",
+                "asset:local-only.gguf",
+                "asset:sha-only-sha",
+            ),
+            catalog.optionalPackDecisionIds(),
+        )
+    }
 }

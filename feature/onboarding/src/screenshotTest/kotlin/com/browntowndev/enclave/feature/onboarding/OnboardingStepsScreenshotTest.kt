@@ -39,7 +39,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 @Composable
 fun OnboardingModelChoiceLocalTonalLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        OnboardingModelChoiceLocalSample()
+        OnboardingModelChoiceSample(selectedModelChoice = ModelChoice.LOCAL)
     }
 }
 
@@ -48,7 +48,7 @@ fun OnboardingModelChoiceLocalTonalLightPreview() {
 @Composable
 fun OnboardingModelChoiceLocalTonalDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        OnboardingModelChoiceLocalSample()
+        OnboardingModelChoiceSample(selectedModelChoice = ModelChoice.LOCAL)
     }
 }
 
@@ -57,7 +57,7 @@ fun OnboardingModelChoiceLocalTonalDarkPreview() {
 @Composable
 fun OnboardingModelChoiceLocalNeoLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        OnboardingModelChoiceLocalSample()
+        OnboardingModelChoiceSample(selectedModelChoice = ModelChoice.LOCAL)
     }
 }
 
@@ -66,56 +66,7 @@ fun OnboardingModelChoiceLocalNeoLightPreview() {
 @Composable
 fun OnboardingModelChoiceLocalNeoDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        OnboardingModelChoiceLocalSample()
-    }
-}
-
-@Composable
-private fun OnboardingModelChoiceLocalSample() {
-    Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .background(EnclaveThemeAccessor.colors.surfaceBase),
-    ) {
-        ModelChoiceStep(
-            selectedModelChoice = ModelChoice.LOCAL,
-            selectedProvider = null,
-            apiModelAssetDraft =
-                ApiModelAssetUi(
-                    credentialsId = "",
-                    displayName = "",
-                    provider = ApiProviderUi.ANTHROPIC,
-                    baseUrl = null,
-                    credentialAlias = "",
-                    configurations = emptyList(),
-                ),
-            apiModelPresetDraft = ApiModelConfigUi(),
-            apiModelDiscovery = ApiModelDiscoveryUiState(),
-            apiModelParameterSupport = ApiModelParameterSupportUi.DEFAULT,
-            connectionTestStatus = ApiConnectionTestStatus.IDLE,
-            apiKey = "",
-            discoveryError = null,
-            openRouterEndpointsState = OpenRouterEndpointsUiState(),
-            isOpenRouterProvidersSheetOpen = false,
-            onModelChoiceSelected = {},
-            onProviderSelected = {},
-            onApiKeyChanged = {},
-            onApiModelAssetFieldChange = {},
-            onApiModelConfigFieldChange = {},
-            onTestApiProviderConnection = {},
-            discoveryCallbacks =
-                ModelDiscoveryFieldCallbacks(
-                    onFetchModels = {},
-                    onUpdateSearchQuery = {},
-                    onToggleProviderFilter = {},
-                    onClearProviderFilters = {},
-                    onUpdateSortOption = {},
-                ),
-            onShowOpenRouterProvidersSheet = {},
-            onNext = {},
-            onPrevious = {},
-        )
+        OnboardingModelChoiceSample(selectedModelChoice = ModelChoice.LOCAL)
     }
 }
 
@@ -126,46 +77,7 @@ private fun OnboardingModelChoiceLocalSample() {
 @Composable
 fun OnboardingModelChoiceApiTonalLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        OnboardingModelChoiceApiSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "OnboardingModelChoiceApi Tonal Dark", showBackground = true)
-@Composable
-fun OnboardingModelChoiceApiTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        OnboardingModelChoiceApiSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "OnboardingModelChoiceApi Neo Light", showBackground = true)
-@Composable
-fun OnboardingModelChoiceApiNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        OnboardingModelChoiceApiSample()
-    }
-}
-
-@PreviewTest
-@Preview(name = "OnboardingModelChoiceApi Neo Dark", showBackground = true)
-@Composable
-fun OnboardingModelChoiceApiNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        OnboardingModelChoiceApiSample()
-    }
-}
-
-@Composable
-private fun OnboardingModelChoiceApiSample() {
-    Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .background(EnclaveThemeAccessor.colors.surfaceBase),
-    ) {
-        ModelChoiceStep(
+        OnboardingModelChoiceSample(
             selectedModelChoice = ModelChoice.API,
             selectedProvider = ApiProviderUi.OPENROUTER,
             apiModelAssetDraft =
@@ -183,29 +95,91 @@ private fun OnboardingModelChoiceApiSample() {
                 ApiModelDiscoveryUiState(
                     models = listOf(DiscoveredApiModelUi(modelId = "openrouter/gpt-4o")),
                 ),
-            apiModelParameterSupport = ApiModelParameterSupportUi.DEFAULT,
-            connectionTestStatus = ApiConnectionTestStatus.IDLE,
             apiKey = "sk-test",
-            discoveryError = null,
-            openRouterEndpointsState = OpenRouterEndpointsUiState(),
-            isOpenRouterProvidersSheetOpen = false,
-            onModelChoiceSelected = {},
-            onProviderSelected = {},
-            onApiKeyChanged = {},
-            onApiModelAssetFieldChange = {},
-            onApiModelConfigFieldChange = {},
-            onTestApiProviderConnection = {},
-            discoveryCallbacks =
-                ModelDiscoveryFieldCallbacks(
-                    onFetchModels = {},
-                    onUpdateSearchQuery = {},
-                    onToggleProviderFilter = {},
-                    onClearProviderFilters = {},
-                    onUpdateSortOption = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "OnboardingModelChoiceApi Tonal Dark", showBackground = true)
+@Composable
+fun OnboardingModelChoiceApiTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        OnboardingModelChoiceSample(
+            selectedModelChoice = ModelChoice.API,
+            selectedProvider = ApiProviderUi.OPENROUTER,
+            apiModelAssetDraft =
+                ApiModelAssetUi(
+                    credentialsId = "",
+                    displayName = "OpenRouter",
+                    provider = ApiProviderUi.OPENROUTER,
+                    baseUrl = "https://openrouter.ai/api/v1",
+                    credentialAlias = "",
+                    configurations = emptyList(),
                 ),
-            onShowOpenRouterProvidersSheet = {},
-            onNext = {},
-            onPrevious = {},
+            apiModelPresetDraft =
+                ApiModelConfigUi(displayName = "Creative", modelId = "openrouter/gpt-4o"),
+            apiModelDiscovery =
+                ApiModelDiscoveryUiState(
+                    models = listOf(DiscoveredApiModelUi(modelId = "openrouter/gpt-4o")),
+                ),
+            apiKey = "sk-test",
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "OnboardingModelChoiceApi Neo Light", showBackground = true)
+@Composable
+fun OnboardingModelChoiceApiNeoLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        OnboardingModelChoiceSample(
+            selectedModelChoice = ModelChoice.API,
+            selectedProvider = ApiProviderUi.OPENROUTER,
+            apiModelAssetDraft =
+                ApiModelAssetUi(
+                    credentialsId = "",
+                    displayName = "OpenRouter",
+                    provider = ApiProviderUi.OPENROUTER,
+                    baseUrl = "https://openrouter.ai/api/v1",
+                    credentialAlias = "",
+                    configurations = emptyList(),
+                ),
+            apiModelPresetDraft =
+                ApiModelConfigUi(displayName = "Creative", modelId = "openrouter/gpt-4o"),
+            apiModelDiscovery =
+                ApiModelDiscoveryUiState(
+                    models = listOf(DiscoveredApiModelUi(modelId = "openrouter/gpt-4o")),
+                ),
+            apiKey = "sk-test",
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "OnboardingModelChoiceApi Neo Dark", showBackground = true)
+@Composable
+fun OnboardingModelChoiceApiNeoDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        OnboardingModelChoiceSample(
+            selectedModelChoice = ModelChoice.API,
+            selectedProvider = ApiProviderUi.OPENROUTER,
+            apiModelAssetDraft =
+                ApiModelAssetUi(
+                    credentialsId = "",
+                    displayName = "OpenRouter",
+                    provider = ApiProviderUi.OPENROUTER,
+                    baseUrl = "https://openrouter.ai/api/v1",
+                    credentialAlias = "",
+                    configurations = emptyList(),
+                ),
+            apiModelPresetDraft =
+                ApiModelConfigUi(displayName = "Creative", modelId = "openrouter/gpt-4o"),
+            apiModelDiscovery =
+                ApiModelDiscoveryUiState(
+                    models = listOf(DiscoveredApiModelUi(modelId = "openrouter/gpt-4o")),
+                ),
+            apiKey = "sk-test",
         )
     }
 }
@@ -217,7 +191,7 @@ private fun OnboardingModelChoiceApiSample() {
 @Composable
 fun OnboardingModelChoiceLaterTonalLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        OnboardingModelChoiceLaterSample()
+        OnboardingModelChoiceSample(selectedModelChoice = ModelChoice.SET_UP_LATER)
     }
 }
 
@@ -226,7 +200,7 @@ fun OnboardingModelChoiceLaterTonalLightPreview() {
 @Composable
 fun OnboardingModelChoiceLaterTonalDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        OnboardingModelChoiceLaterSample()
+        OnboardingModelChoiceSample(selectedModelChoice = ModelChoice.SET_UP_LATER)
     }
 }
 
@@ -235,7 +209,7 @@ fun OnboardingModelChoiceLaterTonalDarkPreview() {
 @Composable
 fun OnboardingModelChoiceLaterNeoLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        OnboardingModelChoiceLaterSample()
+        OnboardingModelChoiceSample(selectedModelChoice = ModelChoice.SET_UP_LATER)
     }
 }
 
@@ -244,12 +218,27 @@ fun OnboardingModelChoiceLaterNeoLightPreview() {
 @Composable
 fun OnboardingModelChoiceLaterNeoDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        OnboardingModelChoiceLaterSample()
+        OnboardingModelChoiceSample(selectedModelChoice = ModelChoice.SET_UP_LATER)
     }
 }
 
 @Composable
-private fun OnboardingModelChoiceLaterSample() {
+private fun OnboardingModelChoiceSample(
+    selectedModelChoice: ModelChoice,
+    selectedProvider: ApiProviderUi? = null,
+    apiModelAssetDraft: ApiModelAssetUi =
+        ApiModelAssetUi(
+            credentialsId = "",
+            displayName = "",
+            provider = ApiProviderUi.ANTHROPIC,
+            baseUrl = null,
+            credentialAlias = "",
+            configurations = emptyList(),
+        ),
+    apiModelPresetDraft: ApiModelConfigUi = ApiModelConfigUi(),
+    apiModelDiscovery: ApiModelDiscoveryUiState = ApiModelDiscoveryUiState(),
+    apiKey: String = "",
+) {
     Box(
         modifier =
             Modifier
@@ -257,22 +246,14 @@ private fun OnboardingModelChoiceLaterSample() {
                 .background(EnclaveThemeAccessor.colors.surfaceBase),
     ) {
         ModelChoiceStep(
-            selectedModelChoice = ModelChoice.SET_UP_LATER,
-            selectedProvider = null,
-            apiModelAssetDraft =
-                ApiModelAssetUi(
-                    credentialsId = "",
-                    displayName = "",
-                    provider = ApiProviderUi.ANTHROPIC,
-                    baseUrl = null,
-                    credentialAlias = "",
-                    configurations = emptyList(),
-                ),
-            apiModelPresetDraft = ApiModelConfigUi(),
-            apiModelDiscovery = ApiModelDiscoveryUiState(),
+            selectedModelChoice = selectedModelChoice,
+            selectedProvider = selectedProvider,
+            apiModelAssetDraft = apiModelAssetDraft,
+            apiModelPresetDraft = apiModelPresetDraft,
+            apiModelDiscovery = apiModelDiscovery,
             apiModelParameterSupport = ApiModelParameterSupportUi.DEFAULT,
             connectionTestStatus = ApiConnectionTestStatus.IDLE,
-            apiKey = "",
+            apiKey = apiKey,
             discoveryError = null,
             openRouterEndpointsState = OpenRouterEndpointsUiState(),
             isOpenRouterProvidersSheetOpen = false,
@@ -296,6 +277,7 @@ private fun OnboardingModelChoiceLaterSample() {
         )
     }
 }
+
 
 // --- MediaStep: nothing configured ------------------------------------------
 
