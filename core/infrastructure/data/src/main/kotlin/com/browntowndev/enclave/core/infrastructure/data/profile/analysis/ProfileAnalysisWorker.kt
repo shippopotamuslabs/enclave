@@ -18,6 +18,7 @@ import com.browntowndev.enclave.core.infrastructure.data.R
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.genericOperationErrorType
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
@@ -65,16 +66,16 @@ class ProfileAnalysisWorker
             const val NOTIFICATION_ID = 2001
         }
 
-        override suspend fun runWork(recorder: WorkerFailureRecorder): Result {
+        override suspend fun runWork(recorder: WorkerFailureRecorder): WorkerRunResult {
             val corpusRunId = inputData.getString(KEY_CORPUS_RUN_ID)
             if (corpusRunId == null) {
                 recorder.recordFailure(OperationErrorType.VALIDATION_FAILED, "missing_corpus_run_id")
-                return Result.failure()
+                return WorkerRunResult.failure()
             }
             val configId = inputData.getString(KEY_CONFIG_ID)
             if (configId == null) {
                 recorder.recordFailure(OperationErrorType.VALIDATION_FAILED, "missing_config_id")
-                return Result.failure()
+                return WorkerRunResult.failure()
             }
 
             return try {
@@ -89,7 +90,7 @@ class ProfileAnalysisWorker
                         setForeground(buildForegroundInfo("Pass $current of $total…"))
                     },
                 )
-                Result.success(workDataOf(KEY_STATUS to "complete"))
+                WorkerRunResult.success(workDataOf(KEY_STATUS to "complete"))
             } catch (e: InferenceIOException) {
                 handleRetry(recorder, e)
             } catch (e: IOException) {
@@ -99,20 +100,20 @@ class ProfileAnalysisWorker
             } catch (e: Exception) {
                 val errorType = e.genericOperationErrorType()
                 recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
-                Result.failure(workDataOf(KEY_STATUS to "failed", KEY_ERROR to (e.message ?: "Unknown error")))
+                WorkerRunResult.failure(workDataOf(KEY_STATUS to "failed", KEY_ERROR to (e.message ?: "Unknown error")))
             }
         }
 
         private fun handleRetry(
             recorder: WorkerFailureRecorder,
             e: Exception,
-        ): Result {
+        ): WorkerRunResult {
             val errorType = e.genericOperationErrorType()
             recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
             return if (runAttemptCount < 3) {
-                Result.retry()
+                WorkerRunResult.retry()
             } else {
-                Result.failure(
+                WorkerRunResult.failure(
                     workDataOf(
                         KEY_STATUS to "failed",
                         KEY_ERROR to "Max retries exceeded: ${e.message}",

@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.sync
 
-import androidx.work.ListenableWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.causeChain
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.genericOperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -34,15 +34,15 @@ internal fun Throwable?.isPermissionDenied(): Boolean {
 }
 
 /**
- * Maps collected worker failures to a [ListenableWorker.Result]: no failures
+ * Maps collected worker failures to a [WorkerRunResult]: no failures
  * succeeds, any subscription denial stops terminally instead of retrying
  * forever, and anything else keeps the existing retry behavior.
  */
-internal fun List<Throwable>.toWorkerResult(): ListenableWorker.Result =
+internal fun List<Throwable>.toWorkerResult(): WorkerRunResult =
     when {
-        isEmpty() -> ListenableWorker.Result.success()
-        any { it.isPermissionDenied() } -> ListenableWorker.Result.failure()
-        else -> ListenableWorker.Result.retry()
+        isEmpty() -> WorkerRunResult.success()
+        any { it.isPermissionDenied() } -> WorkerRunResult.failure()
+        else -> WorkerRunResult.retry()
     }
 
 /**

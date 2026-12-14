@@ -30,7 +30,7 @@ object ModelPackTestFixtures {
     const val SD15_QNN_PACK_FILE = "AnythingV5_qnn2.28_8gen2.zip"
     const val SD15_QNN_PACK_SHA = "b744c6ec55cf8ce38b641e4b9a1d8d8c9c336f410dca01841be4fe52e290e33f"
     const val SDXL_QNN_PACK_FILE = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip"
-    const val SDXL_QNN_PACK_SHA = "5250591bc45e58490c2fd3c0e0e7d4d166ba1aa6f443d5ebdb962c95a9e99f83"
+    const val SDXL_QNN_PACK_SHA = "c0fcb6dfc0f036a9bc3904e42c6961d57a749fc1f57c34394c770b5754ae824c"
 
     // Juggernaut pack fixtures (verified metadata from juggernaut-xl-qnn spec).
     const val JUGGERNAUT_PACK_ID = "juggernaut-xl-t2i"
@@ -120,7 +120,7 @@ object ModelPackTestFixtures {
                     remoteFileName = SDXL_DIFFUSION_FILE,
                     localFileName = SDXL_DIFFUSION_FILE,
                     sha256 = SDXL_DIFFUSION_SHA,
-                    sizeInBytes = 3_504_485_672L,
+                    sizeInBytes = 3_504_486_107L,
                     modelFileFormat = ModelFileFormat.BIN,
                     source = DownloadSource.HUGGING_FACE,
                 ),
@@ -157,7 +157,7 @@ object ModelPackTestFixtures {
         utilityAsset(
             fileName = SDXL_QNN_PACK_FILE,
             sha256 = SDXL_QNN_PACK_SHA,
-            sizeInBytes = 3_504_485_672L,
+            sizeInBytes = 3_504_486_107L,
             utilityType = com.browntowndev.enclave.domain.model.config.UtilityType.SDXL_QNN_PACK,
             format = ModelFileFormat.BIN,
         )

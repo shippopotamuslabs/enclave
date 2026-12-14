@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -253,7 +254,9 @@ private fun fallbackDownloadModelsResult(): DownloadModelsResult =
  * beneath it (`overlayBottomBar`, measured `chrome.bottom` clearance);
  * without a host (previews) or under Neo the seam stays inactive and the
  * controls render solid in-flow. The scaffold owns the 16.dp horizontal
- * screen padding, replacing the old content inset.
+ * screen padding, replacing the old content inset. This screen applies
+ * `statusBarsPadding()` itself because the scaffold pins zero window insets
+ * and there is no top bar.
  */
 @Composable
 internal fun DownloadScreenContent(
@@ -289,6 +292,7 @@ internal fun DownloadScreenContent(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .statusBarsPadding()
                     .padding(top = 16.dp, bottom = chrome.bottom + 16.dp),
         ) {
             // Header
@@ -371,13 +375,14 @@ internal fun DownloadHeader(
         Text(
             text =
                 when (status) {
-                    DownloadStatusUi.CHECKING -> "Checking on the crew..."
+                    DownloadStatusUi.CHECKING -> "Checking for models..."
                     DownloadStatusUi.WIFI_BLOCKED -> "Waiting for Wi-Fi..."
                     DownloadStatusUi.DOWNLOADING -> "Downloading Models"
-                    DownloadStatusUi.FINALIZING -> "Installing Models"
+                    DownloadStatusUi.FINALIZING -> "Extracting model files..."
                     DownloadStatusUi.PAUSED -> "Downloads Paused"
                     DownloadStatusUi.ERROR -> "Download Error"
-                    else -> "Crew"
+                    DownloadStatusUi.IDLE -> "Models Ready"
+                    DownloadStatusUi.READY -> "Models Ready"
                 },
             style = EnclaveThemeAccessor.spec.typography.headlineSmall,
             fontWeight = FontWeight.Bold,

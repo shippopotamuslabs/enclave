@@ -1308,7 +1308,7 @@ class SettingsViewModelTest {
     @DisplayName("SET-002 Gen2 hides SDXL from assignment and shows disabled reason")
     fun set002_disabledSdxlHiddenFromAssignment() =
         runTest {
-            val sdxlSha = "5250591bc45e58490c2fd3c0e0e7d4d166ba1aa6f443d5ebdb962c95a9e99f83"
+            val sdxlSha = ModelPackTestFixtures.SDXL_DIFFUSION_SHA
             val sdxlAsset =
                 LocalModelAsset(
                     metadata =
@@ -1319,7 +1319,7 @@ class SettingsViewModelTest {
                             remoteFileName = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
                             localFileName = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
                             sha256 = sdxlSha,
-                            sizeInBytes = 3_504_485_672L,
+                            sizeInBytes = 3_504_486_107L,
                             modelFileFormat = ModelFileFormat.BIN,
                             source = DownloadSource.HUGGING_FACE,
                         ),

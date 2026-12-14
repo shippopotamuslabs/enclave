@@ -1298,7 +1298,7 @@ class DownloadFinalizeWorkerTest {
     @DisplayName("DL-007 incomplete SDXL extraction stays incomplete and does not register as ready")
     fun dl007_incompleteSdxlExtractionStaysIncompleteAndSkipsRegistry() =
         runTest {
-            val sdxlSha = "5250591bc45e58490c2fd3c0e0e7d4d166ba1aa6f443d5ebdb962c95a9e99f83"
+            val sdxlSha = "c0fcb6dfc0f036a9bc3904e42c6961d57a749fc1f57c34394c770b5754ae824c"
             val filesRoot = File(tempDir, "files").apply { mkdirs() }
             externalFilesDirOverride = filesRoot
             val modelsDir = File(filesRoot, com.browntowndev.enclave.domain.model.download.ModelConfig.MODELS_DIR).apply { mkdirs() }
@@ -1364,7 +1364,7 @@ class DownloadFinalizeWorkerTest {
     @DisplayName("DL-009 registers SDXL without overriding the SD1.5 default")
     fun dl009_registersSdxlWithoutOverridingSd15Default() =
         runTest {
-            val sdxlSha = "5250591bc45e58490c2fd3c0e0e7d4d166ba1aa6f443d5ebdb962c95a9e99f83"
+            val sdxlSha = "c0fcb6dfc0f036a9bc3904e42c6961d57a749fc1f57c34394c770b5754ae824c"
             val sdxlAsset =
                 createTestAsset("realvis_xl_v5_dmd2_qnn2.28_8gen3.zip", sdxlSha).let { asset ->
                     asset.copy(
@@ -1588,7 +1588,7 @@ class DownloadFinalizeWorkerTest {
     @DisplayName("SDXL supersedes an existing SD1.5 IMAGE_GENERATION default when it finalizes")
     fun sdxlSupersedesSd15ImageGenerationDefault() =
         runTest {
-            val sdxlSha = "5250591bc45e58490c2fd3c0e0e7d4d166ba1aa6f443d5ebdb962c95a9e99f83"
+            val sdxlSha = "c0fcb6dfc0f036a9bc3904e42c6961d57a749fc1f57c34394c770b5754ae824c"
             val sd15Sha = "c2f6e92f9d08d69cc673a1003528ac8199274b3c0eaec88d5fbefe5af67bd42b"
             val sdxlConfigAsset =
                 imageGenerationConfigAsset(
@@ -1635,7 +1635,7 @@ class DownloadFinalizeWorkerTest {
     @DisplayName("SD1.5 does not downgrade an existing SDXL IMAGE_GENERATION default")
     fun sd15DoesNotDowngradeSdxlImageGenerationDefault() =
         runTest {
-            val sdxlSha = "5250591bc45e58490c2fd3c0e0e7d4d166ba1aa6f443d5ebdb962c95a9e99f83"
+            val sdxlSha = "c0fcb6dfc0f036a9bc3904e42c6961d57a749fc1f57c34394c770b5754ae824c"
             val sd15Sha = "c2f6e92f9d08d69cc673a1003528ac8199274b3c0eaec88d5fbefe5af67bd42b"
             val sd15ConfigAsset =
                 imageGenerationConfigAsset(

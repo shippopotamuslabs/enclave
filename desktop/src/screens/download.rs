@@ -126,7 +126,7 @@ pub fn view(
 
     // --- Header ---
     let header_title = match state.status {
-        DownloadStatus::Checking => "Checking on the crew…",
+        DownloadStatus::Checking => "Checking for models…",
         DownloadStatus::Downloading => "Downloading Models",
         DownloadStatus::Ready => "Models Ready",
         DownloadStatus::Error => "Download Error",

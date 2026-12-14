@@ -185,7 +185,7 @@ class UtilityModelFileResolverTest {
             val resolver = resolver()
             seedManifest(
                 LocalImageGenerationPaths.SDXL_QNN_SUBDIR,
-                "5250591bc45e58490c2fd3c0e0e7d4d166ba1aa6f443d5ebdb962c95a9e99f83",
+                "c0fcb6dfc0f036a9bc3904e42c6961d57a749fc1f57c34394c770b5754ae824c",
                 packDir,
             )
 
@@ -197,8 +197,8 @@ class UtilityModelFileResolverTest {
                         huggingFaceModelName = "xororz/sdxl-qnn",
                         remoteFileName = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
                         localFileName = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
-                        sha256 = "5250591bc45e58490c2fd3c0e0e7d4d166ba1aa6f443d5ebdb962c95a9e99f83",
-                        sizeInBytes = 3_504_485_672L,
+                        sha256 = "c0fcb6dfc0f036a9bc3904e42c6961d57a749fc1f57c34394c770b5754ae824c",
+                        sizeInBytes = 3_504_486_107L,
                         modelFileFormat = ModelFileFormat.BIN,
                     ),
                 )
@@ -372,8 +372,8 @@ class UtilityModelFileResolverTest {
             huggingFaceModelName = "xororz/sdxl-qnn",
             remoteFileName = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
             localFileName = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
-            sha256 = "5250591bc45e58490c2fd3c0e0e7d4d166ba1aa6f443d5ebdb962c95a9e99f83",
-            sizeInBytes = 3_504_485_672L,
+            sha256 = "c0fcb6dfc0f036a9bc3904e42c6961d57a749fc1f57c34394c770b5754ae824c",
+            sizeInBytes = 3_504_486_107L,
             modelFileFormat = ModelFileFormat.BIN,
             source = DownloadSource.HUGGING_FACE,
         )
