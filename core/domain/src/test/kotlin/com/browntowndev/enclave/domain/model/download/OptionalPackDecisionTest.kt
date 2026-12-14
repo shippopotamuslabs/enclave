@@ -334,4 +334,26 @@ class OptionalPackDecisionTest {
             ),
         )
     }
+
+    @Test
+    fun `QNN utility assets resolve to their pack ids through the domain resolver`() {
+        assertEquals(
+            LocalImagePackIds.SD15,
+            resolveCatalogPackId(ModelPackTestFixtures.sd15QnnPackUtilityAsset(), catalog = null),
+        )
+        assertEquals(
+            LocalImagePackIds.SDXL,
+            resolveOptionalPackId(ModelPackTestFixtures.sdxlQnnPackUtilityAsset(), catalog = null),
+        )
+        assertEquals(
+            LocalImagePackIds.JUGGERNAUT,
+            resolveOptionalPackId(ModelPackTestFixtures.juggernautQnnPackUtilityAsset(), catalog = null),
+        )
+        assertEquals(
+            LocalImagePackIds.SD15,
+            imagePackIdForUtilityType(com.browntowndev.enclave.domain.model.config.UtilityType.SD15_QNN_PACK),
+        )
+        assertNull(imagePackIdForUtilityType(com.browntowndev.enclave.domain.model.config.UtilityType.WHISPER))
+        assertNull(imagePackIdForUtilityType(null))
+    }
 }

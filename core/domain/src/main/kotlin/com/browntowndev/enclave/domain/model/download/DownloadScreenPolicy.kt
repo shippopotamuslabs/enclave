@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.domain.model.download
 
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
-import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.config.requiredArtifacts
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
 
@@ -161,12 +160,7 @@ object DownloadScreenPlanner {
             return null
         }
         val qnnPackId =
-            when (QnnPackResolution.resolveUtilityType(asset, qnnUtilityLookup)) {
-                UtilityType.SD15_QNN_PACK -> LocalImagePackIds.SD15
-                UtilityType.SDXL_QNN_PACK -> LocalImagePackIds.SDXL
-                UtilityType.JUGGERNAUT_XL_QNN_PACK -> LocalImagePackIds.JUGGERNAUT
-                else -> null
-            }
+            imagePackIdForUtilityType(QnnPackResolution.resolveUtilityType(asset, qnnUtilityLookup))
         return qnnPackId
             ?: resolveOptionalPackId(asset, catalog = null)
             ?: asset.metadata.localFileName.takeIf { it.isNotBlank() }?.let { "asset:$it" }

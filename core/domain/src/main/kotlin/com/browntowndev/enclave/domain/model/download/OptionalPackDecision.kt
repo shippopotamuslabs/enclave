@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.domain.model.download
 
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
+import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
 
 /**
@@ -93,11 +94,24 @@ fun resolveOptionalPackSettingsState(
  * Resolves the canonical catalog `packId` for [asset], or `null` when [asset] does not belong
  * to a catalog pack (including non-diffusion pack members when checking slot packs).
  */
+/**
+ * Canonical pack id for a QNN utility pack type, or null for other utility types.
+ * Single source of truth for the utility-type to pack mapping (ENC-877).
+ */
+fun imagePackIdForUtilityType(utilityType: UtilityType?): String? =
+    when (utilityType) {
+        UtilityType.SD15_QNN_PACK -> LocalImagePackIds.SD15
+        UtilityType.SDXL_QNN_PACK -> LocalImagePackIds.SDXL
+        UtilityType.JUGGERNAUT_XL_QNN_PACK -> LocalImagePackIds.JUGGERNAUT
+        else -> null
+    }
+
 fun resolveCatalogPackId(
     asset: LocalModelAsset,
     catalog: ParsedModelCatalog?,
 ): String? {
     LocalImageGenerationModelRegistry.descriptorFor(asset)?.packId?.let { return it }
+    imagePackIdForUtilityType(asset.metadata.utilityType)?.let { return it }
     return catalog?.packs
         ?.firstOrNull { pack ->
             pack.members.any { member ->
