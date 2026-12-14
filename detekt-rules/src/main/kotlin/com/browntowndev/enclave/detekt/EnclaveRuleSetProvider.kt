@@ -26,6 +26,8 @@ class EnclaveRuleSetProvider : RuleSetProvider {
                 ForbiddenSystemClockInCore(config),
                 ForbiddenDirectAndroidLog(config),
                 ForbiddenBlanketSuppression(config),
+                ForbiddenInlineJsonCreation(config),
+                ForbiddenRawTypographyAndShapeLiteralsInFeatures(config),
             ),
         )
 
