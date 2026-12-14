@@ -199,8 +199,9 @@ empty-blocks:
   EmptyCatchBlock:
     active: true
     # Intentional ignores name the exception `ignored` (or `ignore`/`expected`)
-    # and carry a comment saying why ignoring is correct (ENC-774).
-    allowedExceptionNameRegex: '^(ignore|ignored|expected)$'
+    # and carry a comment saying why ignoring is correct (ENC-774). `_` is
+    # detekt's default allowance for unnamed catch parameters.
+    allowedExceptionNameRegex: '^(_|ignore|ignored|expected)$'
   EmptyFunctionBlock:
     # Allow empty blocks in test fakes and overridden methods with no-op behavior
     excludes:
