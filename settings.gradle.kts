@@ -33,7 +33,20 @@ dependencyResolutionManagement {
             url = uri("https://maven-central.storage-download.googleapis.com/maven2")
         }
         mavenCentral()
-        maven { url = uri("https://jitpack.io") }
+        // ENC-838: com.github.requery is JitPack-only (Central and the mirror 404 it,
+        // and a Central 429 is fatal before JitPack is reached), so exclusiveContent
+        // routes the group to JitPack only and excludes it from every other repository.
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "JitPack"
+                    url = uri("https://jitpack.io")
+                }
+            }
+            filter {
+                includeGroup("com.github.requery")
+            }
+        }
         maven { url = uri("https://maven.mozilla.org/maven2/") }
     }
 }
