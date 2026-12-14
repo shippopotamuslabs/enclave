@@ -303,73 +303,19 @@ class StudioMediaTasksRedTest {
         assertNull(quickAnimate.disabledTooltip)
     }
 
-    private fun createViewModel(): MultimodalViewModel {
-        val albumSelectionCoordinator =
-            StudioAlbumSelectionCoordinator(
-                ObserveEphemeralStudioMediaUseCase(studioRepository),
-                ObserveStudioAlbumsUseCase(studioRepository),
-                ObserveStudioMediaUseCase(studioRepository),
-                CreateStudioAlbumUseCase(studioRepository),
-                PromoteEphemeralMediaUseCase(studioRepository),
-            )
-        val remoteCapabilitiesCoordinator =
-            StudioRemoteCapabilitiesCoordinator(resolveMediaProviderCapabilitiesUseCase)
-        val promptCoordinator =
-            StudioPromptCoordinator(generationCoordinator)
-        val mediaActionsCoordinator =
-            StudioMediaActionsCoordinator(
-                ShareStudioMediaUseCase(shareMediaPort),
-                GetStudioMediaByIdUseCase(studioRepository),
-                AddEphemeralMediaUseCase(studioRepository),
-                DeleteStudioMediaUseCase(studioRepository),
-                RemoveEphemeralMediaUseCase(studioRepository),
-                generationCoordinator,
-            )
-        val uiSelectionRepository = FakeUiSelectionRepository()
-        return MultimodalViewModel(
-            observeDefaultModelAssignments =
-                com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase(
-                    defaultModelRepository,
-                ),
-            getMediaProviders =
-                com.browntowndev.enclave.application.usecase.studio
-                    .GetMediaProvidersUseCase(mediaProviderRepository),
-            getImageGenerationCapabilitiesUseCase = GetImageGenerationCapabilitiesUseCase(localModelRepository),
+    private fun createViewModel(): MultimodalViewModel =
+        MultimodalViewModelTestSupport.createViewModel(
+            defaultModelRepository = defaultModelRepository,
+            mediaProviderRepository = mediaProviderRepository,
+            localModelRepository = localModelRepository,
+            studioRepository = studioRepository,
+            shareMediaPort = shareMediaPort,
+            playbackController = playbackController,
+            dispatcher = dispatcher,
+            listenToSpeechUseCase = listenToSpeechUseCase,
+            resolveMediaProviderCapabilitiesUseCase = resolveMediaProviderCapabilitiesUseCase,
             generationCoordinator = generationCoordinator,
-            albumSelectionCoordinator = albumSelectionCoordinator,
-            speechCoordinator = StudioSpeechCoordinator(chatUseCases, FakeViewModelErrorHandler()),
-            playbackCoordinator = StudioPlaybackCoordinator(StudioTtsPlaybackUseCase(playbackController)),
-            studioUiStateReducer = StudioUiStateReducer(),
-            capabilitiesCoordinator = StudioCapabilitiesCoordinator(),
-            remoteCapabilitiesCoordinator = remoteCapabilitiesCoordinator,
-            promptCoordinator = promptCoordinator,
-            mediaActionsCoordinator = mediaActionsCoordinator,
-            getSelectedStudioMediaType =
-                com.browntowndev.enclave.application.usecase.studio.GetSelectedStudioMediaTypeUseCase(
-                    uiSelectionRepository,
-                ),
-            setSelectedStudioMediaType =
-                com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMediaTypeUseCase(
-                    uiSelectionRepository,
-                ),
-            overrideCoordinator = StudioModelOverrideCoordinator(),
-            resolvedModelCoordinator =
-                StudioResolvedModelCoordinator(
-                    resolveMediaModelTypeUseCase = ResolveMediaModelTypeUseCase(),
-                    getMediaProvidersUseCase =
-                        com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase(
-                            mediaProviderRepository,
-                        ),
-                ),
-            getStudioCapablePresetsUseCase = GetStudioCapablePresetsUseCase(localModelRepository, mediaProviderRepository),
-            optionalPackUseCases =
-                com.browntowndev.enclave.core.testing.download
-                    .FakeInFeatureOptionalPackUseCases()
-                    .bundle,
-            errorHandler = FakeViewModelErrorHandler(),
-            loggingPort = FakeLoggingPort(),
         )
-    }
 
     private fun composeReferenceDock(
         mediaType: MediaCapability,

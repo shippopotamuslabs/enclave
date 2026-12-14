@@ -38,6 +38,7 @@ import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
+import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackCoordinator
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.feature.chat.delegates.ArtifactExportCoordinator
@@ -338,7 +339,11 @@ object ChatViewModelTestSupport {
                     apiModelAssetUiMapper = ApiModelAssetUiMapper(),
                     observeOutboundToolConfirmation = ObserveOutboundToolConfirmationUseCase(outboundToolConfirmationPort),
                     resolveOutboundToolConfirmation = ResolveOutboundToolConfirmationUseCase(outboundToolConfirmationPort),
-                    optionalPackUseCases = optionalPackUseCases,
+                    optionalPackCoordinator =
+                        InFeatureOptionalPackCoordinator(
+                            optionalPackUseCases = optionalPackUseCases,
+                            errorHandler = errorHandler,
+                        ),
                 ),
         )
     }

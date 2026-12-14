@@ -1,0 +1,152 @@
+package com.browntowndev.enclave.feature.studio
+
+import com.browntowndev.enclave.application.usecase.download.InFeatureOptionalPackUseCases
+import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase
+import com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
+import com.browntowndev.enclave.application.usecase.media.StudioTtsPlaybackUseCase
+import com.browntowndev.enclave.application.usecase.studio.AddEphemeralMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.CreateStudioAlbumUseCase
+import com.browntowndev.enclave.application.usecase.studio.DeleteStudioMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.GetMediaProvidersUseCase
+import com.browntowndev.enclave.application.usecase.studio.GetSelectedStudioMediaTypeUseCase
+import com.browntowndev.enclave.application.usecase.studio.GetStudioMediaByIdUseCase
+import com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase
+import com.browntowndev.enclave.application.usecase.studio.ObserveEphemeralStudioMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.ObserveStudioAlbumsUseCase
+import com.browntowndev.enclave.application.usecase.studio.ObserveStudioMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.PromoteEphemeralMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.RemoveEphemeralMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMediaTypeUseCase
+import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
+import com.browntowndev.enclave.core.testing.FakeShareMediaPort
+import com.browntowndev.enclave.core.testing.FakeStudioPort
+import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
+import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
+import com.browntowndev.enclave.core.testing.download.FakeInFeatureOptionalPackUseCases
+import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackCoordinator
+import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
+import com.browntowndev.enclave.feature.studio.coordinators.StudioAlbumSelectionCoordinator
+import com.browntowndev.enclave.feature.studio.coordinators.StudioCapabilitiesCoordinator
+import com.browntowndev.enclave.feature.studio.coordinators.StudioGenerationCoordinator
+import com.browntowndev.enclave.feature.studio.coordinators.StudioMediaActionsCoordinator
+import com.browntowndev.enclave.feature.studio.coordinators.StudioModelOverrideCoordinator
+import com.browntowndev.enclave.feature.studio.coordinators.StudioPlaybackCoordinator
+import com.browntowndev.enclave.feature.studio.coordinators.StudioPromptCoordinator
+import com.browntowndev.enclave.feature.studio.coordinators.StudioRemoteCapabilitiesCoordinator
+import com.browntowndev.enclave.feature.studio.coordinators.StudioResolvedModelCoordinator
+import com.browntowndev.enclave.feature.studio.coordinators.StudioSpeechCoordinator
+import com.browntowndev.enclave.feature.studio.coordinators.StudioUiStateReducer
+import com.browntowndev.enclave.feature.studio.test.FakeStudioGenerationDispatcher
+
+private val DEFAULT_STUDIO_CAPABILITIES =
+    ProviderCapabilities(
+        supportedAspectRatios = emptyList(),
+        supportedImageQualities = emptyList(),
+        supportedVideoQualities = emptyList(),
+        supportedVideoResolutions = emptyList(),
+        supportedVideoDurations = emptyList(),
+        supportsVideo = false,
+    )
+
+object MultimodalViewModelTestSupport {
+    fun createViewModel(
+        defaultModelRepository: FakeDefaultModelPort = FakeDefaultModelPort(),
+        mediaProviderRepository: FakeMediaProviderPort = FakeMediaProviderPort(),
+        localModelRepository: FakeLocalModelPort = FakeLocalModelPort(),
+        studioRepository: FakeStudioPort = FakeStudioPort(),
+        uiSelectionRepository: FakeUiSelectionRepository = FakeUiSelectionRepository(),
+        shareMediaPort: FakeShareMediaPort = FakeShareMediaPort(),
+        playbackController: FakeTtsPlaybackController = FakeTtsPlaybackController(),
+        dispatcher: FakeStudioGenerationDispatcher = FakeStudioGenerationDispatcher(),
+        listenToSpeechUseCase: FakeListenToSpeechUseCase = FakeListenToSpeechUseCase(),
+        errorHandler: FakeViewModelErrorHandler = FakeViewModelErrorHandler(),
+        loggingPort: FakeLoggingPort = FakeLoggingPort(),
+        resolveMediaProviderCapabilitiesUseCase: FakeResolveMediaProviderCapabilitiesUseCase =
+            FakeResolveMediaProviderCapabilitiesUseCase(DEFAULT_STUDIO_CAPABILITIES),
+        observeDefaultModelAssignments: ObserveDefaultModelAssignmentsUseCase =
+            ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
+        getMediaProviders: GetMediaProvidersUseCase = GetMediaProvidersUseCase(mediaProviderRepository),
+        getImageGenerationCapabilitiesUseCase: GetImageGenerationCapabilitiesUseCase =
+            GetImageGenerationCapabilitiesUseCase(localModelRepository),
+        generationCoordinator: StudioGenerationCoordinator =
+            StudioGenerationCoordinator(
+                StudioGenerationSession(studioRepository, dispatcher),
+                errorHandler,
+            ),
+        albumSelectionCoordinator: StudioAlbumSelectionCoordinator =
+            StudioAlbumSelectionCoordinator(
+                ObserveEphemeralStudioMediaUseCase(studioRepository),
+                ObserveStudioAlbumsUseCase(studioRepository),
+                ObserveStudioMediaUseCase(studioRepository),
+                CreateStudioAlbumUseCase(studioRepository),
+                PromoteEphemeralMediaUseCase(studioRepository),
+            ),
+        speechCoordinator: StudioSpeechCoordinator =
+            StudioSpeechCoordinator(FakeChatUseCases(listenToSpeechUseCase), errorHandler),
+        playbackCoordinator: StudioPlaybackCoordinator =
+            StudioPlaybackCoordinator(StudioTtsPlaybackUseCase(playbackController)),
+        studioUiStateReducer: StudioUiStateReducer = StudioUiStateReducer(),
+        capabilitiesCoordinator: StudioCapabilitiesCoordinator = StudioCapabilitiesCoordinator(),
+        remoteCapabilitiesCoordinator: StudioRemoteCapabilitiesCoordinator =
+            StudioRemoteCapabilitiesCoordinator(resolveMediaProviderCapabilitiesUseCase),
+        promptCoordinator: StudioPromptCoordinator =
+            StudioPromptCoordinator(generationCoordinator),
+        mediaActionsCoordinator: StudioMediaActionsCoordinator =
+            StudioMediaActionsCoordinator(
+                ShareStudioMediaUseCase(shareMediaPort),
+                GetStudioMediaByIdUseCase(studioRepository),
+                AddEphemeralMediaUseCase(studioRepository),
+                DeleteStudioMediaUseCase(studioRepository),
+                RemoveEphemeralMediaUseCase(studioRepository),
+                generationCoordinator,
+            ),
+        getSelectedStudioMediaType: GetSelectedStudioMediaTypeUseCase =
+            GetSelectedStudioMediaTypeUseCase(uiSelectionRepository),
+        setSelectedStudioMediaType: SetSelectedStudioMediaTypeUseCase =
+            SetSelectedStudioMediaTypeUseCase(uiSelectionRepository),
+        overrideCoordinator: StudioModelOverrideCoordinator = StudioModelOverrideCoordinator(),
+        resolvedModelCoordinator: StudioResolvedModelCoordinator =
+            StudioResolvedModelCoordinator(
+                resolveMediaModelTypeUseCase = ResolveMediaModelTypeUseCase(),
+                getMediaProvidersUseCase =
+                    com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase(
+                        mediaProviderRepository,
+                    ),
+            ),
+        getStudioCapablePresetsUseCase: GetStudioCapablePresetsUseCase =
+            GetStudioCapablePresetsUseCase(localModelRepository, mediaProviderRepository),
+        optionalPackUseCases: InFeatureOptionalPackUseCases =
+            FakeInFeatureOptionalPackUseCases().bundle,
+        optionalPackCoordinator: InFeatureOptionalPackCoordinator =
+            InFeatureOptionalPackCoordinator(optionalPackUseCases, errorHandler),
+    ): MultimodalViewModel =
+        MultimodalViewModel(
+            observeDefaultModelAssignments = observeDefaultModelAssignments,
+            getMediaProviders = getMediaProviders,
+            getImageGenerationCapabilitiesUseCase = getImageGenerationCapabilitiesUseCase,
+            generationCoordinator = generationCoordinator,
+            albumSelectionCoordinator = albumSelectionCoordinator,
+            speechCoordinator = speechCoordinator,
+            playbackCoordinator = playbackCoordinator,
+            studioUiStateReducer = studioUiStateReducer,
+            capabilitiesCoordinator = capabilitiesCoordinator,
+            remoteCapabilitiesCoordinator = remoteCapabilitiesCoordinator,
+            promptCoordinator = promptCoordinator,
+            mediaActionsCoordinator = mediaActionsCoordinator,
+            getSelectedStudioMediaType = getSelectedStudioMediaType,
+            setSelectedStudioMediaType = setSelectedStudioMediaType,
+            overrideCoordinator = overrideCoordinator,
+            resolvedModelCoordinator = resolvedModelCoordinator,
+            getStudioCapablePresetsUseCase = getStudioCapablePresetsUseCase,
+            optionalPackCoordinator = optionalPackCoordinator,
+            errorHandler = errorHandler,
+            loggingPort = loggingPort,
+        )
+}

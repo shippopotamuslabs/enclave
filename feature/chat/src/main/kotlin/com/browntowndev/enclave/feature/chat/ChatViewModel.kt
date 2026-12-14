@@ -1,11 +1,7 @@
 package com.browntowndev.enclave.feature.chat
 
-import com.browntowndev.enclave.application.usecase.download.InFeatureOptionalPackUseCases
-import com.browntowndev.enclave.core.ui.component.download.toUi
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
+import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackCoordinator
 import com.browntowndev.enclave.domain.model.download.FeaturePackScope
-import com.browntowndev.enclave.domain.model.download.InFeatureOptionalPackPrompt
-import kotlinx.coroutines.CancellationException
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -113,7 +109,7 @@ class ChatViewModel
         private val apiModelAssetUiMapper: ApiModelAssetUiMapper,
         private val observeOutboundToolConfirmation: ObserveOutboundToolConfirmationUseCase,
         private val resolveOutboundToolConfirmation: ResolveOutboundToolConfirmationUseCase,
-        private val optionalPackUseCases: InFeatureOptionalPackUseCases,
+        private val optionalPackCoordinator: InFeatureOptionalPackCoordinator,
     ) : ViewModel() {
         val initialChatId: ChatId?
             get() = savedStateHandle.get<String>(ChatNavArgs.CHAT_ID)?.let { ChatId(it) }
@@ -347,24 +343,15 @@ class ChatViewModel
                 state.copy(pendingOutboundToolConfirmation = pendingConfirmation)
             }
 
-        private val activeOptionalPackPromptFlow: StateFlow<InFeatureOptionalPackPrompt?> =
-            optionalPackUseCases
-                .observePrompt(FeaturePackScope.CHAT)
-                .stateIn(
-                    scope = viewModelScope,
-                    started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
-                    initialValue = null,
-                )
-
         val uiState: StateFlow<ChatUiState> =
             combine(
                 uiStateWithPendingConfirmation,
                 cacSessionCoordinator.uiState,
-                activeOptionalPackPromptFlow,
+                optionalPackCoordinator.prompt,
             ) { state, cacSession, packPrompt ->
                 state.copy(
                     cacSession = cacSession,
-                    optionalPackPrompt = packPrompt?.toUi(),
+                    optionalPackPrompt = packPrompt,
                 )
             }.stateIn(
                 scope = viewModelScope,
@@ -372,59 +359,20 @@ class ChatViewModel
                 initialValue = ChatUiState(),
             )
 
-        fun onDownloadOptionalPack() {
-            val prompt = activeOptionalPackPromptFlow.value ?: return
-            launchPackAction("chat.optional_pack.download", "Could not start pack download.") {
-                optionalPackUseCases.executeAction.startDownload(prompt).getOrThrow()
-            }
-        }
+        fun onDownloadOptionalPack() = optionalPackCoordinator.onDownload(viewModelScope)
 
-        fun onDeclineOptionalPack() {
-            val prompt = activeOptionalPackPromptFlow.value ?: return
-            launchPackAction("chat.optional_pack.decline", "Could not save pack preference.") {
-                optionalPackUseCases.executeAction.declineOffer(prompt.packId).getOrThrow()
-            }
-        }
+        fun onDeclineOptionalPack() = optionalPackCoordinator.onDecline(viewModelScope)
 
-        fun onRepairOptionalPack() {
-            val prompt = activeOptionalPackPromptFlow.value ?: return
-            launchPackAction("chat.optional_pack.repair", "Could not repair pack.") {
-                optionalPackUseCases.executeAction.repairPack(prompt).getOrThrow()
-            }
-        }
+        fun onRepairOptionalPack() = optionalPackCoordinator.onRepair(viewModelScope)
 
-        fun onUnassignBrokenOptionalPack() {
-            val prompt = activeOptionalPackPromptFlow.value ?: return
-            launchPackAction("chat.optional_pack.unassign", "Could not unassign pack.") {
-                optionalPackUseCases.executeAction.unassignBrokenPack(prompt).getOrThrow()
-            }
-        }
-
-        private fun launchPackAction(
-            operationName: String,
-            userMessage: String,
-            block: suspend () -> Unit,
-        ) {
-            viewModelScope.launch {
-                try {
-                    block()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    errorHandler.handleError(
-                        ViewModelErrorRequest(
-                            operationName = operationName,
-                            classification = FailureClassification.EXPECTED,
-                            userMessage = userMessage,
-                            cause = e,
-                            devMessage = "Chat optional pack action failed",
-                        ),
-                    )
-                }
-            }
-        }
+        fun onUnassignBrokenOptionalPack() = optionalPackCoordinator.onUnassign(viewModelScope)
 
         init {
+            optionalPackCoordinator.start(
+                scope = viewModelScope,
+                featureScope = FeaturePackScope.CHAT,
+                operationNamePrefix = "chat",
+            )
             cacSessionCoordinator.start(
                 scope = viewModelScope,
                 chatIdState = activeChatIdStringStateFlow,

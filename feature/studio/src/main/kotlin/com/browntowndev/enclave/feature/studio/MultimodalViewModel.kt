@@ -3,19 +3,15 @@ package com.browntowndev.enclave.feature.studio
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.core.ui.component.download.toUi
+import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackCoordinator
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.download.FeaturePackScope
-import com.browntowndev.enclave.domain.model.download.InFeatureOptionalPackPrompt
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 
-import com.browntowndev.enclave.application.usecase.download.InFeatureOptionalPackUseCases
 import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase
 import com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase
 import com.browntowndev.enclave.application.usecase.studio.GetMediaProvidersUseCase
@@ -25,6 +21,7 @@ import com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMedi
 
 import com.browntowndev.enclave.feature.studio.coordinators.CapabilitiesPlaybackInputs
 import com.browntowndev.enclave.feature.studio.coordinators.GenerationInputs
+import com.browntowndev.enclave.feature.studio.coordinators.OptionalPackInputs
 import com.browntowndev.enclave.feature.studio.coordinators.OverrideInputs
 import com.browntowndev.enclave.feature.studio.coordinators.PlaybackInputs
 import com.browntowndev.enclave.feature.studio.coordinators.PromptCoreInputs
@@ -92,20 +89,12 @@ class MultimodalViewModel
         private val overrideCoordinator: StudioModelOverrideCoordinator,
         private val resolvedModelCoordinator: StudioResolvedModelCoordinator,
         private val getStudioCapablePresetsUseCase: GetStudioCapablePresetsUseCase,
-        private val optionalPackUseCases: InFeatureOptionalPackUseCases,
+        private val optionalPackCoordinator: InFeatureOptionalPackCoordinator,
         private val errorHandler: ViewModelErrorHandler,
         private val loggingPort: LoggingPort,
     ) : ViewModel() {
         private val generationAttemptInFlight = AtomicBoolean(false)
         private val sessionMedia = albumSelectionCoordinator.sessionMediaFlow(viewModelScope)
-        private val activeOptionalPackPromptFlow: StateFlow<InFeatureOptionalPackPrompt?> =
-            optionalPackUseCases
-                .observePrompt(FeaturePackScope.STUDIO)
-                .stateIn(
-                    scope = viewModelScope,
-                    started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
-                    initialValue = null,
-                )
 
         private val _moderationEvents = Channel<ModerationEvent>(Channel.BUFFERED)
         val moderationEvents: Flow<ModerationEvent> = _moderationEvents.receiveAsFlow()
@@ -344,7 +333,23 @@ class MultimodalViewModel
                 )
             }
 
+        private val optionalPackInputsFlow: Flow<OptionalPackInputs> =
+            combine(
+                isImageGenerationConfiguredFlow,
+                optionalPackCoordinator.prompt,
+            ) { isImageGenerationConfigured, optionalPackPrompt ->
+                OptionalPackInputs(
+                    isImageGenerationConfigured = isImageGenerationConfigured,
+                    optionalPackPrompt = optionalPackPrompt,
+                )
+            }
+
         init {
+            optionalPackCoordinator.start(
+                scope = viewModelScope,
+                featureScope = FeaturePackScope.STUDIO,
+                operationNamePrefix = "studio",
+            )
             generationCoordinator.startObservers(
                 scope = viewModelScope,
                 onActiveGeneration = promptCoordinator::restoreActiveGeneration,
@@ -524,13 +529,13 @@ class MultimodalViewModel
                 selectionInputsFlow,
                 playbackInputsFlow,
                 overrideInputsFlow,
-                combine(isImageGenerationConfiguredFlow, activeOptionalPackPromptFlow, ::Pair),
+                optionalPackInputsFlow,
             ) {
                     (promptInputs, generationInputs),
                     selectionInputs,
                     playbackInputs,
                     overrideInputs,
-                    (isImageGenerationConfigured, packPrompt),
+                    optionalPackInputs,
                 ->
                 studioUiStateReducer.reduce(
                     StudioUiStateReducer.ReduceParams(
@@ -558,7 +563,7 @@ class MultimodalViewModel
                         speechState = playbackInputs.speechState,
                         isPlayingTts = playbackInputs.isPlayingTts,
                         referenceMediaType = promptInputs.referenceMediaType,
-                        isImageGenerationConfigured = isImageGenerationConfigured,
+                        isImageGenerationConfigured = optionalPackInputs.isImageGenerationConfigured,
                         hasImageEditModel = playbackInputs.hasImageEditModel,
                         hasImageToVideoModel = playbackInputs.hasImageToVideoModel,
                         activeModelDisplayName = playbackInputs.activeModelDisplayName,
@@ -566,7 +571,7 @@ class MultimodalViewModel
                         isModelPickerVisible = overrideInputs.isModelPickerVisible,
                         selectedModelIdInPicker = overrideInputs.selectedModelIdInPicker,
                         resolvedModelTypeLabel = overrideInputs.resolvedModelTypeLabel,
-                        optionalPackPrompt = packPrompt?.toUi(),
+                        optionalPackPrompt = optionalPackInputs.optionalPackPrompt,
                     ),
                 )
             }.stateIn(
@@ -673,57 +678,13 @@ class MultimodalViewModel
             )
         }
 
-        fun onDownloadOptionalPack() {
-            val prompt = activeOptionalPackPromptFlow.value ?: return
-            launchPackAction("studio.optional_pack.download", "Could not start pack download.") {
-                optionalPackUseCases.executeAction.startDownload(prompt).getOrThrow()
-            }
-        }
+        fun onDownloadOptionalPack() = optionalPackCoordinator.onDownload(viewModelScope)
 
-        fun onDeclineOptionalPack() {
-            val prompt = activeOptionalPackPromptFlow.value ?: return
-            launchPackAction("studio.optional_pack.decline", "Could not save pack preference.") {
-                optionalPackUseCases.executeAction.declineOffer(prompt.packId).getOrThrow()
-            }
-        }
+        fun onDeclineOptionalPack() = optionalPackCoordinator.onDecline(viewModelScope)
 
-        fun onRepairOptionalPack() {
-            val prompt = activeOptionalPackPromptFlow.value ?: return
-            launchPackAction("studio.optional_pack.repair", "Could not repair pack.") {
-                optionalPackUseCases.executeAction.repairPack(prompt).getOrThrow()
-            }
-        }
+        fun onRepairOptionalPack() = optionalPackCoordinator.onRepair(viewModelScope)
 
-        fun onUnassignBrokenOptionalPack() {
-            val prompt = activeOptionalPackPromptFlow.value ?: return
-            launchPackAction("studio.optional_pack.unassign", "Could not unassign pack.") {
-                optionalPackUseCases.executeAction.unassignBrokenPack(prompt).getOrThrow()
-            }
-        }
-
-        private fun launchPackAction(
-            operationName: String,
-            userMessage: String,
-            block: suspend () -> Unit,
-        ) {
-            viewModelScope.launch {
-                try {
-                    block()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    errorHandler.handleError(
-                        ViewModelErrorRequest(
-                            operationName = operationName,
-                            classification = FailureClassification.EXPECTED,
-                            userMessage = userMessage,
-                            cause = e,
-                            devMessage = "Studio optional pack action failed",
-                        ),
-                    )
-                }
-            }
-        }
+        fun onUnassignBrokenOptionalPack() = optionalPackCoordinator.onUnassign(viewModelScope)
 
         override fun onCleared() {
             super.onCleared()

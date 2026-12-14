@@ -4,6 +4,7 @@ import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
 import com.browntowndev.enclave.application.port.media.SpeechState
+import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackPromptUi
 import com.browntowndev.enclave.feature.studio.GalleryAlbumUi
 import com.browntowndev.enclave.feature.studio.StudioCapablePresetsUi
 import com.browntowndev.enclave.feature.studio.StudioMediaUi
@@ -72,4 +73,9 @@ internal data class OverrideInputs(
     val isModelPickerVisible: Boolean = false,
     val selectedModelIdInPicker: String? = null,
     val resolvedModelTypeLabel: String? = null,
+)
+
+internal data class OptionalPackInputs(
+    val isImageGenerationConfigured: Boolean,
+    val optionalPackPrompt: InFeatureOptionalPackPromptUi?,
 )

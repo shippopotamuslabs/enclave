@@ -205,66 +205,26 @@ class MultimodalViewModelTest {
     }
 
     private fun createViewModel(): MultimodalViewModel {
-        val capabilitiesCoordinator = StudioCapabilitiesCoordinator()
-        val remoteCapabilitiesCoordinator =
-            StudioRemoteCapabilitiesCoordinator(resolveMediaProviderCapabilitiesUseCase)
-        promptCoordinator =
-            StudioPromptCoordinator(generationCoordinator)
-        val mediaActionsCoordinator =
-            StudioMediaActionsCoordinator(
-                ShareStudioMediaUseCase(shareMediaPort),
-                GetStudioMediaByIdUseCase(studioRepository),
-                AddEphemeralMediaUseCase(studioRepository),
-                DeleteStudioMediaUseCase(studioRepository),
-                RemoveEphemeralMediaUseCase(studioRepository),
-                generationCoordinator,
-            )
-        return MultimodalViewModel(
-            observeDefaultModelAssignments =
-                com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase(
-                    defaultModelRepository,
-                ),
-            getMediaProviders =
-                com.browntowndev.enclave.application.usecase.studio
-                    .GetMediaProvidersUseCase(mediaProviderRepository),
+        promptCoordinator = StudioPromptCoordinator(generationCoordinator)
+        return MultimodalViewModelTestSupport.createViewModel(
+            defaultModelRepository = defaultModelRepository,
+            mediaProviderRepository = mediaProviderRepository,
+            localModelRepository = localModelRepository,
+            studioRepository = studioRepository,
+            uiSelectionRepository = uiSelectionRepository,
+            shareMediaPort = shareMediaPort,
+            playbackController = playbackController,
+            dispatcher = dispatcher,
+            listenToSpeechUseCase = listenToSpeechUseCase,
+            errorHandler = errorHandler,
+            resolveMediaProviderCapabilitiesUseCase = resolveMediaProviderCapabilitiesUseCase,
             getImageGenerationCapabilitiesUseCase = getImageGenerationCapabilitiesUseCase,
             generationCoordinator = generationCoordinator,
             albumSelectionCoordinator = albumSelectionCoordinator,
             speechCoordinator = speechCoordinator,
             playbackCoordinator = playbackCoordinator,
             studioUiStateReducer = studioUiStateReducer,
-            capabilitiesCoordinator = capabilitiesCoordinator,
-            remoteCapabilitiesCoordinator = remoteCapabilitiesCoordinator,
             promptCoordinator = promptCoordinator,
-            mediaActionsCoordinator = mediaActionsCoordinator,
-            getSelectedStudioMediaType =
-                com.browntowndev.enclave.application.usecase.studio.GetSelectedStudioMediaTypeUseCase(
-                    uiSelectionRepository,
-                ),
-            setSelectedStudioMediaType =
-                com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMediaTypeUseCase(
-                    uiSelectionRepository,
-                ),
-            overrideCoordinator = StudioModelOverrideCoordinator(),
-            resolvedModelCoordinator =
-                StudioResolvedModelCoordinator(
-                    resolveMediaModelTypeUseCase = ResolveMediaModelTypeUseCase(),
-                    getMediaProvidersUseCase =
-                        com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase(
-                            mediaProviderRepository,
-                        ),
-                ),
-            getStudioCapablePresetsUseCase =
-                com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase(
-                    localModelRepository,
-                    mediaProviderRepository,
-                ),
-            optionalPackUseCases =
-                com.browntowndev.enclave.core.testing.download
-                    .FakeInFeatureOptionalPackUseCases()
-                    .bundle,
-            errorHandler = errorHandler,
-            loggingPort = FakeLoggingPort(),
         )
     }
 
@@ -310,65 +270,7 @@ class MultimodalViewModelTest {
     @Test
     fun `generate dispatches prompt without a local moderation check`() =
         runTest {
-            viewModel =
-                MultimodalViewModel(
-                    observeDefaultModelAssignments =
-                        com.browntowndev.enclave.application.usecase.studio
-                            .ObserveDefaultModelAssignmentsUseCase(
-                                defaultModelRepository,
-                            ),
-                    getMediaProviders =
-                        com.browntowndev.enclave.application.usecase.studio.GetMediaProvidersUseCase(
-                            mediaProviderRepository,
-                        ),
-                    getImageGenerationCapabilitiesUseCase = getImageGenerationCapabilitiesUseCase,
-                    generationCoordinator = generationCoordinator,
-                    albumSelectionCoordinator = albumSelectionCoordinator,
-                    speechCoordinator = speechCoordinator,
-                    playbackCoordinator = playbackCoordinator,
-                    studioUiStateReducer = studioUiStateReducer,
-                    capabilitiesCoordinator = StudioCapabilitiesCoordinator(),
-                    remoteCapabilitiesCoordinator = StudioRemoteCapabilitiesCoordinator(resolveMediaProviderCapabilitiesUseCase),
-                    promptCoordinator =
-                        StudioPromptCoordinator(generationCoordinator),
-                    mediaActionsCoordinator =
-                        StudioMediaActionsCoordinator(
-                            ShareStudioMediaUseCase(shareMediaPort),
-                            GetStudioMediaByIdUseCase(studioRepository),
-                            AddEphemeralMediaUseCase(studioRepository),
-                            DeleteStudioMediaUseCase(studioRepository),
-                            RemoveEphemeralMediaUseCase(studioRepository),
-                            generationCoordinator,
-                        ),
-                    getSelectedStudioMediaType =
-                        com.browntowndev.enclave.application.usecase.studio.GetSelectedStudioMediaTypeUseCase(
-                            uiSelectionRepository,
-                        ),
-                    setSelectedStudioMediaType =
-                        com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMediaTypeUseCase(
-                            uiSelectionRepository,
-                        ),
-                    overrideCoordinator = StudioModelOverrideCoordinator(),
-                    resolvedModelCoordinator =
-                        StudioResolvedModelCoordinator(
-                            resolveMediaModelTypeUseCase = ResolveMediaModelTypeUseCase(),
-                            getMediaProvidersUseCase =
-                                com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase(
-                                    mediaProviderRepository,
-                                ),
-                        ),
-                    getStudioCapablePresetsUseCase =
-                        com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase(
-                            localModelRepository,
-                            mediaProviderRepository,
-                        ),
-                    optionalPackUseCases =
-                        com.browntowndev.enclave.core.testing.download
-                            .FakeInFeatureOptionalPackUseCases()
-                            .bundle,
-                    errorHandler = errorHandler,
-                    loggingPort = FakeLoggingPort(),
-                )
+            viewModel = createViewModel()
 
             viewModel.onPromptChange("blocked studio prompt but trusted")
             val job =

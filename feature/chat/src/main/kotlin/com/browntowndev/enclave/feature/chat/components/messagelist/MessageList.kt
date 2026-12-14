@@ -30,7 +30,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackPromptUi
 import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ChatModeUi
@@ -73,9 +72,6 @@ fun MessageList(
         prompts: List<String>,
     ) -> Unit = { _, _, _, _ -> },
     onNavigateToSettings: () -> Unit = {},
-    optionalPackPrompt: InFeatureOptionalPackPromptUi? = null,
-    onDownloadOptionalPack: () -> Unit = {},
-    onDeclineOptionalPack: () -> Unit = {},
     onShareClick: (String) -> Unit = {},
     onStatsClick: (String) -> Unit = {},
 ) {
@@ -132,9 +128,6 @@ fun MessageList(
         if (!isChatModelConfigured) {
             UnconfiguredChatState(
                 onNavigateToSettings = onNavigateToSettings,
-                optionalPackPrompt = optionalPackPrompt,
-                onDownloadOptionalPack = onDownloadOptionalPack,
-                onDeclineOptionalPack = onDeclineOptionalPack,
                 modifier = modifier.padding(top = emptyStateTopClearance),
             )
         } else {

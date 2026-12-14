@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
@@ -74,6 +75,35 @@ fun InFeatureOptionalPackPrompt.toUi(): InFeatureOptionalPackPromptUi =
  * Reusable calm inline card for in-feature optional-pack download offers and broken-pack repair
  * in Chat and Studio (ENC-862).
  */
+/**
+ * Single screen-level slot for in-feature optional-pack cards (ENC-862).
+ *
+ * Renders whichever prompt kind is active (download offer or repair) with the shared overlay
+ * padding used above the message list and studio gallery.
+ */
+@Composable
+fun InFeatureOptionalPackSlot(
+    prompt: InFeatureOptionalPackPromptUi?,
+    actions: InFeatureOptionalPackActions,
+    modifier: Modifier = Modifier,
+    topPadding: Dp = 0.dp,
+) {
+    val currentPrompt = prompt ?: return
+    InFeatureOptionalPackCard(
+        prompt = currentPrompt,
+        onDownload = actions.onDownload,
+        onDecline = actions.onDecline,
+        onRepair = actions.onRepair,
+        onUnassign = actions.onUnassign,
+        modifier =
+            modifier.padding(
+                top = topPadding + ShippopotamusSpacing.s12,
+                start = ShippopotamusSpacing.s16,
+                end = ShippopotamusSpacing.s16,
+            ),
+    )
+}
+
 @Composable
 fun InFeatureOptionalPackCard(
     prompt: InFeatureOptionalPackPromptUi,

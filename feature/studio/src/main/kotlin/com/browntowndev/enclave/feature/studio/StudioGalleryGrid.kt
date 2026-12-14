@@ -59,9 +59,8 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.browntowndev.enclave.core.ui.component.VideoPlayer
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackActions
-import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackCard
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackPromptUi
-import com.browntowndev.enclave.core.ui.component.download.InFeaturePackOfferKindUi
+import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackSlot
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSelectionMark
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
@@ -118,16 +117,12 @@ internal fun StudioGalleryPane(
     optionalPackPrompt: InFeatureOptionalPackPromptUi? = null,
     optionalPackActions: InFeatureOptionalPackActions = InFeatureOptionalPackActions(),
 ) {
-    val showRepairBanner = optionalPackPrompt?.kind == InFeaturePackOfferKindUi.REPAIR_PACK
     Box(modifier = modifier) {
         if (groupedGallery.isEmpty() && !isGenerating) {
             if (!isImageGenerationConfigured) {
                 UnconfiguredImageStudioState(
                     onNavigateToSettings = onNavigateToSettings,
                     topPadding = topPadding,
-                    optionalPackPrompt = optionalPackPrompt,
-                    onDownloadOptionalPack = optionalPackActions.onDownload,
-                    onDeclineOptionalPack = optionalPackActions.onDecline,
                 )
             } else {
                 EmptyStudioState(topPadding = topPadding)
@@ -145,23 +140,12 @@ internal fun StudioGalleryPane(
                 onMediaLongClick = onMediaLongClick,
             )
         }
-        if (showRepairBanner && optionalPackPrompt != null) {
-            InFeatureOptionalPackCard(
-                prompt = optionalPackPrompt,
-                onDownload = optionalPackActions.onDownload,
-                onDecline = optionalPackActions.onDecline,
-                onRepair = optionalPackActions.onRepair,
-                onUnassign = optionalPackActions.onUnassign,
-                modifier =
-                    Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(
-                            top = topPadding + ShippopotamusSpacing.s12,
-                            start = ShippopotamusSpacing.s16,
-                            end = ShippopotamusSpacing.s16,
-                        ),
-            )
-        }
+        InFeatureOptionalPackSlot(
+            prompt = optionalPackPrompt,
+            actions = optionalPackActions,
+            topPadding = topPadding,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
     }
 }
 

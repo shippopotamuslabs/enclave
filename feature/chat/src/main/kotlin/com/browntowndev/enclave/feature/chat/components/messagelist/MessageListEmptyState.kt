@@ -24,9 +24,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackCard
-import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackPromptUi
-import com.browntowndev.enclave.core.ui.component.download.InFeaturePackOfferKindUi
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveButtonShadowOffset
@@ -67,9 +64,6 @@ internal fun MessageListEmptyState(modifier: Modifier = Modifier) {
 internal fun UnconfiguredChatState(
     onNavigateToSettings: () -> Unit,
     modifier: Modifier = Modifier,
-    optionalPackPrompt: InFeatureOptionalPackPromptUi? = null,
-    onDownloadOptionalPack: () -> Unit = {},
-    onDeclineOptionalPack: () -> Unit = {},
 ) {
     Box(
         modifier = modifier.fillMaxSize(),
@@ -121,19 +115,6 @@ internal fun UnconfiguredChatState(
                 onClick = onNavigateToSettings,
                 modifier = Modifier.widthIn(max = 260.dp),
             )
-            if (
-                optionalPackPrompt != null &&
-                optionalPackPrompt.kind == InFeaturePackOfferKindUi.OFFER_DOWNLOAD
-            ) {
-                Spacer(modifier = Modifier.height(ShippopotamusSpacing.s24))
-                InFeatureOptionalPackCard(
-                    prompt = optionalPackPrompt,
-                    onDownload = onDownloadOptionalPack,
-                    onDecline = onDeclineOptionalPack,
-                    onRepair = {},
-                    onUnassign = {},
-                )
-            }
         }
     }
 }

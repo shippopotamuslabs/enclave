@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
+import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackActions
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -230,10 +231,13 @@ fun ChatRoute(
             onStatsClick = { viewModel.onResponseStatsClick(MessageId(it)) },
             onViewChatStatsClick = viewModel::onChatStatsClick,
             onNavigateToSettings = onNavigateToSettings,
-            onDownloadOptionalPack = viewModel::onDownloadOptionalPack,
-            onDeclineOptionalPack = viewModel::onDeclineOptionalPack,
-            onRepairOptionalPack = viewModel::onRepairOptionalPack,
-            onUnassignBrokenOptionalPack = viewModel::onUnassignBrokenOptionalPack,
+            optionalPackActions =
+                InFeatureOptionalPackActions(
+                    onDownload = viewModel::onDownloadOptionalPack,
+                    onDecline = viewModel::onDeclineOptionalPack,
+                    onRepair = viewModel::onRepairOptionalPack,
+                    onUnassign = viewModel::onUnassignBrokenOptionalPack,
+                ),
             cacSessionActions =
                 CacSessionActions(
                     onRemoteSessionClick = viewModel::onCacRemoteSessionClick,
