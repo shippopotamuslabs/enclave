@@ -3,8 +3,6 @@ package com.browntowndev.enclave.feature.studio.coordinators
 import com.browntowndev.enclave.application.port.media.SpeechState
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -71,14 +69,10 @@ class StudioSpeechCoordinator
                     .onEach { state -> _speechState.value = state }
                     .catch { cause ->
                         if (cause is CancellationException) throw cause
-                        errorHandler.handleError(
-                            ViewModelErrorRequest(
-                                operationName = "studio.speech.transcription",
-                                classification = FailureClassification.EXPECTED,
-                                userMessage = "Speech transcription failed.",
-                                cause = cause,
-                                devMessage = cause.message,
-                            ),
+                        errorHandler.handleExpected(
+                            operationName = "studio.speech.transcription",
+                            userMessage = "Speech transcription failed.",
+                            cause = cause,
                         )
                         _speechState.value = SpeechState.Error("Speech transcription failed.")
                     }.launchIn(scope)

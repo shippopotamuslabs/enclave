@@ -8,6 +8,7 @@ import com.browntowndev.enclave.application.usecase.settings.GetLiveVoiceProvide
 import com.browntowndev.enclave.application.usecase.settings.GetTtsProvidersUseCase
 import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedModelSelectionUseCase
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
+import com.browntowndev.enclave.core.testing.FatalTestError
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeAudioPlayer
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
@@ -470,6 +471,8 @@ class PlayStreamingTtsAudioUseCaseTest {
                 awaitItem() // Playing
                 assertSame(error, awaitError())
             }
+            // Streaming player was stopped on the Error path.
+            assertTrue(streamingAudioPlayer.stopCallCount >= 1)
         }
 
     @Test
@@ -491,11 +494,10 @@ class PlayStreamingTtsAudioUseCaseTest {
                 awaitItem() // Playing
                 assertSame(cancellation, awaitError())
             }
+            // Streaming player was stopped on the cancellation path.
+            assertTrue(streamingAudioPlayer.stopCallCount >= 1)
         }
 
-    // No (String)/(Throwable) constructor, so coroutines stacktrace recovery
-    // cannot copy it across Turbine's collection boundary for assertSame.
-    private class FatalTestError(code: Int) : Error("fatal-$code")
 
     @Test
     fun `stop does not throw when players have not been initialized`() {

@@ -1,7 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.data.sync
 
 import androidx.work.ListenableWorker
-import com.browntowndev.enclave.core.infrastructure.data.download.remote.DownloadHttpErrors
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.causeChain
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.genericOperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.functions.FirebaseFunctionsException
@@ -15,17 +17,18 @@ import com.google.firebase.storage.StorageException
  * against a gate that will never open.
  */
 internal fun Throwable?.isPermissionDenied(): Boolean {
-    var current = this
-    while (current != null) {
-        when (current) {
-            is FirebaseFirestoreException ->
-                if (current.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) return true
-            is FirebaseFunctionsException ->
-                if (current.code == FirebaseFunctionsException.Code.PERMISSION_DENIED) return true
-            is StorageException ->
-                if (current.errorCode == StorageException.ERROR_NOT_AUTHORIZED) return true
-        }
-        current = current.cause
+    for (current in causeChain()) {
+        val denied =
+            when (current) {
+                is FirebaseFirestoreException ->
+                    current.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
+                is FirebaseFunctionsException ->
+                    current.code == FirebaseFunctionsException.Code.PERMISSION_DENIED
+                is StorageException ->
+                    current.errorCode == StorageException.ERROR_NOT_AUTHORIZED
+                else -> false
+            }
+        if (denied) return true
     }
     return false
 }
@@ -50,16 +53,28 @@ internal fun List<Throwable>.toWorkerResult(): ListenableWorker.Result =
 internal fun List<Throwable>.primarySyncFailure(): Throwable? = firstOrNull { it.isPermissionDenied() } ?: firstOrNull()
 
 /**
+ * Bounded failure context for a collected sync failure list (ENC-842):
+ * the [primarySyncFailure] classified by [syncOperationErrorType], or
+ * null for an empty list. Shared by the cloud sync workers so the
+ * failure-context construction cannot drift between copies.
+ */
+internal fun List<Throwable>.primaryFailureContext(): WorkerFailureContext? {
+    if (isEmpty()) return null
+    val primary = primarySyncFailure()
+    val errorType = primary.syncOperationErrorType()
+    return WorkerFailureContext.forFailureCount(errorType, size, primary)
+}
+
+/**
  * Maps a sync failure throwable to the bounded telemetry error type
  * (ENC-842): typed Firebase signals in the causal chain win (subscription
  * denial → auth-not-entitled, unauthenticated, not-found, rate-limited,
- * unavailable/timeout), then the download HTTP/IO mapping covers socket
- * and storage signals; anything else is [OperationErrorType.UNKNOWN].
+ * unavailable/timeout), then the generic telemetry socket/IO mapping
+ * covers storage and network signals; anything else is
+ * [OperationErrorType.UNKNOWN].
  */
 internal fun Throwable?.syncOperationErrorType(): OperationErrorType {
-    var current = this
-    val seen = mutableSetOf<Throwable>()
-    while (current != null && seen.add(current)) {
+    for (current in causeChain()) {
         val typed =
             when (current) {
                 is FirebaseFirestoreException ->
@@ -92,7 +107,6 @@ internal fun Throwable?.syncOperationErrorType(): OperationErrorType {
                 else -> null
             }
         if (typed != null) return typed
-        current = current.cause
     }
-    return DownloadHttpErrors.operationErrorType(this)
+    return genericOperationErrorType()
 }

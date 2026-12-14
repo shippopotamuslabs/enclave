@@ -2,9 +2,9 @@ package com.browntowndev.enclave.feature.history
 
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 import java.util.Calendar
 import java.util.Date
 
@@ -23,7 +23,7 @@ class HistoryMappersTest {
 
         val historyChat = chat.toHistoryChat()
 
-        assertTrue("Expected isSyncing=true to be forwarded", historyChat.isSyncing)
+        assertTrue(historyChat.isSyncing, "Expected isSyncing=true to be forwarded")
     }
 
     @Test
@@ -40,14 +40,14 @@ class HistoryMappersTest {
 
         val historyChat = chat.toHistoryChat()
 
-        assertFalse("Expected isSyncing=false to be forwarded", historyChat.isSyncing)
+        assertFalse(historyChat.isSyncing, "Expected isSyncing=false to be forwarded")
     }
 
     @Test
     fun `toHistoryChat todayDate carries Today prefix`() {
         val formatted = chatWithLastModified(Date()).toHistoryChat().lastMessageDateTime
 
-        assertTrue("Expected Today prefix, was: $formatted", formatted.startsWith("Today, "))
+        assertTrue(formatted.startsWith("Today, "), "Expected Today prefix, was: $formatted")
     }
 
     @Test
@@ -64,7 +64,7 @@ class HistoryMappersTest {
 
         val formatted = chatWithLastModified(yesterdayNoon).toHistoryChat().lastMessageDateTime
 
-        assertTrue("Expected Yesterday prefix, was: $formatted", formatted.startsWith("Yesterday, "))
+        assertTrue(formatted.startsWith("Yesterday, "), "Expected Yesterday prefix, was: $formatted")
     }
 
     @Test
@@ -72,8 +72,8 @@ class HistoryMappersTest {
         val formatted = chatWithLastModified(Date(0)).toHistoryChat().lastMessageDateTime
 
         assertTrue(
-            "Expected epoch year suffix, was: $formatted",
             formatted.endsWith(", 1969") || formatted.endsWith(", 1970"),
+            "Expected epoch year suffix, was: $formatted",
         )
     }
 

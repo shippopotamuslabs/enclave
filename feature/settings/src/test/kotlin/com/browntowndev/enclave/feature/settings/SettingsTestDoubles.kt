@@ -1,7 +1,4 @@
 package com.browntowndev.enclave.feature.settings
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
@@ -141,56 +138,14 @@ import com.browntowndev.enclave.application.usecase.settings.UpdateShowSearchPro
 import com.browntowndev.enclave.application.usecase.settings.UpdateThemeUseCase
 import com.browntowndev.enclave.application.usecase.settings.UpdateXSearchEnabledUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
-import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 
 /**
  * Recording [ViewModelErrorHandler] fake for settings tests (ENC-28): the
- * coroutine exception handler records throwables instead of crashing the test.
+ * canonical :core:support:testing fake.
  */
-class FakeViewModelErrorHandler : ViewModelErrorHandler {
-    private val _errorEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
-    override val errorEvents: SharedFlow<String> = _errorEvents.asSharedFlow()
-
-    val handledRequests = mutableListOf<ViewModelErrorRequest>()
-    val handledThrowables = mutableListOf<Throwable>()
-    val handledMessages = mutableListOf<String>()
-    val handledOperationNames = mutableListOf<String>()
-    val handledUserMessages = mutableListOf<String>()
-
-    override fun handleError(request: ViewModelErrorRequest) {
-        handledRequests += request
-        request.cause?.let { handledThrowables += it }
-        handledMessages += request.devMessage ?: request.cause?.message ?: request.operationName
-        handledOperationNames += request.operationName
-        handledUserMessages += request.userMessage
-        _errorEvents.tryEmit(request.userMessage)
-    }
-
-    override fun coroutineExceptionHandler(
-        operationName: String,
-        devMessage: String,
-        userMessage: String,
-        classification: FailureClassification,
-        errorType: OperationErrorType?,
-    ): CoroutineExceptionHandler =
-        CoroutineExceptionHandler { _, throwable ->
-            handleError(
-                ViewModelErrorRequest(
-                    operationName = operationName,
-                    classification = classification,
-                    userMessage = userMessage,
-                    cause = throwable,
-                    errorType = errorType,
-                    devMessage = devMessage,
-                ),
-            )
-        }
-}
+typealias FakeViewModelErrorHandler = com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 
 /** Flow-backed [GetSettingsUseCase] fake (ENC-28). */
 class FakeGetSettingsUseCase : GetSettingsUseCase(FakeSettingsPort()) {

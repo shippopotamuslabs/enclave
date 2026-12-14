@@ -219,6 +219,7 @@ import com.browntowndev.enclave.core.infrastructure.data.toolsearch.ToolSearchRe
 import com.browntowndev.enclave.core.infrastructure.data.update.DataStoreUpdateCheckPreferences
 import com.browntowndev.enclave.core.infrastructure.data.update.GitHubLatestReleaseClient
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
+import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
 import com.browntowndev.enclave.domain.qualifier.DownloadHttpClient
@@ -335,14 +336,14 @@ object DataModule {
     fun provideFirebaseIdTokenCache(
         firebaseAuth: FirebaseAuth,
         idTokenProvider: FirebaseIdTokenProvider,
-        @InternalTelemetryLogging loggingPort: LoggingPort,
+        @InternalTelemetryLogging loggingPort: LocalLoggingPort,
     ): FirebaseIdTokenCache = FirebaseIdTokenCache(idTokenProvider, loggingPort).also { it.start(firebaseAuth) }
 
     @Provides
     @Singleton
     fun provideTelemetryOtelEmitter(
         tokenCache: FirebaseIdTokenCache,
-        @InternalTelemetryLogging loggingPort: LoggingPort,
+        @InternalTelemetryLogging loggingPort: LocalLoggingPort,
         correlationProvider: TelemetryCorrelationProvider,
     ): TelemetryOtelEmitter = OtelTelemetryEmitter(tokenCache, loggingPort, correlationProvider)
 

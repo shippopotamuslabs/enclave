@@ -562,7 +562,7 @@ class ChatViewModel
         fun onImagesSelected(uris: List<String>) {
             viewModelScope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    "chat.images.prepare",
+                    ChatOperationNames.IMAGE_PREPARE,
                     "Failed to prepare images",
                     "Could not attach the selected images. Please try again.",
                     classification = FailureClassification.EXPECTED,

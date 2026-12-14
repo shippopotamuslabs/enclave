@@ -51,33 +51,27 @@ internal class GoogleGenAiSdkClientImpl(
     private val clientProvider: () -> Client,
     private val modelType: ModelType,
     private val loggingPort: LoggingPort,
+    private val modelsApiOverride: (() -> Models)? = null,
 ) : GoogleGenAiSdkClient {
     companion object {
         private const val TAG = "GoogleGenAiSdkClient"
     }
 
-    // Secondary constructor to maintain compatibility with existing tests
-    // `dummy` only distinguishes this secondary constructor's JVM signature
-    // from the primary constructor's (both erase to a single Function0 param);
-    // the require in the body references it so it is not an unused parameter.
+    // Test-facing constructor (ENC-774): supplies only a Models provider;
+    // cache operations then fail fast from the placeholder client provider.
     constructor(
         modelsApiProvider: () -> Models,
         modelType: ModelType,
         loggingPort: LoggingPort,
-        dummy: Unit = Unit,
     ) : this(
         clientProvider = { throw UnsupportedOperationException("Caches require Client, but only Models provider was supplied") },
         modelType = modelType,
         loggingPort = loggingPort,
-    ) {
-        require(dummy == Unit)
-        _modelsApiOverride = modelsApiProvider
-    }
-
-    private var _modelsApiOverride: (() -> Models)? = null
+        modelsApiOverride = modelsApiProvider,
+    )
 
     private val client: Client get() = clientProvider()
-    private val modelsApi: Models get() = _modelsApiOverride?.invoke() ?: client.models
+    private val modelsApi: Models get() = modelsApiOverride?.invoke() ?: client.models
     private val cachesApi: Caches get() = client.caches
 
     override suspend fun createCachedContent(

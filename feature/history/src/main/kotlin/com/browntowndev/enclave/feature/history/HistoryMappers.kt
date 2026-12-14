@@ -1,10 +1,10 @@
 package com.browntowndev.enclave.feature.history
 
 import com.browntowndev.enclave.domain.model.chat.Chat
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -22,49 +22,23 @@ fun Chat.toHistoryChat(): HistoryChat =
 
 /**
  * Formats a Date to a human-readable string for display in the history list.
+ * Single java.time model (ENC-774): day decisions derive from the same
+ * [LocalDateTime] used for formatting, in the default zone.
  */
 private fun formatLastModified(date: Date): String {
-    val dateCal = Calendar.getInstance().apply { time = date }
-    val todayCal = Calendar.getInstance()
     val dateTime = LocalDateTime.ofInstant(date.toInstant(), ZoneId.systemDefault())
+    val localDate = dateTime.toLocalDate()
+    val today = LocalDate.now()
+    val timeFormat = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
 
-    return when {
-        isSameDay(dateCal, todayCal) -> {
-            val timeFormat = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
-            "Today, ${timeFormat.format(dateTime)}"
-        }
-        isYesterday(dateCal, todayCal) -> {
-            val timeFormat = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
-            "Yesterday, ${timeFormat.format(dateTime)}"
-        }
-        isSameYear(dateCal, todayCal) -> {
-            val dateFormat = DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.getDefault())
-            dateFormat.format(dateTime)
-        }
-        else -> {
-            val dateFormat = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
-            dateFormat.format(dateTime)
-        }
+    return when (localDate) {
+        today -> "Today, ${timeFormat.format(dateTime)}"
+        today.minusDays(1) -> "Yesterday, ${timeFormat.format(dateTime)}"
+        else ->
+            if (localDate.year == today.year) {
+                DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.getDefault()).format(dateTime)
+            } else {
+                DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault()).format(dateTime)
+            }
     }
 }
-
-private fun isSameDay(
-    cal1: Calendar,
-    cal2: Calendar,
-): Boolean =
-    cal1.get(Calendar.YEAR) == cal2.get(Calendar.YEAR) &&
-        cal1.get(Calendar.DAY_OF_YEAR) == cal2.get(Calendar.DAY_OF_YEAR)
-
-private fun isYesterday(
-    date: Calendar,
-    today: Calendar,
-): Boolean {
-    val yesterday = today.clone() as Calendar
-    yesterday.add(Calendar.DAY_OF_YEAR, -1)
-    return isSameDay(date, yesterday)
-}
-
-private fun isSameYear(
-    cal1: Calendar,
-    cal2: Calendar,
-): Boolean = cal1.get(Calendar.YEAR) == cal2.get(Calendar.YEAR)

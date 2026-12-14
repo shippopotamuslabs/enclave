@@ -17,6 +17,8 @@ import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
 import com.browntowndev.enclave.domain.util.WebSearchResultParser
+import com.browntowndev.enclave.domain.util.malformedReasonOrNull
+import com.browntowndev.enclave.domain.util.parsedOrNull
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -80,47 +82,41 @@ class LiteRtInferenceServiceImpl
                                 if (!resultJson.isNullOrEmpty()) {
                                     val assistantMessageId = options.assistantMessageId
                                     if (assistantMessageId != null) {
-                                        when (val outcome = WebSearchResultParser.parse(assistantMessageId, resultJson)) {
-                                            is WebSearchResultParser.WebSearchParseOutcome.Parsed -> {
-                                                val validSources =
-                                                    outcome.sources.filter { it.url.isNotEmpty() && it.title.isNotEmpty() }
-                                                if (validSources.isNotEmpty()) {
-                                                    send(InferenceEvent.WebSearchResults(validSources, targetModelType))
-                                                }
+                                        val webSearchOutcome = WebSearchResultParser.parse(assistantMessageId, resultJson)
+                                        webSearchOutcome.parsedOrNull()?.let { sources ->
+                                            val validSources =
+                                                sources.filter { it.url.isNotEmpty() && it.title.isNotEmpty() }
+                                            if (validSources.isNotEmpty()) {
+                                                send(InferenceEvent.WebSearchResults(validSources, targetModelType))
                                             }
-                                            WebSearchResultParser.WebSearchParseOutcome.NotThisFormat -> Unit
-                                            is WebSearchResultParser.WebSearchParseOutcome.Malformed ->
-                                                loggingPort.warning(
-                                                    TAG,
-                                                    "web search result malformed reason=${outcome.reason}",
-                                                )
+                                        }
+                                        webSearchOutcome.malformedReasonOrNull()?.let { reason ->
+                                            loggingPort.warning(
+                                                TAG,
+                                                "web search result malformed reason=$reason",
+                                            )
                                         }
 
-                                        when (
-                                            val outcome =
-                                                com.browntowndev.enclave.domain.util.MediaResultParser.parse(resultJson)
-                                        ) {
-                                            is com.browntowndev.enclave.domain.util.MediaResultParser.MediaParseOutcome.Parsed -> {
-                                                val mediaResult = outcome.result
-                                                if (mediaResult.uris.isNotEmpty()) {
-                                                    send(
-                                                        InferenceEvent.Media(
-                                                            mediaUris = mediaResult.uris,
-                                                            mediaIds = mediaResult.ids,
-                                                            mediaTypes = mediaResult.types,
-                                                            prompts = mediaResult.prompts,
-                                                            modelType = targetModelType,
-                                                        ),
-                                                    )
-                                                }
-                                            }
-                                            com.browntowndev.enclave.domain.util.MediaResultParser.MediaParseOutcome.NotThisFormat ->
-                                                Unit
-                                            is com.browntowndev.enclave.domain.util.MediaResultParser.MediaParseOutcome.Malformed ->
-                                                loggingPort.warning(
-                                                    TAG,
-                                                    "media result malformed reason=${outcome.reason}",
+                                        val mediaOutcome =
+                                            com.browntowndev.enclave.domain.util.MediaResultParser.parse(resultJson)
+                                        mediaOutcome.parsedOrNull()?.let { mediaResult ->
+                                            if (mediaResult.uris.isNotEmpty()) {
+                                                send(
+                                                    InferenceEvent.Media(
+                                                        mediaUris = mediaResult.uris,
+                                                        mediaIds = mediaResult.ids,
+                                                        mediaTypes = mediaResult.types,
+                                                        prompts = mediaResult.prompts,
+                                                        modelType = targetModelType,
+                                                    ),
                                                 )
+                                            }
+                                        }
+                                        mediaOutcome.malformedReasonOrNull()?.let { reason ->
+                                            loggingPort.warning(
+                                                TAG,
+                                                "media result malformed reason=$reason",
+                                            )
                                         }
                                     }
                                 }

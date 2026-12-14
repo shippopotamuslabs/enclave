@@ -7,9 +7,7 @@ import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelP
 import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelUseCase
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.download.DownloadWorkLifecycle
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.download.DownloadWorkSnapshot
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
@@ -47,14 +45,10 @@ class ModelReDownloadViewModel
                     .onSuccess {
                         observeDownloadProgress(modelId)
                     }.onFailure { error ->
-                        errorHandler.handleError(
-                            ViewModelErrorRequest(
-                                operationName = "settings.redownload.model",
-                                classification = FailureClassification.EXPECTED,
-                                userMessage = "",
-                                cause = error,
-                                devMessage = error.message,
-                            ),
+                        errorHandler.handleExpected(
+                            operationName = "settings.redownload.model",
+                            userMessage = "",
+                            cause = error,
                         )
                         _uiState.update {
                             it.copy(
@@ -80,14 +74,10 @@ class ModelReDownloadViewModel
                             observePackDownloadProgress(packId)
                         }
                     }.onFailure { error ->
-                        errorHandler.handleError(
-                            ViewModelErrorRequest(
-                                operationName = "settings.redownload.pack",
-                                classification = FailureClassification.EXPECTED,
-                                userMessage = "",
-                                cause = error,
-                                devMessage = error.message,
-                            ),
+                        errorHandler.handleExpected(
+                            operationName = "settings.redownload.pack",
+                            userMessage = "",
+                            cause = error,
                         )
                         _uiState.update {
                             it.copy(packStates = it.packStates + (packId to ReDownloadProgressUi.Failed("Download failed")))

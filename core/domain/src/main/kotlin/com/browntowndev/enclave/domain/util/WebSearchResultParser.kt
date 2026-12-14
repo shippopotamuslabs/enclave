@@ -13,19 +13,6 @@ import kotlinx.serialization.json.jsonPrimitive
 object WebSearchResultParser {
     private val json = Json { ignoreUnknownKeys = true }
 
-    sealed interface WebSearchParseOutcome {
-        data class Parsed(
-            val sources: List<WebSearchSource>,
-        ) : WebSearchParseOutcome
-
-        /** Blank input or valid JSON that is not a web/X search result shape. */
-        data object NotThisFormat : WebSearchParseOutcome
-
-        /** A search-shaped payload that fails to decode; partial sources are discarded. */
-        data class Malformed(
-            val reason: String,
-        ) : WebSearchParseOutcome
-    }
 
     /**
      * Parses the JSON result from a web search tool into a list of [WebSearchSource] objects.
@@ -36,8 +23,8 @@ object WebSearchResultParser {
     fun parse(
         messageId: MessageId,
         resultJson: String,
-    ): WebSearchParseOutcome {
-        if (resultJson.isBlank()) return WebSearchParseOutcome.NotThisFormat
+    ): ParseOutcome<List<WebSearchSource>> {
+        if (resultJson.isBlank()) return ParseOutcome.NotThisFormat
         val sources = mutableListOf<WebSearchSource>()
         return try {
             val jsonElement = json.parseToJsonElement(resultJson)
@@ -68,7 +55,7 @@ object WebSearchResultParser {
                             )
                         }
                     }
-                    WebSearchParseOutcome.Parsed(sources)
+                    ParseOutcome.Parsed(sources)
                 }
 
                 is JsonObject -> {
@@ -76,7 +63,7 @@ object WebSearchResultParser {
                     // Some formats carry results in "results" or "data".
                     val results = jsonElement["results"]?.jsonArray ?: jsonElement["data"]?.jsonArray
                     if (results == null) {
-                        WebSearchParseOutcome.NotThisFormat
+                        ParseOutcome.NotThisFormat
                     } else {
                         results.forEach { itemElement ->
                             val item = itemElement.jsonObject
@@ -106,14 +93,14 @@ object WebSearchResultParser {
                                 )
                             }
                         }
-                        WebSearchParseOutcome.Parsed(sources)
+                        ParseOutcome.Parsed(sources)
                     }
                 }
 
-                else -> WebSearchParseOutcome.NotThisFormat
+                else -> ParseOutcome.NotThisFormat
             }
         } catch (_: Exception) {
-            WebSearchParseOutcome.Malformed("invalid search result payload")
+            ParseOutcome.Malformed("invalid search result payload")
         }
     }
 }

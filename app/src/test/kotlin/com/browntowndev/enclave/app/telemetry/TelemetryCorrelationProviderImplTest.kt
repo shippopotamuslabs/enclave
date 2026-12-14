@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,7 +36,7 @@ class TelemetryCorrelationProviderImplTest {
         fun current(): Preferences = state.value
     }
 
-    private val installIdKey = stringPreferencesKey("telemetry_install_id")
+    private val installIdKey = stringPreferencesKey(SettingsPreferenceKeys.TELEMETRY_INSTALL_ID)
 
     private fun provider(
         dataStore: FakeDataStore,

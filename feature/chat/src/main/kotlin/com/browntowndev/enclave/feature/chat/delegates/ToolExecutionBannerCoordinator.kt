@@ -14,6 +14,8 @@ import com.browntowndev.enclave.application.usecase.inference.ObserveToolExecuti
 import com.browntowndev.enclave.domain.util.AppendBlocksToolResultParser
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.WebSearchResultParser
+import com.browntowndev.enclave.domain.util.malformedReasonOrNull
+import com.browntowndev.enclave.domain.util.parsedOrNull
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import com.browntowndev.enclave.feature.chat.toUiList
 import com.browntowndev.enclave.feature.chat.mapping.ToolCallBannerMapper
@@ -160,17 +162,14 @@ class ToolExecutionBannerCoordinator
             val toolNameAtFinish = (activeToolNames[event.eventId] ?: "").lowercase()
             val sources =
                 event.resultJson?.let { raw ->
-                    when (val outcome = WebSearchResultParser.parse(MessageId("temp"), raw)) {
-                        is WebSearchResultParser.WebSearchParseOutcome.Parsed -> outcome.sources
-                        WebSearchResultParser.WebSearchParseOutcome.NotThisFormat -> emptyList()
-                        is WebSearchResultParser.WebSearchParseOutcome.Malformed -> {
-                            loggingPort.warning(
-                                TAG,
-                                "tool result web search parse malformed reason=${outcome.reason}",
-                            )
-                            emptyList()
-                        }
+                    val outcome = WebSearchResultParser.parse(MessageId("temp"), raw)
+                    outcome.malformedReasonOrNull()?.let { reason ->
+                        loggingPort.warning(
+                            TAG,
+                            "tool result web search parse malformed reason=$reason",
+                        )
                     }
+                    outcome.parsedOrNull() ?: emptyList()
                 } ?: emptyList()
             val artifactId = parseArtifactIdFromResult(event.resultJson)
 

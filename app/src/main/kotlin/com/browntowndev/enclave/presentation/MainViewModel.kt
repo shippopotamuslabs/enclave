@@ -5,7 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.core.ui.component.vault.VaultAuthUiState
 import com.browntowndev.enclave.core.ui.component.vault.toVaultAuthUiState
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
+import com.browntowndev.enclave.core.ui.error.ViewModelOperationNames
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.update.LatestRelease
@@ -190,14 +190,11 @@ class MainViewModel
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    errorHandler.handleError(
-                        ViewModelErrorRequest(
-                            operationName = "app.initialize",
-                            classification = FailureClassification.EXCEPTIONAL,
-                            userMessage = MODEL_INITIALIZATION_ERROR,
-                            cause = e,
-                            devMessage = "Critical failure during app initialization",
-                        ),
+                    errorHandler.handleExceptional(
+                        operationName = "app.initialize",
+                        cause = e,
+                        devMessage = "Critical failure during app initialization",
+                        userMessage = MODEL_INITIALIZATION_ERROR,
                     )
                     collectStartupState(
                         modelsResult = null,
@@ -261,7 +258,7 @@ class MainViewModel
         fun loginWithGoogle() {
             viewModelScope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    "auth.google.signin",
+                    ViewModelOperationNames.AUTH_GOOGLE_SIGNIN,
                     "Failed to sign in with Google",
                     "Failed to sign in",
                     classification = FailureClassification.EXPECTED,
@@ -566,7 +563,7 @@ class MainViewModel
 
             viewModelScope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    "vault.cloud.adopt",
+                    ViewModelOperationNames.VAULT_CLOUD_ADOPT,
                     "Failed to adopt cloud vault",
                     "Failed to replace local data with cloud",
                     classification = FailureClassification.EXPECTED,
@@ -838,14 +835,11 @@ class MainViewModel
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                errorHandler.handleError(
-                    ViewModelErrorRequest(
-                        operationName = "app.initialize.models",
-                        classification = FailureClassification.EXCEPTIONAL,
-                        userMessage = MODEL_INITIALIZATION_ERROR,
-                        cause = e,
-                        devMessage = "Failed to initialize models after vault unlock",
-                    ),
+                errorHandler.handleExceptional(
+                    operationName = "app.initialize.models",
+                    cause = e,
+                    devMessage = "Failed to initialize models after vault unlock",
+                    userMessage = MODEL_INITIALIZATION_ERROR,
                 )
                 _startupState.update {
                     if (it is AppStartupState.Ready) {

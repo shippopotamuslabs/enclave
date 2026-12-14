@@ -2,10 +2,12 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.core.infrastructure.data.FakeTelemetryEventDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
-import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toDomain
+import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.TelemetryDecodeResult
+import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.decode
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toEntity
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
@@ -63,7 +65,7 @@ class OperationOutcomePersistenceTest {
         assertEquals("evt-op-success", entity.id)
         assertEquals("OPERATION_OUTCOME", entity.eventType)
         assertEquals("INFO", entity.severity)
-        assertEquals(outcome, entity.toDomain())
+        assertEquals(outcome, (entity.decode() as TelemetryDecodeResult.Decoded).event)
     }
 
     @Test
@@ -73,7 +75,7 @@ class OperationOutcomePersistenceTest {
         val entity = outcome.toEntity()
 
         assertEquals("WARNING", entity.severity)
-        assertEquals(outcome, entity.toDomain())
+        assertEquals(outcome, (entity.decode() as TelemetryDecodeResult.Decoded).event)
     }
 
     @Test
@@ -83,7 +85,7 @@ class OperationOutcomePersistenceTest {
         val entity = outcome.toEntity()
 
         assertEquals("ERROR", entity.severity)
-        assertEquals(outcome, entity.toDomain())
+        assertEquals(outcome, (entity.decode() as TelemetryDecodeResult.Decoded).event)
     }
 
     @Test
@@ -97,7 +99,7 @@ class OperationOutcomePersistenceTest {
                 payloadJson = "{}",
             )
 
-        assertThrows(IllegalStateException::class.java) { entity.toDomain() }
+        assertThrows(IllegalStateException::class.java) { (entity.decode() as TelemetryDecodeResult.Decoded).event }
     }
 
     @Test
@@ -112,7 +114,7 @@ class OperationOutcomePersistenceTest {
                     """{"eventId":"evt-op-unknown-codes","timestampMs":5,"operationName":"model.download","outcome":"bogus","failureClass":"EXPECTED","errorType":"not_a_real_code"}""",
             )
 
-        val domain = entity.toDomain() as OperationOutcome
+        val domain = (entity.decode() as TelemetryDecodeResult.Decoded).event as OperationOutcome
 
         assertEquals(OperationOutcomeKind.FAILURE, domain.outcome)
         assertEquals(OperationErrorType.UNKNOWN, domain.errorType)
@@ -128,6 +130,7 @@ class OperationOutcomePersistenceTest {
                     dao,
                     FakeLoggingPort(),
                     FakeAutomaticErrorTrackingGate(enabled = true),
+                    FakeTelemetryCorrelationProvider(),
                 )
 
             repository.emitOperationOutcome(expectedFailureOutcome())
@@ -136,7 +139,15 @@ class OperationOutcomePersistenceTest {
             val entity = dao.insertedEvents.single()
             assertEquals("OPERATION_OUTCOME", entity.eventType)
             assertEquals("WARNING", entity.severity)
-            assertEquals(expectedFailureOutcome(), entity.toDomain())
+            // ENC-840: correlation is captured at persist time from the
+            // provider fake's default context.
+            val stamped =
+                expectedFailureOutcome().copy(
+                    sessionId = "test-session-id",
+                    installIdHash = "test-install-hash",
+                    appVersion = "test-version",
+                )
+            assertEquals(stamped, (entity.decode() as TelemetryDecodeResult.Decoded).event)
         }
 
     @Test
@@ -148,6 +159,7 @@ class OperationOutcomePersistenceTest {
                     dao,
                     FakeLoggingPort(),
                     FakeAutomaticErrorTrackingGate(enabled = false),
+                    FakeTelemetryCorrelationProvider(),
                 )
 
             repository.emitOperationOutcome(expectedFailureOutcome())
@@ -164,6 +176,7 @@ class OperationOutcomePersistenceTest {
                     dao,
                     FakeLoggingPort(),
                     FakeAutomaticErrorTrackingGate(enabled = true),
+                    FakeTelemetryCorrelationProvider(),
                 )
             val outcome =
                 expectedFailureOutcome().copy(

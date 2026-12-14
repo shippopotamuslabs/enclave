@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.tts.media
 
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.application.port.media.TtsMediaStream
 import com.browntowndev.enclave.application.port.media.TtsMediaStreamServicePort
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +20,7 @@ class GoogleMediaStreamService
     @Inject
     constructor(
         private val modelsApiProvider: () -> com.google.genai.Models,
-        private val logger: LoggingPort,
+        private val logger: LocalLoggingPort,
     ) : TtsMediaStreamServicePort {
         private val googleTtsService = GoogleTtsDelegate(modelsApiProvider)
 

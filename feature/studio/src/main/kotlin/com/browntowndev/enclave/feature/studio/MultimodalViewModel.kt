@@ -3,9 +3,7 @@ package com.browntowndev.enclave.feature.studio
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -623,14 +621,10 @@ class MultimodalViewModel
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    errorHandler.handleError(
-                        ViewModelErrorRequest(
-                            operationName = "studio.generation.begin",
-                            classification = FailureClassification.EXPECTED,
-                            userMessage = "Failed to start generation. Please try again.",
-                            cause = e,
-                            devMessage = e.message,
-                        ),
+                    errorHandler.handleExpected(
+                        operationName = "studio.generation.begin",
+                        userMessage = "Failed to start generation. Please try again.",
+                        cause = e,
                     )
                     generationCoordinator.rejectPrompt("Failed to start generation. Please try again.")
                 } finally {

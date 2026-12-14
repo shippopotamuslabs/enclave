@@ -7,8 +7,6 @@ import com.browntowndev.enclave.application.usecase.chat.RenameChatUseCase
 import com.browntowndev.enclave.application.usecase.chat.SearchChatsUseCase
 import com.browntowndev.enclave.application.usecase.chat.TogglePinChatUseCase
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -94,22 +92,12 @@ class HistoryViewModel
         }
 
         fun deleteChat(id: ChatId) {
-            viewModelScope.launch {
-                try {
-                    deleteChatUseCase(id)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    errorHandler.handleError(
-                        ViewModelErrorRequest(
-                            operationName = "chat.history.delete",
-                            classification = FailureClassification.EXPECTED,
-                            userMessage = "Failed to delete chat",
-                            cause = e,
-                            devMessage = "Failed to delete chat",
-                        ),
-                    )
-                }
+            runHistoryAction(
+                operationName = "chat.history.delete",
+                userMessage = "Failed to delete chat",
+                devMessage = "Failed to delete chat",
+            ) {
+                deleteChatUseCase(id)
             }
         }
 
@@ -117,22 +105,12 @@ class HistoryViewModel
             id: ChatId,
             newName: String,
         ) {
-            viewModelScope.launch {
-                try {
-                    renameChatUseCase(id, newName)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    errorHandler.handleError(
-                        ViewModelErrorRequest(
-                            operationName = "chat.history.rename",
-                            classification = FailureClassification.EXPECTED,
-                            userMessage = "Failed to rename chat",
-                            cause = e,
-                            devMessage = "Failed to rename chat",
-                        ),
-                    )
-                }
+            runHistoryAction(
+                operationName = "chat.history.rename",
+                userMessage = "Failed to rename chat",
+                devMessage = "Failed to rename chat",
+            ) {
+                renameChatUseCase(id, newName)
             }
         }
 
@@ -141,20 +119,32 @@ class HistoryViewModel
         fun unpinChat(id: ChatId) = togglePin(id)
 
         private fun togglePin(id: ChatId) {
+            runHistoryAction(
+                operationName = "chat.history.pin",
+                userMessage = "Failed to update pin status",
+                devMessage = "Failed to update pin status",
+            ) {
+                togglePinChatUseCase(id)
+            }
+        }
+
+        private fun runHistoryAction(
+            operationName: String,
+            userMessage: String,
+            devMessage: String,
+            block: suspend () -> Unit,
+        ) {
             viewModelScope.launch {
                 try {
-                    togglePinChatUseCase(id)
+                    block()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    errorHandler.handleError(
-                        ViewModelErrorRequest(
-                            operationName = "chat.history.pin",
-                            classification = FailureClassification.EXPECTED,
-                            userMessage = "Failed to update pin status",
-                            cause = e,
-                            devMessage = "Failed to update pin status",
-                        ),
+                    errorHandler.handleExpected(
+                        operationName = operationName,
+                        userMessage = userMessage,
+                        cause = e,
+                        devMessage = devMessage,
                     )
                 }
             }

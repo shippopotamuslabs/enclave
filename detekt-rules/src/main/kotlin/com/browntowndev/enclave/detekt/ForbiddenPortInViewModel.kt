@@ -108,6 +108,9 @@ class ForbiddenPortInViewModel(config: Config) : Rule(config) {
         // joins them in ENC-281: telemetry emission facades are app-shell
         // mechanisms owned by the boundary, not outbound ports/use cases
         // (gospel observability profile), same family as LoggingPort.
+        // LocalLoggingPort is the local-only half of LoggingPort (ENC-281
+        // cycle break): same cross-cutting logging family, exempt for the
+        // same reason.
         if (simpleName in EXEMPT_PORTS) {
             return false
         }
@@ -131,7 +134,7 @@ class ForbiddenPortInViewModel(config: Config) : Rule(config) {
     companion object {
         private const val PORT_SUFFIX = "Port"
 
-        val EXEMPT_PORTS: Set<String> = setOf("LoggingPort", "ModelDownloadOrchestratorPort", "ExceptionalFailurePort")
+        val EXEMPT_PORTS: Set<String> = setOf("LoggingPort", "LocalLoggingPort", "ModelDownloadOrchestratorPort", "ExceptionalFailurePort")
 
         // ENC-781 census: sanctioned app-shell files exempted by file (never
         // by type, so the legacy/*Port names stay forbidden everywhere else):

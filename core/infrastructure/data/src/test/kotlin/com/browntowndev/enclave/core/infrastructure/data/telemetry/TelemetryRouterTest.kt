@@ -2,7 +2,9 @@
 
 package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationAttributes
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
@@ -21,7 +23,6 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.junit.jupiter.RobolectricExtension
-import javax.inject.Provider
 
 /**
  * ENC-281: the router owns every Crashlytics SDK call for exceptional
@@ -69,7 +70,7 @@ class TelemetryRouterTest {
         TelemetryRouter(
             errorTrackingGate = gate,
             correlationProvider = correlationProvider,
-            loggingPortProvider = Provider { loggingPort },
+            localLoggingPort = loggingPort,
         )
 
     @Test
@@ -91,18 +92,18 @@ class TelemetryRouterTest {
 
         assertEquals(
             listOf(
-                "setCustomKey:session.id",
-                "setCustomKey:enclave.install.id_hash",
-                "setCustomKey:app.version",
+                "setCustomKey:${TelemetryCorrelationAttributes.SESSION_ID}",
+                "setCustomKey:${TelemetryCorrelationAttributes.INSTALL_ID_HASH}",
+                "setCustomKey:${TelemetryCorrelationAttributes.APP_VERSION}",
                 "log",
                 "recordException",
             ),
             callOrder,
         )
         verify {
-            crashlytics.setCustomKey("session.id", "session-123")
-            crashlytics.setCustomKey("enclave.install.id_hash", "install-hash-abc")
-            crashlytics.setCustomKey("app.version", "9.9.9")
+            crashlytics.setCustomKey(TelemetryCorrelationAttributes.SESSION_ID, "session-123")
+            crashlytics.setCustomKey(TelemetryCorrelationAttributes.INSTALL_ID_HASH, "install-hash-abc")
+            crashlytics.setCustomKey(TelemetryCorrelationAttributes.APP_VERSION, "9.9.9")
             crashlytics.log("TestTag: Test message")
         }
         // Raw message/tag are never used as custom-key names (ENC-271 breadcrumb rule).
@@ -157,6 +158,28 @@ class TelemetryRouterTest {
             warning.message,
         )
         assertFalse(warning.message.contains("user@example.com"))
+    }
+
+    @Test
+    fun `correlation failure degrades to missing keys and still records the crash`() {
+        val throwingProvider =
+            object : TelemetryCorrelationProvider {
+                override fun correlationContext(): TelemetryCorrelationContext = throw RuntimeException("digest unavailable")
+            }
+        val router =
+            TelemetryRouter(
+                errorTrackingGate = gate,
+                correlationProvider = throwingProvider,
+                localLoggingPort = loggingPort,
+            )
+
+        router.recordExceptionalFailure("TestTag", "Test message", RuntimeException("Test exception"))
+
+        verify { crashlytics.log("TestTag: Test message") }
+        verify { crashlytics.recordException(any<Throwable>()) }
+        verify(exactly = 0) { crashlytics.setCustomKey(any<String>(), any<String>()) }
+        assertTrue(loggingPort.warningCalls.isEmpty())
+        assertTrue(loggingPort.warningWithThrowableCalls.isEmpty())
     }
 
     @Test

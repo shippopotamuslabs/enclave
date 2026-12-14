@@ -1,7 +1,10 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.telemetry
 
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
-import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toDomainOrNull
+import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.TelemetryDecodeResult
+import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.decode
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationAttributes
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
@@ -11,7 +14,7 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import io.opentelemetry.api.GlobalOpenTelemetry
@@ -48,7 +51,7 @@ import javax.inject.Singleton
 @Singleton
 class OtelTelemetryEmitter(
     private val tokenCache: FirebaseIdTokenCache,
-    @InternalTelemetryLogging private val loggingPort: LoggingPort,
+    @InternalTelemetryLogging private val loggingPort: LocalLoggingPort,
     private val correlationProvider: TelemetryCorrelationProvider,
     private val loggerProvider: () -> Logger = {
         GlobalOpenTelemetry.get().getLogsBridge().loggerBuilder(INSTRUMENTATION_SCOPE_NAME).build()
@@ -68,35 +71,40 @@ class OtelTelemetryEmitter(
             var operationCounter: LongCounter? = null
             events.forEach { entity ->
                 try {
-                    when (val domain = entity.toDomainOrNull()) {
+                    when (val decoded = entity.decode()) {
                         // ENC-281: legacy exception-record rows (written before
                         // the OTLP path was deleted) are consumed and dropped
                         // here; the batch still succeeds and the upload
                         // adapter deletes the row with the rest of the batch.
-                        null -> loggingPort.warning(TAG, "Dropping legacy telemetry event ${entity.eventType}")
-                        is InferenceOutcome -> emitInferenceOutcome(entity, domain, logger)
-                        is ToolOutcome -> emitToolOutcome(entity, domain, logger)
-                        is OperationOutcome -> {
-                            val counter =
-                                operationCounter ?: meterProvider()
-                                    .counterBuilder(OPERATION_OUTCOMES_INSTRUMENT)
-                                    .setUnit("1")
-                                    .setDescription("Enclave operation outcomes")
-                                    .build()
-                                    .also { operationCounter = it }
-                            emitOperationOutcome(entity, domain, logger, counter)
-                        }
-                        is ProviderMetric -> {
-                            val metricHistogram =
-                                histogram ?: meterProvider()
-                                    .histogramBuilder(PROVIDER_METRIC_INSTRUMENT)
-                                    .setUnit("1")
-                                    .setDescription("Enclave provider metric observations")
-                                    .build()
-                                    .also { histogram = it }
-                            recordProviderMetric(domain, metricHistogram)
-                        }
-                        else -> emitFallback(entity, logger, IllegalArgumentException("Unsupported telemetry event"))
+                        TelemetryDecodeResult.LegacyDrop ->
+                            loggingPort.warning(TAG, "Dropping legacy telemetry event ${entity.eventType}")
+
+                        is TelemetryDecodeResult.Decoded ->
+                            when (val domain = decoded.event) {
+                                is InferenceOutcome -> emitInferenceOutcome(entity, domain, logger)
+                                is ToolOutcome -> emitToolOutcome(entity, domain, logger)
+                                is OperationOutcome -> {
+                                    val counter =
+                                        operationCounter ?: meterProvider()
+                                            .counterBuilder(OPERATION_OUTCOMES_INSTRUMENT)
+                                            .setUnit("1")
+                                            .setDescription("Enclave operation outcomes")
+                                            .build()
+                                            .also { operationCounter = it }
+                                    emitOperationOutcome(entity, domain, logger, counter)
+                                }
+                                is ProviderMetric -> {
+                                    val metricHistogram =
+                                        histogram ?: meterProvider()
+                                            .histogramBuilder(PROVIDER_METRIC_INSTRUMENT)
+                                            .setUnit("1")
+                                            .setDescription("Enclave provider metric observations")
+                                            .build()
+                                            .also { histogram = it }
+                                    recordProviderMetric(domain, metricHistogram)
+                                }
+                                else -> emitFallback(entity, logger, IllegalArgumentException("Unsupported telemetry event"))
+                            }
                     }
                 } catch (error: CancellationException) {
                     throw error
@@ -118,7 +126,7 @@ class OtelTelemetryEmitter(
         logger: Logger,
     ) {
         val attributes =
-            baseAttributes(entity).apply {
+            baseAttributes(entity, correlationProvider.correlationContext()).apply {
                 put(AttributeKey.stringKey("provider"), scrub(outcome.provider))
                 put(AttributeKey.stringKey("model.id"), scrub(outcome.modelId))
                 put(AttributeKey.longKey("latency.ms"), outcome.latencyMs)
@@ -148,7 +156,7 @@ class OtelTelemetryEmitter(
         logger: Logger,
     ) {
         val attributes =
-            baseAttributes(entity).apply {
+            baseAttributes(entity, correlationProvider.correlationContext()).apply {
                 put(AttributeKey.stringKey("tool.name"), scrub(outcome.toolName))
                 outcome.provider?.let { put(AttributeKey.stringKey("provider"), scrub(it)) }
                 outcome.modelId?.let { put(AttributeKey.stringKey("model.id"), scrub(it)) }
@@ -187,18 +195,21 @@ class OtelTelemetryEmitter(
         counter: LongCounter,
     ) {
         val isFailure = outcome.outcome == OperationOutcomeKind.FAILURE
+        val failureCode = if (isFailure) failureClassCode(outcome) else null
+        val logOperationName = scrub(outcome.operationName)
+        // ENC-840: prefer correlation captured at persist time; rows written
+        // before capture existed fall back to the live provider context.
+        val live = correlationProvider.correlationContext()
+        val correlation =
+            TelemetryCorrelationContext(
+                sessionId = outcome.sessionId?.takeIf { it.isNotBlank() } ?: live.sessionId,
+                installIdHash = outcome.installIdHash?.takeIf { it.isNotBlank() } ?: live.installIdHash,
+                appVersion = outcome.appVersion?.takeIf { it.isNotBlank() } ?: live.appVersion,
+            )
         val attributes =
-            baseAttributes(entity).apply {
-                put(AttributeKey.stringKey("operation.name"), scrub(outcome.operationName))
-                put(AttributeKey.stringKey("operation.outcome"), outcome.outcome.code)
+            baseAttributes(entity, correlation).apply {
+                putOperationDimensions(outcome, isFailure, failureCode, logOperationName)
                 if (isFailure) {
-                    put(
-                        AttributeKey.stringKey("enclave.failure.class"),
-                        failureClassCode(outcome),
-                    )
-                    outcome.errorType?.let {
-                        put(AttributeKey.stringKey("error.type"), it.code)
-                    }
                     outcome.errorMessage?.let {
                         put(AttributeKey.stringKey("error.message"), scrub(it))
                     }
@@ -213,24 +224,42 @@ class OtelTelemetryEmitter(
                 }
             }
         emitLog(entity, outcome.severity, logger, attributes.build())
+        // The counter is exactly the shared dimensions with a bounded
+        // operation.name, so a non-conforming caller value cannot explode
+        // metric cardinality; the scrubbed original stays on the log.
         val counterAttributes =
             Attributes
                 .builder()
-                .put(AttributeKey.stringKey("operation.name"), scrub(outcome.operationName))
-                .put(AttributeKey.stringKey("operation.outcome"), outcome.outcome.code)
                 .apply {
-                    if (isFailure) {
-                        put(
-                            AttributeKey.stringKey("enclave.failure.class"),
-                            failureClassCode(outcome),
-                        )
-                        outcome.errorType?.let {
-                            put(AttributeKey.stringKey("error.type"), it.code)
-                        }
-                    }
+                    putOperationDimensions(outcome, isFailure, failureCode, boundedOperationName(logOperationName))
                 }.build()
         counter.add(1L, counterAttributes)
     }
+
+    /**
+     * The dimensions shared by the operation log record and its counter:
+     * the counter is this subset minus the log-only high-cardinality
+     * fields (error.message, latency, correlation), kept single-sourced
+     * here so the two signals cannot drift (ENC-840).
+     */
+    private fun AttributesBuilder.putOperationDimensions(
+        outcome: OperationOutcome,
+        isFailure: Boolean,
+        failureCode: String?,
+        operationName: String,
+    ) {
+        put(AttributeKey.stringKey("operation.name"), operationName)
+        put(AttributeKey.stringKey("operation.outcome"), outcome.outcome.code)
+        if (isFailure) {
+            put(AttributeKey.stringKey("enclave.failure.class"), failureCode.orEmpty())
+            outcome.errorType?.let {
+                put(AttributeKey.stringKey("error.type"), it.code)
+            }
+        }
+    }
+
+    private fun boundedOperationName(scrubbedName: String): String =
+        if (OPERATION_NAME_PATTERN.matches(scrubbedName)) scrubbedName else UNKNOWN_OPERATION_NAME
 
     private fun failureClassCode(outcome: OperationOutcome): String =
         when (outcome.effectiveFailureClass) {
@@ -269,7 +298,7 @@ class OtelTelemetryEmitter(
         error: Exception,
     ) {
         val attributes =
-            baseAttributes(entity).apply {
+            baseAttributes(entity, correlationProvider.correlationContext()).apply {
                 put(AttributeKey.stringKey("enclave.emit.error"), scrub(error.message))
             }
         emitLog(entity, recordedSeverity(entity), logger, attributes.build())
@@ -294,19 +323,20 @@ class OtelTelemetryEmitter(
             .emit()
     }
 
-    private fun baseAttributes(entity: TelemetryEventEntity): AttributesBuilder {
-        val correlation = correlationProvider.correlationContext()
-        return Attributes
+    private fun baseAttributes(
+        entity: TelemetryEventEntity,
+        correlation: TelemetryCorrelationContext,
+    ): AttributesBuilder =
+        Attributes
             .builder()
             .put(AttributeKey.stringKey("enclave.event.id"), entity.id)
             .put(AttributeKey.stringKey("enclave.event.type"), entity.eventType)
             .put(AttributeKey.stringKey("enclave.event.payload"), scrub(entity.payloadJson))
-            .put(AttributeKey.stringKey("session.id"), scrub(correlation.sessionId))
+            .put(AttributeKey.stringKey(TelemetryCorrelationAttributes.SESSION_ID), scrub(correlation.sessionId))
             .put(
-                AttributeKey.stringKey("enclave.install.id_hash"),
+                AttributeKey.stringKey(TelemetryCorrelationAttributes.INSTALL_ID_HASH),
                 scrub(correlation.installIdHash),
-            ).put(AttributeKey.stringKey("app.version"), scrub(correlation.appVersion))
-    }
+            ).put(AttributeKey.stringKey(TelemetryCorrelationAttributes.APP_VERSION), scrub(correlation.appVersion))
 
     @Suppress("MagicNumber")
     private fun severityNumber(severity: TelemetrySeverity): Severity =
@@ -338,5 +368,11 @@ class OtelTelemetryEmitter(
         const val INSTRUMENTATION_SCOPE_NAME = "com.browntowndev.enclave.telemetry"
         const val PROVIDER_METRIC_INSTRUMENT = "enclave.provider.metric"
         const val OPERATION_OUTCOMES_INSTRUMENT = "enclave.operation.outcomes"
+
+        // Bounded dot-separated segments (e.g. `model.download`); anything
+        // else (URLs, paths, user input) collapses to the fallback on the
+        // counter so it cannot create unbounded metric series (ENC-840).
+        private val OPERATION_NAME_PATTERN = Regex("^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$")
+        private const val UNKNOWN_OPERATION_NAME = "unknown"
     }
 }

@@ -12,6 +12,7 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.TelemetryEve
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryRouter
 import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadConfig
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryClientBuild
+import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.application.port.telemetry.ExceptionalFailurePort
@@ -74,7 +75,7 @@ abstract class AppBindingModule {
     @Binds
     @Singleton
     @InternalTelemetryLogging
-    abstract fun bindInternalTelemetryLoggingPort(androidLoggingAdapter: AndroidLoggingAdapter): LoggingPort
+    abstract fun bindInternalTelemetryLoggingPort(androidLoggingAdapter: AndroidLoggingAdapter): LocalLoggingPort
 
     @Binds
     @Singleton

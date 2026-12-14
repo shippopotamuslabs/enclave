@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.error.ViewModelOperationNames
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.security.VaultAadContexts
 import com.browntowndev.enclave.domain.model.security.VaultMetadata
@@ -114,7 +115,7 @@ internal class SettingsGeneralDelegate
         ) {
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    "auth.google.signin",
+                    ViewModelOperationNames.AUTH_GOOGLE_SIGNIN,
                     "Failed to sign in with Google",
                     "Failed to sign in",
                     classification = FailureClassification.EXPECTED,
@@ -262,7 +263,7 @@ internal class SettingsGeneralDelegate
 
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    "vault.cloud.adopt",
+                    ViewModelOperationNames.VAULT_CLOUD_ADOPT,
                     "Failed to adopt cloud vault",
                     "Failed to replace local data",
                     classification = FailureClassification.EXPECTED,

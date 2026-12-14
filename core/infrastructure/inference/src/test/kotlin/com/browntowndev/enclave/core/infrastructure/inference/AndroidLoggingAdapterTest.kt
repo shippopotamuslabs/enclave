@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import android.util.Log
-import com.browntowndev.enclave.core.testing.FakeExceptionalFailurePort
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -15,25 +14,15 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 @ExtendWith(RobolectricExtension::class)
 class AndroidLoggingAdapterTest {
     private lateinit var adapter: AndroidLoggingAdapter
-    private lateinit var exceptionalFailurePort: FakeExceptionalFailurePort
 
     @BeforeEach
     fun setup() {
-        exceptionalFailurePort = FakeExceptionalFailurePort()
-        adapter =
-            AndroidLoggingAdapter(
-                exceptionalFailurePort = exceptionalFailurePort,
-                isDebug = true,
-            )
+        adapter = AndroidLoggingAdapter(isDebug = true)
     }
 
     @Test
     fun `debug and info are suppressed in release mode and enabled in debug mode`() {
-        val releaseAdapter =
-            AndroidLoggingAdapter(
-                exceptionalFailurePort = exceptionalFailurePort,
-                isDebug = false,
-            )
+        val releaseAdapter = AndroidLoggingAdapter(isDebug = false)
 
         releaseAdapter.debug("GateTag", "secret prompt")
         releaseAdapter.info("GateTag", "secret info")
@@ -56,20 +45,14 @@ class AndroidLoggingAdapterTest {
         assertTrue(logs.single().msg.contains(TelemetryPiiScrubber.REDACTED_EMAIL))
     }
 
-    // ENC-281: this adapter owns local Logcat only; egress (gate, scrub,
-    // Crashlytics recording) is the router's job behind the port. The
-    // adapter delegates the raw failure exactly once and logs locally
-    // scrubbed.
+    // ENC-281: this adapter is local-only (LocalLoggingPort); exceptional
+    // egress is owned by the app-shell composite + router, covered by
+    // TelemetryLoggingAdapterTest in :app. Local error logging scrubs.
     @Test
-    fun `recordExceptionalFailure logs locally scrubbed and delegates to the exceptional port`() {
+    fun `error logs locally scrubbed`() {
         val throwable = RuntimeException("Upstream failed x-api-key=secretTokenValue123")
 
-        adapter.recordExceptionalFailure("TestTag", "Failed for user@example.com", throwable)
-
-        val recorded = exceptionalFailurePort.recordedFailures.single()
-        assertEquals("TestTag", recorded.tag)
-        assertEquals("Failed for user@example.com", recorded.message)
-        assertEquals(throwable, recorded.throwable)
+        adapter.error("TestTag", "Failed for user@example.com", throwable)
 
         val logs = ShadowLog.getLogsForTag("TestTag")
         assertEquals(1, logs.size)
@@ -79,16 +62,5 @@ class AndroidLoggingAdapterTest {
         val loggedThrowableMsg = logs.single().throwable?.message.orEmpty()
         assertFalse(loggedThrowableMsg.contains("secretTokenValue123"))
         assertTrue(loggedThrowableMsg.contains(TelemetryPiiScrubber.REDACTED_SECRET))
-    }
-
-    // ENC-271: plain error() must never reach the exceptional path.
-    @Test
-    fun `error logs locally and never delegates exceptionally`() {
-        adapter.error("TestTag", "handled failure", RuntimeException("expected"))
-
-        assertTrue(exceptionalFailurePort.recordedFailures.isEmpty())
-        val logs = ShadowLog.getLogsForTag("TestTag")
-        assertEquals(1, logs.size)
-        assertEquals(Log.ERROR, logs.single().type)
     }
 }

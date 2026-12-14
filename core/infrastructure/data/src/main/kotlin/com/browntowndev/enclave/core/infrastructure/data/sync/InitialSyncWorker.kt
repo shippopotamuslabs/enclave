@@ -2,12 +2,12 @@ package com.browntowndev.enclave.core.infrastructure.data.sync
 
 import android.content.Context
 import androidx.hilt.work.HiltWorker
-import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
-import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerOperationTelemetry
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
@@ -30,7 +30,13 @@ class InitialSyncWorker
         private val userIdProvider: () -> String?,
         private val telemetryEventPort: TelemetryEventPort,
         private val clock: Clock,
-    ) : CoroutineWorker(context, params) {
+    ) : TelemetryCoroutineWorker(context, params, telemetryEventPort, loggingPort, clock) {
+        override val telemetryOperationName: String = OPERATION_NAME
+        override val telemetryTag: String = TAG
+
+        override val telemetryRetryFallbackMessage: String = "initial_sync_retry"
+
+        override val telemetryFailureFallbackMessage: String = "initial_sync_failed"
         companion object {
             private const val TAG = "InitialSyncWorker"
             const val OPERATION_NAME = "cloud.sync.initial"
@@ -41,17 +47,7 @@ class InitialSyncWorker
             const val KEY_TOTAL_ESTIMATE = "total_estimate"
         }
 
-        private var pendingFailure: WorkerFailureContext? = null
-
-        override suspend fun doWork(): Result {
-            pendingFailure = null
-            val startedMs = clock.currentTimeMillis()
-            val result = runWork()
-            emitOutcomeFor(result, startedMs)
-            return result
-        }
-
-        private suspend fun runWork(): Result {
+        override suspend fun runWork(recorder: WorkerFailureRecorder): Result {
             val originUid =
                 verifySyncOriginUid(
                     originUid = inputData.getString(CloudSyncTrigger.KEY_ORIGIN_UID),
@@ -60,7 +56,7 @@ class InitialSyncWorker
                     tag = TAG,
                 )
             if (originUid == null) {
-                recordFailure(OperationErrorType.AUTH_UNAUTHENTICATED, "origin_uid_mismatch")
+                recorder.recordFailure(OperationErrorType.AUTH_UNAUTHENTICATED, "origin_uid_mismatch")
                 return Result.failure()
             }
 
@@ -95,14 +91,14 @@ class InitialSyncWorker
                         // Clean stop with no sync run: the WorkManager result
                         // stays success, but the outcome records the expected
                         // entitlement rejection (ENC-842).
-                        recordFailure(OperationErrorType.AUTH_NOT_ENTITLED, "subscription_required")
+                        recorder.recordFailure(OperationErrorType.AUTH_NOT_ENTITLED, "subscription_required")
                         Result.success()
                     }
                     is StartCloudSyncResult.Failed -> {
                         val error = syncResult.cause
                         loggingPort.error(TAG, "Initial sync failed", error)
                         val errorType = error.syncOperationErrorType()
-                        recordFailure(errorType, "${errorType.code} after ${runAttemptCount + 1} attempts", error)
+                        recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, error))
                         Result.failure(
                             workDataOf(KEY_PROGRESS_STATUS to (error.message ?: "Unknown sync error")),
                         )
@@ -114,12 +110,12 @@ class InitialSyncWorker
             } catch (e: IOException) {
                 loggingPort.error(TAG, "Initial sync worker threw IOException", e)
                 val errorType = e.syncOperationErrorType()
-                recordFailure(errorType, "${errorType.code} after ${runAttemptCount + 1} attempts", e)
+                recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
                 Result.retry()
             } catch (e: Exception) {
                 loggingPort.error(TAG, "Initial sync worker threw exception", e)
                 val errorType = e.syncOperationErrorType()
-                recordFailure(errorType, "${errorType.code} after ${runAttemptCount + 1} attempts", e)
+                recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
                 val cause = e.cause
                 if (cause is IOException) {
                     Result.retry()
@@ -131,30 +127,4 @@ class InitialSyncWorker
             }
         }
 
-        private fun recordFailure(
-            errorType: OperationErrorType,
-            boundedMessage: String,
-            throwable: Throwable? = null,
-        ) {
-            pendingFailure = WorkerFailureContext(errorType, boundedMessage, throwable)
-        }
-
-        private suspend fun emitOutcomeFor(
-            result: Result,
-            startedMs: Long,
-        ) {
-            WorkerOperationTelemetry.emitForResult(
-                telemetryEventPort = telemetryEventPort,
-                logger = loggingPort,
-                tag = TAG,
-                operationName = OPERATION_NAME,
-                result = result,
-                startedMs = startedMs,
-                nowMs = clock.currentTimeMillis(),
-                retryAttempt = runAttemptCount,
-                pendingFailure = pendingFailure,
-                retryFallbackMessage = "initial_sync_retry",
-                failureFallbackMessage = "initial_sync_failed",
-            )
-        }
     }

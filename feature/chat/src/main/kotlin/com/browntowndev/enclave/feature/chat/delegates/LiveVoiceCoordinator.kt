@@ -28,6 +28,8 @@ import com.browntowndev.enclave.application.usecase.inference.RegisterAllowedExt
 import com.browntowndev.enclave.application.usecase.inference.RequestOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.domain.util.NativeToolResultFormatter
 import com.browntowndev.enclave.domain.util.WebSearchResultParser
+import com.browntowndev.enclave.domain.util.malformedReasonOrNull
+import com.browntowndev.enclave.domain.util.parsedOrNull
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
@@ -667,23 +669,21 @@ class LiveVoiceCoordinator
                                 }
                             if (generation != sessionGeneration) return@launch
                             taintTracker.recordToolCompleted(event.name)
-                            when (val outcome =
+                            val webSearchOutcome =
                                 WebSearchResultParser.parse(
                                     messageId = assistantMessageId,
                                     resultJson = result.resultJson,
-                                )) {
-                                is WebSearchResultParser.WebSearchParseOutcome.Parsed ->
-                                    outcome.sources.forEach { source ->
-                                        if (turnWebSearchSources.none { it.url == source.url }) {
-                                            turnWebSearchSources.add(source)
-                                        }
-                                    }
-                                WebSearchResultParser.WebSearchParseOutcome.NotThisFormat -> Unit
-                                is WebSearchResultParser.WebSearchParseOutcome.Malformed ->
-                                    loggingPort.warning(
-                                        TAG,
-                                        "Live Voice web search result malformed reason=${outcome.reason}",
-                                    )
+                                )
+                            webSearchOutcome.parsedOrNull()?.forEach { source ->
+                                if (turnWebSearchSources.none { it.url == source.url }) {
+                                    turnWebSearchSources.add(source)
+                                }
+                            }
+                            webSearchOutcome.malformedReasonOrNull()?.let { reason ->
+                                loggingPort.warning(
+                                    TAG,
+                                    "Live Voice web search result malformed reason=$reason",
+                                )
                             }
                             session?.sendToolResult(event.callId, event.name, result.resultJson)
                         } catch (e: CancellationException) {

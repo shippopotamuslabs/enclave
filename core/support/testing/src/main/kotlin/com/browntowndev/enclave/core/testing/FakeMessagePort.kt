@@ -156,7 +156,13 @@ class FakeMessagePort(
         return inChat.subList(from, to)
     }
 
-    override suspend fun getChatSummary(chatId: ChatId): ChatSummary? = summaries[chatId]
+    /** When set, [getChatSummary] throws this (ENC-28 failure injection). */
+    var getChatSummaryFailure: Throwable? = null
+
+    override suspend fun getChatSummary(chatId: ChatId): ChatSummary? {
+        getChatSummaryFailure?.let { throw it }
+        return summaries[chatId]
+    }
 
     override suspend fun saveChatSummary(summary: ChatSummary) {
         summaries[summary.chatId] = summary

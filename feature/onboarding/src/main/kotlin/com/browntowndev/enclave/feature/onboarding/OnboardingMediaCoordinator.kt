@@ -6,7 +6,7 @@ import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
@@ -47,7 +47,7 @@ internal class OnboardingMediaCoordinator(
     private val fetchApiProviderModelDetailUseCase: FetchApiProviderModelDetailUseCase,
     private val saveMediaProviderUseCase: SaveMediaProviderUseCase,
     private val setDefaultModelUseCase: SetDefaultModelUseCase,
-    private val loggingPort: LoggingPort,
+    private val errorHandler: ViewModelErrorHandler,
 ) {
     fun onMediaAssetFieldChange(asset: MediaProviderAssetUi) {
         val previous = uiState.value.mediaProviderAssetDraft
@@ -224,7 +224,11 @@ internal class OnboardingMediaCoordinator(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                loggingPort.error(TAG, "Media model discovery failed", e)
+                errorHandler.handleExpected(
+                    operationName = "onboarding.media.discovery",
+                    userMessage = "",
+                    cause = e,
+                )
                 uiState.update { current ->
                     val currentDraft = current.mediaProviderAssetDraft
                     if (
@@ -235,7 +239,7 @@ internal class OnboardingMediaCoordinator(
                     } else {
                         current.copy(
                             mediaDiscovery = current.mediaDiscovery.copy(isLoading = false),
-                            mediaDiscoveryError = e.message,
+                            mediaDiscoveryError = "Media model discovery failed",
                         )
                     }
                 }
@@ -287,12 +291,13 @@ internal class OnboardingMediaCoordinator(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                loggingPort.error(TAG, "fal.ai model detail fetch failed", e)
+                errorHandler.handleExpected(
+                    operationName = "onboarding.media.detail",
+                    userMessage = "",
+                    cause = e,
+                )
             }
         }
     }
 
-    companion object {
-        private const val TAG = "OnboardingMediaCoordinator"
-    }
 }

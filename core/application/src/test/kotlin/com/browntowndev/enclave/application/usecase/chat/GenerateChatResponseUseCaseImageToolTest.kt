@@ -14,6 +14,7 @@ import com.browntowndev.enclave.application.usecase.FakeInferenceService
 import com.browntowndev.enclave.application.usecase.FakePipelineExecutor
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
+import com.browntowndev.enclave.core.testing.FatalTestError
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -297,9 +298,6 @@ class GenerateChatResponseUseCaseImageToolTest {
             assertSame(error, thrown)
         }
 
-    // No (String)/(Throwable) constructor, so coroutines stacktrace recovery
-    // cannot copy it across the flowOn boundary and assertSame stays meaningful.
-    private class FatalTestError(code: Int) : Error("fatal-$code")
 
     @Test
     fun `FAST non vision models expose attached image inspect when API vision is configured`() =

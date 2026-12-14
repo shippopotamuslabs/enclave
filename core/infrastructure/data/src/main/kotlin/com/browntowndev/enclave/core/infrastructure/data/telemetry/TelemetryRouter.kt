@@ -2,13 +2,13 @@ package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.application.port.telemetry.ExceptionalFailurePort
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationAttributes
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import javax.inject.Inject
-import javax.inject.Provider
 import javax.inject.Singleton
 
 /**
@@ -22,9 +22,11 @@ import javax.inject.Singleton
  * Behavior moved unchanged from the former `AndroidLoggingAdapter`
  * Crashlytics leg (ENC-672/ENC-840): gate first, then custom keys,
  * breadcrumb log, then recording, in that order; SDK failure degrades
- * to a local warning and never throws. The logging dependency is a
- * [Provider] because the internal logging adapter delegates back here
- * (construction cycle); it is only ever asked to warn locally.
+ * to a local warning and never throws. The local dependency is the
+ * narrow [LocalLoggingPort] directly: the Android Log adapter
+ * implements only that surface, so the graph stays acyclic with no
+ * Provider-masked cycle (ENC-281). Correlation mirroring is optional
+ * metadata and never gates the crash record itself (ENC-840).
  */
 @Singleton
 class TelemetryRouter
@@ -32,7 +34,7 @@ class TelemetryRouter
     constructor(
         private val errorTrackingGate: AutomaticErrorTrackingGate,
         private val correlationProvider: TelemetryCorrelationProvider,
-        @InternalTelemetryLogging private val loggingPortProvider: Provider<LoggingPort>,
+        @InternalTelemetryLogging private val localLoggingPort: LocalLoggingPort,
     ) : ExceptionalFailurePort {
         override fun recordExceptionalFailure(
             tag: String,
@@ -47,15 +49,18 @@ class TelemetryRouter
             runCatching {
                 val crashlytics = FirebaseCrashlytics.getInstance()
                 // ENC-840: mirror the OTel correlation attributes as Crashlytics
-                // custom keys so the two stores pivot into each other.
-                val correlation = correlationProvider.correlationContext()
-                crashlytics.setCustomKey("session.id", correlation.sessionId)
-                crashlytics.setCustomKey("enclave.install.id_hash", correlation.installIdHash)
-                crashlytics.setCustomKey("app.version", correlation.appVersion)
+                // custom keys so the two stores pivot into each other. A
+                // mirroring failure degrades to missing custom keys only.
+                runCatching {
+                    val correlation = correlationProvider.correlationContext()
+                    crashlytics.setCustomKey(TelemetryCorrelationAttributes.SESSION_ID, correlation.sessionId)
+                    crashlytics.setCustomKey(TelemetryCorrelationAttributes.INSTALL_ID_HASH, correlation.installIdHash)
+                    crashlytics.setCustomKey(TelemetryCorrelationAttributes.APP_VERSION, correlation.appVersion)
+                }
                 crashlytics.log("$tag: $scrubbedMessage")
                 crashlytics.recordException(sanitizedThrowable)
             }.onFailure {
-                loggingPortProvider.get().warning(
+                localLoggingPort.warning(
                     TAG,
                     "Crashlytics not available. Error: $scrubbedMessage",
                     sanitizedThrowable,
@@ -67,7 +72,7 @@ class TelemetryRouter
             runCatching {
                 FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(enabled)
             }.onFailure { error ->
-                loggingPortProvider.get().warning(
+                localLoggingPort.warning(
                     TAG,
                     "Failed to set Crashlytics collection enabled=$enabled: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
                 )

@@ -49,7 +49,6 @@ import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUs
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
 import com.browntowndev.enclave.domain.usecase.usecase.FakeBulkAssignApiProviderUseCase
 import com.browntowndev.enclave.domain.usecase.usecase.FakeFetchOpenRouterModelEndpointsUseCase
-import com.browntowndev.enclave.domain.usecase.usecase.FakeLoggingPort
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -113,7 +112,6 @@ private class FakeSetDefaultModelUseCase : SetDefaultModelUseCase {
 class OnboardingViewModelTest {
     private lateinit var fakeSettingsRepository: FakeSettingsPort
     private lateinit var fakeBulkAssign: FakeBulkAssignApiProviderUseCase
-    private lateinit var fakeLogging: FakeLoggingPort
 
     // ENC-28: fakes from :core:support:testing; the real use cases run over them.
     private lateinit var fakeTtsRepository: FakeTtsProviderPort
@@ -134,7 +132,6 @@ class OnboardingViewModelTest {
     fun setUp() {
         fakeSettingsRepository = FakeSettingsPort()
         fakeBulkAssign = FakeBulkAssignApiProviderUseCase()
-        fakeLogging = FakeLoggingPort()
         fakeTtsRepository = FakeTtsProviderPort()
         fakeMediaRepository = FakeMediaProviderPort()
         // Default: discovery returns an empty catalog.
@@ -162,7 +159,6 @@ class OnboardingViewModelTest {
                 applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
                 fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
                 fetchApiProviderModelDetailUseCase = fakeFetchDetail,
-                loggingPort = fakeLogging,
                 errorHandler = errorHandler,
             )
     }
@@ -183,7 +179,6 @@ class OnboardingViewModelTest {
             applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
                 fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
                 fetchApiProviderModelDetailUseCase = fakeFetchDetail,
-            loggingPort = fakeLogging,
             errorHandler = errorHandler,
         )
     }
@@ -1341,7 +1336,6 @@ class OnboardingViewModelTest {
                     applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
                     fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
                     fetchApiProviderModelDetailUseCase = fakeFetchDetail,
-                    loggingPort = fakeLogging,
                     errorHandler = errorHandler,
                 )
             gatedViewModel.onModelChoiceSelected(ModelChoice.API)

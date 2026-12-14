@@ -9,6 +9,7 @@ import com.browntowndev.enclave.application.usecase.FakeInferenceFactory
 import com.browntowndev.enclave.application.usecase.FakeInferenceService
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
+import com.browntowndev.enclave.core.testing.FatalTestError
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLlmInferencePort
@@ -567,6 +568,43 @@ class DirectChatInferenceExecutorTest {
         }
 
     @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun `execute propagates CancellationException from history rehydration without emitting Failed or prompting`() =
+        runTest {
+            val factory = FakeInferenceFactory()
+            val inferenceService = FakeLlmInferencePort()
+            factory.serviceMap[ModelType.FAST] = inferenceService
+            val messages =
+                FakeMessagePort().apply {
+                    getChatSummaryFailure = CancellationException("rehydration cancelled")
+                }
+            val executor = createExecutor(factory, messageRepository = messages)
+            val states = mutableListOf<MessageGenerationState>()
+            val deferred =
+                async {
+                    executor
+                        .execute(
+                            prompt = "hi",
+                            userMessageId = MessageId("u1"),
+                            assistantMessageId = MessageId("a1"),
+                            chatId = ChatId("c1"),
+                            userHasImage = false,
+                            modelType = ModelType.FAST,
+                            backgroundInferenceEnabled = false,
+                        ).toList(states)
+                }
+            deferred.join()
+
+            val completionException = deferred.getCompletionExceptionOrNull()
+            assertTrue(
+                completionException is CancellationException,
+                "isCancelled=${deferred.isCancelled} completionException=$completionException",
+            )
+            assertTrue(states.filterIsInstance<MessageGenerationState.Failed>().isEmpty())
+            assertTrue(inferenceService.recordedPrompts.isEmpty())
+        }
+
+    @Test
     fun `stop is a no-op`() {
         val factory = FakeInferenceFactory()
         val executor = createExecutor(factory)
@@ -641,9 +679,6 @@ class DirectChatInferenceExecutorTest {
             assertEquals("Failed to decrypt model configuration", failed.error.message)
         }
 
-    // No (String)/(Throwable) constructor, so coroutines stacktrace recovery
-    // cannot copy it across the flowOn boundary and assertSame stays meaningful.
-    private class FatalTestError(code: Int) : Error("fatal-$code")
 
     private fun fakeActiveModelProvider(
         fastConfig: ActiveModelConfiguration =

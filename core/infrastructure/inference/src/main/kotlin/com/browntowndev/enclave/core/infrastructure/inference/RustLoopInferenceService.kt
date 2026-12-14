@@ -28,6 +28,7 @@ import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.port.inference.AgentLoopPort
 import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
@@ -62,6 +63,8 @@ import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionS
 import com.browntowndev.enclave.domain.util.AppendBlocksToolResultParser
 import com.browntowndev.enclave.domain.util.MediaResultParser
 import com.browntowndev.enclave.domain.util.WebSearchResultParser
+import com.browntowndev.enclave.domain.util.malformedReasonOrNull
+import com.browntowndev.enclave.domain.util.parsedOrNull
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.clearAppendOnlyOnRustCompactionBoundary
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.resetAppendOnlyForNewPrompt
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.emitInferenceExecutionOutcome
@@ -614,11 +617,12 @@ class RustLoopInferenceService(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: InferenceModelNotConfiguredException) {
             // The summary slot may have no resolvable model (the factory now
             // fails explicitly instead of returning a NoOp service). Compaction
             // degrades to no summary — the same outcome as the skipped lane —
             // instead of failing the whole turn across the agent-loop bridge.
+            // Genuine summarizer failures propagate so they stay visible.
             loggingPort.warning(
                 TAG,
                 "compaction_summary lane=hosted_failed selectedModel=$summaryModelType trigger=${request.trigger.name}",
@@ -1084,21 +1088,20 @@ class RustLoopInferenceService(
     ) {
         if (toolName == ToolDefinition.WEB_SEARCH.name || toolName == ToolDefinition.X_SEARCH.name) {
             val assistantMessageId = options.assistantMessageId ?: return
-            when (val outcome = WebSearchResultParser.parse(assistantMessageId, resultJson)) {
-                is WebSearchResultParser.WebSearchParseOutcome.Parsed -> {
-                    if (outcome.sources.isNotEmpty()) {
-                        emit(InferenceEvent.WebSearchResults(outcome.sources, modelType))
-                    }
+            val webSearchOutcome = WebSearchResultParser.parse(assistantMessageId, resultJson)
+            webSearchOutcome.parsedOrNull()?.let { sources ->
+                if (sources.isNotEmpty()) {
+                    emit(InferenceEvent.WebSearchResults(sources, modelType))
                 }
-                WebSearchResultParser.WebSearchParseOutcome.NotThisFormat -> Unit
-                is WebSearchResultParser.WebSearchParseOutcome.Malformed ->
-                    loggingPort.warning(TAG, "web search result malformed reason=${outcome.reason}")
+            }
+            webSearchOutcome.malformedReasonOrNull()?.let { reason ->
+                loggingPort.warning(TAG, "web search result malformed reason=$reason")
             }
         }
 
         if (toolName == ToolDefinition.APPEND_BLOCKS.name) {
-            when (val outcome = AppendBlocksToolResultParser.parseCompleteArtifact(resultJson)) {
-                is AppendBlocksToolResultParser.AppendBlocksParseOutcome.Parsed -> {
+            val appendBlocksOutcome = AppendBlocksToolResultParser.parseCompleteArtifact(resultJson)
+            appendBlocksOutcome.parsedOrNull()?.let { artifact ->
                     val artifactId =
                         try {
                             val args = Json.parseToJsonElement(argumentsJson).jsonObject
@@ -1116,18 +1119,17 @@ class RustLoopInferenceService(
                                     listOf(
                                         ArtifactGenerationRequest(
                                             artifactId = artifactId,
-                                            title = outcome.artifact.title,
-                                            content = outcome.artifact.documentJson,
+                                            title = artifact.title,
+                                            content = artifact.documentJson,
                                         ),
                                     ),
                                 modelType = modelType,
                             ),
                         )
                     }
-                }
-                AppendBlocksToolResultParser.AppendBlocksParseOutcome.NotThisFormat -> Unit
-                is AppendBlocksToolResultParser.AppendBlocksParseOutcome.Malformed ->
-                    loggingPort.warning(TAG, "append_blocks result malformed reason=${outcome.reason}")
+            }
+            appendBlocksOutcome.malformedReasonOrNull()?.let { reason ->
+                loggingPort.warning(TAG, "append_blocks result malformed reason=$reason")
             }
         }
 
@@ -1135,24 +1137,22 @@ class RustLoopInferenceService(
             toolName == ToolDefinition.GENERATE_VIDEO.name ||
             toolName == ToolDefinition.GENERATE_MUSIC.name
         ) {
-            when (val outcome = MediaResultParser.parse(resultJson)) {
-                is MediaResultParser.MediaParseOutcome.Parsed -> {
-                    val mediaResult = outcome.result
-                    if (mediaResult.uris.isNotEmpty()) {
-                        emit(
-                            InferenceEvent.Media(
-                                mediaUris = mediaResult.uris,
-                                mediaIds = mediaResult.ids,
-                                mediaTypes = mediaResult.types,
-                                prompts = mediaResult.prompts,
-                                modelType = modelType,
-                            ),
-                        )
-                    }
+            val mediaOutcome = MediaResultParser.parse(resultJson)
+            mediaOutcome.parsedOrNull()?.let { mediaResult ->
+                if (mediaResult.uris.isNotEmpty()) {
+                    emit(
+                        InferenceEvent.Media(
+                            mediaUris = mediaResult.uris,
+                            mediaIds = mediaResult.ids,
+                            mediaTypes = mediaResult.types,
+                            prompts = mediaResult.prompts,
+                            modelType = modelType,
+                        ),
+                    )
                 }
-                MediaResultParser.MediaParseOutcome.NotThisFormat -> Unit
-                is MediaResultParser.MediaParseOutcome.Malformed ->
-                    loggingPort.warning(TAG, "media result malformed reason=${outcome.reason}")
+            }
+            mediaOutcome.malformedReasonOrNull()?.let { reason ->
+                loggingPort.warning(TAG, "media result malformed reason=$reason")
             }
         }
     }

@@ -11,9 +11,7 @@ import com.browntowndev.enclave.application.usecase.profile.PrepareProfileCorpus
 import com.browntowndev.enclave.application.usecase.profile.SavePsychProfileUseCase
 import com.browntowndev.enclave.application.usecase.profile.StartProfileAnalysisUseCase
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.profile.AnalysisPass
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -107,14 +105,10 @@ class ProfileBuilderViewModel
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    errorHandler.handleError(
-                        ViewModelErrorRequest(
-                            operationName = "profile.corpus.prepare",
-                            classification = FailureClassification.EXPECTED,
-                            userMessage = "Failed to prepare corpus",
-                            cause = e,
-                            devMessage = e.message,
-                        ),
+                    errorHandler.handleExpected(
+                        operationName = "profile.corpus.prepare",
+                        userMessage = "Failed to prepare corpus",
+                        cause = e,
                     )
                     _uiState.update {
                         it.copy(
@@ -148,14 +142,10 @@ class ProfileBuilderViewModel
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    errorHandler.handleError(
-                        ViewModelErrorRequest(
-                            operationName = "profile.analysis.start",
-                            classification = FailureClassification.EXPECTED,
-                            userMessage = "Failed to start analysis",
-                            cause = e,
-                            devMessage = e.message,
-                        ),
+                    errorHandler.handleExpected(
+                        operationName = "profile.analysis.start",
+                        userMessage = "Failed to start analysis",
+                        cause = e,
                     )
                     _uiState.update {
                         it.copy(
@@ -230,14 +220,10 @@ class ProfileBuilderViewModel
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    errorHandler.handleError(
-                        ViewModelErrorRequest(
-                            operationName = "profile.save",
-                            classification = FailureClassification.EXPECTED,
-                            userMessage = "Save failed",
-                            cause = e,
-                            devMessage = e.message,
-                        ),
+                    errorHandler.handleExpected(
+                        operationName = "profile.save",
+                        userMessage = "Save failed",
+                        cause = e,
                     )
                     _uiState.update { it.copy(isSaving = false, errorMessage = "Save failed") }
                 }

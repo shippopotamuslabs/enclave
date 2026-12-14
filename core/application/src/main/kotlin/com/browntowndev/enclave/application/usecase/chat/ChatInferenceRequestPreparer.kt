@@ -42,6 +42,7 @@ import com.browntowndev.enclave.domain.model.memory.MemoryRetrievalPolicy
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
 import com.browntowndev.enclave.domain.util.SearchIntentPolicy
 import com.browntowndev.enclave.domain.util.suspendRunCatching
+import com.browntowndev.enclave.domain.util.ParseOutcome
 import com.browntowndev.enclave.domain.util.WebSearchResultParser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -625,10 +626,10 @@ class ChatInferenceRequestPreparer(
         resultJson: String,
     ): Pair<List<WebSearchSource>, String?> =
         when (val outcome = WebSearchResultParser.parse(messageId, resultJson)) {
-            is WebSearchResultParser.WebSearchParseOutcome.Parsed -> outcome.sources to resultJson
-            WebSearchResultParser.WebSearchParseOutcome.NotThisFormat ->
+            is ParseOutcome.Parsed -> outcome.value to resultJson
+            ParseOutcome.NotThisFormat ->
                 emptyList<WebSearchSource>() to resultJson
-            is WebSearchResultParser.WebSearchParseOutcome.Malformed ->
+            is ParseOutcome.Malformed ->
                 // Degraded: malformed pre-retrieval payload yields no sources this turn.
                 emptyList<WebSearchSource>() to null
         }

@@ -147,11 +147,7 @@ internal class ChatGenerationAccumulatorManager(
                 if (_messages.isEmpty()) {
                     getOrCreateAccumulator(state.modelType)
                 }
-                _messages.values.forEach { accumulator ->
-                    accumulator.completedButNotSaved = true
-                    accumulator.isComplete = true
-                    accumulator.currentState = MessageState.COMPLETE
-                }
+                flagCompletedButNotSaved()
             }
         }
 
@@ -230,16 +226,40 @@ internal class ChatGenerationAccumulatorManager(
             messages = _messages.mapValues { (_, accumulator) -> accumulator.toSnapshot() },
         )
 
+    /**
+     * Flags every non-failed accumulator as completed-but-not-saved after a
+     * failed final persist. Callers gate this to successful turns; failed
+     * accumulators keep their failure semantics and are never flagged.
+     */
+    suspend fun markCompletedButNotSaved(): AccumulatedMessages {
+        if (_messages.isEmpty()) {
+            getOrCreateAccumulator(defaultModelTypeForMode())
+        }
+        flagCompletedButNotSaved()
+        return toMessagesState()
+    }
+
+    private fun flagCompletedButNotSaved() {
+        _messages.values.forEach { accumulator ->
+            if (accumulator.failureErrorCategory == null) {
+                accumulator.completedButNotSaved = true
+                accumulator.isComplete = true
+                accumulator.currentState = MessageState.COMPLETE
+            }
+        }
+    }
+
+    private fun defaultModelTypeForMode(): ModelType =
+        when (mode) {
+            Mode.FAST -> ModelType.FAST
+            Mode.THINKING -> ModelType.THINKING
+            Mode.COUNCIL -> ModelType.DRAFT_ONE
+            Mode.OTHER -> ModelType.FAST
+        }
+
     suspend fun markIncompleteAsCancelled() {
         if (_messages.isEmpty()) {
-            val defaultModelType =
-                when (mode) {
-                    Mode.FAST -> ModelType.FAST
-                    Mode.THINKING -> ModelType.THINKING
-                    Mode.COUNCIL -> ModelType.DRAFT_ONE
-                    Mode.OTHER -> ModelType.FAST
-                }
-            getOrCreateAccumulator(defaultModelType)
+            getOrCreateAccumulator(defaultModelTypeForMode())
         }
 
         _messages.values.filter { !it.isComplete }.forEach { accumulator ->

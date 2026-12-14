@@ -1,13 +1,10 @@
 package com.browntowndev.enclave.feature.chat
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 
 import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.core.testing.FakeChatPort
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -17,12 +14,9 @@ import com.browntowndev.enclave.application.usecase.chat.UserPromptResult
 import com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -39,7 +33,6 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import java.io.IOException
-import kotlin.coroutines.CoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class InferenceOrchestratorSendTest {
@@ -52,13 +45,13 @@ class InferenceOrchestratorSendTest {
     private lateinit var chatUseCases: FakeChatUseCases
     private lateinit var settingsUseCases: FakeChatSettingsUseCases
     private lateinit var orchestrator: InferenceOrchestrator
-    private lateinit var errorHandler: RecordingErrorHandler
+    private lateinit var errorHandler: FakeViewModelErrorHandler
     private lateinit var applicationScope: CoroutineScope
 
     @BeforeEach
     fun setUp() {
         applicationScope = CoroutineScope(SupervisorJob() + testDispatcher)
-        errorHandler = RecordingErrorHandler()
+        errorHandler = FakeViewModelErrorHandler()
         chatUseCases = FakeChatUseCases()
         settingsUseCases = FakeChatSettingsUseCases()
 
@@ -183,40 +176,10 @@ class InferenceOrchestratorSendTest {
             advanceUntilIdle()
 
             assertNull(orchestrator.optimisticUserMessage.value)
-            assertSame(exception, errorHandler.handledErrors.single())
+            assertSame(exception, errorHandler.handledThrowables.single())
             assertEquals(0, chatUseCases.createAssistantPlaceholderUseCase.calls.size)
             assertEquals(0, chatUseCases.generateChatResponseUseCase.calls.size)
         }
-
-    private class RecordingErrorHandler : ViewModelErrorHandler {
-        private val _errorEvents = MutableSharedFlow<String>()
-        override val errorEvents: SharedFlow<String> = _errorEvents
-        val handledErrors = mutableListOf<Throwable>()
-
-        override fun handleError(request: ViewModelErrorRequest) {
-            request.cause?.let { handledErrors += it }
-        }
-
-        override fun coroutineExceptionHandler(
-            operationName: String,
-            devMessage: String,
-            userMessage: String,
-            classification: FailureClassification,
-            errorType: OperationErrorType?,
-        ): CoroutineExceptionHandler =
-            CoroutineExceptionHandler { _: CoroutineContext, throwable: Throwable ->
-                handleError(
-                    ViewModelErrorRequest(
-                        operationName = operationName,
-                        classification = classification,
-                        userMessage = userMessage,
-                        cause = throwable,
-                        errorType = errorType,
-                        devMessage = devMessage,
-                    ),
-                )
-            }
-    }
 
     @Test
     @DisplayName("OSDA-O-05 — generateChatResponse receives orchestrator assistant id")

@@ -14,6 +14,17 @@ data class TelemetryCorrelationContext(
 )
 
 /**
+ * Wire keys for the correlation values above, shared by every store that
+ * stamps or mirrors them (OTel log attributes, Crashlytics custom keys)
+ * so records pivot between stores on exactly matching keys (ENC-840).
+ */
+object TelemetryCorrelationAttributes {
+    const val SESSION_ID = "session.id"
+    const val INSTALL_ID_HASH = "enclave.install.id_hash"
+    const val APP_VERSION = "app.version"
+}
+
+/**
  * Supplies the current [TelemetryCorrelationContext]. Implementations live
  * in the app shell; telemetry emitters and the Crashlytics leg read the
  * context through this port so layering stays SDK-free in the core.

@@ -2,18 +2,20 @@ package com.browntowndev.enclave.core.infrastructure.data.cac
 
 import android.content.Context
 import androidx.hilt.work.HiltWorker
-import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
-import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerOperationTelemetry
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.genericOperationErrorType
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.Clock
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
 
 /**
  * Retries one tombstoned CAC session stop (ENC-388): the chat is already
@@ -34,68 +36,52 @@ class CacSessionStopWorker
         private val loggingPort: LoggingPort,
         private val telemetryEventPort: TelemetryEventPort,
         private val clock: Clock,
-    ) : CoroutineWorker(context, params) {
+    ) : TelemetryCoroutineWorker(context, params, telemetryEventPort, loggingPort, clock) {
+        override val telemetryOperationName: String = OPERATION_NAME
+        override val telemetryTag: String = TAG
+
+        override val telemetryRetryFallbackMessage: String = "cac_stop_retry"
+
+        override val telemetryFailureFallbackMessage: String = "cac_stop_failed"
+
         companion object {
             const val TAG = "CacSessionStopWorker"
             const val OPERATION_NAME = "cac.session.stop"
             const val KEY_CHAT_ID = "cac_chat_id"
         }
 
-        private var pendingFailure: WorkerFailureContext? = null
-
-        override suspend fun doWork(): Result {
-            pendingFailure = null
-            val startedMs = clock.currentTimeMillis()
-            val result = runWork()
-            emitOutcomeFor(result, startedMs)
-            return result
-        }
-
-        private suspend fun runWork(): Result {
+        override suspend fun runWork(recorder: WorkerFailureRecorder): Result {
             val chatId = inputData.getString(KEY_CHAT_ID)
             if (chatId == null) {
-                recordFailure(OperationErrorType.VALIDATION_FAILED, "missing_chat_id")
+                recorder.recordFailure(OperationErrorType.VALIDATION_FAILED, "missing_chat_id")
                 return Result.failure()
             }
-            val outcome = lifecycle.processPendingStop(chatId)
-            loggingPort.debug(TAG, "Deferred CAC stop for chat $chatId finished with outcome $outcome")
+            // processPendingStop can throw outside its own handling
+            // (binding-store/settings failures): guard it so the throw
+            // still emits exactly one outcome and retries with the
+            // tombstone intact instead of escaping doWork (ENC-842).
+            val outcome =
+                try {
+                    val pendingStopOutcome = lifecycle.processPendingStop(chatId)
+                    loggingPort.debug(TAG, "Deferred CAC stop for chat $chatId finished with outcome $pendingStopOutcome")
+                    pendingStopOutcome
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val errorType = e.genericOperationErrorType()
+                    recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
+                    return Result.retry()
+                }
             return when (outcome) {
                 CacPendingStopOutcome.Cleared -> Result.success()
                 CacPendingStopOutcome.Retry -> {
-                    recordFailure(OperationErrorType.NETWORK_OFFLINE, "stop_retry")
+                    recorder.recordFailure(OperationErrorType.NETWORK_OFFLINE, "stop_retry")
                     Result.retry()
                 }
                 CacPendingStopOutcome.Mismatch -> {
-                    recordFailure(OperationErrorType.VALIDATION_FAILED, "daemon_mismatch")
+                    recorder.recordFailure(OperationErrorType.VALIDATION_FAILED, "daemon_mismatch")
                     Result.failure()
                 }
             }
-        }
-
-        private fun recordFailure(
-            errorType: OperationErrorType,
-            boundedMessage: String,
-            throwable: Throwable? = null,
-        ) {
-            pendingFailure = WorkerFailureContext(errorType, boundedMessage, throwable)
-        }
-
-        private suspend fun emitOutcomeFor(
-            result: Result,
-            startedMs: Long,
-        ) {
-            WorkerOperationTelemetry.emitForResult(
-                telemetryEventPort = telemetryEventPort,
-                logger = loggingPort,
-                tag = TAG,
-                operationName = OPERATION_NAME,
-                result = result,
-                startedMs = startedMs,
-                nowMs = clock.currentTimeMillis(),
-                retryAttempt = runAttemptCount,
-                pendingFailure = pendingFailure,
-                retryFallbackMessage = "cac_stop_retry",
-                failureFallbackMessage = "cac_stop_failed",
-            )
         }
     }

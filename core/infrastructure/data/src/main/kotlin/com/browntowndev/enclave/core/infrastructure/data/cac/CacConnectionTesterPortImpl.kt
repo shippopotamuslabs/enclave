@@ -144,10 +144,18 @@ class CacConnectionTesterPortImpl
             suspendRunCatching {
                 telemetryEventPort.emitOperationOutcome(outcome)
             }.exceptionOrNull()?.let { failure ->
-                loggingPort.warning(
-                    TAG,
-                    "Failed to emit CAC connection test outcome: ${failure::class.simpleName}",
-                )
+                // Guarded like WorkerOperationTelemetry: a throwing
+                // fallback warning must never change the returned result.
+                try {
+                    loggingPort.warning(
+                        TAG,
+                        "Failed to emit CAC connection test outcome: ${failure::class.simpleName}",
+                    )
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Secondary logging failure: emission already failed.
+                }
             }
         }
 

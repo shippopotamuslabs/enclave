@@ -3,9 +3,7 @@ package com.browntowndev.enclave.feature.studio
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
 import com.browntowndev.enclave.application.usecase.studio.CreateStudioAlbumUseCase
@@ -209,14 +207,10 @@ class GalleryViewModel
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    errorHandler.handleError(
-                        ViewModelErrorRequest(
-                            operationName = operationName,
-                            classification = FailureClassification.EXPECTED,
-                            userMessage = "",
-                            cause = e,
-                            devMessage = e.message,
-                        ),
+                    errorHandler.handleExpected(
+                        operationName = operationName,
+                        userMessage = "",
+                        cause = e,
                     )
                 }
             }

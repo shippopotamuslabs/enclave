@@ -41,6 +41,7 @@ class CacSessionStopWorkerTest {
 
     private class ScriptedLifecyclePort : CacSessionLifecyclePort {
         var nextOutcome: CacPendingStopOutcome = CacPendingStopOutcome.Cleared
+        var processFailure: Throwable? = null
         var processPendingStopCalls: Int = 0
             private set
 
@@ -70,6 +71,7 @@ class CacSessionStopWorkerTest {
 
         override suspend fun processPendingStop(chatId: String): CacPendingStopOutcome {
             processPendingStopCalls++
+            processFailure?.let { throw it }
             return nextOutcome
         }
 
@@ -150,6 +152,41 @@ class CacSessionStopWorkerTest {
             assertEquals(true, outcome.isTerminal)
             assertEquals(1, loggingPort.exceptionalCalls.size)
             assertEquals(1, lifecycle.processPendingStopCalls)
+        }
+
+    @Test
+    fun `doWork retries and emits one outcome when processPendingStop throws`() =
+        runTest {
+            lifecycle.processFailure = java.net.SocketTimeoutException("read timed out")
+
+            val result = buildWorker("chat-1").doWork()
+
+            assertEquals(ListenableWorker.Result.retry(), result)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("cac.session.stop", outcome.operationName)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.NETWORK_TIMEOUT, outcome.errorType)
+            assertEquals("network_timeout after 2 attempts", outcome.errorMessage)
+            assertEquals(false, outcome.isTerminal)
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
+            assertEquals(1, lifecycle.processPendingStopCalls)
+        }
+
+    @Test
+    fun `doWork propagates cancellation from processPendingStop with no outcome`() =
+        runTest {
+            lifecycle.processFailure = kotlinx.coroutines.CancellationException("cancelled")
+
+            var thrown: kotlinx.coroutines.CancellationException? = null
+            try {
+                buildWorker("chat-1").doWork()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                thrown = e
+            }
+
+            assertTrue(thrown != null)
+            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test

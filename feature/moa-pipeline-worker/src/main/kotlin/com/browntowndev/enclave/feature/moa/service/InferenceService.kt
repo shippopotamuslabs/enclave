@@ -225,7 +225,13 @@ class InferenceService : Service() {
                 } catch (e: CancellationException) {
                     logger.info(TAG, "Pipeline cancelled for chat: $chatId")
                     withContext(NonCancellable) {
-                        persistenceSession?.flush(markIncompleteAsCancelled = true)
+                        // Cleanup persist must never double-fault and mask
+                        // the cancellation being handled.
+                        try {
+                            persistenceSession?.flush(markIncompleteAsCancelled = true)
+                        } catch (persistError: Error) {
+                            logger.error(TAG, "Cleanup persist failed with system error", persistError)
+                        }
                     }
                     throw e
                 } catch (e: Exception) {
@@ -236,7 +242,11 @@ class InferenceService : Service() {
                             ModelType.MAIN,
                         )
                     inferenceEventBus.emitPipelineState(chatId, failedState)
-                    persistenceSession?.applyState(failedState)
+                    try {
+                        persistenceSession?.applyState(failedState)
+                    } catch (persistError: Error) {
+                        logger.error(TAG, "Failure persist failed with system error", persistError)
+                    }
                 } finally {
                     if (currentJob === this@launch) {
                         currentJob = null

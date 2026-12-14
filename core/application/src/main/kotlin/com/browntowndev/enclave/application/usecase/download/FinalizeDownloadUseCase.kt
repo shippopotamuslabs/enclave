@@ -47,13 +47,30 @@ class FinalizeDownloadUseCase
             RESTORE,
         }
 
+        companion object {
+            /** Prefix of the missing-input failure text this use case produces. */
+            const val MISSING_REQUIRED_INPUT_MESSAGE_MARKER = "Missing required input"
+
+            /** Prefix of the asset-not-found failure text this use case produces. */
+            const val ASSET_NOT_FOUND_MESSAGE_MARKER = "Asset not found"
+        }
+
         sealed interface Outcome {
             data object Success : Outcome
 
-            data object Retry : Outcome
+            /**
+             * Retryable failure carrying the fetch failure [message] and
+             * [cause] so driving workers can classify telemetry by the
+             * real cause instead of a blanket UNKNOWN (ENC-834).
+             */
+            data class Retry(
+                val message: String,
+                val cause: Throwable? = null,
+            ) : Outcome
 
             data class Failure(
                 val message: String,
+                val cause: Throwable? = null,
             ) : Outcome
         }
 
@@ -80,14 +97,31 @@ class FinalizeDownloadUseCase
                 throw e
             } catch (e: Exception) {
                 Outcome.Failure(
-                    when (requestKind) {
-                        RequestKind.INITIALIZE -> "Initialization failed: ${e.message}"
-                        RequestKind.RESTORE -> "Restore failed: ${e.message}"
-                    },
+                    message =
+                        when (requestKind) {
+                            RequestKind.INITIALIZE -> "Initialization failed: ${e.message}"
+                            RequestKind.RESTORE -> "Restore failed: ${e.message}"
+                        },
+                    cause = e,
                 )
             }
 
         private fun shouldRetry(runAttemptCount: Int): Boolean = runAttemptCount < ModelConfig.MAX_RETRY_ATTEMPTS
+
+        private fun remoteConfigFailureOutcome(
+            cause: Throwable?,
+            runAttemptCount: Int,
+        ): Outcome {
+            val error = cause?.message ?: "Failed to fetch remote config"
+            return if (shouldRetry(runAttemptCount)) {
+                Outcome.Retry(message = error, cause = cause)
+            } else {
+                Outcome.Failure(
+                    message = "Failed to fetch remote config after ${runAttemptCount + 1} attempts: $error",
+                    cause = cause,
+                )
+            }
+        }
 
         private suspend fun handleInitializeModels(
             downloadedShas: List<String>,
@@ -97,12 +131,7 @@ class FinalizeDownloadUseCase
         ): Outcome {
             val remoteConfigResult = modelConfigFetcher.fetchRemoteConfig()
             if (remoteConfigResult.isFailure) {
-                val error = remoteConfigResult.exceptionOrNull()?.message ?: "Failed to fetch remote config"
-                return if (shouldRetry(runAttemptCount)) {
-                    Outcome.Retry
-                } else {
-                    Outcome.Failure("Failed to fetch remote config after ${runAttemptCount + 1} attempts: $error")
-                }
+                return remoteConfigFailureOutcome(remoteConfigResult.exceptionOrNull(), runAttemptCount)
             }
 
             val remoteConfig = remoteConfigResult.getOrNull() ?: emptyList()
@@ -125,20 +154,15 @@ class FinalizeDownloadUseCase
             runAttemptCount: Int,
         ): Outcome {
             if (targetModelId == null) {
-                return Outcome.Failure("Missing required input for restore: target model id")
+                return Outcome.Failure("$MISSING_REQUIRED_INPUT_MESSAGE_MARKER for restore: target model id")
             }
             val softDeletedAsset =
                 localModelRepository.getAssetById(targetModelId)
-                    ?: return Outcome.Failure("Asset not found: $targetModelId")
+                    ?: return Outcome.Failure("$ASSET_NOT_FOUND_MESSAGE_MARKER: $targetModelId")
 
             val remoteConfigResult = modelConfigFetcher.fetchRemoteConfig()
             if (remoteConfigResult.isFailure) {
-                val error = remoteConfigResult.exceptionOrNull()?.message ?: "Failed to fetch remote config"
-                return if (shouldRetry(runAttemptCount)) {
-                    Outcome.Retry
-                } else {
-                    Outcome.Failure("Failed to fetch remote config after ${runAttemptCount + 1} attempts: $error")
-                }
+                return remoteConfigFailureOutcome(remoteConfigResult.exceptionOrNull(), runAttemptCount)
             }
 
             val remoteConfig = remoteConfigResult.getOrNull() ?: emptyList()

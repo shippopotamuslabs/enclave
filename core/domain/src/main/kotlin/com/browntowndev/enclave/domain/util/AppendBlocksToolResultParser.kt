@@ -10,13 +10,13 @@ import kotlinx.serialization.json.booleanOrNull
  * Parses [append_blocks] tool JSON returned by [com.browntowndev.enclave.application.port.inference.ToolExecutorPort].
  *
  * Providers sometimes deliver the payload as a **JSON string** (double-encoded) at the root. The
- * [AppendBlocksParseOutcome.Parsed] document field may be either a nested JSON object or a
+ * [ParseOutcome.Parsed] document field may be either a nested JSON object or a
  * **string** containing serialized JSON (defensive parsing for alternate encodings).
  *
- * Outcomes are explicit: a complete payload decodes to [AppendBlocksParseOutcome.Parsed], an
- * ordinary not-complete or error result is [AppendBlocksParseOutcome.NotThisFormat], and a
+ * Outcomes are explicit: a complete payload decodes to [ParseOutcome.Parsed], an
+ * ordinary not-complete or error result is [ParseOutcome.NotThisFormat], and a
  * payload that claims completeness but cannot be decoded is
- * [AppendBlocksParseOutcome.Malformed] with a bounded reason (never raw payload content).
+ * [ParseOutcome.Malformed] with a bounded reason (never raw payload content).
  */
 object AppendBlocksToolResultParser {
     private val json = Json { ignoreUnknownKeys = true }
@@ -27,39 +27,28 @@ object AppendBlocksToolResultParser {
         val documentJson: String,
     )
 
-    sealed interface AppendBlocksParseOutcome {
-        data class Parsed(
-            val artifact: CompleteArtifact,
-        ) : AppendBlocksParseOutcome
-
-        data object NotThisFormat : AppendBlocksParseOutcome
-
-        data class Malformed(
-            val reason: String,
-        ) : AppendBlocksParseOutcome
-    }
 
     @Suppress("ReturnCount")
-    fun parseCompleteArtifact(resultJson: String): AppendBlocksParseOutcome {
-        if (resultJson.isBlank()) return AppendBlocksParseOutcome.NotThisFormat
+    fun parseCompleteArtifact(resultJson: String): ParseOutcome<CompleteArtifact> {
+        if (resultJson.isBlank()) return ParseOutcome.NotThisFormat
         val payload =
             try {
                 unwrapToJsonObject(resultJson)
             } catch (_: Exception) {
-                return AppendBlocksParseOutcome.Malformed("invalid JSON payload")
-            } ?: return AppendBlocksParseOutcome.NotThisFormat
+                return ParseOutcome.Malformed("invalid JSON payload")
+            } ?: return ParseOutcome.NotThisFormat
         if ((payload["status"] as? JsonPrimitive)?.content == "error") {
-            return AppendBlocksParseOutcome.NotThisFormat
+            return ParseOutcome.NotThisFormat
         }
-        if (!isCompleteFlag(payload["isComplete"])) return AppendBlocksParseOutcome.NotThisFormat
+        if (!isCompleteFlag(payload["isComplete"])) return ParseOutcome.NotThisFormat
         val title = (payload["title"] as? JsonPrimitive)?.content ?: "Document"
         val fullDocElement =
             payload["fullDocument"]
-                ?: return AppendBlocksParseOutcome.Malformed("complete payload missing fullDocument")
+                ?: return ParseOutcome.Malformed("complete payload missing fullDocument")
         val fullDocObject =
             elementToJsonObject(fullDocElement)
-                ?: return AppendBlocksParseOutcome.Malformed("fullDocument is not a JSON object")
-        return AppendBlocksParseOutcome.Parsed(
+                ?: return ParseOutcome.Malformed("fullDocument is not a JSON object")
+        return ParseOutcome.Parsed(
             CompleteArtifact(title = title, documentJson = fullDocObject.toString()),
         )
     }

@@ -15,19 +15,6 @@ object MediaResultParser {
         val prompts: List<String>,
     )
 
-    sealed interface MediaParseOutcome {
-        data class Parsed(
-            val result: MediaResult,
-        ) : MediaParseOutcome
-
-        /** Blank input or a JSON value that is not a media result object. */
-        data object NotThisFormat : MediaParseOutcome
-
-        /** A media-shaped payload whose fields have an unexpected shape. */
-        data class Malformed(
-            val reason: String,
-        ) : MediaParseOutcome
-    }
 
     private val mediaKeys =
         setOf("asset_uris", "asset_ids", "asset_types", "media_type", "asset_prompts", "prompt")
@@ -37,15 +24,15 @@ object MediaResultParser {
      *
      * @param resultJson The raw JSON string returned by the tool.
      */
-    fun parse(resultJson: String): MediaParseOutcome {
-        if (resultJson.isBlank()) return MediaParseOutcome.NotThisFormat
+    fun parse(resultJson: String): ParseOutcome<MediaResult> {
+        if (resultJson.isBlank()) return ParseOutcome.NotThisFormat
         val jsonObject =
             try {
                 json.parseToJsonElement(resultJson) as? JsonObject
             } catch (_: Exception) {
-                return MediaParseOutcome.Malformed("invalid JSON payload")
-            } ?: return MediaParseOutcome.NotThisFormat
-        if (jsonObject.keys.none { it in mediaKeys }) return MediaParseOutcome.NotThisFormat
+                return ParseOutcome.Malformed("invalid JSON payload")
+            } ?: return ParseOutcome.NotThisFormat
+        if (jsonObject.keys.none { it in mediaKeys }) return ParseOutcome.NotThisFormat
         return try {
             val uris = jsonObject["asset_uris"]?.jsonArray?.map { it.jsonPrimitive.content } ?: emptyList()
             val ids = jsonObject["asset_ids"]?.jsonArray?.map { it.jsonPrimitive.content } ?: emptyList()
@@ -55,9 +42,9 @@ object MediaResultParser {
             val prompts =
                 jsonObject["asset_prompts"]?.jsonArray?.map { it.jsonPrimitive.content }
                     ?: listOfNotNull(jsonObject["prompt"]?.jsonPrimitive?.content)
-            MediaParseOutcome.Parsed(MediaResult(uris, ids, types, prompts))
+            ParseOutcome.Parsed(MediaResult(uris, ids, types, prompts))
         } catch (_: Exception) {
-            MediaParseOutcome.Malformed("media fields have unexpected shape")
+            ParseOutcome.Malformed("media fields have unexpected shape")
         }
     }
 }

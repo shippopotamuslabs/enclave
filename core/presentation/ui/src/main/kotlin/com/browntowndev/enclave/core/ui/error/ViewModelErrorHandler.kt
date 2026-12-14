@@ -25,7 +25,43 @@ data class ViewModelErrorRequest(
     val cause: Throwable? = null,
     val errorType: OperationErrorType? = null,
     val devMessage: String? = null,
-)
+) {
+    companion object {
+        /** Expected-failure shape: caller copy is shown to the user. */
+        fun expected(
+            operationName: String,
+            userMessage: String,
+            cause: Throwable? = null,
+            errorType: OperationErrorType? = null,
+            devMessage: String? = null,
+        ): ViewModelErrorRequest =
+            ViewModelErrorRequest(
+                operationName = operationName,
+                classification = FailureClassification.EXPECTED,
+                userMessage = userMessage,
+                cause = cause,
+                errorType = errorType,
+                devMessage = devMessage,
+            )
+
+        /** Exceptional-failure shape: no caller copy; the generic message is shown. */
+        fun exceptional(
+            operationName: String,
+            cause: Throwable? = null,
+            errorType: OperationErrorType? = null,
+            devMessage: String? = null,
+            userMessage: String = "",
+        ): ViewModelErrorRequest =
+            ViewModelErrorRequest(
+                operationName = operationName,
+                classification = FailureClassification.EXCEPTIONAL,
+                userMessage = userMessage,
+                cause = cause,
+                errorType = errorType,
+                devMessage = devMessage,
+            )
+    }
+}
 
 /**
  * Interface for a centralized ViewModel error handler.
@@ -47,6 +83,53 @@ interface ViewModelErrorHandler {
     fun handleError(request: ViewModelErrorRequest)
 
     /**
+     * Reports an expected (routine business-outcome) failure. [devMessage]
+     * defaults to [cause]'s message at the recording boundary, so callers
+     * pass it only when it differs from the cause's message.
+     */
+    fun handleExpected(
+        operationName: String,
+        userMessage: String,
+        cause: Throwable? = null,
+        errorType: OperationErrorType? = null,
+        devMessage: String? = null,
+    ) {
+        handleError(
+            ViewModelErrorRequest.expected(
+                operationName = operationName,
+                userMessage = userMessage,
+                cause = cause,
+                errorType = errorType,
+                devMessage = devMessage,
+            ),
+        )
+    }
+
+    /**
+     * Reports an exceptional (bug / broken invariant) failure. The safe
+     * generic message is shown to the user; [userMessage] is retained on
+     * the request shape for callers that already carry copy, but ignored
+     * at the boundary.
+     */
+    fun handleExceptional(
+        operationName: String,
+        cause: Throwable? = null,
+        errorType: OperationErrorType? = null,
+        devMessage: String? = null,
+        userMessage: String = "",
+    ) {
+        handleError(
+            ViewModelErrorRequest.exceptional(
+                operationName = operationName,
+                cause = cause,
+                errorType = errorType,
+                devMessage = devMessage,
+                userMessage = userMessage,
+            ),
+        )
+    }
+
+    /**
      * Creates a [CoroutineExceptionHandler] that routes uncaught coroutine
      * failures to [handleError] as a report for [operationName] with the
      * given [classification] (exceptional by default: an uncaught failure
@@ -58,6 +141,16 @@ interface ViewModelErrorHandler {
         devMessage: String,
         userMessage: String,
         classification: FailureClassification = FailureClassification.EXCEPTIONAL,
-        errorType: OperationErrorType? = null,
-    ): CoroutineExceptionHandler
+    ): CoroutineExceptionHandler =
+        CoroutineExceptionHandler { _, throwable ->
+            handleError(
+                ViewModelErrorRequest(
+                    operationName = operationName,
+                    classification = classification,
+                    userMessage = userMessage,
+                    cause = throwable,
+                    devMessage = devMessage,
+                ),
+            )
+        }
 }

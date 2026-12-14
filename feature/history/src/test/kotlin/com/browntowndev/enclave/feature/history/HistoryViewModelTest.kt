@@ -5,18 +5,17 @@ import com.browntowndev.enclave.application.usecase.chat.RenameChatUseCase
 import com.browntowndev.enclave.application.usecase.chat.SearchChatsUseCase
 import com.browntowndev.enclave.application.usecase.chat.TogglePinChatUseCase
 import com.browntowndev.enclave.core.testing.FakeChatPort
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -51,51 +50,7 @@ class HistoryViewModelTest {
     private lateinit var renameChatUseCase: RenameChatUseCase
     private lateinit var togglePinChatUseCase: TogglePinChatUseCase
 
-    private data class RecordedError(
-        val operationName: String,
-        val classification: FailureClassification,
-        val devMessage: String?,
-        val cause: Throwable?,
-        val userMessage: String,
-    )
-
-    private val recordedErrors = mutableListOf<RecordedError>()
-
-    private val fakeErrorHandler =
-        object : ViewModelErrorHandler {
-            override val errorEvents =
-                kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 16)
-
-            override fun handleError(request: ViewModelErrorRequest) {
-                recordedErrors +=
-                    RecordedError(
-                        operationName = request.operationName,
-                        classification = request.classification,
-                        devMessage = request.devMessage,
-                        cause = request.cause,
-                        userMessage = request.userMessage,
-                    )
-            }
-
-            override fun coroutineExceptionHandler(
-                operationName: String,
-                devMessage: String,
-                userMessage: String,
-                classification: FailureClassification,
-                errorType: OperationErrorType?,
-            ) = kotlinx.coroutines.CoroutineExceptionHandler { _, throwable ->
-                handleError(
-                    ViewModelErrorRequest(
-                        operationName = operationName,
-                        classification = classification,
-                        userMessage = userMessage,
-                        cause = throwable,
-                        errorType = errorType,
-                        devMessage = devMessage,
-                    ),
-                )
-            }
-        }
+    private val fakeErrorHandler = FakeViewModelErrorHandler()
 
     private lateinit var errorHandler: ViewModelErrorHandler
     private lateinit var viewModel: HistoryViewModel
@@ -348,18 +303,12 @@ class HistoryViewModelTest {
             advanceUntilIdle()
 
             // Then — state-based: the recording fake captured exactly one routed error.
-            assertEquals(
-                listOf(
-                    RecordedError(
-                        operationName = "chat.history.delete",
-                        classification = FailureClassification.EXPECTED,
-                        devMessage = "Failed to delete chat",
-                        cause = exception,
-                        userMessage = "Failed to delete chat",
-                    ),
-                ),
-                recordedErrors,
-            )
+            val recorded = fakeErrorHandler.handledRequests.single()
+            assertEquals("chat.history.delete", recorded.operationName)
+            assertEquals(FailureClassification.EXPECTED, recorded.classification)
+            assertEquals("Failed to delete chat", recorded.devMessage)
+            assertEquals(exception, recorded.cause)
+            assertEquals("Failed to delete chat", recorded.userMessage)
         }
 
     // Suite H: Happy Path Tests

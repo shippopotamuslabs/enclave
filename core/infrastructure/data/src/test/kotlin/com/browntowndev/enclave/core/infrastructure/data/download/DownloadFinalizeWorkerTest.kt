@@ -1124,6 +1124,33 @@ class DownloadFinalizeWorkerTest {
         }
 
     @Test
+    fun `retryable remote config timeout cause emits EXPECTED outcome classified from the cause`() =
+        runTest {
+            val downloadedShas = Json.encodeToString(listOf(SHA_1))
+            setInputData(
+                workDataOf(
+                    KEY_SESSION_ID to SESSION_ID,
+                    KEY_REQUEST_KIND to REQUEST_INITIALIZE,
+                    KEY_DOWNLOADED_SHAS to downloadedShas,
+                ),
+            )
+            modelConfigFetcher.fetchRemoteConfigResult =
+                Result.failure(java.net.SocketTimeoutException("read timed out"))
+
+            val result = worker.doWork()
+
+            assertTrue(result is ListenableWorker.Result.Retry)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("model.finalize", outcome.operationName)
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.NETWORK_TIMEOUT, outcome.errorType)
+            assertEquals("network_timeout", outcome.errorMessage)
+            assertEquals(false, outcome.isTerminal)
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
+        }
+
+    @Test
     fun `terminal failure emits EXCEPTIONAL outcome and records exceptional failure exactly once`() =
         runTest {
             val downloadedShas = Json.encodeToString(listOf(SHA_1))

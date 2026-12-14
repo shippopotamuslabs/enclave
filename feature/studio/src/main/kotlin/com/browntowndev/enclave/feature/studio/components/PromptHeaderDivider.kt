@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.studio.components
 
-import android.content.ClipData
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,13 +19,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -38,11 +34,10 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveGlassEffect
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurfaceEdges
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import kotlinx.coroutines.launch
+import com.browntowndev.enclave.core.ui.util.rememberCopyToClipboard
 
 private val PromptHeaderVerticalPadding = 10.dp
 
-private const val PROMPT_CLIP_LABEL = "Enclave Prompt"
 
 @Composable
 fun PromptHeaderDivider(
@@ -56,8 +51,7 @@ fun PromptHeaderDivider(
     var localIsExpanded by rememberSaveable { mutableStateOf(false) }
     val expanded = isExpanded ?: localIsExpanded
     val updateExpanded = onExpandedChange ?: { value -> localIsExpanded = value }
-    val clipboard = LocalClipboard.current
-    val coroutineScope = rememberCoroutineScope()
+    val copyToClipboard = rememberCopyToClipboard("Enclave Prompt")
     val borderColor = enclaveBorderColor()
     val glass = EnclaveThemeAccessor.glass
     val headerBackground =
@@ -154,13 +148,7 @@ fun PromptHeaderDivider(
             }
 
             EnclaveSecondaryIconButton(
-                onClick = {
-                    coroutineScope.launch {
-                        clipboard.setClipEntry(
-                            ClipEntry(ClipData.newPlainText(PROMPT_CLIP_LABEL, prompt)),
-                        )
-                    }
-                },
+                onClick = { copyToClipboard(prompt) },
                 icon = Icons.Default.ContentCopy,
                 contentDescription = "Copy prompt",
                 size = EnclaveThemeAccessor.iconTileSize,

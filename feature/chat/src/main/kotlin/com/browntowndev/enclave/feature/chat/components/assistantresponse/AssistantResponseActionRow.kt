@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.chat.components.assistantresponse
 
-import android.content.ClipData
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,12 +27,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,7 +40,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.ChatMessage
-import kotlinx.coroutines.launch
+import com.browntowndev.enclave.core.ui.util.rememberCopyToClipboard
 
 private val ActionIconButtonSize = 32.dp
 private val ActionIconSize = 18.dp
@@ -64,8 +60,7 @@ internal fun AssistantResponseActionRow(
     onShowSources: () -> Unit,
     onStatsClick: (String) -> Unit = {},
 ) {
-    val clipboardManager = LocalClipboard.current
-    val coroutineScope = rememberCoroutineScope()
+    val copyToClipboard = rememberCopyToClipboard("Enclave Response")
     var overflowExpanded by remember { mutableStateOf(false) }
 
 
@@ -91,13 +86,7 @@ internal fun AssistantResponseActionRow(
                 )
 
                 EnclaveSecondaryIconButton(
-                    onClick = {
-                        coroutineScope.launch {
-                            clipboardManager.setClipEntry(
-                                ClipEntry(ClipData.newPlainText("Enclave Response", contentText)),
-                            )
-                        }
-                    },
+                    onClick = { copyToClipboard(contentText) },
                     icon = Icons.Filled.ContentCopy,
                     contentDescription = "Copy response",
                     size = ActionIconButtonSize,

@@ -31,7 +31,6 @@ import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeExceptionalFailurePort
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
@@ -48,6 +47,7 @@ import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionS
 import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
 import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
+import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import com.browntowndev.enclave.core.infrastructure.inference.AndroidLoggingAdapter
 import com.browntowndev.enclave.core.infrastructure.inference.AnthropicInferenceServiceImpl
 import com.browntowndev.enclave.core.infrastructure.inference.BaseOpenAiSdkInferenceService
@@ -76,6 +76,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -309,24 +310,24 @@ class Telemetry001InferenceTddRedTest {
             assertEquals(TelemetrySeverity.WARNING, outcome.severity)
         }
 
-    // ENC-281: the adapter logs locally only and delegates exceptional
-    // recording to the router behind ExceptionalFailurePort; Crashlytics
-    // SDK behavior itself is covered by TelemetryRouterTest in :data.
+    // ENC-281: the adapter is local-only (LocalLoggingPort); exceptional
+    // forwarding is owned by the app-shell composite and covered by
+    // TelemetryLoggingAdapterTest in :app. Crashlytics SDK behavior
+    // itself is covered by TelemetryRouterTest in :data.
     @Test
-    fun `TEL-051 AndroidLoggingAdapter error does not delegate exceptionally when throwable is null`() {
-        val exceptionalFailurePort = FakeExceptionalFailurePort()
-        val adapter = AndroidLoggingAdapter(exceptionalFailurePort)
+    fun `TEL-051 AndroidLoggingAdapter error is local-only when throwable is null`() {
+        val adapter = AndroidLoggingAdapter()
         adapter.error("TestTag", "Test message", null)
-        assertTrue(exceptionalFailurePort.recordedFailures.isEmpty())
+        val logItem = ShadowLog.getLogsForTag("TestTag").single()
+        assertEquals(Log.ERROR, logItem.type)
+        assertEquals("Test message", logItem.msg)
     }
 
     @Test
     fun `TEL-052 AndroidLoggingAdapter error is local-only and preserves the throwable locally`() {
-        val exceptionalFailurePort = FakeExceptionalFailurePort()
-        val adapter = AndroidLoggingAdapter(exceptionalFailurePort)
+        val adapter = AndroidLoggingAdapter()
         val throwable = RuntimeException("Test")
         adapter.error("TestTag", "Test message", throwable)
-        assertTrue(exceptionalFailurePort.recordedFailures.isEmpty())
         // android.util.Log is shadowed by Robolectric; assert the recorded log instead of a static mock.
         val logItem = ShadowLog.getLogsForTag("TestTag").single()
         assertEquals(Log.ERROR, logItem.type)
@@ -336,18 +337,17 @@ class Telemetry001InferenceTddRedTest {
     }
 
     @Test
-    fun `TEL-053 AndroidLoggingAdapter recordExceptionalFailure delegates exceptionally exactly once`() {
-        val exceptionalFailurePort = FakeExceptionalFailurePort()
-        val adapter = AndroidLoggingAdapter(exceptionalFailurePort)
-        // ENC-271: only the exceptional path delegates; error() never does.
-        val throwable = RuntimeException("Test")
-        adapter.error("TestTag", "Test message", throwable)
-        assertTrue(exceptionalFailurePort.recordedFailures.isEmpty())
-        adapter.recordExceptionalFailure("TestTag", "Test message", throwable)
-        val recorded = exceptionalFailurePort.recordedFailures.single()
-        assertEquals("TestTag", recorded.tag)
-        assertEquals("Test message", recorded.message)
-        assertEquals(throwable, recorded.throwable)
+    fun `TEL-053 AndroidLoggingAdapter error scrubs message and throwable locally`() {
+        val adapter = AndroidLoggingAdapter()
+        val throwable = RuntimeException("Upstream failed x-api-key=secretTokenValue123")
+        adapter.error("TestTag", "Failed for user@example.com", throwable)
+        val logItem = ShadowLog.getLogsForTag("TestTag").single()
+        assertEquals(Log.ERROR, logItem.type)
+        assertFalse(logItem.msg.contains("user@example.com"))
+        assertTrue(logItem.msg.contains(TelemetryPiiScrubber.REDACTED_EMAIL))
+        val loggedThrowableMsg = logItem.throwable?.message.orEmpty()
+        assertFalse(loggedThrowableMsg.contains("secretTokenValue123"))
+        assertTrue(loggedThrowableMsg.contains(TelemetryPiiScrubber.REDACTED_SECRET))
     }
 
     @Test

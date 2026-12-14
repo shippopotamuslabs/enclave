@@ -39,6 +39,35 @@ class FakeTelemetryEventPort : TelemetryEventPort {
         emitFailure?.let { throw it }
         emittedProviderMetrics += metric
     }
+
+    /** Fails when any emitted list is non-empty (ENC-281 tripwire assertions). */
+    fun assertNoEvents() {
+        check(
+            emittedInferenceOutcomes.isEmpty() &&
+                emittedToolOutcomes.isEmpty() &&
+                emittedOperationOutcomes.isEmpty() &&
+                emittedProviderMetrics.isEmpty(),
+        ) {
+            "Expected no telemetry events, got inference=${emittedInferenceOutcomes.size} " +
+                "tool=${emittedToolOutcomes.size} operation=${emittedOperationOutcomes.size} " +
+                "providerMetric=${emittedProviderMetrics.size}"
+        }
+    }
+
+    /**
+     * Fails when any non-operation list is non-empty; for tests that
+     * assert exactly one operation outcome was emitted (ENC-281).
+     */
+    fun assertNoEventsExceptOperationOutcomes() {
+        check(
+            emittedInferenceOutcomes.isEmpty() &&
+                emittedToolOutcomes.isEmpty() &&
+                emittedProviderMetrics.isEmpty(),
+        ) {
+            "Expected no non-operation telemetry events, got inference=${emittedInferenceOutcomes.size} " +
+                "tool=${emittedToolOutcomes.size} providerMetric=${emittedProviderMetrics.size}"
+        }
+    }
 }
 
 /** Mutable preset [TelemetryCorrelationProvider] fake (ENC-840). */

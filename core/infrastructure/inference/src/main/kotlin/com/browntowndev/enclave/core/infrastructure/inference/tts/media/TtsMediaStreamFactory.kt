@@ -3,7 +3,8 @@ package com.browntowndev.enclave.core.infrastructure.inference.tts.media
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.application.port.media.TtsMediaStreamFactoryPort
 import com.browntowndev.enclave.application.port.media.TtsMediaStreamServicePort
-import com.browntowndev.enclave.core.infrastructure.inference.AndroidLoggingAdapter
+import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
+import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.core.infrastructure.inference.GoogleGenAiClientProviderPort
 import com.browntowndev.enclave.core.infrastructure.inference.OpenAiClientProviderPort
 import okhttp3.OkHttpClient
@@ -25,7 +26,7 @@ class TtsMediaStreamFactory
         private val httpClient: OkHttpClient,
         private val openAiClientProvider: OpenAiClientProviderPort,
         private val googleClientProvider: GoogleGenAiClientProviderPort,
-        private val logger: AndroidLoggingAdapter,
+        @InternalTelemetryLogging private val logger: LocalLoggingPort,
     ) : TtsMediaStreamFactoryPort {
         override fun create(
             provider: ApiProvider,

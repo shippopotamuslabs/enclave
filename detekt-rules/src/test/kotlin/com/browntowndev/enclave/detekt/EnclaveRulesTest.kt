@@ -539,6 +539,20 @@ class EnclaveRulesTest {
     }
 
     @Test
+    fun portInViewModel_allowsExemptLocalLoggingPort() {
+        val ktFile =
+            compileSnippet(
+                "app/src/main/kotlin/TelemetryLoggingAdapter.kt",
+                """
+                class TelemetryLoggingAdapter(private val localLoggingPort: LocalLoggingPort)
+                """.trimIndent(),
+            )
+        val rule = ForbiddenPortInViewModel(Config.empty)
+        rule.visitFile(ktFile)
+        assertTrue(rule.findings.isEmpty())
+    }
+
+    @Test
     fun portInViewModel_allowsExemptLoggingPort() {
         val ktFile =
             compileSnippet(
@@ -783,6 +797,45 @@ class EnclaveRulesTest {
                 """.trimIndent(),
             )
         assertEquals(0, findings)
+    }
+
+    @Test
+    fun telemetrySdk_flagsCrashlyticsImportInSiblingEmitterPackageFile() {
+        val findings =
+            telemetrySdkFindings(
+                "core/infrastructure/data/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/data/remote/telemetry/OtelTelemetryEmitter.kt",
+                """
+                import com.google.firebase.crashlytics.FirebaseCrashlytics
+                fun f() { FirebaseCrashlytics.getInstance() }
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun telemetrySdk_flagsOtelImportInRouterFile() {
+        val findings =
+            telemetrySdkFindings(
+                "core/infrastructure/data/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/data/telemetry/TelemetryRouter.kt",
+                """
+                import io.opentelemetry.api.GlobalOpenTelemetry
+                fun f() { GlobalOpenTelemetry.get() }
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun telemetrySdk_flagsCrashlyticsImportInBootstrapFile() {
+        val findings =
+            telemetrySdkFindings(
+                "app/src/main/kotlin/com/browntowndev/enclave/app/telemetry/OtelSdkInitializer.kt",
+                """
+                import com.google.firebase.crashlytics.FirebaseCrashlytics
+                fun f() { FirebaseCrashlytics.getInstance() }
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
     }
 
     @Test

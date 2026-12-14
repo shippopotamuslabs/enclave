@@ -107,6 +107,12 @@ data class OperationOutcome(
     val retryAttempt: Int? = null,
     val isTerminal: Boolean? = null,
     val correlationId: String? = null,
+    // Correlation values captured at persist time (ENC-840); null on rows
+    // written before capture existed, where the emitter falls back to the
+    // live provider context. Log-only: never metric attributes.
+    val sessionId: String? = null,
+    val installIdHash: String? = null,
+    val appVersion: String? = null,
 ) {
     /**
      * The failure's classification: null on success; on failure the declared

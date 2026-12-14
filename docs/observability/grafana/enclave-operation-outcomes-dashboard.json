@@ -68,26 +68,26 @@
         "name": "correlation_id",
         "label": "correlation.id (Ref code, e.g. AB3D-EFGH)",
         "type": "textbox",
-        "query": "",
+        "query": "__NO_MATCH__",
         "hide": 0,
         "skipUrlSync": false,
         "current": {
           "selected": true,
-          "text": "",
-          "value": ""
+          "text": "__NO_MATCH__",
+          "value": "__NO_MATCH__"
         }
       },
       {
         "name": "session_id",
         "label": "session.id",
         "type": "textbox",
-        "query": "",
+        "query": "__NO_MATCH__",
         "hide": 0,
         "skipUrlSync": false,
         "current": {
           "selected": true,
-          "text": "",
-          "value": ""
+          "text": "__NO_MATCH__",
+          "value": "__NO_MATCH__"
         }
       }
     ]
@@ -123,7 +123,7 @@
       "targets": [],
       "options": {
         "mode": "markdown",
-        "content": "## Enclave operation outcomes (ENC-844)\n\nSource instrument (OTLP): `enclave.operation.outcomes` counter, attrs `operation.name`, `operation.outcome`, `enclave.failure.class`, `error.type` only (`OtelTelemetryEmitter.OPERATION_OUTCOMES_INSTRUMENT`). Successes carry no failure labels.\n\n**Assumed Mimir name (VERIFY on import, see README):** `enclave_operation_outcomes_total` with labels `operation_name`, `operation_outcome`, `enclave_failure_class`, `error_type` (dots to underscores, `_total` suffix on the counter). If Explore shows the series without `_total`, find-and-replace in every panel and alert before saving.\n\n- **Expected** ratio/rate = handled failure outcomes. Regression signal: route to a Linear issue, do not page unless the ratio is extreme.\n- **Exceptional** rate (`enclave_failure_class=\"exceptional\"` only) = paging-grade signal, kept in its own panel on purpose.\n- Loki panels are support lookup by `correlation.id` (Ref code) or `session.id`; they assume OTLP log attributes arrive as Loki structured metadata with dots sanitized to underscores, and stream selector `{service_name=\"enclave\"}`. Adjust the selector if Explore shows different stream labels.\n\nThresholds shown (5% yellow / 20% red) mirror the alert defaults and are TUNABLE, not measured SLOs."
+        "content": "## Enclave operation outcomes (ENC-844)\n\nSource instrument (OTLP): `enclave.operation.outcomes` counter, attrs `operation.name`, `operation.outcome`, `enclave.failure.class`, `error.type` only (`OtelTelemetryEmitter.OPERATION_OUTCOMES_INSTRUMENT`). Successes carry no failure labels.\n\n**Assumed Mimir name (VERIFY on import, see README):** `enclave_operation_outcomes_total` with labels `operation_name`, `operation_outcome`, `enclave_failure_class`, `error_type` (dots to underscores, `_total` suffix on the counter). If Explore shows the series without `_total`, find-and-replace in every panel and alert before saving.\n\n- **Expected** ratio/rate = handled failure outcomes. Regression signal: route to a Linear issue, never page at any ratio (`TELEMETRY_POLICY`: expected failures never page).\n- **Exceptional** rate (`enclave_failure_class=\"exceptional\"` only) = paging-grade signal, kept in its own panel on purpose.\n- Rate panels use fixed 30m windows, not `$__rate_interval`: telemetry uploads in 15-minute batches (`TelemetryUploadScheduler`), so shorter windows return no data between batches.\n- Loki panels are support lookup by `correlation.id` (Ref code) or `session.id`; they assume OTLP log attributes arrive as Loki structured metadata with dots sanitized to underscores, and stream selector `{service_name=~\".+\"}` (any `service_name`, because `OtelSdkInitializer` sets no `service.name`). Narrow the selector to the actual stream label value observed in Explore during verification (see README). The `correlation_id`/`session_id` variables default to the sentinel `__NO_MATCH__`, which matches nothing until the operator pastes a real Ref code / session id.\n\nThresholds shown (5% yellow / 20% red) mirror the alert defaults and are TUNABLE, not measured SLOs."
       },
       "fieldConfig": {
         "defaults": {},
@@ -134,7 +134,7 @@
       "id": 1,
       "type": "timeseries",
       "title": "Expected failure RATIO by operation (regression detection)",
-      "description": "Expected failures / all outcomes per operation.name over $__rate_interval. Numerator filters operation_outcome=\"failure\" AND enclave_failure_class=\"expected\" explicitly. Ratio is meaningless at near-zero volume: read with the Volume panel. Thresholds 0.05/0.20 are TUNABLE alert defaults, not measured SLOs.",
+      "description": "Expected failures / all outcomes per operation.name over a fixed 30m window (not $__rate_interval: telemetry uploads in 15-minute batches, so shorter windows return no data between batches). Numerator filters operation_outcome=\"failure\" AND enclave_failure_class=\"expected\" explicitly. An or-zero fallback (0 * denominator) renders 0% for healthy operations with volume but no expected failures, so 0% is distinguishable from no data. Ratio is meaningless at near-zero volume: read with the Volume panel. Thresholds 0.05/0.20 are TUNABLE alert defaults, not measured SLOs.",
       "gridPos": {
         "h": 8,
         "w": 24,
@@ -148,7 +148,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (operation_name) (rate(enclave_operation_outcomes_total{operation_outcome=\"failure\", enclave_failure_class=\"expected\", operation_name=~\"${operation_name}\"}[$__rate_interval])) / sum by (operation_name) (rate(enclave_operation_outcomes_total{operation_name=~\"${operation_name}\"}[$__rate_interval]))",
+          "expr": "((sum by (operation_name) (rate(enclave_operation_outcomes_total{operation_outcome=\"failure\", enclave_failure_class=\"expected\", operation_name=~\"${operation_name}\"}[30m])) / sum by (operation_name) (rate(enclave_operation_outcomes_total{operation_name=~\"${operation_name}\"}[30m]))) or (0 * sum by (operation_name) (rate(enclave_operation_outcomes_total{operation_name=~\"${operation_name}\"}[30m]))))",
           "legendFormat": "{{operation_name}}",
           "datasource": {
             "type": "prometheus",
@@ -198,7 +198,7 @@
       "id": 2,
       "type": "table",
       "title": "Expected failure rate by operation + error.type",
-      "description": "rate() of expected-failure outcomes only (operation_outcome=\"failure\", enclave_failure_class=\"expected\"), grouped by operation_name + error_type. error_type is absent on failures emitted without one, so a blank error_type row is possible. Instant table query.",
+      "description": "rate() over a fixed 30m window (not $__rate_interval: telemetry uploads in 15-minute batches) of expected-failure outcomes only (operation_outcome=\"failure\", enclave_failure_class=\"expected\"), grouped by operation_name + error_type. error_type is absent on failures emitted without one, so a blank error_type row is possible. Instant table query.",
       "gridPos": {
         "h": 8,
         "w": 24,
@@ -212,7 +212,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (operation_name, error_type) (rate(enclave_operation_outcomes_total{operation_outcome=\"failure\", enclave_failure_class=\"expected\", operation_name=~\"${operation_name}\"}[$__rate_interval]))",
+          "expr": "sum by (operation_name, error_type) (rate(enclave_operation_outcomes_total{operation_outcome=\"failure\", enclave_failure_class=\"expected\", operation_name=~\"${operation_name}\"}[30m]))",
           "legendFormat": "{{operation_name}} {{error_type}}",
           "datasource": {
             "type": "prometheus",
@@ -237,7 +237,7 @@
       "id": 3,
       "type": "timeseries",
       "title": "Exceptional rate by operation + error.type \u2014 PAGING-GRADE (separate from expected)",
-      "description": "Only enclave_failure_class=\"exceptional\" series match this panel. Expected failures must never appear here: the class filter is explicit in the query. This is the paging-grade signal (subject to ENC-281 sequencing: Crashlytics alerts stay live until the phase-2 proof completes).",
+      "description": "Only enclave_failure_class=\"exceptional\" series match this panel, over a fixed 30m window (not $__rate_interval: telemetry uploads in 15-minute batches). Expected failures must never appear here: the class filter is explicit in the query. This is the paging-grade signal (subject to ENC-281 sequencing: Crashlytics alerts stay live until the phase-2 proof completes).",
       "gridPos": {
         "h": 8,
         "w": 24,
@@ -251,7 +251,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (operation_name, error_type) (rate(enclave_operation_outcomes_total{operation_outcome=\"failure\", enclave_failure_class=\"exceptional\", operation_name=~\"${operation_name}\"}[$__rate_interval]))",
+          "expr": "sum by (operation_name, error_type) (rate(enclave_operation_outcomes_total{operation_outcome=\"failure\", enclave_failure_class=\"exceptional\", operation_name=~\"${operation_name}\"}[30m]))",
           "legendFormat": "{{operation_name}} {{error_type}}",
           "datasource": {
             "type": "prometheus",
@@ -297,7 +297,7 @@
       "id": 4,
       "type": "timeseries",
       "title": "Volume \u2014 total outcomes by operation (denominators)",
-      "description": "All outcomes (success + failure) per operation.name. Use as the denominator/context for the ratio panel and to spot export gaps. Absent volume is not proof of an outage: traffic is opt-in only and sparse.",
+      "description": "All outcomes (success + failure) per operation.name over a fixed 30m window (not $__rate_interval: telemetry uploads in 15-minute batches). Use as the denominator/context for the ratio panel and to spot export gaps. Absent volume is not proof of an outage: traffic is opt-in only and sparse.",
       "gridPos": {
         "h": 8,
         "w": 24,
@@ -311,7 +311,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (operation_name, operation_outcome) (rate(enclave_operation_outcomes_total{operation_name=~\"${operation_name}\"}[$__rate_interval]))",
+          "expr": "sum by (operation_name, operation_outcome) (rate(enclave_operation_outcomes_total{operation_name=~\"${operation_name}\"}[30m]))",
           "legendFormat": "{{operation_name}} {{operation_outcome}}",
           "datasource": {
             "type": "prometheus",
@@ -344,7 +344,7 @@
       "id": 5,
       "type": "logs",
       "title": "Support lookup \u2014 Loki logs by correlation.id (Ref code)",
-      "description": "Paste a Ref code (XXXX-XXXX) into the correlation_id variable. Assumes OTLP attributes are Loki structured metadata with dots sanitized to underscores (correlation_id, enclave_event_type) and stream selector {service_name=\"enclave\"}. Fallback if structured metadata is unavailable: {service_name=\"enclave\"} |= \"OPERATION_OUTCOME\" |= \"${correlation_id}\" (payload text match). See README.",
+      "description": "Paste a Ref code (XXXX-XXXX) into the correlation_id variable. The variable defaults to the sentinel __NO_MATCH__, which matches nothing (correlation.id is only stamped when present, so an empty matcher would return uncorrelated logs) until a real Ref code is pasted. Assumes OTLP attributes are Loki structured metadata with dots sanitized to underscores (correlation_id, enclave_event_type) and stream selector {service_name=~\".+\"} (any service_name: OtelSdkInitializer sets no service.name, so no 'enclave' value is established; narrow to the actual value observed in Explore during verification). Fallback if structured metadata is unavailable: {service_name=~\".+\"} |= \"OPERATION_OUTCOME\" |= \"${correlation_id}\" (payload text match; also matches nothing while the sentinel default remains). See README.",
       "gridPos": {
         "h": 10,
         "w": 12,
@@ -358,7 +358,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "{service_name=\"enclave\"} | enclave_event_type=\"OPERATION_OUTCOME\" | correlation_id=\"${correlation_id}\"",
+          "expr": "{service_name=~\".+\"} | enclave_event_type=\"OPERATION_OUTCOME\" | correlation_id=\"${correlation_id}\"",
           "datasource": {
             "type": "loki",
             "uid": "${DS_LOKI}"
@@ -388,7 +388,7 @@
       "id": 6,
       "type": "logs",
       "title": "Support lookup \u2014 Loki logs by session.id",
-      "description": "Paste a session.id into the session_id variable. Same structured-metadata and selector assumptions as the correlation panel. A session spans all log kinds from one app launch, so results are not limited to OPERATION_OUTCOME when session_id alone is used... note: this panel keeps the enclave_event_type filter; remove it in the panel editor to widen to the whole session.",
+      "description": "Paste a session.id into the session_id variable (defaults to the sentinel __NO_MATCH__, which matches nothing until a real session id is pasted). Same structured-metadata and selector assumptions as the correlation panel ({service_name=~\".+\"} until narrowed to the actual stream label in Explore). A session spans all log kinds from one app launch, so results are not limited to OPERATION_OUTCOME when session_id alone is used... note: this panel keeps the enclave_event_type filter; remove it in the panel editor to widen to the whole session.",
       "gridPos": {
         "h": 10,
         "w": 12,
@@ -402,7 +402,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "{service_name=\"enclave\"} | enclave_event_type=\"OPERATION_OUTCOME\" | session_id=\"${session_id}\"",
+          "expr": "{service_name=~\".+\"} | enclave_event_type=\"OPERATION_OUTCOME\" | session_id=\"${session_id}\"",
           "datasource": {
             "type": "loki",
             "uid": "${DS_LOKI}"

@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.core.testing.FakeChatPort
+import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -10,9 +11,9 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -187,6 +188,62 @@ class ChatGenerationProgressPersisterTest {
         }
 
     @Test
+    fun `failed turn persist failure does not mark completed but not saved`() =
+        runTest {
+            val chatRepository =
+                FakeChatPort().apply { persistAllMessageDataFailure = IllegalStateException("db write failed") }
+            val session =
+                ChatGenerationProgressPersister(
+                    chatRepository = chatRepository,
+                    messageRepository = FakeMessagePort(),
+                    embeddingEngine = FakeEmbeddingEngine(),
+                    extractedUrlTracker = FakeExtractedUrlTracker(),
+                ).startSession(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    assistantMessageId = MessageId("assistant"),
+                )
+
+            session.applyState(MessageGenerationState.GeneratingText("partial", ModelType.FAST))
+            val accumulated =
+                session.applyState(
+                    MessageGenerationState.Failed(IllegalStateException("provider failed"), ModelType.FAST),
+                )
+
+            val snapshot = accumulated.messages.getValue(MessageId("assistant"))
+            assertFalse(snapshot.completedButNotSaved)
+            assertTrue(snapshot.failureErrorCategory != null)
+            assertTrue(snapshot.isComplete)
+        }
+
+    @Test
+    fun `cancelled flush persist failure does not mark completed but not saved`() =
+        runTest {
+            val chatRepository =
+                FakeChatPort().apply { persistAllMessageDataFailure = IllegalStateException("db write failed") }
+            val session =
+                ChatGenerationProgressPersister(
+                    chatRepository = chatRepository,
+                    messageRepository = FakeMessagePort(),
+                    embeddingEngine = FakeEmbeddingEngine(),
+                    extractedUrlTracker = FakeExtractedUrlTracker(),
+                ).startSession(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    assistantMessageId = MessageId("assistant"),
+                )
+
+            session.applyState(MessageGenerationState.GeneratingText("truncated", ModelType.FAST))
+            session.flush(markIncompleteAsCancelled = true)
+
+            val snapshot = session.accumulatedMessages().messages.getValue(MessageId("assistant"))
+            assertFalse(snapshot.completedButNotSaved)
+            assertTrue(snapshot.isComplete)
+        }
+
+    @Test
     fun `applyState propagates Error unchanged when terminal persist fails with Error`() =
         runTest {
             val error = AssertionError("db write boom")
@@ -213,11 +270,4 @@ class ChatGenerationProgressPersisterTest {
             assertSame(error, thrown)
         }
 
-    private class FakeExtractedUrlTracker : ExtractedUrlTrackerPort {
-        override val urls: Set<String> = emptySet()
-
-        override fun add(url: String) = Unit
-
-        override fun clear() = Unit
-    }
 }

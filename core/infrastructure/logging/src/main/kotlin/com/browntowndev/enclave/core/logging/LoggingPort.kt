@@ -7,37 +7,7 @@ package com.browntowndev.enclave.core.logging
  * path to the crash sink (Crashlytics), the single home for exceptional
  * failure records (ENC-672).
  */
-interface LoggingPort {
-    fun debug(
-        tag: String,
-        message: String,
-    )
-
-    fun info(
-        tag: String,
-        message: String,
-    )
-
-    fun warning(
-        tag: String,
-        message: String,
-    )
-
-    fun warning(
-        tag: String,
-        message: String,
-        throwable: Throwable,
-    ) {
-        warning(tag, "$message\n${throwable.stackTraceToString()}")
-    }
-
-    /** Local operational log only: never reaches Crashlytics or OTLP exception records. */
-    fun error(
-        tag: String,
-        message: String,
-        throwable: Throwable? = null,
-    )
-
+interface LoggingPort : LocalLoggingPort {
     /**
      * Boundary-only recording of an exceptional failure (CODE-STYLE-GOSPEL
      * sections 9-11, E2): called exactly once, by the boundary handler that

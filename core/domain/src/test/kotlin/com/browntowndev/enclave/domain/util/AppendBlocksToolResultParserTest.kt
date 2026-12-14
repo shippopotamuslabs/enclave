@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.domain.util
 
-import com.browntowndev.enclave.domain.util.AppendBlocksToolResultParser.AppendBlocksParseOutcome
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -35,10 +34,10 @@ class AppendBlocksToolResultParserTest {
             """.trimIndent()
 
         val outcome = AppendBlocksToolResultParser.parseCompleteArtifact(raw)
-        val parsed = outcome as AppendBlocksParseOutcome.Parsed
-        assertEquals("My Doc", parsed.artifact.title)
-        assertTrue(parsed.artifact.documentJson.contains("\"blocks\""))
-        assertTrue(parsed.artifact.documentJson.contains("hi"))
+        val parsed = outcome as ParseOutcome.Parsed
+        assertEquals("My Doc", parsed.value.title)
+        assertTrue(parsed.value.documentJson.contains("\"blocks\""))
+        assertTrue(parsed.value.documentJson.contains("hi"))
     }
 
     @Test
@@ -51,9 +50,9 @@ class AppendBlocksToolResultParserTest {
             """.trimIndent()
 
         val outcome = AppendBlocksToolResultParser.parseCompleteArtifact(raw)
-        val parsed = outcome as AppendBlocksParseOutcome.Parsed
-        assertEquals("FromStringField", parsed.artifact.title)
-        assertTrue(parsed.artifact.documentJson.contains("\"blocks\""))
+        val parsed = outcome as ParseOutcome.Parsed
+        assertEquals("FromStringField", parsed.value.title)
+        assertTrue(parsed.value.documentJson.contains("\"blocks\""))
     }
 
     @Test
@@ -66,8 +65,8 @@ class AppendBlocksToolResultParserTest {
         val wrapped = Json.encodeToString(JsonPrimitive(inner))
 
         val outcome = AppendBlocksToolResultParser.parseCompleteArtifact(wrapped)
-        val parsed = outcome as AppendBlocksParseOutcome.Parsed
-        assertEquals("Wrapped", parsed.artifact.title)
+        val parsed = outcome as ParseOutcome.Parsed
+        assertEquals("Wrapped", parsed.value.title)
     }
 
     @Test
@@ -77,7 +76,7 @@ class AppendBlocksToolResultParserTest {
             {"status":"success","isComplete":false,"title":"X","message":"go on","totalBlocks":1}
             """.trimIndent()
         assertEquals(
-            AppendBlocksParseOutcome.NotThisFormat,
+            ParseOutcome.NotThisFormat,
             AppendBlocksToolResultParser.parseCompleteArtifact(raw),
         )
     }
@@ -86,7 +85,7 @@ class AppendBlocksToolResultParserTest {
     fun `parseCompleteArtifact returns NotThisFormat on error status`() {
         val raw = """{"status":"error","message":"Artifact not found"}"""
         assertEquals(
-            AppendBlocksParseOutcome.NotThisFormat,
+            ParseOutcome.NotThisFormat,
             AppendBlocksToolResultParser.parseCompleteArtifact(raw),
         )
     }
@@ -94,7 +93,7 @@ class AppendBlocksToolResultParserTest {
     @Test
     fun `parseCompleteArtifact returns NotThisFormat for unrelated JSON shape`() {
         assertEquals(
-            AppendBlocksParseOutcome.NotThisFormat,
+            ParseOutcome.NotThisFormat,
             AppendBlocksToolResultParser.parseCompleteArtifact("""{"foo":1}"""),
         )
     }
@@ -102,7 +101,7 @@ class AppendBlocksToolResultParserTest {
     @Test
     fun `parseCompleteArtifact returns NotThisFormat for blank payload`() {
         assertEquals(
-            AppendBlocksParseOutcome.NotThisFormat,
+            ParseOutcome.NotThisFormat,
             AppendBlocksToolResultParser.parseCompleteArtifact(""),
         )
     }
@@ -114,7 +113,7 @@ class AppendBlocksToolResultParserTest {
             {"status":"success","isComplete":true,"title":"X","message":"done","totalBlocks":1}
             """.trimIndent()
         val outcome = AppendBlocksToolResultParser.parseCompleteArtifact(raw)
-        val malformed = outcome as AppendBlocksParseOutcome.Malformed
+        val malformed = outcome as ParseOutcome.Malformed
         assertEquals("complete payload missing fullDocument", malformed.reason)
     }
 
@@ -126,14 +125,14 @@ class AppendBlocksToolResultParserTest {
             "fullDocument":"{not valid json"}
             """.trimIndent()
         val outcome = AppendBlocksToolResultParser.parseCompleteArtifact(raw)
-        val malformed = outcome as AppendBlocksParseOutcome.Malformed
+        val malformed = outcome as ParseOutcome.Malformed
         assertEquals("fullDocument is not a JSON object", malformed.reason)
     }
 
     @Test
     fun `parseCompleteArtifact returns Malformed for invalid JSON`() {
         val outcome = AppendBlocksToolResultParser.parseCompleteArtifact("{not json")
-        val malformed = outcome as AppendBlocksParseOutcome.Malformed
+        val malformed = outcome as ParseOutcome.Malformed
         assertEquals("invalid JSON payload", malformed.reason)
     }
 }

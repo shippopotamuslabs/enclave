@@ -9,6 +9,7 @@ import com.browntowndev.enclave.domain.model.media.ShareDocumentBytesInput
 import com.browntowndev.enclave.application.port.docgen.DocumentGeneratorPort
 import com.browntowndev.enclave.application.port.media.SaveBinaryToDownloadsPort
 import com.browntowndev.enclave.application.port.media.ShareMediaPort
+import com.browntowndev.enclave.core.testing.FatalTestError
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -224,9 +225,6 @@ class ExportArtifactDocumentsUseCaseTest {
             assertSame(error, thrown)
         }
 
-    // No (String)/(Throwable) constructor, so coroutines stacktrace recovery
-    // cannot copy it across the withContext boundary and assertSame stays meaningful.
-    private class FatalTestError(code: Int) : Error("fatal-$code")
 
     private class ThrowingDocumentGenerator(
         private val throwable: Throwable,

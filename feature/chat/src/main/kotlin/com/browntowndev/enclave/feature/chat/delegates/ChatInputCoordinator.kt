@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.StageImageAttachmentUseCase
 import com.browntowndev.enclave.feature.chat.ChatModeUi
+import com.browntowndev.enclave.feature.chat.ChatOperationNames
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -70,7 +71,7 @@ class ChatInputCoordinator
 
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    "chat.images.prepare",
+                    ChatOperationNames.IMAGE_PREPARE,
                     "Failed to prepare images",
                     "Could not attach the selected images. Please try again.",
                     classification = FailureClassification.EXPECTED,

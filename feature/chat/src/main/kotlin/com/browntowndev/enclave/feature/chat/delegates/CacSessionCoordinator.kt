@@ -11,8 +11,6 @@ import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCa
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.cac.cacRemoteExceptionCopy
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacConnectionTestResult
@@ -22,6 +20,7 @@ import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import com.browntowndev.enclave.feature.chat.CacSessionStartConfirmUi
 import com.browntowndev.enclave.feature.chat.CacSessionUiState
+import com.browntowndev.enclave.feature.chat.ChatOperationNames
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -210,14 +209,11 @@ class CacSessionCoordinator
             val host = _uiState.value.daemonHost
             if (host.isNullOrBlank()) {
                 // Never ask the user to confirm a destination they were not shown.
-                errorHandler.handleError(
-                    ViewModelErrorRequest(
-                        operationName = "chat.cac.session.start",
-                        classification = FailureClassification.EXPECTED,
-                        userMessage = "Set a valid daemon URL in settings first.",
-                        cause = IllegalStateException("Daemon host could not be parsed from the configured URL"),
-                        devMessage = "Missing CAC daemon host",
-                    ),
+                errorHandler.handleExpected(
+                    operationName = ChatOperationNames.CAC_SESSION_START,
+                    userMessage = "Set a valid daemon URL in settings first.",
+                    cause = IllegalStateException("Daemon host could not be parsed from the configured URL"),
+                    devMessage = "Missing CAC daemon host",
                 )
                 return
             }
@@ -245,14 +241,11 @@ class CacSessionCoordinator
             val chatId = chatIdState?.value
             if (chatId == null) {
                 _uiState.update { it.copy(isStarting = false) }
-                errorHandler.handleError(
-                    ViewModelErrorRequest(
-                        operationName = "chat.cac.session.start",
-                        classification = FailureClassification.EXPECTED,
-                        userMessage = "Open a saved chat to start a remote session.",
-                        cause = IllegalStateException("No chat is open"),
-                        devMessage = "Failed to start CAC session",
-                    ),
+                errorHandler.handleExpected(
+                    operationName = ChatOperationNames.CAC_SESSION_START,
+                    userMessage = "Open a saved chat to start a remote session.",
+                    cause = IllegalStateException("No chat is open"),
+                    devMessage = "Failed to start CAC session",
                 )
                 return
             }
@@ -268,24 +261,17 @@ class CacSessionCoordinator
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: CacRemoteException) {
-                        errorHandler.handleError(
-                            ViewModelErrorRequest(
-                                operationName = "chat.cac.session.start",
-                                classification = FailureClassification.EXPECTED,
-                                userMessage = cacRemoteExceptionCopy(error, confirmHost),
-                                cause = error,
-                                devMessage = "Failed to start CAC session",
-                            ),
+                        errorHandler.handleExpected(
+                            operationName = ChatOperationNames.CAC_SESSION_START,
+                            userMessage = cacRemoteExceptionCopy(error, confirmHost),
+                            cause = error,
+                            devMessage = "Failed to start CAC session",
                         )
                     } catch (error: Exception) {
-                        errorHandler.handleError(
-                            ViewModelErrorRequest(
-                                operationName = "chat.cac.session.start",
-                                classification = FailureClassification.EXCEPTIONAL,
-                                userMessage = "",
-                                cause = error,
-                                devMessage = "Failed to start CAC session",
-                            ),
+                        errorHandler.handleExceptional(
+                            operationName = ChatOperationNames.CAC_SESSION_START,
+                            cause = error,
+                            devMessage = "Failed to start CAC session",
                         )
                     } finally {
                         _uiState.update { it.copy(isStarting = false) }
@@ -373,14 +359,11 @@ class CacSessionCoordinator
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    errorHandler.handleError(
-                        ViewModelErrorRequest(
-                            operationName = operationName,
-                            classification = FailureClassification.EXPECTED,
-                            userMessage = userMessage(error),
-                            cause = error,
-                            devMessage = message,
-                        ),
+                    errorHandler.handleExpected(
+                        operationName = operationName,
+                        userMessage = userMessage(error),
+                        cause = error,
+                        devMessage = message,
                     )
                     onError()
                 }

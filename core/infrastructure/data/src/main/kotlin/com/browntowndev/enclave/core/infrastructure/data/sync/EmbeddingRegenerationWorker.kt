@@ -2,14 +2,14 @@ package com.browntowndev.enclave.core.infrastructure.data.sync
 
 import android.content.Context
 import androidx.hilt.work.HiltWorker
-import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.inference.RegenerateEmbeddingsUseCase
-import com.browntowndev.enclave.core.infrastructure.data.download.remote.DownloadHttpErrors
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
-import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerOperationTelemetry
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.genericOperationErrorType
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.Clock
@@ -37,36 +37,46 @@ class EmbeddingRegenerationWorker
         private val loggingPort: LoggingPort,
         private val telemetryEventPort: TelemetryEventPort,
         private val clock: Clock,
-    ) : CoroutineWorker(context, params) {
+    ) : TelemetryCoroutineWorker(context, params, telemetryEventPort, loggingPort, clock) {
+        override val telemetryOperationName: String = OPERATION_NAME
+        override val telemetryTag: String = TAG
+
+        override val telemetryRetryFallbackMessage: String = "embedding_retry"
+
+        override val telemetryFailureFallbackMessage: String = "embedding_failed"
+
         companion object {
             private const val TAG = "EmbeddingRegenerationWorker"
             const val OPERATION_NAME = "embedding.regeneration"
         }
 
-        private var pendingFailure: WorkerFailureContext? = null
-
-        override suspend fun doWork(): Result {
-            pendingFailure = null
-            val startedMs = clock.currentTimeMillis()
-            val result = runWork()
-            emitOutcomeFor(result, startedMs)
-            return result
-        }
-
-        private suspend fun runWork(): Result {
-            progressManager.setReindexing(true)
-            return try {
-                drainPendingBatches()
-            } finally {
-                progressManager.setReindexing(coordinator.hasPendingWork())
-                coordinator.onWorkerFinished()
+        override suspend fun runWork(recorder: WorkerFailureRecorder): Result {
+            // Coordinator/progress calls sit outside runPendingBatch's
+            // guard: wrap the whole body so their failures record a
+            // bounded failure and retry instead of escaping doWork,
+            // and guard the finally calls so they cannot mask an
+            // in-flight cancellation or replace the batch result (ENC-842).
+            try {
+                progressManager.setReindexing(true)
+                return try {
+                    drainPendingBatches(recorder)
+                } finally {
+                    runGuardedCleanup { progressManager.setReindexing(coordinator.hasPendingWork()) }
+                    runGuardedCleanup { coordinator.onWorkerFinished() }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val errorType = e.genericOperationErrorType()
+                recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
+                return Result.retry()
             }
         }
 
-        private suspend fun drainPendingBatches(): Result {
+        private suspend fun drainPendingBatches(recorder: WorkerFailureRecorder): Result {
             var pending = coordinator.consumePending()
             while (!pending.isEmpty()) {
-                if (!runPendingBatch(pending)) {
+                if (!runPendingBatch(recorder, pending)) {
                     return Result.retry()
                 }
                 pending = coordinator.consumePending()
@@ -74,7 +84,20 @@ class EmbeddingRegenerationWorker
             return Result.success()
         }
 
-        private suspend fun runPendingBatch(pending: PendingWork): Boolean =
+        private suspend fun runGuardedCleanup(cleanup: suspend () -> Unit) {
+            try {
+                cleanup()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Cleanup failure must not mask the in-flight outcome.
+            }
+        }
+
+        private suspend fun runPendingBatch(
+            recorder: WorkerFailureRecorder,
+            pending: PendingWork,
+        ): Boolean =
             try {
                 regenerateEmbeddingsUseCase(
                     fullScanPending = pending.fullScanPending,
@@ -100,35 +123,8 @@ class EmbeddingRegenerationWorker
             } catch (e: Exception) {
                 loggingPort.error(TAG, "Embedding regeneration failed", e)
                 coordinator.markFailed(pending)
-                val errorType = DownloadHttpErrors.operationErrorType(e)
-                recordFailure(errorType, "${errorType.code} after ${runAttemptCount + 1} attempts", e)
+                val errorType = e.genericOperationErrorType()
+                recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
                 false
             }
-
-        private fun recordFailure(
-            errorType: OperationErrorType,
-            boundedMessage: String,
-            throwable: Throwable? = null,
-        ) {
-            pendingFailure = WorkerFailureContext(errorType, boundedMessage, throwable)
-        }
-
-        private suspend fun emitOutcomeFor(
-            result: Result,
-            startedMs: Long,
-        ) {
-            WorkerOperationTelemetry.emitForResult(
-                telemetryEventPort = telemetryEventPort,
-                logger = loggingPort,
-                tag = TAG,
-                operationName = OPERATION_NAME,
-                result = result,
-                startedMs = startedMs,
-                nowMs = clock.currentTimeMillis(),
-                retryAttempt = runAttemptCount,
-                pendingFailure = pendingFailure,
-                retryFallbackMessage = "embedding_retry",
-                failureFallbackMessage = "embedding_failed",
-            )
-        }
     }

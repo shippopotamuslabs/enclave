@@ -93,4 +93,39 @@ class DownloadHttpErrorsTest {
         )
         assertEquals(OperationErrorType.UNKNOWN, DownloadHttpErrors.operationErrorType(null as Throwable?))
     }
+
+    @Test
+    fun operationErrorType_appliesMessageMappingAcrossCauseChain() {
+        // Outer message carries no signal; the HTTP status lives only on the cause.
+        assertEquals(
+            OperationErrorType.HTTP_5XX,
+            DownloadHttpErrors.operationErrorType(
+                FileDownloadException(null, IOException("HTTP 503: Service Unavailable")),
+            ),
+        )
+        assertEquals(
+            OperationErrorType.NETWORK_TIMEOUT,
+            DownloadHttpErrors.operationErrorType(
+                FileDownloadException("download failed", IOException("Download timed out: read")),
+            ),
+        )
+        assertEquals(
+            OperationErrorType.SHA256_MISMATCH,
+            DownloadHttpErrors.operationErrorType(
+                FileDownloadException(null, IOException(DownloadHttpErrors.SHA256_MISMATCH_MESSAGE)),
+            ),
+        )
+    }
+
+    @Test
+    fun operationErrorType_typedCauseSignalBeatsOuterMessageSignal() {
+        // Typed precedence preserved: a typed cause anywhere in the chain
+        // wins over an outer message that would map by text.
+        assertEquals(
+            OperationErrorType.NETWORK_TIMEOUT,
+            DownloadHttpErrors.operationErrorType(
+                FileDownloadException("HTTP 500: Internal Server Error", SocketTimeoutException("read timed out")),
+            ),
+        )
+    }
 }

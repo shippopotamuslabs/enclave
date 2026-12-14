@@ -5,7 +5,6 @@ import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
 import android.util.Log
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -78,13 +77,9 @@ class GlobalErrorHandler : CoroutineExceptionHandler {
         // so the recorder fallback below never records a second time.
         attachedErrorHandler?.let { errorHandler ->
             try {
-                errorHandler.handleError(
-                    ViewModelErrorRequest(
-                        operationName = "app.uncaught",
-                        classification = FailureClassification.EXCEPTIONAL,
-                        userMessage = "",
-                        cause = exception,
-                    ),
+                errorHandler.handleExceptional(
+                    operationName = "app.uncaught",
+                    cause = exception,
                 )
             } catch (e: Exception) {
                 logFallback("Failed to route global exception to error handler", e)

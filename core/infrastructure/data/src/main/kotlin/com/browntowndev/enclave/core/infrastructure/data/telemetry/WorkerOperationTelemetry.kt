@@ -24,7 +24,25 @@ internal data class WorkerFailureContext(
     val errorType: OperationErrorType,
     val boundedMessage: String,
     val throwable: Throwable? = null,
-)
+) {
+    companion object {
+        /** Bounded "<code> after N attempts" context for attempt-based retries. */
+        fun forAttempt(
+            errorType: OperationErrorType,
+            runAttemptCount: Int,
+            throwable: Throwable? = null,
+        ): WorkerFailureContext =
+            WorkerFailureContext(errorType, "${errorType.code} after ${runAttemptCount + 1} attempts", throwable)
+
+        /** Bounded "<code> failures=N" context for collected-failure outcomes. */
+        fun forFailureCount(
+            errorType: OperationErrorType,
+            failureCount: Int,
+            throwable: Throwable? = null,
+        ): WorkerFailureContext =
+            WorkerFailureContext(errorType, "${errorType.code} failures=$failureCount", throwable)
+    }
+}
 
 /**
  * Centralized operation-outcome emission for `:core:infrastructure:data`
@@ -60,13 +78,33 @@ internal object WorkerOperationTelemetry {
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
-                logger.warning(tag, "Failed to record exceptional failure: ${t::class.simpleName}")
+                warnSafely(logger, tag, "Failed to record exceptional failure: ${t::class.simpleName}")
             }
         }
         suspendRunCatching {
             telemetryEventPort.emitOperationOutcome(outcome)
         }.exceptionOrNull()?.let { failure ->
-            logger.warning(tag, "Failed to emit operation outcome: ${failure::class.simpleName}")
+            warnSafely(logger, tag, "Failed to emit operation outcome: ${failure::class.simpleName}")
+        }
+    }
+
+    /**
+     * Fallback logging for emission failures: must never throw for
+     * non-cancellation reasons, or emission itself would break the
+     * worker whose result it merely annotates. Cancellation still
+     * propagates.
+     */
+    private fun warnSafely(
+        logger: LoggingPort,
+        tag: String,
+        message: String,
+    ) {
+        try {
+            logger.warning(tag, message)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // Secondary logging failure: emission already failed; swallow.
         }
     }
 
@@ -101,26 +139,27 @@ internal object WorkerOperationTelemetry {
     ) {
         val latencyMs = (nowMs - startedMs).coerceAtLeast(0L)
         val outcome =
-            when {
-                result is ListenableWorker.Result.Success && pendingFailure == null ->
-                    OperationOutcome(
-                        eventId = UUID.randomUUID().toString(),
-                        timestampMs = nowMs,
-                        operationName = operationName,
-                        outcome = OperationOutcomeKind.SUCCESS,
-                        latencyMs = latencyMs,
-                        retryAttempt = retryAttempt,
-                    )
-                result is ListenableWorker.Result.Retry -> {
+            when (result) {
+                is ListenableWorker.Result.Success ->
+                    if (pendingFailure == null) {
+                        OperationOutcome(
+                            eventId = UUID.randomUUID().toString(),
+                            timestampMs = nowMs,
+                            operationName = operationName,
+                            outcome = OperationOutcomeKind.SUCCESS,
+                            latencyMs = latencyMs,
+                            retryAttempt = retryAttempt,
+                        )
+                    } else {
+                        // Success-mapped run with a recorded operation failure:
+                        // emit the expected failure, keep the WorkManager result.
+                        expectedFailureOutcome(operationName, nowMs, latencyMs, retryAttempt, pendingFailure)
+                    }
+                is ListenableWorker.Result.Retry -> {
                     val failure =
                         pendingFailure
                             ?: WorkerFailureContext(OperationErrorType.UNKNOWN, retryFallbackMessage)
                     expectedFailureOutcome(operationName, nowMs, latencyMs, retryAttempt, failure)
-                }
-                result is ListenableWorker.Result.Success -> {
-                    // Success-mapped run with a recorded operation failure:
-                    // emit the expected failure, keep the WorkManager result.
-                    expectedFailureOutcome(operationName, nowMs, latencyMs, retryAttempt, pendingFailure!!)
                 }
                 else -> {
                     val failure =

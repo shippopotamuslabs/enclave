@@ -71,9 +71,7 @@ class ViewModelErrorHandlerImplTest {
                 loggingPort.warningWithThrowableCalls,
             )
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
-            assertTrue(telemetryPort.emittedInferenceOutcomes.isEmpty())
-            assertTrue(telemetryPort.emittedToolOutcomes.isEmpty())
-            assertTrue(telemetryPort.emittedProviderMetrics.isEmpty())
+            telemetryPort.assertNoEventsExceptOperationOutcomes()
         }
 
     @Test
@@ -133,9 +131,7 @@ class ViewModelErrorHandlerImplTest {
             assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
             assertEquals("Critical failure during app initialization", outcome.errorMessage)
             assertTrue(isCorrelationId(outcome.correlationId), "correlation id: ${outcome.correlationId}")
-            assertTrue(telemetryPort.emittedInferenceOutcomes.isEmpty())
-            assertTrue(telemetryPort.emittedToolOutcomes.isEmpty())
-            assertTrue(telemetryPort.emittedProviderMetrics.isEmpty())
+            telemetryPort.assertNoEventsExceptOperationOutcomes()
         }
 
     @Test

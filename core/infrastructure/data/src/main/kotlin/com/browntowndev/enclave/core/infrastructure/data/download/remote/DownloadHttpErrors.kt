@@ -1,11 +1,10 @@
 package com.browntowndev.enclave.core.infrastructure.data.download.remote
 
+import com.browntowndev.enclave.application.usecase.download.DownloadModelFilesUseCase
+import com.browntowndev.enclave.application.usecase.download.FinalizeDownloadUseCase
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.causeChain
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.genericOperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
-import java.io.IOException
-import java.net.ConnectException
-import java.net.SocketException
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
 
 /**
  * Classifies HTTP download failures that should not be retried by WorkManager.
@@ -14,23 +13,26 @@ import java.net.UnknownHostException
  * non-retryable: the same bytes reproduce the same verdict, so retrying only
  * burns bandwidth (ENC-837).
  *
- * Also owns the download [OperationErrorType] mapping (ENC-834): failure
- * signals reach download workers as message strings (the download use cases
- * collapse per-file failures to text), so classification stays in this one
- * classifier instead of per-worker string matching. Typed throwable signals
- * are preferred whenever a real throwable is available.
+ * Also owns the download-specific [OperationErrorType] mapping (ENC-834):
+ * HTTP-status and integrity classification from the downloader adapter, plus
+ * matching the use-case collapse markers defined by the producing use cases
+ * ([DownloadModelFilesUseCase.TIMED_OUT_MESSAGE_PREFIX] and friends — the
+ * single source for those strings, so producer and consumer cannot drift).
+ * The generic typed throwable mapping (socket/timeout/IO) lives in the
+ * telemetry package; this classifier delegates to it and then applies the
+ * download message mapping across the whole cause chain.
  */
 object DownloadHttpErrors {
     const val SHA256_MISMATCH_MESSAGE = "SHA-256 hash mismatch after download"
     const val INCOMPLETE_DOWNLOAD_MESSAGE = "Incomplete download"
 
-    // Message prefixes/markers produced by DownloadModelFilesUseCase and
-    // FinalizeDownloadUseCase when they collapse typed failures to text.
-    private const val TIMED_OUT_MESSAGE_MARKER = "Download timed out"
-    private const val CONNECTION_RESET_MESSAGE_MARKER = "Connection reset"
+    // Markers produced by the download use cases when they collapse typed
+    // failures to text; owned by the producing layer, referenced here.
+    private const val TIMED_OUT_MESSAGE_MARKER = DownloadModelFilesUseCase.TIMED_OUT_MESSAGE_PREFIX
+    private const val CONNECTION_RESET_MESSAGE_MARKER = DownloadModelFilesUseCase.CONNECTION_RESET_MESSAGE_PREFIX
     private const val NO_SPACE_MESSAGE_MARKER = "No space left"
-    private const val MISSING_INPUT_MESSAGE_MARKER = "Missing required input"
-    private const val ASSET_NOT_FOUND_MESSAGE_MARKER = "Asset not found"
+    private const val MISSING_INPUT_MESSAGE_MARKER = FinalizeDownloadUseCase.MISSING_REQUIRED_INPUT_MESSAGE_MARKER
+    private const val ASSET_NOT_FOUND_MESSAGE_MARKER = FinalizeDownloadUseCase.ASSET_NOT_FOUND_MESSAGE_MARKER
 
     private val INTEGRITY_FAILURE_MARKERS = listOf(SHA256_MISMATCH_MESSAGE, INCOMPLETE_DOWNLOAD_MESSAGE)
 
@@ -64,7 +66,7 @@ object DownloadHttpErrors {
     /**
      * Maps a download failure message to the bounded telemetry error type.
      * Integrity markers and HTTP codes come from the downloader adapter;
-     * timeout/reset/storage markers come from the use-case text collapse;
+     * timeout/reset markers come from the use-case text collapse;
      * finalize validation/not-found markers come from
      * `FinalizeDownloadUseCase` outcome messages, which carry no typed
      * signal. Anything unrecognized is [OperationErrorType.UNKNOWN].
@@ -88,35 +90,22 @@ object DownloadHttpErrors {
     }
 
     /**
-     * Maps a throwable (walking its cause chain for typed network/storage
-     * signals) to the bounded telemetry error type, falling back to the
-     * message mapping above. [com.browntowndev.enclave.domain.model.error.FileDownloadException]
+     * Maps a throwable to the bounded telemetry error type: typed
+     * network/storage signals anywhere in the cause chain win first
+     * (via the generic telemetry mapper), then the download message
+     * mapping is applied to each cause-chain message in order, so a
+     * wrapper with a null or generic message is classified by a signal
+     * carried only by its cause. [com.browntowndev.enclave.domain.model.error.FileDownloadException]
      * wrappers are classified by their preserved cause or embedded message.
      */
     fun operationErrorType(throwable: Throwable?): OperationErrorType {
-        var current = throwable
-        val seen = mutableSetOf<Throwable>()
-        var typed: OperationErrorType? = null
-        while (current != null && seen.add(current) && typed == null) {
-            typed =
-                when (current) {
-                    is SocketTimeoutException -> OperationErrorType.NETWORK_TIMEOUT
-                    is UnknownHostException -> OperationErrorType.NETWORK_OFFLINE
-                    is ConnectException -> OperationErrorType.NETWORK_OFFLINE
-                    is SocketException -> OperationErrorType.NETWORK_OFFLINE
-                    is IOException ->
-                        if (NO_SPACE_MESSAGE_MARKER in (current.message ?: "")) {
-                            OperationErrorType.INSUFFICIENT_STORAGE
-                        } else {
-                            null
-                        }
-                    else -> null
-                }
-            if (typed == null) {
-                current = current.cause
-            }
+        val typed = throwable.genericOperationErrorType()
+        if (typed != OperationErrorType.UNKNOWN) return typed
+        for (current in throwable.causeChain()) {
+            val byMessage = operationErrorType(current.message)
+            if (byMessage != OperationErrorType.UNKNOWN) return byMessage
         }
-        return typed ?: operationErrorType(throwable?.message)
+        return OperationErrorType.UNKNOWN
     }
 
     private val RETRYABLE_CLIENT_ERROR_CODES = setOf(HTTP_REQUEST_TIMEOUT, HTTP_TOO_MANY_REQUESTS)

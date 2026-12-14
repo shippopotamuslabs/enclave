@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 
 class TelemetryOutcomeCodecTest {
+    private fun TelemetryEventEntity.decodedEvent(): Any = (decode() as TelemetryDecodeResult.Decoded).event
     private fun inferenceOutcome() =
         InferenceOutcome(
             eventId = "evt-inf-codec",
@@ -47,14 +48,14 @@ class TelemetryOutcomeCodecTest {
     fun `inference outcome with failure fields round-trips`() {
         val outcome = inferenceOutcome()
 
-        assertEquals(outcome, outcome.toEntity().toDomain())
+        assertEquals(outcome, outcome.toEntity().decodedEvent())
     }
 
     @Test
     fun `tool outcome with failure fields round-trips`() {
         val outcome = toolOutcome()
 
-        assertEquals(outcome, outcome.toEntity().toDomain())
+        assertEquals(outcome, outcome.toEntity().decodedEvent())
     }
 
     @Test
@@ -65,7 +66,7 @@ class TelemetryOutcomeCodecTest {
                 errorType = null,
             )
 
-        assertEquals(outcome, outcome.toEntity().toDomain())
+        assertEquals(outcome, outcome.toEntity().decodedEvent())
     }
 
     @Test
@@ -80,7 +81,7 @@ class TelemetryOutcomeCodecTest {
                     """{"eventId":"evt-inf-legacy","timestampMs":5,"provider":"OpenAI","modelId":"m","latencyMs":1,"success":false,"errorMessage":"boom","severity":"WARNING"}""",
             )
 
-        val domain = entity.toDomain() as InferenceOutcome
+        val domain = entity.decodedEvent() as InferenceOutcome
 
         assertNull(domain.failureClass)
         assertNull(domain.errorType)
@@ -98,7 +99,7 @@ class TelemetryOutcomeCodecTest {
                     """{"eventId":"evt-tool-legacy","timestampMs":6,"toolName":"web_search","latencyMs":1,"success":false,"severity":"WARNING"}""",
             )
 
-        val domain = entity.toDomain() as ToolOutcome
+        val domain = entity.decodedEvent() as ToolOutcome
 
         assertNull(domain.failureClass)
         assertNull(domain.errorType)
@@ -116,7 +117,7 @@ class TelemetryOutcomeCodecTest {
                     """{"eventId":"evt-inf-unknown","timestampMs":7,"provider":"OpenAI","modelId":"m","latencyMs":1,"success":false,"severity":"WARNING","failureClass":"BOGUS","errorType":"not_a_real_code"}""",
             )
 
-        val domain = entity.toDomain() as InferenceOutcome
+        val domain = entity.decodedEvent() as InferenceOutcome
 
         assertNull(domain.failureClass)
         assertEquals(OperationErrorType.UNKNOWN, domain.errorType)

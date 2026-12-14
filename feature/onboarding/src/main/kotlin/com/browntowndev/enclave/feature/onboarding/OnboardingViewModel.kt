@@ -3,10 +3,7 @@ package com.browntowndev.enclave.feature.onboarding
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.application.usecase.onboarding.CompleteOnboardingUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ConfirmAgeUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticErrorTrackingUseCase
@@ -77,7 +74,6 @@ class OnboardingViewModel
         private val applyApiModelMetadataDefaultsUseCase: ApplyApiModelMetadataDefaultsUseCase,
         private val fetchOpenRouterModelEndpointsUseCase: FetchOpenRouterModelEndpointsUseCase,
         fetchApiProviderModelDetailUseCase: FetchApiProviderModelDetailUseCase,
-        private val loggingPort: LoggingPort,
         private val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
         companion object {
@@ -99,7 +95,7 @@ class OnboardingViewModel
                 fetchApiProviderModelDetailUseCase = fetchApiProviderModelDetailUseCase,
                 saveMediaProviderUseCase = saveMediaProviderUseCase,
                 setDefaultModelUseCase = setDefaultModelUseCase,
-                loggingPort = loggingPort,
+                errorHandler = errorHandler,
             )
 
 
@@ -294,14 +290,10 @@ class OnboardingViewModel
                     throw e
                 } catch (e: Exception) {
                     if (!isStaleDiscovery(_uiState.value, generation, discoveryGeneration, providerUi, apiKeyAtLaunch, baseUrlAtLaunch)) {
-                        errorHandler.handleError(
-                            ViewModelErrorRequest(
-                                operationName = "onboarding.model.discovery",
-                                classification = FailureClassification.EXPECTED,
-                                userMessage = "",
-                                cause = e,
-                                devMessage = e.message,
-                            ),
+                        errorHandler.handleExpected(
+                            operationName = "onboarding.model.discovery",
+                            userMessage = "",
+                            cause = e,
                         )
                         _uiState.update { current ->
                             if (isStaleDiscovery(current, generation, discoveryGeneration, providerUi, apiKeyAtLaunch, baseUrlAtLaunch)) {
@@ -403,14 +395,10 @@ class OnboardingViewModel
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    errorHandler.handleError(
-                        ViewModelErrorRequest(
-                            operationName = "onboarding.model.openrouterEndpoints",
-                            classification = FailureClassification.EXPECTED,
-                            userMessage = "",
-                            cause = e,
-                            devMessage = e.message,
-                        ),
+                    errorHandler.handleExpected(
+                        operationName = "onboarding.model.openrouterEndpoints",
+                        userMessage = "",
+                        cause = e,
                     )
                     _uiState.update {
                         it.copy(
@@ -550,14 +538,10 @@ class OnboardingViewModel
                         )
                     if (result.isFailure) {
                         val failure = result.exceptionOrNull()
-                        errorHandler.handleError(
-                            ViewModelErrorRequest(
-                                operationName = "onboarding.provider.assign",
-                                classification = FailureClassification.EXPECTED,
-                                userMessage = "Failed to save provider",
-                                cause = failure,
-                                devMessage = failure?.message,
-                            ),
+                        errorHandler.handleExpected(
+                            operationName = "onboarding.provider.assign",
+                            userMessage = "Failed to save provider",
+                            cause = failure,
                         )
                         _uiState.update {
                             it.copy(
@@ -598,14 +582,10 @@ class OnboardingViewModel
                     val result = saveTtsProviderUseCase(ttsDraft)
                     if (result.isFailure) {
                         val failure = result.exceptionOrNull()
-                        errorHandler.handleError(
-                            ViewModelErrorRequest(
-                                operationName = "onboarding.tts.save",
-                                classification = FailureClassification.EXPECTED,
-                                userMessage = "Failed to save TTS provider",
-                                cause = failure,
-                                devMessage = failure?.message,
-                            ),
+                        errorHandler.handleExpected(
+                            operationName = "onboarding.tts.save",
+                            userMessage = "Failed to save TTS provider",
+                            cause = failure,
                         )
                         _uiState.update {
                             it.copy(
@@ -626,14 +606,10 @@ class OnboardingViewModel
                             )
                         val failure = outcome.failureOrNull()
                         if (failure != null) {
-                            errorHandler.handleError(
-                                ViewModelErrorRequest(
-                                    operationName = "onboarding.tts.setDefault",
-                                    classification = FailureClassification.EXPECTED,
-                                    userMessage = "Failed to set default TTS provider",
-                                    cause = failure,
-                                    devMessage = failure.message,
-                                ),
+                            errorHandler.handleExpected(
+                                operationName = "onboarding.tts.setDefault",
+                                userMessage = "Failed to set default TTS provider",
+                                cause = failure,
                             )
                             _uiState.update {
                                 it.copy(
@@ -654,14 +630,10 @@ class OnboardingViewModel
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    errorHandler.handleError(
-                        ViewModelErrorRequest(
-                            operationName = "onboarding.media.save",
-                            classification = FailureClassification.EXPECTED,
-                            userMessage = "Failed to save media provider",
-                            cause = e,
-                            devMessage = e.message,
-                        ),
+                    errorHandler.handleExpected(
+                        operationName = "onboarding.media.save",
+                        userMessage = "Failed to save media provider",
+                        cause = e,
                     )
                     _uiState.update {
                         it.copy(
@@ -884,14 +856,10 @@ private fun launchFetchTtsModels(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            errorHandler.handleError(
-                ViewModelErrorRequest(
-                    operationName = "onboarding.tts.discovery",
-                    classification = FailureClassification.EXPECTED,
-                    userMessage = "",
-                    cause = e,
-                    devMessage = e.message,
-                ),
+            errorHandler.handleExpected(
+                operationName = "onboarding.tts.discovery",
+                userMessage = "",
+                cause = e,
             )
             uiState.update { current ->
                 val currentDraft = current.ttsProviderAssetDraft

@@ -2,13 +2,13 @@ package com.browntowndev.enclave.core.infrastructure.data.cac
 
 import android.content.Context
 import androidx.hilt.work.HiltWorker
-import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase
-import com.browntowndev.enclave.core.infrastructure.data.download.remote.DownloadHttpErrors
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
-import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerOperationTelemetry
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.genericOperationErrorType
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -37,23 +37,20 @@ class CacIdleSessionWorker
         private val loggingPort: LoggingPort,
         private val telemetryEventPort: TelemetryEventPort,
         private val clock: Clock,
-    ) : CoroutineWorker(context, params) {
+    ) : TelemetryCoroutineWorker(context, params, telemetryEventPort, loggingPort, clock) {
+        override val telemetryOperationName: String = OPERATION_NAME
+        override val telemetryTag: String = TAG
+
+        override val telemetryRetryFallbackMessage: String = "cac_idle_retry"
+
+        override val telemetryFailureFallbackMessage: String = "cac_idle_failed"
+
         companion object {
             const val TAG = "CacIdleSessionWorker"
             const val OPERATION_NAME = "cac.session.idle.check"
         }
 
-        private var pendingFailure: WorkerFailureContext? = null
-
-        override suspend fun doWork(): Result {
-            pendingFailure = null
-            val startedMs = clock.currentTimeMillis()
-            val result = runWork()
-            emitOutcomeFor(result, startedMs)
-            return result
-        }
-
-        private suspend fun runWork(): Result =
+        override suspend fun runWork(recorder: WorkerFailureRecorder): Result =
             try {
                 val stopped = stopIdleCacSessionsUseCase()
                 loggingPort.debug(TAG, "CAC idle check finished; stopped $stopped session(s)")
@@ -66,36 +63,9 @@ class CacIdleSessionWorker
                     "CAC idle check failed (" + error.javaClass.simpleName + "); retrying",
                 )
                 val errorType = cacOperationErrorType(error)
-                recordFailure(errorType, "${errorType.code} after ${runAttemptCount + 1} attempts", error)
+                recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, error))
                 Result.retry()
             }
-
-        private fun recordFailure(
-            errorType: OperationErrorType,
-            boundedMessage: String,
-            throwable: Throwable? = null,
-        ) {
-            pendingFailure = WorkerFailureContext(errorType, boundedMessage, throwable)
-        }
-
-        private suspend fun emitOutcomeFor(
-            result: Result,
-            startedMs: Long,
-        ) {
-            WorkerOperationTelemetry.emitForResult(
-                telemetryEventPort = telemetryEventPort,
-                logger = loggingPort,
-                tag = TAG,
-                operationName = OPERATION_NAME,
-                result = result,
-                startedMs = startedMs,
-                nowMs = clock.currentTimeMillis(),
-                retryAttempt = runAttemptCount,
-                pendingFailure = pendingFailure,
-                retryFallbackMessage = "cac_idle_retry",
-                failureFallbackMessage = "cac_idle_failed",
-            )
-        }
     }
 
 private fun cacOperationErrorType(error: Throwable): OperationErrorType =
@@ -107,5 +77,5 @@ private fun cacOperationErrorType(error: Throwable): OperationErrorType =
         CacRemoteException.NotConfigured -> OperationErrorType.VALIDATION_FAILED
         CacRemoteException.InvalidUrl -> OperationErrorType.VALIDATION_FAILED
         CacRemoteException.NotMcpEndpoint -> OperationErrorType.VALIDATION_FAILED
-        else -> DownloadHttpErrors.operationErrorType(error)
+        else -> error.genericOperationErrorType()
     }

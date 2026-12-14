@@ -8,7 +8,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.browntowndev.enclave.BuildConfig
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
+import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -19,11 +21,10 @@ import kotlinx.coroutines.launch
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private val telemetryInstallIdKey = stringPreferencesKey("telemetry_install_id")
+private val telemetryInstallIdKey = stringPreferencesKey(SettingsPreferenceKeys.TELEMETRY_INSTALL_ID)
 
 /**
  * Production [TelemetryCorrelationProvider] (ENC-840), built on the same
@@ -63,7 +64,6 @@ class TelemetryCorrelationProviderImpl
         )
 
         private val installId = MutableStateFlow<String?>(null)
-        private val installIdPersistScheduled = AtomicBoolean(false)
 
         init {
             dataStore.data
@@ -72,10 +72,26 @@ class TelemetryCorrelationProviderImpl
                 .onEach { stored ->
                     if (stored != null) {
                         installId.value = stored
-                    } else if (installIdPersistScheduled.compareAndSet(false, true)) {
+                    } else {
+                        // Null after a value was set means the key was cleared
+                        // (e.g. account deletion): drop the stale id at once
+                        // and generate a replacement. The edit transform only
+                        // writes when the key is still absent, so a value that
+                        // appeared in between is never clobbered; a failed
+                        // write is caught here and retried on the next
+                        // emission instead of escaping to the scope handler.
+                        installId.value = null
                         applicationScope.launch {
-                            dataStore.edit { preferences ->
-                                preferences[telemetryInstallIdKey] = UUID.randomUUID().toString()
+                            try {
+                                dataStore.edit { preferences ->
+                                    if (preferences[telemetryInstallIdKey] == null) {
+                                        preferences[telemetryInstallIdKey] = UUID.randomUUID().toString()
+                                    }
+                                }
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (_: Exception) {
+                                // Retry happens on the next DataStore emission.
                             }
                         }
                     }

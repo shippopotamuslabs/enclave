@@ -85,42 +85,54 @@ class PlayStreamingTtsAudioUseCase
                         )
 
                     if (streamingService != null) {
-                        // Provider supports streaming — use low-latency streaming path
-                        streamingAudioPlayer.initialize(StreamingAudioConfig.PCM_16_24KHZ_MONO)
-                        emit(StreamingPlaybackStatus.Playing)
+                        // Provider supports streaming — use low-latency streaming path.
+                        // The initialized player must be stopped when the stream is
+                        // cancelled or fails with an Error, not only on ordinary
+                        // Exception/Error-chunk paths; stop() is a plain
+                        // non-suspend fun and is safe from a cancelled coroutine.
+                        try {
+                            streamingAudioPlayer.initialize(StreamingAudioConfig.PCM_16_24KHZ_MONO)
+                            emit(StreamingPlaybackStatus.Playing)
 
-                        var hasError = false
-                        var hasStartedPlayback = false
+                            var hasError = false
+                            var hasStartedPlayback = false
 
-                        streamingService
-                            .synthesizeSpeechStreaming(
-                                text = text,
-                                voice = ttsAsset.voiceName,
-                                modelId = ttsAsset.modelName,
-                            ).collect { chunk ->
-                                when (chunk) {
-                                    is TtsAudioChunk.Data -> {
-                                        streamingAudioPlayer.enqueueChunk(chunk.bytes)
-                                        if (!hasStartedPlayback) {
-                                            streamingAudioPlayer.startPlayback()
-                                            hasStartedPlayback = true
+                            streamingService
+                                .synthesizeSpeechStreaming(
+                                    text = text,
+                                    voice = ttsAsset.voiceName,
+                                    modelId = ttsAsset.modelName,
+                                ).collect { chunk ->
+                                    when (chunk) {
+                                        is TtsAudioChunk.Data -> {
+                                            streamingAudioPlayer.enqueueChunk(chunk.bytes)
+                                            if (!hasStartedPlayback) {
+                                                streamingAudioPlayer.startPlayback()
+                                                hasStartedPlayback = true
+                                            }
+                                        }
+
+                                        is TtsAudioChunk.Done -> {
+                                        }
+
+                                        is TtsAudioChunk.Error -> {
+                                            streamingAudioPlayer.stop()
+                                            hasError = true
+                                            emit(StreamingPlaybackStatus.Error(chunk.message, chunk.cause))
+                                            return@collect
                                         }
                                     }
-
-                                    is TtsAudioChunk.Done -> {
-                                    }
-
-                                    is TtsAudioChunk.Error -> {
-                                        streamingAudioPlayer.stop()
-                                        hasError = true
-                                        emit(StreamingPlaybackStatus.Error(chunk.message, chunk.cause))
-                                        return@collect
-                                    }
                                 }
-                            }
 
-                        if (!hasError) {
-                            emit(StreamingPlaybackStatus.Completed)
+                            if (!hasError) {
+                                emit(StreamingPlaybackStatus.Completed)
+                            }
+                        } catch (e: CancellationException) {
+                            streamingAudioPlayer.stop()
+                            throw e
+                        } catch (e: Error) {
+                            streamingAudioPlayer.stop()
+                            throw e
                         }
                     } else {
                         // Provider doesn't support streaming — fall back to batch mode

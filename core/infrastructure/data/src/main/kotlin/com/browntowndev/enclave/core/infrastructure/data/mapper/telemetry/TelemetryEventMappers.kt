@@ -72,22 +72,34 @@ fun ProviderMetric.toEntity(): TelemetryEventEntity =
         payloadJson = encodeProviderMetric(redactProviderMetric(this)),
     )
 
-fun TelemetryEventEntity.toDomain(): Any =
-    when (eventType) {
-        EVENT_INFERENCE_OUTCOME -> decodeInferenceOutcome(payloadJson)
-        EVENT_TOOL_OUTCOME -> decodeToolOutcome(payloadJson)
-        EVENT_OPERATION_OUTCOME -> decodeOperationOutcome(payloadJson)
-        EVENT_PROVIDER_METRIC -> decodeProviderMetric(payloadJson)
-        else -> error("Unsupported telemetry event type: $eventType")
-    }
-
 /**
- * Upload-path decode (ENC-281): legacy exception-record rows return
- * null so the emitter consumes and drops them; every other kind
- * decodes via [toDomain] (unknown kinds still throw to the fallback).
+ * The single decode result for an outbox row (ENC-281): every current
+ * kind decodes to [Decoded]; legacy exception-record rows become
+ * [LegacyDrop] so the emitter consumes and drops them without wedging
+ * the batch. Unknown kinds still throw to the emitter's fallback.
  */
-fun TelemetryEventEntity.toDomainOrNull(): Any? =
-    if (eventType == LEGACY_EVENT_EXCEPTION_RECORD) null else toDomain()
+sealed interface TelemetryDecodeResult {
+    data class Decoded(
+        val event: Any,
+    ) : TelemetryDecodeResult
+
+    data object LegacyDrop : TelemetryDecodeResult
+}
+
+fun TelemetryEventEntity.decode(): TelemetryDecodeResult =
+    if (eventType == LEGACY_EVENT_EXCEPTION_RECORD) {
+        TelemetryDecodeResult.LegacyDrop
+    } else {
+        TelemetryDecodeResult.Decoded(
+            when (eventType) {
+                EVENT_INFERENCE_OUTCOME -> decodeInferenceOutcome(payloadJson)
+                EVENT_TOOL_OUTCOME -> decodeToolOutcome(payloadJson)
+                EVENT_OPERATION_OUTCOME -> decodeOperationOutcome(payloadJson)
+                EVENT_PROVIDER_METRIC -> decodeProviderMetric(payloadJson)
+                else -> error("Unsupported telemetry event type: $eventType")
+            },
+        )
+    }
 
 private fun redactInferenceOutcome(outcome: InferenceOutcome): InferenceOutcome =
     outcome.copy(errorMessage = TelemetryPayloadRedactor.redact(outcome.errorMessage))
@@ -153,6 +165,9 @@ private fun encodeOperationOutcome(outcome: OperationOutcome): String =
         outcome.retryAttempt?.let { put("retryAttempt", JsonPrimitive(it)) }
         outcome.isTerminal?.let { put("isTerminal", JsonPrimitive(it)) }
         outcome.correlationId?.let { put("correlationId", JsonPrimitive(it)) }
+        outcome.sessionId?.let { put("sessionId", JsonPrimitive(it)) }
+        outcome.installIdHash?.let { put("installIdHash", JsonPrimitive(it)) }
+        outcome.appVersion?.let { put("appVersion", JsonPrimitive(it)) }
     }.toString()
 
 private fun encodeProviderMetric(metric: ProviderMetric): String =
@@ -224,6 +239,9 @@ private fun decodeOperationOutcome(payloadJson: String): OperationOutcome {
         retryAttempt = json.intOrNull("retryAttempt"),
         isTerminal = json.booleanOrNull("isTerminal"),
         correlationId = json.stringOrNull("correlationId"),
+        sessionId = json.stringOrNull("sessionId"),
+        installIdHash = json.stringOrNull("installIdHash"),
+        appVersion = json.stringOrNull("appVersion"),
     )
 }
 

@@ -271,6 +271,43 @@ class PersistAccumulatedChatMessagesUseCaseTest {
         }
 
     @Test
+    fun `embedding Error still persists remaining messages and extracted flags before propagating`() =
+        runTest {
+            val chatRepository = FakeChatPort()
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.COUNCIL,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = chatRepository,
+                )
+            val error = AssertionError("embedding boom")
+            val embeddingEngine = FakeEmbeddingEngine().apply { failure = error }
+            val persistUseCase =
+                persistUseCase(
+                    chatRepository,
+                    extractedUrls = setOf("https://example.com/page1"),
+                    embeddingEngine = embeddingEngine,
+                )
+
+            manager.reduce(MessageGenerationState.GeneratingText("first reply", ModelType.DRAFT_ONE))
+            manager.reduce(MessageGenerationState.GeneratingText("second reply", ModelType.MAIN))
+            manager.reduce(MessageGenerationState.Finished(ModelType.DRAFT_ONE))
+            manager.reduce(MessageGenerationState.Finished(ModelType.MAIN))
+
+            val thrown = assertThrows<AssertionError> { persistUseCase(manager) }
+            assertSame(error, thrown)
+            // Both messages were persisted despite the first embedding Error.
+            assertEquals(2, chatRepository.persistAllMessageDataCalls.size)
+            // The extracted-flag step after the loop still ran.
+            assertEquals(
+                listOf(listOf("https://example.com/page1")),
+                chatRepository.markWebSearchSourcesExtractedCalls,
+            )
+        }
+
+    @Test
     fun `extracted-flag Exception is degraded and messages stay saved`() =
         runTest {
             val chatRepository = FakeChatPort().apply {

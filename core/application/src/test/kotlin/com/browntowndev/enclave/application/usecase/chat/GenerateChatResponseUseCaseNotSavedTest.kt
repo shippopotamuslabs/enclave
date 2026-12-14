@@ -3,12 +3,14 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.application.port.repository.ChatPort
-import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
 import com.browntowndev.enclave.application.usecase.FakeInferenceLockManager
 import com.browntowndev.enclave.application.usecase.FakePipelineExecutor
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatInferenceExecutorPort
+import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
+import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
+import com.browntowndev.enclave.core.testing.FatalTestError
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
@@ -31,7 +33,9 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.Test
 
 class GenerateChatResponseUseCaseNotSavedTest {
@@ -43,7 +47,7 @@ class GenerateChatResponseUseCaseNotSavedTest {
     fun `persist failure emits completed but not saved terminal snapshot`() =
         runTest {
             val chatRepository = FakeChatPort().apply { persistAllMessageDataFailure = IllegalStateException("db write failed") }
-            val snapshotPort = RecordingActiveChatTurnSnapshotPort()
+            val snapshotPort = FakeActiveChatTurnSnapshotPort()
             val useCase =
                 createUseCase(
                     chatRepository = chatRepository,
@@ -59,7 +63,7 @@ class GenerateChatResponseUseCaseNotSavedTest {
             assertNull(finalSnapshot.failureErrorCategory)
             assertTrue(chatRepository.persistAllMessageDataCalls.any { it.messageId == assistantMessageId })
             assertTrue(
-                snapshotPort.published.last().second.messages.getValue(assistantMessageId).completedButNotSaved,
+                snapshotPort.publishes.last().second.messages.getValue(assistantMessageId).completedButNotSaved,
             )
         }
 
@@ -72,7 +76,7 @@ class GenerateChatResponseUseCaseNotSavedTest {
                 createUseCase(
                     chatRepository = chatRepository,
                     embeddingEngine = embeddingEngine,
-                    snapshotPort = RecordingActiveChatTurnSnapshotPort(),
+                    snapshotPort = FakeActiveChatTurnSnapshotPort(),
                 )
 
             val emissions = useCase.invokeFast().toList()
@@ -95,7 +99,7 @@ class GenerateChatResponseUseCaseNotSavedTest {
             val useCase =
                 createUseCase(
                     chatRepository = chatRepository,
-                    snapshotPort = RecordingActiveChatTurnSnapshotPort(),
+                    snapshotPort = FakeActiveChatTurnSnapshotPort(),
                 )
 
             val emissions = useCase.invokeFast().toList()
@@ -118,7 +122,7 @@ class GenerateChatResponseUseCaseNotSavedTest {
             val useCase =
                 createUseCase(
                     chatRepository = chatRepository,
-                    snapshotPort = RecordingActiveChatTurnSnapshotPort(),
+                    snapshotPort = FakeActiveChatTurnSnapshotPort(),
                 )
 
             val deferred = async { useCase.invokeFast().toList() }
@@ -126,6 +130,87 @@ class GenerateChatResponseUseCaseNotSavedTest {
 
             assertTrue(deferred.isCancelled)
             assertTrue(deferred.getCompletionExceptionOrNull() is CancellationException)
+        }
+
+    @Test
+    fun `failed turn persist failure keeps failure semantics without not-saved flag`() =
+        runTest {
+            val chatRepository = FakeChatPort().apply { persistAllMessageDataFailure = IllegalStateException("db write failed") }
+            val useCase =
+                createUseCase(
+                    chatRepository = chatRepository,
+                    snapshotPort = FakeActiveChatTurnSnapshotPort(),
+                    executorFlow =
+                        flow {
+                            emit(MessageGenerationState.GeneratingText("partial", ModelType.FAST))
+                            emit(
+                                MessageGenerationState.Failed(
+                                    IllegalStateException("provider failed"),
+                                    ModelType.FAST,
+                                ),
+                            )
+                        },
+                )
+
+            val emissions = useCase.invokeFast().toList()
+
+            val finalSnapshot = emissions.last().messages.getValue(assistantMessageId)
+            assertFalse(finalSnapshot.completedButNotSaved)
+            assertTrue(finalSnapshot.failureErrorCategory != null)
+            assertTrue(
+                emissions.none { emission ->
+                    emission.messages.values.any { it.completedButNotSaved }
+                },
+            )
+        }
+
+    @Test
+    fun `snapshot reconciliation failure degrades and still persists`() =
+        runTest {
+            val chatRepository = FakeChatPort()
+            val snapshotPort =
+                FakeActiveChatTurnSnapshotPort().apply {
+                    getSnapshotFailure = IllegalStateException("snapshot unavailable")
+                }
+            val useCase =
+                createUseCase(
+                    chatRepository = chatRepository,
+                    snapshotPort = snapshotPort,
+                )
+
+            val emissions = useCase.invokeFast().toList()
+
+            val finalSnapshot = emissions.last().messages.getValue(assistantMessageId)
+            assertEquals("final chunk", finalSnapshot.content)
+            assertFalse(finalSnapshot.completedButNotSaved)
+            assertTrue(
+                chatRepository.persistAllMessageDataCalls.any {
+                    it.messageId == assistantMessageId && it.content == "final chunk"
+                },
+            )
+        }
+
+    @Test
+    fun `embedding Error propagates unchanged instead of reporting not saved`() =
+        runTest {
+            val chatRepository = FakeChatPort()
+            val error = FatalTestError(9)
+            val embeddingEngine = FakeEmbeddingEngine().apply { failure = error }
+            val useCase =
+                createUseCase(
+                    chatRepository = chatRepository,
+                    embeddingEngine = embeddingEngine,
+                    snapshotPort = FakeActiveChatTurnSnapshotPort(),
+                )
+
+            val thrown = assertThrows<FatalTestError> { useCase.invokeFast().toList() }
+            assertSame(error, thrown)
+            // The DB write already happened before embedding failed.
+            assertTrue(
+                chatRepository.persistAllMessageDataCalls.any {
+                    it.messageId == assistantMessageId && it.content == "final chunk"
+                },
+            )
         }
 
     private fun GenerateChatResponseUseCase.invokeFast() =
@@ -142,6 +227,11 @@ class GenerateChatResponseUseCaseNotSavedTest {
         chatRepository: ChatPort,
         snapshotPort: ActiveChatTurnSnapshotPort,
         embeddingEngine: FakeEmbeddingEngine = FakeEmbeddingEngine(),
+        executorFlow: Flow<MessageGenerationState> =
+            flow {
+                emit(MessageGenerationState.GeneratingText("final chunk", ModelType.FAST))
+                emit(MessageGenerationState.Finished(ModelType.FAST))
+            },
     ): GenerateChatResponseUseCase {
         val messageRepository =
             FakeMessagePort(
@@ -157,18 +247,14 @@ class GenerateChatResponseUseCaseNotSavedTest {
             )
         val chatInferenceExecutor =
             FakeChatInferenceExecutorPort().apply {
-                flow =
-                    flow {
-                        emit(MessageGenerationState.GeneratingText("final chunk", ModelType.FAST))
-                        emit(MessageGenerationState.Finished(ModelType.FAST))
-                    }
+                flow = executorFlow
             }
         return GenerateChatResponseUseCase(
             pipelineExecutor = FakePipelineExecutor(),
             chatRepository = chatRepository,
             messageRepository = messageRepository,
             activeModelProvider = FakeActiveModelProvider(),
-            extractedUrlTracker = noOpExtractedUrlTracker(),
+            extractedUrlTracker = FakeExtractedUrlTracker(),
             chatInferenceExecutor = chatInferenceExecutor,
             embeddingEngine = embeddingEngine,
             activeChatTurnSnapshotPort = snapshotPort,
@@ -176,51 +262,4 @@ class GenerateChatResponseUseCaseNotSavedTest {
         )
     }
 
-    private fun noOpExtractedUrlTracker(): ExtractedUrlTrackerPort =
-        object : ExtractedUrlTrackerPort {
-            override val urls: Set<String> get() = emptySet()
-
-            override fun add(url: String) = Unit
-
-            override fun clear() = Unit
-        }
-
-    private class RecordingActiveChatTurnSnapshotPort : ActiveChatTurnSnapshotPort {
-        val published = mutableListOf<Pair<ActiveChatTurnKey, AccumulatedMessages>>()
-
-        override fun observe(key: ActiveChatTurnKey): Flow<AccumulatedMessages?> = flowOf(null)
-
-        override suspend fun publish(
-            key: ActiveChatTurnKey,
-            snapshot: AccumulatedMessages,
-        ) {
-            published += key to snapshot
-        }
-
-        override suspend fun markWebSearchSourcesExtracted(
-            key: ActiveChatTurnKey,
-            urls: List<String>,
-        ) = Unit
-
-        override suspend fun acknowledgeHandoff(key: ActiveChatTurnKey) = Unit
-
-        override suspend fun attachArtifact(
-            key: ActiveChatTurnKey,
-            assistantMessageId: MessageId,
-            artifact: com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest,
-        ) = Unit
-
-        override suspend fun attachMedia(
-            key: ActiveChatTurnKey,
-            assistantMessageId: MessageId,
-            mediaUris: List<String>,
-            mediaIds: List<String>,
-            mediaTypes: List<String>,
-            prompts: List<String>,
-        ) = Unit
-
-        override suspend fun clear(key: ActiveChatTurnKey) = Unit
-
-        override suspend fun getSnapshot(key: ActiveChatTurnKey): AccumulatedMessages? = null
-    }
 }

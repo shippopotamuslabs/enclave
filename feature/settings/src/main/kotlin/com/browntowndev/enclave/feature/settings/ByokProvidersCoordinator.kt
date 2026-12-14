@@ -32,6 +32,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
 
+private const val OPERATION_PROVIDERS_API_MODELS_FETCH = "settings.providers.api.models.fetch"
+
 internal class ByokProvidersCoordinator
     @Inject
     constructor(
@@ -248,7 +250,7 @@ internal class ByokProvidersCoordinator
             apiState.update { it.copy(isDiscoveringApiModels = true) }
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    "settings.providers.api.models.fetch",
+                    OPERATION_PROVIDERS_API_MODELS_FETCH,
                     "Failed to fetch provider models",
                     "Failed to fetch models",
                     classification = FailureClassification.EXPECTED,
@@ -554,7 +556,7 @@ internal class ByokProvidersCoordinator
             apiState.update { it.copy(isDiscoveringApiModels = true) }
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    "settings.providers.api.models.fetch",
+                    OPERATION_PROVIDERS_API_MODELS_FETCH,
                     "Failed to fetch provider models on re-entry",
                     "Failed to fetch models",
                     classification = FailureClassification.EXPECTED,

@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.tts.media
 
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.application.port.media.TtsMediaStream
 import com.browntowndev.enclave.application.port.media.TtsMediaStreamServicePort
 import com.browntowndev.enclave.core.infrastructure.inference.OpenAiClientProviderPort
@@ -26,7 +26,7 @@ class OpenAiMediaStreamService
         private val clientProvider: OpenAiClientProviderPort,
         private val apiKey: String,
         private val baseUrl: String?,
-        private val logger: LoggingPort,
+        private val logger: LocalLoggingPort,
     ) : TtsMediaStreamServicePort {
         override suspend fun openStream(
             text: String,

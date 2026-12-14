@@ -36,6 +36,14 @@ class DownloadModelFilesUseCase
         private val fileDownloader: FileDownloaderPort,
         private val modelUrlProvider: ModelUrlProviderPort,
     ) {
+        companion object {
+            /** Prefix of the per-file timeout failure text this use case produces. */
+            const val TIMED_OUT_MESSAGE_PREFIX = "Download timed out"
+
+            /** Prefix of the per-file connection-reset failure text this use case produces. */
+            const val CONNECTION_RESET_MESSAGE_PREFIX = "Connection reset"
+        }
+
         data class Outcome(
             val downloadedShas: List<String>,
             val failuresBySha: Map<String, String>,
@@ -84,11 +92,11 @@ class DownloadModelFilesUseCase
                                     delay(500)
                                     null
                                 } catch (e: SocketTimeoutException) {
-                                    failures[spec.sha256] = "Download timed out: ${e.message}"
+                                    failures[spec.sha256] = "$TIMED_OUT_MESSAGE_PREFIX: ${e.message}"
                                     delay(500)
                                     null
                                 } catch (e: SocketException) {
-                                    failures[spec.sha256] = "Connection reset: ${e.message}"
+                                    failures[spec.sha256] = "$CONNECTION_RESET_MESSAGE_PREFIX: ${e.message}"
                                     delay(500)
                                     null
                                 } catch (e: Exception) {
@@ -104,8 +112,8 @@ class DownloadModelFilesUseCase
 
         private fun errorMessageFor(e: FileDownloadException): String =
             when (val cause = e.cause) {
-                is SocketTimeoutException -> "Download timed out: ${cause.message}"
-                is SocketException -> "Connection reset: ${cause.message}"
+                is SocketTimeoutException -> "$TIMED_OUT_MESSAGE_PREFIX: ${cause.message}"
+                is SocketException -> "$CONNECTION_RESET_MESSAGE_PREFIX: ${cause.message}"
                 else -> e.message ?: "Download failed"
             }
 

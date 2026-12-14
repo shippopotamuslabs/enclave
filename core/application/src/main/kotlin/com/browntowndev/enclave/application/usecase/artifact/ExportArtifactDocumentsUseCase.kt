@@ -120,11 +120,8 @@ open class ExportArtifactDocumentsUseCase
                 throw e
             } catch (e: Exception) {
                 Result.failure(e)
-            } catch (t: Throwable) {
-                t.propagate()
             }
-
-        private fun Throwable.propagate(): Nothing = throw this
+            // Error propagates unchanged: never wrapped into Result.failure.
 
         private fun sanitizeBaseFileName(title: String): String =
             title

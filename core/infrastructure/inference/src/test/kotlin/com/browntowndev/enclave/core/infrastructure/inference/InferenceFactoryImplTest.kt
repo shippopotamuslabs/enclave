@@ -31,6 +31,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
+import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.google.genai.Client
@@ -811,7 +812,7 @@ class InferenceFactoryImplTest {
                     factory.withInferenceService(ModelType.FAST) { it }
                 }.exceptionOrNull()
 
-            assertTrue(thrown is IllegalStateException, "expected IllegalStateException but was $thrown")
+            assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
             assertEquals("No default assignment for FAST", thrown?.message)
         }
 
@@ -827,7 +828,7 @@ class InferenceFactoryImplTest {
                     factory.withInferenceService(ModelType.FAST) { it }
                 }.exceptionOrNull()
 
-            assertTrue(thrown is IllegalStateException, "expected IllegalStateException but was $thrown")
+            assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
             assertEquals("No local or API config assigned for FAST", thrown?.message)
         }
 
@@ -847,7 +848,7 @@ class InferenceFactoryImplTest {
                     factory.withInferenceService(ModelType.FAST) { it }
                 }.exceptionOrNull()
 
-            assertTrue(thrown is IllegalStateException, "expected IllegalStateException but was $thrown")
+            assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
             assertEquals("No asset found for config $localConfigId (FAST)", thrown?.message)
         }
 
@@ -861,7 +862,7 @@ class InferenceFactoryImplTest {
                     factory.withInferenceServiceForLocalConfig(configId) { it }
                 }.exceptionOrNull()
 
-            assertTrue(thrown is IllegalStateException, "expected IllegalStateException but was $thrown")
+            assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
             assertEquals("No override asset found for config $configId", thrown?.message)
         }
 

@@ -11,7 +11,6 @@ import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.telemetry.CorrelationIdGenerator
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -89,26 +88,6 @@ class ViewModelErrorHandlerImpl
             }
         }
 
-        override fun coroutineExceptionHandler(
-            operationName: String,
-            devMessage: String,
-            userMessage: String,
-            classification: FailureClassification,
-            errorType: OperationErrorType?,
-        ): CoroutineExceptionHandler =
-            CoroutineExceptionHandler { _, throwable ->
-                handleError(
-                    ViewModelErrorRequest(
-                        operationName = operationName,
-                        classification = classification,
-                        userMessage = userMessage,
-                        cause = throwable,
-                        errorType = errorType,
-                        devMessage = devMessage,
-                    ),
-                )
-            }
-
         /**
          * Exceptional-without-cause is a caller bug; synthesizing a marked
          * throwable keeps the failure recorded instead of silently dropped.
@@ -141,19 +120,20 @@ class ViewModelErrorHandlerImpl
                     } catch (e: CancellationException) {
                         throw e
                     } catch (t: Throwable) {
-                        loggingPort.warning(
-                            TAG,
-                            "Failed to emit operation outcome telemetry: ${TelemetryPiiScrubber.scrub(t.message).orEmpty()}",
-                        )
+                        logEmitFailure(t)
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
-                loggingPort.warning(
-                    TAG,
-                    "Failed to emit operation outcome telemetry: ${TelemetryPiiScrubber.scrub(t.message).orEmpty()}",
-                )
+                logEmitFailure(t)
             }
+        }
+
+        private fun logEmitFailure(throwable: Throwable) {
+            loggingPort.warning(
+                TAG,
+                "Failed to emit operation outcome telemetry: ${TelemetryPiiScrubber.scrub(throwable.message).orEmpty()}",
+            )
         }
     }

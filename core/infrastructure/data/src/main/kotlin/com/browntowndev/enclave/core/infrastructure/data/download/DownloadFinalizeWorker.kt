@@ -4,7 +4,6 @@ import android.app.ForegroundServiceStartNotAllowedException
 import android.content.Context
 import androidx.annotation.Keep
 import androidx.hilt.work.HiltWorker
-import androidx.work.CoroutineWorker
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
@@ -14,8 +13,9 @@ import com.browntowndev.enclave.core.infrastructure.data.download.remote.Downloa
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.download.ModelConfig
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
-import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerOperationTelemetry
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.formatBytes
@@ -44,7 +44,14 @@ class DownloadFinalizeWorker
         private val logger: LoggingPort,
         private val telemetryEventPort: TelemetryEventPort,
         private val clock: Clock,
-    ) : CoroutineWorker(context, workerParams) {
+    ) : TelemetryCoroutineWorker(context, workerParams, telemetryEventPort, logger, clock) {
+        override val telemetryOperationName: String = OPERATION_NAME
+        override val telemetryTag: String = TAG
+
+        override val telemetryRetryFallbackMessage: String = "finalize_retry"
+
+        override val telemetryFailureFallbackMessage: String = "finalize_failed"
+
         companion object {
             private const val TAG = "DownloadFinalizeWorker"
             const val OPERATION_NAME = "model.finalize"
@@ -58,35 +65,7 @@ class DownloadFinalizeWorker
 
         private var lastNotificationUpdateMs = 0L
 
-        /**
-         * Failure context captured at a failure site inside [runWork] and
-         * consumed once by this wrapper (ENC-834). Reset on every
-         * invocation so a re-run on the same instance cannot emit stale
-         * or duplicate outcomes.
-         */
-        private var pendingFailure: WorkerFailureContext? = null
-
-        /**
-         * Worker-boundary emission wrapper (ENC-834): delegates to
-         * [runWork], then emits exactly one operation outcome for the
-         * invocation. Success emits SUCCESS; `Result.retry()` emits an
-         * EXPECTED failure (never an exceptional record);
-         * `Result.failure` emits an EXCEPTIONAL terminal failure and
-         * records it exactly once via `recordExceptionalFailure`.
-         * `CancellationException` propagates out of [runWork] and emits
-         * nothing (WorkManager cancellation). No consent gating here:
-         * the telemetry repository drops at persist while opted out
-         * (ENC-672), same as inference outcome paths.
-         */
-        override suspend fun doWork(): Result {
-            pendingFailure = null
-            val startedMs = clock.currentTimeMillis()
-            val result = runWork()
-            emitOutcomeFor(result, startedMs)
-            return result
-        }
-
-        private suspend fun runWork(): Result {
+        override suspend fun runWork(recorder: WorkerFailureRecorder): Result {
             try {
                 notificationManager.createNotificationChannel()
                 val cancelIntent =
@@ -101,7 +80,7 @@ class DownloadFinalizeWorker
                 )
             } catch (e: ForegroundServiceStartNotAllowedException) {
                 logger.warning(TAG, "Foreground not allowed (app not in foreground), returning retry: ${e.message}")
-                recordFailure(DownloadHttpErrors.operationErrorType(e), "foreground_not_allowed", e)
+                recorder.recordFailure(DownloadHttpErrors.operationErrorType(e), "foreground_not_allowed", e)
                 return Result.retry()
             } catch (e: CancellationException) {
                 throw e
@@ -121,6 +100,7 @@ class DownloadFinalizeWorker
                 val sessionId =
                     inputData.getString(DownloadWorkKeys.KEY_SESSION_ID)
                         ?: return failWithError(
+                            recorder,
                             "Missing required input: ${DownloadWorkKeys.KEY_SESSION_ID}",
                             failure = WorkerFailureContext(OperationErrorType.VALIDATION_FAILED, "missing_session_id"),
                         )
@@ -128,6 +108,7 @@ class DownloadFinalizeWorker
                 val requestKindStr =
                     inputData.getString(DownloadWorkKeys.KEY_REQUEST_KIND)
                         ?: return failWithError(
+                            recorder,
                             "Missing required input: ${DownloadWorkKeys.KEY_REQUEST_KIND}",
                             sessionId,
                             "",
@@ -140,6 +121,7 @@ class DownloadFinalizeWorker
                         REQUEST_RESTORE -> FinalizeDownloadUseCase.RequestKind.RESTORE
                         else ->
                             return failWithError(
+                                recorder,
                                 "Unknown request kind: $requestKindStr",
                                 sessionId,
                                 requestKindStr,
@@ -175,17 +157,26 @@ class DownloadFinalizeWorker
                         )
                 ) {
                     FinalizeDownloadUseCase.Outcome.Success -> successResult(sessionId, requestKindStr)
-                    FinalizeDownloadUseCase.Outcome.Retry -> {
-                        recordFailure(OperationErrorType.UNKNOWN, "remote_config_fetch_failed")
+                    is FinalizeDownloadUseCase.Outcome.Retry -> {
+                        // Classify by the carried fetch cause (message
+                        // fallback) instead of a blanket UNKNOWN, so retry
+                        // telemetry distinguishes 5xx/timeout/offline (ENC-834).
+                        val errorType =
+                            outcome.cause?.let { DownloadHttpErrors.operationErrorType(it) }
+                                ?: DownloadHttpErrors.operationErrorType(outcome.message)
+                        recorder.recordFailure(WorkerFailureContext(errorType, errorType.code, outcome.cause))
                         Result.retry()
                     }
                     is FinalizeDownloadUseCase.Outcome.Failure -> {
-                        val errorType = DownloadHttpErrors.operationErrorType(outcome.message)
+                        val errorType =
+                            outcome.cause?.let { DownloadHttpErrors.operationErrorType(it) }
+                                ?: DownloadHttpErrors.operationErrorType(outcome.message)
                         failWithError(
+                            recorder,
                             outcome.message,
                             sessionId,
                             requestKindStr,
-                            failure = WorkerFailureContext(errorType, errorType.code),
+                            failure = WorkerFailureContext(errorType, errorType.code, outcome.cause),
                         )
                     }
                 }
@@ -194,15 +185,15 @@ class DownloadFinalizeWorker
             } catch (e: Exception) {
                 logger.error(TAG, "Finalization error: ${e.message}", e)
                 val errorType = DownloadHttpErrors.operationErrorType(e)
-                val failure =
-                    WorkerFailureContext(errorType, "${errorType.code} after ${runAttemptCount + 1} attempts", e)
+                val failure = WorkerFailureContext.forAttempt(errorType, runAttemptCount, e)
                 if (runAttemptCount >= ModelConfig.MAX_RETRY_ATTEMPTS) {
                     failWithError(
+                        recorder,
                         "Finalization failed after ${runAttemptCount + 1} attempts: ${e.message}",
                         failure = failure,
                     )
                 } else {
-                    recordFailure(failure)
+                    recorder.recordFailure(failure)
                     Result.retry()
                 }
             }
@@ -278,12 +269,13 @@ class DownloadFinalizeWorker
             }
 
         private fun failWithError(
+            recorder: WorkerFailureRecorder,
             errorMessage: String,
             sessionId: String = "",
             requestKind: String = "",
-            failure: WorkerFailureContext? = null,
+            failure: WorkerFailureContext,
         ): Result {
-            if (failure != null) recordFailure(failure)
+            recorder.recordFailure(failure)
             return Result.failure(
                 workDataOf(
                     DownloadWorkKeys.KEY_ERROR_MESSAGE to errorMessage,
@@ -291,37 +283,6 @@ class DownloadFinalizeWorker
                     DownloadWorkKeys.KEY_REQUEST_KIND to requestKind,
                     DownloadWorkKeys.KEY_WORKER_STAGE to DownloadWorkKeys.STAGE_FINALIZE,
                 ),
-            )
-        }
-
-        private fun recordFailure(
-            errorType: OperationErrorType,
-            boundedMessage: String,
-            throwable: Throwable? = null,
-        ) {
-            recordFailure(WorkerFailureContext(errorType, boundedMessage, throwable))
-        }
-
-        private fun recordFailure(failure: WorkerFailureContext) {
-            pendingFailure = failure
-        }
-
-        private suspend fun emitOutcomeFor(
-            result: Result,
-            startedMs: Long,
-        ) {
-            WorkerOperationTelemetry.emitForResult(
-                telemetryEventPort = telemetryEventPort,
-                logger = logger,
-                tag = TAG,
-                operationName = OPERATION_NAME,
-                result = result,
-                startedMs = startedMs,
-                nowMs = clock.currentTimeMillis(),
-                retryAttempt = runAttemptCount,
-                pendingFailure = pendingFailure,
-                retryFallbackMessage = "finalize_retry",
-                failureFallbackMessage = "finalize_failed",
             )
         }
     }

@@ -46,6 +46,7 @@ class ModelDownloadWorkerTest {
     /** Minimal [FileDownloaderPort] fake (ENC-28); set [failure] to fail downloads. */
     private class FakeFileDownloader : FileDownloaderPort {
         var failure: Throwable? = null
+        var failuresByFilename: Map<String, Throwable> = emptyMap()
 
         override suspend fun downloadFile(
             config: FileDownloaderPort.FileDownloadConfig,
@@ -54,6 +55,7 @@ class ModelDownloadWorkerTest {
             existingBytes: Long,
             progressCallback: FileDownloaderPort.ProgressCallback?,
         ): FileDownloaderPort.DownloadResult {
+            failuresByFilename[config.filename]?.let { throw it }
             failure?.let { throw it }
             return FileDownloaderPort.DownloadResult(
                 filePath = "$targetDirPath/${config.filename}",
@@ -181,6 +183,10 @@ class ModelDownloadWorkerTest {
     private fun buildDoWorkWorker(): ModelDownloadWorker {
         val filesJson =
             """[{"remoteFileName":"test.gguf","localFileName":"test.gguf","sha256":"abc123","sizeInBytes":1000,"huggingFaceModelName":"test/model","source":"HUGGING_FACE","modelFileFormat":"GGUF"}]"""
+        return buildDoWorkWorker(filesJson)
+    }
+
+    private fun buildDoWorkWorker(filesJson: String): ModelDownloadWorker {
         val inputData =
             workDataOf(
                 DownloadWorkKeys.KEY_DOWNLOAD_FILES to filesJson,
@@ -253,6 +259,32 @@ class ModelDownloadWorkerTest {
                 assertEquals(true, outcome.isTerminal)
                 assertEquals(1, logger.exceptionalCalls.size)
                 assertEquals("ModelDownloadWorker", logger.exceptionalCalls.single().tag)
+                assertEquals("sha256_mismatch after 1 attempts", logger.exceptionalCalls.single().message)
+            }
+
+        @Test
+        fun `terminal outcome is classified by the non-retryable failure not the first failed file`() =
+            runTest {
+                // First spec fails retryable (HTTP 503), second fails
+                // non-retryable (SHA mismatch): the terminal outcome must
+                // name the non-retryable failure that ended the run.
+                fileDownloader.failuresByFilename =
+                    mapOf(
+                        "first.gguf" to FileDownloadException("HTTP 503: Service Unavailable"),
+                        "second.gguf" to FileDownloadException(DownloadHttpErrors.SHA256_MISMATCH_MESSAGE),
+                    )
+                val filesJson =
+                    """[{"remoteFileName":"first.gguf","localFileName":"first.gguf","sha256":"sha-first","sizeInBytes":1000,"huggingFaceModelName":"test/model","source":"HUGGING_FACE","modelFileFormat":"GGUF"},""" +
+                        """{"remoteFileName":"second.gguf","localFileName":"second.gguf","sha256":"sha-second","sizeInBytes":1000,"huggingFaceModelName":"test/model","source":"HUGGING_FACE","modelFileFormat":"GGUF"}]"""
+
+                val result = buildDoWorkWorker(filesJson).doWork()
+
+                assertTrue(result is ListenableWorker.Result.Failure)
+                val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+                assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
+                assertEquals(OperationErrorType.SHA256_MISMATCH, outcome.errorType)
+                assertEquals("sha256_mismatch after 1 attempts", outcome.errorMessage)
+                assertEquals(1, logger.exceptionalCalls.size)
                 assertEquals("sha256_mismatch after 1 attempts", logger.exceptionalCalls.single().message)
             }
 
