@@ -144,6 +144,7 @@ internal fun runTitleGeneration(
         while (decoding && step < config.maxOutputTokens) {
             val stepResult: ai.onnxruntime.OrtSession.Result? =
                 runDecoderStep(
+                    loggingPort = loggingPort,
                     environment = environment,
                     session = session,
                     currentIds = currentIds,
@@ -247,6 +248,7 @@ private const val KV_HEAD_DIM_FALLBACK = 64L
 
 @Suppress("LongParameterList")
 private fun runDecoderStep(
+    loggingPort: LoggingPort,
     environment: ai.onnxruntime.OrtEnvironment,
     session: ai.onnxruntime.OrtSession,
     currentIds: LongArray,

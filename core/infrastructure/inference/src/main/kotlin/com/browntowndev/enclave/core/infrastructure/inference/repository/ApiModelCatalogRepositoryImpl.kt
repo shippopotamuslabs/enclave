@@ -109,6 +109,7 @@ private fun fetchFalModels(
     httpClient: Call.Factory,
     apiKey: String,
     baseUrl: String?,
+    loggingPort: LoggingPort,
 ): Pair<List<DiscoveredApiModel>, Boolean> {
     val trimmedApiKey = apiKey.trim()
     val discovered = mutableListOf<DiscoveredApiModel>()
@@ -364,6 +365,7 @@ class ApiModelCatalogRepositoryImpl
                                 httpClient = httpClient,
                                 apiKey = apiKey,
                                 baseUrl = resolvedBaseUrl,
+                                loggingPort = loggingPort,
                             )
                         ApiModelCatalogResult(models = models, isTruncated = isTruncated)
                     }

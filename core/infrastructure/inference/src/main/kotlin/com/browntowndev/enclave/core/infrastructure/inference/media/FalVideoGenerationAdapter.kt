@@ -76,6 +76,7 @@ open class FalVideoGenerationAdapter(
                         ?: falService.primaryMediaUrls(result, outputSchema).firstOrNull()
                         ?: falService.mediaUrls(result, outputSchema).firstOrNull()
                         ?: throwNoVideoUrl(
+                            loggingPort = loggingPort,
                             modelId = modelId,
                             request = request,
                             payload = result,
@@ -99,6 +100,7 @@ open class FalVideoGenerationAdapter(
         private fun VideoGenerationSettings.falDurationValue(): String = apiDuration ?: videoDuration.toString()
 
         private fun throwNoVideoUrl(
+            loggingPort: LoggingPort,
             modelId: String,
             request: FalRequest,
             payload: JsonObject,
