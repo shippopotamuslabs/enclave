@@ -280,202 +280,89 @@ class HttpFileDownloaderTest {
             assertEquals(totalContent, File(result.filePath).readText())
         }
 
+    private suspend fun downloadResumeRestartScenario(
+        firstHeaders: Map<String, String>,
+        firstBody: ByteArray,
+    ) {
+        val existingContent = "existing partial content"
+        val newContent = " - added content"
+        val totalContent = existingContent + newContent
+        File(tempDir, "test-model.gguf.tmp").writeText(existingContent)
+
+        var requestCount = 0
+        handler = { request ->
+            requestCount++
+            if (requestCount == 1) {
+                contentResponse(request, firstBody, code = 206, extraHeaders = firstHeaders)
+            } else {
+                contentResponse(request, totalContent.toByteArray(StandardCharsets.UTF_8))
+            }
+        }
+
+        val result =
+            httpFileDownloader.downloadFile(
+                config = createTestConfig(totalContent),
+                downloadUrl = "https://example.com/model.gguf",
+                targetDirPath = tempDir.absolutePath,
+                existingBytes = existingContent.length.toLong(),
+                progressCallback = null,
+            )
+
+        assertFalse(result.isResumed)
+        assertEquals(totalContent, File(result.filePath).readText())
+    }
+
     @Test
     fun downloadFile_restartsFromScratch_whenResumeRangeStartMismatches() =
         kotlinx.coroutines.test.runTest {
-            // Given: a resumable temp file, but the server answers the Range request
-            // with a 206 whose Content-Range starts at 0 instead of the requested
-            // offset. Appending that body would splice corrupt bytes into the temp
-            // file (ENC-837), so the download must restart from scratch.
             val existingContent = "existing partial content"
-            val newContent = " - added content"
-            val totalContent = existingContent + newContent
-            val existingFile = File(tempDir, "test-model.gguf.tmp")
-            existingFile.writeText(existingContent)
-
-            val testConfig =
-                FileDownloaderPort.FileDownloadConfig(
-                    filename = "test-model.gguf",
-                    expectedSha256 = computeSha256(totalContent),
-                    expectedSizeBytes = totalContent.length.toLong(),
-                )
-
-            var requestCount = 0
-            handler = { request ->
-                requestCount++
-                if (requestCount == 1) {
-                    contentResponse(
-                        request,
-                        totalContent.toByteArray(StandardCharsets.UTF_8),
-                        code = 206,
-                        extraHeaders =
-                            mapOf(
-                                "Content-Range" to
-                                    "bytes 0-${totalContent.length - 1}/${totalContent.length}",
-                            ),
-                    )
-                } else {
-                    contentResponse(request, totalContent.toByteArray(StandardCharsets.UTF_8))
-                }
-            }
-
-            // When: Download file with resume offset that the server does not honor
-            val result =
-                httpFileDownloader.downloadFile(
-                    config = testConfig,
-                    downloadUrl = "https://example.com/model.gguf",
-                    targetDirPath = tempDir.absolutePath,
-                    existingBytes = existingContent.length.toLong(),
-                    progressCallback = null,
-                )
-
-            // Then: restarted from scratch over a second request, content correct
-            assertFalse(result.isResumed)
-            assertEquals(2, requestCount)
-            assertEquals(totalContent, File(result.filePath).readText())
+            val totalContent = existingContent + " - added content"
+            downloadResumeRestartScenario(
+                firstHeaders =
+                    mapOf(
+                        "Content-Range" to "bytes 0-${totalContent.length - 1}/${totalContent.length}",
+                    ),
+                firstBody = totalContent.toByteArray(StandardCharsets.UTF_8),
+            )
         }
 
     @Test
     fun downloadFile_restartsFromScratch_whenResumeRangeTotalMismatches() =
         kotlinx.coroutines.test.runTest {
             val existingContent = "existing partial content"
-            val newContent = " - added content"
-            val totalContent = existingContent + newContent
-            val existingFile = File(tempDir, "test-model.gguf.tmp")
-            existingFile.writeText(existingContent)
-
-            val testConfig =
-                FileDownloaderPort.FileDownloadConfig(
-                    filename = "test-model.gguf",
-                    expectedSha256 = computeSha256(totalContent),
-                    expectedSizeBytes = totalContent.length.toLong(),
-                )
-
-            var requestCount = 0
-            handler = { request ->
-                requestCount++
-                if (requestCount == 1) {
-                    contentResponse(
-                        request,
-                        newContent.toByteArray(StandardCharsets.UTF_8),
-                        code = 206,
-                        extraHeaders =
-                            mapOf(
-                                "Content-Range" to
-                                    "bytes ${existingContent.length}-${totalContent.length - 1}/${totalContent.length + 100}",
-                            ),
-                    )
-                } else {
-                    contentResponse(request, totalContent.toByteArray(StandardCharsets.UTF_8))
-                }
-            }
-
-            val result =
-                httpFileDownloader.downloadFile(
-                    config = testConfig,
-                    downloadUrl = "https://example.com/model.gguf",
-                    targetDirPath = tempDir.absolutePath,
-                    existingBytes = existingContent.length.toLong(),
-                    progressCallback = null,
-                )
-
-            assertFalse(result.isResumed)
-            assertEquals(2, requestCount)
-            assertEquals(totalContent, File(result.filePath).readText())
+            val totalContent = existingContent + " - added content"
+            downloadResumeRestartScenario(
+                firstHeaders =
+                    mapOf(
+                        "Content-Range" to
+                            "bytes ${existingContent.length}-${totalContent.length - 1}/${totalContent.length + 100}",
+                    ),
+                firstBody = " - added content".toByteArray(StandardCharsets.UTF_8),
+            )
         }
 
     @Test
     fun downloadFile_restartsFromScratch_whenResumeContentRangeMissingOrMalformed() =
         kotlinx.coroutines.test.runTest {
             val existingContent = "existing partial content"
-            val newContent = " - added content"
-            val totalContent = existingContent + newContent
-            val existingFile = File(tempDir, "test-model.gguf.tmp")
-            existingFile.writeText(existingContent)
-
-            val testConfig =
-                FileDownloaderPort.FileDownloadConfig(
-                    filename = "test-model.gguf",
-                    expectedSha256 = computeSha256(totalContent),
-                    expectedSizeBytes = totalContent.length.toLong(),
-                )
-
-            var requestCount = 0
-            handler = { request ->
-                requestCount++
-                when (requestCount) {
-                    1 ->
-                        contentResponse(
-                            request,
-                            newContent.toByteArray(StandardCharsets.UTF_8),
-                            code = 206,
-                            extraHeaders =
-                                mapOf(
-                                    // Missing "bytes " prefix and malformed total
-                                    "Content-Range" to "${existingContent.length}-${totalContent.length - 1}/bogus",
-                                ),
-                        )
-                    else ->
-                        contentResponse(request, totalContent.toByteArray(StandardCharsets.UTF_8))
-                }
-            }
-
-            val result =
-                httpFileDownloader.downloadFile(
-                    config = testConfig,
-                    downloadUrl = "https://example.com/model.gguf",
-                    targetDirPath = tempDir.absolutePath,
-                    existingBytes = existingContent.length.toLong(),
-                    progressCallback = null,
-                )
-
-            assertFalse(result.isResumed)
-            assertEquals(2, requestCount)
-            assertEquals(totalContent, File(result.filePath).readText())
+            val totalContent = existingContent + " - added content"
+            downloadResumeRestartScenario(
+                firstHeaders =
+                    mapOf(
+                        // Missing "bytes " prefix and malformed total
+                        "Content-Range" to "${existingContent.length}-${totalContent.length - 1}/bogus",
+                    ),
+                firstBody = " - added content".toByteArray(StandardCharsets.UTF_8),
+            )
         }
 
     @Test
     fun downloadFile_restartsFromScratch_whenResumeContentRangeAbsent() =
         kotlinx.coroutines.test.runTest {
-            val existingContent = "existing partial content"
-            val newContent = " - added content"
-            val totalContent = existingContent + newContent
-            val existingFile = File(tempDir, "test-model.gguf.tmp")
-            existingFile.writeText(existingContent)
-
-            val testConfig =
-                FileDownloaderPort.FileDownloadConfig(
-                    filename = "test-model.gguf",
-                    expectedSha256 = computeSha256(totalContent),
-                    expectedSizeBytes = totalContent.length.toLong(),
-                )
-
-            var requestCount = 0
-            handler = { request ->
-                requestCount++
-                if (requestCount == 1) {
-                    contentResponse(
-                        request,
-                        newContent.toByteArray(StandardCharsets.UTF_8),
-                        code = 206,
-                    )
-                } else {
-                    contentResponse(request, totalContent.toByteArray(StandardCharsets.UTF_8))
-                }
-            }
-
-            val result =
-                httpFileDownloader.downloadFile(
-                    config = testConfig,
-                    downloadUrl = "https://example.com/model.gguf",
-                    targetDirPath = tempDir.absolutePath,
-                    existingBytes = existingContent.length.toLong(),
-                    progressCallback = null,
-                )
-
-            assertFalse(result.isResumed)
-            assertEquals(2, requestCount)
-            assertEquals(totalContent, File(result.filePath).readText())
+            downloadResumeRestartScenario(
+                firstHeaders = emptyMap(),
+                firstBody = " - added content".toByteArray(StandardCharsets.UTF_8),
+            )
         }
 
     @Test

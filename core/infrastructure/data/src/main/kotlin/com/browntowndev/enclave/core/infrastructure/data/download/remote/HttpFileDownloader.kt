@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -98,18 +99,13 @@ class HttpFileDownloader
                 val initialResponse = executeWithTrustedRedirects(request)
                 if (initialResponse.code == HTTP_RANGE_NOT_SATISFIABLE) {
                     initialResponse.close()
-                    logger.warning(
-                        TAG,
-                        "HTTP 416 for $filename: Range not satisfiable. Deleting temp files and restarting.",
+                    return@withContext restartFromScratch(
+                        reason = "HTTP 416 for $filename: Range not satisfiable. Deleting temp files and restarting.",
+                        requestUrl = requestUrl,
+                        config = config,
+                        paths = downloadPaths,
+                        progressCallback = progressCallback,
                     )
-                    tempFile.delete()
-                    metaFile.delete()
-                    val retryRequest =
-                        Request
-                            .Builder()
-                            .url(requestUrl)
-                            .build()
-                    return@withContext downloadWithRetry(retryRequest, config, targetDir, progressCallback)
                 }
 
                 if (initialResponse.code == HTTP_PARTIAL_CONTENT && existingBytes > 0) {
@@ -120,20 +116,15 @@ class HttpFileDownloader
                     val contentRange = initialResponse.header("Content-Range")
                     if (!isValidResumeContentRange(contentRange, existingBytes, config.expectedSizeBytes)) {
                         initialResponse.close()
-                        logger.warning(
-                            TAG,
-                            "HTTP 206 Content-Range mismatch for $filename: Content-Range='$contentRange', " +
+                        return@withContext restartFromScratch(
+                            reason = "HTTP 206 Content-Range mismatch for $filename: Content-Range='$contentRange', " +
                                 "requested=$existingBytes/${config.expectedSizeBytes}. " +
                                 "Deleting temp files and restarting.",
+                            requestUrl = requestUrl,
+                            config = config,
+                            paths = downloadPaths,
+                            progressCallback = progressCallback,
                         )
-                        tempFile.delete()
-                        metaFile.delete()
-                        val retryRequest =
-                            Request
-                                .Builder()
-                                .url(requestUrl)
-                                .build()
-                        return@withContext downloadWithRetry(retryRequest, config, targetDir, progressCallback)
                     }
                 }
 
@@ -168,8 +159,7 @@ class HttpFileDownloader
                     // Use Content-Length when no resume (existingBytes == 0)
                     // Use Content-Range total when resuming (existingBytes > 0)
                     val serverContentLength = response.header("Content-Length")?.toLongOrNull()
-                    val contentRange = response.header("Content-Range")
-                    val contentRangeTotal = contentRange?.split("/")?.lastOrNull()?.toLongOrNull()
+                    val contentRangeTotal = parseContentRange(response.header("Content-Range"))?.total
 
                     val actualTotalSize = contentRangeTotal ?: serverContentLength ?: config.expectedSizeBytes
                     logger.info(TAG, "[SIZE] Server Content-Length: $serverContentLength bytes")
@@ -238,7 +228,7 @@ class HttpFileDownloader
                         logger.error(TAG, "SHA-256 mismatch for ${config.filename}. Expected: $expectedHash, Got: $computedHash")
                         tempFile.delete()
                         metaFile.delete()
-                        throw FileDownloadException("SHA-256 hash mismatch after download")
+                        throw FileDownloadException(DownloadHttpErrors.SHA256_MISMATCH_MESSAGE)
                     }
                     logger.info(TAG, "SHA-256 verified for ${config.filename}")
 
@@ -246,7 +236,7 @@ class HttpFileDownloader
                         logger.error(TAG, "[MISMATCHED FILE SIZE] Download failed for ${config.filename}")
                         logger.error(TAG, "[MISMATCHED FILE SIZE] Config Size: ${config.expectedSizeBytes}")
                         logger.error(TAG, "[MISMATCHED FILE SIZE] Downloaded Size: $totalBytesRead")
-                        throw Exception("Incomplete download")
+                        throw FileDownloadException(DownloadHttpErrors.INCOMPLETE_DOWNLOAD_MESSAGE)
                     } else {
                         logger.info(TAG, "[COMPLETED DOWNLOAD] ${config.filename}. Size: $totalBytesRead")
                     }
@@ -309,8 +299,7 @@ class HttpFileDownloader
                         }
 
                     val serverContentLength = response.header("Content-Length")?.toLongOrNull()
-                    val contentRange = response.header("Content-Range")
-                    val contentRangeTotal = contentRange?.split("/")?.lastOrNull()?.toLongOrNull()
+                    val contentRangeTotal = parseContentRange(response.header("Content-Range"))?.total
 
                     val actualTotalSize = contentRangeTotal ?: serverContentLength ?: config.expectedSizeBytes
                     logger.info(TAG, "[SIZE] Non-resume path - Using: $actualTotalSize")
@@ -361,7 +350,7 @@ class HttpFileDownloader
                         logger.error(TAG, "SHA-256 mismatch for ${config.filename}. Expected: $expectedHash, Got: $computedHash")
                         tempFile.delete()
                         metaFile.delete()
-                        throw FileDownloadException("SHA-256 hash mismatch after download")
+                        throw FileDownloadException(DownloadHttpErrors.SHA256_MISMATCH_MESSAGE)
                     }
                     logger.info(TAG, "SHA-256 verified for ${config.filename}")
 
@@ -369,7 +358,7 @@ class HttpFileDownloader
                         logger.error(TAG, "[MISMATCHED FILE SIZE] Download retry failed for ${config.filename}")
                         logger.error(TAG, "[MISMATCHED FILE SIZE] Config Size: ${config.expectedSizeBytes}")
                         logger.error(TAG, "[MISMATCHED FILE SIZE] Downloaded Size: $totalBytesRead")
-                        throw Exception("Incomplete download")
+                        throw FileDownloadException(DownloadHttpErrors.INCOMPLETE_DOWNLOAD_MESSAGE)
                     } else {
                         logger.info(TAG, "[COMPLETED DOWNLOAD] ${config.filename}. Size: $totalBytesRead")
                     }
@@ -440,19 +429,54 @@ class HttpFileDownloader
             error("Unreachable redirect loop termination")
         }
 
+        private data class ContentRange(
+            val start: Long,
+            val end: Long,
+            val total: Long?,
+        )
+
+        private fun parseContentRange(header: String?): ContentRange? {
+            val match = CONTENT_RANGE_REGEX.matchEntire(header?.trim().orEmpty()) ?: return null
+            val start = match.groupValues[1].toLongOrNull() ?: return null
+            val end = match.groupValues[2].toLongOrNull() ?: return null
+            val totalToken = match.groupValues[3]
+            val total = if (totalToken == "*") null else totalToken.toLongOrNull()
+            return if (end < start || (totalToken != "*" && total == null)) {
+                null
+            } else {
+                ContentRange(start = start, end = end, total = total)
+            }
+        }
+
         private fun isValidResumeContentRange(
             contentRange: String?,
             expectedStart: Long,
             expectedSizeBytes: Long,
         ): Boolean {
-            val match = CONTENT_RANGE_REGEX.matchEntire(contentRange?.trim().orEmpty()) ?: return false
-            val rangeStart = match.groupValues[1].toLongOrNull() ?: return false
-            val rangeEnd = match.groupValues[2].toLongOrNull() ?: return false
-            if (rangeStart != expectedStart || rangeEnd < rangeStart) {
+            val parsed = parseContentRange(contentRange) ?: return false
+            if (parsed.start != expectedStart) {
                 return false
             }
-            val totalToken = match.groupValues[3]
-            return totalToken == "*" || totalToken.toLongOrNull() == expectedSizeBytes
+            return parsed.total == null || parsed.total == expectedSizeBytes
+        }
+
+        private suspend fun restartFromScratch(
+            reason: String,
+            requestUrl: HttpUrl,
+            config: FileDownloaderPort.FileDownloadConfig,
+            paths: DownloadSecurity.DownloadPaths,
+            progressCallback: FileDownloaderPort.ProgressCallback?,
+        ): FileDownloaderPort.DownloadResult {
+            logger.warning(TAG, reason)
+            paths.tempFile.delete()
+            paths.metaFile.delete()
+            val retryRequest =
+                Request
+                    .Builder()
+                    .url(requestUrl)
+                    .build()
+            val targetDir = requireNotNull(paths.targetFile.parentFile) { "Target file has no parent directory" }
+            return downloadWithRetry(retryRequest, config, targetDir, progressCallback)
         }
 
         private fun openWriteChannel(

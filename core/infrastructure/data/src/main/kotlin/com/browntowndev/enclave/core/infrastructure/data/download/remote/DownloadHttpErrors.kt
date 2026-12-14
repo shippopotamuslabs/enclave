@@ -8,7 +8,10 @@ package com.browntowndev.enclave.core.infrastructure.data.download.remote
  * burns bandwidth (ENC-837).
  */
 object DownloadHttpErrors {
-    private val INTEGRITY_FAILURE_MARKERS = listOf("SHA-256 hash mismatch", "Incomplete download")
+    const val SHA256_MISMATCH_MESSAGE = "SHA-256 hash mismatch after download"
+    const val INCOMPLETE_DOWNLOAD_MESSAGE = "Incomplete download"
+
+    private val INTEGRITY_FAILURE_MARKERS = listOf(SHA256_MISMATCH_MESSAGE, INCOMPLETE_DOWNLOAD_MESSAGE)
 
     private val HTTP_STATUS_PATTERN = Regex("""HTTP (\d{3})""")
     private const val HTTP_CLIENT_ERROR_MIN = 400
