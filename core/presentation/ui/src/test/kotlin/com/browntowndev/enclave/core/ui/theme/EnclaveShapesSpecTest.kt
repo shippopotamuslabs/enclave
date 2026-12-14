@@ -155,6 +155,32 @@ class EnclaveShapesSpecTest {
     }
 
     @Test
+    fun promptHeaderShape_squareTopExtraSmallBottomBothFamiliesBothModes() {
+        // ENC-782: PromptHeaderDivider's former literal, as a theme token.
+        val expected =
+            RoundedCornerShape(
+                topStart = 0.dp,
+                topEnd = 0.dp,
+                bottomStart = 4.dp,
+                bottomEnd = 4.dp,
+            )
+        for (dark in listOf(true, false)) {
+            for (spec in listOf(TonalSpec.resolve(dark = dark), NeoBrutalistSpec.resolve(dark = dark))) {
+                assertEquals(expected, spec.shapes.promptHeaderShape)
+                assertEquals(
+                    RoundedCornerShape(
+                        topStart = 0.dp,
+                        topEnd = 0.dp,
+                        bottomStart = spec.shapes.extraSmallCorner,
+                        bottomEnd = spec.shapes.extraSmallCorner,
+                    ),
+                    spec.shapes.promptHeaderShape,
+                )
+            }
+        }
+    }
+
+    @Test
     fun tonalSurfacePolicy_borderlessDefaultOutlinedOneDpBorderSubtle() {
         val dark = TonalSpec.resolve(dark = true)
         val light = TonalSpec.resolve(dark = false)

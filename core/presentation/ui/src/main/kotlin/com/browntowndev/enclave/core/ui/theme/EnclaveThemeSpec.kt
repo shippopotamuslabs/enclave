@@ -71,6 +71,13 @@ data class EnclaveShapes(
      */
     val inputBarShape: Shape,
     /**
+     * Studio prompt-header shape (ENC-782): square top edge, bottom corners
+     * at the extra-small radius (4.dp in both families — the former literal
+     * `RoundedCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomStart =
+     * extraSmallCorner, bottomEnd = extraSmallCorner)` in PromptHeaderDivider).
+     */
+    val promptHeaderShape: Shape,
+    /**
      * Artifact document-thumbnail clip (ENC-419): 6.dp corner, identical
      * in both families — the former literal `RoundedCornerShape(6.dp)`
      * at the chat artifact-card thumbnail tile.
@@ -114,6 +121,15 @@ private val LockedInputBarShape: Shape =
         topEnd = 4.dp,
         bottomStart = 0.dp,
         bottomEnd = 0.dp,
+    )
+
+/** Studio prompt-header shape (ENC-782): current values, both families. */
+private val LockedPromptHeaderShape: Shape =
+    RoundedCornerShape(
+        topStart = 0.dp,
+        topEnd = 0.dp,
+        bottomStart = 4.dp,
+        bottomEnd = 4.dp,
     )
 
 /** Artifact document-thumbnail corner (ENC-419): current value, both families. */
@@ -298,6 +314,39 @@ data class EnclaveTypography(
 
     val labelSmall: TextStyle
         get() = TypographyResolver.style(scale.labelSmall, uiFontFamily)
+
+    /**
+     * Chat status-indicator text (ENC-782 preserve-mode): the titleMedium
+     * role at an off-scale 15.sp with SemiBold weight — the exact rendering
+     * the chat loading/thinking indicators and ThoughtFor header shipped
+     * with as a raw literal. Identical derivation in both families.
+     */
+    val chatIndicator: TextStyle
+        get() = titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+
+    /**
+     * Artifact-card badge text (ENC-782 preserve-mode): the labelSmall role
+     * at an off-scale 10.sp with Black weight — the exact rendering the
+     * artifact badge shipped with as a raw literal. Both families.
+     */
+    val artifactBadge: TextStyle
+        get() = labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp)
+
+    /** Tool-call banner label letter-spacing (ENC-782 preserve-mode): 0.2.sp, both families. */
+    val toolCallLetterSpacing: TextUnit
+        get() = 0.2.sp
+
+    /** Onboarding uppercase heading letter-spacing (ENC-782 preserve-mode): 1.sp, both families. */
+    val onboardingHeadingLetterSpacing: TextUnit
+        get() = 1.sp
+
+    /** Onboarding uppercase subheading letter-spacing (ENC-782 preserve-mode): 0.5.sp, both families. */
+    val onboardingSubheadingLetterSpacing: TextUnit
+        get() = 0.5.sp
+
+    /** Settings stat-row label letter-spacing (ENC-782 preserve-mode): 0.8.sp, both families. */
+    val statLabelLetterSpacing: TextUnit
+        get() = 0.8.sp
 }
 
 @Immutable
@@ -380,6 +429,7 @@ internal fun tonalShapes(): EnclaveShapes {
             ),
         userBubbleShape = LockedUserBubbleShape,
         inputBarShape = LockedInputBarShape,
+        promptHeaderShape = LockedPromptHeaderShape,
         thumbnailCorner = LockedThumbnailCornerShape,
         pillShape = LockedPillShape,
         sheetShape =
@@ -405,6 +455,7 @@ internal fun neoBrutalistShapes(): EnclaveShapes {
         buttonPressMorph = EnclaveButtonPressMorph.noMorph(mediumCorner),
         userBubbleShape = LockedUserBubbleShape,
         inputBarShape = LockedInputBarShape,
+        promptHeaderShape = LockedPromptHeaderShape,
         thumbnailCorner = LockedThumbnailCornerShape,
         pillShape = LockedPillShape,
         sheetShape =

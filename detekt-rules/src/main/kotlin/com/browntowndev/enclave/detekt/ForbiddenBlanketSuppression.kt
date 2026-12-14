@@ -123,23 +123,10 @@ class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
                 ),
             )
 
-        private val ENCLAVE_RULE_IDS =
-            setOf(
-                "ForbiddenMaterialComposeInFeatures",
-                "ForbiddenRawColorLiteralInFeatures",
-                "ForbiddenMockKInTests",
-                "ForbiddenVerifyInViewModelTests",
-                "ForbiddenRepositoryInViewModel",
-                "ForbiddenDomainTypeInComposable",
-                "ForbiddenPortInViewModel",
-                "ForbiddenDomainTypeInUiState",
-                "ForbiddenUseCaseInFeatureMapper",
-                "ForbiddenDomainLogging",
-                "ForbiddenJsonEncodingInApplication",
-                "ForbiddenNonNullAssertion",
-                "ForbiddenSystemClockInCore",
-                "ForbiddenDirectAndroidLog",
-                "ForbiddenBlanketSuppression",
-            )
+        // Derived from the rule-set provider's registered rules (ENC-782),
+        // never a hand-copied list: a rule added to EnclaveRuleSetProvider
+        // is covered here automatically. Lazy so provider instantiation
+        // (which constructs this rule) never re-enters this initializer.
+        private val ENCLAVE_RULE_IDS: Set<String> by lazy { EnclaveRuleSetProvider.registeredRuleIds() }
     }
 }

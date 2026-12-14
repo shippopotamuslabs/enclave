@@ -32,12 +32,6 @@ class XAiTtsService
             val output_format: OutputFormat = OutputFormat(),
         )
 
-        private val json =
-            Json {
-                ignoreUnknownKeys = true
-                encodeDefaults = true
-            }
-
         override suspend fun synthesizeSpeech(
             text: String,
             voice: String,
@@ -68,4 +62,13 @@ class XAiTtsService
                     }
                 }
             }
+
+        private companion object {
+            // ENC-782: singleton Json (identical config to the former per-instance property).
+            private val json =
+                Json {
+                    ignoreUnknownKeys = true
+                    encodeDefaults = true
+                }
+        }
     }

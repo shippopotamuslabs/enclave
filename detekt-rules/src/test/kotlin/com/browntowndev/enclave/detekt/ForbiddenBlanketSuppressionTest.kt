@@ -36,4 +36,33 @@ class ForbiddenBlanketSuppressionTest {
             )
         assertEquals(1, findings)
     }
+
+    @Test
+    fun blanketSuppression_flagsDifferentEnclaveRuleInShieldOverlay() {
+        val findings =
+            blanketSuppressionFindings(
+                "feature/chat/src/main/kotlin/com/browntowndev/enclave/feature/chat/components/ShieldOverlay.kt",
+                """
+                @Suppress("ForbiddenDomainLogging")
+                class Probe
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun blanketSuppression_flagsTypographySuppressionInFormerlyExemptIndicatorFile() {
+        // ENC-782: the typography/shape exemptions were removed; the
+        // preserved values are theme tokens now, so the suppression is
+        // flagged like any other enclave-rule suppression.
+        val findings =
+            blanketSuppressionFindings(
+                "feature/chat/src/main/kotlin/com/browntowndev/enclave/feature/chat/components/EngineLoadingIndicator.kt",
+                """
+                @Suppress("ForbiddenRawTypographyAndShapeLiteralsInFeatures")
+                class Probe
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
 }

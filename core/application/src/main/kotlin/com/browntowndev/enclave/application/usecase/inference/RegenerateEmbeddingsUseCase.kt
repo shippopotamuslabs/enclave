@@ -129,7 +129,7 @@ class RegenerateEmbeddingsUseCase
             val doc: JsonObject =
                 try {
                     val jsonText = storePort.documentJson(id) ?: return
-                    Json { ignoreUnknownKeys = true }.parseToJsonElement(jsonText) as JsonObject
+                    json.parseToJsonElement(jsonText) as JsonObject
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -160,4 +160,10 @@ class RegenerateEmbeddingsUseCase
                 .getInstance("SHA-256")
                 .digest(toByteArray())
                 .joinToString("") { "%02x".format(it) }
+
+        private companion object {
+            // ENC-782: singleton Json (identical config to the former
+            // per-invocation allocation in processDocument).
+            private val json = Json { ignoreUnknownKeys = true }
+        }
     }

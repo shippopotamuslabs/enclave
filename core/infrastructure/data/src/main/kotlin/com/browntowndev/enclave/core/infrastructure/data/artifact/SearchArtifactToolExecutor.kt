@@ -29,8 +29,6 @@ open class SearchArtifactToolExecutor
         private val embeddingEngine: EmbeddingEnginePort,
         private val localEncryption: LocalDataEncryptionService,
     ) : ToolExecutorPort {
-        private val json = Json { ignoreUnknownKeys = true }
-
         open override suspend fun execute(request: ToolCallRequest): ToolExecutionResult {
             val params = ToolArgumentsCodec.decode(request) as SearchArtifactParams
 
@@ -122,6 +120,8 @@ open class SearchArtifactToolExecutor
         }
 
         private companion object {
+            // ENC-782: singleton Json (identical config to the former per-instance property).
+            private val json = Json { ignoreUnknownKeys = true }
             private const val MAX_ARTIFACT_ID_LENGTH = 128
             private val SAFE_ARTIFACT_ID_PATTERN = Regex("""^[A-Za-z0-9][A-Za-z0-9._-]*$""")
         }
