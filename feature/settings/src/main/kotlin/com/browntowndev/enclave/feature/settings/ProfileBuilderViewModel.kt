@@ -12,6 +12,7 @@ import com.browntowndev.enclave.application.usecase.profile.SavePsychProfileUseC
 import com.browntowndev.enclave.application.usecase.profile.StartProfileAnalysisUseCase
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
+import com.browntowndev.enclave.domain.model.profile.AnalysisPass
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -175,6 +176,7 @@ class ProfileBuilderViewModel
                         _uiState.update {
                             it.copy(
                                 currentPass = progress.currentPass,
+                                currentPassName = AnalysisPass.fromIndex(progress.currentPass - 1)?.displayName,
                                 totalPasses = progress.totalPasses,
                                 isAnalysisRunning = progress.isRunning,
                                 isAnalysisComplete = progress.isComplete,

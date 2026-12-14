@@ -64,6 +64,24 @@ object AppendBlocksToolResultParser {
         )
     }
 
+    /**
+     * Extracts the top-level `artifactId` string field from a tool result
+     * payload (ENC-781: result decoding owned here). Returns null for
+     * null/blank/malformed payloads or a missing/blank field.
+     */
+    fun artifactIdFromResultJson(resultJson: String?): String? =
+        resultJson
+            ?.let { raw ->
+                runCatching {
+                    json
+                        .parseToJsonElement(raw)
+                        .let { it as? JsonObject }
+                        ?.get("artifactId")
+                        ?.let { it as? JsonPrimitive }
+                        ?.content
+                }.getOrNull()
+            }?.takeIf { it.isNotBlank() }
+
     private fun isCompleteFlag(element: JsonElement?): Boolean =
         when (val e = element) {
             is JsonPrimitive ->

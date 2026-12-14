@@ -9,10 +9,10 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import androidx.annotation.VisibleForTesting
-import com.browntowndev.enclave.application.port.inference.PipelineStateSerializer
 import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
 import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressSession
 import com.browntowndev.enclave.application.usecase.inference.InferenceEventBus
+import com.browntowndev.enclave.application.usecase.inference.RestorePipelineStateUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
@@ -81,7 +81,7 @@ class InferenceService : Service() {
     lateinit var chatGenerationProgressPersister: ChatGenerationProgressPersister
 
     @Inject
-    lateinit var pipelineStateSerializer: PipelineStateSerializer
+    lateinit var restorePipelineStateUseCase: RestorePipelineStateUseCase
 
     @VisibleForTesting
     internal var serviceScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
@@ -133,7 +133,7 @@ class InferenceService : Service() {
 
         val state =
             try {
-                stateJson?.let { pipelineStateSerializer.fromJson(it) }
+                stateJson?.let { restorePipelineStateUseCase(it) }
                     ?: PipelineState.createInitial(chatId, userMessage)
             } catch (e: Exception) {
                 logger.error(TAG, "Failed to parse state: ${e.message}")
@@ -175,7 +175,7 @@ class InferenceService : Service() {
 
         val savedState =
             try {
-                pipelineStateSerializer.fromJson(stateJson)
+                restorePipelineStateUseCase(stateJson)
             } catch (e: Exception) {
                 logger.error(TAG, "Failed to parse saved state: ${e.message}")
                 stopSelf(serviceStartId)

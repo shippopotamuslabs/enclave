@@ -16,6 +16,7 @@ import com.browntowndev.enclave.feature.chat.ThinkingDataUi
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import com.browntowndev.enclave.feature.chat.toArtifactCardUiModel
 import com.browntowndev.enclave.feature.chat.toFileAttachmentUi
+import com.browntowndev.enclave.feature.chat.toPipelineStepUi
 import com.browntowndev.enclave.feature.chat.toUiList
 import java.time.Instant
 import java.time.LocalDateTime
@@ -77,7 +78,7 @@ class ChatMessageUiMapper
                     content =
                         ContentUi(
                             text = message.content.text,
-                            pipelineStep = message.content.pipelineStep,
+                            pipelineStep = message.content.pipelineStep?.toPipelineStepUi(),
                             imageUris = message.content.imageUris,
                             webSearchSources = message.webSearchSources.toUiList(),
                             artifacts =

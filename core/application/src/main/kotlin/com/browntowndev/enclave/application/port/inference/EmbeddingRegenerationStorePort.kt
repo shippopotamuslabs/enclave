@@ -28,8 +28,13 @@ interface EmbeddingRegenerationStorePort {
         contentHash: String,
     )
 
-    /** Decrypted document JSON text, or null when the document row is missing. */
-    suspend fun documentJson(id: String): String?
+    /**
+     * Visible text per document block (blank entries preserved so block
+     * indices align with composite embedding ids), or null when the document
+     * row is missing. Malformed stored JSON throws (ENC-781: wire parsing
+     * owned by the adapter, not the use case).
+     */
+    suspend fun documentBlockTexts(id: String): List<String>?
 
     suspend fun recordDocumentBlockEmbedding(
         compositeId: String,

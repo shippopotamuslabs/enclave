@@ -1,9 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.application.util.ToolEnvelopeParser
 import com.browntowndev.enclave.domain.model.inference.AgentToolResult
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Activates tools referenced by context-management `retrieval_hint` strings so the model can
@@ -38,15 +36,8 @@ object RetrievalHintActivation {
             }.distinct()
 
     private fun toolsFromSpilledEnvelope(resultJson: String): List<String> =
-        runCatching {
-            val json = Json.parseToJsonElement(resultJson).jsonObject
-            if (!json.containsKey("context_ref")) {
-                return emptyList()
-            }
-            json["retrieval_hint"]
-                ?.jsonPrimitive
-                ?.content
-                ?.let(::toolsFromRetrievalHint)
-                .orEmpty()
-        }.getOrDefault(emptyList())
+        ToolEnvelopeParser
+            .retrievalHintFromSpilledEnvelope(resultJson)
+            ?.let(::toolsFromRetrievalHint)
+            .orEmpty()
 }

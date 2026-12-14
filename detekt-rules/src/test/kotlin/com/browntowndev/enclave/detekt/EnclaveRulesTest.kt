@@ -907,4 +907,307 @@ class EnclaveRulesTest {
             )
         assertEquals(0, findings)
     }
+
+    // ---- ENC-781 ForbiddenPortInViewModel: field injection + legacy names ----
+
+    private fun portInViewModelFindings(
+        relativePath: String,
+        code: String,
+    ): Int {
+        val ktFile = compileSnippet(relativePath, code)
+        val rule = ForbiddenPortInViewModel(Config.empty)
+        rule.visitFile(ktFile)
+        return rule.findings.size
+    }
+
+    @Test
+    fun portInViewModel_flagsInjectPropertyWithPortType() {
+        val findings =
+            portInViewModelFindings(
+                "feature/chat/src/main/kotlin/ChatViewModel.kt",
+                """
+                import javax.inject.Inject
+                class ChatViewModel {
+                    @Inject lateinit var chatPort: ChatPort
+                }
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun portInViewModel_flagsLegacyNameConstructorParam() {
+        val findings =
+            portInViewModelFindings(
+                "feature/chat/src/main/kotlin/ChatViewModel.kt",
+                """
+                class ChatViewModel(private val authManager: AuthManager)
+                class VoiceViewModel(private val session: LiveVoiceSession)
+                """.trimIndent(),
+            )
+        assertEquals(2, findings)
+    }
+
+    @Test
+    fun portInViewModel_allowsExemptPortInjectProperty() {
+        val findings =
+            portInViewModelFindings(
+                "feature/chat/src/main/kotlin/ChatViewModel.kt",
+                """
+                import javax.inject.Inject
+                class ChatViewModel {
+                    @Inject lateinit var loggingPort: LoggingPort
+                    @Inject lateinit var failurePort: ExceptionalFailurePort
+                }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun portInViewModel_allowsInjectUseCaseProperty() {
+        val findings =
+            portInViewModelFindings(
+                "feature/chat/src/main/kotlin/ChatViewModel.kt",
+                """
+                import javax.inject.Inject
+                class ChatViewModel {
+                    @Inject lateinit var sendMessage: SendMessageUseCase
+                }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    // ---- ENC-781 ForbiddenDomainLogging: application scope ----
+
+    @Test
+    fun domainLogging_flagsLoggingPortInApplicationMain() {
+        val findings =
+            run {
+                val ktFile =
+                    compileSnippet(
+                        "core/application/src/main/kotlin/SecretLogger.kt",
+                        """
+                        import com.browntowndev.enclave.core.logging.LoggingPort
+                        class SecretLogger(private val loggingPort: LoggingPort)
+                        """.trimIndent(),
+                    )
+                val rule = ForbiddenDomainLogging(Config.empty)
+                rule.visitFile(ktFile)
+                rule.findings.size
+            }
+        assertEquals(2, findings)
+    }
+
+    // ---- ENC-781 ForbiddenDomainTypeInComposable: component scope + bodies ----
+
+    private fun domainTypeInComposableFindings(
+        relativePath: String,
+        code: String,
+    ): Int {
+        val ktFile = compileSnippet(relativePath, code)
+        val rule = ForbiddenDomainTypeInComposable(Config.empty)
+        rule.visitFile(ktFile)
+        return rule.findings.size
+    }
+
+    @Test
+    fun domainTypeInComposable_flagsDomainParamInCoreUiComponent() {
+        val findings =
+            domainTypeInComposableFindings(
+                "core/presentation/ui/src/main/kotlin/com/browntowndev/enclave/core/ui/component/FullscreenMediaViewer.kt",
+                """
+                import androidx.compose.runtime.Composable
+                import com.browntowndev.enclave.domain.model.download.DownloadState
+                @Composable
+                fun FullscreenMediaViewer(state: DownloadState) {}
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun domainTypeInComposable_flagsDomainReferenceInFeatureBody() {
+        val findings =
+            domainTypeInComposableFindings(
+                "feature/studio/src/main/kotlin/GalleryScreen.kt",
+                """
+                import androidx.compose.runtime.Composable
+                import com.browntowndev.enclave.domain.model.download.DownloadState
+                @Composable
+                fun GalleryScreen() {
+                    val current = DownloadState.Ready
+                }
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun domainTypeInComposable_allowsExemptMediaCapabilityInComponent() {
+        val findings =
+            domainTypeInComposableFindings(
+                "core/presentation/ui/src/main/kotlin/com/browntowndev/enclave/core/ui/component/FullscreenMediaViewer.kt",
+                """
+                import androidx.compose.runtime.Composable
+                import com.browntowndev.enclave.domain.model.config.MediaCapability
+                @Composable
+                fun FullscreenMediaViewer(mediaType: MediaCapability) {
+                    val isVideo = mediaType == MediaCapability.VIDEO
+                }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun domainTypeInComposable_flagsDomainTypeInDefaultValue() {
+        val findings =
+            domainTypeInComposableFindings(
+                "feature/settings/src/main/kotlin/LiveVoiceConfigureScreen.kt",
+                """
+                import androidx.compose.runtime.Composable
+                import com.browntowndev.enclave.domain.model.download.DownloadState
+                @Composable
+                fun ConfigureScreen(label: String = DownloadState.Ready.name) {}
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun domainTypeInComposable_flagsDomainConstructorInDefaultValue() {
+        val findings =
+            domainTypeInComposableFindings(
+                "feature/download/src/main/kotlin/ModelDownloadScreen.kt",
+                """
+                import androidx.compose.runtime.Composable
+                import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
+                @Composable
+                fun ModelDownloadScreen(state: Any = DownloadModelsResult(emptyMap())) {}
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun domainTypeInComposable_allowsDomainReferenceInNonComposable() {
+        val findings =
+            domainTypeInComposableFindings(
+                "feature/studio/src/main/kotlin/GalleryScreen.kt",
+                """
+                import com.browntowndev.enclave.domain.model.config.MediaCapability
+                fun helper(): MediaCapability = MediaCapability.VIDEO
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    // ---- ENC-781 ForbiddenJsonEncodingInApplication: decode + domain + feature ----
+
+    private fun jsonWireFindings(
+        relativePath: String,
+        code: String,
+    ): Int {
+        val ktFile = compileSnippet(relativePath, code)
+        val rule = ForbiddenJsonEncodingInApplication(Config.empty)
+        rule.visitFile(ktFile)
+        return rule.findings.size
+    }
+
+    @Test
+    fun jsonWire_flagsParseToJsonElementInApplicationMain() {
+        val findings =
+            jsonWireFindings(
+                "core/application/src/main/kotlin/Probe.kt",
+                """
+                import kotlinx.serialization.json.Json
+                fun decode(raw: String): Any = Json.parseToJsonElement(raw)
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun jsonWire_flagsDecodeFromStringInApplicationMain() {
+        val findings =
+            jsonWireFindings(
+                "core/application/src/main/kotlin/Probe.kt",
+                """
+                import kotlinx.serialization.decodeFromString
+                import kotlinx.serialization.json.Json
+                fun decode(raw: String): String = Json.decodeFromString(raw)
+                """.trimIndent(),
+            )
+        assertEquals(2, findings)
+    }
+
+    @Test
+    fun jsonWire_flagsBuildJsonObjectInDomainMainOutsideAllowlist() {
+        val findings =
+            jsonWireFindings(
+                "core/domain/src/main/kotlin/com/browntowndev/enclave/domain/util/Probe.kt",
+                """
+                import kotlinx.serialization.json.buildJsonObject
+                import kotlinx.serialization.json.put
+                fun encode(): Any = buildJsonObject { put("key", "value") }
+                """.trimIndent(),
+            )
+        assertEquals(2, findings)
+    }
+
+    @Test
+    fun jsonWire_allowsToolParametersInDomainMain() {
+        val findings =
+            jsonWireFindings(
+                "core/domain/src/main/kotlin/com/browntowndev/enclave/domain/model/inference/ToolParameters.kt",
+                """
+                import kotlinx.serialization.json.buildJsonObject
+                import kotlinx.serialization.json.put
+                fun encode(): Any = buildJsonObject { put("key", "value") }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun jsonWire_flagsBuildJsonObjectInFeatureMain() {
+        val findings =
+            jsonWireFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                import kotlinx.serialization.json.buildJsonObject
+                import kotlinx.serialization.json.put
+                fun encode(): Any = buildJsonObject { put("key", "value") }
+                """.trimIndent(),
+            )
+        assertEquals(2, findings)
+    }
+
+    @Test
+    fun jsonWire_flagsParseToJsonElementInFeatureMain() {
+        val findings =
+            jsonWireFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                import kotlinx.serialization.json.Json
+                fun decode(raw: String): Any = Json.parseToJsonElement(raw)
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun jsonWire_allowsParseToJsonElementInInfrastructureMain() {
+        val findings =
+            jsonWireFindings(
+                "core/infrastructure/data/src/main/kotlin/Probe.kt",
+                """
+                import kotlinx.serialization.json.Json
+                fun decode(raw: String): Any = Json.parseToJsonElement(raw)
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
 }

@@ -26,6 +26,7 @@ import com.browntowndev.enclave.application.usecase.chat.PersistVoiceTurnUseCase
 import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
 import com.browntowndev.enclave.application.usecase.inference.RegisterAllowedExtractUrlsUseCase
 import com.browntowndev.enclave.application.usecase.inference.RequestOutboundToolConfirmationUseCase
+import com.browntowndev.enclave.domain.util.NativeToolResultFormatter
 import com.browntowndev.enclave.domain.util.WebSearchResultParser
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
@@ -50,8 +51,6 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import java.util.ArrayDeque
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -625,11 +624,7 @@ class LiveVoiceCoordinator
                 }
                 if (event.name !in ALLOWED_LIVE_VOICE_TOOLS) {
                     loggingPort.warning(TAG, "Blocked disallowed Live Voice tool=${event.name}")
-                    val disallowedJson =
-                        buildJsonObject {
-                            put("error", "tool_not_allowed")
-                            put("tool", event.name)
-                        }.toString()
+                    val disallowedJson = NativeToolResultFormatter.toolNotAllowedResultJson(event.name)
                     scope.launch {
                         suspendRunCatching {
                             session?.sendToolResult(event.callId, event.name, disallowedJson)
@@ -700,7 +695,7 @@ class LiveVoiceCoordinator
                                 e,
                             )
                             if (generation != sessionGeneration) return@launch
-                            val errorJson = buildToolErrorJson(e.message)
+                            val errorJson = NativeToolResultFormatter.toolErrorResultJson(e.message)
                             suspendRunCatching {
                                 session?.sendToolResult(event.callId, event.name, errorJson)
                             }
@@ -715,10 +710,6 @@ class LiveVoiceCoordinator
                 toolJobs[event.callId] = job
             }
 
-            private fun buildToolErrorJson(message: String?): String =
-                buildJsonObject {
-                    put("error", message ?: "tool execution failed")
-                }.toString()
         }
 
         private val toolCallExecutor = ToolCallExecutor()

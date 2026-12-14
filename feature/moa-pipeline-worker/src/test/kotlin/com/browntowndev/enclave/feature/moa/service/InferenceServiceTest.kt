@@ -7,6 +7,7 @@ import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressP
 import com.browntowndev.enclave.application.usecase.inference.ClearPipelineStateUseCase
 import com.browntowndev.enclave.application.usecase.inference.InferenceEventBus
 import com.browntowndev.enclave.application.usecase.inference.RecordPipelineStateUseCase
+import com.browntowndev.enclave.application.usecase.inference.RestorePipelineStateUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -122,7 +123,7 @@ class InferenceServiceTest {
                 ClearPipelineStateUseCase(pipelineStateRepository),
             )
         service.inferenceEventBus = inferenceEventBus
-        service.pipelineStateSerializer = pipelineStateSerializer
+        service.restorePipelineStateUseCase = RestorePipelineStateUseCase(pipelineStateSerializer)
         service.chatGenerationProgressPersister =
             ChatGenerationProgressPersister(
                 chatRepository = FakeChatPort(),

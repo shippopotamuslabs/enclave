@@ -50,5 +50,17 @@ internal object DomainTypeReference {
         }
     }
 
+    fun referencesAnyType(typeText: String, simpleNames: Set<String>): Boolean {
+        if (simpleNames.isEmpty()) {
+            return false
+        }
+        val tokens =
+            typeText
+                .split(TOKEN_SPLIT_REGEX)
+                .map { it.trim().substringAfterLast('.') }
+                .filter { it.isNotEmpty() }
+        return tokens.any { it in simpleNames }
+    }
+
     private val TOKEN_SPLIT_REGEX = Regex("[<>,\\s()?.]+")
 }

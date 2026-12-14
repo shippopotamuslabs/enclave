@@ -10,10 +10,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.IndicatorState
+import com.browntowndev.enclave.feature.chat.PipelineStepUi
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.DetailBottomSheetConfig
 import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.rememberDetailBottomSheetController
@@ -75,7 +75,7 @@ fun AssistantResponse(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        val isCompletedStep = pipelineStep != null && pipelineStep != PipelineStep.FINAL
+        val isCompletedStep = pipelineStep != null && pipelineStep != PipelineStepUi.FINAL
 
         if (isCompletedStep) {
             CompletedStepRow(

@@ -48,7 +48,7 @@ import com.browntowndev.enclave.core.ui.theme.ProviderTier2
 import com.browntowndev.enclave.core.ui.theme.ProviderTier3
 import com.browntowndev.enclave.core.ui.theme.ProviderTierFast
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import com.browntowndev.enclave.domain.model.config.ApiModelPricingFormat
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelPricingFormat
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

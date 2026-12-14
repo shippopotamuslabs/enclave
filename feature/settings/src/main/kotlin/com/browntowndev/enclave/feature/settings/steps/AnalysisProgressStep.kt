@@ -16,11 +16,11 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.domain.model.profile.AnalysisPass
 
 @Composable
 internal fun AnalysisProgressStep(
     currentPass: Int,
+    currentPassName: String?,
     totalPasses: Int,
     isComplete: Boolean,
     errorMessage: String?,
@@ -64,7 +64,7 @@ internal fun AnalysisProgressStep(
                 color = EnclaveThemeAccessor.colors.textPrimary,
             )
         } else {
-            val passName = AnalysisPass.fromIndex(currentPass - 1)?.displayName ?: "Preparing…"
+            val passName = currentPassName ?: "Preparing…"
             Text(
                 text = "Pass $currentPass of $totalPasses: $passName",
                 style = EnclaveThemeAccessor.spec.typography.bodyMedium,

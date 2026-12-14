@@ -17,6 +17,7 @@ data class ProfileBuilderUiState(
     // Step 3: analysis progress
     val analysisWorkId: String? = null,
     val currentPass: Int = 0,
+    val currentPassName: String? = null,
     val totalPasses: Int = 4,
     val isAnalysisRunning: Boolean = false,
     val isAnalysisComplete: Boolean = false,

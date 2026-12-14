@@ -9,6 +9,24 @@ import org.junit.jupiter.api.Test
 
 class AppendBlocksToolResultParserTest {
     @Test
+    fun `artifactIdFromResultJson extracts top-level artifactId`() {
+        assertEquals(
+            "artifact-42",
+            AppendBlocksToolResultParser.artifactIdFromResultJson("""{"artifactId":"artifact-42","status":"success"}"""),
+        )
+    }
+
+    @Test
+    fun `artifactIdFromResultJson returns null for missing blank or malformed payloads`() {
+        assertEquals(null, AppendBlocksToolResultParser.artifactIdFromResultJson(null))
+        assertEquals(null, AppendBlocksToolResultParser.artifactIdFromResultJson("""{"status":"success"}"""))
+        assertEquals(null, AppendBlocksToolResultParser.artifactIdFromResultJson("""{"artifactId":"  "}"""))
+        assertEquals("7", AppendBlocksToolResultParser.artifactIdFromResultJson("""{"artifactId":7}"""))
+        assertEquals(null, AppendBlocksToolResultParser.artifactIdFromResultJson("not json"))
+        assertEquals(null, AppendBlocksToolResultParser.artifactIdFromResultJson("""["artifact-42"]"""))
+    }
+
+    @Test
     fun `parseCompleteArtifact accepts nested fullDocument object`() {
         val raw =
             """

@@ -70,10 +70,16 @@ class ForbiddenDirectAndroidLog(config: Config) : Rule(config) {
         val LOG_METHODS = setOf("v", "d", "i", "w", "e", "wtf", "println")
 
         // Bootstrap adapters that own the scrubbed Logcat boundary.
+        // ENC-781 census (pre-existing ENC-777 findings): the standalone
+        // :local-image-gen-android native wrapper has no LoggingPort in its
+        // module graph (standalone per ARCHITECTURE_RULES); its JNI entry and
+        // QNN runtime bootstrap are its Logcat boundary, like the adapters above.
         val ALLOWLISTED_FILE_SUFFIXES =
             listOf(
                 "/inference/AndroidLoggingAdapter.kt",
                 "/error/GlobalErrorHandler.kt",
+                "/localimagegen/LocalImageGenNative.kt",
+                "/localimagegen/QnnRuntimeBootstrap.kt",
             )
     }
 }

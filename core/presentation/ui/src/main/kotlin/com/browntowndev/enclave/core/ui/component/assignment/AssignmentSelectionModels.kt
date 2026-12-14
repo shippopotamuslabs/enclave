@@ -142,7 +142,13 @@ data class LocalModelConfigUi(
     val reasoningBudget: String = "1024",
     val isSystemPreset: Boolean = false,
     val defaultAssignments: List<AssignmentModelTypeUi> = emptyList(),
-)
+) {
+    companion object {
+        /** Presentation-owned entry point for the domain reasoning-budget policy (ENC-781). */
+        fun defaultReasoningBudget(contextWindow: Int): Int =
+            com.browntowndev.enclave.domain.model.config.LocalModelConfiguration.defaultReasoningBudget(contextWindow)
+    }
+}
 
 /** Mirror of the domain API-provider enum for assignment UI (ENC-524). */
 enum class ApiProviderUi(

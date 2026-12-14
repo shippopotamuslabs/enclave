@@ -10,6 +10,26 @@ import org.junit.jupiter.api.Test
 
 class NativeToolResultFormatterTest {
     @Test
+    fun `toolNotAllowedResultJson builds the live-voice rejection payload`() {
+        assertEquals(
+            """{"error":"tool_not_allowed","tool":"web_search"}""",
+            NativeToolResultFormatter.toolNotAllowedResultJson("web_search"),
+        )
+    }
+
+    @Test
+    fun `toolErrorResultJson builds error payloads with fallback message`() {
+        assertEquals(
+            """{"error":"boom"}""",
+            NativeToolResultFormatter.toolErrorResultJson("boom"),
+        )
+        assertEquals(
+            """{"error":"tool execution failed"}""",
+            NativeToolResultFormatter.toolErrorResultJson(null),
+        )
+    }
+
+    @Test
     fun `truncateToolResult should truncate long content in search results`() {
         val longContent = "A".repeat(8000)
         val resultJson =

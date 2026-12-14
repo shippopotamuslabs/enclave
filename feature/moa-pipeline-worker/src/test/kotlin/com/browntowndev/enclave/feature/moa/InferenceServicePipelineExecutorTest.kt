@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.moa
 import com.browntowndev.enclave.application.usecase.inference.ClearPipelineStateUseCase
 import com.browntowndev.enclave.application.usecase.inference.GetPipelineStateUseCase
 import com.browntowndev.enclave.application.usecase.inference.InferenceEventBus
+import com.browntowndev.enclave.application.usecase.inference.SerializePipelineStateUseCase
 import com.browntowndev.enclave.core.testing.FakePipelineStatePort
 import com.browntowndev.enclave.core.testing.FakePipelineStateSerializer
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
@@ -40,7 +41,7 @@ class InferenceServicePipelineExecutorTest {
                 clearPipelineStateUseCase = ClearPipelineStateUseCase(pipelineStateRepository),
                 getPipelineStateUseCase = GetPipelineStateUseCase(pipelineStateRepository),
                 inferenceEventBus = inferenceEventBus,
-                pipelineStateSerializer = FakePipelineStateSerializer(),
+                serializePipelineStateUseCase = SerializePipelineStateUseCase(FakePipelineStateSerializer()),
             )
     }
 

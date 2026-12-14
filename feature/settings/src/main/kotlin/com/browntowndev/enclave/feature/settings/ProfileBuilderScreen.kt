@@ -124,6 +124,7 @@ internal fun ProfileBuilderScreen(
                     PROFILE_BUILDER_STEP_PROGRESS ->
                         AnalysisProgressStep(
                             currentPass = uiState.currentPass,
+                            currentPassName = uiState.currentPassName,
                             totalPasses = uiState.totalPasses,
                             isComplete = uiState.isAnalysisComplete,
                             errorMessage = uiState.analysisError,
