@@ -15,7 +15,7 @@ name: Chomp Review
 # (contracts/WORKFLOW.md).
 #
 # Supply-chain pinning: the reusable workflow is pinned to the
-# v2.7.7 release tag of chomp-reviewer in the `uses:` ref below,
+# current release tag of chomp-reviewer in the `uses:` ref below,
 # not a mutable branch, and only the secrets the reusable workflow
 # declares are passed — never `secrets: inherit`. Since v2.7.6 the
 # scripts checkout resolves to the workflow's own pinned commit
