@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference.llama
 
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 

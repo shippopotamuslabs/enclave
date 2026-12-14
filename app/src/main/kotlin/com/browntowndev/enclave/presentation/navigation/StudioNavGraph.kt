@@ -223,6 +223,7 @@ private fun StudioRoute(
             onNavigateToGallery = actions.onNavigateToGallery,
             onMediaClick = actions.onNavigateToStudioDetail,
             onShowSnackbar = actions.onShowSnackbar,
+            onNavigateToSettings = actions.onNavigateToSettings,
         )
     }
 }

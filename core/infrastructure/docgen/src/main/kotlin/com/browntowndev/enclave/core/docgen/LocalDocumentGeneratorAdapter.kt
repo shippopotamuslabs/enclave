@@ -7,7 +7,9 @@ import kotlinx.coroutines.CancellationException
 
 class LocalDocumentGeneratorAdapter
     @Inject
-    constructor(private val loggingPort: LoggingPort) : DocumentGeneratorPort {
+    constructor(
+        private val loggingPort: LoggingPort,
+    ) : DocumentGeneratorPort {
         override suspend fun generateWordDocument(json: String): Result<ByteArray> =
             try {
                 val bytes =

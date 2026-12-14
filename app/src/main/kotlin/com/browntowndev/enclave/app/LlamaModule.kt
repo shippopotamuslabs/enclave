@@ -1,9 +1,9 @@
 package com.browntowndev.enclave.app
 
 import com.browntowndev.enclave.application.port.inference.LlamaEnginePort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.infrastructure.inference.llama.JniLlamaEngine
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
-import com.browntowndev.enclave.core.logging.LoggingPort
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn

@@ -14,6 +14,7 @@ class PipelineStateSerializerUseCasesTest {
             chatId = "chat-1",
             currentStep = PipelineStep.SYNTHESIS,
             userMessage = "hello",
+            startTimeMs = 0L,
         )
 
     @Test

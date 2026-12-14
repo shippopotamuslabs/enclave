@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+
 import com.browntowndev.enclave.domain.model.media.AspectRatio
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.MusicGenerationSettings

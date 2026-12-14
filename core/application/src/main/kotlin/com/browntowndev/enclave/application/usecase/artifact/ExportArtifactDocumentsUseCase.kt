@@ -1,25 +1,3 @@
-@file:Suppress(
-    "MaxLineLength",
-    "MagicNumber",
-    "UnusedPrivateProperty",
-    "UnusedParameter",
-    "TooManyFunctions",
-    "ComplexCondition",
-    "LargeClass",
-    "CyclomaticComplexMethod",
-    "SwallowedException",
-    "InstanceOfCheckForException",
-    "ThrowsCount",
-    "NestedBlockDepth",
-    "ReturnCount",
-    "LoopWithTooManyJumpStatements",
-    "FunctionNaming",
-    "LongMethod",
-    "MatchingDeclarationName",
-    "UnusedPrivateMember",
-    "LongParameterList",
-)
-
 package com.browntowndev.enclave.application.usecase.artifact
 
 import com.browntowndev.enclave.domain.model.artifact.ArtifactExportDestination
@@ -43,6 +21,10 @@ open class ExportArtifactDocumentsUseCase
         private val shareMediaPort: ShareMediaPort,
         private val saveBinaryToDownloadsPort: SaveBinaryToDownloadsPort,
     ) {
+        companion object {
+            private const val MAX_BASE_FILE_NAME_LENGTH = 120
+        }
+
         open suspend operator fun invoke(command: ExportArtifactDocumentsCommand): Result<ArtifactExportOutcome> =
             try {
                 val base = sanitizeBaseFileName(command.baseTitle)
@@ -126,7 +108,7 @@ open class ExportArtifactDocumentsUseCase
         private fun sanitizeBaseFileName(title: String): String =
             title
                 .replace("[^a-zA-Z0-9.-]".toRegex(), "_")
-                .take(120)
+                .take(MAX_BASE_FILE_NAME_LENGTH)
                 .trim('.')
                 .ifBlank { "artifact" }
     }

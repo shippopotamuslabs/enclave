@@ -39,6 +39,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
 import com.browntowndev.enclave.domain.model.inference.WebSearchParams
 import com.browntowndev.enclave.domain.model.inference.XGetThreadParams
 import com.browntowndev.enclave.domain.model.memory.MemoryRetrievalPolicy
+import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
 import com.browntowndev.enclave.domain.util.SearchIntentPolicy
 import com.browntowndev.enclave.domain.util.suspendRunCatching
@@ -69,6 +70,7 @@ class ChatInferenceRequestPreparer(
     private val monotonicToolActivation: MonotonicToolActivationPort,
     private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort = NoopToolSearchEmbeddingCachePort,
     private val allowedExtractUrlStore: AllowedExtractUrlStorePort = DenyAllowedExtractUrlStorePort,
+    private val clock: Clock,
 ) {
     private val dateTimeFormatter =
         DateTimeFormatter
@@ -170,7 +172,9 @@ class ChatInferenceRequestPreparer(
                         if (intentDecision.runWebPreRetrieval) {
                             // Delegation is observable to the injected classifier;
                             // the probability value itself is not consumed here.
-                            searchIntentClassifier.getSearchIntentProbability(embedding!!)
+                            searchIntentClassifier.getSearchIntentProbability(
+                                requireNotNull(embedding) { "Web pre-retrieval requires a prompt embedding" },
+                            )
                             suspendRunCatching {
                                 val argumentsJson =
                                     toolArgumentsCodecPort.encode(WebSearchParams(prompt))
@@ -487,7 +491,7 @@ class ChatInferenceRequestPreparer(
         )
 
     private fun promptWithTemporalMetadata(prompt: String): String {
-        val formattedTime = dateTimeFormatter.format(java.time.Instant.now())
+        val formattedTime = dateTimeFormatter.format(java.time.Instant.ofEpochMilli(clock.currentTimeMillis()))
         return "$prompt\n\n[Metadata: Sent at $formattedTime]"
     }
 

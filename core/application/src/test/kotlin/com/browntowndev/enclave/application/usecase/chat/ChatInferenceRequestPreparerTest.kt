@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.domain.util.SystemClock
+
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
@@ -60,7 +62,7 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                )
+                    clock = SystemClock(),)
 
             val request =
                 preparer(
@@ -149,7 +151,7 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                )
+                    clock = SystemClock(),)
 
             val request =
                 preparer(
@@ -202,7 +204,7 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                )
+                    clock = SystemClock(),)
 
             val request =
                 preparer(
@@ -246,7 +248,7 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                )
+                    clock = SystemClock(),)
 
             val request =
                 preparer(
@@ -288,7 +290,7 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                )
+                    clock = SystemClock(),)
 
             val request =
                 preparer(
@@ -327,7 +329,7 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                )
+                    clock = SystemClock(),)
 
             val request =
                 preparer(
@@ -375,7 +377,7 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                )
+                    clock = SystemClock(),)
 
             val request =
                 preparer(
@@ -412,7 +414,7 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                )
+                    clock = SystemClock(),)
 
             val request =
                 preparer(
@@ -454,7 +456,7 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                )
+                    clock = SystemClock(),)
 
             val request =
                 preparer(
@@ -477,12 +479,12 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val coreMemories =
                 listOf(
-                    Memory(category = MemoryCategory.CORE_IDENTITY, content = "User is a developer."),
-                    Memory(category = MemoryCategory.PREFERENCES, content = "User likes dark mode."),
+                    Memory(category = MemoryCategory.CORE_IDENTITY, content = "User is a developer.", createdAt = 0L, updatedAt = 0L),
+                    Memory(category = MemoryCategory.PREFERENCES, content = "User likes dark mode.", createdAt = 0L, updatedAt = 0L),
                 )
             val retrievedMemories =
                 listOf(
-                    Memory(category = MemoryCategory.FACTS, content = "User has a cat."),
+                    Memory(category = MemoryCategory.FACTS, content = "User has a cat.", createdAt = 0L, updatedAt = 0L),
                 )
             val preparer =
                 ChatInferenceRequestPreparer(
@@ -505,7 +507,7 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                )
+                    clock = SystemClock(),)
 
             val request =
                 preparer(
@@ -532,6 +534,8 @@ class ChatInferenceRequestPreparerTest {
                     com.browntowndev.enclave.domain.model.memory.Memory(
                         category = com.browntowndev.enclave.domain.model.memory.MemoryCategory.PSYCH_PROFILE,
                         content = "Avoids vulnerability.",
+                        createdAt = 0L,
+                        updatedAt = 0L,
                     ),
                 )
             val preparer =
@@ -555,7 +559,7 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                )
+                    clock = SystemClock(),)
 
             val request =
                 preparer(
@@ -700,7 +704,7 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                )
+                    clock = SystemClock(),)
 
             val request =
                 preparer(
@@ -735,7 +739,7 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                )
+                    clock = SystemClock(),)
 
             val request =
                 preparer(
@@ -770,7 +774,7 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                )
+                    clock = SystemClock(),)
 
             val request =
                 preparer(
@@ -826,7 +830,7 @@ class ChatInferenceRequestPreparerTest {
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                     searchIntentClassifier = classifier,
                     toolExecutor = executor,
-                )
+                    clock = SystemClock(),)
 
             val request =
                 preparer(
@@ -879,7 +883,7 @@ class ChatInferenceRequestPreparerTest {
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                     searchIntentClassifier = classifier,
                     toolExecutor = executor,
-                )
+                    clock = SystemClock(),)
 
             val request =
                 preparer(
@@ -920,7 +924,7 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                )
+                    clock = SystemClock(),)
 
             val request =
                 preparer(

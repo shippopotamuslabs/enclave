@@ -11,6 +11,7 @@ internal object EnclavePathFilters {
             "/detekt-rules/",
             "/test/",
             "/androidTest/",
+            "/screenshotTest/",
         )
 
     private val ENFORCED_PATH_MARKERS =
@@ -28,6 +29,10 @@ internal object EnclavePathFilters {
         }
         return ENFORCED_PATH_MARKERS.any { marker -> path.contains(marker, ignoreCase = true) }
     }
+
+    fun isDetektRulesSource(path: String): Boolean = path.contains("/detekt-rules/", ignoreCase = true)
+
+    fun isMainSource(path: String): Boolean = path.contains("/src/main/", ignoreCase = true)
 
     fun isDomainMain(path: String): Boolean = path.contains("/core/domain/src/main/", ignoreCase = true)
 

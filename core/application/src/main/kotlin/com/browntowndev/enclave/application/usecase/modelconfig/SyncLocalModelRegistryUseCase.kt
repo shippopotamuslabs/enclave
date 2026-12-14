@@ -99,7 +99,10 @@ open class SyncLocalModelRegistryUseCase
                     }
                 }
 
-                val persistedConfigId = persistedPrimaryConfigId!!
+                val persistedConfigId =
+                    requireNotNull(persistedPrimaryConfigId) {
+                        "Primary configuration for $modelType was not persisted"
+                    }
 
                 if (assignAsDefault && existingAssignment == null) {
                     defaultModelRepository.setDefault(modelType, localConfigId = persistedConfigId, apiConfigId = null)

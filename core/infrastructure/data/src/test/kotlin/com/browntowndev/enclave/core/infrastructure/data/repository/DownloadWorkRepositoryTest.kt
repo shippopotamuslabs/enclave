@@ -12,8 +12,8 @@ import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.impl.utils.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
-import com.browntowndev.enclave.core.infrastructure.data.download.ModelDownloadWorker
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.infrastructure.data.download.ModelDownloadWorker
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture

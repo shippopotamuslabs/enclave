@@ -25,7 +25,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCheckbox
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveGroupDivider
@@ -85,7 +84,7 @@ fun WelcomeAgeGateStep(
                         style =
                             EnclaveThemeAccessor.spec.typography.headlineMedium.copy(
                                 fontWeight = FontWeight.Black,
-                                letterSpacing = 1.sp,
+                                letterSpacing = EnclaveThemeAccessor.spec.typography.onboardingHeadingLetterSpacing,
                             ),
                         color = EnclaveThemeAccessor.colors.accent,
                     )

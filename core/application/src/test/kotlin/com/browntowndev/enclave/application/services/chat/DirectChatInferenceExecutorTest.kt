@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.services.chat
 
+import com.browntowndev.enclave.domain.util.SystemClock
+
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
@@ -93,7 +95,7 @@ class DirectChatInferenceExecutorTest {
                 searchIntentClassifier = FakeSearchIntentClassifier(),
                 toolExecutor = FakeToolExecutor(),
                 ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
-            )
+                clock = SystemClock(),)
     }
 
     private fun createExecutor(
@@ -119,7 +121,7 @@ class DirectChatInferenceExecutorTest {
             searchIntentClassifier = FakeSearchIntentClassifier(),
             toolExecutor = FakeToolExecutor(),
             ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
-        )
+            clock = SystemClock(),)
 
     @Test
     fun `execute delegates search intent classification to injected classifier when search enabled`() =
@@ -157,7 +159,7 @@ class DirectChatInferenceExecutorTest {
                     searchIntentClassifier = classifier,
                     toolExecutor = FakeToolExecutor(),
                     ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
-                )
+                    clock = SystemClock(),)
 
             executor
                 .execute(

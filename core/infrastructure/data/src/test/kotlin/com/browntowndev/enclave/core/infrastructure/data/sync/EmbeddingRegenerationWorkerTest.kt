@@ -86,7 +86,7 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
             ),
         )
         memoriesRepository.seed(
-            listOf(Memory(id = "mem1", category = MemoryCategory.FACTS, content = "memory content")),
+            listOf(Memory(id = "mem1", category = MemoryCategory.FACTS, content = "memory content", createdAt = 0L, updatedAt = 0L)),
         )
     }
 

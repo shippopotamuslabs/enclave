@@ -24,11 +24,26 @@ class EnclaveRuleSetProvider : RuleSetProvider {
                 ForbiddenJsonEncodingInApplication(config),
                 SwallowedCancellationInSuspend(config),
                 ForbiddenTelemetrySdkOutsideRouter(config),
+                ForbiddenNonNullAssertion(config),
+                ForbiddenSystemClockInCore(config),
                 ForbiddenDirectAndroidLog(config),
+                ForbiddenBlanketSuppression(config),
+                ForbiddenInlineJsonCreation(config),
+                ForbiddenRawTypographyAndShapeLiteralsInFeatures(config),
             ),
         )
 
     companion object {
         const val RULE_SET_ID = "enclave"
+
+        /**
+         * The IDs of every rule this provider registers, derived from the
+         * registered rule instances themselves (ENC-782): consumers such
+         * as ForbiddenBlanketSuppression read this instead of keeping a
+         * hand-copied ID list, so adding a rule here covers it everywhere
+         * with no second edit.
+         */
+        fun registeredRuleIds(): Set<String> =
+            EnclaveRuleSetProvider().instance(Config.empty).rules.map { rule -> rule.ruleId }.toSet()
     }
 }

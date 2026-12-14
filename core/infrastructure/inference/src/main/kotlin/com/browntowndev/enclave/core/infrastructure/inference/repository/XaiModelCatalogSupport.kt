@@ -54,8 +54,8 @@ internal object XaiModelCatalogSupport {
                         httpClient = httpClient,
                         apiKey = trimmedApiKey,
                         baseUrl = baseUrl,
-                        loggingPort = loggingPort,
                         endpointPath = LANGUAGE_MODELS_PATH,
+                        loggingPort = loggingPort,
                         isChat = true,
                     )
                 }
@@ -65,8 +65,8 @@ internal object XaiModelCatalogSupport {
                         httpClient = httpClient,
                         apiKey = trimmedApiKey,
                         baseUrl = baseUrl,
-                        loggingPort = loggingPort,
                         endpointPath = IMAGE_MODELS_PATH,
+                        loggingPort = loggingPort,
                         isImageGen = true,
                     )
                 }

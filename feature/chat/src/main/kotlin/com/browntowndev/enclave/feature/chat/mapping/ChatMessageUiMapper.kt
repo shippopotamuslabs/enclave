@@ -19,7 +19,6 @@ import com.browntowndev.enclave.feature.chat.toFileAttachmentUi
 import com.browntowndev.enclave.feature.chat.toPipelineStepUi
 import com.browntowndev.enclave.feature.chat.toUiList
 import java.time.Instant
-import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -260,10 +259,11 @@ class ChatMessageUiMapper
 
         private fun formatTimestamp(timestamp: Long?): String {
             if (timestamp == null || timestamp == 0L) return ""
-            val formatter = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
-            return formatter.format(
-                LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), ZoneId.systemDefault()),
-            )
+            val formatter =
+                DateTimeFormatter
+                    .ofPattern("h:mm a", Locale.getDefault())
+                    .withZone(ZoneId.systemDefault())
+            return formatter.format(Instant.ofEpochMilli(timestamp))
         }
 
         private fun Message.hasOpenThinkingTranscriptSegment(): Boolean {

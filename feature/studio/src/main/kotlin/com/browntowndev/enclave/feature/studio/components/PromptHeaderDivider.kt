@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.studio.components
 
+import android.content.ClipData
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -75,13 +76,7 @@ fun PromptHeaderDivider(
                             Modifier.enclaveSurfaceEdges(
                                 backgroundColor = headerBackground,
                                 borderColor = borderColor,
-                                shape =
-                                    RoundedCornerShape(
-                                        topStart = 0.dp,
-                                        topEnd = 0.dp,
-                                        bottomStart = EnclaveThemeAccessor.shapes.extraSmallCorner,
-                                        bottomEnd = EnclaveThemeAccessor.shapes.extraSmallCorner,
-                                    ),
+                                shape = EnclaveThemeAccessor.shapes.promptHeaderShape,
                                 drawTop = false,
                                 drawBottom = true,
                                 drawStart = true,

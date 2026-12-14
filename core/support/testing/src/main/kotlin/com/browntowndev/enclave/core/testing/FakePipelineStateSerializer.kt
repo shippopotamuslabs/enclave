@@ -28,6 +28,7 @@ class FakePipelineStateSerializer : PipelineStateSerializer {
                 chatId = "",
                 currentStep = PipelineStep.DRAFT_ONE,
                 userMessage = "",
+                startTimeMs = System.currentTimeMillis(),
             )
 
     private companion object {

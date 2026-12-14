@@ -32,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
@@ -162,7 +161,6 @@ internal fun AssistantResponseActionRow(
                             style =
                                 EnclaveThemeAccessor.spec.typography.labelMedium.copy(
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp,
                                 ),
                             color = EnclaveThemeAccessor.colors.textMuted,
                         )

@@ -35,7 +35,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveShadowColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
@@ -205,10 +204,7 @@ internal fun ArtifactCard(
                             text = card.badgeLabel,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
                             style =
-                                EnclaveThemeAccessor.spec.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = 10.sp,
-                                ),
+                                EnclaveThemeAccessor.spec.typography.artifactBadge,
                             color = EnclaveThemeAccessor.colors.onAccent,
                         )
                     }
@@ -225,7 +221,6 @@ internal fun ArtifactCard(
                     style =
                         EnclaveThemeAccessor.spec.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.sp,
                         ),
                     color = EnclaveThemeAccessor.colors.textPrimary,
                     maxLines = 1,
@@ -318,7 +313,7 @@ internal fun MediaCard(
                                 Modifier
                                     .fillMaxSize()
                                     .background(
-                                        androidx.compose.ui.graphics.Color.Black
+                                        EnclaveThemeAccessor.colors.mediaStage
                                             .copy(alpha = 0.4f),
                                     ),
                             contentAlignment = Alignment.Center,
@@ -328,7 +323,7 @@ internal fun MediaCard(
                                 style =
                                     EnclaveThemeAccessor.spec.typography.titleMedium.copy(
                                         fontWeight = FontWeight.Bold,
-                                        color = androidx.compose.ui.graphics.Color.White,
+                                        color = EnclaveThemeAccessor.colors.onMedia,
                                     ),
                             )
                         }
@@ -358,7 +353,6 @@ internal fun MediaCard(
                     style =
                         EnclaveThemeAccessor.spec.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.sp,
                         ),
                     color = if (loadError) EnclaveThemeAccessor.colors.error else EnclaveThemeAccessor.colors.textPrimary,
                     maxLines = 1,

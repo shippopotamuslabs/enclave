@@ -1,25 +1,3 @@
-@file:Suppress(
-    "MaxLineLength",
-    "MagicNumber",
-    "UnusedPrivateProperty",
-    "UnusedParameter",
-    "TooManyFunctions",
-    "ComplexCondition",
-    "LargeClass",
-    "CyclomaticComplexMethod",
-    "SwallowedException",
-    "InstanceOfCheckForException",
-    "ThrowsCount",
-    "NestedBlockDepth",
-    "ReturnCount",
-    "LoopWithTooManyJumpStatements",
-    "FunctionNaming",
-    "LongMethod",
-    "MatchingDeclarationName",
-    "UnusedPrivateMember",
-    "LongParameterList",
-)
-
 package com.browntowndev.enclave.core.infrastructure.data.artifact
 import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
 import com.browntowndev.enclave.core.infrastructure.data.local.DocumentEntity
@@ -64,12 +42,6 @@ open class ArtifactToolExecutor
         @ApplicationScope private val externalScope: CoroutineScope,
         private val newArtifactDocumentId: () -> String = { UUID.randomUUID().toString() },
     ) : ToolExecutorPort {
-        private val json =
-            Json {
-                ignoreUnknownKeys = true
-                encodeDefaults = true
-            }
-
         open override suspend fun execute(request: ToolCallRequest): ToolExecutionResult =
             when (request.toolName) {
                 ToolDefinition.START_ARTIFACT.name -> {
@@ -369,4 +341,14 @@ open class ArtifactToolExecutor
                 .getInstance("SHA-256")
                 .digest(toByteArray())
                 .joinToString("") { "%02x".format(it) }
+
+        private companion object {
+            // ENC-782: singleton Json (identical config to the former
+            // per-instance property on this @Singleton executor).
+            private val json =
+                Json {
+                    ignoreUnknownKeys = true
+                    encodeDefaults = true
+                }
+        }
     }

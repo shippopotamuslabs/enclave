@@ -17,6 +17,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import com.browntowndev.enclave.application.port.repository.ChatPort
+import com.browntowndev.enclave.domain.util.Clock
 
 internal class ChatGenerationAccumulatorManager(
     private val mode: Mode,
@@ -24,6 +25,7 @@ internal class ChatGenerationAccumulatorManager(
     private val userMessageId: MessageId,
     private val defaultAssistantMessageId: MessageId,
     private val chatRepository: ChatPort,
+    private val clock: Clock,
 ) {
     private val assistantMessageIds = mutableMapOf(ModelType.DRAFT_ONE to defaultAssistantMessageId)
     private val _messages = mutableMapOf<MessageId, MessageAccumulator>()
@@ -168,6 +170,7 @@ internal class ChatGenerationAccumulatorManager(
                         messageId = messageId,
                         modelType = messageSnapshot.modelType,
                         pipelineStep = messageSnapshot.pipelineStep,
+                        clock = clock,
                     ).apply {
                         content.append(messageSnapshot.content)
                         thinkingRaw.append(messageSnapshot.thinkingRaw)
@@ -305,11 +308,13 @@ internal class ChatGenerationAccumulatorManager(
                 messageId = messageId,
                 modelType = modelType,
                 pipelineStep = getPipelineStepForModelType(modelType),
+                clock = clock,
             )
         }
     }
 }
 
+@Suppress("LongParameterList")
 internal class MessageAccumulator(
     val messageId: MessageId,
     val modelType: ModelType,
@@ -330,6 +335,7 @@ internal class MessageAccumulator(
     generatedMediaPrompts: MutableList<String> = mutableListOf(),
     val telemetryRows: MutableList<TurnTelemetry> = mutableListOf(),
     private val transcriptSegmentsMutable: MutableList<MutableTranscriptSegment> = mutableListOf(),
+    private val clock: Clock,
 ) {
     private val webSearchSourcesList = SnapshotMutableList(webSearchSources)
     private val artifactsList = SnapshotMutableList(artifacts)
@@ -477,9 +483,9 @@ internal class MessageAccumulator(
     fun appendThinking(chunk: String) {
         if (thinkingEndTime != null) {
             thinkingEndTime = null
-            thinkingStartTime = System.currentTimeMillis()
+            thinkingStartTime = clock.currentTimeMillis()
         } else if (thinkingStartTime == null) {
-            thinkingStartTime = System.currentTimeMillis()
+            thinkingStartTime = clock.currentTimeMillis()
         }
 
         val startsNewThinkingWaveAfterAnswer =
@@ -491,7 +497,7 @@ internal class MessageAccumulator(
         }
         thinkingRaw.append(chunk)
 
-        val now = System.currentTimeMillis()
+        val now = clock.currentTimeMillis()
         when {
             transcriptSegmentsMutable.isEmpty() -> {
                 transcriptSegmentsMutable.add(
@@ -526,7 +532,7 @@ internal class MessageAccumulator(
         }
         content.append(chunk)
         if (thinkingStartTime != null && thinkingEndTime == null) {
-            thinkingEndTime = System.currentTimeMillis()
+            thinkingEndTime = clock.currentTimeMillis()
         }
 
         when {
@@ -605,7 +611,7 @@ internal class MessageAccumulator(
         }
     }
 
-    private fun finalizeOpenThinkingSegment(now: Long = System.currentTimeMillis()) {
+    private fun finalizeOpenThinkingSegment(now: Long = clock.currentTimeMillis()) {
         val last = transcriptSegmentsMutable.lastOrNull() ?: return
         if (last.kind == TranscriptSegmentKind.THINKING && last.thinkingEndMs == null && last.thinkingStartMs != null) {
             last.thinkingEndMs = now
@@ -616,7 +622,7 @@ internal class MessageAccumulator(
     private fun finalizeOpenThinkingSegmentIfAny() {
         val last = transcriptSegmentsMutable.lastOrNull() ?: return
         if (last.kind == TranscriptSegmentKind.THINKING && last.thinkingEndMs == null && last.thinkingStartMs != null) {
-            last.thinkingEndMs = System.currentTimeMillis()
+            last.thinkingEndMs = clock.currentTimeMillis()
             markTranscriptSegmentsDirty()
         }
     }
@@ -637,9 +643,11 @@ internal class MessageAccumulator(
         transcriptSegmentsMutable.mapIndexed { index, seg ->
             when (seg.kind) {
                 TranscriptSegmentKind.THINKING -> {
+                    val thinkingStartMs = seg.thinkingStartMs
+                    val thinkingEndMs = seg.thinkingEndMs
                     val durFromWallClock =
-                        if (seg.thinkingStartMs != null && seg.thinkingEndMs != null) {
-                            val ms = seg.thinkingEndMs!! - seg.thinkingStartMs!!
+                        if (thinkingStartMs != null && thinkingEndMs != null) {
+                            val ms = thinkingEndMs - thinkingStartMs
                             when {
                                 ms <= 0L -> null
                                 ms < 1000L -> 1L

@@ -1173,7 +1173,7 @@ abstract class BaseOpenAiSdkInferenceService(
                     }
                 functionCalls.add(
                     ToolCallRequest(
-                        toolName = tracked.name!!,
+                        toolName = requireNotNull(tracked.name) { "Tracked tool call must have a name" },
                         argumentsJson = argsJson,
                         provider = provider,
                         modelType = modelType,

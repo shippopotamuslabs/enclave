@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.studio
 
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+
 import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase
 import com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase
 import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
@@ -200,6 +202,7 @@ class MultimodalViewModelOverrideTest {
                     ),
                 getStudioCapablePresetsUseCase = getStudioCapablePresetsUseCase,
                 errorHandler = FakeViewModelErrorHandler(),
+                loggingPort = FakeLoggingPort(),
             )
     }
 

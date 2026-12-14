@@ -32,7 +32,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -53,7 +52,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -62,8 +60,6 @@ import coil3.compose.AsyncImage
 import com.browntowndev.enclave.core.ui.component.VideoPlayer
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSelectionMark
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveButtonShadowOffset
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveShadowColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.component.shimmerEffect
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
@@ -110,13 +106,22 @@ internal fun StudioGalleryPane(
     generationPlaceholderCount: Int,
     listState: LazyListState,
     topPadding: Dp,
+    isImageGenerationConfigured: Boolean,
+    onNavigateToSettings: () -> Unit,
     onMediaClick: (String) -> Unit,
     onMediaLongClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier) {
         if (groupedGallery.isEmpty() && !isGenerating) {
-            EmptyStudioState(topPadding = topPadding)
+            if (!isImageGenerationConfigured) {
+                UnconfiguredImageStudioState(
+                    onNavigateToSettings = onNavigateToSettings,
+                    topPadding = topPadding,
+                )
+            } else {
+                EmptyStudioState(topPadding = topPadding)
+            }
         } else {
             StudioGalleryList(
                 groupedGallery = groupedGallery,
@@ -760,53 +765,6 @@ private fun GeneratingPlaceholderItemPreview() {
                     .width(160.dp),
         ) {
             GeneratingPlaceholderItem()
-        }
-    }
-}
-
-@Composable
-private fun EmptyStudioState(
-    modifier: Modifier = Modifier,
-    topPadding: Dp = 0.dp,
-) {
-    Box(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .padding(top = topPadding),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(horizontal = 32.dp),
-        ) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(72.dp)
-                        .enclaveSurface(
-                            backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
-                            borderColor = enclaveBorderColor(),
-                            withShadow = true,
-                            shadowColor = enclaveShadowColor(),
-                            shadowOffset = enclaveButtonShadowOffset(),
-                        ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.AutoAwesome,
-                    contentDescription = null,
-                    modifier = Modifier.size(36.dp),
-                    tint = EnclaveThemeAccessor.colors.accent,
-                )
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = "No creations yet. Use the controls below to generate an image, video, or music track.",
-                style = EnclaveThemeAccessor.spec.typography.bodyLarge,
-                color = EnclaveThemeAccessor.colors.textMuted,
-                textAlign = TextAlign.Center,
-            )
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.application.port.repository.ChatPort
@@ -259,6 +260,7 @@ class GenerateChatResponseUseCaseNotSavedTest {
             embeddingEngine = embeddingEngine,
             activeChatTurnSnapshotPort = snapshotPort,
             inferenceLockManager = FakeInferenceLockManager(),
+            clock = SystemClock(),
         )
     }
 

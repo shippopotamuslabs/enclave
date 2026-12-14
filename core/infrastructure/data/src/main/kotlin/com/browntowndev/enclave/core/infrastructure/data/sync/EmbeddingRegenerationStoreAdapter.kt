@@ -32,6 +32,12 @@ class EmbeddingRegenerationStoreAdapter
         private val messageRepository: MessagePort,
         private val localEncryption: LocalDataEncryptionService,
     ) : EmbeddingRegenerationStorePort {
+        private companion object {
+            // ENC-782: singleton Json (identical config to the former
+            // per-call allocation in documentBlockTexts).
+            val json = Json { ignoreUnknownKeys = true }
+        }
+
         override suspend fun allMessageIds(): List<String> = messageDao.getAllIds().map { it.value }
 
         override suspend fun allMemoryIds(): List<String> = memoriesDao.getAllIds()
@@ -72,7 +78,7 @@ class EmbeddingRegenerationStoreAdapter
             val entity = documentDao.getDocumentById(id) ?: return null
             val jsonAad = AadContext("DocumentEntity", "json", id).toBytes()
             val jsonText = localEncryption.decryptString(entity.json, jsonAad)
-            val doc = Json { ignoreUnknownKeys = true }.parseToJsonElement(jsonText) as JsonObject
+            val doc = json.parseToJsonElement(jsonText) as JsonObject
             val blocks = doc["blocks"] as? JsonArray ?: return emptyList()
             return blocks.map { block -> ArtifactBlockUtil.getVisibleText(block) }
         }

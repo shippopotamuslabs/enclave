@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.domain.util.SystemClock
+
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.artifact.MimeType
@@ -36,7 +38,7 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
                     chatRepository = FakeChatPort(),
-                )
+                    clock = SystemClock(),)
 
             manager.reduce(MessageGenerationState.Processing(ModelType.FAST))
             manager.reduce(MessageGenerationState.ThinkingLive("thinking", ModelType.FAST))
@@ -61,7 +63,7 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
                     chatRepository = FakeChatPort(),
-                )
+                    clock = SystemClock(),)
 
             manager.reduce(MessageGenerationState.GeneratingText("partial doc", ModelType.FAST))
             val cleared =
@@ -92,7 +94,7 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
                     chatRepository = FakeChatPort(),
-                )
+                    clock = SystemClock(),)
 
             manager.reduce(MessageGenerationState.GeneratingText("partial", ModelType.FAST))
             manager.reduce(
@@ -129,7 +131,7 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
                     chatRepository = FakeChatPort(),
-                )
+                    clock = SystemClock(),)
 
             manager.reduce(MessageGenerationState.GeneratingText("answer", ModelType.FAST))
             manager.reduce(
@@ -184,7 +186,7 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
                     chatRepository = FakeChatPort(),
-                )
+                    clock = SystemClock(),)
 
             manager.reduce(MessageGenerationState.Processing(ModelType.FAST))
             manager.reduce(MessageGenerationState.ThinkingLive("cot1", ModelType.FAST))
@@ -212,7 +214,7 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
                     chatRepository = FakeChatPort(),
-                )
+                    clock = SystemClock(),)
 
             manager.reduce(MessageGenerationState.GeneratingText("Before tools.", ModelType.FAST))
             manager.reduce(MessageGenerationState.AnswerStreamBoundary(ModelType.FAST))
@@ -238,7 +240,7 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
                     chatRepository = FakeChatPort(),
-                )
+                    clock = SystemClock(),)
 
             manager.reduce(MessageGenerationState.AnswerStreamBoundary(ModelType.FAST))
             manager.reduce(MessageGenerationState.GeneratingText("Hello", ModelType.FAST))
@@ -258,7 +260,7 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
                     chatRepository = FakeChatPort(),
-                )
+                    clock = SystemClock(),)
 
             manager.reduce(MessageGenerationState.GeneratingText("First", ModelType.FAST))
             manager.reduce(MessageGenerationState.AnswerStreamBoundary(ModelType.FAST))
@@ -280,7 +282,7 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
                     chatRepository = FakeChatPort(),
-                )
+                    clock = SystemClock(),)
 
             manager.reduce(MessageGenerationState.Processing(ModelType.FAST))
             manager.reduce(MessageGenerationState.ThinkingLive("a", ModelType.FAST))
@@ -312,7 +314,7 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
                     chatRepository = FakeChatPort(),
-                )
+                    clock = SystemClock(),)
 
             val snapshot =
                 manager
@@ -338,7 +340,7 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
                     chatRepository = FakeChatPort(),
-                )
+                    clock = SystemClock(),)
 
             val snapshot =
                 manager
@@ -359,7 +361,7 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
                     chatRepository = FakeChatPort(),
-                )
+                    clock = SystemClock(),)
 
             manager.reduce(MessageGenerationState.Processing(ModelType.FAST))
             val accumulator = manager.messages.getValue(MessageId("assistant"))
@@ -384,7 +386,7 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
                     chatRepository = FakeChatPort(),
-                )
+                    clock = SystemClock(),)
 
             manager.reduce(MessageGenerationState.ThinkingLive("hmm", ModelType.FAST))
             val afterProcessing =
@@ -414,7 +416,7 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("unused"),
                     chatRepository = chatRepository,
-                )
+                    clock = SystemClock(),)
 
             val first = manager.reduce(MessageGenerationState.Processing(ModelType.MAIN))
             val second = manager.reduce(MessageGenerationState.Processing(ModelType.FINAL_SYNTHESIS))
@@ -461,7 +463,7 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("draft-assistant"),
                     chatRepository = chatRepository,
-                )
+                    clock = SystemClock(),)
 
             val afterDraftToken =
                 manager
@@ -496,7 +498,7 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
                     chatRepository = FakeChatPort(),
-                )
+                    clock = SystemClock(),)
 
             val beforeTelemetry =
                 manager
@@ -541,7 +543,7 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
                     chatRepository = FakeChatPort(),
-                )
+                    clock = SystemClock(),)
 
             val result =
                 manager.reduce(
@@ -573,7 +575,7 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
                     chatRepository = FakeChatPort(),
-                )
+                    clock = SystemClock(),)
 
             val result =
                 manager.reduce(
@@ -605,7 +607,7 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
                     chatRepository = FakeChatPort(),
-                )
+                    clock = SystemClock(),)
 
             val result =
                 manager.reduce(
@@ -640,7 +642,7 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
                     chatRepository = FakeChatPort(),
-                )
+                    clock = SystemClock(),)
 
             val result =
                 manager.reduce(
@@ -670,7 +672,7 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
                     chatRepository = FakeChatPort(),
-                )
+                    clock = SystemClock(),)
 
             val result =
                 manager.reduce(
@@ -696,6 +698,7 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
                     chatRepository = FakeChatPort(),
+                    clock = SystemClock(),
                 )
 
             manager.reduce(MessageGenerationState.GeneratingText("partial answer", ModelType.FAST))
@@ -727,7 +730,7 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
                     chatRepository = FakeChatPort(),
-                )
+                    clock = SystemClock(),)
 
             val source1 =
                 WebSearchSource(
@@ -780,7 +783,7 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
                     chatRepository = FakeChatPort(),
-                )
+                    clock = SystemClock(),)
 
             val placeholder =
                 ArtifactGenerationRequest(

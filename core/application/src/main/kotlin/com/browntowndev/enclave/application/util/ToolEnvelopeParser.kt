@@ -242,7 +242,7 @@ object ToolEnvelopeParser {
             if (!value.isNullOrBlank()) {
                 return normalizeTypographyQuotesInExtractedField(value.trim())
             }
-        } catch (_: Exception) {
+        } catch (ignored: Exception) {
             // Preserve source-compatible argument extraction for partially streamed JSON values.
         }
 

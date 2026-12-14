@@ -106,10 +106,10 @@ private val featuredFalModelIds =
     )
 
 private fun fetchFalModels(
-    loggingPort: LoggingPort,
     httpClient: Call.Factory,
     apiKey: String,
     baseUrl: String?,
+    loggingPort: LoggingPort,
 ): Pair<List<DiscoveredApiModel>, Boolean> {
     val trimmedApiKey = apiKey.trim()
     val discovered = mutableListOf<DiscoveredApiModel>()
@@ -362,10 +362,10 @@ class ApiModelCatalogRepositoryImpl
                     ApiProvider.FAL -> {
                         val (models, isTruncated) =
                             fetchFalModels(
-                                loggingPort = loggingPort,
                                 httpClient = httpClient,
                                 apiKey = apiKey,
                                 baseUrl = resolvedBaseUrl,
+                                loggingPort = loggingPort,
                             )
                         ApiModelCatalogResult(models = models, isTruncated = isTruncated)
                     }

@@ -109,15 +109,7 @@ class ForbiddenJsonEncodingInApplication(config: Config) : Rule(config) {
     private fun importsJsonMember(
         expression: KtCallExpression,
         member: String,
-    ): Boolean {
-        val imports = expression.containingKtFile.importDirectives
-        return imports.any { directive ->
-            val fqName = directive.importedFqName?.asString() ?: return@any false
-            fqName == "kotlinx.serialization.json.$member" ||
-                fqName == "kotlinx.serialization.$member" ||
-                (directive.isAllUnder && fqName == "kotlinx.serialization.json")
-        }
-    }
+    ): Boolean = KotlinxJsonImports.importsMember(expression.containingKtFile, member)
 
     /**
      * Returns the layer label when [element] is in a JSON-scope source set,

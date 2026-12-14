@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.domain.util.SystemClock
+
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -30,7 +32,7 @@ class ChatGenerationProgressPersisterTest {
                     messageRepository = FakeMessagePort(),
                     embeddingEngine = FakeEmbeddingEngine(),
                     extractedUrlTracker = FakeExtractedUrlTracker(),
-                ).startSession(
+                    clock = SystemClock(),).startSession(
                     mode = Mode.FAST,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
@@ -58,7 +60,7 @@ class ChatGenerationProgressPersisterTest {
                     messageRepository = FakeMessagePort(),
                     embeddingEngine = FakeEmbeddingEngine(),
                     extractedUrlTracker = FakeExtractedUrlTracker(),
-                ).startSession(
+                    clock = SystemClock(),).startSession(
                     mode = Mode.FAST,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
@@ -95,7 +97,7 @@ class ChatGenerationProgressPersisterTest {
                     messageRepository = FakeMessagePort(),
                     embeddingEngine = FakeEmbeddingEngine(),
                     extractedUrlTracker = FakeExtractedUrlTracker(),
-                ).startSession(
+                    clock = SystemClock(),).startSession(
                     mode = Mode.FAST,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
@@ -120,7 +122,7 @@ class ChatGenerationProgressPersisterTest {
                     messageRepository = FakeMessagePort(),
                     embeddingEngine = FakeEmbeddingEngine(),
                     extractedUrlTracker = FakeExtractedUrlTracker(),
-                ).startSession(
+                    clock = SystemClock(),).startSession(
                     mode = Mode.FAST,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
@@ -147,7 +149,7 @@ class ChatGenerationProgressPersisterTest {
                     messageRepository = FakeMessagePort(),
                     embeddingEngine = FakeEmbeddingEngine(),
                     extractedUrlTracker = FakeExtractedUrlTracker(),
-                ).startSession(
+                    clock = SystemClock(),).startSession(
                     mode = Mode.FAST,
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
@@ -171,6 +173,7 @@ class ChatGenerationProgressPersisterTest {
                     messageRepository = FakeMessagePort(),
                     embeddingEngine = FakeEmbeddingEngine(),
                     extractedUrlTracker = FakeExtractedUrlTracker(),
+                    clock = SystemClock(),
                 ).startSession(
                     mode = Mode.FAST,
                     chatId = ChatId("chat"),
@@ -198,6 +201,7 @@ class ChatGenerationProgressPersisterTest {
                     messageRepository = FakeMessagePort(),
                     embeddingEngine = FakeEmbeddingEngine(),
                     extractedUrlTracker = FakeExtractedUrlTracker(),
+                    clock = SystemClock(),
                 ).startSession(
                     mode = Mode.FAST,
                     chatId = ChatId("chat"),
@@ -228,6 +232,7 @@ class ChatGenerationProgressPersisterTest {
                     messageRepository = FakeMessagePort(),
                     embeddingEngine = FakeEmbeddingEngine(),
                     extractedUrlTracker = FakeExtractedUrlTracker(),
+                    clock = SystemClock(),
                 ).startSession(
                     mode = Mode.FAST,
                     chatId = ChatId("chat"),
@@ -255,6 +260,7 @@ class ChatGenerationProgressPersisterTest {
                     messageRepository = FakeMessagePort(),
                     embeddingEngine = FakeEmbeddingEngine(),
                     extractedUrlTracker = FakeExtractedUrlTracker(),
+                    clock = SystemClock(),
                 ).startSession(
                     mode = Mode.FAST,
                     chatId = ChatId("chat"),

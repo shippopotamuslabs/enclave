@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.domain.util.SystemClock
+
 import com.browntowndev.enclave.application.usecase.FakeInferenceLockManager
 import com.browntowndev.enclave.application.usecase.FakePipelineExecutor
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
@@ -82,7 +84,7 @@ class GenerateChatResponseOverrideBehaviorTest {
                         chatInferenceExecutor = executor,
                         embeddingEngine = FakeEmbeddingEngine(),
                         inferenceLockManager = FakeInferenceLockManager(),
-                    )
+                        clock = SystemClock(),)
 
                 val override =
                     ChatModelOverride.Api(
@@ -143,7 +145,7 @@ class GenerateChatResponseOverrideBehaviorTest {
                         chatInferenceExecutor = executor,
                         embeddingEngine = FakeEmbeddingEngine(),
                         inferenceLockManager = FakeInferenceLockManager(),
-                    )
+                        clock = SystemClock(),)
 
                 val override =
                     ChatModelOverride.Local(

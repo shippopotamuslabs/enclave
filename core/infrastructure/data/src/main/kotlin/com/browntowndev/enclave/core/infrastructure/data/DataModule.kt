@@ -256,7 +256,10 @@ object DataModule {
     @Suppress("SpreadOperator")
     fun provideEnclaveDatabase(
         @ApplicationContext context: Context,
-        loggingPort: LoggingPort,
+        // Internal (logcat) port, not the telemetry adapter: TelemetryEventRepositoryImpl
+        // depends on this database's DAOs, and the telemetry LoggingPort adapter depends on
+        // that repository's use case — the unqualified port would close a Dagger cycle.
+        @InternalTelemetryLogging loggingPort: LocalLoggingPort,
     ): EnclaveDatabase =
         Room
             .databaseBuilder(

@@ -134,10 +134,10 @@ class InferenceService : Service() {
         val state =
             try {
                 stateJson?.let { restorePipelineStateUseCase(it) }
-                    ?: PipelineState.createInitial(chatId, userMessage)
+                    ?: PipelineState.createInitial(chatId, userMessage, nowMs = System.currentTimeMillis())
             } catch (e: Exception) {
                 logger.error(TAG, "Failed to parse state: ${e.message}")
-                PipelineState.createInitial(chatId, userMessage)
+                PipelineState.createInitial(chatId, userMessage, nowMs = System.currentTimeMillis())
             }
 
         launchPipelineJob(
@@ -304,7 +304,7 @@ class InferenceService : Service() {
                     powerManager?.let { enforceThermalHeadroomOrAbort(it) }
                 },
             )
-        showCompletionNotification(chatId, finalState.durationSeconds())
+        showCompletionNotification(chatId, finalState.durationSeconds(System.currentTimeMillis()))
     }
 
     private fun readThermalHeadroom(powerManager: android.os.PowerManager): Float =

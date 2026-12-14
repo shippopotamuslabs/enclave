@@ -1,7 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import android.content.Context
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+
+import android.content.Context
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings

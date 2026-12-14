@@ -2,13 +2,13 @@ package com.browntowndev.enclave.feature.studio
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
-import com.browntowndev.enclave.domain.model.media.StudioModelOverride
 
 import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase
 import com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase
@@ -87,6 +87,7 @@ class MultimodalViewModel
         private val resolvedModelCoordinator: StudioResolvedModelCoordinator,
         private val getStudioCapablePresetsUseCase: GetStudioCapablePresetsUseCase,
         private val errorHandler: ViewModelErrorHandler,
+        private val loggingPort: LoggingPort,
     ) : ViewModel() {
         private val generationAttemptInFlight = AtomicBoolean(false)
         private val sessionMedia = albumSelectionCoordinator.sessionMediaFlow(viewModelScope)
@@ -152,6 +153,11 @@ class MultimodalViewModel
                         assignment.modelType == ModelType.TTS && assignment.ttsProviderId != null
                     }
                 }.distinctUntilChanged()
+
+        private val isImageGenerationConfiguredFlow =
+            resolvedStudioModelFlow
+                .map { it.isImageGenerationConfigured() }
+                .distinctUntilChanged()
 
         private val hasImageEditModelFlow =
             observeDefaultModelAssignments()
@@ -499,12 +505,12 @@ class MultimodalViewModel
 
         val uiState: StateFlow<StudioUiState> =
             combine(
-                promptInputsFlow,
-                generationInputsFlow,
+                combine(promptInputsFlow, generationInputsFlow, ::Pair),
                 selectionInputsFlow,
                 playbackInputsFlow,
                 overrideInputsFlow,
-            ) { promptInputs, generationInputs, selectionInputs, playbackInputs, overrideInputs ->
+                isImageGenerationConfiguredFlow,
+            ) { (promptInputs, generationInputs), selectionInputs, playbackInputs, overrideInputs, isImageGenerationConfigured ->
                 studioUiStateReducer.reduce(
                     StudioUiStateReducer.ReduceParams(
                         prompt = promptInputs.prompt,
@@ -531,6 +537,7 @@ class MultimodalViewModel
                         speechState = playbackInputs.speechState,
                         isPlayingTts = playbackInputs.isPlayingTts,
                         referenceMediaType = promptInputs.referenceMediaType,
+                        isImageGenerationConfigured = isImageGenerationConfigured,
                         hasImageEditModel = playbackInputs.hasImageEditModel,
                         hasImageToVideoModel = playbackInputs.hasImageToVideoModel,
                         activeModelDisplayName = playbackInputs.activeModelDisplayName,
@@ -603,6 +610,9 @@ class MultimodalViewModel
 
             viewModelScope.launch {
                 try {
+                    if (!isImageGenerationConfiguredFlow.first()) {
+                        return@launch
+                    }
                     val baselineMediaCountForPrompt =
                         uiState.value.groupedGallery
                             .find { group -> group.prompt == submittedPrompt }
@@ -626,6 +636,7 @@ class MultimodalViewModel
                         userMessage = "Failed to start generation. Please try again.",
                         cause = e,
                     )
+                    loggingPort.error("MultimodalViewModel", "Failed to begin generation", e)
                     generationCoordinator.rejectPrompt("Failed to start generation. Please try again.")
                 } finally {
                     generationAttemptInFlight.set(false)

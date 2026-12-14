@@ -53,7 +53,6 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -86,6 +85,7 @@ import com.browntowndev.enclave.core.ui.component.dialog.AddAlbumDialog
 import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
 import com.browntowndev.enclave.core.ui.component.dialog.RenameAlbumDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveAppBarChrome
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSelectionMark
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
@@ -99,7 +99,6 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.core.ui.util.loadVideoFrame
 import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -882,7 +881,7 @@ private fun DownloadingTile(modifier: Modifier = Modifier) {
             modifier.background(EnclaveThemeAccessor.colors.surfaceSunken.copy(alpha = 0.4f)),
         contentAlignment = Alignment.Center,
     ) {
-        CircularProgressIndicator(
+        EnclaveCircularProgressIndicator(
             modifier = Modifier.size(28.dp),
             strokeWidth = 2.5.dp,
             color = EnclaveThemeAccessor.colors.textMuted,

@@ -10,6 +10,7 @@ import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
+import com.browntowndev.enclave.domain.util.Clock
 import javax.inject.Inject
 
 class ChatGenerationProgressPersister
@@ -19,6 +20,7 @@ class ChatGenerationProgressPersister
         private val messageRepository: MessagePort,
         private val embeddingEngine: EmbeddingEnginePort,
         private val extractedUrlTracker: ExtractedUrlTrackerPort,
+        private val clock: Clock,
     ) {
         fun startSession(
             mode: Mode,
@@ -33,6 +35,7 @@ class ChatGenerationProgressPersister
                     userMessageId = userMessageId,
                     defaultAssistantMessageId = assistantMessageId,
                     chatRepository = chatRepository,
+                    clock = clock,
                 )
             return ChatGenerationProgressSession(
                 accumulatorManager = accumulatorManager,

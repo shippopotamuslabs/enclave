@@ -7,7 +7,9 @@ sealed class SpeechState {
 
     data class Listening(
         val volume: Float,
-        val tick: Long = System.currentTimeMillis(),
+        // Supplied by the producer from its injected Clock (ENC-776):
+        // application code must not read the system clock directly.
+        val tick: Long,
     ) : SpeechState()
 
     data object Transcribing : SpeechState()

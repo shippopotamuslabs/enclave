@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
@@ -48,7 +47,7 @@ fun CompletionStep(
                 style =
                     EnclaveThemeAccessor.spec.typography.headlineSmall.copy(
                         fontWeight = FontWeight.Black,
-                        letterSpacing = 1.sp,
+                        letterSpacing = EnclaveThemeAccessor.spec.typography.onboardingHeadingLetterSpacing,
                     ),
                 color = EnclaveThemeAccessor.colors.accent,
             )

@@ -70,7 +70,9 @@ open class InitializeModelsUseCase
                                     null
                                 }
                             }.filterValues { it != null }
-                            .mapValues { it.value!! }
+                            .mapValues { (_, value) ->
+                                requireNotNull(value) { "Filtered model asset must be non-null" }
+                            }
 
                     if (currentModels.isEmpty()) throw it
 
@@ -221,7 +223,10 @@ open class InitializeModelsUseCase
                 softDeletedAssets
                     .filter { it.metadata.sha256 in remoteShaMap.keys }
                     .map { asset ->
-                        val remoteAsset = remoteShaMap[asset.metadata.sha256]!!
+                        val remoteAsset =
+                            requireNotNull(remoteShaMap[asset.metadata.sha256]) {
+                                "Soft-deleted asset ${asset.metadata.sha256} is missing from the remote map"
+                            }
                         asset.copy(
                             metadata =
                                 asset.metadata.copy(

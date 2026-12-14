@@ -1,7 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.inference.titlegen
 
-import ai.onnxruntime.OrtEnvironment
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+
+import ai.onnxruntime.OrtEnvironment
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
 import java.io.File

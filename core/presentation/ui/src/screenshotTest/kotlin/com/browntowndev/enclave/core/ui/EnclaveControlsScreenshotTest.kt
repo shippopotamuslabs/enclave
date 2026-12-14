@@ -15,12 +15,14 @@ import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCheckbox
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDivider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveFilterChip
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwitch
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
@@ -353,6 +355,78 @@ fun CheckboxNeoDarkPreview() {
 }
 
 @PreviewTest
+@Preview(name = "Switch Tonal Light", showBackground = true)
+@Composable
+fun SwitchTonalLightPreview() {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        SwitchSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "Switch Tonal Dark", showBackground = true)
+@Composable
+fun SwitchTonalDarkPreview() {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        SwitchSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "Switch Neo Light", showBackground = true)
+@Composable
+fun SwitchNeoLightPreview() {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        SwitchSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "Switch Neo Dark", showBackground = true)
+@Composable
+fun SwitchNeoDarkPreview() {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        SwitchSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "Divider Tonal Light", showBackground = true)
+@Composable
+fun DividerTonalLightPreview() {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        DividerSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "Divider Tonal Dark", showBackground = true)
+@Composable
+fun DividerTonalDarkPreview() {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        DividerSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "Divider Neo Light", showBackground = true)
+@Composable
+fun DividerNeoLightPreview() {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        DividerSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "Divider Neo Dark", showBackground = true)
+@Composable
+fun DividerNeoDarkPreview() {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        DividerSample()
+    }
+}
+
+@PreviewTest
 @Preview(name = "ProgressDeterminate Tonal Light", showBackground = true)
 @Composable
 fun ProgressDeterminateTonalLightPreview() {
@@ -570,5 +644,54 @@ private fun CheckboxSample() {
             )
             Text("Subtle unchecked")
         }
+    }
+}
+
+@Composable
+private fun SwitchSample() {
+    Column(
+        modifier = Modifier.width(280.dp).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            EnclaveSwitch(checked = true, onCheckedChange = {})
+            Text("Checked")
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            EnclaveSwitch(checked = false, onCheckedChange = {})
+            Text("Unchecked")
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            EnclaveSwitch(checked = true, onCheckedChange = {}, enabled = false)
+            Text("Disabled checked")
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            EnclaveSwitch(checked = false, onCheckedChange = {}, enabled = false)
+            Text("Disabled unchecked")
+        }
+    }
+}
+
+@Composable
+private fun DividerSample() {
+    Column(
+        modifier = Modifier.width(280.dp).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("Above")
+        EnclaveDivider()
+        Text("Below")
     }
 }

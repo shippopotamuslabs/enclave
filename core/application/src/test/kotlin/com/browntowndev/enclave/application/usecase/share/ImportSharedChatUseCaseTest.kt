@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.share
 
+import com.browntowndev.enclave.domain.util.SystemClock
+
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -24,7 +26,7 @@ class ImportSharedChatUseCaseTest {
     fun setUp() {
         chatRepository = FakeChatPort()
         messageRepository = FakeMessagePort()
-        useCase = ImportSharedChatUseCase(chatRepository, messageRepository)
+        useCase = ImportSharedChatUseCase(chatRepository, messageRepository, clock = SystemClock())
     }
 
     @Test

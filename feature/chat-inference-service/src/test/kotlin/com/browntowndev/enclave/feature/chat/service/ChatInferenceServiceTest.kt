@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.chat.service
 
+import com.browntowndev.enclave.domain.util.SystemClock
+
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -113,7 +115,7 @@ class ChatInferenceServiceTest {
             messageRepository = messageRepository,
             embeddingEngine = embeddingEnginePort,
             extractedUrlTracker = extractedUrlTracker,
-        )
+            clock = SystemClock(),)
     private val monotonicToolActivation = FakeMonotonicToolActivationPort()
     private val committedInferencePrompts: CommittedInferencePromptPort = NoopCommittedInferencePromptPort
     private val inferenceLockManager = InferenceLockManagerImpl()
@@ -151,7 +153,7 @@ class ChatInferenceServiceTest {
                 committedInferencePrompts = committedInferencePrompts,
                 onDeviceInferenceCancellation = NoopOnDeviceInferenceCancellationPort,
                 toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
-            )
+                clock = SystemClock(),)
         service.chatGenerationProgressPersister = chatGenerationProgressPersister
         service.publishActiveChatTurnSnapshotUseCase = PublishActiveChatTurnSnapshotUseCase(activeChatTurnSnapshotPort)
         service.cancelChatInferenceUseCase = CancelChatInferenceUseCase(NoopOnDeviceInferenceCancellationPort, inferenceLockManager)

@@ -64,6 +64,10 @@ class ModelDownloadWorker
 
             // Worker stage constant (shared keys are in DownloadWorkKeys)
             const val STAGE_DOWNLOAD = DownloadWorkKeys.STAGE_DOWNLOAD
+
+            // ENC-782: singleton Json (identical config to the former
+            // per-invocation allocation in parseDownloadSpecs).
+            private val json = Json { ignoreUnknownKeys = true }
         }
 
         override suspend fun runWork(recorder: WorkerFailureRecorder): Result {
@@ -260,7 +264,7 @@ class ModelDownloadWorker
         private fun parseDownloadSpecs(): List<DownloadFileSpec>? {
             val filesJson = inputData.getString(DownloadWorkKeys.KEY_DOWNLOAD_FILES) ?: return null
             return try {
-                Json { ignoreUnknownKeys = true }
+                json
                     .decodeFromString<List<DownloadFileSpecDto>>(filesJson)
                     .map { it.toDomain() }
             } catch (e: Exception) {

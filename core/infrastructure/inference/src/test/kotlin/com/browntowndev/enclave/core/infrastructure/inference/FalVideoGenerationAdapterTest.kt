@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
 import com.browntowndev.enclave.core.infrastructure.inference.fal.FalRequest
 import com.browntowndev.enclave.core.infrastructure.inference.fal.FalService

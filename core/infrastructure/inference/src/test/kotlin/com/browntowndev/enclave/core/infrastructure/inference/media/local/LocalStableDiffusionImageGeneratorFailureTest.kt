@@ -1,9 +1,10 @@
 package com.browntowndev.enclave.core.infrastructure.inference.media.local
 
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+
 import android.app.ActivityManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.media.AspectRatio

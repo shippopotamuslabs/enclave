@@ -38,6 +38,7 @@ class ExecuteCouncilPipelineUseCaseTest {
             chatId = "chat-1",
             currentStep = PipelineStep.DRAFT_ONE,
             userMessage = "hello",
+            startTimeMs = 0L,
         )
 
     @Test
