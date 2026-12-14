@@ -3,6 +3,8 @@ package com.browntowndev.enclave.feature.chat.delegates
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceUserErrorMapper
@@ -101,9 +103,10 @@ open class InferenceOrchestrator
             sendJob =
                 scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    TAG,
+                    "chat.message.send",
                     "Failed to send message",
                     "Could not send message. Please try again.",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 val settings = settingsUseCases.getSettings().first()
@@ -143,10 +146,13 @@ open class InferenceOrchestrator
                         } catch (e: Exception) {
                             _optimisticUserMessage.value = null
                             errorHandler.handleError(
-                                tag = TAG,
-                                message = "Failed to send message",
-                                throwable = e,
-                                userMessage = "Could not send message. Please try again.",
+                                ViewModelErrorRequest(
+                                    operationName = "chat.message.send",
+                                    classification = FailureClassification.EXPECTED,
+                                    userMessage = "Could not send message. Please try again.",
+                                    cause = e,
+                                    devMessage = "Failed to send message",
+                                ),
                             )
                             return@launch
                         }
@@ -177,9 +183,10 @@ open class InferenceOrchestrator
                     inferenceJob =
                         applicationScope.launch(
                             errorHandler.coroutineExceptionHandler(
-                                TAG,
+                                "chat.inference.generate",
                                 "Inference failed",
                                 "Failed to generate response. Please try again.",
+                                classification = FailureClassification.EXPECTED,
                             ),
                         ) {
                             var compactionFailureReported = false
@@ -201,7 +208,15 @@ open class InferenceOrchestrator
                                         } else {
                                             "Failed to generate response. Please try again."
                                         }
-                                    errorHandler.handleError(TAG, "Inference failed", cause, userMessage)
+                                    errorHandler.handleError(
+                                        ViewModelErrorRequest(
+                                            operationName = "chat.inference.generate",
+                                            classification = FailureClassification.EXPECTED,
+                                            userMessage = userMessage,
+                                            cause = cause,
+                                            devMessage = "Inference failed",
+                                        ),
+                                    )
                                 }.collect { accumulatedMessages ->
                                     if (!compactionFailureReported && accumulatedMessages.hasCompactionFailure()) {
                                         compactionFailureReported = true
@@ -245,9 +260,10 @@ open class InferenceOrchestrator
             key?.let {
                 scope.launch(
                     errorHandler.coroutineExceptionHandler(
-                        TAG,
+                        "chat.inference.stop",
                         "Failed to stop inference",
                         "Could not stop the response. Please try again.",
+                        classification = FailureClassification.EXPECTED,
                     ),
                 ) {
                     if (!finalContent.isNullOrBlank()) {
@@ -353,9 +369,6 @@ open class InferenceOrchestrator
             }
         }
 
-        private companion object {
-            private const val TAG = "InferenceOrchestrator"
-        }
     }
 
 data class PromptTooLargeFailure(

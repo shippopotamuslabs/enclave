@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.StageImageAttachmentUseCase
@@ -69,9 +70,10 @@ class ChatInputCoordinator
 
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    TAG,
+                    "chat.images.prepare",
                     "Failed to prepare images",
                     "Could not attach the selected images. Please try again.",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 val currentStagedUris = if (append) _selectedImageUris.value else emptyList()
@@ -106,9 +108,10 @@ class ChatInputCoordinator
             }
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    TAG,
+                    "chat.file.process",
                     "Failed to process file",
                     "Could not read the selected file. Please try again.",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 val metadata = chatUseCases.processFileAttachmentUseCase(uri)
@@ -129,7 +132,4 @@ class ChatInputCoordinator
             _selectedFileText.value = null
         }
 
-        private companion object {
-            private const val TAG = "ChatInputCoordinator"
-        }
     }

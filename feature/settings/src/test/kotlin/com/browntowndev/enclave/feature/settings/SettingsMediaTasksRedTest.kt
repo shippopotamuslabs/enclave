@@ -123,7 +123,6 @@ class SettingsMediaTasksRedTest {
 
             coordinator.onSaveMediaProvider(
                 scope = this,
-                tag = "tag",
                 mediaState = mediaState,
                 currentApiKey = MutableStateFlow(""),
                 assignmentsUseCases = assignmentsUseCases,
@@ -168,7 +167,6 @@ class SettingsMediaTasksRedTest {
 
             coordinator.onSaveMediaProvider(
                 scope = this,
-                tag = "tag",
                 mediaState = mediaState,
                 currentApiKey = MutableStateFlow(""),
                 assignmentsUseCases = assignmentsUseCases,

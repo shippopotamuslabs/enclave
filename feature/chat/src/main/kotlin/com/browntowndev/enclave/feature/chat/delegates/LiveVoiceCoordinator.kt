@@ -162,7 +162,7 @@ class LiveVoiceCoordinator
 
                     startJob =
                         scope.launch(
-                            errorHandler.coroutineExceptionHandler(TAG, "Failed to start Live Voice"),
+                            errorHandler.coroutineExceptionHandler("chat.livevoice.start", "Failed to start Live Voice", ""),
                         ) {
                             liveVoiceSessionUseCase().fold(
                                 onSuccess = { openResult ->
@@ -192,7 +192,7 @@ class LiveVoiceCoordinator
 
             endJob =
                 scope.launch(
-                    errorHandler.coroutineExceptionHandler(TAG, "Failed to end Live Voice"),
+                    errorHandler.coroutineExceptionHandler("chat.livevoice.end", "Failed to end Live Voice", ""),
                 ) {
                     lifecycleMutex.withLock {
                         if (generation != sessionGeneration) return@withLock
@@ -271,7 +271,7 @@ class LiveVoiceCoordinator
             captureJob?.cancel()
             captureJob =
                 scope.launch(
-                    errorHandler.coroutineExceptionHandler(TAG, "Microphone capture failed"),
+                    errorHandler.coroutineExceptionHandler("chat.livevoice.capture", "Microphone capture failed", ""),
                 ) {
                     captureRealtimeAudioUseCase
                         .captureEvents(captureSampleRateHz)

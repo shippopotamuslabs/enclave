@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.settings
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
@@ -154,28 +156,39 @@ class FakeViewModelErrorHandler : ViewModelErrorHandler {
     private val _errorEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
     override val errorEvents: SharedFlow<String> = _errorEvents.asSharedFlow()
 
+    val handledRequests = mutableListOf<ViewModelErrorRequest>()
     val handledThrowables = mutableListOf<Throwable>()
     val handledMessages = mutableListOf<String>()
-    val handledTags = mutableListOf<String>()
+    val handledOperationNames = mutableListOf<String>()
     val handledUserMessages = mutableListOf<String>()
 
-    override fun handleError(tag: String, message: String, throwable: Throwable, userMessage: String, classification: FailureClassification) {
-        handledThrowables += throwable
-        handledMessages += message
-        handledTags += tag
-        handledUserMessages += userMessage
-        _errorEvents.tryEmit(userMessage)
+    override fun handleError(request: ViewModelErrorRequest) {
+        handledRequests += request
+        request.cause?.let { handledThrowables += it }
+        handledMessages += request.devMessage ?: request.cause?.message ?: request.operationName
+        handledOperationNames += request.operationName
+        handledUserMessages += request.userMessage
+        _errorEvents.tryEmit(request.userMessage)
     }
 
     override fun coroutineExceptionHandler(
-        tag: String,
-        message: String,
+        operationName: String,
+        devMessage: String,
         userMessage: String,
+        classification: FailureClassification,
+        errorType: OperationErrorType?,
     ): CoroutineExceptionHandler =
         CoroutineExceptionHandler { _, throwable ->
-            handledThrowables += throwable
-            handledMessages += message
-            _errorEvents.tryEmit(userMessage)
+            handleError(
+                ViewModelErrorRequest(
+                    operationName = operationName,
+                    classification = classification,
+                    userMessage = userMessage,
+                    cause = throwable,
+                    errorType = errorType,
+                    devMessage = devMessage,
+                ),
+            )
         }
 }
 

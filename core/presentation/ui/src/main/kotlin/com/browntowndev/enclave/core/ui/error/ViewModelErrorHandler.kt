@@ -1,8 +1,31 @@
 package com.browntowndev.enclave.core.ui.error
 
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.flow.Flow
+
+/**
+ * One bounded failure report at the presentation boundary (ENC-841).
+ *
+ * [operationName] is a bounded dot-separated name (e.g.
+ * `chat.history.delete`); it must never carry ids, paths or user input.
+ * [classification] is the caller's judgement of the failure's nature:
+ * expected failures are routine business outcomes, exceptional failures
+ * indicate a bug or broken invariant. [userMessage] is caller copy shown
+ * for expected failures; it is ignored for exceptional failures, where a
+ * safe generic message is shown instead. [devMessage] is a developer
+ * diagnostic, scrubbed downstream before persistence; it defaults to
+ * [cause]'s message when omitted.
+ */
+data class ViewModelErrorRequest(
+    val operationName: String,
+    val classification: FailureClassification,
+    val userMessage: String,
+    val cause: Throwable? = null,
+    val errorType: OperationErrorType? = null,
+    val devMessage: String? = null,
+)
 
 /**
  * Interface for a centralized ViewModel error handler.
@@ -16,29 +39,25 @@ interface ViewModelErrorHandler {
     val errorEvents: Flow<String>
 
     /**
-     * Handles an error by logging it and optionally displaying a user-facing message.
-     * @param tag The tag for the error (usually the class name).
-     * @param message A developer-facing description of the error.
-     * @param throwable The [Throwable] that was caught.
-     * @param userMessage A user-friendly message to display in the UI.
+     * Records the failure exactly once at this boundary (local log and/or
+     * crash sink by classification, plus an operation outcome) and shows
+     * a user-facing message, debounced. A cancelled [ViewModelErrorRequest.cause]
+     * is ignored entirely: no record, no outcome, no UI event.
      */
-    fun handleError(
-        tag: String,
-        message: String,
-        throwable: Throwable,
-        userMessage: String = "An unexpected error occurred",
-        classification: FailureClassification = FailureClassification.EXCEPTIONAL,
-    )
+    fun handleError(request: ViewModelErrorRequest)
 
     /**
-     * Creates a [CoroutineExceptionHandler] that routes errors to [handleError].
-     * @param tag The tag for the error.
-     * @param message A developer-facing description.
-     * @param userMessage A user-friendly message.
+     * Creates a [CoroutineExceptionHandler] that routes uncaught coroutine
+     * failures to [handleError] as a report for [operationName] with the
+     * given [classification] (exceptional by default: an uncaught failure
+     * escaping a launched block is presumed unexpected unless the caller
+     * declares the operation's failures expected).
      */
     fun coroutineExceptionHandler(
-        tag: String,
-        message: String,
-        userMessage: String = "An unexpected error occurred",
+        operationName: String,
+        devMessage: String,
+        userMessage: String,
+        classification: FailureClassification = FailureClassification.EXCEPTIONAL,
+        errorType: OperationErrorType? = null,
     ): CoroutineExceptionHandler
 }

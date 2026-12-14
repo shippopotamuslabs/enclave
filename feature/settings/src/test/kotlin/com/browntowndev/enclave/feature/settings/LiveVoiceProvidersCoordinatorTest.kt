@@ -92,7 +92,6 @@ class LiveVoiceProvidersCoordinatorTest {
 
             coordinator.onDeleteLiveVoiceProviderAsset(
                 scope = this,
-                tag = "tag",
                 id = providerId,
                 assignmentsUseCases = assignmentsUseCases,
             )
@@ -130,7 +129,6 @@ class LiveVoiceProvidersCoordinatorTest {
 
             coordinator.onDeleteLiveVoiceProviderAsset(
                 scope = this,
-                tag = "tag",
                 id = providerId,
                 assignmentsUseCases = assignmentsUseCases,
             )

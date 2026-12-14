@@ -24,6 +24,7 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.FileAttachment
@@ -474,9 +475,10 @@ class ChatViewModel
             chatInputCoordinator.onModeChange(mode)
             viewModelScope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    TAG,
+                    "chat.attachment.policy",
                     "Failed to evaluate attachment policy",
                     "Could not update the selected mode.",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 val policy =
@@ -559,9 +561,10 @@ class ChatViewModel
         fun onImagesSelected(uris: List<String>) {
             viewModelScope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    TAG,
+                    "chat.images.prepare",
                     "Failed to prepare images",
                     "Could not attach the selected images. Please try again.",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 val policy =
@@ -647,9 +650,10 @@ class ChatViewModel
 
             viewModelScope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    TAG,
+                    "chat.message.send",
                     "Failed to send message",
                     "Could not send message. Please try again.",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 val selectedImageUris =

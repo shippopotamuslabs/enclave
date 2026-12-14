@@ -136,7 +136,6 @@ class ByokProvidersCoordinatorTest {
 
             coordinator.onSaveApiCredentials(
                 scope = this,
-                tag = "Settings",
                 apiState = apiState,
                 currentApiKey = currentApiKey,
                 onSuccess = { asset, _ -> successAsset = asset },
@@ -201,7 +200,6 @@ class ByokProvidersCoordinatorTest {
 
             coordinator.onSaveApiModelConfig(
                 scope = this,
-                tag = "Settings",
                 apiState = apiState,
                 onSuccess = {},
             )

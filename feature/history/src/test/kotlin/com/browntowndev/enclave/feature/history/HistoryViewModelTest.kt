@@ -9,12 +9,14 @@ import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -50,9 +52,10 @@ class HistoryViewModelTest {
     private lateinit var togglePinChatUseCase: TogglePinChatUseCase
 
     private data class RecordedError(
-        val tag: String,
-        val message: String,
-        val throwable: Throwable,
+        val operationName: String,
+        val classification: FailureClassification,
+        val devMessage: String?,
+        val cause: Throwable?,
         val userMessage: String,
     )
 
@@ -63,22 +66,34 @@ class HistoryViewModelTest {
             override val errorEvents =
                 kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 16)
 
-            override fun handleError(
-                tag: String,
-                message: String,
-                throwable: Throwable,
-                userMessage: String,
-                classification: FailureClassification,
-            ) {
-                recordedErrors += RecordedError(tag, message, throwable, userMessage)
+            override fun handleError(request: ViewModelErrorRequest) {
+                recordedErrors +=
+                    RecordedError(
+                        operationName = request.operationName,
+                        classification = request.classification,
+                        devMessage = request.devMessage,
+                        cause = request.cause,
+                        userMessage = request.userMessage,
+                    )
             }
 
             override fun coroutineExceptionHandler(
-                tag: String,
-                message: String,
+                operationName: String,
+                devMessage: String,
                 userMessage: String,
+                classification: FailureClassification,
+                errorType: OperationErrorType?,
             ) = kotlinx.coroutines.CoroutineExceptionHandler { _, throwable ->
-                handleError(tag, message, throwable, userMessage)
+                handleError(
+                    ViewModelErrorRequest(
+                        operationName = operationName,
+                        classification = classification,
+                        userMessage = userMessage,
+                        cause = throwable,
+                        errorType = errorType,
+                        devMessage = devMessage,
+                    ),
+                )
             }
         }
 
@@ -336,9 +351,10 @@ class HistoryViewModelTest {
             assertEquals(
                 listOf(
                     RecordedError(
-                        tag = "HistoryViewModel",
-                        message = "Failed to delete chat with id: ChatId(value=1)",
-                        throwable = exception,
+                        operationName = "chat.history.delete",
+                        classification = FailureClassification.EXPECTED,
+                        devMessage = "Failed to delete chat",
+                        cause = exception,
                         userMessage = "Failed to delete chat",
                     ),
                 ),

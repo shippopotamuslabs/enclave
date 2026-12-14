@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.usecase.settings.SettingsLocalModelU
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import javax.inject.Inject
@@ -73,7 +74,6 @@ internal class SettingsLocalModelsDelegate
 
         fun onSaveLocalModelConfig(
             scope: CoroutineScope,
-            tag: String,
             localModelsState: MutableStateFlow<LocalModelsTransientState>,
             onSuccess: () -> Unit,
         ) {
@@ -86,9 +86,10 @@ internal class SettingsLocalModelsDelegate
                     ?: return
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    tag,
+                    "settings.localModels.config.save",
                     "Failed to save local model configuration",
                     "Failed to save configuration",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 localModelUseCases.saveLocalModelPreset(assetId, configDraft.toDomain()).getOrThrow()
@@ -99,7 +100,6 @@ internal class SettingsLocalModelsDelegate
         fun onDeleteLocalModelConfig(
             scope: CoroutineScope,
             deletionState: MutableStateFlow<DeletionTransientState>,
-            tag: String,
             id: LocalModelConfigurationId,
             onSuccess: () -> Unit,
         ) {
@@ -107,7 +107,6 @@ internal class SettingsLocalModelsDelegate
                 scope = scope,
                 deletionState = deletionState,
                 target = ModelDeletionTarget.LocalModelPreset(id),
-                tag = tag,
                 failureMessage = "Failed to delete local model configuration",
                 userMessage = "Failed to delete configuration",
                 onImmediateSuccess = onSuccess,
@@ -117,14 +116,12 @@ internal class SettingsLocalModelsDelegate
         fun onDeleteLocalModelAsset(
             scope: CoroutineScope,
             deletionState: MutableStateFlow<DeletionTransientState>,
-            tag: String,
             id: com.browntowndev.enclave.domain.model.config.LocalModelId,
         ) {
             deletionHelper.prepareDeletion(
                 scope = scope,
                 deletionState = deletionState,
                 target = ModelDeletionTarget.LocalModelAsset(id),
-                tag = tag,
                 failureMessage = "Failed to delete local model",
                 userMessage = "Failed to delete model",
             )
@@ -132,41 +129,50 @@ internal class SettingsLocalModelsDelegate
 
         fun onReDownloadLocalModel(
             scope: CoroutineScope,
-            tag: String,
             id: com.browntowndev.enclave.domain.model.config.LocalModelId,
         ) {
-            scope.launch(errorHandler.coroutineExceptionHandler(tag, "Failed to initiate re-download", "Failed to start download")) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.localModels.redownload",
+                    "Failed to initiate re-download",
+                    "Failed to start download",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
                 localModelUseCases.reDownloadModel(id)
             }
         }
 
         fun onDownloadModelPack(
             scope: CoroutineScope,
-            tag: String,
             packId: String,
         ) {
-            scope.launch(errorHandler.coroutineExceptionHandler(tag, "Failed to download model pack", "Failed to download pack")) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.localModels.pack.download",
+                    "Failed to download model pack",
+                    "Failed to download pack",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
                 localModelUseCases.reDownloadModelPack(packId)
             }
         }
 
         fun onReDownloadModelPack(
             scope: CoroutineScope,
-            tag: String,
             packId: String,
-        ) = onDownloadModelPack(scope, tag, packId)
+        ) = onDownloadModelPack(scope, packId)
 
         fun onDeleteModelPack(
             scope: CoroutineScope,
             deletionState: MutableStateFlow<DeletionTransientState>,
-            tag: String,
             packId: String,
         ) {
             deletionHelper.prepareDeletion(
                 scope = scope,
                 deletionState = deletionState,
                 target = ModelDeletionTarget.ModelPack(packId),
-                tag = tag,
                 failureMessage = "Failed to delete model pack",
                 userMessage = "Failed to delete pack",
             )

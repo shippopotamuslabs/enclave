@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
@@ -31,7 +32,6 @@ internal class SettingsAssignmentsDelegate
 
         fun onSetDefaultModel(
             scope: CoroutineScope,
-            tag: String,
             assignmentState: MutableStateFlow<AssignmentDialogTransientState>,
             modelType: ModelType,
             localConfigId: LocalModelConfigurationId?,
@@ -42,9 +42,10 @@ internal class SettingsAssignmentsDelegate
         ) {
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    tag,
+                    "settings.model.default.set",
                     "Failed to set default model",
                     "Failed to update default model",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 assignmentUseCases.setDefaultModel(

@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.testing
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
@@ -226,18 +228,34 @@ class FakeBiometricCipherPort : BiometricCipherPort {
     }
 }
 
-/** Recording [ViewModelErrorHandler] double returning a real no-op handler. */
+/** Recording [ViewModelErrorHandler] double. */
 class FakeViewModelErrorHandler : ViewModelErrorHandler {
     override val errorEvents: SharedFlow<String> = MutableSharedFlow(extraBufferCapacity = 16)
     val handledErrors = mutableListOf<String>()
+    val handledRequests = mutableListOf<ViewModelErrorRequest>()
 
-    override fun handleError(tag: String, message: String, throwable: Throwable, userMessage: String, classification: FailureClassification) {
-        handledErrors += "$tag:$message"
+    override fun handleError(request: ViewModelErrorRequest) {
+        handledRequests += request
+        handledErrors += "${request.operationName}:${request.devMessage ?: request.cause?.message ?: request.operationName}"
     }
 
     override fun coroutineExceptionHandler(
-        tag: String,
-        message: String,
+        operationName: String,
+        devMessage: String,
         userMessage: String,
-    ): CoroutineExceptionHandler = CoroutineExceptionHandler { _, _ -> }
+        classification: FailureClassification,
+        errorType: OperationErrorType?,
+    ): CoroutineExceptionHandler =
+        CoroutineExceptionHandler { _, throwable ->
+            handleError(
+                ViewModelErrorRequest(
+                    operationName = operationName,
+                    classification = classification,
+                    userMessage = userMessage,
+                    cause = throwable,
+                    errorType = errorType,
+                    devMessage = devMessage,
+                ),
+            )
+        }
 }

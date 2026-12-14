@@ -72,7 +72,7 @@ class MediaProvidersCoordinatorTest {
                     capability = MediaCapability.IMAGE.toAssignmentUi(),
                 )
 
-            coordinator.onSelectMediaProviderAsset(this, "tag", mediaState, apiState, currentApiKey, asset)
+            coordinator.onSelectMediaProviderAsset(this, mediaState, apiState, currentApiKey, asset)
 
             assertEquals(asset, mediaState.value.selectedAsset)
             assertEquals("", currentApiKey.value)
@@ -99,7 +99,6 @@ class MediaProvidersCoordinatorTest {
 
             coordinator.onSaveMediaProvider(
                 scope = this,
-                tag = "tag",
                 mediaState = mediaState,
                 currentApiKey = currentApiKey,
                 assignmentsUseCases = assignmentsUseCases,
@@ -173,7 +172,6 @@ class MediaProvidersCoordinatorTest {
 
             coordinator.onFetchMediaModels(
                 scope = this,
-                tag = "tag",
                 mediaState = mediaState,
                 currentApiKey = currentApiKey,
             )
@@ -239,7 +237,6 @@ class MediaProvidersCoordinatorTest {
 
             coordinator.onFetchMediaModels(
                 scope = this,
-                tag = "tag",
                 mediaState = mediaState,
                 currentApiKey = currentApiKey,
             )

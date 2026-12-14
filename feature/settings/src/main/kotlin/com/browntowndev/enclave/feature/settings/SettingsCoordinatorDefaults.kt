@@ -8,7 +8,9 @@ import com.browntowndev.enclave.application.usecase.settings.SaveApiProviderDraf
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 import com.browntowndev.enclave.application.usecase.settings.TestApiProviderConnectionUseCase
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -38,18 +40,14 @@ internal object NoOpViewModelErrorHandler : ViewModelErrorHandler {
 
     override val errorEvents: Flow<String> = events.receiveAsFlow()
 
-    override fun handleError(
-        tag: String,
-        message: String,
-        throwable: Throwable,
-        userMessage: String,
-        classification: FailureClassification,
-    ) = Unit
+    override fun handleError(request: ViewModelErrorRequest) = Unit
 
     override fun coroutineExceptionHandler(
-        tag: String,
-        message: String,
+        operationName: String,
+        devMessage: String,
         userMessage: String,
+        classification: FailureClassification,
+        errorType: OperationErrorType?,
     ): CoroutineExceptionHandler = CoroutineExceptionHandler { _, _ -> }
 }
 

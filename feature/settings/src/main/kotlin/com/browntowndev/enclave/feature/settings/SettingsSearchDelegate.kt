@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
 import kotlinx.coroutines.CoroutineScope
@@ -37,10 +38,16 @@ internal class SettingsSearchDelegate
 
         fun onClearTavilyApiKey(
             scope: CoroutineScope,
-            tag: String,
             currentTavilyApiKey: MutableStateFlow<String>,
         ) {
-            scope.launch(errorHandler.coroutineExceptionHandler(tag, "Failed to clear Tavily API key", "Failed to clear search key")) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.search.tavilyKey.clear",
+                    "Failed to clear Tavily API key",
+                    "Failed to clear search key",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
                 preferencesUseCases.clearTavilyApiKey()
                 currentTavilyApiKey.value = ""
             }
@@ -60,10 +67,16 @@ internal class SettingsSearchDelegate
 
         fun onClearExaApiKey(
             scope: CoroutineScope,
-            tag: String,
             currentExaApiKey: MutableStateFlow<String>,
         ) {
-            scope.launch(errorHandler.coroutineExceptionHandler(tag, "Failed to clear Exa API key", "Failed to clear search key")) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.search.exaKey.clear",
+                    "Failed to clear Exa API key",
+                    "Failed to clear search key",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
                 preferencesUseCases.clearExaApiKey()
                 currentExaApiKey.value = ""
             }
@@ -78,14 +91,14 @@ internal class SettingsSearchDelegate
 
         fun onUpdateShowSearchProviderSwitchAlert(
             scope: CoroutineScope,
-            tag: String,
             show: Boolean,
         ) {
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    tag,
+                    "settings.search.alerts.update",
                     "Failed to update alert preference",
                     "Failed to update preference",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 preferencesUseCases.updateShowSearchProviderSwitchAlert(show)
@@ -94,7 +107,6 @@ internal class SettingsSearchDelegate
 
         fun onSaveSearchSkillSettings(
             scope: CoroutineScope,
-            tag: String,
             searchSkillEditorState: SearchSkillEditorUiState,
             transientSearchSkillState: MutableStateFlow<SearchSkillTransientState>,
             currentTavilyApiKey: MutableStateFlow<String>,
@@ -109,9 +121,10 @@ internal class SettingsSearchDelegate
 
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    tag,
+                    "settings.search.skill.save",
                     "Failed to save search skill settings",
                     "Failed to save search settings",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 if (enabled) {
@@ -164,10 +177,16 @@ internal class SettingsSearchDelegate
 
         fun onClearXApiKey(
             scope: CoroutineScope,
-            tag: String,
             currentXApiKey: MutableStateFlow<String>,
         ) {
-            scope.launch(errorHandler.coroutineExceptionHandler(tag, "Failed to clear X API key", "Failed to clear X key")) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.search.xKey.clear",
+                    "Failed to clear X API key",
+                    "Failed to clear X key",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
                 preferencesUseCases.clearXApiKey()
                 currentXApiKey.value = ""
             }
@@ -175,7 +194,6 @@ internal class SettingsSearchDelegate
 
         fun onSaveXSearchSettings(
             scope: CoroutineScope,
-            tag: String,
             xSearchEditorState: XSearchEditorUiState,
             transientXSearchState: MutableStateFlow<XSearchTransientState>,
             currentXApiKey: MutableStateFlow<String>,
@@ -186,9 +204,10 @@ internal class SettingsSearchDelegate
 
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    tag,
+                    "settings.search.x.save",
                     "Failed to save X search settings",
                     "Failed to save X settings",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 if (enabled && pendingKey.isBlank() && !xSearchEditorState.apiKeyPresent) {

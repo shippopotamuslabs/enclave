@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.chat
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 
 import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.core.testing.FakeChatPort
@@ -128,23 +130,28 @@ class InferenceOrchestratorSendResponseModeTest {
         override val errorEvents: SharedFlow<String> = _errorEvents
         val handledErrors = mutableListOf<Throwable>()
 
-        override fun handleError(
-            tag: String,
-            message: String,
-            throwable: Throwable,
-            userMessage: String,
-            classification: FailureClassification,
-        ) {
-            handledErrors += throwable
+        override fun handleError(request: ViewModelErrorRequest) {
+            request.cause?.let { handledErrors += it }
         }
 
         override fun coroutineExceptionHandler(
-            tag: String,
-            message: String,
+            operationName: String,
+            devMessage: String,
             userMessage: String,
+            classification: FailureClassification,
+            errorType: OperationErrorType?,
         ): CoroutineExceptionHandler =
             CoroutineExceptionHandler { _: CoroutineContext, throwable: Throwable ->
-                handleError(tag, message, throwable, userMessage)
+                handleError(
+                    ViewModelErrorRequest(
+                        operationName = operationName,
+                        classification = classification,
+                        userMessage = userMessage,
+                        cause = throwable,
+                        errorType = errorType,
+                        devMessage = devMessage,
+                    ),
+                )
             }
     }
 }

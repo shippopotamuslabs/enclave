@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
@@ -26,7 +27,6 @@ internal class SettingsDeletionHelper
             scope: CoroutineScope,
             deletionState: MutableStateFlow<DeletionTransientState>,
             target: ModelDeletionTarget,
-            tag: String,
             failureMessage: String,
             userMessage: String,
             onImmediateSuccess: (() -> Unit)? = null,
@@ -39,7 +39,14 @@ internal class SettingsDeletionHelper
 
                     is PreparedModelDeletion.Ready -> {
                         if (preparedDeletion.modelTypesNeedingReassignment.isEmpty()) {
-                            scope.launch(errorHandler.coroutineExceptionHandler(tag, failureMessage, userMessage)) {
+                            scope.launch(
+                                errorHandler.coroutineExceptionHandler(
+                                    "settings.model.delete",
+                                    failureMessage,
+                                    userMessage,
+                                    classification = FailureClassification.EXPECTED,
+                                ),
+                            ) {
                                 deletionUseCases
                                     .executeModelDeletionWithReassignment(
                                         target = preparedDeletion.target,
@@ -65,7 +72,6 @@ internal class SettingsDeletionHelper
 
         fun onConfirmDeletionWithReassignment(
             scope: CoroutineScope,
-            tag: String,
             deletionState: MutableStateFlow<DeletionTransientState>,
             replacementLocalConfigId: LocalModelConfigurationId?,
             replacementApiConfigId: ApiModelConfigurationId?,
@@ -75,9 +81,10 @@ internal class SettingsDeletionHelper
             val pendingTarget = currentState.pendingTarget ?: return
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    tag,
+                    "settings.model.delete.reassign",
                     "Failed to complete deletion with reassignment",
                     "Failed to delete",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 deletionUseCases

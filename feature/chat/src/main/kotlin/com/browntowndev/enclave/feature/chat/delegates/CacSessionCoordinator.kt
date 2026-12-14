@@ -11,6 +11,8 @@ import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCa
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.cac.cacRemoteExceptionCopy
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacConnectionTestResult
@@ -159,6 +161,7 @@ class CacSessionCoordinator
             }
             launchCacAction(
                 scope = scope,
+                operationName = "chat.cac.environments.load",
                 message = "Failed to load CAC environments",
                 userMessage = { "Connection test failed" },
                 onError = {
@@ -208,10 +211,13 @@ class CacSessionCoordinator
             if (host.isNullOrBlank()) {
                 // Never ask the user to confirm a destination they were not shown.
                 errorHandler.handleError(
-                    TAG,
-                    "Missing CAC daemon host",
-                    IllegalStateException("Daemon host could not be parsed from the configured URL"),
-                    "Set a valid daemon URL in settings first.",
+                    ViewModelErrorRequest(
+                        operationName = "chat.cac.session.start",
+                        classification = FailureClassification.EXPECTED,
+                        userMessage = "Set a valid daemon URL in settings first.",
+                        cause = IllegalStateException("Daemon host could not be parsed from the configured URL"),
+                        devMessage = "Missing CAC daemon host",
+                    ),
                 )
                 return
             }
@@ -240,10 +246,13 @@ class CacSessionCoordinator
             if (chatId == null) {
                 _uiState.update { it.copy(isStarting = false) }
                 errorHandler.handleError(
-                    TAG,
-                    "Failed to start CAC session",
-                    IllegalStateException("No chat is open"),
-                    "Open a saved chat to start a remote session.",
+                    ViewModelErrorRequest(
+                        operationName = "chat.cac.session.start",
+                        classification = FailureClassification.EXPECTED,
+                        userMessage = "Open a saved chat to start a remote session.",
+                        cause = IllegalStateException("No chat is open"),
+                        devMessage = "Failed to start CAC session",
+                    ),
                 )
                 return
             }
@@ -260,13 +269,24 @@ class CacSessionCoordinator
                         throw error
                     } catch (error: CacRemoteException) {
                         errorHandler.handleError(
-                            TAG,
-                            "Failed to start CAC session",
-                            error,
-                            cacRemoteExceptionCopy(error, confirmHost),
+                            ViewModelErrorRequest(
+                                operationName = "chat.cac.session.start",
+                                classification = FailureClassification.EXPECTED,
+                                userMessage = cacRemoteExceptionCopy(error, confirmHost),
+                                cause = error,
+                                devMessage = "Failed to start CAC session",
+                            ),
                         )
                     } catch (error: Exception) {
-                        errorHandler.handleError(TAG, "Failed to start CAC session", error)
+                        errorHandler.handleError(
+                            ViewModelErrorRequest(
+                                operationName = "chat.cac.session.start",
+                                classification = FailureClassification.EXCEPTIONAL,
+                                userMessage = "",
+                                cause = error,
+                                devMessage = "Failed to start CAC session",
+                            ),
+                        )
                     } finally {
                         _uiState.update { it.copy(isStarting = false) }
                     }
@@ -280,7 +300,12 @@ class CacSessionCoordinator
             startJob?.cancel()
             startJob = null
             val chatId = chatIdState?.value ?: return
-            launchCacAction(scope = scope, message = "Failed to stop CAC session", userMessage = { "An unexpected error occurred" }) {
+            launchCacAction(
+                scope = scope,
+                operationName = "chat.cac.session.stop",
+                message = "Failed to stop CAC session",
+                userMessage = { "An unexpected error occurred" },
+            ) {
                 stopCacSessionUseCase(chatId)
             }
         }
@@ -336,6 +361,7 @@ class CacSessionCoordinator
          */
         private fun launchCacAction(
             scope: CoroutineScope,
+            operationName: String,
             message: String,
             userMessage: (Throwable) -> String,
             onError: () -> Unit = {},
@@ -347,7 +373,15 @@ class CacSessionCoordinator
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    errorHandler.handleError(TAG, message, error, userMessage(error))
+                    errorHandler.handleError(
+                        ViewModelErrorRequest(
+                            operationName = operationName,
+                            classification = FailureClassification.EXPECTED,
+                            userMessage = userMessage(error),
+                            cause = error,
+                            devMessage = message,
+                        ),
+                    )
                     onError()
                 }
             }

@@ -4,6 +4,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.presentation.MainActivity
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -48,9 +50,17 @@ class MainScreenErrorTest {
             val errorMessage = "Test error message"
 
             // When
-            errorHandler.handleError("TestTag", "Dev message", RuntimeException(), errorMessage)
+            errorHandler.handleError(
+                ViewModelErrorRequest(
+                    operationName = "app.test.error",
+                    classification = FailureClassification.EXPECTED,
+                    userMessage = errorMessage,
+                    cause = RuntimeException(),
+                    devMessage = "Dev message",
+                ),
+            )
 
-            // Then
-            composeTestRule.onNodeWithText(errorMessage).assertIsDisplayed()
+            // Then (expected failures append the correlation reference)
+            composeTestRule.onNodeWithText(errorMessage, substring = true).assertIsDisplayed()
         }
 }

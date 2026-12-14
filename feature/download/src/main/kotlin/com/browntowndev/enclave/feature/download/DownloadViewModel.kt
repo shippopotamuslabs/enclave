@@ -7,6 +7,8 @@ import com.browntowndev.enclave.application.port.download.ModelDownloadOrchestra
 import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
 import com.browntowndev.enclave.application.usecase.download.ParseDownloadProgressUseCase
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
 import com.browntowndev.enclave.domain.model.download.DownloadWorkLifecycle
@@ -180,7 +182,15 @@ class DownloadViewModel
             // Don't try to download - let the user retry manually
             if (initialErrorMessage != null) {
                 Log.d(TAG, "[TRACE] init: App initialization failed, setting error and skipping download")
-                errorHandler.handleError(TAG, "App initialization failed", Exception(initialErrorMessage), initialErrorMessage)
+                errorHandler.handleError(
+                    ViewModelErrorRequest(
+                        operationName = "model.download.init",
+                        classification = FailureClassification.EXPECTED,
+                        userMessage = initialErrorMessage,
+                        cause = Exception(initialErrorMessage),
+                        devMessage = "App initialization failed",
+                    ),
+                )
                 modelDownloadOrchestrator.setError(initialErrorMessage)
             } else {
                 viewModelScope.launch {
