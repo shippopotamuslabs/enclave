@@ -8,7 +8,7 @@
   "osvVulnerabilityAlerts": true,
   "packageRules": [
     {
-      "description": "Auto-merge minor, patch, pin and digest updates once CI passes; major bumps still need Sean's review",
+      "description": "Auto-merge minor, patch, pin and digest updates once CI passes; major bumps and GitHub Actions updates still need review",
       "matchUpdateTypes": [
         "minor",
         "patch",
@@ -18,11 +18,18 @@
       "automerge": true
     },
     {
+      "description": "Never auto-merge GitHub Actions updates; workflow pins need review",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "automerge": false
+    },
+    {
       "description": "Group AndroidX / AGP / Compose updates into one weekly PR",
       "groupName": "androidx",
-      "matchPackagePatterns": [
-        "^androidx\\.",
-        "^com\\.android\\."
+      "matchPackageNames": [
+        "/^androidx\\./",
+        "/^com\\.android\\./"
       ],
       "matchUpdateTypes": [
         "minor",
@@ -34,8 +41,8 @@
     {
       "description": "Group Kotlin updates into one weekly PR",
       "groupName": "kotlin",
-      "matchPackagePatterns": [
-        "^org\\.jetbrains\\.kotlin"
+      "matchPackageNames": [
+        "/^org\\.jetbrains\\.kotlin/"
       ],
       "matchUpdateTypes": [
         "minor",
@@ -47,10 +54,10 @@
     {
       "description": "Group Firebase and Google Play services updates into one weekly PR",
       "groupName": "firebase-google",
-      "matchPackagePatterns": [
-        "^com\\.google\\.firebase",
-        "^com\\.google\\.gms",
-        "^com\\.google\\.android\\.libraries"
+      "matchPackageNames": [
+        "/^com\\.google\\.firebase/",
+        "/^com\\.google\\.gms/",
+        "/^com\\.google\\.android\\.libraries/"
       ],
       "matchUpdateTypes": [
         "minor",
@@ -62,8 +69,8 @@
     {
       "description": "Group Dagger/Hilt updates into one weekly PR",
       "groupName": "dagger-hilt",
-      "matchPackagePatterns": [
-        "^com\\.google\\.dagger"
+      "matchPackageNames": [
+        "/^com\\.google\\.dagger/"
       ],
       "matchUpdateTypes": [
         "minor",
@@ -82,8 +89,7 @@
         "minor",
         "patch",
         "pin",
-        "digest",
-        "lockFileMaintenance"
+        "digest"
       ]
     },
     {
@@ -124,12 +130,6 @@
         "pin",
         "digest"
       ]
-    },
-    {
-      "description": "Keep major version bumps in their own PRs, separate from minor/patch",
-      "matchUpdateTypes": [
-        "major"
-      ]
     }
   ],
   "prConcurrentLimit": 5,
@@ -139,5 +139,8 @@
   "semanticCommitScope": "deps",
   "semanticCommitType": "chore",
   "semanticCommits": "enabled",
-  "timezone": "America/New_York"
+  "timezone": "America/New_York",
+  "vulnerabilityAlerts": {
+    "minimumReleaseAge": null
+  }
 }
