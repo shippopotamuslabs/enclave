@@ -3,8 +3,8 @@ package com.browntowndev.enclave.core.infrastructure.data.local
 import android.content.Context
 import android.os.Build
 import androidx.sqlite.db.SupportSQLiteDatabase
-import com.browntowndev.enclave.core.logging.LoggingPort
 import androidx.sqlite.db.SupportSQLiteOpenHelper
+import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import io.requery.android.database.sqlite.RequerySQLiteOpenHelperFactory
 import io.requery.android.database.sqlite.RequerySQLiteOpenHelperFactory.ConfigurationOptions
 import io.requery.android.database.sqlite.SQLiteCustomExtension
@@ -83,7 +83,7 @@ internal object SQLiteVecInstaller {
      */
     fun pruneOrphanedEmbeddings(
         db: SupportSQLiteDatabase,
-        loggingPort: LoggingPort,
+        loggingPort: LocalLoggingPort,
     ) {
         pruneOrphanedEmbeddings(db, "document_embeddings", "message", loggingPort)
         pruneOrphanedEmbeddings(db, "memory_embeddings", "memories", loggingPort)
@@ -93,7 +93,7 @@ internal object SQLiteVecInstaller {
         db: SupportSQLiteDatabase,
         embeddingTable: String,
         parentTable: String,
-        loggingPort: LoggingPort,
+        loggingPort: LocalLoggingPort,
     ) {
         try {
             if (!tableExists(db, embeddingTable) || !tableExists(db, parentTable)) {

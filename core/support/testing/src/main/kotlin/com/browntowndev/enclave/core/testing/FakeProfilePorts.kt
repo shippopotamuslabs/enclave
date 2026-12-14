@@ -39,17 +39,25 @@ class FakeProfileAnalysisPort : ProfileAnalysisPort {
     var latestSynthesis: String? = null
     val getLatestSynthesisCalls = mutableListOf<String>()
 
+    /** When set, [prepareCorpus] records the call then throws this instead of returning. */
+    var prepareCorpusFailure: Throwable? = null
+
+    /** When set, [startAnalysis] records the call then throws this instead of returning. */
+    var startAnalysisFailure: Throwable? = null
+
     override suspend fun prepareCorpus(
         corpusRunId: String,
         fileUris: List<String>,
         configId: ApiModelConfigurationId?,
     ): ProfileCostEstimate {
         prepareCorpusCalls += Triple(corpusRunId, fileUris, configId)
+        prepareCorpusFailure?.let { throw it }
         return prepareCorpusResult
     }
 
     override suspend fun startAnalysis(corpusRunId: String, configId: ApiModelConfigurationId) {
         startAnalysisCalls += corpusRunId to configId
+        startAnalysisFailure?.let { throw it }
     }
 
     override fun observeAnalysisProgress(corpusRunId: String): Flow<ProfileAnalysisProgress> {

@@ -9,10 +9,10 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.application.port.download.DownloadWorkSchedulerPort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

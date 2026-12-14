@@ -17,6 +17,8 @@ import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
 import com.browntowndev.enclave.domain.util.WebSearchResultParser
+import com.browntowndev.enclave.domain.util.malformedReasonOrNull
+import com.browntowndev.enclave.domain.util.parsedOrNull
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -80,24 +82,40 @@ class LiteRtInferenceServiceImpl
                                 if (!resultJson.isNullOrEmpty()) {
                                     val assistantMessageId = options.assistantMessageId
                                     if (assistantMessageId != null) {
-                                        val sources = WebSearchResultParser.parse(assistantMessageId, resultJson)
-                                        val validSources = sources.filter { it.url.isNotEmpty() && it.title.isNotEmpty() }
-                                        if (validSources.isNotEmpty()) {
-                                            send(InferenceEvent.WebSearchResults(validSources, targetModelType))
+                                        val webSearchOutcome = WebSearchResultParser.parse(assistantMessageId, resultJson)
+                                        webSearchOutcome.parsedOrNull()?.let { sources ->
+                                            val validSources =
+                                                sources.filter { it.url.isNotEmpty() && it.title.isNotEmpty() }
+                                            if (validSources.isNotEmpty()) {
+                                                send(InferenceEvent.WebSearchResults(validSources, targetModelType))
+                                            }
+                                        }
+                                        webSearchOutcome.malformedReasonOrNull()?.let { reason ->
+                                            loggingPort.warning(
+                                                TAG,
+                                                "web search result malformed reason=$reason",
+                                            )
                                         }
 
-                                        val mediaResult =
-                                            com.browntowndev.enclave.domain.util.MediaResultParser
-                                                .parse(resultJson)
-                                        if (mediaResult.uris.isNotEmpty()) {
-                                            send(
-                                                InferenceEvent.Media(
-                                                    mediaUris = mediaResult.uris,
-                                                    mediaIds = mediaResult.ids,
-                                                    mediaTypes = mediaResult.types,
-                                                    prompts = mediaResult.prompts,
-                                                    modelType = targetModelType,
-                                                ),
+                                        val mediaOutcome =
+                                            com.browntowndev.enclave.domain.util.MediaResultParser.parse(resultJson)
+                                        mediaOutcome.parsedOrNull()?.let { mediaResult ->
+                                            if (mediaResult.uris.isNotEmpty()) {
+                                                send(
+                                                    InferenceEvent.Media(
+                                                        mediaUris = mediaResult.uris,
+                                                        mediaIds = mediaResult.ids,
+                                                        mediaTypes = mediaResult.types,
+                                                        prompts = mediaResult.prompts,
+                                                        modelType = targetModelType,
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                        mediaOutcome.malformedReasonOrNull()?.let { reason ->
+                                            loggingPort.warning(
+                                                TAG,
+                                                "media result malformed reason=$reason",
                                             )
                                         }
                                     }
@@ -212,6 +230,8 @@ class LiteRtInferenceServiceImpl
                             loggingPort.warning(TAG, "LiteRT inference failed; resetting engine and retrying once", e)
                             try {
                                 conversationManager.closeEngine()
+                            } catch (e: CancellationException) {
+                                throw e
                             } catch (teardownError: Throwable) {
                                 loggingPort.warning(TAG, "Failed to close engine during inference reset", teardownError)
                             }

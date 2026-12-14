@@ -31,13 +31,11 @@ import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
-import com.browntowndev.enclave.domain.model.error.InferenceBusyException
-import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.util.Clock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -129,20 +127,10 @@ open class DirectChatInferenceExecutor
                             ),
                         )
                     }
-                } catch (e: InferenceBusyException) {
-                    emit(MessageGenerationState.Failed(error = e, modelType = modelType))
-                } catch (e: ActiveModelConfigurationDecryptException) {
-                    emit(MessageGenerationState.Failed(e, modelType))
-                } catch (e: IllegalStateException) {
-                    emit(MessageGenerationState.Failed(e, modelType))
-                } catch (e: InferenceIOException) {
-                    emit(MessageGenerationState.Failed(e, modelType))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    emit(MessageGenerationState.Failed(error = e, modelType = modelType))
-                } catch (e: Throwable) {
-                    emit(MessageGenerationState.Failed(error = RuntimeException(e), modelType = modelType))
+                    emitInferenceFailureState(e, modelType)
                 }
             }.flowOn(ioDispatcher)
 
@@ -199,20 +187,10 @@ open class DirectChatInferenceExecutor
                             )
                         }
                     }
-                } catch (e: InferenceBusyException) {
-                    emit(MessageGenerationState.Failed(error = e, modelType = modelType))
-                } catch (e: ActiveModelConfigurationDecryptException) {
-                    emit(MessageGenerationState.Failed(e, modelType))
-                } catch (e: IllegalStateException) {
-                    emit(MessageGenerationState.Failed(e, modelType))
-                } catch (e: InferenceIOException) {
-                    emit(MessageGenerationState.Failed(e, modelType))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    emit(MessageGenerationState.Failed(error = e, modelType = modelType))
-                } catch (e: Throwable) {
-                    emit(MessageGenerationState.Failed(error = RuntimeException(e), modelType = modelType))
+                    emitInferenceFailureState(e, modelType)
                 }
             }.flowOn(ioDispatcher)
 
@@ -304,7 +282,9 @@ open class DirectChatInferenceExecutor
                         service = service,
                         historyMessages = historySnapshot,
                     )
-                } catch (ignored: Exception) {
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
                     // Degraded: proceed without rehydrated history (canon section 10;
                     // the failure surfaces as the turn's own outcome downstream).
                 }
@@ -398,3 +378,15 @@ open class DirectChatInferenceExecutor
                     }
             }
     }
+
+/**
+ * Single inference-failure mapping shared by every chat execution path:
+ * any ordinary Exception becomes terminal Failed carrying the original
+ * error; cancellation and Error propagate unchanged (never caught here).
+ */
+internal suspend fun FlowCollector<MessageGenerationState>.emitInferenceFailureState(
+    error: Exception,
+    modelType: ModelType,
+) {
+    emit(MessageGenerationState.Failed(error, modelType))
+}

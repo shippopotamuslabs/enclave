@@ -8,6 +8,7 @@ import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.port.repository.TransactionProvider
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
@@ -35,32 +36,51 @@ class DeleteApiCredentialsUseCaseImpl
             id: ApiCredentialsId,
             replacementLocalConfigId: LocalModelConfigurationId?,
             replacementApiConfigId: ApiModelConfigurationId?,
-        ): Result<Unit> =
-            Result.runCatching {
-                if (isLastModel(id)) {
-                    throw IllegalStateException("Cannot delete the last model. At least one local or API model must remain.")
-                }
+        ): Result<Unit> {
+            val lastModel =
+                suspendRunCatching { isLastModel(id) }.getOrElse { return Result.failure(it) }
+            if (lastModel) {
+                return Result.failure(
+                    IllegalStateException("Cannot delete the last model. At least one local or API model must remain."),
+                )
+            }
 
-                val needingReassignment = getModelTypesNeedingReassignment(id)
+            val needingReassignment =
+                suspendRunCatching { getModelTypesNeedingReassignment(id) }.getOrElse { return Result.failure(it) }
 
-                if (needingReassignment.isNotEmpty()) {
-                    require(replacementLocalConfigId != null || replacementApiConfigId != null) {
-                        "Reassignment is required but no replacement was provided"
-                    }
+            if (needingReassignment.isNotEmpty()) {
+                val reassignment =
+                    reassignDefaults(needingReassignment, replacementLocalConfigId, replacementApiConfigId)
+                if (reassignment.isFailure) return reassignment
+            }
 
-                    needingReassignment.forEach { modelType ->
-                        defaultModelRepository.setDefault(
-                            modelType = modelType,
-                            localConfigId = replacementLocalConfigId,
-                            apiConfigId = replacementApiConfigId,
-                        )
-                    }
-                }
-
+            return suspendRunCatching {
                 transactionProvider.runInTransaction {
                     apiModelRepository.deleteCredentials(id)
                 }
             }
+        }
+
+        private suspend fun reassignDefaults(
+            modelTypes: List<ModelType>,
+            replacementLocalConfigId: LocalModelConfigurationId?,
+            replacementApiConfigId: ApiModelConfigurationId?,
+        ): Result<Unit> {
+            if (replacementLocalConfigId == null && replacementApiConfigId == null) {
+                return Result.failure(
+                    IllegalArgumentException("Reassignment is required but no replacement was provided"),
+                )
+            }
+            return suspendRunCatching {
+                modelTypes.forEach { modelType ->
+                    defaultModelRepository.setDefault(
+                        modelType = modelType,
+                        localConfigId = replacementLocalConfigId,
+                        apiConfigId = replacementApiConfigId,
+                    )
+                }
+            }
+        }
 
         override suspend fun getModelTypesNeedingReassignment(id: ApiCredentialsId): List<ModelType> {
             val modelConfigs = apiModelRepository.getConfigurationsForCredentials(id)

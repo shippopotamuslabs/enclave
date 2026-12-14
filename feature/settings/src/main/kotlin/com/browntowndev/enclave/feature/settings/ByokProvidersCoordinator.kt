@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraft
 import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
@@ -13,15 +14,25 @@ import com.browntowndev.enclave.core.ui.component.assignment.toApiPresetDraft
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.util.Clock
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
+
+private const val OPERATION_PROVIDERS_API_MODELS_FETCH = "settings.providers.api.models.fetch"
 
 internal class ByokProvidersCoordinator
     @Inject
@@ -31,6 +42,8 @@ internal class ByokProvidersCoordinator
         private val apiModelAssetUiMapper: ApiModelAssetUiMapper,
         private val errorHandler: ViewModelErrorHandler,
         private val loggingPort: LoggingPort,
+        private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
+        private val clock: Clock,
     ) {
         fun onShowByokSheet(
             apiState: MutableStateFlow<ApiProvidersTransientState>,
@@ -67,6 +80,7 @@ internal class ByokProvidersCoordinator
             }
 
             scope.launch {
+                val startedMs = clock.currentTimeMillis()
                 try {
                     val endpoints =
                         apiProviderUseCases.fetchOpenRouterModelEndpoints(
@@ -75,6 +89,7 @@ internal class ByokProvidersCoordinator
                             credentialAlias = credentialAlias,
                             baseUrl = baseUrl,
                         )
+                    emitEndpointsFetchOutcome(startedMs, success = true)
                     apiState.update {
                         it.copy(
                             isLoadingEndpoints = false,
@@ -82,7 +97,10 @@ internal class ByokProvidersCoordinator
                             endpointFetchError = false,
                         )
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
+                    emitEndpointsFetchOutcome(startedMs, success = false)
                     loggingPort.error(COORDINATOR_TAG, "Failed to fetch OpenRouter model endpoints", e)
                     apiState.update {
                         it.copy(
@@ -221,7 +239,6 @@ internal class ByokProvidersCoordinator
 
         fun onFetchApiModels(
             scope: CoroutineScope,
-            tag: String,
             apiState: MutableStateFlow<ApiProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
         ) {
@@ -231,7 +248,14 @@ internal class ByokProvidersCoordinator
             if (currentApiKey.value.isBlank() && credentialAlias == null) return
 
             apiState.update { it.copy(isDiscoveringApiModels = true) }
-            scope.launch(errorHandler.coroutineExceptionHandler(tag, "Failed to fetch provider models", "Failed to fetch models")) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    OPERATION_PROVIDERS_API_MODELS_FETCH,
+                    "Failed to fetch provider models",
+                    "Failed to fetch models",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
                 try {
                     val result =
                         apiProviderUseCases.discoverApiModels(
@@ -259,7 +283,6 @@ internal class ByokProvidersCoordinator
 
         fun onSaveApiCredentials(
             scope: CoroutineScope,
-            tag: String,
             apiState: MutableStateFlow<ApiProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
             onSuccess: (ApiModelAssetUi, ApiModelConfigUi?) -> Unit,
@@ -273,7 +296,14 @@ internal class ByokProvidersCoordinator
                     null
                 }
 
-            scope.launch(errorHandler.coroutineExceptionHandler(tag, "Failed to save API credentials", "Failed to save credentials")) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.providers.api.credentials.save",
+                    "Failed to save API credentials",
+                    "Failed to save credentials",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
                 val result =
                     apiProviderUseCases
                         .saveApiProviderDraft(
@@ -337,7 +367,6 @@ internal class ByokProvidersCoordinator
         fun onDeleteApiModelAsset(
             scope: CoroutineScope,
             deletionState: MutableStateFlow<DeletionTransientState>,
-            tag: String,
             id: ApiCredentialsId,
             onSuccess: () -> Unit = {},
         ) {
@@ -345,7 +374,6 @@ internal class ByokProvidersCoordinator
                 scope = scope,
                 deletionState = deletionState,
                 target = ModelDeletionTarget.ApiProvider(id),
-                tag = tag,
                 failureMessage = "Failed to delete API provider",
                 userMessage = "Failed to delete provider",
                 onImmediateSuccess = onSuccess,
@@ -355,7 +383,6 @@ internal class ByokProvidersCoordinator
         fun onDeleteApiModelConfig(
             scope: CoroutineScope,
             deletionState: MutableStateFlow<DeletionTransientState>,
-            tag: String,
             id: ApiModelConfigurationId,
             onSuccess: () -> Unit,
         ) {
@@ -363,7 +390,6 @@ internal class ByokProvidersCoordinator
                 scope = scope,
                 deletionState = deletionState,
                 target = ModelDeletionTarget.ApiPreset(id),
-                tag = tag,
                 failureMessage = "Failed to delete API configuration",
                 userMessage = "Failed to delete configuration",
                 onImmediateSuccess = onSuccess,
@@ -372,7 +398,6 @@ internal class ByokProvidersCoordinator
 
         fun onSaveApiModelConfig(
             scope: CoroutineScope,
-            tag: String,
             apiState: MutableStateFlow<ApiProvidersTransientState>,
             onSuccess: () -> Unit,
         ) {
@@ -387,7 +412,14 @@ internal class ByokProvidersCoordinator
                     },
                 )
 
-            scope.launch(errorHandler.coroutineExceptionHandler(tag, "Failed to save API configuration", "Failed to save configuration")) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.providers.api.configuration.save",
+                    "Failed to save API configuration",
+                    "Failed to save configuration",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
                 apiProviderUseCases
                     .saveApiPreset(
                         provider = assetDraft.provider.toDomain(),
@@ -420,9 +452,10 @@ internal class ByokProvidersCoordinator
             apiState.update { it.copy(connectionTestStatus = ApiConnectionTestStatus.TESTING) }
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    COORDINATOR_TAG,
+                    "settings.providers.api.connection.test",
                     "Failed to test API provider connection",
                     "Connection test failed",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 val result =
@@ -478,9 +511,10 @@ internal class ByokProvidersCoordinator
 
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    COORDINATOR_TAG,
+                    "settings.providers.api.modelDetails.fetch",
                     "Failed to fetch xAI model details",
                     "Failed to fetch model details",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 val result =
@@ -522,9 +556,10 @@ internal class ByokProvidersCoordinator
             apiState.update { it.copy(isDiscoveringApiModels = true) }
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    COORDINATOR_TAG,
+                    OPERATION_PROVIDERS_API_MODELS_FETCH,
                     "Failed to fetch provider models on re-entry",
                     "Failed to fetch models",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 try {
@@ -571,7 +606,51 @@ internal class ByokProvidersCoordinator
                 connectionTestStatus
             }
 
+        /**
+         * Emits the single operation outcome for one OpenRouter endpoints
+         * fetch (ENC-843). This launch has no error-handler above it (the
+         * failure is already surfaced as sheet state), so the outcome is
+         * emitted here exactly once per attempt; emission failure
+         * degrades to a local warning and never breaks the sheet flow.
+         */
+        private suspend fun emitEndpointsFetchOutcome(
+            startedMs: Long,
+            success: Boolean,
+        ) {
+            val nowMs = clock.currentTimeMillis()
+            val outcome =
+                if (success) {
+                    OperationOutcome(
+                        eventId = UUID.randomUUID().toString(),
+                        timestampMs = nowMs,
+                        operationName = OPERATION_NAME,
+                        outcome = OperationOutcomeKind.SUCCESS,
+                        latencyMs = (nowMs - startedMs).coerceAtLeast(0L),
+                    )
+                } else {
+                    OperationOutcome(
+                        eventId = UUID.randomUUID().toString(),
+                        timestampMs = nowMs,
+                        operationName = OPERATION_NAME,
+                        outcome = OperationOutcomeKind.FAILURE,
+                        failureClass = FailureClassification.EXPECTED,
+                        errorType = OperationErrorType.UNKNOWN,
+                        errorMessage = "openrouter_endpoints_failed",
+                        latencyMs = (nowMs - startedMs).coerceAtLeast(0L),
+                    )
+                }
+            suspendRunCatching {
+                emitOperationOutcomeUseCase(outcome)
+            }.exceptionOrNull()?.let { failure ->
+                loggingPort.warning(
+                    COORDINATOR_TAG,
+                    "Failed to emit OpenRouter endpoints outcome: ${failure::class.simpleName}",
+                )
+            }
+        }
+
         private companion object {
             const val COORDINATOR_TAG = "ByokProvidersCoordinator"
+            const val OPERATION_NAME = "settings.provider.openrouter.endpoints"
         }
     }

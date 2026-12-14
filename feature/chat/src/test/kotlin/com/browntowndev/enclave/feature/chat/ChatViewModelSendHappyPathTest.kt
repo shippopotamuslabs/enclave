@@ -251,4 +251,36 @@ class ChatViewModelSendHappyPathTest {
             collectJob.cancel()
         }
 
+    @Test
+    fun `completed but not saved response emits not saved snackbar`() =
+        runTest {
+            val collectJob = backgroundScope.launch { viewModel.uiState.collect { } }
+            chatUseCases.generateChatResponseUseCase.flow =
+                flowOf(
+                    AccumulatedMessages(
+                        messages =
+                            mapOf(
+                                MessageId("assistant-not-saved") to
+                                    MessageSnapshot(
+                                        messageId = MessageId("assistant-not-saved"),
+                                        modelType = ModelType.FAST,
+                                        content = "Generated answer",
+                                        thinkingRaw = "",
+                                        isComplete = true,
+                                        completedButNotSaved = true,
+                                    ),
+                            ),
+                    ),
+                )
+            val snackbar = async { viewModel.chatErrorMessages.first() }
+
+            viewModel.onInputChange("hello")
+            viewModel.onSendMessage()
+            advanceTimeBy(ChatTurnTiming.ASSISTANT_PLACEHOLDER_DELAY_MS)
+
+            assertEquals(R.string.chat_response_not_saved, snackbar.await())
+            advanceUntilIdle()
+            collectJob.cancel()
+        }
+
 }

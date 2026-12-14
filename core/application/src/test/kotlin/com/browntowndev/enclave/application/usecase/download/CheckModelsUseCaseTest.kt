@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.application.usecase.download
 
 import com.browntowndev.enclave.core.testing.FakeModelFileScanner
-import com.browntowndev.enclave.domain.exception.ModelsDirectoryException
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -12,7 +11,6 @@ import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -124,7 +122,7 @@ class CheckModelsUseCaseTest {
         }
 
     @Test
-    fun `directory error throws ModelsDirectoryException`() =
+    fun `directory error returns result with directoryError flag set`() =
         runTest {
             // Given
             val scanResultWithError =
@@ -138,16 +136,13 @@ class CheckModelsUseCaseTest {
 
             fileScanner.scanResult = scanResultWithError
 
-            // When/Then - Should throw ModelsDirectoryException
-            var exception: ModelsDirectoryException? = null
-            try {
-                checkModelsUseCase(mapOf(ModelType.FAST to testAsset))
-            } catch (e: ModelsDirectoryException) {
-                exception = e
-            }
+            // When
+            val result = checkModelsUseCase(mapOf(ModelType.FAST to testAsset))
 
-            assertNotNull(exception)
-            assertTrue(exception!!.message!!.contains("models directory"))
+            // Then - typed flag outcome, nothing to download
+            assertTrue(result.scanResult.directoryError)
+            assertTrue(result.modelsToDownload.isEmpty())
+            assertEquals(mapOf(ModelType.FAST to testAsset), result.allModels)
         }
 
     @Test

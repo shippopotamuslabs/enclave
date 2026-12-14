@@ -3,8 +3,10 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import java.util.UUID
 
@@ -18,12 +20,15 @@ internal suspend fun TelemetryEventPort?.emitToolExecutionOutcome(
     // ENC-312: expected tool failures (returned success:false values, network
     // errors) are WARNING; only unexpected failures are stamped ERROR by callers.
     severity: TelemetrySeverity = if (success) TelemetrySeverity.INFO else TelemetrySeverity.WARNING,
+    // ENC-843: bounded error taxonomy from the caller's typed failure signal;
+    // null leaves the emitter default (unknown).
+    errorType: OperationErrorType? = null,
     // ENC-315: surface emit failures once via the caller's logging port.
     loggingPort: LoggingPort? = null,
 ) {
     val port = this ?: return
     val completedAtMs = System.currentTimeMillis()
-    runCatching {
+    suspendRunCatching {
         port.emitToolOutcome(
             ToolOutcome(
                 eventId = UUID.randomUUID().toString(),
@@ -35,6 +40,7 @@ internal suspend fun TelemetryEventPort?.emitToolExecutionOutcome(
                 severity = severity,
                 provider = provider,
                 modelId = modelId,
+                errorType = errorType,
             ),
         )
     }.onFailure { error ->

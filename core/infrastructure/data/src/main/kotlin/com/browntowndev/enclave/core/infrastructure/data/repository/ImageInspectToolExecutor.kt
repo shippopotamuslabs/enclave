@@ -96,9 +96,7 @@ open class ImageInspectToolExecutor
             )
 
             val analysis =
-                try {
-                    analyzeImageUseCase(resolvedTarget.imageUris, question)
-                } catch (t: Throwable) {
+                analyzeImageUseCase(resolvedTarget.imageUris, question).getOrElse { t ->
                     val rootCause = t.rootCause()
                     loggingPort.error(
                         TAG,

@@ -168,7 +168,7 @@ class ChatViewModelTest {
 
             // Then
             // Verify errorHandler was called with correct parameters
-            assertEquals(listOf("InferenceOrchestrator"), errorHandler.handledTags)
+            assertEquals(listOf("chat.message.send"), errorHandler.handledOperationNames)
             assertEquals(listOf("Failed to send message"), errorHandler.handledMessages)
             assertEquals(listOf(exception), errorHandler.handledThrowables)
             assertEquals(
@@ -972,8 +972,8 @@ class ChatViewModelTest {
             harness.viewModel.onSendMessage()
             advanceUntilIdle()
 
-            assertEquals(1, errorHandler.handledTags.size)
-            assertEquals("InferenceOrchestrator", errorHandler.handledTags.single())
+            assertEquals(1, errorHandler.handledOperationNames.size)
+            assertEquals("chat.message.send", errorHandler.handledOperationNames.single())
             assertEquals("Failed to send message", errorHandler.handledMessages.single())
             assertTrue(errorHandler.handledThrowables.single() is IOException)
             assertEquals("Could not send message. Please try again.", errorHandler.handledUserMessages.single())

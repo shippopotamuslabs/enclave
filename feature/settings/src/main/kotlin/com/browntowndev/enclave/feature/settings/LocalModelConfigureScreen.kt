@@ -42,7 +42,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextFie
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveOutlinedTextFieldColors
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 
 /** Model format string constant for GGUF models handled by llama.cpp. */
 internal const val MODEL_FORMAT_GGUF = "GGUF"
@@ -212,9 +211,9 @@ fun LocalModelConfigureScreen(
                     value = config.contextWindow,
                     onValueChange = { newContextWindow ->
                         val oldContextWindow = config.contextWindow.toIntOrNull() ?: 4096
-                        val oldDefault = LocalModelConfiguration.defaultReasoningBudget(oldContextWindow)
+                        val oldDefault = LocalModelConfigUi.defaultReasoningBudget(oldContextWindow)
                         val newDefault =
-                            LocalModelConfiguration.defaultReasoningBudget(
+                            LocalModelConfigUi.defaultReasoningBudget(
                                 newContextWindow.toIntOrNull() ?: 4096,
                             )
                         onConfigChange(
@@ -339,7 +338,7 @@ fun LocalModelConfigureScreen(
                 val updatedBudget =
                     if (checked && (config.reasoningBudget.isBlank() || config.reasoningBudget == "0")) {
                         val cw = config.contextWindow.toIntOrNull() ?: 4096
-                        LocalModelConfiguration.defaultReasoningBudget(cw).toString()
+                        LocalModelConfigUi.defaultReasoningBudget(cw).toString()
                     } else {
                         config.reasoningBudget
                     }

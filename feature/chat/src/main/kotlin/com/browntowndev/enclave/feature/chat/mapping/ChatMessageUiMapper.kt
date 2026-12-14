@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat.mapping
 
+import com.browntowndev.enclave.application.usecase.chat.ModelDisplayNameResult
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -15,6 +16,7 @@ import com.browntowndev.enclave.feature.chat.ThinkingDataUi
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import com.browntowndev.enclave.feature.chat.toArtifactCardUiModel
 import com.browntowndev.enclave.feature.chat.toFileAttachmentUi
+import com.browntowndev.enclave.feature.chat.toPipelineStepUi
 import com.browntowndev.enclave.feature.chat.toUiList
 import java.time.Instant
 import java.time.ZoneId
@@ -30,7 +32,7 @@ class ChatMessageUiMapper
 
         private data class CachedChatMessage(
             val sourceMessage: Message,
-            val modelDisplayNames: Map<ModelType, String>,
+            val modelDisplayNames: Map<ModelType, ModelDisplayNameResult>,
             val chatMessage: ChatMessage,
         )
 
@@ -45,7 +47,7 @@ class ChatMessageUiMapper
 
         fun map(
             message: Message,
-            modelDisplayNames: Map<ModelType, String>,
+            modelDisplayNames: Map<ModelType, ModelDisplayNameResult>,
         ): ChatMessage {
             cache[message.id]?.let { entry ->
                 if (entry.sourceMessage == message && entry.modelDisplayNames === modelDisplayNames) {
@@ -60,7 +62,12 @@ class ChatMessageUiMapper
                     Role.SYSTEM -> MessageRole.Assistant
                 }
             val modelDisplayName =
-                message.modelType?.let { modelType -> modelDisplayNames[modelType] } ?: "Agent"
+                when (val result = message.modelType?.let { modelType -> modelDisplayNames[modelType] }) {
+                    null -> "Agent"
+                    is ModelDisplayNameResult.Resolved -> result.name
+                    ModelDisplayNameResult.DecryptFailed ->
+                        ChatInferenceErrorCopyMapper.MODEL_SETTINGS_DECRYPT_MESSAGE
+                }
 
             val chatMessage =
                 ChatMessage(
@@ -70,7 +77,7 @@ class ChatMessageUiMapper
                     content =
                         ContentUi(
                             text = message.content.text,
-                            pipelineStep = message.content.pipelineStep,
+                            pipelineStep = message.content.pipelineStep?.toPipelineStepUi(),
                             imageUris = message.content.imageUris,
                             webSearchSources = message.webSearchSources.toUiList(),
                             artifacts =

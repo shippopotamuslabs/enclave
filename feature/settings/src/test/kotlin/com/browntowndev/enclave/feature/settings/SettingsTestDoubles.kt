@@ -1,5 +1,4 @@
 package com.browntowndev.enclave.feature.settings
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
@@ -65,6 +64,7 @@ import com.browntowndev.enclave.application.usecase.byok.ClearDefaultModelUseCas
 import com.browntowndev.enclave.application.usecase.byok.FetchOpenRouterModelEndpointsUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.media.DeleteMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase
@@ -138,45 +138,14 @@ import com.browntowndev.enclave.application.usecase.settings.UpdateShowSearchPro
 import com.browntowndev.enclave.application.usecase.settings.UpdateThemeUseCase
 import com.browntowndev.enclave.application.usecase.settings.UpdateXSearchEnabledUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
-import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 
 /**
  * Recording [ViewModelErrorHandler] fake for settings tests (ENC-28): the
- * coroutine exception handler records throwables instead of crashing the test.
+ * canonical :core:support:testing fake.
  */
-class FakeViewModelErrorHandler : ViewModelErrorHandler {
-    private val _errorEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
-    override val errorEvents: SharedFlow<String> = _errorEvents.asSharedFlow()
-
-    val handledThrowables = mutableListOf<Throwable>()
-    val handledMessages = mutableListOf<String>()
-    val handledTags = mutableListOf<String>()
-    val handledUserMessages = mutableListOf<String>()
-
-    override fun handleError(tag: String, message: String, throwable: Throwable, userMessage: String, classification: FailureClassification) {
-        handledThrowables += throwable
-        handledMessages += message
-        handledTags += tag
-        handledUserMessages += userMessage
-        _errorEvents.tryEmit(userMessage)
-    }
-
-    override fun coroutineExceptionHandler(
-        tag: String,
-        message: String,
-        userMessage: String,
-    ): CoroutineExceptionHandler =
-        CoroutineExceptionHandler { _, throwable ->
-            handledThrowables += throwable
-            handledMessages += message
-            _errorEvents.tryEmit(userMessage)
-        }
-}
+typealias FakeViewModelErrorHandler = com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 
 /** Flow-backed [GetSettingsUseCase] fake (ENC-28). */
 class FakeGetSettingsUseCase : GetSettingsUseCase(FakeSettingsPort()) {
@@ -649,6 +618,8 @@ class FakeSetDefaultModelUseCase : SetDefaultModelUseCase {
 
     val calls = mutableListOf<Args>()
 
+    var outcomeToReturn: SetDefaultModelOutcome = SetDefaultModelOutcome.Success
+
     override suspend fun invoke(
         modelType: ModelType,
         localConfigId: LocalModelConfigurationId?,
@@ -656,8 +627,9 @@ class FakeSetDefaultModelUseCase : SetDefaultModelUseCase {
         ttsProviderId: TtsProviderId?,
         mediaProviderId: MediaProviderId?,
         liveVoiceProviderId: LiveVoiceProviderId?,
-    ) {
+    ): SetDefaultModelOutcome {
         calls += Args(modelType, localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId)
+        return outcomeToReturn
     }
 }
 

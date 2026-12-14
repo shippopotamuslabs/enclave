@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.model.inference.AgentLoopStateLedger
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.application.port.inference.LlmInferencePort
 import com.browntowndev.enclave.domain.util.TokenCounter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.toList
 
 // Called from RustLoopInferenceService.summarize via the AGENT-028 summary tier.
@@ -135,6 +136,8 @@ class RollingSummarizer(
                     .filterIsInstance<com.browntowndev.enclave.application.port.inference.InferenceEvent.PartialResponse>()
                     .joinToString("") { it.chunk }
             result.trim().takeIf { it.isNotBlank() }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             // Degraded: summary generation is best-effort; caller keeps prior summary.
             null

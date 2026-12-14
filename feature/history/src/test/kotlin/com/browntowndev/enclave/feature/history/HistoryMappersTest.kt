@@ -2,9 +2,10 @@ package com.browntowndev.enclave.feature.history
 
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import java.util.Calendar
 import java.util.Date
 
 class HistoryMappersTest {
@@ -22,7 +23,7 @@ class HistoryMappersTest {
 
         val historyChat = chat.toHistoryChat()
 
-        assertTrue("Expected isSyncing=true to be forwarded", historyChat.isSyncing)
+        assertTrue(historyChat.isSyncing, "Expected isSyncing=true to be forwarded")
     }
 
     @Test
@@ -39,6 +40,50 @@ class HistoryMappersTest {
 
         val historyChat = chat.toHistoryChat()
 
-        assertFalse("Expected isSyncing=false to be forwarded", historyChat.isSyncing)
+        assertFalse(historyChat.isSyncing, "Expected isSyncing=false to be forwarded")
     }
+
+    @Test
+    fun `toHistoryChat todayDate carries Today prefix`() {
+        val formatted = chatWithLastModified(Date()).toHistoryChat().lastMessageDateTime
+
+        assertTrue(formatted.startsWith("Today, "), "Expected Today prefix, was: $formatted")
+    }
+
+    @Test
+    fun `toHistoryChat yesterdayDate carries Yesterday prefix`() {
+        val yesterdayNoon =
+            Calendar
+                .getInstance()
+                .apply {
+                    add(Calendar.DAY_OF_YEAR, -1)
+                    set(Calendar.HOUR_OF_DAY, 12)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                }.time
+
+        val formatted = chatWithLastModified(yesterdayNoon).toHistoryChat().lastMessageDateTime
+
+        assertTrue(formatted.startsWith("Yesterday, "), "Expected Yesterday prefix, was: $formatted")
+    }
+
+    @Test
+    fun `toHistoryChat epochDate falls back to full date with year`() {
+        val formatted = chatWithLastModified(Date(0)).toHistoryChat().lastMessageDateTime
+
+        assertTrue(
+            formatted.endsWith(", 1969") || formatted.endsWith(", 1970"),
+            "Expected epoch year suffix, was: $formatted",
+        )
+    }
+
+    private fun chatWithLastModified(lastModified: Date) =
+        Chat(
+            id = ChatId("chat-1"),
+            name = "Chat",
+            created = lastModified,
+            lastModified = lastModified,
+            pinned = false,
+            isSyncing = false,
+        )
 }

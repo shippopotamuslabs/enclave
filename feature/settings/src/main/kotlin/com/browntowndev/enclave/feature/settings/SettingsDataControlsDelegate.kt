@@ -1,8 +1,11 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.application.usecase.settings.SettingsDataControlsUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -69,14 +72,14 @@ internal class SettingsDataControlsDelegate
 
         fun onAutomaticErrorTrackingChange(
             scope: CoroutineScope,
-            tag: String,
             enabled: Boolean,
         ) {
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    tag,
+                    "settings.data.errorTracking.update",
                     "Failed to update automatic error tracking setting",
                     "Failed to update setting",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 preferencesUseCases.updateAutomaticErrorTrackingEnabled(enabled)
@@ -84,13 +87,21 @@ internal class SettingsDataControlsDelegate
         }
 
         private fun reportDeleteFailure(
-            tag: String,
+            operationName: String,
             devMessage: String,
             userMessage: String,
             throwable: Throwable,
             dataControlsState: MutableStateFlow<DataControlsTransientState>,
         ) {
-            errorHandler.handleError(tag, devMessage, throwable, userMessage)
+            errorHandler.handleError(
+                ViewModelErrorRequest(
+                    operationName = operationName,
+                    classification = FailureClassification.EXPECTED,
+                    userMessage = userMessage,
+                    cause = throwable,
+                    devMessage = devMessage,
+                ),
+            )
             dataControlsState.update {
                 DataControlsTransientState(
                     deleteError = throwable.message ?: userMessage,
@@ -102,13 +113,12 @@ internal class SettingsDataControlsDelegate
 
         fun onConfirmDeleteAllChats(
             scope: CoroutineScope,
-            tag: String,
             dataControlsState: MutableStateFlow<DataControlsTransientState>,
             onSuccess: (String) -> Unit = {},
         ) {
             dataControlsState.update { it.copy(isDeleting = true, deleteError = null) }
             scope.launch {
-                runCatching { dataControlsUseCases.deleteAllChats.invoke() }
+                suspendRunCatching { dataControlsUseCases.deleteAllChats.invoke() }
                     .fold(
                         onSuccess = {
                             dataControlsState.update { DataControlsTransientState() }
@@ -116,7 +126,7 @@ internal class SettingsDataControlsDelegate
                         },
                         onFailure = { e ->
                             reportDeleteFailure(
-                                tag,
+                                "settings.data.delete.chats",
                                 "Failed to delete all chats",
                                 "Couldn't delete chats",
                                 e,
@@ -129,13 +139,12 @@ internal class SettingsDataControlsDelegate
 
         fun onConfirmDeleteAllMedia(
             scope: CoroutineScope,
-            tag: String,
             dataControlsState: MutableStateFlow<DataControlsTransientState>,
             onSuccess: (String) -> Unit = {},
         ) {
             dataControlsState.update { it.copy(isDeleting = true, deleteError = null) }
             scope.launch {
-                runCatching { dataControlsUseCases.deleteAllMedia.invoke() }
+                suspendRunCatching { dataControlsUseCases.deleteAllMedia.invoke() }
                     .fold(
                         onSuccess = {
                             dataControlsState.update { DataControlsTransientState() }
@@ -143,7 +152,7 @@ internal class SettingsDataControlsDelegate
                         },
                         onFailure = { e ->
                             reportDeleteFailure(
-                                tag,
+                                "settings.data.delete.media",
                                 "Failed to delete all media",
                                 "Couldn't delete media",
                                 e,
@@ -156,13 +165,12 @@ internal class SettingsDataControlsDelegate
 
         fun onConfirmDeleteAllMemories(
             scope: CoroutineScope,
-            tag: String,
             dataControlsState: MutableStateFlow<DataControlsTransientState>,
             onSuccess: (String) -> Unit = {},
         ) {
             dataControlsState.update { it.copy(isDeleting = true, deleteError = null) }
             scope.launch {
-                runCatching { dataControlsUseCases.deleteAllMemories.invoke() }
+                suspendRunCatching { dataControlsUseCases.deleteAllMemories.invoke() }
                     .fold(
                         onSuccess = {
                             dataControlsState.update { DataControlsTransientState() }
@@ -170,7 +178,7 @@ internal class SettingsDataControlsDelegate
                         },
                         onFailure = { e ->
                             reportDeleteFailure(
-                                tag,
+                                "settings.data.delete.memories",
                                 "Failed to delete all memories",
                                 "Couldn't delete memories",
                                 e,
@@ -183,13 +191,12 @@ internal class SettingsDataControlsDelegate
 
         fun onConfirmDeleteAllArtifacts(
             scope: CoroutineScope,
-            tag: String,
             dataControlsState: MutableStateFlow<DataControlsTransientState>,
             onSuccess: (String) -> Unit = {},
         ) {
             dataControlsState.update { it.copy(isDeleting = true, deleteError = null) }
             scope.launch {
-                runCatching { dataControlsUseCases.deleteAllArtifacts.invoke() }
+                suspendRunCatching { dataControlsUseCases.deleteAllArtifacts.invoke() }
                     .fold(
                         onSuccess = {
                             dataControlsState.update { DataControlsTransientState() }
@@ -197,7 +204,7 @@ internal class SettingsDataControlsDelegate
                         },
                         onFailure = { e ->
                             reportDeleteFailure(
-                                tag,
+                                "settings.data.delete.artifacts",
                                 "Failed to delete all artifacts",
                                 "Couldn't delete artifacts",
                                 e,
@@ -210,16 +217,15 @@ internal class SettingsDataControlsDelegate
 
         fun onConfirmDeleteAccount(
             scope: CoroutineScope,
-            tag: String,
             dataControlsState: MutableStateFlow<DataControlsTransientState>,
         ) {
             dataControlsState.update { it.copy(isDeleting = true, deleteError = null) }
             scope.launch {
-                runCatching { dataControlsUseCases.deleteAccount.invoke() }
+                suspendRunCatching { dataControlsUseCases.deleteAccount.invoke() }
                     .fold(
                         onFailure = { e ->
                             reportDeleteFailure(
-                                tag,
+                                "settings.data.delete.account",
                                 "Failed to delete account",
                                 "Couldn't delete account",
                                 e,
@@ -231,7 +237,7 @@ internal class SettingsDataControlsDelegate
                                 onSuccess = { dataControlsState.update { DataControlsTransientState() } },
                                 onFailure = { e ->
                                     reportDeleteFailure(
-                                        tag,
+                                        "settings.data.delete.account",
                                         "Failed to delete account",
                                         "Couldn't delete account",
                                         e,

@@ -23,6 +23,23 @@ class MessageGenerationStateTest {
     }
 
     @Test
+    fun `isTerminal returns true for CompletedButNotSaved`() {
+        assertTrue(
+            MessageGenerationState
+                .CompletedButNotSaved(ModelType.MAIN, RuntimeException("persist failed")).isTerminal,
+        )
+    }
+
+    @Test
+    fun `isPipelineTerminal returns true for CompletedButNotSaved`() {
+        assertTrue(
+            MessageGenerationState
+                .CompletedButNotSaved(ModelType.MAIN, RuntimeException("persist failed"))
+                .isPipelineTerminal,
+        )
+    }
+
+    @Test
     fun `isTerminal returns false for Processing`() {
         assertFalse(MessageGenerationState.Processing(ModelType.MAIN).isTerminal)
     }

@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.LiveVoiceProviderDraft
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
@@ -9,6 +10,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import javax.inject.Inject
@@ -34,7 +36,6 @@ internal class LiveVoiceProvidersCoordinator
 
         fun onFetchLiveVoiceModels(
             scope: CoroutineScope,
-            tag: String,
             liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
         ) {
@@ -45,9 +46,10 @@ internal class LiveVoiceProvidersCoordinator
             liveVoiceState.update { it.copy(isDiscoveringApiModels = true) }
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    tag,
+                    "settings.providers.liveVoice.models.fetch",
                     "Failed to fetch Live Voice provider models",
                     "Failed to fetch models",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 try {
@@ -88,7 +90,6 @@ internal class LiveVoiceProvidersCoordinator
 
         fun onLiveVoiceAssetFieldChange(
             scope: CoroutineScope,
-            tag: String,
             liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
             assignmentsUseCases: SettingsAssignmentUseCases,
@@ -120,7 +121,12 @@ internal class LiveVoiceProvidersCoordinator
 
             if (asset.id.isNotBlank()) {
                 scope.launch(
-                    errorHandler.coroutineExceptionHandler(tag, "Failed to update default Live Voice provider", "Failed to update setting"),
+                    errorHandler.coroutineExceptionHandler(
+                        "settings.providers.liveVoice.default.update",
+                        "Failed to update default Live Voice provider",
+                        "Failed to update setting",
+                        classification = FailureClassification.EXPECTED,
+                    ),
                 ) {
                     if (asset.useAsDefault) {
                         assignmentsUseCases.setDefaultModel(
@@ -128,7 +134,7 @@ internal class LiveVoiceProvidersCoordinator
                             localConfigId = null,
                             apiConfigId = null,
                             liveVoiceProviderId = LiveVoiceProviderId(asset.id),
-                        )
+                        ).failureOrNull()?.let { throw it }
                     } else if (previousDraft?.useAsDefault == true) {
                         assignmentsUseCases.clearDefaultModel(ModelType.LIVE_VOICE)
                     }
@@ -137,13 +143,12 @@ internal class LiveVoiceProvidersCoordinator
 
             if (discoveryScopeChanged) {
                 liveVoiceState.update { it.copy(discoveredApiModels = emptyList(), discoveredApiModelScope = null) }
-                onFetchLiveVoiceModels(scope, tag, liveVoiceState, currentApiKey)
+                onFetchLiveVoiceModels(scope, liveVoiceState, currentApiKey)
             }
         }
 
         fun onSelectLiveVoiceProviderAsset(
             scope: CoroutineScope,
-            tag: String,
             liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
             asset: LiveVoiceProviderAssetUi?,
@@ -160,13 +165,12 @@ internal class LiveVoiceProvidersCoordinator
             }
             currentApiKey.value = ""
             if (asset != null) {
-                onFetchLiveVoiceModels(scope, tag, liveVoiceState, currentApiKey)
+                onFetchLiveVoiceModels(scope, liveVoiceState, currentApiKey)
             }
         }
 
         fun onSaveLiveVoiceProvider(
             scope: CoroutineScope,
-            tag: String,
             liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
             assignmentsUseCases: SettingsAssignmentUseCases,
@@ -180,7 +184,14 @@ internal class LiveVoiceProvidersCoordinator
                     null
                 }
 
-            scope.launch(errorHandler.coroutineExceptionHandler(tag, "Failed to save Live Voice provider", "Failed to save provider")) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.providers.liveVoice.save",
+                    "Failed to save Live Voice provider",
+                    "Failed to save provider",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
                 val liveVoiceId =
                     liveVoiceUseCases
                         .saveLiveVoiceProvider(
@@ -203,7 +214,7 @@ internal class LiveVoiceProvidersCoordinator
                         localConfigId = null,
                         apiConfigId = null,
                         liveVoiceProviderId = liveVoiceId,
-                    )
+                    ).failureOrNull()?.let { throw it }
                 }
 
                 currentApiKey.value = ""
@@ -214,11 +225,17 @@ internal class LiveVoiceProvidersCoordinator
 
         fun onDeleteLiveVoiceProviderAsset(
             scope: CoroutineScope,
-            tag: String,
             id: com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId,
             assignmentsUseCases: SettingsAssignmentUseCases,
         ) {
-            scope.launch(errorHandler.coroutineExceptionHandler(tag, "Failed to delete Live Voice provider", "Failed to delete provider")) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.providers.liveVoice.delete",
+                    "Failed to delete Live Voice provider",
+                    "Failed to delete provider",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
                 val defaults = assignmentsUseCases.getDefaultModels().first()
                 val liveVoiceDefault = defaults.find { it.modelType == ModelType.LIVE_VOICE }
                 if (liveVoiceDefault?.liveVoiceProviderId == id) {

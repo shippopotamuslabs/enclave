@@ -1,9 +1,11 @@
 package com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry
 
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
-import com.browntowndev.enclave.domain.model.telemetry.ExceptionRecord
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
@@ -18,8 +20,14 @@ import java.math.BigDecimal
 
 private const val EVENT_INFERENCE_OUTCOME = "INFERENCE_OUTCOME"
 private const val EVENT_TOOL_OUTCOME = "TOOL_OUTCOME"
-private const val EVENT_EXCEPTION_RECORD = "EXCEPTION_RECORD"
+private const val EVENT_OPERATION_OUTCOME = "OPERATION_OUTCOME"
 private const val EVENT_PROVIDER_METRIC = "PROVIDER_METRIC"
+
+// ENC-281: outbox rows persisted before the exception-record path was
+// deleted carry this legacy kind. They decode as null (consumed and
+// dropped at upload) so they never wedge the batch; no new row is
+// ever written with this kind.
+internal const val LEGACY_EVENT_EXCEPTION_RECORD = "EXCEPTION_RECORD"
 
 private val telemetryJson =
     Json {
@@ -37,6 +45,15 @@ fun InferenceOutcome.toEntity(): TelemetryEventEntity =
         payloadJson = encodeInferenceOutcome(redactInferenceOutcome(this)),
     )
 
+fun OperationOutcome.toEntity(): TelemetryEventEntity =
+    TelemetryEventEntity(
+        id = eventId,
+        eventType = EVENT_OPERATION_OUTCOME,
+        timestampMs = timestampMs,
+        severity = severity.name,
+        payloadJson = encodeOperationOutcome(redactOperationOutcome(this)),
+    )
+
 fun ToolOutcome.toEntity(): TelemetryEventEntity =
     TelemetryEventEntity(
         id = eventId,
@@ -44,15 +61,6 @@ fun ToolOutcome.toEntity(): TelemetryEventEntity =
         timestampMs = timestampMs,
         severity = severity.name,
         payloadJson = encodeToolOutcome(redactToolOutcome(this)),
-    )
-
-fun ExceptionRecord.toEntity(): TelemetryEventEntity =
-    TelemetryEventEntity(
-        id = eventId,
-        eventType = EVENT_EXCEPTION_RECORD,
-        timestampMs = timestampMs,
-        severity = severity.name,
-        payloadJson = encodeExceptionRecord(redactExceptionRecord(this)),
     )
 
 fun ProviderMetric.toEntity(): TelemetryEventEntity =
@@ -64,17 +72,44 @@ fun ProviderMetric.toEntity(): TelemetryEventEntity =
         payloadJson = encodeProviderMetric(redactProviderMetric(this)),
     )
 
-fun TelemetryEventEntity.toDomain(): Any =
-    when (eventType) {
-        EVENT_INFERENCE_OUTCOME -> decodeInferenceOutcome(payloadJson)
-        EVENT_TOOL_OUTCOME -> decodeToolOutcome(payloadJson)
-        EVENT_EXCEPTION_RECORD -> decodeExceptionRecord(payloadJson)
-        EVENT_PROVIDER_METRIC -> decodeProviderMetric(payloadJson)
-        else -> error("Unsupported telemetry event type: $eventType")
+/**
+ * The single decode result for an outbox row (ENC-281): every current
+ * kind decodes to [Decoded]; legacy exception-record rows become
+ * [LegacyDrop] so the emitter consumes and drops them without wedging
+ * the batch. Unknown kinds still throw to the emitter's fallback.
+ */
+sealed interface TelemetryDecodeResult {
+    data class Decoded(
+        val event: Any,
+    ) : TelemetryDecodeResult
+
+    data object LegacyDrop : TelemetryDecodeResult
+}
+
+fun TelemetryEventEntity.decode(): TelemetryDecodeResult =
+    if (eventType == LEGACY_EVENT_EXCEPTION_RECORD) {
+        TelemetryDecodeResult.LegacyDrop
+    } else {
+        TelemetryDecodeResult.Decoded(
+            when (eventType) {
+                EVENT_INFERENCE_OUTCOME -> decodeInferenceOutcome(payloadJson)
+                EVENT_TOOL_OUTCOME -> decodeToolOutcome(payloadJson)
+                EVENT_OPERATION_OUTCOME -> decodeOperationOutcome(payloadJson)
+                EVENT_PROVIDER_METRIC -> decodeProviderMetric(payloadJson)
+                else -> error("Unsupported telemetry event type: $eventType")
+            },
+        )
     }
 
 private fun redactInferenceOutcome(outcome: InferenceOutcome): InferenceOutcome =
     outcome.copy(errorMessage = TelemetryPayloadRedactor.redact(outcome.errorMessage))
+
+private fun redactOperationOutcome(outcome: OperationOutcome): OperationOutcome =
+    outcome.copy(
+        operationName = TelemetryPayloadRedactor.redact(outcome.operationName).orEmpty(),
+        errorMessage = TelemetryPayloadRedactor.redact(outcome.errorMessage),
+        correlationId = TelemetryPayloadRedactor.redact(outcome.correlationId),
+    )
 
 private fun redactToolOutcome(outcome: ToolOutcome): ToolOutcome =
     outcome.copy(errorMessage = TelemetryPayloadRedactor.redact(outcome.errorMessage))
@@ -84,13 +119,6 @@ private fun redactProviderMetric(metric: ProviderMetric): ProviderMetric =
         provider = TelemetryPayloadRedactor.redact(metric.provider).orEmpty(),
         metricName = TelemetryPayloadRedactor.redact(metric.metricName).orEmpty(),
         baseUrl = TelemetryPayloadRedactor.redact(metric.baseUrl),
-    )
-
-private fun redactExceptionRecord(record: ExceptionRecord): ExceptionRecord =
-    record.copy(
-        tag = TelemetryPayloadRedactor.redact(record.tag).orEmpty(),
-        message = TelemetryPayloadRedactor.redact(record.message).orEmpty(),
-        stackTrace = TelemetryPayloadRedactor.redact(record.stackTrace).orEmpty(),
     )
 
 private fun encodeInferenceOutcome(outcome: InferenceOutcome): String =
@@ -105,6 +133,8 @@ private fun encodeInferenceOutcome(outcome: InferenceOutcome): String =
         put("success", JsonPrimitive(outcome.success))
         outcome.errorMessage?.let { put("errorMessage", JsonPrimitive(it)) }
         put("severity", JsonPrimitive(outcome.severity.name))
+        outcome.failureClass?.let { put("failureClass", JsonPrimitive(it.name)) }
+        outcome.errorType?.let { put("errorType", JsonPrimitive(it.code)) }
     }.toString()
 
 private fun encodeToolOutcome(outcome: ToolOutcome): String =
@@ -118,18 +148,26 @@ private fun encodeToolOutcome(outcome: ToolOutcome): String =
         put("severity", JsonPrimitive(outcome.severity.name))
         outcome.provider?.let { put("provider", JsonPrimitive(it)) }
         outcome.modelId?.let { put("modelId", JsonPrimitive(it)) }
+        outcome.failureClass?.let { put("failureClass", JsonPrimitive(it.name)) }
+        outcome.errorType?.let { put("errorType", JsonPrimitive(it.code)) }
     }.toString()
 
-private fun encodeExceptionRecord(record: ExceptionRecord): String =
+private fun encodeOperationOutcome(outcome: OperationOutcome): String =
     buildJsonObject {
-        put("eventId", JsonPrimitive(record.eventId))
-        put("timestampMs", JsonPrimitive(record.timestampMs))
-        put("tag", JsonPrimitive(record.tag))
-        put("message", JsonPrimitive(record.message))
-        put("throwableType", JsonPrimitive(record.throwableType))
-        put("stackTrace", JsonPrimitive(record.stackTrace))
-        put("severity", JsonPrimitive(record.severity.name))
-        put("classification", JsonPrimitive(record.classification.name))
+        put("eventId", JsonPrimitive(outcome.eventId))
+        put("timestampMs", JsonPrimitive(outcome.timestampMs))
+        put("operationName", JsonPrimitive(outcome.operationName))
+        put("outcome", JsonPrimitive(outcome.outcome.code))
+        outcome.failureClass?.let { put("failureClass", JsonPrimitive(it.name)) }
+        outcome.errorType?.let { put("errorType", JsonPrimitive(it.code)) }
+        outcome.errorMessage?.let { put("errorMessage", JsonPrimitive(it)) }
+        outcome.latencyMs?.let { put("latencyMs", JsonPrimitive(it)) }
+        outcome.retryAttempt?.let { put("retryAttempt", JsonPrimitive(it)) }
+        outcome.isTerminal?.let { put("isTerminal", JsonPrimitive(it)) }
+        outcome.correlationId?.let { put("correlationId", JsonPrimitive(it)) }
+        outcome.sessionId?.let { put("sessionId", JsonPrimitive(it)) }
+        outcome.installIdHash?.let { put("installIdHash", JsonPrimitive(it)) }
+        outcome.appVersion?.let { put("appVersion", JsonPrimitive(it)) }
     }.toString()
 
 private fun encodeProviderMetric(metric: ProviderMetric): String =
@@ -156,6 +194,11 @@ private fun decodeInferenceOutcome(payloadJson: String): InferenceOutcome {
         success = json.boolean("success"),
         errorMessage = json.stringOrNull("errorMessage"),
         severity = TelemetrySeverity.valueOf(json.string("severity")),
+        failureClass =
+            json.stringOrNull("failureClass")?.let {
+                runCatching { FailureClassification.valueOf(it) }.getOrNull()
+            },
+        errorType = json.stringOrNull("errorType")?.let { OperationErrorType.fromCode(it) },
     )
 }
 
@@ -171,22 +214,34 @@ private fun decodeToolOutcome(payloadJson: String): ToolOutcome {
         severity = TelemetrySeverity.valueOf(json.string("severity")),
         provider = json.stringOrNull("provider"),
         modelId = json.stringOrNull("modelId"),
+        failureClass =
+            json.stringOrNull("failureClass")?.let {
+                runCatching { FailureClassification.valueOf(it) }.getOrNull()
+            },
+        errorType = json.stringOrNull("errorType")?.let { OperationErrorType.fromCode(it) },
     )
 }
 
-private fun decodeExceptionRecord(payloadJson: String): ExceptionRecord {
+private fun decodeOperationOutcome(payloadJson: String): OperationOutcome {
     val json = telemetryJson.parseToJsonElement(payloadJson).jsonObject
-    return ExceptionRecord(
+    return OperationOutcome(
         eventId = json.string("eventId"),
         timestampMs = json.long("timestampMs"),
-        tag = json.string("tag"),
-        message = json.string("message"),
-        throwableType = json.string("throwableType"),
-        stackTrace = json.string("stackTrace"),
-        severity = TelemetrySeverity.valueOf(json.string("severity")),
-        classification =
-            json.stringOrNull("classification")?.let { FailureClassification.valueOf(it) }
-                ?: FailureClassification.EXCEPTIONAL,
+        operationName = json.string("operationName"),
+        outcome = OperationOutcomeKind.fromCode(json.stringOrNull("outcome").orEmpty()),
+        failureClass =
+            json.stringOrNull("failureClass")?.let {
+                runCatching { FailureClassification.valueOf(it) }.getOrNull()
+            },
+        errorType = json.stringOrNull("errorType")?.let { OperationErrorType.fromCode(it) },
+        errorMessage = json.stringOrNull("errorMessage"),
+        latencyMs = json.longOrNull("latencyMs"),
+        retryAttempt = json.intOrNull("retryAttempt"),
+        isTerminal = json.booleanOrNull("isTerminal"),
+        correlationId = json.stringOrNull("correlationId"),
+        sessionId = json.stringOrNull("sessionId"),
+        installIdHash = json.stringOrNull("installIdHash"),
+        appVersion = json.stringOrNull("appVersion"),
     )
 }
 
@@ -214,3 +269,7 @@ private fun JsonObject.intOrNull(key: String): Int? = get(key)?.jsonPrimitive?.c
 private fun JsonObject.double(key: String): Double = get(key)?.jsonPrimitive?.content?.toDouble() ?: 0.0
 
 private fun JsonObject.boolean(key: String): Boolean = get(key)?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: false
+
+private fun JsonObject.longOrNull(key: String): Long? = get(key)?.jsonPrimitive?.content?.toLongOrNull()
+
+private fun JsonObject.booleanOrNull(key: String): Boolean? = get(key)?.jsonPrimitive?.content?.toBooleanStrictOrNull()

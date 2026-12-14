@@ -15,6 +15,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.WebExtractParams
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -116,6 +117,8 @@ open class ExtractToolExecutorImpl
             for (url in urls) {
                 try {
                     webSearchSourceDao.markExtracted(url)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     loggingPort.warning(TAG, "Failed to mark source as extracted for url=$url: ${e.message}")
                 }

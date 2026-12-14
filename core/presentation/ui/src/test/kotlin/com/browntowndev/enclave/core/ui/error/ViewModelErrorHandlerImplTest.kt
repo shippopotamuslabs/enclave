@@ -2,15 +2,21 @@ package com.browntowndev.enclave.core.ui.error
 
 import app.cash.turbine.test
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.TestClock
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.util.telemetry.CorrelationIdGenerator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
@@ -18,91 +24,225 @@ import org.junit.jupiter.api.Test
 class ViewModelErrorHandlerImplTest {
     private lateinit var loggingPort: FakeLoggingPort
     private lateinit var testClock: TestClock
+    private lateinit var telemetryPort: FakeTelemetryEventPort
+    private lateinit var applicationScope: TestScope
     private lateinit var errorHandler: ViewModelErrorHandlerImpl
 
     @BeforeEach
     fun setup() {
         loggingPort = FakeLoggingPort()
         testClock = TestClock()
-        errorHandler = ViewModelErrorHandlerImpl(loggingPort, testClock)
+        telemetryPort = FakeTelemetryEventPort()
+        applicationScope = TestScope()
+        errorHandler = ViewModelErrorHandlerImpl(loggingPort, testClock, telemetryPort, applicationScope)
     }
 
     @Test
-    fun `handleError emits single error to flow`() =
+    fun `expected failure warns locally, emits outcome, and shows copy with matching Ref`() =
         runTest {
-            val tag = "TestTag"
-            val message = "Test message"
-            val throwable = RuntimeException("Test exception")
-            val userMessage = "Something went wrong"
+            val cause = RuntimeException("db error")
+            val request =
+                ViewModelErrorRequest(
+                    operationName = "chat.history.delete",
+                    classification = FailureClassification.EXPECTED,
+                    userMessage = "Failed to delete chat",
+                    cause = cause,
+                    devMessage = "Failed to delete chat",
+                )
 
             errorHandler.errorEvents.test {
-                errorHandler.handleError(tag, message, throwable, userMessage)
-                assertEquals(userMessage, awaitItem())
+                errorHandler.handleError(request)
+                val message = awaitItem()
+                applicationScope.advanceUntilIdle()
+
+                assertEquals("Failed to delete chat (Ref: ${telemetryPort.emittedOperationOutcomes.single().correlationId})", message)
+                expectNoEvents()
             }
 
+            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
+            assertEquals("chat.history.delete", outcome.operationName)
+            assertEquals("Failed to delete chat", outcome.errorMessage)
+            assertTrue(isCorrelationId(outcome.correlationId), "correlation id: ${outcome.correlationId}")
             assertEquals(
-                listOf(FakeLoggingPort.ErrorCall(tag, message, throwable)),
-                loggingPort.errorCalls,
+                listOf(FakeLoggingPort.WarningCall("chat.history.delete", "Failed to delete chat", cause)),
+                loggingPort.warningWithThrowableCalls,
             )
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
+            telemetryPort.assertNoEventsExceptOperationOutcomes()
         }
 
     @Test
-    fun `handleError debounces rapid errors`() =
+    fun `expected failure with blank user message shows generic copy with Ref`() =
         runTest {
-            val tag = "TestTag"
-            val message = "Test message"
-            val throwable = RuntimeException("Test exception")
-            val userMessage = "Something went wrong"
+            errorHandler.errorEvents.test {
+                errorHandler.handleError(
+                    ViewModelErrorRequest(
+                        operationName = "settings.model.selection.resolve",
+                        classification = FailureClassification.EXPECTED,
+                        userMessage = "",
+                        cause = RuntimeException("no selection"),
+                    ),
+                )
+                val message = awaitItem()
+                applicationScope.advanceUntilIdle()
+
+                assertEquals("An unexpected error occurred (Ref: ${telemetryPort.emittedOperationOutcomes.single().correlationId})", message)
+            }
+        }
+
+    @Test
+    fun `exceptional failure records once, emits outcome, and shows only generic copy with Ref`() =
+        runTest {
+            val cause = RuntimeException("invariant broken")
+            val request =
+                ViewModelErrorRequest(
+                    operationName = "app.initialize",
+                    classification = FailureClassification.EXCEPTIONAL,
+                    userMessage = "Failed to initialize models",
+                    cause = cause,
+                    devMessage = "Critical failure during app initialization",
+                )
 
             errorHandler.errorEvents.test {
-                errorHandler.handleError(tag, message, throwable, userMessage)
-                errorHandler.handleError(tag, message, throwable, userMessage)
-                errorHandler.handleError(tag, message, throwable, userMessage)
+                errorHandler.handleError(request)
+                val message = awaitItem()
+                applicationScope.advanceUntilIdle()
 
-                assertEquals(userMessage, awaitItem())
+                assertEquals("An unexpected error occurred (Ref: ${telemetryPort.emittedOperationOutcomes.single().correlationId})", message)
                 expectNoEvents()
             }
 
             assertEquals(
-                List(3) { FakeLoggingPort.ErrorCall(tag, message, throwable) },
-                loggingPort.errorCalls,
+                listOf(
+                    FakeLoggingPort.ErrorCall(
+                        "app.initialize",
+                        "Critical failure during app initialization",
+                        cause,
+                    ),
+                ),
+                loggingPort.exceptionalCalls,
             )
+            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
+            assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
+            assertEquals("Critical failure during app initialization", outcome.errorMessage)
+            assertTrue(isCorrelationId(outcome.correlationId), "correlation id: ${outcome.correlationId}")
+            telemetryPort.assertNoEventsExceptOperationOutcomes()
         }
 
     @Test
-    fun `handleError shows errors after debounce interval`() =
+    fun `exceptional failure without cause records a synthesized marker`() =
         runTest {
-            val tag = "TestTag"
-            val message = "Test message"
-            val throwable = RuntimeException("Test exception")
-            val userMessage = "Something went wrong"
+            errorHandler.errorEvents.test {
+                errorHandler.handleError(
+                    ViewModelErrorRequest(
+                        operationName = "app.initialize",
+                        classification = FailureClassification.EXCEPTIONAL,
+                        userMessage = "ignored",
+                        devMessage = "no cause supplied",
+                    ),
+                )
+                awaitItem()
+                applicationScope.advanceUntilIdle()
+            }
+
+            val (tag, message, throwable) = loggingPort.exceptionalCalls.single()
+            assertEquals("app.initialize", tag)
+            assertEquals("no cause supplied", message)
+            assertTrue(throwable is IllegalStateException)
+            assertTrue(throwable?.message.orEmpty().contains("Missing cause"))
+            assertEquals(1, telemetryPort.emittedOperationOutcomes.size)
+        }
+
+    @Test
+    fun `cancellation is silent - no record, no outcome, no UI event`() =
+        runTest {
+            errorHandler.errorEvents.test {
+                errorHandler.handleError(
+                    ViewModelErrorRequest(
+                        operationName = "chat.inference.generate",
+                        classification = FailureClassification.EXCEPTIONAL,
+                        userMessage = "Failed",
+                        cause = CancellationException("Cancelled"),
+                    ),
+                )
+                applicationScope.advanceUntilIdle()
+                expectNoEvents()
+            }
+
+            assertTrue(loggingPort.warningCalls.isEmpty())
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
+            assertTrue(telemetryPort.emittedOperationOutcomes.isEmpty())
+        }
+
+    @Test
+    fun `debounce suppresses only the UI event - recording and outcomes still fire`() =
+        runTest {
+            val cause = RuntimeException("db error")
+            val request =
+                ViewModelErrorRequest(
+                    operationName = "chat.history.delete",
+                    classification = FailureClassification.EXPECTED,
+                    userMessage = "Failed to delete chat",
+                    cause = cause,
+                    devMessage = "Failed to delete chat",
+                )
 
             errorHandler.errorEvents.test {
-                // T=0
-                errorHandler.handleError(tag, message, throwable, userMessage)
-                assertEquals(userMessage, awaitItem())
+                errorHandler.handleError(request)
+                errorHandler.handleError(request)
+                errorHandler.handleError(request)
+                applicationScope.advanceUntilIdle()
 
-                // T=5100
-                testClock.advanceTime(5100)
-                errorHandler.handleError(tag, message, throwable, userMessage)
-                assertEquals(userMessage, awaitItem())
+                val message = awaitItem()
+                assertTrue(message.startsWith("Failed to delete chat (Ref: "))
+                expectNoEvents()
             }
+
+            assertEquals(3, loggingPort.warningWithThrowableCalls.size)
+            assertEquals(3, telemetryPort.emittedOperationOutcomes.size)
         }
 
     @Test
-    fun `coroutineExceptionHandler emits single error when launched coroutine fails`() =
+    fun `ui events resume after the debounce interval`() =
         runTest {
-            val tag = "TestTag"
-            val message = "Coroutine failed"
+            val request =
+                ViewModelErrorRequest(
+                    operationName = "chat.history.delete",
+                    classification = FailureClassification.EXPECTED,
+                    userMessage = "Failed to delete chat",
+                    cause = RuntimeException("db error"),
+                    devMessage = "Failed to delete chat",
+                )
+
+            errorHandler.errorEvents.test {
+                errorHandler.handleError(request)
+                assertTrue(awaitItem().startsWith("Failed to delete chat (Ref: "))
+
+                testClock.advanceTime(5100)
+                errorHandler.handleError(request)
+                assertTrue(awaitItem().startsWith("Failed to delete chat (Ref: "))
+                applicationScope.advanceUntilIdle()
+            }
+
+            assertEquals(2, telemetryPort.emittedOperationOutcomes.size)
+        }
+
+    @Test
+    fun `coroutineExceptionHandler routes to the exceptional path with Ref`() =
+        runTest {
             val throwable = RuntimeException("Coroutine exception")
-            val userMessage = "Something went wrong"
 
             errorHandler.errorEvents.test {
                 val handler =
                     errorHandler.coroutineExceptionHandler(
-                        tag = tag,
-                        message = message,
-                        userMessage = userMessage,
+                        operationName = "chat.message.send",
+                        devMessage = "Failed to send message",
+                        userMessage = "Could not send message. Please try again.",
                     )
                 // Root scope mirrors viewModelScope.launch(handler) — handler consumes the failure.
                 CoroutineScope(handler).launch {
@@ -110,28 +250,74 @@ class ViewModelErrorHandlerImplTest {
                 }
                 advanceUntilIdle()
 
-                assertEquals(userMessage, awaitItem())
+                val message = awaitItem()
+                applicationScope.advanceUntilIdle()
+                assertTrue(message.startsWith("An unexpected error occurred (Ref: "))
                 expectNoEvents()
             }
 
             assertEquals(
-                listOf(FakeLoggingPort.ErrorCall(tag, message, throwable)),
-                loggingPort.errorCalls,
+                listOf(FakeLoggingPort.ErrorCall("chat.message.send", "Failed to send message", throwable)),
+                loggingPort.exceptionalCalls,
             )
+            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
         }
 
     @Test
-    fun `handleError ignores CancellationException`() =
+    fun `emit failure is surfaced as a local warning, not swallowed`() =
         runTest {
-            val tag = "TestTag"
-            val message = "Test message"
-            val throwable = CancellationException("Cancelled")
+            telemetryPort.emitFailure = IllegalStateException("db exploded")
 
             errorHandler.errorEvents.test {
-                errorHandler.handleError(tag, message, throwable)
-                expectNoEvents()
+                errorHandler.handleError(
+                    ViewModelErrorRequest(
+                        operationName = "chat.history.delete",
+                        classification = FailureClassification.EXPECTED,
+                        userMessage = "Failed to delete chat",
+                        cause = RuntimeException("db error"),
+                        devMessage = "Failed to delete chat",
+                    ),
+                )
+                awaitItem()
+                applicationScope.advanceUntilIdle()
             }
 
-            assertEquals(emptyList<FakeLoggingPort.ErrorCall>(), loggingPort.errorCalls)
+            assertTrue(
+                loggingPort.warningCalls.any {
+                    it.first == "ViewModelErrorHandler" && it.second.contains("Failed to emit operation outcome telemetry")
+                },
+                "warning calls: ${loggingPort.warningCalls}",
+            )
+            assertTrue(telemetryPort.emittedOperationOutcomes.isEmpty())
         }
+
+    @Test
+    fun `explicit error type is carried onto the outcome`() =
+        runTest {
+            errorHandler.errorEvents.test {
+                errorHandler.handleError(
+                    ViewModelErrorRequest(
+                        operationName = "model.download",
+                        classification = FailureClassification.EXPECTED,
+                        userMessage = "Download failed",
+                        cause = RuntimeException("checksum"),
+                        errorType = OperationErrorType.SHA256_MISMATCH,
+                        devMessage = "checksum mismatch",
+                    ),
+                )
+                awaitItem()
+                applicationScope.advanceUntilIdle()
+            }
+
+            assertEquals(OperationErrorType.SHA256_MISMATCH, telemetryPort.emittedOperationOutcomes.single().errorType)
+        }
+
+    private fun isCorrelationId(value: String?): Boolean {
+        if (value == null) return false
+        val alphabet = CorrelationIdGenerator.ALPHABET
+        val pattern = "^[${Regex.escape(alphabet)}]{4}-[${Regex.escape(alphabet)}]{4}$"
+        return pattern.toRegex().matches(value)
+    }
+
 }

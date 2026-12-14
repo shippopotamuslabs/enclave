@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.telemetry
 
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import com.google.firebase.auth.FirebaseAuth
@@ -23,7 +23,7 @@ import javax.inject.Singleton
 @Singleton
 class FirebaseIdTokenCache(
     private val idTokenProvider: FirebaseIdTokenProvider,
-    @InternalTelemetryLogging private val loggingPort: LoggingPort,
+    @InternalTelemetryLogging private val loggingPort: LocalLoggingPort,
 ) {
     @Volatile
     private var cached: String? = null

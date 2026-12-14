@@ -20,7 +20,7 @@ class JniLlamaEngineGenerateWithOptionsTest {
      * `startCompletion` invocation instead of crossing into native code, and
      * completes the generation synchronously through the supplied callback.
      */
-    private class RecordingJniLlamaEngine : JniLlamaEngine(FakeLoggingPort()) {
+    private class RecordingJniLlamaEngine : JniLlamaEngine(loggingPort = FakeLoggingPort()) {
         data class CompletionCall(
             val roles: List<String>,
             val contents: List<String>,

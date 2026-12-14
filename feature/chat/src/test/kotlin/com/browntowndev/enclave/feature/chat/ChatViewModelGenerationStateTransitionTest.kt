@@ -19,6 +19,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.application.usecase.chat.ModelDisplayNameResult
 import com.browntowndev.enclave.application.usecase.chat.ChatTurnTiming
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -73,7 +74,8 @@ class ChatViewModelGenerationStateTransitionTest {
         chatUseCases.getChatUseCase.flowsByChatId[chatId] = chatRepository.getMessagesForChat(chatId)
         val inferenceLockManager = FakeInferenceLockManager()
         val modelDisplayNamesUseCase = FakeGetModelDisplayNameUseCase()
-        modelDisplayNamesUseCase.result = "LiteRT Model"
+        modelDisplayNamesUseCase.result =
+            ModelDisplayNameResult.Resolved("LiteRT Model")
         val activeModelProvider = FakeActiveModelProvider()
         val toolExecutionEventPort = FakeToolExecutionEventPort()
         val errorHandler = FakeViewModelErrorHandler()

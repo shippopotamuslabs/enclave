@@ -9,20 +9,16 @@ import io.gitlab.arturbosch.detekt.api.Rule
 import io.gitlab.arturbosch.detekt.api.Severity
 import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
-import org.jetbrains.kotlin.psi.KtElement
 import org.jetbrains.kotlin.psi.KtImportDirective
 
 /**
- * Enforces the LoggingPort abstraction in main sources (ENC-777): production
- * code logs through the injected `LoggingPort`
- * (`com.browntowndev.enclave.core.logging.LoggingPort`) so messages pass the
- * production adapter's gating and PII scrubbing, instead of calling
- * `android.util.Log` directly. The only files allowed to touch
- * `android.util.Log` are the bootstrap adapters that legitimately wrap it:
- * `AndroidLoggingAdapter` (the production LoggingPort implementation) and
- * `GlobalErrorHandler` (its last-resort fallback runs before Hilt exists).
- * Matching is name-based (no type resolution), mirroring
- * [ForbiddenDomainLogging] and [ForbiddenSystemClockInCore].
+ * Enforces ENC-777: raw `android.util.Log` bypasses `TelemetryPiiScrubber`
+ * (PII escapes to Logcat unsanitised) and ENC-271's local-only contract.
+ * App code logs through `LoggingPort` instead; the only sanctioned direct
+ * users are the bootstrap adapters (`AndroidLoggingAdapter`,
+ * `GlobalErrorHandler`) that implement the scrubbed boundary themselves.
+ * Test sources are skipped: tests may use Logcat directly.
+ * Syntax-only (imports + calls), like `ForbiddenTelemetrySdkOutsideRouter`.
  */
 class ForbiddenDirectAndroidLog(config: Config) : Rule(config) {
     override val issue =
@@ -30,74 +26,60 @@ class ForbiddenDirectAndroidLog(config: Config) : Rule(config) {
             id = "ForbiddenDirectAndroidLog",
             severity = Severity.CodeSmell,
             description =
-                "Main sources must not call android.util.Log directly. " +
-                    "Inject LoggingPort and log through it instead.",
+                "Direct android.util.Log calls belong only inside the bootstrap " +
+                    "adapters (AndroidLoggingAdapter, GlobalErrorHandler). Log through " +
+                    "LoggingPort so messages and throwables are scrubbed.",
             debt = Debt.FIVE_MINS,
         )
 
     override fun visitImportDirective(importDirective: KtImportDirective) {
         super.visitImportDirective(importDirective)
-        if (!isEnforcedMain(importDirective)) return
+        val path = importDirective.containingKtFile.virtualFilePath ?: return
+        if (TestPathFilters.isTestSource(path)) return
+        if (isAllowlisted(path)) return
         val imported = importDirective.importPath?.pathStr ?: return
-        if (imported == "android.util.Log" || imported.startsWith("android.util.Log.")) {
-            report(
-                CodeSmell(
-                    issue,
-                    Entity.from(importDirective),
-                    "Main source must not import `$imported`. Inject LoggingPort and log through it (ENC-777).",
-                ),
-            )
+        if (imported == ANDROID_LOG || imported.startsWith("$ANDROID_LOG.")) {
+            report(CodeSmell(issue, Entity.from(importDirective), "Main source outside the bootstrap adapters must not import `$imported`. Log through LoggingPort instead. See contracts/TELEMETRY_POLICY.md."))
         }
     }
 
     override fun visitCallExpression(expression: KtCallExpression) {
         super.visitCallExpression(expression)
-        if (!isEnforcedMain(expression)) return
-        val callee = qualifiedCallee(expression) ?: return
-        if (callee !in FORBIDDEN_CALLEES) return
-        report(
-            CodeSmell(
-                issue = issue,
-                entity = Entity.from(expression),
-                message =
-                    "Forbidden direct `$callee` call in main source. Inject LoggingPort " +
-                        "and use debug/info/warning/error with the same tag and message (ENC-777).",
-            ),
-        )
+        val path = expression.containingKtFile.virtualFilePath ?: return
+        if (TestPathFilters.isTestSource(path)) return
+        if (isAllowlisted(path)) return
+        val callee = androidLogCallee(expression) ?: return
+        report(CodeSmell(issue, Entity.from(expression), "Main source outside the bootstrap adapters must not call `$callee`. Log through LoggingPort instead. See contracts/TELEMETRY_POLICY.md."))
     }
 
-    /**
-     * The callee name with any dot-qualified receiver reattached: for
-     * `Log.d(...)` the call's own callee text is just `d`, and the receiver
-     * lives on the parent KtDotQualifiedExpression. Fully qualified
-     * `android.util.Log.d(...)` resolves to receiver `android.util.Log`.
-     */
-    private fun qualifiedCallee(expression: KtCallExpression): String? {
-        val callee = expression.calleeExpression?.text?.trim() ?: return null
-        val parent = expression.parent
-        return if (parent is KtDotQualifiedExpression && parent.selectorExpression == expression) {
-            "${parent.receiverExpression.text.trim()}.$callee"
-        } else {
-            callee
-        }
+    // `Log.d(...)` parses as a qualified expression whose selector is the
+    // call, so the receiver (`Log` / `android.util.Log`) sits on the parent.
+    private fun androidLogCallee(expression: KtCallExpression): String? {
+        val qualified = expression.parent as? KtDotQualifiedExpression ?: return null
+        val receiver = qualified.receiverExpression?.text ?: return null
+        if (receiver != "Log" && receiver != ANDROID_LOG) return null
+        val method = expression.calleeExpression?.text ?: return null
+        return if (method in LOG_METHODS) "$receiver.$method" else null
     }
 
-    private fun isEnforcedMain(element: KtElement): Boolean {
-        val path = element.containingKtFile.virtualFilePath ?: return false
-        if (!EnclavePathFilters.isMainSource(path)) return false
-        return ALLOWLISTED_FILE_SUFFIXES.none { suffix -> path.endsWith(suffix, ignoreCase = true) }
-    }
+    private fun isAllowlisted(path: String): Boolean = ALLOWLISTED_FILE_SUFFIXES.any { suffix -> path.endsWith(suffix, ignoreCase = true) }
 
     private companion object {
+        const val ANDROID_LOG = "android.util.Log"
+
+        val LOG_METHODS = setOf("v", "d", "i", "w", "e", "wtf", "println")
+
+        // Bootstrap adapters that own the scrubbed Logcat boundary.
+        // ENC-781 census (pre-existing ENC-777 findings): the standalone
+        // :local-image-gen-android native wrapper has no LoggingPort in its
+        // module graph (standalone per ARCHITECTURE_RULES); its JNI entry and
+        // QNN runtime bootstrap are its Logcat boundary, like the adapters above.
         val ALLOWLISTED_FILE_SUFFIXES =
             listOf(
-                "/AndroidLoggingAdapter.kt",
-                "/GlobalErrorHandler.kt",
+                "/inference/AndroidLoggingAdapter.kt",
+                "/error/GlobalErrorHandler.kt",
+                "/localimagegen/LocalImageGenNative.kt",
+                "/localimagegen/QnnRuntimeBootstrap.kt",
             )
-
-        val FORBIDDEN_CALLEES =
-            setOf("v", "d", "i", "w", "e", "wtf").flatMap { method ->
-                listOf("Log.$method", "android.util.Log.$method")
-            }.toSet()
     }
 }

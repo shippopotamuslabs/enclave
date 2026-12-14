@@ -18,6 +18,7 @@ import com.browntowndev.enclave.application.usecase.studio.PromoteEphemeralMedia
 import com.browntowndev.enclave.application.usecase.studio.RemoveEphemeralMediaUseCase
 import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
 import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
@@ -117,7 +118,7 @@ class MultimodalViewModelAnimateTest {
         kotlinx.coroutines.runBlocking { mediaProviderRepository.saveMediaProvider(providerAsset, null) }
         studioRepository.cacheEphemeralUri = "cache://video.mp4"
 
-        val generationCoordinator = StudioGenerationCoordinator(StudioGenerationSession(studioRepository, dispatcher))
+        val generationCoordinator = StudioGenerationCoordinator(StudioGenerationSession(studioRepository, dispatcher), FakeViewModelErrorHandler())
         val albumSelectionCoordinator =
             StudioAlbumSelectionCoordinator(
                 ObserveEphemeralStudioMediaUseCase(studioRepository),
@@ -126,7 +127,7 @@ class MultimodalViewModelAnimateTest {
                 CreateStudioAlbumUseCase(studioRepository),
                 PromoteEphemeralMediaUseCase(studioRepository),
             )
-        val speechCoordinator = StudioSpeechCoordinator(chatUseCases)
+        val speechCoordinator = StudioSpeechCoordinator(chatUseCases, FakeViewModelErrorHandler())
         val playbackCoordinator = StudioPlaybackCoordinator(StudioTtsPlaybackUseCase(playbackController))
         val studioUiStateReducer = StudioUiStateReducer()
         val capabilitiesCoordinator = StudioCapabilitiesCoordinator()
@@ -183,6 +184,7 @@ class MultimodalViewModelAnimateTest {
                             ),
                     ),
                 getStudioCapablePresetsUseCase = GetStudioCapablePresetsUseCase(localModelRepository, mediaProviderRepository),
+                errorHandler = FakeViewModelErrorHandler(),
                 loggingPort = FakeLoggingPort(),
             )
     }

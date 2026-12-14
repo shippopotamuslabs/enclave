@@ -156,13 +156,31 @@ class FakeCloudSyncPort : CloudSyncPort {
         return deleteUserAccountResult
     }
 
-    override suspend fun deleteAllChatsFromCloud(cutoffMillis: Long): Result<Unit> = Result.success(Unit)
+    /** Results returned by the cloud-purge deletes (ENC-842); default success. */
+    var deleteAllChatsResult: Result<Unit> = Result.success(Unit)
+    var deleteAllMediaResult: Result<Unit> = Result.success(Unit)
+    var deleteAllMemoriesResult: Result<Unit> = Result.success(Unit)
+    var deleteAllArtifactsResult: Result<Unit> = Result.success(Unit)
 
-    override suspend fun deleteAllMediaFromCloud(cutoffMillis: Long): Result<Unit> = Result.success(Unit)
+    override suspend fun deleteAllChatsFromCloud(cutoffMillis: Long): Result<Unit> {
+        record("deleteAllChats")
+        return deleteAllChatsResult
+    }
 
-    override suspend fun deleteAllMemoriesFromCloud(cutoffMillis: Long): Result<Unit> = Result.success(Unit)
+    override suspend fun deleteAllMediaFromCloud(cutoffMillis: Long): Result<Unit> {
+        record("deleteAllMedia")
+        return deleteAllMediaResult
+    }
 
-    override suspend fun deleteAllArtifactsFromCloud(cutoffMillis: Long): Result<Unit> = Result.success(Unit)
+    override suspend fun deleteAllMemoriesFromCloud(cutoffMillis: Long): Result<Unit> {
+        record("deleteAllMemories")
+        return deleteAllMemoriesResult
+    }
+
+    override suspend fun deleteAllArtifactsFromCloud(cutoffMillis: Long): Result<Unit> {
+        record("deleteAllArtifacts")
+        return deleteAllArtifactsResult
+    }
 
     override suspend fun bootstrapFeatureSettings(): Result<Unit> {
         record("bootstrapFeatureSettings")

@@ -5,12 +5,15 @@ import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.security.VaultMetadata
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.security.VaultMetadataPort
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import kotlin.test.assertFailsWith
 
 class BootstrapCloudVaultFromLocalUseCaseTest {
     private lateinit var metadata: FakeMetadata
@@ -52,6 +55,28 @@ class BootstrapCloudVaultFromLocalUseCaseTest {
             val result = useCase()
 
             assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is IllegalStateException)
+            assertEquals(
+                "Cannot bootstrap cloud vault: local salt is missing",
+                result.exceptionOrNull()?.message,
+            )
+            assertNull(cloud.lastUploadedMetadata)
+        }
+
+    @Test
+    fun `bootstrap fails when local salt blank`() =
+        runTest {
+            metadata.salt = "  "
+            metadata.wrapped = "local-wrapped"
+
+            val result = useCase()
+
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is IllegalStateException)
+            assertEquals(
+                "Cannot bootstrap cloud vault: local salt is missing",
+                result.exceptionOrNull()?.message,
+            )
             assertNull(cloud.lastUploadedMetadata)
         }
 
@@ -64,15 +89,65 @@ class BootstrapCloudVaultFromLocalUseCaseTest {
             val result = useCase()
 
             assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is IllegalStateException)
+            assertEquals(
+                "Cannot bootstrap cloud vault: local wrappedDek is missing",
+                result.exceptionOrNull()?.message,
+            )
             assertNull(cloud.lastUploadedMetadata)
+        }
+
+    @Test
+    fun `bootstrap fails when local wrappedDek blank`() =
+        runTest {
+            metadata.salt = "local-salt"
+            metadata.wrapped = "  "
+
+            val result = useCase()
+
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is IllegalStateException)
+            assertEquals(
+                "Cannot bootstrap cloud vault: local wrappedDek is missing",
+                result.exceptionOrNull()?.message,
+            )
+            assertNull(cloud.lastUploadedMetadata)
+        }
+
+    @Test
+    fun `bootstrap propagates CancellationException from local read`() =
+        runTest {
+            val cancellation = CancellationException("cancelled")
+            metadata.getSaltThrowable = cancellation
+
+            val error = assertFailsWith<CancellationException> { useCase() }
+
+            assertSame(cancellation, error)
+        }
+
+    @Test
+    fun `bootstrap propagates CancellationException from upload`() =
+        runTest {
+            val cancellation = CancellationException("cancelled")
+            metadata.salt = "local-salt"
+            metadata.wrapped = "local-wrapped"
+            cloud.uploadThrowable = cancellation
+
+            val error = assertFailsWith<CancellationException> { useCase() }
+
+            assertSame(cancellation, error)
         }
 
     private class FakeMetadata : VaultMetadataPort {
         var salt: String? = null
         var verification: String? = null
         var wrapped: String? = null
+        var getSaltThrowable: Throwable? = null
 
-        override suspend fun getVaultSalt(): String? = salt
+        override suspend fun getVaultSalt(): String? {
+            getSaltThrowable?.let { throw it }
+            return salt
+        }
 
         override suspend fun saveVaultSalt(salt: String) {
             this.salt = salt
@@ -93,6 +168,7 @@ class BootstrapCloudVaultFromLocalUseCaseTest {
 
     private class FakeCloud : CloudSyncPort {
         var lastUploadedMetadata: VaultMetadata? = null
+        var uploadThrowable: Throwable? = null
 
         override fun startListening() = Unit
 
@@ -129,6 +205,7 @@ class BootstrapCloudVaultFromLocalUseCaseTest {
         override suspend fun getWrappedDek(): Result<String?> = Result.success(null)
 
         override suspend fun uploadVaultMetadata(metadata: VaultMetadata): Result<Unit> {
+            uploadThrowable?.let { throw it }
             lastUploadedMetadata = metadata
             return Result.success(Unit)
         }

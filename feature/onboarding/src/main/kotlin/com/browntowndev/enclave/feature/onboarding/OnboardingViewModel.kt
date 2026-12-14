@@ -3,7 +3,7 @@ package com.browntowndev.enclave.feature.onboarding
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.application.usecase.onboarding.CompleteOnboardingUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ConfirmAgeUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticErrorTrackingUseCase
@@ -11,6 +11,7 @@ import com.browntowndev.enclave.domain.model.download.LocalImagePackDownloadPoli
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
+import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboardingFlowModeUseCase
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
@@ -18,6 +19,7 @@ import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUs
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
 import com.browntowndev.enclave.application.usecase.settings.TtsProviderDraft
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,18 +74,17 @@ class OnboardingViewModel
         private val applyApiModelMetadataDefaultsUseCase: ApplyApiModelMetadataDefaultsUseCase,
         private val fetchOpenRouterModelEndpointsUseCase: FetchOpenRouterModelEndpointsUseCase,
         fetchApiProviderModelDetailUseCase: FetchApiProviderModelDetailUseCase,
-        private val loggingPort: LoggingPort,
+        private val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
         companion object {
             const val AGE_GATE_CONTENT_DESCRIPTION = "I confirm I am 18 or older"
             const val AUTOMATIC_ERROR_TRACKING_CONTENT_DESCRIPTION = "Allow automatic tracking of errors"
-            private const val TAG = "OnboardingViewModel"
         }
 
         private val _uiState = MutableStateFlow(OnboardingUiState())
         val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
 
-        private val _events = Channel<OnboardingEvent>(Channel.UNLIMITED)
+        private val _events = Channel<OnboardingEvent>(Channel.BUFFERED)
         val events = _events.receiveAsFlow()
 
         internal val mediaCoordinator =
@@ -94,7 +95,7 @@ class OnboardingViewModel
                 fetchApiProviderModelDetailUseCase = fetchApiProviderModelDetailUseCase,
                 saveMediaProviderUseCase = saveMediaProviderUseCase,
                 setDefaultModelUseCase = setDefaultModelUseCase,
-                loggingPort = loggingPort,
+                errorHandler = errorHandler,
             )
 
 
@@ -285,16 +286,22 @@ class OnboardingViewModel
                             )
                         }
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     if (!isStaleDiscovery(_uiState.value, generation, discoveryGeneration, providerUi, apiKeyAtLaunch, baseUrlAtLaunch)) {
-                        loggingPort.error(TAG, "Model discovery failed", e)
+                        errorHandler.handleExpected(
+                            operationName = "onboarding.model.discovery",
+                            userMessage = "",
+                            cause = e,
+                        )
                         _uiState.update { current ->
                             if (isStaleDiscovery(current, generation, discoveryGeneration, providerUi, apiKeyAtLaunch, baseUrlAtLaunch)) {
                                 current
                             } else {
                                 current.copy(
                                     apiModelDiscovery = current.apiModelDiscovery.copy(isLoading = false),
-                                    discoveryError = e.message,
+                                    discoveryError = "Model discovery failed",
                                 )
                             }
                         }
@@ -385,8 +392,14 @@ class OnboardingViewModel
                                 OpenRouterEndpointsUiState(endpoints = endpoints.map { it.toUi() }),
                         )
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    loggingPort.error(TAG, "OpenRouter endpoint fetch failed", e)
+                    errorHandler.handleExpected(
+                        operationName = "onboarding.model.openrouterEndpoints",
+                        userMessage = "",
+                        cause = e,
+                    )
                     _uiState.update {
                         it.copy(
                             openRouterEndpointsState = OpenRouterEndpointsUiState(hasError = true),
@@ -420,7 +433,7 @@ class OnboardingViewModel
             }
             if (scopeChanged) {
                 _uiState.update { it.copy(ttsDiscovery = ApiModelDiscoveryUiState()) }
-                launchFetchTtsModels(viewModelScope, _uiState, discoverApiModelsUseCase, loggingPort, TAG)
+                launchFetchTtsModels(viewModelScope, _uiState, discoverApiModelsUseCase, errorHandler)
             }
         }
 
@@ -433,7 +446,7 @@ class OnboardingViewModel
         }
 
         fun onFetchTtsModels() {
-            launchFetchTtsModels(viewModelScope, _uiState, discoverApiModelsUseCase, loggingPort, TAG)
+            launchFetchTtsModels(viewModelScope, _uiState, discoverApiModelsUseCase, errorHandler)
         }
 
         fun onUpdateTtsModelSearchQuery(query: String) {
@@ -524,10 +537,16 @@ class OnboardingViewModel
                                     ).toApiPresetDraft(),
                         )
                     if (result.isFailure) {
+                        val failure = result.exceptionOrNull()
+                        errorHandler.handleExpected(
+                            operationName = "onboarding.provider.assign",
+                            userMessage = "Failed to save provider",
+                            cause = failure,
+                        )
                         _uiState.update {
                             it.copy(
                                 isSaving = false,
-                                saveError = result.exceptionOrNull()?.message,
+                                saveError = "Failed to save provider",
                             )
                         }
                         return@launch
@@ -562,30 +581,40 @@ class OnboardingViewModel
                         )
                     val result = saveTtsProviderUseCase(ttsDraft)
                     if (result.isFailure) {
-                        loggingPort.error(TAG, "Failed to save TTS provider during completion", result.exceptionOrNull())
+                        val failure = result.exceptionOrNull()
+                        errorHandler.handleExpected(
+                            operationName = "onboarding.tts.save",
+                            userMessage = "Failed to save TTS provider",
+                            cause = failure,
+                        )
                         _uiState.update {
                             it.copy(
                                 isSaving = false,
-                                saveError = result.exceptionOrNull()?.message ?: "Failed to save TTS provider",
+                                saveError = "Failed to save TTS provider",
                             )
                         }
                         return@launch
                     }
                     // Honor the form's Use as Default toggle, mirroring Settings.
                     if (draft.useAsDefault) {
-                        try {
+                        val outcome =
                             setDefaultModelUseCase(
                                 modelType = ModelType.TTS,
                                 localConfigId = null,
                                 apiConfigId = null,
                                 ttsProviderId = result.getOrThrow(),
                             )
-                        } catch (e: Exception) {
-                            loggingPort.error(TAG, "Failed to set default TTS provider during completion", e)
+                        val failure = outcome.failureOrNull()
+                        if (failure != null) {
+                            errorHandler.handleExpected(
+                                operationName = "onboarding.tts.setDefault",
+                                userMessage = "Failed to set default TTS provider",
+                                cause = failure,
+                            )
                             _uiState.update {
                                 it.copy(
                                     isSaving = false,
-                                    saveError = e.message ?: "Failed to set default TTS provider",
+                                    saveError = "Failed to set default TTS provider",
                                 )
                             }
                             return@launch
@@ -598,12 +627,18 @@ class OnboardingViewModel
                 val mediaSlots: Set<ModelType>
                 try {
                     mediaSlots = mediaCoordinator.saveConfiguredMediaProvider(latestState)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    loggingPort.error(TAG, "Failed to save media provider during completion", e)
+                    errorHandler.handleExpected(
+                        operationName = "onboarding.media.save",
+                        userMessage = "Failed to save media provider",
+                        cause = e,
+                    )
                     _uiState.update {
                         it.copy(
                             isSaving = false,
-                            saveError = e.message ?: "Failed to save media provider",
+                            saveError = "Failed to save media provider",
                         )
                     }
                     return@launch
@@ -755,8 +790,7 @@ private fun launchFetchTtsModels(
     scope: CoroutineScope,
     uiState: MutableStateFlow<OnboardingUiState>,
     discoverApiModelsUseCase: DiscoverApiModelsUseCase,
-    loggingPort: LoggingPort,
-    tag: String,
+    errorHandler: ViewModelErrorHandler,
 ) {
     val state = uiState.value
     val draft = state.ttsProviderAssetDraft
@@ -819,8 +853,14 @@ private fun launchFetchTtsModels(
                         ),
                 )
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            loggingPort.error(tag, "TTS model discovery failed", e)
+            errorHandler.handleExpected(
+                operationName = "onboarding.tts.discovery",
+                userMessage = "",
+                cause = e,
+            )
             uiState.update { current ->
                 val currentDraft = current.ttsProviderAssetDraft
                 if (currentDraft.provider != providerAtLaunch ||
@@ -830,7 +870,7 @@ private fun launchFetchTtsModels(
                 } else {
                     current.copy(
                         ttsDiscovery = current.ttsDiscovery.copy(isLoading = false),
-                        ttsDiscoveryError = e.message,
+                        ttsDiscoveryError = "TTS model discovery failed",
                     )
                 }
             }

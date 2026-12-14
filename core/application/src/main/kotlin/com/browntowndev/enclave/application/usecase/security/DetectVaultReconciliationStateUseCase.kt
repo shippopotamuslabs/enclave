@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.security.VaultMetadataPort
 import com.browntowndev.enclave.application.port.security.parseSalt
 import com.browntowndev.enclave.application.port.security.unwrapDekWithFallback
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import javax.inject.Inject
 
 /**
@@ -28,27 +29,27 @@ open class DetectVaultReconciliationStateUseCase
     ) {
         @Suppress("ReturnCount")
         open suspend operator fun invoke(password: String): Result<VaultReconciliationOutcome> =
-            runCatching {
+            suspendRunCatching {
                 val cloudMetadata =
                     cloudSyncPort.fetchVaultMetadata().getOrNull()
-                        ?: return@runCatching VaultReconciliationOutcome.NoCloudVault
+                        ?: return@suspendRunCatching VaultReconciliationOutcome.NoCloudVault
                 val cloudSalt =
                     cloudMetadata.salt.takeIf { it.isNotBlank() }
-                        ?: return@runCatching VaultReconciliationOutcome.NoCloudVault
+                        ?: return@suspendRunCatching VaultReconciliationOutcome.NoCloudVault
                 val cloudWrapped =
                     cloudMetadata.wrappedDek
                         ?.takeIf { it.isNotBlank() }
-                        ?: return@runCatching VaultReconciliationOutcome.NoCloudVault
+                        ?: return@suspendRunCatching VaultReconciliationOutcome.NoCloudVault
 
                 val localWrappedBase64 =
                     vaultMetadataPort.getWrappedDek()?.takeIf { it.isNotBlank() }
-                        ?: return@runCatching VaultReconciliationOutcome.NoLocalVault
+                        ?: return@suspendRunCatching VaultReconciliationOutcome.NoLocalVault
                 val localSaltBase64 =
                     vaultMetadataPort.getVaultSalt()?.takeIf { it.isNotBlank() }
-                        ?: return@runCatching VaultReconciliationOutcome.NoLocalVault
+                        ?: return@suspendRunCatching VaultReconciliationOutcome.NoLocalVault
 
                 if (localWrappedBase64 == cloudWrapped && localSaltBase64 == cloudSalt) {
-                    return@runCatching VaultReconciliationOutcome.AlreadyMatching
+                    return@suspendRunCatching VaultReconciliationOutcome.AlreadyMatching
                 }
 
                 // ENC-356 slice D: each side derives with its own stored iteration count
@@ -62,7 +63,7 @@ open class DetectVaultReconciliationStateUseCase
                         .unwrapDekWithFallback(password, parsedCloudSalt.salt, parsedCloudSalt.iterations, cloudWrappedBytes)
                         .getOrNull()
                         ?.first
-                        ?: return@runCatching VaultReconciliationOutcome.PasswordMismatch
+                        ?: return@suspendRunCatching VaultReconciliationOutcome.PasswordMismatch
 
                 val parsedLocalSalt = cryptoManager.parseSalt(localSaltBase64)
                 val localWrappedBytes = cryptoManager.decodeBase64(localWrappedBase64)
@@ -73,7 +74,7 @@ open class DetectVaultReconciliationStateUseCase
                         ?.first
 
                 if (localDek != null && localDek.contentEquals(cloudDek)) {
-                    return@runCatching VaultReconciliationOutcome.AlreadyMatching
+                    return@suspendRunCatching VaultReconciliationOutcome.AlreadyMatching
                 }
 
                 VaultReconciliationOutcome.MismatchRequiresClobber(

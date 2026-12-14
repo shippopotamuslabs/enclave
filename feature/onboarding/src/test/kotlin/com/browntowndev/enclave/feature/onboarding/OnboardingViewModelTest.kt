@@ -7,6 +7,8 @@ import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticError
 import app.cash.turbine.test
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelsUseCase
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiReasoningEffortUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
@@ -36,6 +38,7 @@ import com.browntowndev.enclave.domain.model.onboarding.OnboardingFlowMode
 import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
 import com.browntowndev.enclave.application.usecase.FakeSettingsPort
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
@@ -46,7 +49,6 @@ import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUs
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
 import com.browntowndev.enclave.domain.usecase.usecase.FakeBulkAssignApiProviderUseCase
 import com.browntowndev.enclave.domain.usecase.usecase.FakeFetchOpenRouterModelEndpointsUseCase
-import com.browntowndev.enclave.domain.usecase.usecase.FakeLoggingPort
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -90,6 +92,8 @@ private class FakeSetDefaultModelUseCase : SetDefaultModelUseCase {
 
     val calls = mutableListOf<Args>()
 
+    var outcomeToReturn: SetDefaultModelOutcome = SetDefaultModelOutcome.Success
+
     override suspend fun invoke(
         modelType: ModelType,
         localConfigId: LocalModelConfigurationId?,
@@ -97,8 +101,9 @@ private class FakeSetDefaultModelUseCase : SetDefaultModelUseCase {
         ttsProviderId: TtsProviderId?,
         mediaProviderId: MediaProviderId?,
         liveVoiceProviderId: LiveVoiceProviderId?,
-    ) {
+    ): SetDefaultModelOutcome {
         calls += Args(modelType, localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId)
+        return outcomeToReturn
     }
 }
 
@@ -107,7 +112,6 @@ private class FakeSetDefaultModelUseCase : SetDefaultModelUseCase {
 class OnboardingViewModelTest {
     private lateinit var fakeSettingsRepository: FakeSettingsPort
     private lateinit var fakeBulkAssign: FakeBulkAssignApiProviderUseCase
-    private lateinit var fakeLogging: FakeLoggingPort
 
     // ENC-28: fakes from :core:support:testing; the real use cases run over them.
     private lateinit var fakeTtsRepository: FakeTtsProviderPort
@@ -120,6 +124,7 @@ class OnboardingViewModelTest {
     private lateinit var saveTts: SaveTtsProviderUseCase
     private lateinit var saveMedia: SaveMediaProviderUseCase
     private lateinit var fakeSetDefaultModel: FakeSetDefaultModelUseCase
+    private val errorHandler = FakeViewModelErrorHandler()
 
     private lateinit var viewModel: OnboardingViewModel
 
@@ -127,7 +132,6 @@ class OnboardingViewModelTest {
     fun setUp() {
         fakeSettingsRepository = FakeSettingsPort()
         fakeBulkAssign = FakeBulkAssignApiProviderUseCase()
-        fakeLogging = FakeLoggingPort()
         fakeTtsRepository = FakeTtsProviderPort()
         fakeMediaRepository = FakeMediaProviderPort()
         // Default: discovery returns an empty catalog.
@@ -155,7 +159,7 @@ class OnboardingViewModelTest {
                 applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
                 fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
                 fetchApiProviderModelDetailUseCase = fakeFetchDetail,
-                loggingPort = fakeLogging,
+                errorHandler = errorHandler,
             )
     }
 
@@ -175,7 +179,7 @@ class OnboardingViewModelTest {
             applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
                 fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
                 fetchApiProviderModelDetailUseCase = fakeFetchDetail,
-            loggingPort = fakeLogging,
+            errorHandler = errorHandler,
         )
     }
 
@@ -476,9 +480,12 @@ class OnboardingViewModelTest {
                 advanceUntilIdle()
 
                 val state = viewModel.uiState.value
-                assertEquals("Network error", state.saveError)
+                assertEquals("Failed to save provider", state.saveError)
                 assertFalse(state.isSaving)
                 assertFalse(fakeSettingsRepository.onboardingCompleted)
+                assertEquals(listOf("onboarding.provider.assign"), errorHandler.handledOperationNames)
+                assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
+                assertEquals(listOf("Network error"), errorHandler.handledMessages)
 
                 expectNoEvents()
                 cancelAndIgnoreRemainingEvents()
@@ -1329,7 +1336,7 @@ class OnboardingViewModelTest {
                     applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
                     fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
                     fetchApiProviderModelDetailUseCase = fakeFetchDetail,
-                    loggingPort = fakeLogging,
+                    errorHandler = errorHandler,
                 )
             gatedViewModel.onModelChoiceSelected(ModelChoice.API)
             gatedViewModel.onProviderSelected(ApiProviderUi.OPENAI)
@@ -1457,5 +1464,30 @@ class OnboardingViewModelTest {
             assertEquals(null, draft.modelName)
             assertEquals(null, draft.baseUrl)
             assertFalse(viewModel.uiState.value.isTtsConfigured)
+        }
+
+    @Test
+    fun `discovery failure sets deliberate discoveryError and records handler error`() =
+        runTest {
+            fakeFetchModels.failure = RuntimeException("catalog boom")
+
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+
+            viewModel.onModelChoiceSelected(ModelChoice.API)
+            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
+            viewModel.onApiKeyChanged("sk-test")
+            viewModel.onDiscoverModels()
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertFalse(state.apiModelDiscovery.isLoading)
+            assertEquals("Model discovery failed", state.discoveryError)
+            assertEquals(listOf("onboarding.model.discovery"), errorHandler.handledOperationNames)
+            assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
+            assertEquals(listOf("catalog boom"), errorHandler.handledMessages)
+            assertEquals(listOf(""), errorHandler.handledUserMessages)
         }
 }

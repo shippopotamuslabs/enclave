@@ -1,5 +1,4 @@
 package com.browntowndev.enclave.testing
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
@@ -40,10 +39,7 @@ import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListe
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
 import com.browntowndev.enclave.application.usecase.security.UnlockVaultUseCase
 import javax.crypto.Cipher
-import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
 
 /**
  * Recording fakes for MainViewModel's concrete use-case dependencies (ENC-28).
@@ -226,18 +222,5 @@ class FakeBiometricCipherPort : BiometricCipherPort {
     }
 }
 
-/** Recording [ViewModelErrorHandler] double returning a real no-op handler. */
-class FakeViewModelErrorHandler : ViewModelErrorHandler {
-    override val errorEvents: SharedFlow<String> = MutableSharedFlow(extraBufferCapacity = 16)
-    val handledErrors = mutableListOf<String>()
-
-    override fun handleError(tag: String, message: String, throwable: Throwable, userMessage: String, classification: FailureClassification) {
-        handledErrors += "$tag:$message"
-    }
-
-    override fun coroutineExceptionHandler(
-        tag: String,
-        message: String,
-        userMessage: String,
-    ): CoroutineExceptionHandler = CoroutineExceptionHandler { _, _ -> }
-}
+/** Recording [ViewModelErrorHandler] double: the canonical :core:support:testing fake. */
+typealias FakeViewModelErrorHandler = com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler

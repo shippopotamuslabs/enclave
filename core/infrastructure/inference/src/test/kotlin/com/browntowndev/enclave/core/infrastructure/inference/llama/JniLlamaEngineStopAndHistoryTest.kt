@@ -31,7 +31,7 @@ class JniLlamaEngineStopAndHistoryTest {
      * signals, and completes (or optionally blocks) generations through the
      * supplied callback.
      */
-    private class FakeJniLlamaEngine : JniLlamaEngine(FakeLoggingPort()) {
+    private class FakeJniLlamaEngine : JniLlamaEngine(loggingPort = FakeLoggingPort()) {
         val stopSignalCount = AtomicInteger(0)
         val clearKvCacheCount = AtomicInteger(0)
         val unloadModelCount = AtomicInteger(0)

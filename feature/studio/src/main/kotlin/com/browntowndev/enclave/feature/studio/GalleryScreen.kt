@@ -99,7 +99,6 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.core.ui.util.loadVideoFrame
 import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

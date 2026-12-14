@@ -36,7 +36,7 @@ object LlamaEngineModule {
     fun provideLlamaEngine(
         ioDispatcher: CoroutineDispatcher,
         loggingPort: LoggingPort,
-    ): LlamaEnginePort = JniLlamaEngine(loggingPort, ioDispatcher)
+    ): LlamaEnginePort = JniLlamaEngine(ioDispatcher, loggingPort)
 
     @Provides
     fun provideLlamaChatSessionManager(engine: LlamaEnginePort): LlamaChatSessionManager = LlamaChatSessionManager(engine)

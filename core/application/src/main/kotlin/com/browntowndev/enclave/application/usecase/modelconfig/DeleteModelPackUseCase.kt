@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.download.ModelPackRole
 import com.browntowndev.enclave.application.port.download.ModelFileScannerPort
 import com.browntowndev.enclave.application.port.repository.UtilityModelPort
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import javax.inject.Inject
 
 open class DeleteModelPackUseCase
@@ -22,16 +23,17 @@ open class DeleteModelPackUseCase
             replacementLocalConfigId: LocalModelConfigurationId? = null,
             replacementApiConfigId: ApiModelConfigurationId? = null,
             replacementMediaProviderId: MediaProviderId? = null,
-        ): Result<Unit> =
-            runCatching {
-                val catalog = resolveModelCatalog().getOrThrow()
-                val pack =
-                    catalog.packById(packId)
-                        ?: throw IllegalArgumentException("Unknown model pack: $packId")
+        ): Result<Unit> {
+            val catalog = resolveModelCatalog().getOrElse { return Result.failure(it) }
+            val pack =
+                catalog.packById(packId)
+                    ?: return Result.failure(IllegalArgumentException("Unknown model pack: $packId"))
 
-                val diffusion =
-                    pack.members.firstOrNull { it.role == ModelPackRole.DIFFUSION }
-                        ?: throw IllegalStateException("Pack $packId is missing diffusion member")
+            val diffusion =
+                pack.members.firstOrNull { it.role == ModelPackRole.DIFFUSION }
+                    ?: return Result.failure(IllegalStateException("Pack $packId is missing diffusion member"))
+
+            return suspendRunCatching {
                 deleteLocalModel(
                     modelId = diffusion.asset.metadata.id,
                     replacementLocalConfigId = replacementLocalConfigId,
@@ -54,4 +56,5 @@ open class DeleteModelPackUseCase
                     modelFileScanner.deleteModelFileByLocalFileName(member.asset.metadata.localFileName)
                 }
             }
+        }
     }

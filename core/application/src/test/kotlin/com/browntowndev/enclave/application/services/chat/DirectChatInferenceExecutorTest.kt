@@ -11,6 +11,7 @@ import com.browntowndev.enclave.application.usecase.FakeInferenceFactory
 import com.browntowndev.enclave.application.usecase.FakeInferenceService
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
+import com.browntowndev.enclave.core.testing.FatalTestError
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLlmInferencePort
@@ -32,11 +33,15 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertDoesNotThrow
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
@@ -452,7 +457,8 @@ class DirectChatInferenceExecutorTest {
     fun `execute handles generic exception as failed state`() =
         runTest {
             val factory = FakeInferenceFactory()
-            factory.exceptionToThrow = RuntimeException("unexpected")
+            val exception = RuntimeException("unexpected")
+            factory.exceptionToThrow = exception
 
             val executor = createExecutor(factory)
             val states =
@@ -469,6 +475,135 @@ class DirectChatInferenceExecutorTest {
 
             val failed = states.filterIsInstance<MessageGenerationState.Failed>()
             assertEquals(1, failed.size)
+            assertSame(exception, failed.first().error)
+        }
+
+    @Test
+    fun `execute propagates Error unchanged without emitting Failed`() =
+        runTest {
+            val factory = FakeInferenceFactory()
+            val error = FatalTestError(1)
+            factory.exceptionToThrow = error
+
+            val executor = createExecutor(factory)
+            val states = mutableListOf<MessageGenerationState>()
+            val thrown =
+                assertThrows<FatalTestError> {
+                    executor
+                        .execute(
+                            prompt = "hi",
+                            userMessageId = MessageId("u1"),
+                            assistantMessageId = MessageId("a1"),
+                            chatId = ChatId("c1"),
+                            userHasImage = false,
+                            modelType = ModelType.FAST,
+                            backgroundInferenceEnabled = false,
+                        ).toList(states)
+                }
+
+            assertSame(error, thrown)
+            assertTrue(states.filterIsInstance<MessageGenerationState.Failed>().isEmpty())
+        }
+
+    @Test
+    fun `executeWithOverride propagates Error unchanged without emitting Failed`() =
+        runTest {
+            val factory = FakeInferenceFactory()
+            val error = FatalTestError(2)
+            factory.exceptionToThrow = error
+
+            val executor = createExecutor(factory)
+            val states = mutableListOf<MessageGenerationState>()
+            val thrown =
+                assertThrows<FatalTestError> {
+                    executor
+                        .executeWithOverride(
+                            prompt = "hi",
+                            userMessageId = MessageId("u1"),
+                            assistantMessageId = MessageId("a1"),
+                            chatId = ChatId("c1"),
+                            userHasImage = false,
+                            modelOverride =
+                                com.browntowndev.enclave.domain.model.chat.ChatModelOverride.Local(
+                                    LocalModelConfigurationId("fast"),
+                                    "Fast",
+                                ),
+                            resolvedConfiguration = fakeActiveModelProvider().configuration!!,
+                            backgroundInferenceEnabled = false,
+                        ).toList(states)
+                }
+
+            assertSame(error, thrown)
+            assertTrue(states.filterIsInstance<MessageGenerationState.Failed>().isEmpty())
+        }
+
+    @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun `execute propagates CancellationException without emitting Failed`() =
+        runTest {
+            val factory = FakeInferenceFactory()
+            factory.exceptionToThrow = CancellationException("cancelled")
+
+            val executor = createExecutor(factory)
+            val states = mutableListOf<MessageGenerationState>()
+            val deferred =
+                async {
+                    executor
+                        .execute(
+                            prompt = "hi",
+                            userMessageId = MessageId("u1"),
+                            assistantMessageId = MessageId("a1"),
+                            chatId = ChatId("c1"),
+                            userHasImage = false,
+                            modelType = ModelType.FAST,
+                            backgroundInferenceEnabled = false,
+                        ).toList(states)
+                }
+            deferred.join()
+
+            val completionException = deferred.getCompletionExceptionOrNull()
+            assertTrue(
+                completionException is CancellationException,
+                "isCancelled=${deferred.isCancelled} completionException=$completionException",
+            )
+            assertTrue(states.filterIsInstance<MessageGenerationState.Failed>().isEmpty())
+        }
+
+    @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun `execute propagates CancellationException from history rehydration without emitting Failed or prompting`() =
+        runTest {
+            val factory = FakeInferenceFactory()
+            val inferenceService = FakeLlmInferencePort()
+            factory.serviceMap[ModelType.FAST] = inferenceService
+            val messages =
+                FakeMessagePort().apply {
+                    getChatSummaryFailure = CancellationException("rehydration cancelled")
+                }
+            val executor = createExecutor(factory, messageRepository = messages)
+            val states = mutableListOf<MessageGenerationState>()
+            val deferred =
+                async {
+                    executor
+                        .execute(
+                            prompt = "hi",
+                            userMessageId = MessageId("u1"),
+                            assistantMessageId = MessageId("a1"),
+                            chatId = ChatId("c1"),
+                            userHasImage = false,
+                            modelType = ModelType.FAST,
+                            backgroundInferenceEnabled = false,
+                        ).toList(states)
+                }
+            deferred.join()
+
+            val completionException = deferred.getCompletionExceptionOrNull()
+            assertTrue(
+                completionException is CancellationException,
+                "isCancelled=${deferred.isCancelled} completionException=$completionException",
+            )
+            assertTrue(states.filterIsInstance<MessageGenerationState.Failed>().isEmpty())
+            assertTrue(inferenceService.recordedPrompts.isEmpty())
         }
 
     @Test
@@ -543,8 +678,9 @@ class DirectChatInferenceExecutorTest {
 
             val failed = states.filterIsInstance<MessageGenerationState.Failed>().single()
             assertTrue(failed.error is ActiveModelConfigurationDecryptException)
-            assertEquals(ActiveModelConfigurationDecryptException.USER_MESSAGE, failed.error.message)
+            assertEquals("Failed to decrypt model configuration", failed.error.message)
         }
+
 
     private fun fakeActiveModelProvider(
         fastConfig: ActiveModelConfiguration =

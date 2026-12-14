@@ -10,6 +10,7 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,10 +41,6 @@ class HistoryViewModel
         private val togglePinChatUseCase: TogglePinChatUseCase,
         private val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
-        companion object {
-            private const val TAG = "HistoryViewModel"
-        }
-
         private val _searchQuery = MutableStateFlow("")
 
         fun onSearchQueryChange(query: String) {
@@ -95,12 +92,12 @@ class HistoryViewModel
         }
 
         fun deleteChat(id: ChatId) {
-            viewModelScope.launch {
-                try {
-                    deleteChatUseCase(id)
-                } catch (e: Exception) {
-                    errorHandler.handleError(TAG, "Failed to delete chat with id: $id", e, "Failed to delete chat")
-                }
+            runHistoryAction(
+                operationName = "chat.history.delete",
+                userMessage = "Failed to delete chat",
+                devMessage = "Failed to delete chat",
+            ) {
+                deleteChatUseCase(id)
             }
         }
 
@@ -108,12 +105,12 @@ class HistoryViewModel
             id: ChatId,
             newName: String,
         ) {
-            viewModelScope.launch {
-                try {
-                    renameChatUseCase(id, newName)
-                } catch (e: Exception) {
-                    errorHandler.handleError(TAG, "Failed to rename chat with id: $id to: $newName", e, "Failed to rename chat")
-                }
+            runHistoryAction(
+                operationName = "chat.history.rename",
+                userMessage = "Failed to rename chat",
+                devMessage = "Failed to rename chat",
+            ) {
+                renameChatUseCase(id, newName)
             }
         }
 
@@ -122,11 +119,33 @@ class HistoryViewModel
         fun unpinChat(id: ChatId) = togglePin(id)
 
         private fun togglePin(id: ChatId) {
+            runHistoryAction(
+                operationName = "chat.history.pin",
+                userMessage = "Failed to update pin status",
+                devMessage = "Failed to update pin status",
+            ) {
+                togglePinChatUseCase(id)
+            }
+        }
+
+        private fun runHistoryAction(
+            operationName: String,
+            userMessage: String,
+            devMessage: String,
+            block: suspend () -> Unit,
+        ) {
             viewModelScope.launch {
                 try {
-                    togglePinChatUseCase(id)
+                    block()
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    errorHandler.handleError(TAG, "Failed to update pin status for chat id: $id", e, "Failed to update pin status")
+                    errorHandler.handleExpected(
+                        operationName = operationName,
+                        userMessage = userMessage,
+                        cause = e,
+                        devMessage = devMessage,
+                    )
                 }
             }
         }

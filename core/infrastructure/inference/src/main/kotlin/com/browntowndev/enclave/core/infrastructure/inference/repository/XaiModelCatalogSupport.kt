@@ -41,42 +41,42 @@ internal object XaiModelCatalogSupport {
     private const val VIDEO_MODELS_PATH = "video-generation-models"
 
     suspend fun fetchModels(
-        loggingPort: LoggingPort,
         httpClient: Call.Factory,
         apiKey: String,
         baseUrl: String,
+        loggingPort: LoggingPort,
     ): List<DiscoveredApiModel> =
         coroutineScope {
             val trimmedApiKey = apiKey.trim()
             val languageModelsDeferred =
                 async {
                     fetchModelsFromEndpoint(
-                        loggingPort = loggingPort,
                         httpClient = httpClient,
                         apiKey = trimmedApiKey,
                         baseUrl = baseUrl,
                         endpointPath = LANGUAGE_MODELS_PATH,
+                        loggingPort = loggingPort,
                         isChat = true,
                     )
                 }
             val imageModelsDeferred =
                 async {
                     fetchModelsFromEndpoint(
-                        loggingPort = loggingPort,
                         httpClient = httpClient,
                         apiKey = trimmedApiKey,
                         baseUrl = baseUrl,
                         endpointPath = IMAGE_MODELS_PATH,
+                        loggingPort = loggingPort,
                         isImageGen = true,
                     )
                 }
             val videoModelsDeferred =
                 async {
                     fetchModelsFromEndpoint(
-                        loggingPort = loggingPort,
                         httpClient = httpClient,
                         apiKey = trimmedApiKey,
                         baseUrl = baseUrl,
+                        loggingPort = loggingPort,
                         endpointPath = VIDEO_MODELS_PATH,
                         isVideoGen = true,
                     )
@@ -99,11 +99,11 @@ internal object XaiModelCatalogSupport {
         }
 
     fun fetchModelDetail(
-        loggingPort: LoggingPort,
         httpClient: Call.Factory,
         apiKey: String,
         baseUrl: String,
         modelId: String,
+        loggingPort: LoggingPort,
     ): DiscoveredApiModel? {
         val trimmedApiKey = apiKey.trim()
         val endpoints = listOf(LANGUAGE_MODELS_PATH, IMAGE_MODELS_PATH, VIDEO_MODELS_PATH)
@@ -218,7 +218,6 @@ internal object XaiModelCatalogSupport {
     }
 
     private fun fetchModelsFromEndpoint(
-        loggingPort: LoggingPort,
         httpClient: Call.Factory,
         apiKey: String,
         baseUrl: String,
@@ -226,6 +225,7 @@ internal object XaiModelCatalogSupport {
         isChat: Boolean = false,
         isImageGen: Boolean = false,
         isVideoGen: Boolean = false,
+        loggingPort: LoggingPort,
     ): List<DiscoveredApiModel> {
         val httpUrl = baseUrl.trimEnd('/').toHttpUrl()
         val url =

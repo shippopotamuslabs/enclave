@@ -5,6 +5,8 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.SystemPromptTemplates
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
+import com.browntowndev.enclave.domain.util.suspendRunCatching
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -36,13 +38,15 @@ class AnalyzeImageUseCase
         suspend operator fun invoke(
             imageUris: List<String>,
             prompt: String,
-        ): String =
+        ): Result<String> =
             withContext(Dispatchers.IO) {
                 val effectivePrompt = buildPrompt(prompt)
-                inferenceFactoryProvider.get().withInferenceService(ModelType.VISION) { service ->
+                suspendRunCatching {
+                    inferenceFactoryProvider.get().withInferenceService(ModelType.VISION) { service ->
                     service.setHistory(emptyList())
 
                     val description = StringBuilder()
+                    var failure: Throwable? = null
                     service
                         .sendPrompt(
                             prompt = effectivePrompt,
@@ -74,20 +78,35 @@ class AnalyzeImageUseCase
                                 is InferenceEvent.Finished -> {
                                 }
                                 is InferenceEvent.SafetyBlocked -> {
-                                    throw IllegalStateException("Vision analysis blocked: ${event.reason}")
+                                    if (failure == null) {
+                                        failure = IllegalStateException("Vision analysis blocked: ${event.reason}")
+                                    }
                                 }
                                 is InferenceEvent.Error -> {
-                                    throw event.cause
+                                    if (failure == null) {
+                                        failure = event.cause
+                                    }
                                 }
                             }
                         }
 
-                    description.toString().trim().also { result ->
-                        if (result.isBlank()) {
-                            throw IllegalStateException("Vision model returned an empty description")
-                        }
+                    val capturedFailure = failure
+                    if (capturedFailure != null) {
+                        if (capturedFailure is CancellationException) throw capturedFailure
+                        return@withInferenceService Result.failure(capturedFailure)
                     }
-                }
+
+                    val result = description.toString().trim()
+                    if (result.isBlank()) {
+                        Result.failure(IllegalStateException("Vision model returned an empty description"))
+                    } else {
+                        Result.success(result)
+                    }
+                    }
+                }.fold(
+                    onSuccess = { it },
+                    onFailure = { Result.failure(it) },
+                )
             }
 
         private fun buildPrompt(prompt: String): String {

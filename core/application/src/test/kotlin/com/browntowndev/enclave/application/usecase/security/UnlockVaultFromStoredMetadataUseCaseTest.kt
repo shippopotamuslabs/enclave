@@ -6,11 +6,14 @@ import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.domain.model.security.VaultMetadata
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import kotlin.test.assertFailsWith
 
 /** Recording [UnlockVaultUseCase] fake (ENC-28): captures (password, salt, wrappedDek) per call. */
 private class FakeUnlockVaultUseCase(
@@ -24,6 +27,7 @@ private class FakeUnlockVaultUseCase(
 
     val calls = mutableListOf<UnlockCall>()
     var result: Result<Unit> = Result.success(Unit)
+    var throwable: Throwable? = null
 
     override suspend fun invoke(
         password: String,
@@ -32,6 +36,7 @@ private class FakeUnlockVaultUseCase(
         kdfIterations: Int,
     ): Result<Unit> {
         calls += UnlockCall(password, salt, wrappedDek)
+        throwable?.let { throw it }
         return result
     }
 }
@@ -183,6 +188,113 @@ class UnlockVaultFromStoredMetadataUseCaseTest {
             val result = useCase("pw")
 
             assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is IllegalStateException)
             assertEquals("Cloud vault metadata missing", result.exceptionOrNull()?.message)
+            assertTrue(unlockVaultUseCase.calls.isEmpty())
+            assertTrue(vaultMetadataPort.savedSalts.isEmpty())
+            assertTrue(vaultMetadataPort.savedWrappedDeks.isEmpty())
+        }
+
+    @Test
+    fun `cloud vault blank salt returns typed failure and persists nothing`() =
+        runTest {
+            vaultMetadataPort.salt = null
+            vaultMetadataPort.wrappedDek = null
+            cloudSyncPort.fetchVaultMetadataResult =
+                Result.success(
+                    VaultMetadata(salt = "  ", verification = null, wrappedDek = "cloud-wrapped"),
+                )
+
+            val result = useCase("pw")
+
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is IllegalStateException)
+            assertEquals("Cloud vault salt missing", result.exceptionOrNull()?.message)
+            assertTrue(unlockVaultUseCase.calls.isEmpty())
+            assertTrue(vaultMetadataPort.savedSalts.isEmpty())
+            assertTrue(vaultMetadataPort.savedWrappedDeks.isEmpty())
+        }
+
+    @Test
+    fun `cloud vault missing wrapped DEK returns typed failure and persists nothing`() =
+        runTest {
+            vaultMetadataPort.salt = null
+            vaultMetadataPort.wrappedDek = null
+            cloudSyncPort.fetchVaultMetadataResult =
+                Result.success(
+                    VaultMetadata(salt = "v2:600000:c2FsdA==", verification = null, wrappedDek = null),
+                )
+
+            val result = useCase("pw")
+
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is IllegalStateException)
+            assertEquals("Cloud wrapped DEK missing", result.exceptionOrNull()?.message)
+            assertTrue(unlockVaultUseCase.calls.isEmpty())
+            assertTrue(vaultMetadataPort.savedSalts.isEmpty())
+            assertTrue(vaultMetadataPort.savedWrappedDeks.isEmpty())
+        }
+
+    @Test
+    fun `cloud vault blank wrapped DEK returns typed failure`() =
+        runTest {
+            vaultMetadataPort.salt = null
+            vaultMetadataPort.wrappedDek = null
+            cloudSyncPort.fetchVaultMetadataResult =
+                Result.success(
+                    VaultMetadata(salt = "v2:600000:c2FsdA==", verification = null, wrappedDek = "  "),
+                )
+
+            val result = useCase("pw")
+
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is IllegalStateException)
+            assertEquals("Cloud wrapped DEK missing", result.exceptionOrNull()?.message)
+            assertTrue(unlockVaultUseCase.calls.isEmpty())
+            assertTrue(vaultMetadataPort.savedSalts.isEmpty())
+            assertTrue(vaultMetadataPort.savedWrappedDeks.isEmpty())
+        }
+
+    @Test
+    fun `cancellation from cloud fetch propagates unchanged`() =
+        runTest {
+            val cancellation = CancellationException("cancelled")
+            vaultMetadataPort.salt = null
+            vaultMetadataPort.wrappedDek = null
+            cloudSyncPort.fetchVaultMetadataResult = Result.failure(cancellation)
+
+            val error = assertFailsWith<CancellationException> { useCase("pw") }
+
+            assertSame(cancellation, error)
+        }
+
+    @Test
+    fun `cancellation from cloud unlock propagates unchanged and persists nothing`() =
+        runTest {
+            val cancellation = CancellationException("cancelled")
+            vaultMetadataPort.salt = null
+            vaultMetadataPort.wrappedDek = null
+            cloudSyncPort.fetchVaultMetadataResult =
+                Result.success(
+                    VaultMetadata(
+                        salt = "v2:600000:c2FsdA==",
+                        verification = null,
+                        wrappedDek = "cloud-wrapped",
+                    ),
+                )
+            cryptoManager.decodeBase64Override = { encoded ->
+                when (encoded) {
+                    "c2FsdA==" -> ByteArray(16) { 0x11 }
+                    "cloud-wrapped" -> ByteArray(32) { 0x22 }
+                    else -> error("Unexpected base64 input: $encoded")
+                }
+            }
+            unlockVaultUseCase.throwable = cancellation
+
+            val error = assertFailsWith<CancellationException> { useCase("pw") }
+
+            assertSame(cancellation, error)
+            assertTrue(vaultMetadataPort.savedSalts.isEmpty())
+            assertTrue(vaultMetadataPort.savedWrappedDeks.isEmpty())
         }
 }

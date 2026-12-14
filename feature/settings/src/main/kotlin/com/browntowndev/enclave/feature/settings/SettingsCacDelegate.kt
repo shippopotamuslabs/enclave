@@ -7,6 +7,8 @@ import com.browntowndev.enclave.application.usecase.settings.SettingsPreferences
 import com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase
 import com.browntowndev.enclave.core.ui.cac.cacDiagnosticCopy
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacConnectionTestResult
 import com.browntowndev.enclave.domain.model.cac.cacDaemonHost
@@ -174,7 +176,6 @@ internal class SettingsCacDelegate
          */
         fun onCacTestConnection(
             scope: CoroutineScope,
-            tag: String,
             cacState: MutableStateFlow<CacTransientState>,
             currentCacPassword: MutableStateFlow<String>,
             editorState: CacEditorUiState,
@@ -184,7 +185,12 @@ internal class SettingsCacDelegate
             if (editorState.url.isBlank() || !editorState.hasPassword) return
             onCacConnectionTestStarted(cacState)
             scope.launch(
-                errorHandler.coroutineExceptionHandler(tag, "Failed to test CAC connection", "Connection test failed"),
+                errorHandler.coroutineExceptionHandler(
+                    "settings.cac.connection.test",
+                    "Failed to test CAC connection",
+                    "Connection test failed",
+                    classification = FailureClassification.EXPECTED,
+                ),
             ) {
                 var handledByErrorHandler = false
                 val result =
@@ -199,7 +205,15 @@ internal class SettingsCacDelegate
                         throw error
                     } catch (error: Exception) {
                         handledByErrorHandler = true
-                        errorHandler.handleError(tag, "Failed to test CAC connection", error, "Connection test failed")
+                        errorHandler.handleError(
+                            ViewModelErrorRequest(
+                                operationName = "settings.cac.connection.test",
+                                classification = FailureClassification.EXPECTED,
+                                userMessage = "Connection test failed",
+                                cause = error,
+                                devMessage = "Failed to test CAC connection",
+                            ),
+                        )
                         CacConnectionTestResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
                     }
                 when (result) {
@@ -229,16 +243,16 @@ internal class SettingsCacDelegate
 
         fun onSaveCacSettings(
             scope: CoroutineScope,
-            tag: String,
             editorState: CacEditorUiState,
             currentCacPassword: MutableStateFlow<String>,
             onSuccess: () -> Unit,
         ) {
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    tag,
+                    "settings.cac.save",
                     "Failed to save CAC settings",
                     "Failed to save CAC settings",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 if (!editorState.canSave) {
@@ -266,11 +280,17 @@ internal class SettingsCacDelegate
 
         fun onClearCacMcpPassword(
             scope: CoroutineScope,
-            tag: String,
             cacState: MutableStateFlow<CacTransientState>,
             currentCacPassword: MutableStateFlow<String>,
         ) {
-            scope.launch(errorHandler.coroutineExceptionHandler(tag, "Failed to clear CAC MCP password", "Failed to clear CAC password")) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.cac.password.clear",
+                    "Failed to clear CAC MCP password",
+                    "Failed to clear CAC password",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
                 preferencesUseCases.clearCacMcpPassword()
                 currentCacPassword.value = ""
                 cacState.update {
@@ -285,16 +305,16 @@ internal class SettingsCacDelegate
 
         fun onRemoveCacSettings(
             scope: CoroutineScope,
-            tag: String,
             cacState: MutableStateFlow<CacTransientState>,
             currentCacPassword: MutableStateFlow<String>,
             onSuccess: () -> Unit,
         ) {
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    tag,
+                    "settings.cac.remove",
                     "Failed to remove CAC settings",
                     "Failed to remove CAC settings",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 preferencesUseCases.clearCacMcpPassword()

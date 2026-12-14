@@ -233,6 +233,9 @@ class FakeChatPort(
     /** Thinking-raw values of each [persistAllMessageData] call, parallel to [persistAllMessageDataCalls] (ENC-28). */
     val persistAllMessageDataThinkingRaw = mutableListOf<String?>()
 
+    /** When set, [persistAllMessageData] records the call then throws this (ENC-274). */
+    var persistAllMessageDataFailure: Throwable? = null
+
     override suspend fun persistAllMessageData(
         messageId: MessageId,
         modelType: ModelType,
@@ -258,6 +261,7 @@ class FakeChatPort(
         persistAllMessageDataTelemetryCalls += telemetry
         persistAllMessageDataModelTypes += modelType
         persistAllMessageDataThinkingRaw += thinkingRaw
+        persistAllMessageDataFailure?.let { throw it }
         updateMessage(messageId) {
             it.copy(
                 content = Content(
@@ -324,8 +328,12 @@ class FakeChatPort(
     /** Every [markWebSearchSourcesExtracted] call, recorded for assertions (ENC-28). */
     val markWebSearchSourcesExtractedCalls = mutableListOf<List<String>>()
 
+    /** When set, [markWebSearchSourcesExtracted] records the call then throws this (ENC-272). */
+    var markWebSearchSourcesExtractedFailure: Throwable? = null
+
     override suspend fun markWebSearchSourcesExtracted(urls: List<String>) {
         markWebSearchSourcesExtractedCalls += urls
+        markWebSearchSourcesExtractedFailure?.let { throw it }
     }
 
     override suspend fun markWebSearchSourceExtracted(url: String) = Unit

@@ -42,6 +42,8 @@ import com.browntowndev.enclave.domain.model.memory.MemoryRetrievalPolicy
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
 import com.browntowndev.enclave.domain.util.SearchIntentPolicy
+import com.browntowndev.enclave.domain.util.suspendRunCatching
+import com.browntowndev.enclave.domain.util.ParseOutcome
 import com.browntowndev.enclave.domain.util.WebSearchResultParser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -173,7 +175,7 @@ class ChatInferenceRequestPreparer(
                             searchIntentClassifier.getSearchIntentProbability(
                                 requireNotNull(embedding) { "Web pre-retrieval requires a prompt embedding" },
                             )
-                            try {
+                            suspendRunCatching {
                                 val argumentsJson =
                                     toolArgumentsCodecPort.encode(WebSearchParams(prompt))
                                 val searchRequest =
@@ -187,12 +189,8 @@ class ChatInferenceRequestPreparer(
                                         assistantMessageId = assistantMessageId,
                                     )
                                 val searchResult = toolExecutor.execute(searchRequest)
-                                val webSources = WebSearchResultParser.parse(assistantMessageId, searchResult.resultJson)
-                                webSources to searchResult.resultJson
-                            } catch (_: Exception) {
-                                // Degraded: pre-retrieval source unavailable this turn.
-                                emptyList<WebSearchSource>() to null
-                            }
+                                webSearchOutcomePair(assistantMessageId, searchResult.resultJson)
+                            }.orDegradedPreRetrieval()
                         } else {
                             emptyList<WebSearchSource>() to null
                         }
@@ -213,7 +211,7 @@ class ChatInferenceRequestPreparer(
                         val requiresXSearch = xSearchConfigured && classifierSaysSearch && !(heuristicNonSearch && !researchBypass)
 
                         if (matchedUrl != null) {
-                            try {
+                            suspendRunCatching {
                                 val argumentsJson =
                                     toolArgumentsCodecPort.encode(XGetThreadParams(matchedUrl))
                                 val threadRequest =
@@ -227,14 +225,10 @@ class ChatInferenceRequestPreparer(
                                         assistantMessageId = assistantMessageId,
                                     )
                                 val threadResult = toolExecutor.execute(threadRequest)
-                                val xSources = WebSearchResultParser.parse(assistantMessageId, threadResult.resultJson)
-                                xSources to threadResult.resultJson
-                            } catch (_: Exception) {
-                                // Degraded: pre-retrieval source unavailable this turn.
-                                emptyList<WebSearchSource>() to null
-                            }
+                                webSearchOutcomePair(assistantMessageId, threadResult.resultJson)
+                            }.orDegradedPreRetrieval()
                         } else if (intentDecision.activateSearchX || requiresXSearch) {
-                            try {
+                            suspendRunCatching {
                                 val deriveUseCase =
                                     com.browntowndev.enclave.application.usecase.inference
                                         .DeriveXSearchParamsFromPromptUseCase()
@@ -253,15 +247,11 @@ class ChatInferenceRequestPreparer(
                                             assistantMessageId = assistantMessageId,
                                         )
                                     val searchResult = toolExecutor.execute(searchRequest)
-                                    val xSources = WebSearchResultParser.parse(assistantMessageId, searchResult.resultJson)
-                                    xSources to searchResult.resultJson
+                                    webSearchOutcomePair(assistantMessageId, searchResult.resultJson)
                                 } else {
                                     emptyList<WebSearchSource>() to null
                                 }
-                            } catch (_: Exception) {
-                                // Degraded: pre-retrieval source unavailable this turn.
-                                emptyList<WebSearchSource>() to null
-                            }
+                            }.orDegradedPreRetrieval()
                         } else {
                             emptyList<WebSearchSource>() to null
                         }
@@ -634,6 +624,26 @@ class ChatInferenceRequestPreparer(
             }
         return target?.let { ResolvedImageTarget(userMessageId = it.id, imageUris = it.content.imageUris) }
     }
+
+    private fun webSearchOutcomePair(
+        messageId: MessageId,
+        resultJson: String,
+    ): Pair<List<WebSearchSource>, String?> =
+        when (val outcome = WebSearchResultParser.parse(messageId, resultJson)) {
+            is ParseOutcome.Parsed -> outcome.value to resultJson
+            ParseOutcome.NotThisFormat ->
+                emptyList<WebSearchSource>() to resultJson
+            is ParseOutcome.Malformed ->
+                // Degraded: malformed pre-retrieval payload yields no sources this turn.
+                emptyList<WebSearchSource>() to null
+        }
+
+    private fun Result<Pair<List<WebSearchSource>, String?>>.orDegradedPreRetrieval(): Pair<List<WebSearchSource>, String?> =
+        getOrElse { error ->
+            if (error is Error) throw error
+            // Degraded: pre-retrieval source unavailable this turn.
+            emptyList<WebSearchSource>() to null
+        }
 
     companion object {
         private val PRELOADED_TOOL_NAMES =

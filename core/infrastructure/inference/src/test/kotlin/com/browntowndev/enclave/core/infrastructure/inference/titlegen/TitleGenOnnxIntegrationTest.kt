@@ -45,11 +45,11 @@ class TitleGenOnnxIntegrationTest {
         session.use { openSession ->
             val generation =
                 runTitleGeneration(
-                    loggingPort = FakeLoggingPort(),
                     session = openSession,
                     tokenizer = tokenizer,
                     config = config,
                     userMessage = "How do I bake sourdough bread at home?",
+                    loggingPort = FakeLoggingPort(),
                 )
             println("Integration test title: '${generation.rawDecode}'")
             assertFalse(generation.rawDecode.isNullOrBlank(), "Expected a non-blank title")

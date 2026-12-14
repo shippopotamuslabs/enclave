@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -57,6 +58,8 @@ open class GetMessageContextToolExecutor
             }
             return try {
                 executeInternal(request)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 loggingPort.error(
                     TAG,

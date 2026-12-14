@@ -22,6 +22,11 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDat
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -37,6 +42,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -52,6 +58,7 @@ class MessageFileCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private val storage = mockk<FirebaseStorage>(relaxed = true)
     private val loggingPort = FakeLoggingPort()
+    private val telemetryEventPort = FakeTelemetryEventPort()
     private val cryptoManager = FakeCryptoManagerPort()
     private val userIdProvider: () -> String? = { "user123" }
     private val localEncryption = FakeLocalDataEncryptionService()
@@ -124,6 +131,10 @@ class MessageFileCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
 
             // Assert
             assertEquals(ListenableWorker.Result.success(), result)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("messagefile.cloud.sync", outcome.operationName)
+            assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             // It was marked uploaded with the recovered URL and the staging URL cleared
             val stored = database.messageFileDao().getById(fileId)
             assertEquals("PCENC:v1:aes-gcm:$stagingUrl", stored?.remoteUrl)
@@ -145,6 +156,12 @@ class MessageFileCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
 
             // Assert: terminal failure, no retry churn.
             assertEquals(ListenableWorker.Result.failure(), result)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("messagefile.cloud.sync", outcome.operationName)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
+            assertEquals(OperationErrorType.AUTH_NOT_ENTITLED, outcome.errorType)
+            assertEquals(true, outcome.isTerminal)
+            assertEquals(1, loggingPort.exceptionalCalls.size)
         }
 
     @Test
@@ -161,6 +178,11 @@ class MessageFileCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
 
             // Assert: transient errors keep the retry behavior.
             assertEquals(ListenableWorker.Result.retry(), result)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("messagefile.cloud.sync", outcome.operationName)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(false, outcome.isTerminal)
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test
@@ -253,6 +275,8 @@ class MessageFileCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
                 loggingPort,
                 userIdProvider,
                 syncTrigger,
+                telemetryEventPort,
+                SystemClock(),
             )
     }
 }

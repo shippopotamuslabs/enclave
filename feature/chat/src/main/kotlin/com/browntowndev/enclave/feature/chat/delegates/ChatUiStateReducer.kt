@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.application.usecase.chat.ModelDisplayNameResult
 import com.browntowndev.enclave.application.port.media.SpeechState
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
@@ -22,6 +23,7 @@ import com.browntowndev.enclave.feature.chat.ResponseHapticPhase
 import com.browntowndev.enclave.feature.chat.ShareState
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
+import com.browntowndev.enclave.feature.chat.mapping.ChatInferenceErrorCopyMapper
 import com.browntowndev.enclave.feature.chat.mapping.ChatMessageUiMapper
 import com.browntowndev.enclave.feature.chat.mapping.PhotoAttachmentPolicy
 import com.browntowndev.enclave.feature.chat.toChatSpeechStateUi
@@ -64,7 +66,7 @@ class ChatUiStateReducer
             val sharedMessages: List<Message>,
             val artifactExportSheet: ArtifactExportSheetState,
             val chatId: ChatId?,
-            val modelDisplayNames: Map<ModelType, String>,
+            val modelDisplayNames: Map<ModelType, ModelDisplayNameResult>,
             val liveVoiceState: LiveVoiceUiState = LiveVoiceUiState.Idle,
             val hasLiveVoiceProviderAssigned: Boolean = false,
             val hapticState: HapticReducerState = HapticReducerState(),
@@ -306,7 +308,7 @@ class ChatUiStateReducer
 
         private fun resolveModelNameForMode(
             mode: ChatModeUi,
-            modelDisplayNames: Map<ModelType, String>,
+            modelDisplayNames: Map<ModelType, ModelDisplayNameResult>,
             selectedModelOverride: ChatModelOverride?,
         ): String? {
             val modelType =
@@ -317,7 +319,12 @@ class ChatUiStateReducer
                     ChatModeUi.COUNCIL -> return null
                     ChatModeUi.OTHER -> return selectedModelOverride?.displayName
                 }
-            return modelDisplayNames[modelType]?.takeIf { it.isNotEmpty() }
+            return when (val result = modelDisplayNames[modelType]) {
+                null -> null
+                is ModelDisplayNameResult.Resolved -> result.name.takeIf { it.isNotEmpty() }
+                ModelDisplayNameResult.DecryptFailed ->
+                    ChatInferenceErrorCopyMapper.MODEL_SETTINGS_DECRYPT_MESSAGE
+            }
         }
 
         private fun ChatMessage.visibleAnswerTextLength(): Int {

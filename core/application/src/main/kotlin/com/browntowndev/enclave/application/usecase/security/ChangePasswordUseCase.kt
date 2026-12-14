@@ -7,6 +7,7 @@ import com.browntowndev.enclave.application.port.security.VaultMetadataPort
 import com.browntowndev.enclave.application.port.security.encodeSalt
 import com.browntowndev.enclave.application.port.security.parseSalt
 import com.browntowndev.enclave.application.port.security.unwrapDekWithFallback
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import javax.inject.Inject
 
 /**
@@ -84,7 +85,7 @@ class ChangePasswordUseCase
 
             vaultMetadataPort.saveSaltAndWrappedDek(newSaltBase64, newWrappedBase64)
 
-            return runCatching {
+            return suspendRunCatching {
                 cloudSyncPort
                     .uploadVaultMetadata(
                         VaultMetadata(

@@ -1,25 +1,29 @@
-package com.browntowndev.enclave.domain.model.chat
+package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
-import com.browntowndev.enclave.domain.model.inference.ModelApiTransportHeuristics
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
+import com.browntowndev.enclave.domain.model.inference.ModelApiTransportHeuristics
 
 /**
- * Maps inference and agent-loop failures into actionable user-facing chat messages.
+ * Classifies inference and agent-loop failures into a typed kind plus an
+ * optional sanitized provider detail (ENC-275). This is the translation owner
+ * for failures caught at the generation boundary: it decides *which* failure
+ * happened, never how to word it. User-facing copy for each kind lives in
+ * presentation (feature/chat).
  *
- * BYOK users own provider credentials; surface sanitized provider copy when available.
+ * Classification rules are ported verbatim from the former domain
+ * `ChatInferenceUserErrorMapper`; only the copy production moved out.
  */
-object ChatInferenceUserErrorMapper {
-    const val PROMPT_TOO_LARGE_TITLE = "Your prompt is too large for this model."
-    const val GENERIC_TITLE = "Something went wrong."
-    const val GENERIC_HINT = "Please try again. If you use a cloud provider, check your API key and settings."
-    private const val BUSY_TITLE = "Another message is in progress. Please wait until it completes."
-    private const val RATE_LIMIT_HINT =
-        "If you are on a subscription plan, your usage limits may have been exceeded, " +
-            "or the provider is rejecting too many requests. Wait for your limit to reset or check your account."
-    private const val RETRY_EXHAUSTED_FALLBACK_TITLE = "The model provider failed after several retry attempts."
-    private const val RETRY_EXHAUSTED_FALLBACK_HINT =
-        "Check your API key, base URL, and account credits in Settings, then try again."
+object ChatInferenceErrorClassifier {
+    /** Typed classification of one failure. [providerDetail] is sanitized provider text, or null. */
+    data class Failure(
+        val category: ChatInferenceErrorCategory,
+        val kind: ChatInferenceFailureKind,
+        val providerDetail: String? = null,
+    )
+
     private const val MAX_CAUSE_CHAIN_DEPTH = 32
 
     private val PREFIX_PATTERNS =
@@ -43,33 +47,24 @@ object ChatInferenceUserErrorMapper {
         )
     private val BODY_MESSAGE = Regex("""(?i)message=([^,}]+)""")
 
-    fun map(error: Throwable): ChatInferenceUserError {
+    fun classify(error: Throwable): Failure =
         when (error) {
             is InferenceBusyException ->
-                return ChatInferenceUserError(
-                    title =
-                        ChatInferenceUserErrorSanitizer.sanitizeUserFacingTitle(
-                            candidate = error.message,
-                            fallback = BUSY_TITLE,
-                        ),
+                Failure(
                     category = ChatInferenceErrorCategory.BUSY,
+                    kind = ChatInferenceFailureKind.BUSY,
+                    providerDetail =
+                        ChatInferenceErrorSanitizer.sanitizeTitleCandidate(error.message),
                 )
             is ActiveModelConfigurationDecryptException ->
-                return ChatInferenceUserError(
-                    title =
-                        ChatInferenceUserErrorSanitizer.sanitizeUserFacingTitle(
-                            candidate = error.message,
-                            fallback = ActiveModelConfigurationDecryptException.USER_MESSAGE,
-                        ),
+                Failure(
                     category = ChatInferenceErrorCategory.DECRYPT_FAILURE,
+                    kind = ChatInferenceFailureKind.DECRYPT_FAILURE,
                 )
+            else -> classifyMessage(collectMessages(error))
         }
 
-        val rawMessage = collectMessages(error)
-        return mapFromMessage(rawMessage)
-    }
-
-    fun mapFromMessage(rawMessage: String?): ChatInferenceUserError {
+    fun classifyMessage(rawMessage: String?): Failure {
         val httpStatusFromRaw = rawMessage?.let(::extractHttpStatus)
         val providerDetailFromRaw =
             rawMessage?.let { raw ->
@@ -77,7 +72,7 @@ object ChatInferenceUserErrorMapper {
             }
         val normalized = normalizeMessage(rawMessage)
         if (normalized.isBlank()) {
-            return genericError()
+            return genericFailure()
         }
 
         val specialized =
@@ -99,42 +94,33 @@ object ChatInferenceUserErrorMapper {
             providerDetailFromRaw ?: extractProviderDetail(normalized, httpStatus)
         return mapHttpStatus(httpStatus, providerDetail)
             ?: providerDetail?.let { detail ->
-                providerFirstError(
+                Failure(
                     category = ChatInferenceErrorCategory.GENERIC,
-                    providerDetail = detail,
-                    defaultTitle = GENERIC_TITLE,
-                    hint = GENERIC_HINT,
+                    kind = ChatInferenceFailureKind.GENERIC,
+                    providerDetail =
+                        ChatInferenceErrorSanitizer.sanitizeProviderDetail(detail),
                 )
             }
-            ?: genericError()
+            ?: genericFailure()
     }
 
-    fun isPromptTooLarge(source: String): Boolean =
-        source.contains(PROMPT_TOO_LARGE_TITLE, ignoreCase = false) ||
-            mapFromMessage(source).category == ChatInferenceErrorCategory.PROMPT_TOO_LARGE
-
-    private fun genericError(): ChatInferenceUserError =
-        ChatInferenceUserError(
-            title = GENERIC_TITLE,
-            hint = GENERIC_HINT,
+    private fun genericFailure(): Failure =
+        Failure(
+            category = ChatInferenceErrorCategory.GENERIC,
+            kind = ChatInferenceFailureKind.GENERIC,
         )
 
-    private fun providerFirstError(
+    private fun withProviderDetail(
         category: ChatInferenceErrorCategory,
+        kind: ChatInferenceFailureKind,
         providerDetail: String?,
-        defaultTitle: String,
-        hint: String?,
-    ): ChatInferenceUserError {
-        val sanitized = providerDetail?.let(ChatInferenceUserErrorSanitizer::sanitizeProviderDetail)
-        val title = sanitized?.takeIf { it.isNotBlank() } ?: defaultTitle
-        val redundantDetail = sanitized?.takeIf { it.isNotBlank() && it != title }
-        return ChatInferenceUserError(
-            title = title,
-            detail = redundantDetail,
-            hint = hint,
+    ): Failure =
+        Failure(
             category = category,
+            kind = kind,
+            providerDetail =
+                providerDetail?.let(ChatInferenceErrorSanitizer::sanitizeProviderDetail),
         )
-    }
 
     private fun collectMessages(error: Throwable): String {
         val seen = mutableSetOf<Throwable>(error)
@@ -154,7 +140,7 @@ object ChatInferenceUserErrorMapper {
         var score = normalized.length
         if (normalized.contains("limit", ignoreCase = true)) score += 50
         if (normalized.contains("reset at", ignoreCase = true)) score += 50
-        if (ChatInferenceUserErrorSanitizer.looksLikeStackTrace(normalized)) score -= 1_000
+        if (ChatInferenceErrorSanitizer.looksLikeStackTrace(normalized)) score -= 1_000
         if (normalized.startsWith("exception=", ignoreCase = true)) score -= 100
         return score
     }
@@ -182,7 +168,7 @@ object ChatInferenceUserErrorMapper {
             .trim()
     }
 
-    private fun mapPromptTooLarge(normalized: String): ChatInferenceUserError? {
+    private fun mapPromptTooLarge(normalized: String): Failure? {
         val isPipelineCeiling =
             normalized.contains("tier=pipeline", ignoreCase = true) &&
                 normalized.contains("exceeds hard ceiling", ignoreCase = true)
@@ -195,10 +181,9 @@ object ChatInferenceUserErrorMapper {
         if (!isPipelineCeiling && !isCompactionCeiling) {
             return null
         }
-        return ChatInferenceUserError(
-            title = PROMPT_TOO_LARGE_TITLE,
-            hint = "Shorten your message or start a new chat, then try again.",
+        return Failure(
             category = ChatInferenceErrorCategory.PROMPT_TOO_LARGE,
+            kind = ChatInferenceFailureKind.PROMPT_TOO_LARGE,
         )
     }
 
@@ -206,7 +191,7 @@ object ChatInferenceUserErrorMapper {
         normalized: String,
         httpStatusFromRaw: Int?,
         providerDetailFromRaw: String?,
-    ): ChatInferenceUserError? {
+    ): Failure? {
         if (!normalized.contains("guardrail exceeded", ignoreCase = true)) {
             return null
         }
@@ -217,10 +202,9 @@ object ChatInferenceUserErrorMapper {
             normalized.contains("max_tool_turns", ignoreCase = true) ||
                 normalized.contains("max_turns", ignoreCase = true) ||
                 normalized.contains("max_model_requests_per_turn", ignoreCase = true) ->
-                ChatInferenceUserError(
-                    title = "This task ran longer than the agent can handle in one turn.",
-                    hint = "Try breaking the request into smaller steps.",
+                Failure(
                     category = ChatInferenceErrorCategory.AGENT_LIMIT,
+                    kind = ChatInferenceFailureKind.AGENT_LIMIT,
                 )
             else -> null
         }
@@ -230,7 +214,7 @@ object ChatInferenceUserErrorMapper {
         normalized: String,
         httpStatusFromRaw: Int?,
         providerDetailFromRaw: String?,
-    ): ChatInferenceUserError {
+    ): Failure {
         val embeddedMessage =
             GUARDRAIL_RETRY_EXHAUSTED
                 .find(normalized)
@@ -242,32 +226,26 @@ object ChatInferenceUserErrorMapper {
             val providerDetail =
                 providerDetailFromRaw ?: extractProviderDetail(embeddedMessage, httpStatus)
             mapHttpStatus(httpStatus, providerDetail)?.let { return it }
-            ChatInferenceUserErrorSanitizer.sanitizeProviderDetail(embeddedMessage)?.let { sanitized ->
-                val category =
-                    if (isRateLimitedDetail(httpStatus, sanitized)) {
-                        ChatInferenceErrorCategory.RATE_LIMITED
-                    } else {
-                        ChatInferenceErrorCategory.PROVIDER_UNAVAILABLE
-                    }
-                val hint =
-                    if (category == ChatInferenceErrorCategory.RATE_LIMITED) {
-                        RATE_LIMIT_HINT
-                    } else {
-                        RETRY_EXHAUSTED_FALLBACK_HINT
-                    }
-                return providerFirstError(
-                    category = category,
-                    providerDetail = embeddedMessage,
-                    defaultTitle = RETRY_EXHAUSTED_FALLBACK_TITLE,
-                    hint = hint,
-                )
+            ChatInferenceErrorSanitizer.sanitizeProviderDetail(embeddedMessage)?.let { sanitized ->
+                return if (isRateLimitedDetail(httpStatus, sanitized)) {
+                    Failure(
+                        category = ChatInferenceErrorCategory.RATE_LIMITED,
+                        kind = ChatInferenceFailureKind.RATE_LIMITED,
+                        providerDetail = sanitized,
+                    )
+                } else {
+                    Failure(
+                        category = ChatInferenceErrorCategory.PROVIDER_UNAVAILABLE,
+                        kind = ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED,
+                        providerDetail = sanitized,
+                    )
+                }
             }
         }
 
-        return ChatInferenceUserError(
-            title = RETRY_EXHAUSTED_FALLBACK_TITLE,
-            hint = RETRY_EXHAUSTED_FALLBACK_HINT,
+        return Failure(
             category = ChatInferenceErrorCategory.PROVIDER_UNAVAILABLE,
+            kind = ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED,
         )
     }
 
@@ -287,7 +265,7 @@ object ChatInferenceUserErrorMapper {
         normalized: String,
         httpStatusFromRaw: Int?,
         providerDetailFromRaw: String?,
-    ): ChatInferenceUserError? {
+    ): Failure? {
         val match = MODEL_API_UNAVAILABLE.find(normalized) ?: return null
 
         val innerMessage = match.groupValues[1].trim()
@@ -301,22 +279,20 @@ object ChatInferenceUserErrorMapper {
                 ModelApiTransportHeuristics.isTransientTransportMessage(innerMessage.lowercase())
 
         return if (transientStreamFailure) {
-            ChatInferenceUserError(
-                title = "Your model provider is temporarily unavailable.",
-                hint = "Try again in a few moments.",
+            Failure(
                 category = ChatInferenceErrorCategory.TRANSPORT_FAILURE,
+                kind = ChatInferenceFailureKind.TRANSPORT_FAILURE,
             )
         } else {
-            providerFirstError(
+            withProviderDetail(
                 category = ChatInferenceErrorCategory.PROVIDER_UNAVAILABLE,
+                kind = ChatInferenceFailureKind.PROVIDER_UNAVAILABLE,
                 providerDetail = innerMessage,
-                defaultTitle = "The model provider is unavailable.",
-                hint = RETRY_EXHAUSTED_FALLBACK_HINT,
             )
         }
     }
 
-    private fun mapStreamTermination(normalized: String): ChatInferenceUserError? {
+    private fun mapStreamTermination(normalized: String): Failure? {
         if (extractHttpStatus(normalized) != null) {
             return null
         }
@@ -327,39 +303,35 @@ object ChatInferenceUserErrorMapper {
         if (!isStreamFailure) {
             return null
         }
-        return ChatInferenceUserError(
-            title = "Your model provider is temporarily unavailable.",
-            hint = "Try again in a few moments.",
+        return Failure(
             category = ChatInferenceErrorCategory.TRANSPORT_FAILURE,
+            kind = ChatInferenceFailureKind.TRANSPORT_FAILURE,
         )
     }
 
-    private fun mapAgentInternal(normalized: String): ChatInferenceUserError? {
-        if (!ChatInferenceUserErrorSanitizer.looksLikeAgentInternalMessage(normalized)) {
+    private fun mapAgentInternal(normalized: String): Failure? {
+        if (!ChatInferenceErrorSanitizer.looksLikeAgentInternalMessage(normalized)) {
             return null
         }
-        return ChatInferenceUserError(
-            title = GENERIC_TITLE,
-            hint = GENERIC_HINT,
+        return Failure(
             category = ChatInferenceErrorCategory.AGENT_INTERNAL,
+            kind = ChatInferenceFailureKind.AGENT_INTERNAL,
         )
     }
 
-    private fun mapModelStopped(normalized: String): ChatInferenceUserError? {
+    private fun mapModelStopped(normalized: String): Failure? {
         if (!normalized.contains("model stopped before completion", ignoreCase = true)) {
             return null
         }
         return if (normalized.contains("max_tokens", ignoreCase = true)) {
-            ChatInferenceUserError(
-                title = "The response hit the model token limit.",
-                hint = "Shorten your prompt or start a new message and try again.",
+            Failure(
                 category = ChatInferenceErrorCategory.TOKEN_LIMIT,
+                kind = ChatInferenceFailureKind.TOKEN_LIMIT,
             )
         } else {
-            ChatInferenceUserError(
-                title = "The model stopped before finishing its response.",
-                hint = GENERIC_HINT,
+            Failure(
                 category = ChatInferenceErrorCategory.GENERIC,
+                kind = ChatInferenceFailureKind.MODEL_STOPPED,
             )
         }
     }
@@ -367,53 +339,47 @@ object ChatInferenceUserErrorMapper {
     private fun mapHttpStatus(
         httpStatus: Int?,
         providerDetail: String?,
-    ): ChatInferenceUserError? =
+    ): Failure? =
         when (httpStatus) {
             ModelApiTransportHeuristics.HTTP_UNAUTHORIZED ->
-                providerFirstError(
+                withProviderDetail(
                     category = ChatInferenceErrorCategory.AUTH_FAILURE,
+                    kind = ChatInferenceFailureKind.AUTH_FAILURE,
                     providerDetail = providerDetail,
-                    defaultTitle = "Authentication failed with your model provider.",
-                    hint = "Check your API key in Settings and try again.",
                 )
             ModelApiTransportHeuristics.HTTP_FORBIDDEN ->
-                providerFirstError(
+                withProviderDetail(
                     category = ChatInferenceErrorCategory.ACCESS_DENIED,
+                    kind = ChatInferenceFailureKind.ACCESS_DENIED,
                     providerDetail = providerDetail,
-                    defaultTitle = "Access denied by your model provider.",
-                    hint = "Your API key may not have permission for this model.",
                 )
             ModelApiTransportHeuristics.HTTP_NOT_FOUND ->
-                providerFirstError(
+                withProviderDetail(
                     category = ChatInferenceErrorCategory.ENDPOINT_NOT_FOUND,
+                    kind = ChatInferenceFailureKind.ENDPOINT_NOT_FOUND,
                     providerDetail = providerDetail,
-                    defaultTitle = "The model endpoint was not found.",
-                    hint = "Check the Base URL in your provider settings.",
                 )
             ModelApiTransportHeuristics.HTTP_TOO_MANY_REQUESTS ->
-                providerFirstError(
+                withProviderDetail(
                     category = ChatInferenceErrorCategory.RATE_LIMITED,
+                    kind = ChatInferenceFailureKind.RATE_LIMITED,
                     providerDetail = providerDetail,
-                    defaultTitle = "Rate limit exceeded.",
-                    hint = RATE_LIMIT_HINT,
                 )
             ModelApiTransportHeuristics.HTTP_REQUEST_TIMEOUT,
             ModelApiTransportHeuristics.HTTP_BAD_GATEWAY,
             ModelApiTransportHeuristics.HTTP_SERVICE_UNAVAILABLE,
             ModelApiTransportHeuristics.HTTP_GATEWAY_TIMEOUT,
             ->
-                providerFirstError(
+                withProviderDetail(
                     category = ChatInferenceErrorCategory.TRANSPORT_FAILURE,
+                    kind = ChatInferenceFailureKind.TRANSPORT_FAILURE,
                     providerDetail = providerDetail,
-                    defaultTitle = "Your model provider is temporarily unavailable.",
-                    hint = "Try again in a few moments.",
                 )
             ModelApiTransportHeuristics.HTTP_BAD_REQUEST ->
-                providerFirstError(
+                withProviderDetail(
                     category = ChatInferenceErrorCategory.INVALID_REQUEST,
+                    kind = ChatInferenceFailureKind.INVALID_REQUEST,
                     providerDetail = providerDetail,
-                    defaultTitle = "The model provider rejected this request.",
-                    hint = "Check the model name and your recent conversation, then try again.",
                 )
             else -> null
         }
@@ -438,12 +404,12 @@ object ChatInferenceUserErrorMapper {
                 .map { it.groupValues[1].trim() }
                 .lastOrNull()
         if (bodyMessage != null) {
-            val sanitized = ChatInferenceUserErrorSanitizer.sanitizeProviderDetail(bodyMessage)
+            val sanitized = ChatInferenceErrorSanitizer.sanitizeProviderDetail(bodyMessage)
             if (sanitized != null) return sanitized
         }
 
         if (httpStatus == null) {
-            return ChatInferenceUserErrorSanitizer.sanitizeProviderDetail(message)
+            return ChatInferenceErrorSanitizer.sanitizeProviderDetail(message)
         }
 
         val afterStatus =
@@ -452,7 +418,7 @@ object ChatInferenceUserErrorMapper {
                 ?.groupValues
                 ?.getOrNull(1)
                 ?.trim()
-        return ChatInferenceUserErrorSanitizer.sanitizeProviderDetail(afterStatus)
-            ?: ChatInferenceUserErrorSanitizer.sanitizeProviderDetail(message)
+        return ChatInferenceErrorSanitizer.sanitizeProviderDetail(afterStatus)
+            ?: ChatInferenceErrorSanitizer.sanitizeProviderDetail(message)
     }
 }

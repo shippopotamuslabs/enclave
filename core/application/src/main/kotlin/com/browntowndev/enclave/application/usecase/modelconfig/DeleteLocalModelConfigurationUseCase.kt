@@ -2,6 +2,7 @@ package com.browntowndev.enclave.application.usecase.modelconfig
 
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import javax.inject.Inject
 
 interface DeleteLocalModelConfigurationUseCase {
@@ -14,7 +15,7 @@ class DeleteLocalModelConfigurationUseCaseImpl
         private val localModelRepository: LocalModelPort,
     ) : DeleteLocalModelConfigurationUseCase {
         override suspend fun invoke(configurationId: LocalModelConfigurationId): Result<Unit> =
-            Result.runCatching {
+            suspendRunCatching {
                 localModelRepository.deleteConfiguration(configurationId)
             }
     }

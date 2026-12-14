@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.security.VaultMetadataPort
 import com.browntowndev.enclave.application.port.security.parseSalt
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import javax.inject.Inject
 
 /**
@@ -53,18 +54,19 @@ open class UnlockVaultFromStoredMetadataUseCase
             }
         }
 
-        private suspend fun unlockFromCloudMetadata(password: String): Result<Unit> =
-            runCatching {
-                val cloudMetadata =
-                    cloudSyncPort.fetchVaultMetadata().getOrThrow()
-                        ?: error("Cloud vault metadata missing")
-                val cloudSaltBase64 =
-                    cloudMetadata.salt.takeIf { it.isNotBlank() }
-                        ?: error("Cloud vault salt missing")
-                val cloudWrappedBase64 =
-                    cloudMetadata.wrappedDek?.takeIf { it.isNotBlank() }
-                        ?: error("Cloud wrapped DEK missing")
+        private suspend fun unlockFromCloudMetadata(password: String): Result<Unit> {
+            val cloudMetadata =
+                suspendRunCatching { cloudSyncPort.fetchVaultMetadata().getOrThrow() }
+                    .getOrElse { return Result.failure(it) }
+                    ?: return Result.failure(IllegalStateException("Cloud vault metadata missing"))
+            val cloudSaltBase64 =
+                cloudMetadata.salt.takeIf { it.isNotBlank() }
+                    ?: return Result.failure(IllegalStateException("Cloud vault salt missing"))
+            val cloudWrappedBase64 =
+                cloudMetadata.wrappedDek?.takeIf { it.isNotBlank() }
+                    ?: return Result.failure(IllegalStateException("Cloud wrapped DEK missing"))
 
+            return suspendRunCatching {
                 val parsed = cryptoManager.parseSalt(cloudSaltBase64)
                 unlockVaultUseCase(
                     password = password,
@@ -87,4 +89,5 @@ open class UnlockVaultFromStoredMetadataUseCase
                     wrappedBase64 = cloudWrappedBase64,
                 )
             }
+        }
     }

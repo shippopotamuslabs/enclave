@@ -65,11 +65,11 @@ internal data class GenerationDebug(
  * Session must already be open; the caller is responsible for closing it.
  */
 internal fun runTitleGeneration(
-    loggingPort: LoggingPort,
     session: ai.onnxruntime.OrtSession,
     tokenizer: Lfm2BpeTokenizer,
     config: TitleGenAssetConfig,
     userMessage: String,
+    loggingPort: LoggingPort,
 ): GenerationDebug {
     val bosId = tokenizer.specialTokenId("<|startoftext|>")
     val imStartId = tokenizer.specialTokenId("<|im_start|>")
@@ -144,7 +144,6 @@ internal fun runTitleGeneration(
         while (decoding && step < config.maxOutputTokens) {
             val stepResult: ai.onnxruntime.OrtSession.Result? =
                 runDecoderStep(
-                    loggingPort = loggingPort,
                     environment = environment,
                     session = session,
                     currentIds = currentIds,
@@ -153,6 +152,7 @@ internal fun runTitleGeneration(
                     convCaches = convCaches,
                     kvCaches = kvCaches,
                     step = step,
+                    loggingPort = loggingPort,
                 )
             if (stepResult == null) {
                 decoding = false
@@ -248,7 +248,6 @@ private const val KV_HEAD_DIM_FALLBACK = 64L
 
 @Suppress("LongParameterList")
 private fun runDecoderStep(
-    loggingPort: LoggingPort,
     environment: ai.onnxruntime.OrtEnvironment,
     session: ai.onnxruntime.OrtSession,
     currentIds: LongArray,
@@ -257,6 +256,7 @@ private fun runDecoderStep(
     convCaches: Map<String, ai.onnxruntime.OnnxTensor>,
     kvCaches: Map<String, ai.onnxruntime.OnnxTensor>,
     step: Int,
+    loggingPort: LoggingPort,
 ): ai.onnxruntime.OrtSession.Result? {
     val inputIdsTensor =
         ai.onnxruntime.OnnxTensor.createTensor(

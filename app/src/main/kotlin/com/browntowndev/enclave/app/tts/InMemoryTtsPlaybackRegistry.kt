@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.port.media.TtsPlaybackRequest
 import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -31,14 +32,14 @@ class InMemoryTtsPlaybackRegistry
 
         override fun resolve(requestId: String): TtsPlaybackRequest? = requests[requestId]?.request
 
-        override fun observeStatus(requestId: String): Flow<TtsPlaybackStatus>? = requests[requestId]?.status?.asStateFlow()
+        override fun observeStatus(requestId: String): Flow<TtsPlaybackStatus>? = requests[requestId]?.status
 
         override fun publishStatus(
             requestId: String,
             status: TtsPlaybackStatus,
         ): Boolean {
             val playback = requests[requestId] ?: return false
-            playback.status.value = status
+            playback.updateStatus(status)
             return true
         }
 
@@ -48,8 +49,14 @@ class InMemoryTtsPlaybackRegistry
             requests.clear()
         }
 
-        private data class RegisteredTtsPlayback(
+        private class RegisteredTtsPlayback(
             val request: TtsPlaybackRequest,
-            val status: MutableStateFlow<TtsPlaybackStatus> = MutableStateFlow(TtsPlaybackStatus.Initializing),
-        )
+        ) {
+            private val _status = MutableStateFlow<TtsPlaybackStatus>(TtsPlaybackStatus.Initializing)
+            val status: StateFlow<TtsPlaybackStatus> = _status.asStateFlow()
+
+            fun updateStatus(newStatus: TtsPlaybackStatus) {
+                _status.value = newStatus
+            }
+        }
     }

@@ -7,6 +7,7 @@ import com.browntowndev.enclave.application.usecase.studio.GetStudioMediaByIdUse
 import com.browntowndev.enclave.application.usecase.studio.RemoveEphemeralMediaUseCase
 import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
 import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.FakeShareMediaPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
@@ -31,7 +32,7 @@ class StudioMediaActionsCoordinatorTest {
     private val shareMediaPort = FakeShareMediaPort()
     private val studioRepository = FakeStudioPort()
     private val generationCoordinator =
-        StudioGenerationCoordinator(StudioGenerationSession(studioRepository, FakeStudioGenerationDispatcher()))
+        StudioGenerationCoordinator(StudioGenerationSession(studioRepository, FakeStudioGenerationDispatcher()), FakeViewModelErrorHandler())
     private val sessionMediaFlow = MutableStateFlow<List<com.browntowndev.enclave.feature.studio.StudioMediaUi>>(emptyList())
     private lateinit var promptCoordinator: StudioPromptCoordinator
     private lateinit var coordinator: StudioMediaActionsCoordinator

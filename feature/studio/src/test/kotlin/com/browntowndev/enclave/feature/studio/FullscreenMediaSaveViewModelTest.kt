@@ -2,6 +2,8 @@ package com.browntowndev.enclave.feature.studio
 
 import app.cash.turbine.test
 import com.browntowndev.enclave.core.testing.FakeMediaSaverPort
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.application.usecase.media.SaveMediaToGalleryUseCase
 import kotlinx.coroutines.Dispatchers
@@ -20,12 +22,13 @@ import java.io.File
 class FullscreenMediaSaveViewModelTest {
     private val testDispatcher = UnconfinedTestDispatcher()
     private val mediaSaverPort = FakeMediaSaverPort()
+    private val errorHandler = FakeViewModelErrorHandler()
     private lateinit var viewModel: FullscreenMediaSaveViewModel
 
     @BeforeEach
     fun setup() {
         Dispatchers.setMain(testDispatcher)
-        viewModel = FullscreenMediaSaveViewModel(SaveMediaToGalleryUseCase(mediaSaverPort))
+        viewModel = FullscreenMediaSaveViewModel(SaveMediaToGalleryUseCase(mediaSaverPort), errorHandler)
     }
 
     @AfterEach
@@ -53,6 +56,10 @@ class FullscreenMediaSaveViewModelTest {
                 assertEquals(FullscreenMediaSaveViewModel.SAVE_FAILURE_MESSAGE, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
+            assertEquals(listOf("studio.media.save"), errorHandler.handledOperationNames)
+            assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
+            assertEquals(listOf(FullscreenMediaSaveViewModel.SAVE_FAILURE_MESSAGE), errorHandler.handledUserMessages)
+            assertEquals(listOf("missing"), errorHandler.handledMessages)
         }
 
     @Test

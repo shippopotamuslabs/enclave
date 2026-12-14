@@ -10,7 +10,11 @@ import com.browntowndev.enclave.application.usecase.profile.ObserveProfileAnalys
 import com.browntowndev.enclave.application.usecase.profile.PrepareProfileCorpusUseCase
 import com.browntowndev.enclave.application.usecase.profile.SavePsychProfileUseCase
 import com.browntowndev.enclave.application.usecase.profile.StartProfileAnalysisUseCase
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.profile.AnalysisPass
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +34,7 @@ class ProfileBuilderViewModel
         private val observeProfileAnalysisProgress: ObserveProfileAnalysisProgressUseCase,
         private val getLatestProfileSynthesis: GetLatestProfileSynthesisUseCase,
         private val savePsychProfile: SavePsychProfileUseCase,
+        private val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(ProfileBuilderUiState())
         val uiState = _uiState.asStateFlow()
@@ -97,11 +102,18 @@ class ProfileBuilderViewModel
                             configId = state.selectedConfigId?.let { ApiModelConfigurationId(it) },
                         )
                     _uiState.update { it.copy(isPreparingCorpus = false, costEstimate = estimate.toUi()) }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
+                    errorHandler.handleExpected(
+                        operationName = "profile.corpus.prepare",
+                        userMessage = "Failed to prepare corpus",
+                        cause = e,
+                    )
                     _uiState.update {
                         it.copy(
                             isPreparingCorpus = false,
-                            errorMessage = "Failed to prepare corpus: ${e.message}",
+                            errorMessage = "Failed to prepare corpus",
                             currentStep = PROFILE_BUILDER_STEP_FILES,
                         )
                     }
@@ -127,11 +139,18 @@ class ProfileBuilderViewModel
                 try {
                     startProfileAnalysis(state.corpusRunId, ApiModelConfigurationId(configId))
                     observeWorkProgress()
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
+                    errorHandler.handleExpected(
+                        operationName = "profile.analysis.start",
+                        userMessage = "Failed to start analysis",
+                        cause = e,
+                    )
                     _uiState.update {
                         it.copy(
                             isAnalysisRunning = false,
-                            analysisError = "Failed to start analysis: ${e.message}",
+                            analysisError = "Failed to start analysis",
                         )
                     }
                 }
@@ -147,6 +166,7 @@ class ProfileBuilderViewModel
                         _uiState.update {
                             it.copy(
                                 currentPass = progress.currentPass,
+                                currentPassName = AnalysisPass.fromIndex(progress.currentPass - 1)?.displayName,
                                 totalPasses = progress.totalPasses,
                                 isAnalysisRunning = progress.isRunning,
                                 isAnalysisComplete = progress.isComplete,
@@ -196,9 +216,16 @@ class ProfileBuilderViewModel
                     savePsychProfile(content)
                     _uiState.update { it.copy(isSaving = false, saved = true) }
                     // Purge raw corpus data in the background — does not block navigation
-                    launch { runCatching { clearProfileCorpus(state.corpusRunId) } }
+                    launch { suspendRunCatching { clearProfileCorpus(state.corpusRunId) } }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    _uiState.update { it.copy(isSaving = false, errorMessage = "Save failed: ${e.message}") }
+                    errorHandler.handleExpected(
+                        operationName = "profile.save",
+                        userMessage = "Save failed",
+                        cause = e,
+                    )
+                    _uiState.update { it.copy(isSaving = false, errorMessage = "Save failed") }
                 }
             }
         }
@@ -209,7 +236,7 @@ class ProfileBuilderViewModel
             if (!state.saved) {
                 // Purge transient data if flow was cancelled or abandoned before saving
                 kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
-                    runCatching { clearProfileCorpus(state.corpusRunId) }
+                    suspendRunCatching { clearProfileCorpus(state.corpusRunId) }
                 }
             }
         }

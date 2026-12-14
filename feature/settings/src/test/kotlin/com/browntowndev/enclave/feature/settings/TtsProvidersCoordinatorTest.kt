@@ -60,7 +60,7 @@ class TtsProvidersCoordinatorTest {
             val currentApiKey = MutableStateFlow("secret")
             val asset = TtsProviderAssetUi(provider = ApiProvider.GOOGLE.toAssignmentUi())
 
-            coordinator.onSelectTtsProviderAsset(this, "tag", ttsState, currentApiKey, asset)
+            coordinator.onSelectTtsProviderAsset(this, ttsState, currentApiKey, asset)
 
             assertEquals(asset, ttsState.value.selectedAsset)
             assertEquals("", currentApiKey.value)
@@ -117,7 +117,6 @@ class TtsProvidersCoordinatorTest {
 
             coordinator.onFetchTtsModels(
                 scope = this,
-                tag = "tag",
                 ttsState = ttsState,
                 currentApiKey = currentApiKey,
             )
@@ -187,7 +186,6 @@ class TtsProvidersCoordinatorTest {
 
             coordinator.onFetchTtsModels(
                 scope = this,
-                tag = "tag",
                 ttsState = ttsState,
                 currentApiKey = currentApiKey,
             )

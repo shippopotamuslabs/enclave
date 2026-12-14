@@ -58,6 +58,7 @@ import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.SharePort
 import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.chat.AssistantPlaceholderResult
 import com.browntowndev.enclave.application.usecase.chat.ChatCapablePresets
@@ -69,6 +70,7 @@ import com.browntowndev.enclave.application.usecase.chat.GenerateChatTitleUseCas
 import com.browntowndev.enclave.application.usecase.chat.GetChatCapablePresetsUseCase
 import com.browntowndev.enclave.application.usecase.chat.GetChatUseCase
 import com.browntowndev.enclave.application.usecase.chat.GetModelDisplayNameUseCase
+import com.browntowndev.enclave.application.usecase.chat.ModelDisplayNameResult
 import com.browntowndev.enclave.application.usecase.chat.ListenToSpeechUseCase
 import com.browntowndev.enclave.application.usecase.chat.LiveVoiceSessionOpenResult
 import com.browntowndev.enclave.application.usecase.chat.LiveVoiceSessionUseCase
@@ -464,10 +466,10 @@ class FakeStageImageAttachmentUseCase : StageImageAttachmentUseCase(FakeImageAtt
 
 /** Recording [GetModelDisplayNameUseCase] fake (ENC-28). */
 class FakeGetModelDisplayNameUseCase : GetModelDisplayNameUseCase(FakeActiveModelProvider()) {
-    var result: String = "Test Model"
+    var result: ModelDisplayNameResult = ModelDisplayNameResult.Resolved("Test Model")
     val calls = mutableListOf<ModelType>()
 
-    override suspend fun invoke(modelType: ModelType): String {
+    override suspend fun invoke(modelType: ModelType): ModelDisplayNameResult {
         calls += modelType
         return result
     }
@@ -664,6 +666,8 @@ class FakeChatSetDefaultModelUseCase : SetDefaultModelUseCase {
 
     val calls = mutableListOf<Args>()
 
+    var outcomeToReturn: SetDefaultModelOutcome = SetDefaultModelOutcome.Success
+
     override suspend fun invoke(
         modelType: ModelType,
         localConfigId: com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId?,
@@ -671,8 +675,9 @@ class FakeChatSetDefaultModelUseCase : SetDefaultModelUseCase {
         ttsProviderId: com.browntowndev.enclave.domain.model.config.TtsProviderId?,
         mediaProviderId: com.browntowndev.enclave.domain.model.config.MediaProviderId?,
         liveVoiceProviderId: LiveVoiceProviderId?,
-    ) {
+    ): SetDefaultModelOutcome {
         calls += Args(modelType, localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId)
+        return outcomeToReturn
     }
 }
 

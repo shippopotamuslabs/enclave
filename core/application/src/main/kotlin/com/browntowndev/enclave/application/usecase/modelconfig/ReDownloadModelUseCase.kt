@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
 import com.browntowndev.enclave.domain.model.download.ScheduledDownload
 import com.browntowndev.enclave.application.port.download.DownloadWorkSchedulerPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import java.util.UUID
 import javax.inject.Inject
 
@@ -33,13 +34,16 @@ open class ReDownloadModelUseCase
          * @param modelId The ID of the soft-deleted model to re-download
          * @return Result containing ScheduledDownload with session metadata for UI tracking
          */
-        open suspend operator fun invoke(modelId: LocalModelId): Result<ScheduledDownload> =
-            runCatching {
-                // 1. Get the existing model asset (which is currently soft-deleted)
-                val existingAsset =
-                    localModelRepository.getAssetById(modelId)
-                        ?: throw IllegalStateException("Soft-deleted model $modelId not found in repository")
+        open suspend operator fun invoke(modelId: LocalModelId): Result<ScheduledDownload> {
+            // 1. Get the existing model asset (which is currently soft-deleted)
+            val existingAsset =
+                suspendRunCatching { localModelRepository.getAssetById(modelId) }
+                    .getOrElse { return Result.failure(it) }
+                    ?: return Result.failure(
+                        IllegalStateException("Soft-deleted model $modelId not found in repository"),
+                    )
 
+            return suspendRunCatching {
                 // 2. Build DownloadFileSpec from the soft-deleted asset
                 val fileSpec =
                     DownloadFileSpec(
@@ -79,4 +83,5 @@ open class ReDownloadModelUseCase
                     targetModelId = modelId,
                 )
             }
+        }
     }

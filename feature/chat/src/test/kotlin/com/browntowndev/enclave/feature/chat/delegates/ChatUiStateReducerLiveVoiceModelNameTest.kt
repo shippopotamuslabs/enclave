@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
+import com.browntowndev.enclave.application.usecase.chat.ModelDisplayNameResult
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.media.SpeechState
 import com.browntowndev.enclave.application.port.repository.SettingsData
@@ -18,9 +19,9 @@ class ChatUiStateReducerLiveVoiceModelNameTest {
 
     private val modelDisplayNames =
         mapOf(
-            ModelType.FAST to "Grok Fast",
-            ModelType.THINKING to "Grok Think",
-            ModelType.FINAL_SYNTHESIS to "Grok Final",
+            ModelType.FAST to ModelDisplayNameResult.Resolved("Grok Fast"),
+            ModelType.THINKING to ModelDisplayNameResult.Resolved("Grok Think"),
+            ModelType.FINAL_SYNTHESIS to ModelDisplayNameResult.Resolved("Grok Final"),
         )
 
     @ParameterizedTest
@@ -57,6 +58,47 @@ class ChatUiStateReducerLiveVoiceModelNameTest {
     }
 
     @Test
+    @DisplayName("LV-MODELNAME-006: decrypt-failed branch renders vault-unlock copy (ENC-275)")
+    fun lvModelName006_decryptFailedShowsVaultUnlockCopy() {
+        val result =
+            reducer.reduce(
+                ChatUiStateReducer.ReduceParams(
+                    settings = SettingsData(),
+                    inputText = "",
+                    selectedMode = ChatModeUi.FAST,
+                    selectedImageUris = emptyList(),
+                    selectedFileName = null,
+                    speechState = SpeechState.Idle,
+                    attachmentPolicy =
+                        PhotoAttachmentPolicy(
+                            isEnabled = false,
+                            maxItems = 0,
+                            disabledReason = null,
+                        ),
+                    isGlobalInferenceBlocked = false,
+                    dbMessages = emptyList(),
+                    activeTurnKey = null,
+                    activeTurnSnapshot = null,
+                    activeToolCallBanner = null,
+                    hasTtsProviderAssigned = false,
+                    isPlayingTts = false,
+                    studioMediaMap = emptyMap(),
+                    shareState = com.browntowndev.enclave.feature.chat.ShareState.Idle,
+                    isReadOnly = false,
+                    sharedMessages = emptyList(),
+                    artifactExportSheet = com.browntowndev.enclave.feature.chat.ArtifactExportSheetState.Hidden,
+                    chatId = null,
+                    modelDisplayNames = mapOf(ModelType.FAST to ModelDisplayNameResult.DecryptFailed),
+                ),
+            )
+
+        assertEquals(
+            "Could not read your model settings. Unlock your vault with your password and try again.",
+            result.uiState.selectedModeModelName,
+        )
+    }
+
+    @Test
     @DisplayName("LV-MODELNAME-004: missing map entry yields null model name")
     fun lvModelName004_missingEntryReturnsNull() {
         val result =
@@ -87,7 +129,7 @@ class ChatUiStateReducerLiveVoiceModelNameTest {
                     sharedMessages = emptyList(),
                     artifactExportSheet = com.browntowndev.enclave.feature.chat.ArtifactExportSheetState.Hidden,
                     chatId = null,
-                    modelDisplayNames = mapOf(ModelType.THINKING to "Grok Think"),
+                    modelDisplayNames = mapOf(ModelType.THINKING to ModelDisplayNameResult.Resolved("Grok Think")),
                 ),
             )
 

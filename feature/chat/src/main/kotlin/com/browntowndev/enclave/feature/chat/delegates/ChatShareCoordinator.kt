@@ -2,6 +2,11 @@ package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.application.usecase.share.ImportSharedChatUseCase
 import com.browntowndev.enclave.application.usecase.share.ShareChatUseCase
+import com.browntowndev.enclave.application.usecase.share.ShareFailureException
+import com.browntowndev.enclave.application.usecase.share.ShareFailureKind
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -9,6 +14,7 @@ import com.browntowndev.enclave.domain.model.share.ShareOption
 import com.browntowndev.enclave.domain.model.share.SharedChat
 import com.browntowndev.enclave.feature.chat.ShareState
 import com.browntowndev.enclave.feature.chat.ShareUiEvent
+import com.browntowndev.enclave.feature.chat.mapping.ShareErrorCopyMapper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -27,9 +33,9 @@ class ChatShareCoordinator
     constructor(
         private val shareChatUseCase: ShareChatUseCase,
         private val importSharedChatUseCase: ImportSharedChatUseCase,
+        private val errorHandler: ViewModelErrorHandler,
     ) {
         private companion object {
-            const val DEFAULT_SHARE_ERROR_MESSAGE = "Couldn't share this conversation. Please try again."
             const val SHARED_CHAT_UNAVAILABLE_MESSAGE = "This shared chat is unavailable. Check the link and try again."
         }
 
@@ -102,10 +108,7 @@ class ChatShareCoordinator
                         _shareState.value = ShareState.Success(sharedChat.shareUrl)
                         _shareUiEvents.trySend(ShareUiEvent.OpenShareSheet(sharedChat.shareUrl))
                     }.onFailure { error ->
-                        _shareState.value =
-                            ShareState.Error(
-                                error.message ?: DEFAULT_SHARE_ERROR_MESSAGE,
-                            )
+                        reportShareFailure(error, operationName = "chat.share.create")
                     }
             }
         }
@@ -130,10 +133,7 @@ class ChatShareCoordinator
                         _shareState.value = ShareState.Success(sharedChat.shareUrl)
                         _shareUiEvents.trySend(ShareUiEvent.OpenShareSheet(sharedChat.shareUrl))
                     }.onFailure { error ->
-                        _shareState.value =
-                            ShareState.Error(
-                                error.message ?: DEFAULT_SHARE_ERROR_MESSAGE,
-                            )
+                        reportShareFailure(error, operationName = "chat.share.create")
                     }
             }
         }
@@ -172,10 +172,7 @@ class ChatShareCoordinator
                         }
                     }.onFailure { error ->
                         if (generation != loadGeneration || importJob?.isActive == true) return@onFailure
-                        _shareState.value =
-                            ShareState.Error(
-                                error.message ?: DEFAULT_SHARE_ERROR_MESSAGE,
-                            )
+                        reportShareFailure(error, operationName = "chat.share.load")
                     }
             }
         }
@@ -223,7 +220,9 @@ class ChatShareCoordinator
                         // dialog to confirm it. The user re-opens the share
                         // link to retry the import.
                         _shareState.value =
-                            ShareState.Error(e.message ?: DEFAULT_SHARE_ERROR_MESSAGE)
+                            ShareState.Error(
+                                e.message ?: ShareErrorCopyMapper.userMessageFor(ShareFailureKind.GENERIC),
+                            )
                     }
                 }
         }
@@ -235,5 +234,28 @@ class ChatShareCoordinator
             loadGeneration++
             pendingImport = null
             _shareState.value = ShareState.Idle
+        }
+
+        /**
+         * Maps the typed share failure to presentation copy (ENC-275), records
+         * it once as an expected failure at the shell handler, and shows the
+         * same copy in the share sheet error state.
+         */
+        private fun reportShareFailure(
+            error: Throwable,
+            operationName: String,
+        ) {
+            val kind =
+                (error as? ShareFailureException)?.kind ?: ShareFailureKind.GENERIC
+            val copy = ShareErrorCopyMapper.userMessageFor(kind)
+            errorHandler.handleError(
+                ViewModelErrorRequest(
+                    operationName = operationName,
+                    classification = FailureClassification.EXPECTED,
+                    userMessage = copy,
+                    cause = error.cause ?: error,
+                ),
+            )
+            _shareState.value = ShareState.Error(copy)
         }
     }

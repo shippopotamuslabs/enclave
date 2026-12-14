@@ -8,6 +8,7 @@ import com.browntowndev.enclave.application.port.media.AudioPlayerPort
 import com.browntowndev.enclave.application.port.media.StreamingAudioConfig
 import com.browntowndev.enclave.application.port.media.StreamingAudioPlayerPort
 import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import javax.inject.Inject
@@ -50,15 +51,31 @@ class PlayStreamingTtsAudioUseCase
 
                     val selection =
                         resolveAssignedModelSelectionUseCase(ModelType.TTS)
-                            ?: throw IllegalStateException("No TTS provider assigned.")
+                    if (selection == null) {
+                        val failure = IllegalStateException("No TTS provider assigned.")
+                        streamingAudioPlayer.stop()
+                        emit(StreamingPlaybackStatus.Error(failure.message.orEmpty(), failure))
+                        return@flow
+                    }
 
                     val ttsAsset =
                         selection.ttsAsset
-                            ?: throw IllegalStateException("Assigned TTS model selection is invalid.")
+                    if (ttsAsset == null) {
+                        val failure = IllegalStateException("Assigned TTS model selection is invalid.")
+                        streamingAudioPlayer.stop()
+                        emit(StreamingPlaybackStatus.Error(failure.message.orEmpty(), failure))
+                        return@flow
+                    }
 
                     val apiKey =
                         apiKeyProvider.getApiKey(ttsAsset.credentialAlias)
-                            ?: throw IllegalStateException("API key not found for TTS provider: ${ttsAsset.displayName}")
+                    if (apiKey == null) {
+                        val failure =
+                            IllegalStateException("API key not found for TTS provider: ${ttsAsset.displayName}")
+                        streamingAudioPlayer.stop()
+                        emit(StreamingPlaybackStatus.Error(failure.message.orEmpty(), failure))
+                        return@flow
+                    }
 
                     val streamingService =
                         ttsServiceFactory.createStreaming(
@@ -68,42 +85,54 @@ class PlayStreamingTtsAudioUseCase
                         )
 
                     if (streamingService != null) {
-                        // Provider supports streaming — use low-latency streaming path
-                        streamingAudioPlayer.initialize(StreamingAudioConfig.PCM_16_24KHZ_MONO)
-                        emit(StreamingPlaybackStatus.Playing)
+                        // Provider supports streaming — use low-latency streaming path.
+                        // The initialized player must be stopped when the stream is
+                        // cancelled or fails with an Error, not only on ordinary
+                        // Exception/Error-chunk paths; stop() is a plain
+                        // non-suspend fun and is safe from a cancelled coroutine.
+                        try {
+                            streamingAudioPlayer.initialize(StreamingAudioConfig.PCM_16_24KHZ_MONO)
+                            emit(StreamingPlaybackStatus.Playing)
 
-                        var hasError = false
-                        var hasStartedPlayback = false
+                            var hasError = false
+                            var hasStartedPlayback = false
 
-                        streamingService
-                            .synthesizeSpeechStreaming(
-                                text = text,
-                                voice = ttsAsset.voiceName,
-                                modelId = ttsAsset.modelName,
-                            ).collect { chunk ->
-                                when (chunk) {
-                                    is TtsAudioChunk.Data -> {
-                                        streamingAudioPlayer.enqueueChunk(chunk.bytes)
-                                        if (!hasStartedPlayback) {
-                                            streamingAudioPlayer.startPlayback()
-                                            hasStartedPlayback = true
+                            streamingService
+                                .synthesizeSpeechStreaming(
+                                    text = text,
+                                    voice = ttsAsset.voiceName,
+                                    modelId = ttsAsset.modelName,
+                                ).collect { chunk ->
+                                    when (chunk) {
+                                        is TtsAudioChunk.Data -> {
+                                            streamingAudioPlayer.enqueueChunk(chunk.bytes)
+                                            if (!hasStartedPlayback) {
+                                                streamingAudioPlayer.startPlayback()
+                                                hasStartedPlayback = true
+                                            }
+                                        }
+
+                                        is TtsAudioChunk.Done -> {
+                                        }
+
+                                        is TtsAudioChunk.Error -> {
+                                            streamingAudioPlayer.stop()
+                                            hasError = true
+                                            emit(StreamingPlaybackStatus.Error(chunk.message, chunk.cause))
+                                            return@collect
                                         }
                                     }
-
-                                    is TtsAudioChunk.Done -> {
-                                    }
-
-                                    is TtsAudioChunk.Error -> {
-                                        streamingAudioPlayer.stop()
-                                        hasError = true
-                                        emit(StreamingPlaybackStatus.Error(chunk.message, chunk.cause))
-                                        return@collect
-                                    }
                                 }
-                            }
 
-                        if (!hasError) {
-                            emit(StreamingPlaybackStatus.Completed)
+                            if (!hasError) {
+                                emit(StreamingPlaybackStatus.Completed)
+                            }
+                        } catch (e: CancellationException) {
+                            streamingAudioPlayer.stop()
+                            throw e
+                        } catch (e: Error) {
+                            streamingAudioPlayer.stop()
+                            throw e
                         }
                     } else {
                         // Provider doesn't support streaming — fall back to batch mode
@@ -132,6 +161,8 @@ class PlayStreamingTtsAudioUseCase
 
                         emit(StreamingPlaybackStatus.Completed)
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     streamingAudioPlayer.stop()
                     emit(StreamingPlaybackStatus.Error(e.message ?: "Unknown error", e))

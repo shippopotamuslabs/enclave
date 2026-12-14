@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.studio.coordinators
 
 import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
 import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
@@ -15,7 +16,7 @@ import org.junit.jupiter.api.Test
 class StudioPromptCoordinatorTest {
     private val studioRepository = FakeStudioPort()
     private val generationCoordinator =
-        StudioGenerationCoordinator(StudioGenerationSession(studioRepository, FakeStudioGenerationDispatcher()))
+        StudioGenerationCoordinator(StudioGenerationSession(studioRepository, FakeStudioGenerationDispatcher()), FakeViewModelErrorHandler())
 
     @Test
     fun `restoreLastMediaType sets media type and matching default settings`() {

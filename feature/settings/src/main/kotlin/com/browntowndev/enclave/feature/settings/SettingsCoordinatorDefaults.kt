@@ -8,8 +8,7 @@ import com.browntowndev.enclave.application.usecase.settings.SaveApiProviderDraf
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 import com.browntowndev.enclave.application.usecase.settings.TestApiProviderConnectionUseCase
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-import kotlinx.coroutines.CoroutineExceptionHandler
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -38,19 +37,7 @@ internal object NoOpViewModelErrorHandler : ViewModelErrorHandler {
 
     override val errorEvents: Flow<String> = events.receiveAsFlow()
 
-    override fun handleError(
-        tag: String,
-        message: String,
-        throwable: Throwable,
-        userMessage: String,
-        classification: FailureClassification,
-    ) = Unit
-
-    override fun coroutineExceptionHandler(
-        tag: String,
-        message: String,
-        userMessage: String,
-    ): CoroutineExceptionHandler = CoroutineExceptionHandler { _, _ -> }
+    override fun handleError(request: ViewModelErrorRequest) = Unit
 }
 
 internal fun defaultLiveVoiceProvidersCoordinator(): LiveVoiceProvidersCoordinator =

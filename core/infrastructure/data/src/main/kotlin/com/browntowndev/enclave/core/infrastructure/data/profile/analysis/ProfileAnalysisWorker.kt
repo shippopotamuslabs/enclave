@@ -9,18 +9,30 @@ import android.os.Build
 import androidx.annotation.Keep
 import androidx.core.app.NotificationCompat
 import androidx.hilt.work.HiltWorker
-import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.profile.RunProfileAnalysisUseCase
 import com.browntowndev.enclave.core.infrastructure.data.R
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.genericOperationErrorType
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.util.Clock
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 
+/**
+ * Operation-outcome emission (ENC-842) follows the ENC-834 wrapper
+ * pattern: exactly one outcome per invocation.
+ */
 @Keep
 @HiltWorker
 class ProfileAnalysisWorker
@@ -29,15 +41,46 @@ class ProfileAnalysisWorker
         @Assisted private val context: Context,
         @Assisted params: WorkerParameters,
         private val runProfileAnalysisUseCase: RunProfileAnalysisUseCase,
-    ) : CoroutineWorker(context, params) {
-        override suspend fun doWork(): Result {
-            val corpusRunId = inputData.getString(KEY_CORPUS_RUN_ID) ?: return Result.failure()
-            val configId = inputData.getString(KEY_CONFIG_ID) ?: return Result.failure()
+        private val loggingPort: LoggingPort,
+        private val telemetryEventPort: TelemetryEventPort,
+        private val clock: Clock,
+    ) : TelemetryCoroutineWorker(context, params, telemetryEventPort, loggingPort, clock) {
+        override val telemetryOperationName: String = OPERATION_NAME
+        override val telemetryTag: String = TAG
 
-            ensureNotificationChannel()
-            setForeground(buildForegroundInfo("Analysing your conversations…"))
+        override val telemetryRetryFallbackMessage: String = "profile_analysis_retry"
+
+        override val telemetryFailureFallbackMessage: String = "profile_analysis_failed"
+
+        companion object {
+            const val TAG = "ProfileAnalysisWorker"
+            const val OPERATION_NAME = "profile.analysis"
+            const val KEY_CORPUS_RUN_ID = "corpus_run_id"
+            const val KEY_CONFIG_ID = "config_id"
+            const val KEY_CURRENT_PASS = "current_pass"
+            const val KEY_TOTAL_PASSES = "total_passes"
+            const val KEY_STATUS = "status"
+            const val KEY_ERROR = "error"
+            const val CHANNEL_ID = "profile_analysis_channel"
+            const val NOTIFICATION_ID = 2001
+        }
+
+        override suspend fun runWork(recorder: WorkerFailureRecorder): Result {
+            val corpusRunId = inputData.getString(KEY_CORPUS_RUN_ID)
+            if (corpusRunId == null) {
+                recorder.recordFailure(OperationErrorType.VALIDATION_FAILED, "missing_corpus_run_id")
+                return Result.failure()
+            }
+            val configId = inputData.getString(KEY_CONFIG_ID)
+            if (configId == null) {
+                recorder.recordFailure(OperationErrorType.VALIDATION_FAILED, "missing_config_id")
+                return Result.failure()
+            }
 
             return try {
+                ensureNotificationChannel()
+                setForeground(buildForegroundInfo("Analysing your conversations…"))
+
                 runProfileAnalysisUseCase(
                     corpusRunId = corpusRunId,
                     configId = ApiModelConfigurationId(configId),
@@ -48,16 +91,25 @@ class ProfileAnalysisWorker
                 )
                 Result.success(workDataOf(KEY_STATUS to "complete"))
             } catch (e: InferenceIOException) {
-                handleRetry(e)
+                handleRetry(recorder, e)
             } catch (e: IOException) {
-                handleRetry(e)
+                handleRetry(recorder, e)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                val errorType = e.genericOperationErrorType()
+                recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
                 Result.failure(workDataOf(KEY_STATUS to "failed", KEY_ERROR to (e.message ?: "Unknown error")))
             }
         }
 
-        private fun handleRetry(e: Exception): Result =
-            if (runAttemptCount < 3) {
+        private fun handleRetry(
+            recorder: WorkerFailureRecorder,
+            e: Exception,
+        ): Result {
+            val errorType = e.genericOperationErrorType()
+            recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
+            return if (runAttemptCount < 3) {
                 Result.retry()
             } else {
                 Result.failure(
@@ -67,6 +119,7 @@ class ProfileAnalysisWorker
                     ),
                 )
             }
+        }
 
         private fun ensureNotificationChannel() {
             val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -84,17 +137,6 @@ class ProfileAnalysisWorker
             } else {
                 ForegroundInfo(NOTIFICATION_ID, notification)
             }
-        }
-
-        companion object {
-            const val KEY_CORPUS_RUN_ID = "corpus_run_id"
-            const val KEY_CONFIG_ID = "config_id"
-            const val KEY_CURRENT_PASS = "current_pass"
-            const val KEY_TOTAL_PASSES = "total_passes"
-            const val KEY_STATUS = "status"
-            const val KEY_ERROR = "error"
-            const val CHANNEL_ID = "profile_analysis_channel"
-            const val NOTIFICATION_ID = 2001
         }
     }
 

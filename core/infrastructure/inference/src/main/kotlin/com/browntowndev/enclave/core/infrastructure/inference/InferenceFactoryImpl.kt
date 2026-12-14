@@ -50,6 +50,7 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
+import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
@@ -201,6 +202,9 @@ class InferenceFactoryImpl
                     withContext(Dispatchers.IO) {
                         resolveService(modelType, defaultAssignment)
                     }
+                } catch (e: CancellationException) {
+                    inferenceLockManager.releaseLock(lockType)
+                    throw e
                 } catch (e: Exception) {
                     inferenceLockManager.releaseLock(lockType)
                     throw e
@@ -231,6 +235,9 @@ class InferenceFactoryImpl
                     withContext(Dispatchers.IO) {
                         resolveLocalServiceForConfigId(configId)
                     }
+                } catch (e: CancellationException) {
+                    inferenceLockManager.releaseLock(lockType)
+                    throw e
                 } catch (e: Exception) {
                     inferenceLockManager.releaseLock(lockType)
                     throw e
@@ -269,13 +276,13 @@ class InferenceFactoryImpl
             val asset =
                 try {
                     localModelRepository.getAssetByConfigId(configId)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    loggingPort.error(TAG, "Failed to fetch override asset for config $configId.", e)
-                    null
+                    throw InferenceModelNotConfiguredException("Failed to fetch override asset for config $configId", e)
                 }
             if (asset == null) {
-                loggingPort.warning(TAG, "No override asset found for config $configId, using NoOpInferenceService")
-                return NoOpInferenceService(overrideSlot)
+                throw InferenceModelNotConfiguredException("No override asset found for config $configId")
             }
 
             val filename = asset.metadata.localFileName
@@ -375,20 +382,19 @@ class InferenceFactoryImpl
         ): LlmInferencePort {
             val assignment = defaultAssignment ?: defaultModelRepository.getDefault(modelType)
             if (assignment == null) {
-                loggingPort.warning(TAG, "No default assignment for $modelType, using NoOpInferenceService")
-                return NoOpInferenceService(modelType)
+                throw InferenceModelNotConfiguredException("No default assignment for $modelType")
             }
 
             if (modelType == ModelType.VISION) {
                 val apiConfigId =
                     assignment.apiConfigId
-                        ?: throw IllegalStateException("Vision slot is API-only and requires an API configuration.")
+                        ?: throw InferenceModelNotConfiguredException("Vision slot is API-only and requires an API configuration.")
                 val apiConfig = apiModelRepository.getConfigurationById(apiConfigId)
                 val apiCreds = apiConfig?.let { apiModelRepository.getCredentialsById(it.apiCredentialsId) }
                 val apiKey = apiCreds?.let { apiKeyProvider.getApiKey(it.credentialAlias) }
 
                 if (apiConfig == null || apiCreds == null || apiKey == null) {
-                    throw IllegalStateException("Vision slot requires a configured API vision model and credentials.")
+                    throw InferenceModelNotConfiguredException("Vision slot requires a configured API vision model and credentials.")
                 }
 
                 val requestHeaders = buildRequestHeaders(apiCreds.provider, apiConfig.customHeaders)
@@ -484,21 +490,20 @@ class InferenceFactoryImpl
 
             val localConfigId = assignment.localConfigId
             if (localConfigId == null) {
-                loggingPort.warning(TAG, "No local or API config for $modelType, using NoOpInferenceService")
-                return NoOpInferenceService(modelType)
+                throw InferenceModelNotConfiguredException("No local or API config assigned for $modelType")
             }
 
             val asset =
                 try {
                     localModelRepository.getAssetByConfigId(localConfigId)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    loggingPort.error(TAG, "Failed to fetch registered asset.", e)
-                    null
+                    throw InferenceModelNotConfiguredException("Failed to fetch asset for config $localConfigId ($modelType)", e)
                 }
 
             if (asset == null) {
-                loggingPort.warning(TAG, "No asset found for config $localConfigId ($modelType), using NoOpInferenceService")
-                return NoOpInferenceService(modelType)
+                throw InferenceModelNotConfiguredException("No asset found for config $localConfigId ($modelType)")
             }
 
             val filename = asset.metadata.localFileName
@@ -643,13 +648,13 @@ class InferenceFactoryImpl
         private suspend fun resolveRawApiServiceForConfig(configId: ApiModelConfigurationId): ResolvedApiService {
             val apiConfig =
                 apiModelRepository.getConfigurationById(configId)
-                    ?: throw IllegalStateException("No model configuration found for id=$configId")
+                    ?: throw InferenceModelNotConfiguredException("No model configuration found for id=$configId")
             val apiCreds =
                 apiModelRepository.getCredentialsById(apiConfig.apiCredentialsId)
-                    ?: throw IllegalStateException("No credentials for config id=$configId")
+                    ?: throw InferenceModelNotConfiguredException("No credentials for config id=$configId")
             val apiKey =
                 apiKeyProvider.getApiKey(apiCreds.credentialAlias)
-                    ?: throw IllegalStateException("No API key for alias=${apiCreds.credentialAlias}")
+                    ?: throw InferenceModelNotConfiguredException("No API key for alias=${apiCreds.credentialAlias}")
 
             val requestHeaders = buildRequestHeaders(apiCreds.provider, apiConfig.customHeaders)
             val resolvedBaseUrl = apiCreds.baseUrl?.takeIf { it.isNotBlank() } ?: apiCreds.provider.defaultBaseUrl()

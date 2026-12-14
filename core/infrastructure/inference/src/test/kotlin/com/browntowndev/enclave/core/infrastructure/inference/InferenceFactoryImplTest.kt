@@ -31,6 +31,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
+import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.google.genai.Client
@@ -800,6 +801,69 @@ class InferenceFactoryImplTest {
             assertTrue(thrown is InferenceIOException)
             assertEquals("io fail", thrown?.message)
             assertTrue((thrown as InferenceIOException).cause is java.io.IOException)
+        }
+
+
+    @Test
+    fun `withInferenceService fails explicitly when no default assignment exists`() =
+        runTest {
+            val thrown =
+                runCatching {
+                    factory.withInferenceService(ModelType.FAST) { it }
+                }.exceptionOrNull()
+
+            assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
+            assertEquals("No default assignment for FAST", thrown?.message)
+        }
+
+    @Test
+    fun `withInferenceService fails explicitly when assignment has no local or API config`() =
+        runTest {
+            defaultModelRepository.seed(
+                DefaultModelAssignment(modelType = ModelType.FAST),
+            )
+
+            val thrown =
+                runCatching {
+                    factory.withInferenceService(ModelType.FAST) { it }
+                }.exceptionOrNull()
+
+            assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
+            assertEquals("No local or API config assigned for FAST", thrown?.message)
+        }
+
+    @Test
+    fun `withInferenceService fails explicitly when local asset is missing for assignment`() =
+        runTest {
+            val localConfigId = LocalModelConfigurationId("missing-asset-config")
+            defaultModelRepository.seed(
+                DefaultModelAssignment(
+                    modelType = ModelType.FAST,
+                    localConfigId = localConfigId,
+                ),
+            )
+
+            val thrown =
+                runCatching {
+                    factory.withInferenceService(ModelType.FAST) { it }
+                }.exceptionOrNull()
+
+            assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
+            assertEquals("No asset found for config $localConfigId (FAST)", thrown?.message)
+        }
+
+    @Test
+    fun `withInferenceServiceForLocalConfig fails explicitly when override asset is missing`() =
+        runTest {
+            val configId = LocalModelConfigurationId("missing-override-config")
+
+            val thrown =
+                runCatching {
+                    factory.withInferenceServiceForLocalConfig(configId) { it }
+                }.exceptionOrNull()
+
+            assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
+            assertEquals("No override asset found for config $configId", thrown?.message)
         }
 
     private fun apiCredentials(

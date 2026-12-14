@@ -4,14 +4,16 @@ import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toEntity
 import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadScheduler
-import com.browntowndev.enclave.domain.model.telemetry.ExceptionRecord
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -21,8 +23,9 @@ class TelemetryEventRepositoryImpl
     @Inject
     constructor(
         private val dao: TelemetryEventDao,
-        @InternalTelemetryLogging private val loggingPort: LoggingPort,
+        @InternalTelemetryLogging private val loggingPort: LocalLoggingPort,
         private val errorTrackingGate: AutomaticErrorTrackingGate,
+        private val correlationProvider: TelemetryCorrelationProvider,
         private val telemetryUploadScheduler: TelemetryUploadScheduler? = null,
     ) : TelemetryEventPort {
         companion object {
@@ -39,8 +42,22 @@ class TelemetryEventRepositoryImpl
             persist(outcome.toEntity())
         }
 
-        override suspend fun emitException(record: ExceptionRecord) {
-            persist(record.toEntity())
+        override suspend fun emitOperationOutcome(outcome: OperationOutcome) {
+            // ENC-840: capture correlation at persist time so a batch uploaded
+            // in a later launch keeps the originating session/install values;
+            // the emitter falls back to the live context for legacy rows.
+            val correlation = suspendRunCatching { correlationProvider.correlationContext() }.getOrNull()
+            val stamped =
+                if (correlation != null) {
+                    outcome.copy(
+                        sessionId = correlation.sessionId,
+                        installIdHash = correlation.installIdHash,
+                        appVersion = correlation.appVersion,
+                    )
+                } else {
+                    outcome
+                }
+            persist(stamped.toEntity())
         }
 
         override suspend fun emitProviderMetric(metric: ProviderMetric) {
@@ -51,7 +68,7 @@ class TelemetryEventRepositoryImpl
             if (!errorTrackingGate.isAutomaticErrorTrackingEnabled()) {
                 return
             }
-            runCatching {
+            suspendRunCatching {
                 dao.insert(entity)
                 val count = dao.getCount()
                 if (count > MAX_ROWS) {

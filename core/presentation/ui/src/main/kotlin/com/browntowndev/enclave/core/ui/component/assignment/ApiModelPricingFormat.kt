@@ -1,9 +1,13 @@
-package com.browntowndev.enclave.domain.model.config
+package com.browntowndev.enclave.core.ui.component.assignment
 
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 
+/**
+ * USD-per-million price formatting for assignment/BYOK presentation (ENC-781:
+ * presentation-only formatting moved out of `:core:domain`).
+ */
 object ApiModelPricingFormat {
     fun formatUsdPerMillion(value: Double): String? {
         if (!value.isFinite() || value < 0) return null

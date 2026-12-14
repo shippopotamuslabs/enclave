@@ -10,6 +10,26 @@ import org.junit.jupiter.api.Test
 
 class NativeToolResultFormatterTest {
     @Test
+    fun `toolNotAllowedResultJson builds the live-voice rejection payload`() {
+        assertEquals(
+            """{"error":"tool_not_allowed","tool":"web_search"}""",
+            NativeToolResultFormatter.toolNotAllowedResultJson("web_search"),
+        )
+    }
+
+    @Test
+    fun `toolErrorResultJson builds error payloads with fallback message`() {
+        assertEquals(
+            """{"error":"boom"}""",
+            NativeToolResultFormatter.toolErrorResultJson("boom"),
+        )
+        assertEquals(
+            """{"error":"tool execution failed"}""",
+            NativeToolResultFormatter.toolErrorResultJson(null),
+        )
+    }
+
+    @Test
     fun `truncateToolResult should truncate long content in search results`() {
         val longContent = "A".repeat(8000)
         val resultJson =
@@ -141,6 +161,50 @@ class NativeToolResultFormatterTest {
         val payload = Json.parseToJsonElement(truncated).jsonObject
         val item = payload["results"]!!.jsonArray[0].jsonObject
         assertEquals("short and sweet", item["content"]!!.jsonPrimitive.content, "Small results should preserve content")
+    }
+
+    @Test
+    fun `truncateToolResult degraded path returns within budget for over-budget invalid JSON`() {
+        val invalidJson = "x".repeat(8000)
+
+        // 1000 tokens context, 800 used, 100 buffer = 100 available = 400 chars budget.
+        val truncated =
+            NativeToolResultFormatter.truncateToolResult(
+                resultJson = invalidJson,
+                contextWindowTokens = 1000,
+                estimatedUsedTokens = 800,
+                bufferTokens = 100,
+            )
+
+        assertTrue(truncated.length <= 400 + "... (truncated for context)".length)
+        assertTrue(truncated.endsWith("... (truncated for context)"))
+    }
+
+    @Test
+    fun `truncateToolResult degraded path returns within budget when token counting fails`() {
+        val longContent = "A".repeat(8000)
+        val resultJson = """{"results":[{"content":"$longContent"}]}"""
+        val failingCounter =
+            object : TokenCounter {
+                override fun countTokens(
+                    text: String,
+                    modelName: String?,
+                ): Int = throw IllegalStateException("counter unavailable")
+            }
+
+        // 1000 tokens context, 800 used, 100 buffer = 100 available = 400 chars budget.
+        val truncated =
+            NativeToolResultFormatter.truncateToolResult(
+                resultJson = resultJson,
+                contextWindowTokens = 1000,
+                estimatedUsedTokens = 800,
+                bufferTokens = 100,
+                tokenCounter = failingCounter,
+                modelId = "test-model",
+            )
+
+        assertTrue(truncated.length <= 400 + "... (truncated for context)".length)
+        assertTrue(truncated.endsWith("... (truncated for context)"))
     }
 
     @Test

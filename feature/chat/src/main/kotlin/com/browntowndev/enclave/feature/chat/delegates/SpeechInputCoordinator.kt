@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.media.SpeechState
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
@@ -39,10 +41,13 @@ class SpeechInputCoordinator
                         is SpeechState.Error -> {
                             loggingPort.error(TAG, "Speech recognition error: ${state.message}")
                             errorHandler.handleError(
-                                tag = TAG,
-                                message = "Speech Recognition Failed",
-                                throwable = Exception(state.message),
-                                userMessage = state.message,
+                                ViewModelErrorRequest(
+                                    operationName = "chat.speech.recognition",
+                                    classification = FailureClassification.EXPECTED,
+                                    userMessage = state.message,
+                                    cause = Exception(state.message),
+                                    devMessage = "Speech Recognition Failed",
+                                ),
                             )
                         }
                         else -> Unit

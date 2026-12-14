@@ -9,6 +9,11 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
 import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
@@ -17,6 +22,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Tag
@@ -30,9 +36,12 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 class CacSessionStopWorkerTest {
     private lateinit var context: Context
     private lateinit var lifecycle: ScriptedLifecyclePort
+    private val loggingPort = FakeLoggingPort()
+    private val telemetryEventPort = FakeTelemetryEventPort()
 
     private class ScriptedLifecyclePort : CacSessionLifecyclePort {
         var nextOutcome: CacPendingStopOutcome = CacPendingStopOutcome.Cleared
+        var processFailure: Throwable? = null
         var processPendingStopCalls: Int = 0
             private set
 
@@ -62,20 +71,22 @@ class CacSessionStopWorkerTest {
 
         override suspend fun processPendingStop(chatId: String): CacPendingStopOutcome {
             processPendingStopCalls++
+            processFailure?.let { throw it }
             return nextOutcome
         }
 
         override fun observeBinding(chatId: String): Flow<CacChatBinding?> = flowOf(null)
     }
 
-    private class LifecycleWorkerFactory(
+    private inner class LifecycleWorkerFactory(
         private val lifecycle: CacSessionLifecyclePort,
     ) : WorkerFactory() {
         override fun createWorker(
             appContext: Context,
             workerClassName: String,
             workerParameters: WorkerParameters,
-        ): ListenableWorker = CacSessionStopWorker(appContext, workerParameters, lifecycle, FakeLoggingPort())
+        ): ListenableWorker =
+            CacSessionStopWorker(appContext, workerParameters, lifecycle, loggingPort, telemetryEventPort, SystemClock())
     }
 
     @BeforeEach
@@ -100,6 +111,10 @@ class CacSessionStopWorkerTest {
             val result = buildWorker("chat-1").doWork()
 
             assertEquals(ListenableWorker.Result.success(), result)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("cac.session.stop", outcome.operationName)
+            assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             assertEquals(1, lifecycle.processPendingStopCalls)
         }
 
@@ -111,6 +126,13 @@ class CacSessionStopWorkerTest {
             val result = buildWorker("chat-1").doWork()
 
             assertEquals(ListenableWorker.Result.retry(), result)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("cac.session.stop", outcome.operationName)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.NETWORK_OFFLINE, outcome.errorType)
+            assertEquals("stop_retry", outcome.errorMessage)
+            assertEquals(false, outcome.isTerminal)
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             assertEquals(1, lifecycle.processPendingStopCalls)
         }
 
@@ -122,7 +144,49 @@ class CacSessionStopWorkerTest {
             val result = buildWorker("chat-1").doWork()
 
             assertEquals(ListenableWorker.Result.failure(), result)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("cac.session.stop", outcome.operationName)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
+            assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
+            assertEquals("daemon_mismatch", outcome.errorMessage)
+            assertEquals(true, outcome.isTerminal)
+            assertEquals(1, loggingPort.exceptionalCalls.size)
             assertEquals(1, lifecycle.processPendingStopCalls)
+        }
+
+    @Test
+    fun `doWork retries and emits one outcome when processPendingStop throws`() =
+        runTest {
+            lifecycle.processFailure = java.net.SocketTimeoutException("read timed out")
+
+            val result = buildWorker("chat-1").doWork()
+
+            assertEquals(ListenableWorker.Result.retry(), result)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("cac.session.stop", outcome.operationName)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.NETWORK_TIMEOUT, outcome.errorType)
+            assertEquals("network_timeout after 2 attempts", outcome.errorMessage)
+            assertEquals(false, outcome.isTerminal)
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
+            assertEquals(1, lifecycle.processPendingStopCalls)
+        }
+
+    @Test
+    fun `doWork propagates cancellation from processPendingStop with no outcome`() =
+        runTest {
+            lifecycle.processFailure = kotlinx.coroutines.CancellationException("cancelled")
+
+            var thrown: kotlinx.coroutines.CancellationException? = null
+            try {
+                buildWorker("chat-1").doWork()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                thrown = e
+            }
+
+            assertTrue(thrown != null)
+            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test
@@ -131,6 +195,12 @@ class CacSessionStopWorkerTest {
             val result = buildWorker(null).doWork()
 
             assertEquals(ListenableWorker.Result.failure(), result)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("cac.session.stop", outcome.operationName)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
+            assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
+            assertEquals("missing_chat_id", outcome.errorMessage)
+            assertEquals(1, loggingPort.exceptionalCalls.size)
             assertEquals(0, lifecycle.processPendingStopCalls)
         }
 }

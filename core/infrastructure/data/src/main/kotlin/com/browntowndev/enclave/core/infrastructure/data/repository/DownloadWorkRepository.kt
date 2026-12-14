@@ -51,6 +51,8 @@ class DownloadWorkRepository
             try {
                 val workInfos = workManager.getWorkInfosForUniqueWork(ModelConfig.WORK_TAG).get()
                 selectBestWorkInfo(workInfos)?.id
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 loggingPort.error(TAG, "Error getting work ID: ${e.message}")
                 null
@@ -88,6 +90,8 @@ class DownloadWorkRepository
                     loggingPort.debug(TAG, "getCurrentWorkInfo: state=${info.state}, progress=$progress%, downloaded=$downloaded bytes")
                 }
                 info
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 loggingPort.error(TAG, "Error getting work info: ${e.message}")
                 null

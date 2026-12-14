@@ -5,7 +5,7 @@ import com.browntowndev.enclave.domain.model.artifact.mergeArtifactGenerationReq
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
-import com.browntowndev.enclave.domain.model.chat.ChatInferenceUserErrorMapper
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
@@ -130,20 +130,26 @@ internal class ChatGenerationAccumulatorManager(
 
             is MessageGenerationState.Failed -> {
                 getOrCreateAccumulator(state.modelType).apply {
-                    val userError = ChatInferenceUserErrorMapper.map(state.error)
-                    failureErrorCategory = userError.category
-                    val errorText = userError.formatForMessage()
-                    // Append as a transcript segment so the error is visible in the
-                    // rendered message, not just in the copied content. Partial streamed
-                    // text stays in place above it.
-                    if (content.isBlank()) {
-                        appendContent(errorText)
-                    } else {
-                        appendContent("\n\n$errorText")
-                    }
+                    // Record the typed classification only (ENC-275): rendered
+                    // copy is presentation's job, derived from these fields at
+                    // the display boundary. Accumulated content keeps whatever
+                    // partial streamed text was generated before the failure.
+                    val failure = ChatInferenceErrorClassifier.classify(state.error)
+                    failureErrorCategory = failure.category
+                    failureKind = failure.kind
+                    failureProviderDetail = failure.providerDetail
                     isComplete = true
                     currentState = MessageState.COMPLETE
                 }
+            }
+
+            is MessageGenerationState.CompletedButNotSaved -> {
+                // Persistence failed for the whole turn, so every accumulated
+                // message is flagged not-saved while keeping its generated content.
+                if (_messages.isEmpty()) {
+                    getOrCreateAccumulator(state.modelType)
+                }
+                flagCompletedButNotSaved()
             }
         }
 
@@ -173,6 +179,9 @@ internal class ChatGenerationAccumulatorManager(
                         isComplete = messageSnapshot.isComplete
                         currentState = messageSnapshot.messageState
                         failureErrorCategory = messageSnapshot.failureErrorCategory
+                        failureKind = messageSnapshot.failureKind
+                        failureProviderDetail = messageSnapshot.failureProviderDetail
+                        completedButNotSaved = messageSnapshot.completedButNotSaved
                     }
                 }
 
@@ -220,16 +229,40 @@ internal class ChatGenerationAccumulatorManager(
             messages = _messages.mapValues { (_, accumulator) -> accumulator.toSnapshot() },
         )
 
+    /**
+     * Flags every non-failed accumulator as completed-but-not-saved after a
+     * failed final persist. Callers gate this to successful turns; failed
+     * accumulators keep their failure semantics and are never flagged.
+     */
+    suspend fun markCompletedButNotSaved(): AccumulatedMessages {
+        if (_messages.isEmpty()) {
+            getOrCreateAccumulator(defaultModelTypeForMode())
+        }
+        flagCompletedButNotSaved()
+        return toMessagesState()
+    }
+
+    private fun flagCompletedButNotSaved() {
+        _messages.values.forEach { accumulator ->
+            if (accumulator.failureErrorCategory == null) {
+                accumulator.completedButNotSaved = true
+                accumulator.isComplete = true
+                accumulator.currentState = MessageState.COMPLETE
+            }
+        }
+    }
+
+    private fun defaultModelTypeForMode(): ModelType =
+        when (mode) {
+            Mode.FAST -> ModelType.FAST
+            Mode.THINKING -> ModelType.THINKING
+            Mode.COUNCIL -> ModelType.DRAFT_ONE
+            Mode.OTHER -> ModelType.FAST
+        }
+
     suspend fun markIncompleteAsCancelled() {
         if (_messages.isEmpty()) {
-            val defaultModelType =
-                when (mode) {
-                    Mode.FAST -> ModelType.FAST
-                    Mode.THINKING -> ModelType.THINKING
-                    Mode.COUNCIL -> ModelType.DRAFT_ONE
-                    Mode.OTHER -> ModelType.FAST
-                }
-            getOrCreateAccumulator(defaultModelType)
+            getOrCreateAccumulator(defaultModelTypeForMode())
         }
 
         _messages.values.filter { !it.isComplete }.forEach { accumulator ->
@@ -281,6 +314,7 @@ internal class ChatGenerationAccumulatorManager(
     }
 }
 
+@Suppress("LongParameterList")
 internal class MessageAccumulator(
     val messageId: MessageId,
     val modelType: ModelType,
@@ -292,6 +326,7 @@ internal class MessageAccumulator(
     currentState: MessageState = MessageState.PROCESSING,
     pipelineStep: PipelineStep? = null,
     failureErrorCategory: ChatInferenceErrorCategory? = null,
+    completedButNotSaved: Boolean = false,
     webSearchSources: MutableList<WebSearchSource> = mutableListOf(),
     artifacts: MutableList<ArtifactGenerationRequest> = mutableListOf(),
     generatedMediaUris: MutableList<String> = mutableListOf(),
@@ -371,6 +406,30 @@ internal class MessageAccumulator(
         }
 
     var failureErrorCategory: ChatInferenceErrorCategory? = failureErrorCategory
+        set(value) {
+            if (field != value) {
+                field = value
+                markScalarDirty()
+            }
+        }
+
+    var failureKind: ChatInferenceFailureKind? = null
+        set(value) {
+            if (field != value) {
+                field = value
+                markScalarDirty()
+            }
+        }
+
+    var failureProviderDetail: String? = null
+        set(value) {
+            if (field != value) {
+                field = value
+                markScalarDirty()
+            }
+        }
+
+    var completedButNotSaved: Boolean = completedButNotSaved
         set(value) {
             if (field != value) {
                 field = value
@@ -645,6 +704,9 @@ internal class MessageAccumulator(
             transcriptSegments = toTranscriptSegments(finalizeOpenThinking = shouldFinalizeOpenThinking),
             telemetryRows = telemetryRows.toList(),
             failureErrorCategory = failureErrorCategory,
+            failureKind = failureKind,
+            failureProviderDetail = failureProviderDetail,
+            completedButNotSaved = completedButNotSaved,
         ).also { snapshot ->
             cachedSnapshot = snapshot
             cachedSnapshotVersion = snapshotVersion

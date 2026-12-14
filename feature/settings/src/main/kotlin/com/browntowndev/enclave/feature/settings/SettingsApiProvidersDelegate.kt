@@ -108,33 +108,29 @@ internal class SettingsApiProvidersDelegate
 
         fun onFetchApiModels(
             scope: CoroutineScope,
-            tag: String,
             apiState: MutableStateFlow<ApiProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
-        ) = byokCoordinator.onFetchApiModels(scope, tag, apiState, currentApiKey)
+        ) = byokCoordinator.onFetchApiModels(scope, apiState, currentApiKey)
 
         fun onSaveApiCredentials(
             scope: CoroutineScope,
-            tag: String,
             apiState: MutableStateFlow<ApiProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
             onSuccess: (ApiModelAssetUi, ApiModelConfigUi?) -> Unit,
             onShowSnackbar: (String) -> Unit,
-        ) = byokCoordinator.onSaveApiCredentials(scope, tag, apiState, currentApiKey, onSuccess, onShowSnackbar)
+        ) = byokCoordinator.onSaveApiCredentials(scope, apiState, currentApiKey, onSuccess, onShowSnackbar)
 
         fun onFetchTtsModels(
             scope: CoroutineScope,
-            tag: String,
             ttsState: MutableStateFlow<TtsProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
-        ) = ttsCoordinator.onFetchTtsModels(scope, tag, ttsState, currentApiKey)
+        ) = ttsCoordinator.onFetchTtsModels(scope, ttsState, currentApiKey)
 
         fun onFetchLiveVoiceModels(
             scope: CoroutineScope,
-            tag: String,
             liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
-        ) = liveVoiceCoordinator.onFetchLiveVoiceModels(scope, tag, liveVoiceState, currentApiKey)
+        ) = liveVoiceCoordinator.onFetchLiveVoiceModels(scope, liveVoiceState, currentApiKey)
 
         fun onStartCreateTtsProviderAsset(ttsState: MutableStateFlow<TtsProvidersTransientState>) =
             ttsCoordinator.onStartCreateTtsProviderAsset(ttsState)
@@ -145,93 +141,83 @@ internal class SettingsApiProvidersDelegate
 
         fun onTtsAssetFieldChange(
             scope: CoroutineScope,
-            tag: String,
             ttsState: MutableStateFlow<TtsProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
             assignmentsUseCases: SettingsAssignmentUseCases,
             asset: TtsProviderAssetUi,
-        ) = ttsCoordinator.onTtsAssetFieldChange(scope, tag, ttsState, currentApiKey, assignmentsUseCases, asset)
+        ) = ttsCoordinator.onTtsAssetFieldChange(scope, ttsState, currentApiKey, assignmentsUseCases, asset)
 
         fun onSelectTtsProviderAsset(
             scope: CoroutineScope,
-            tag: String,
             ttsState: MutableStateFlow<TtsProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
             asset: TtsProviderAssetUi?,
-        ) = ttsCoordinator.onSelectTtsProviderAsset(scope, tag, ttsState, currentApiKey, asset)
+        ) = ttsCoordinator.onSelectTtsProviderAsset(scope, ttsState, currentApiKey, asset)
 
         fun onLiveVoiceAssetFieldChange(
             scope: CoroutineScope,
-            tag: String,
             liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
             assignmentsUseCases: SettingsAssignmentUseCases,
             asset: LiveVoiceProviderAssetUi,
-        ) = liveVoiceCoordinator.onLiveVoiceAssetFieldChange(scope, tag, liveVoiceState, currentApiKey, assignmentsUseCases, asset)
+        ) = liveVoiceCoordinator.onLiveVoiceAssetFieldChange(scope, liveVoiceState, currentApiKey, assignmentsUseCases, asset)
 
         fun onSelectLiveVoiceProviderAsset(
             scope: CoroutineScope,
-            tag: String,
             liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
             asset: LiveVoiceProviderAssetUi?,
-        ) = liveVoiceCoordinator.onSelectLiveVoiceProviderAsset(scope, tag, liveVoiceState, currentApiKey, asset)
+        ) = liveVoiceCoordinator.onSelectLiveVoiceProviderAsset(scope, liveVoiceState, currentApiKey, asset)
 
         fun onSaveTtsProvider(
             scope: CoroutineScope,
-            tag: String,
             ttsState: MutableStateFlow<TtsProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
             assignmentsUseCases: SettingsAssignmentUseCases,
             onSuccess: () -> Unit,
-        ) = ttsCoordinator.onSaveTtsProvider(scope, tag, ttsState, currentApiKey, assignmentsUseCases, onSuccess)
+        ) = ttsCoordinator.onSaveTtsProvider(scope, ttsState, currentApiKey, assignmentsUseCases, onSuccess)
 
         fun onSaveLiveVoiceProvider(
             scope: CoroutineScope,
-            tag: String,
             liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
             assignmentsUseCases: SettingsAssignmentUseCases,
             onSuccess: () -> Unit,
-        ) = liveVoiceCoordinator.onSaveLiveVoiceProvider(scope, tag, liveVoiceState, currentApiKey, assignmentsUseCases, onSuccess)
+        ) = liveVoiceCoordinator.onSaveLiveVoiceProvider(scope, liveVoiceState, currentApiKey, assignmentsUseCases, onSuccess)
 
         fun onStartCreateMediaProviderAsset(mediaState: MutableStateFlow<MediaProvidersTransientState>) =
             mediaCoordinator.onStartCreateMediaProviderAsset(mediaState)
 
         fun onMediaAssetFieldChange(
             scope: CoroutineScope,
-            tag: String,
             mediaState: MutableStateFlow<MediaProvidersTransientState>,
             apiState: MutableStateFlow<ApiProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
             assignmentsUseCases: SettingsAssignmentUseCases,
             asset: MediaProviderAssetUi,
-        ) = mediaCoordinator.onMediaAssetFieldChange(scope, tag, mediaState, apiState, currentApiKey, assignmentsUseCases, asset)
+        ) = mediaCoordinator.onMediaAssetFieldChange(scope, mediaState, apiState, currentApiKey, assignmentsUseCases, asset)
 
         fun onFetchMediaModels(
             scope: CoroutineScope,
-            tag: String,
             mediaState: MutableStateFlow<MediaProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
-        ) = mediaCoordinator.onFetchMediaModels(scope, tag, mediaState, currentApiKey)
+        ) = mediaCoordinator.onFetchMediaModels(scope, mediaState, currentApiKey)
 
         fun onSelectMediaProviderAsset(
             scope: CoroutineScope,
-            tag: String,
             mediaState: MutableStateFlow<MediaProvidersTransientState>,
             apiState: MutableStateFlow<ApiProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
             asset: MediaProviderAssetUi?,
-        ) = mediaCoordinator.onSelectMediaProviderAsset(scope, tag, mediaState, apiState, currentApiKey, asset)
+        ) = mediaCoordinator.onSelectMediaProviderAsset(scope, mediaState, apiState, currentApiKey, asset)
 
         fun onSaveMediaProvider(
             scope: CoroutineScope,
-            tag: String,
             mediaState: MutableStateFlow<MediaProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
             assignmentsUseCases: SettingsAssignmentUseCases,
             onSuccess: () -> Unit,
-        ) = mediaCoordinator.onSaveMediaProvider(scope, tag, mediaState, currentApiKey, assignmentsUseCases, onSuccess)
+        ) = mediaCoordinator.onSaveMediaProvider(scope, mediaState, currentApiKey, assignmentsUseCases, onSuccess)
 
         fun onStartCreateApiModelAsset(apiState: MutableStateFlow<ApiProvidersTransientState>) =
             byokCoordinator.onStartCreateApiModelAsset(apiState)
@@ -239,44 +225,38 @@ internal class SettingsApiProvidersDelegate
         fun onDeleteApiModelAsset(
             scope: CoroutineScope,
             deletionState: MutableStateFlow<DeletionTransientState>,
-            tag: String,
             id: ApiCredentialsId,
             onSuccess: () -> Unit = {},
-        ) = byokCoordinator.onDeleteApiModelAsset(scope, deletionState, tag, id, onSuccess)
+        ) = byokCoordinator.onDeleteApiModelAsset(scope, deletionState, id, onSuccess)
 
         fun onDeleteApiModelConfig(
             scope: CoroutineScope,
             deletionState: MutableStateFlow<DeletionTransientState>,
-            tag: String,
             id: ApiModelConfigurationId,
             onSuccess: () -> Unit,
-        ) = byokCoordinator.onDeleteApiModelConfig(scope, deletionState, tag, id, onSuccess)
+        ) = byokCoordinator.onDeleteApiModelConfig(scope, deletionState, id, onSuccess)
 
         fun onDeleteTtsProviderAsset(
             scope: CoroutineScope,
-            tag: String,
             id: com.browntowndev.enclave.domain.model.config.TtsProviderId,
-        ) = ttsCoordinator.onDeleteTtsProviderAsset(scope, tag, id)
+        ) = ttsCoordinator.onDeleteTtsProviderAsset(scope, id)
 
         fun onDeleteLiveVoiceProviderAsset(
             scope: CoroutineScope,
-            tag: String,
             id: com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId,
             assignmentsUseCases: SettingsAssignmentUseCases,
-        ) = liveVoiceCoordinator.onDeleteLiveVoiceProviderAsset(scope, tag, id, assignmentsUseCases)
+        ) = liveVoiceCoordinator.onDeleteLiveVoiceProviderAsset(scope, id, assignmentsUseCases)
 
         fun onDeleteMediaProviderAsset(
             scope: CoroutineScope,
-            tag: String,
             id: com.browntowndev.enclave.domain.model.config.MediaProviderId,
-        ) = mediaCoordinator.onDeleteMediaProviderAsset(scope, tag, id)
+        ) = mediaCoordinator.onDeleteMediaProviderAsset(scope, id)
 
         fun onSaveApiModelConfig(
             scope: CoroutineScope,
-            tag: String,
             apiState: MutableStateFlow<ApiProvidersTransientState>,
             onSuccess: () -> Unit,
-        ) = byokCoordinator.onSaveApiModelConfig(scope, tag, apiState, onSuccess)
+        ) = byokCoordinator.onSaveApiModelConfig(scope, apiState, onSuccess)
 
         fun onTestApiProviderConnection(
             scope: CoroutineScope,

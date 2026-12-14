@@ -135,6 +135,52 @@ class ArtifactToolExecutorImplTest {
         }
 
     @Test
+    fun `appendBlocks embedding CancellationException cancels the loop instead of continuing`() =
+        runTest {
+            val docDao = FakeDocumentDao()
+            docDao.documentsById["aid"] =
+                DocumentEntity(
+                    id = "aid",
+                    messageId = MessageId("assistant-123"),
+                    title = "${enc}T",
+                    author = null,
+                    targetFormat = MimeType.PDF,
+                    json = """$enc{"version":"1.0","metadata":{"title":"T"},"blocks":[]}""",
+                )
+            val embeddingEngine =
+                FakeEmbeddingEngine().apply {
+                    failure = kotlinx.coroutines.CancellationException("embedding cancelled")
+                }
+            val externalScope = TestScope()
+            val cut =
+                ArtifactToolExecutor(
+                    documentDao = docDao,
+                    embeddingDao = FakeEmbeddingDao(),
+                    embeddingEngine = embeddingEngine,
+                    documentValidation = documentValidation,
+                    localEncryption = FakeLocalDataEncryptionService(),
+                    externalScope = externalScope,
+                )
+            val request =
+                ToolCallRequest(
+                    chatId = ChatId("chat-123"),
+                    userMessageId = MessageId("msg-123"),
+                    assistantMessageId = MessageId("assistant-123"),
+                    toolName = ToolDefinition.APPEND_BLOCKS.name,
+                    argumentsJson =
+                        """{"artifactId":"aid","blocks":[{"type":"paragraph","text":"first"},{"type":"paragraph","text":"second"}],"isComplete":false}""",
+                    provider = "test",
+                    modelType = ModelType.FAST,
+                )
+            val result = cut.execute(request)
+            assertTrue(result.resultJson.contains("\"status\":\"success\""))
+            externalScope.testScheduler.advanceUntilIdle()
+            // Cancellation propagates out of the embedding loop (ENC-774):
+            // the second block is never embedded, unlike the swallow path.
+            assertEquals(1, embeddingEngine.queries.size)
+        }
+
+    @Test
     fun `appendBlocks incomplete includes isComplete reminder in message`() =
         runTest {
             val docDao = FakeDocumentDao()

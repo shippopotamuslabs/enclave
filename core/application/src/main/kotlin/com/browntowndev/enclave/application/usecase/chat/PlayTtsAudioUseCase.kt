@@ -5,6 +5,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.inference.TtsServiceFactoryPort
 import com.browntowndev.enclave.application.port.media.AudioPlayerPort
 import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import javax.inject.Inject
 
 class PlayTtsAudioUseCase
@@ -15,21 +16,22 @@ class PlayTtsAudioUseCase
         private val audioPlayer: AudioPlayerPort,
         private val apiKeyProvider: ApiKeyProviderPort,
     ) {
-        @Suppress("ThrowsCount")
-        suspend operator fun invoke(text: String): Result<Unit> =
-            Result.runCatching {
-                val selection =
-                    resolveAssignedModelSelectionUseCase(ModelType.TTS)
-                        ?: throw IllegalStateException("No TTS provider assigned.")
+        suspend operator fun invoke(text: String): Result<Unit> {
+            val selection =
+                resolveAssignedModelSelectionUseCase(ModelType.TTS)
+                    ?: return Result.failure(IllegalStateException("No TTS provider assigned."))
 
-                val ttsAsset =
-                    selection.ttsAsset
-                        ?: throw IllegalStateException("Assigned TTS model selection is invalid.")
+            val ttsAsset =
+                selection.ttsAsset
+                    ?: return Result.failure(IllegalStateException("Assigned TTS model selection is invalid."))
 
-                val apiKey =
-                    apiKeyProvider.getApiKey(ttsAsset.credentialAlias)
-                        ?: throw IllegalStateException("API key not found for TTS provider: ${ttsAsset.displayName}")
+            val apiKey =
+                apiKeyProvider.getApiKey(ttsAsset.credentialAlias)
+                    ?: return Result.failure(
+                        IllegalStateException("API key not found for TTS provider: ${ttsAsset.displayName}"),
+                    )
 
+            return suspendRunCatching {
                 val ttsService =
                     ttsServiceFactory.create(
                         provider = ttsAsset.provider,
@@ -47,6 +49,7 @@ class PlayTtsAudioUseCase
 
                 audioPlayer.playAudio(audioBytes)
             }
+        }
 
         fun stop() {
             audioPlayer.stop()

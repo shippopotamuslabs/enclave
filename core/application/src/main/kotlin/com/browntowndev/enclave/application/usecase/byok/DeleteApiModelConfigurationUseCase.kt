@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.TransactionProvider
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
@@ -30,15 +31,19 @@ class DeleteApiModelConfigurationUseCaseImpl
             configurationId: ApiModelConfigurationId,
             replacementLocalConfigId: LocalModelConfigurationId?,
             replacementApiConfigId: ApiModelConfigurationId?,
-        ): Result<Unit> =
-            Result.runCatching {
-                val needingReassignment = getModelTypesNeedingReassignment(configurationId)
+        ): Result<Unit> {
+            val needingReassignment =
+                suspendRunCatching { getModelTypesNeedingReassignment(configurationId) }
+                    .getOrElse { return Result.failure(it) }
 
-                if (needingReassignment.isNotEmpty()) {
-                    require(replacementLocalConfigId != null || replacementApiConfigId != null) {
-                        "Reassignment is required but no replacement was provided"
-                    }
+            if (needingReassignment.isNotEmpty()) {
+                if (replacementLocalConfigId == null && replacementApiConfigId == null) {
+                    return Result.failure(
+                        IllegalArgumentException("Reassignment is required but no replacement was provided"),
+                    )
+                }
 
+                suspendRunCatching {
                     needingReassignment.forEach { modelType ->
                         defaultModelRepository.setDefault(
                             modelType = modelType,
@@ -46,12 +51,15 @@ class DeleteApiModelConfigurationUseCaseImpl
                             apiConfigId = replacementApiConfigId,
                         )
                     }
-                }
+                }.getOrElse { return Result.failure(it) }
+            }
 
+            return suspendRunCatching {
                 transactionProvider.runInTransaction {
                     apiModelRepository.deleteConfiguration(configurationId)
                 }
             }
+        }
 
         override suspend fun getModelTypesNeedingReassignment(configurationId: ApiModelConfigurationId): List<ModelType> =
             defaultModelRepository

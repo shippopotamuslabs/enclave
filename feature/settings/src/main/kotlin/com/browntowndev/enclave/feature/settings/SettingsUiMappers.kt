@@ -12,7 +12,6 @@ import com.browntowndev.enclave.core.ui.component.byok.filterDiscoveredModels
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
-import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import javax.inject.Inject
@@ -66,6 +65,14 @@ class ReassignmentOptionUiMapper
             }
     }
 
+/**
+ * Shown when an assignment exists but its stored configuration cannot be
+ * decrypted. Presentation-owned copy (ENC-275), formerly the domain decrypt
+ * exception's user message.
+ */
+private const val MODEL_SETTINGS_DECRYPT_MESSAGE =
+    "Could not read your model settings. Unlock your vault with your password and try again."
+
 internal fun DefaultModelAssignment.toUi(isMultimodal: Boolean = false): DefaultModelAssignmentUi =
     DefaultModelAssignmentUi(
         modelType = modelType.toUi(),
@@ -85,7 +92,7 @@ internal fun DefaultModelAssignment.toUi(isMultimodal: Boolean = false): Default
                         ttsProviderId != null ||
                         mediaProviderId != null ||
                         liveVoiceProviderId != null ->
-                        ActiveModelConfigurationDecryptException.USER_MESSAGE
+                        MODEL_SETTINGS_DECRYPT_MESSAGE
                     else -> "None Assigned"
                 },
         displayLabel = modelType.displayLabel,
@@ -97,7 +104,7 @@ internal fun DefaultModelAssignment.toUi(isMultimodal: Boolean = false): Default
                         apiConfigId != null ||
                         ttsProviderId != null ||
                         liveVoiceProviderId != null ->
-                        ActiveModelConfigurationDecryptException.USER_MESSAGE
+                        MODEL_SETTINGS_DECRYPT_MESSAGE
                     else -> null
                 },
         modelId = modelId,

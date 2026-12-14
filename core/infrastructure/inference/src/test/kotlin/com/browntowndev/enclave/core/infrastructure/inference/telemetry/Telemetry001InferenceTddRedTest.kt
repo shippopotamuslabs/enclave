@@ -1,5 +1,5 @@
-// MockK is used only for Anthropic/OpenAI Java SDK clients (com.anthropic.*, com.openai.*) and the
-// Firebase Crashlytics static facade (com.google.firebase.crashlytics.*), third-party SDK boundaries.
+// MockK is used only for Anthropic/OpenAI Java SDK clients (com.anthropic.*, com.openai.*),
+// third-party SDK boundaries.
 @file:Suppress("ForbiddenMockKInTests")
 
 package com.browntowndev.enclave.core.infrastructure.inference.telemetry
@@ -31,7 +31,6 @@ import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
@@ -42,13 +41,13 @@ import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
-import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
 import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
 import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
+import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import com.browntowndev.enclave.core.infrastructure.inference.AndroidLoggingAdapter
 import com.browntowndev.enclave.core.infrastructure.inference.AnthropicInferenceServiceImpl
 import com.browntowndev.enclave.core.infrastructure.inference.BaseOpenAiSdkInferenceService
@@ -58,7 +57,6 @@ import com.browntowndev.enclave.core.infrastructure.inference.GoogleSdkResult
 import com.browntowndev.enclave.core.infrastructure.inference.RustCompatibleInferenceService
 import com.browntowndev.enclave.core.infrastructure.inference.RustLoopInferenceService
 import com.browntowndev.enclave.core.infrastructure.inference.openai.StreamedOpenAiResponse
-import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.openai.client.OpenAIClient
 import com.openai.models.chat.completions.ChatCompletionCreateParams
 import com.openai.models.responses.ResponseCreateParams
@@ -78,6 +76,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -311,21 +310,22 @@ class Telemetry001InferenceTddRedTest {
             assertEquals(TelemetrySeverity.WARNING, outcome.severity)
         }
 
+    // ENC-281: the adapter is local-only (LocalLoggingPort); exceptional
+    // forwarding is owned by the app-shell composite and covered by
+    // TelemetryLoggingAdapterTest in :app. Crashlytics SDK behavior
+    // itself is covered by TelemetryRouterTest in :data.
     @Test
-    fun `TEL-051 AndroidLoggingAdapter error does not report when throwable is null`() {
-        mockkStatic(FirebaseCrashlytics::class)
-        val crashlytics = mockk<FirebaseCrashlytics>(relaxed = true)
-        every { FirebaseCrashlytics.getInstance() } returns crashlytics
-        val adapter = AndroidLoggingAdapter(enabledErrorTrackingGate())
+    fun `TEL-051 AndroidLoggingAdapter error is local-only when throwable is null`() {
+        val adapter = AndroidLoggingAdapter()
         adapter.error("TestTag", "Test message", null)
-        verify(exactly = 0) { crashlytics.recordException(any()) }
+        val logItem = ShadowLog.getLogsForTag("TestTag").single()
+        assertEquals(Log.ERROR, logItem.type)
+        assertEquals("Test message", logItem.msg)
     }
 
     @Test
-    fun `TEL-052 AndroidLoggingAdapter error handles Crashlytics failure gracefully`() {
-        mockkStatic(FirebaseCrashlytics::class)
-        every { FirebaseCrashlytics.getInstance() } throws RuntimeException("Not initialized")
-        val adapter = AndroidLoggingAdapter(enabledErrorTrackingGate())
+    fun `TEL-052 AndroidLoggingAdapter error is local-only and preserves the throwable locally`() {
+        val adapter = AndroidLoggingAdapter()
         val throwable = RuntimeException("Test")
         adapter.error("TestTag", "Test message", throwable)
         // android.util.Log is shadowed by Robolectric; assert the recorded log instead of a static mock.
@@ -337,18 +337,17 @@ class Telemetry001InferenceTddRedTest {
     }
 
     @Test
-    fun `TEL-053 AndroidLoggingAdapter recordExceptionalFailure uses crashlytics log for breadcrumbs not setCustomKey`() {
-        mockkStatic(FirebaseCrashlytics::class)
-        val crashlytics = mockk<FirebaseCrashlytics>(relaxed = true)
-        every { FirebaseCrashlytics.getInstance() } returns crashlytics
-        val adapter = AndroidLoggingAdapter(enabledErrorTrackingGate())
-        // ENC-271: only the exceptional path reaches Crashlytics.
-        adapter.recordExceptionalFailure("TestTag", "Test message", RuntimeException("Test"))
-        verify {
-            crashlytics.log(match { it.contains("TestTag") && it.contains("Test message") })
-        }
-        verify(exactly = 0) { crashlytics.setCustomKey("LogTag", any<String>()) }
-        verify(exactly = 0) { crashlytics.setCustomKey("Message", any<String>()) }
+    fun `TEL-053 AndroidLoggingAdapter error scrubs message and throwable locally`() {
+        val adapter = AndroidLoggingAdapter()
+        val throwable = RuntimeException("Upstream failed x-api-key=secretTokenValue123")
+        adapter.error("TestTag", "Failed for user@example.com", throwable)
+        val logItem = ShadowLog.getLogsForTag("TestTag").single()
+        assertEquals(Log.ERROR, logItem.type)
+        assertFalse(logItem.msg.contains("user@example.com"))
+        assertTrue(logItem.msg.contains(TelemetryPiiScrubber.REDACTED_EMAIL))
+        val loggedThrowableMsg = logItem.throwable?.message.orEmpty()
+        assertFalse(loggedThrowableMsg.contains("secretTokenValue123"))
+        assertTrue(loggedThrowableMsg.contains(TelemetryPiiScrubber.REDACTED_SECRET))
     }
 
     @Test
@@ -580,7 +579,4 @@ class Telemetry001InferenceTddRedTest {
                 behavior(host)
             }
     }
-
-    private fun enabledErrorTrackingGate(): AutomaticErrorTrackingGate =
-        FakeAutomaticErrorTrackingGate(enabled = true)
 }

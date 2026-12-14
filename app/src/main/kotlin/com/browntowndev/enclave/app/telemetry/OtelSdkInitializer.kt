@@ -5,7 +5,7 @@ import com.browntowndev.enclave.core.infrastructure.data.FirebaseAvailability
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenCache
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.otlpProxyBaseUrl
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
@@ -47,7 +47,7 @@ class OtelSdkInitializer
         private val tokenCache: FirebaseIdTokenCache,
         private val errorTrackingGate: AutomaticErrorTrackingGate,
         private val observeEntitlementStateUseCase: ObserveEntitlementStateUseCase,
-        @InternalTelemetryLogging private val loggingPort: LoggingPort,
+        @InternalTelemetryLogging private val loggingPort: LocalLoggingPort,
     ) {
         @OptIn(Incubating::class)
         fun initialize() {

@@ -226,7 +226,7 @@ class ChatInferenceService : Service() {
                         val failedError = (state as? MessageGenerationState.Failed)?.error
                         val mappedState =
                             if (failedError is ActiveModelConfigurationDecryptException) {
-                                ChatInferenceDecryptFailureMapper.toFailedState(failedError, effectiveModelType)
+                                ChatInferenceDecryptFailureMapper.toFailedState(effectiveModelType)
                             } else {
                                 state
                             }
@@ -247,30 +247,48 @@ class ChatInferenceService : Service() {
                     )
                     cancelChatInferenceUseCase()
                     withContext(NonCancellable) {
-                        persistenceSession.flush(markIncompleteAsCancelled = true)
-                        publishCancelledTerminalSnapshot(
-                            chatId = chatId,
-                            assistantMessageId = assistantMessageId,
-                            persistenceSession = persistenceSession,
-                        )
+                        // Cleanup persists must never double-fault: a persist
+                        // Error here would mask the cancellation being handled.
+                        try {
+                            persistenceSession.flush(markIncompleteAsCancelled = true)
+                        } catch (persistError: Error) {
+                            loggingPort.error(TAG, "Cleanup persist failed with system error", persistError)
+                        }
+                        try {
+                            publishCancelledTerminalSnapshot(
+                                chatId = chatId,
+                                assistantMessageId = assistantMessageId,
+                                persistenceSession = persistenceSession,
+                            )
+                        } catch (persistError: Error) {
+                            loggingPort.error(TAG, "Cancelled snapshot publish failed with system error", persistError)
+                        }
                     }
                     throw e
                 } catch (e: Exception) {
                     loggingPort.error(TAG, "Inference failed in service", e)
-                    publishState(
-                        chatId = chatId,
-                        assistantMessageId = assistantMessageId,
-                        state = MessageGenerationState.Failed(e, effectiveModelType),
-                        persistenceSession = persistenceSession,
-                    )
+                    try {
+                        publishState(
+                            chatId = chatId,
+                            assistantMessageId = assistantMessageId,
+                            state = MessageGenerationState.Failed(e, effectiveModelType),
+                            persistenceSession = persistenceSession,
+                        )
+                    } catch (persistError: Error) {
+                        loggingPort.error(TAG, "Failure publish failed with system error", persistError)
+                    }
                 } catch (e: Throwable) {
                     loggingPort.error(TAG, "Inference failed in service due to system error", e)
-                    publishState(
-                        chatId = chatId,
-                        assistantMessageId = assistantMessageId,
-                        state = MessageGenerationState.Failed(RuntimeException(e), effectiveModelType),
-                        persistenceSession = persistenceSession,
-                    )
+                    try {
+                        publishState(
+                            chatId = chatId,
+                            assistantMessageId = assistantMessageId,
+                            state = MessageGenerationState.Failed(RuntimeException(e), effectiveModelType),
+                            persistenceSession = persistenceSession,
+                        )
+                    } catch (persistError: Error) {
+                        loggingPort.error(TAG, "System-error publish failed with system error", persistError)
+                    }
                 } finally {
                     if (currentJob === this@launch) {
                         currentJob = null

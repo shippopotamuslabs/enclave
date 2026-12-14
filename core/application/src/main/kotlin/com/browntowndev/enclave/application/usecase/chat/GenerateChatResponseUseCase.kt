@@ -9,6 +9,7 @@ import com.browntowndev.enclave.application.port.repository.ActiveModelProviderP
 import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
+import com.browntowndev.enclave.application.services.chat.emitInferenceFailureState
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -17,8 +18,6 @@ import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Mode
-import com.browntowndev.enclave.domain.model.error.InferenceBusyException
-import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryClientBuild
@@ -28,6 +27,7 @@ import com.browntowndev.enclave.domain.model.telemetry.TelemetryProviderKey
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySourceKind
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetryId
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -107,6 +107,7 @@ open class GenerateChatResponseUseCase
                         clock = clock,
                     )
                 var terminalSeen = false
+                var finishedSeen = false
 
                 // Observe extraction events so the accumulator marks sources as extracted
                 // in real time, ensuring the UI shows the “read” indicator during generation
@@ -125,6 +126,9 @@ open class GenerateChatResponseUseCase
                         if (state.isTerminal) {
                             terminalSeen = true
                         }
+                        if (state is MessageGenerationState.Finished) {
+                            finishedSeen = true
+                        }
                         val accumulatedMessages = accumulatorManager.reduce(state)
                         if (!backgroundInferenceEnabled) {
                             activeChatTurnSnapshotPort.publish(
@@ -139,79 +143,145 @@ open class GenerateChatResponseUseCase
                         emit(accumulatedMessages)
                     }
                 } finally {
-                    try {
-                        withContext(NonCancellable + Dispatchers.IO) {
-                            if (!shouldSkipFinalPersistenceForBackgroundCancellation(
-                                    mode = mode,
-                                    backgroundInferenceEnabled = backgroundInferenceEnabled,
-                                    terminalSeen = terminalSeen,
-                                )
-                            ) {
-                                val activeTurnKey =
-                                    ActiveChatTurnKey(
-                                        chatId = chatId,
-                                        assistantMessageId = assistantMessageId,
+                    val notSavedSnapshot =
+                        finalizeTurnPersistence(
+                            accumulatorManager = accumulatorManager,
+                            mode = mode,
+                            backgroundInferenceEnabled = backgroundInferenceEnabled,
+                            terminalSeen = terminalSeen,
+                            finishedSeen = finishedSeen,
+                            userMessageId = userMessageId,
+                            assistantMessageId = assistantMessageId,
+                            chatId = chatId,
+                        )
+                    notSavedSnapshot?.let { snapshot ->
+                        if (!backgroundInferenceEnabled) {
+                            activeChatTurnSnapshotPort.publish(
+                                key = ActiveChatTurnKey(chatId, assistantMessageId),
+                                snapshot = snapshot,
+                            )
+                        }
+                        emit(snapshot)
+                    }
+                }
+            }.buffer(FLOW_BUFFER_SIZE).flowOn(Dispatchers.Default)
+
+        /**
+         * Final-turn persistence, run from the flow's finally under
+         * NonCancellable. Returns the completed-but-not-saved snapshot when
+         * persistence failed for a successful (Finished) turn, else null.
+         * The device lock is always released here. Ordinary reconciliation
+         * failures degrade to persisting the local accumulators as-is;
+         * cancellation propagates, and a persistence Error is rethrown
+         * unchanged instead of being misreported as not-saved.
+         */
+        private suspend fun finalizeTurnPersistence(
+            accumulatorManager: ChatGenerationAccumulatorManager,
+            mode: Mode,
+            backgroundInferenceEnabled: Boolean,
+            terminalSeen: Boolean,
+            finishedSeen: Boolean,
+            userMessageId: MessageId,
+            assistantMessageId: MessageId,
+            chatId: ChatId,
+        ): AccumulatedMessages? {
+            var notSavedSnapshot: AccumulatedMessages? = null
+            try {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    if (!shouldSkipFinalPersistenceForBackgroundCancellation(
+                            mode = mode,
+                            backgroundInferenceEnabled = backgroundInferenceEnabled,
+                            terminalSeen = terminalSeen,
+                        )
+                    ) {
+                        val activeTurnKey =
+                            ActiveChatTurnKey(
+                                chatId = chatId,
+                                assistantMessageId = assistantMessageId,
+                            )
+
+                        // Ordinary reconciliation failures degrade; Error and
+                        // cancellation propagate unchanged.
+                        suspend fun reconcileDegraded(block: suspend () -> Unit) {
+                            val error = suspendRunCatching(block).exceptionOrNull() ?: return
+                            if (error is Error) throw error
+                        }
+
+                        reconcileDegraded {
+                            // Reconcile artifacts from the snapshot port before persisting.
+                            // Artifacts are attached out-of-band via the port, so the local
+                            // accumulator manager might not have them.
+                            val finalSnapshot = activeChatTurnSnapshotPort.getSnapshot(activeTurnKey)
+                            finalSnapshot?.messages?.forEach { (_, snapshot) ->
+                                if (snapshot.artifacts.isNotEmpty()) {
+                                    accumulatorManager.reduce(
+                                        MessageGenerationState.ArtifactsAttached(
+                                            artifacts = snapshot.artifacts,
+                                            modelType = snapshot.modelType,
+                                        ),
                                     )
-
-                                // Reconcile artifacts from the snapshot port before persisting.
-                                // Artifacts are attached out-of-band via the port, so the local
-                                // accumulator manager might not have them.
-                                val finalSnapshot = activeChatTurnSnapshotPort.getSnapshot(activeTurnKey)
-                                finalSnapshot?.messages?.forEach { (id, snapshot) ->
-                                    if (snapshot.artifacts.isNotEmpty()) {
-                                        accumulatorManager.reduce(
-                                            MessageGenerationState.ArtifactsAttached(
-                                                artifacts = snapshot.artifacts,
-                                                modelType = snapshot.modelType,
-                                            ),
-                                        )
-                                    }
-                                    if (snapshot.generatedMediaUris.isNotEmpty()) {
-                                        accumulatorManager.reduce(
-                                            MessageGenerationState.MediaAttached(
-                                                mediaUris = snapshot.generatedMediaUris,
-                                                mediaIds = snapshot.generatedMediaAssetIds,
-                                                mediaTypes = snapshot.generatedMediaTypes,
-                                                prompts = snapshot.generatedMediaPrompts,
-                                                modelType = snapshot.modelType,
-                                            ),
-                                        )
-                                    }
                                 }
-
-                                accumulatorManager.markIncompleteAsCancelled()
-
-                                // Reconcile with the final snapshot from the port to capture any out-of-band
-                                // events like artifact attachments that didn't come through the flow.
-                                val snapshot =
-                                    activeChatTurnSnapshotPort.getSnapshot(
-                                        ActiveChatTurnKey(chatId, assistantMessageId),
+                                if (snapshot.generatedMediaUris.isNotEmpty()) {
+                                    accumulatorManager.reduce(
+                                        MessageGenerationState.MediaAttached(
+                                            mediaUris = snapshot.generatedMediaUris,
+                                            mediaIds = snapshot.generatedMediaAssetIds,
+                                            mediaTypes = snapshot.generatedMediaTypes,
+                                            prompts = snapshot.generatedMediaPrompts,
+                                            modelType = snapshot.modelType,
+                                        ),
                                     )
-                                if (snapshot != null) {
-                                    accumulatorManager.reconcileWithSnapshot(snapshot)
                                 }
+                            }
+                        }
 
-                                persistAccumulatedMessages(accumulatorManager)
+                        accumulatorManager.markIncompleteAsCancelled()
 
-                                // Generate and save embedding for the user message
+                        reconcileDegraded {
+                            // Reconcile with the final snapshot from the port to capture any out-of-band
+                            // events like artifact attachments that didn't come through the flow.
+                            val snapshot = activeChatTurnSnapshotPort.getSnapshot(activeTurnKey)
+                            if (snapshot != null) {
+                                accumulatorManager.reconcileWithSnapshot(snapshot)
+                            }
+                        }
+
+                        val persistenceError =
+                            suspendRunCatching { persistAccumulatedMessages(accumulatorManager) }
+                                .exceptionOrNull()
+
+                        if (persistenceError == null) {
+                            // Messages saved. User-message embedding failure is
+                            // degraded (tolerated) and is not a persistence failure.
+                            suspendRunCatching {
                                 val userMessage = messageRepository.getMessageById(userMessageId)
                                 if (userMessage != null && userMessage.content.text.isNotBlank()) {
                                     val embedding = embeddingEngine.getEmbedding(userMessage.content.text)
                                     messageRepository.saveEmbedding(userMessageId, embedding)
                                 }
-
-                                extractedUrlTracker.clear()
                             }
+                            extractedUrlTracker.clear()
+                        } else if (persistenceError is Error) {
+                            // Messages may already be saved (e.g. embedding
+                            // Error after the DB write): never misreport as
+                            // not-saved; propagate the Error unchanged.
+                            throw persistenceError
+                        } else if (finishedSeen) {
+                            notSavedSnapshot = accumulatorManager.markCompletedButNotSaved()
                         }
-                    } catch (ignored: Throwable) {
-                        // Degraded: post-turn persistence/embedding failure is tolerated;
-                        // the terminal outcome was already emitted to the collector.
-                    }
-                    if (!backgroundInferenceEnabled) {
-                        inferenceLockManager.forceReleaseOnDeviceLock()
+                        // Failed/Blocked/cancelled-incomplete turns: the
+                        // persist was still attempted above, but no
+                        // not-saved marking — those turns keep their
+                        // failure/cancellation semantics.
                     }
                 }
-            }.buffer(FLOW_BUFFER_SIZE).flowOn(Dispatchers.Default)
+            } finally {
+                if (!backgroundInferenceEnabled) {
+                    inferenceLockManager.forceReleaseOnDeviceLock()
+                }
+            }
+            return notSavedSnapshot
+        }
 
         private fun responseModeToMode(responseMode: ChatResponseMode): Mode =
             when (responseMode) {
@@ -403,27 +473,12 @@ open class GenerateChatResponseUseCase
                             toolingEnabled = userHasImage && apiVisionConfigured,
                         ),
                     )
-                } catch (e: InferenceBusyException) {
-                    emitBusyState(ModelType.MAIN, e)
-                } catch (e: IllegalStateException) {
-                    emit(MessageGenerationState.Failed(e, ModelType.MAIN))
-                } catch (e: InferenceIOException) {
-                    emit(MessageGenerationState.Failed(e, ModelType.MAIN))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    emit(MessageGenerationState.Failed(e, ModelType.MAIN))
-                } catch (e: Throwable) {
-                    emit(MessageGenerationState.Failed(RuntimeException(e), ModelType.MAIN))
+                    emitInferenceFailureState(e, ModelType.MAIN)
                 }
             }
-
-        private suspend fun kotlinx.coroutines.flow.FlowCollector<MessageGenerationState>.emitBusyState(
-            modelType: ModelType,
-            exception: InferenceBusyException = InferenceBusyException(),
-        ) {
-            emit(MessageGenerationState.Failed(exception, modelType))
-        }
 
         private fun shouldSkipFinalPersistenceForBackgroundCancellation(
             mode: Mode,

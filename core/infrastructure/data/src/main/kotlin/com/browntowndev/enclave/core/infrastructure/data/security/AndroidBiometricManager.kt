@@ -16,6 +16,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 
 @Singleton
 class AndroidBiometricManager
@@ -95,6 +96,8 @@ class AndroidBiometricManager
 
                 loggingPort.info(TAG, "storeSecureBytesWithCipher: Successfully stored $key")
                 Result.success(Unit)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 loggingPort.error(TAG, "storeSecureBytesWithCipher failed", e)
                 Result.failure(e)

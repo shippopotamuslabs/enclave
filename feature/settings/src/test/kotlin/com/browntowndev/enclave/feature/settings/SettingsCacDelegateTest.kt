@@ -92,7 +92,7 @@ class SettingsCacDelegateTest {
                 )
             val currentPassword = MutableStateFlow(" secret ")
 
-            delegate.onSaveCacSettings(this, "test", editor, currentPassword, onSuccess = {})
+            delegate.onSaveCacSettings(this, editor, currentPassword, onSuccess = {})
             advanceUntilIdle()
 
             assertEquals(
@@ -111,7 +111,7 @@ class SettingsCacDelegateTest {
             val currentPassword = MutableStateFlow("secret")
             var succeeded = false
 
-            delegate.onRemoveCacSettings(this, "test", cacState, currentPassword, onSuccess = { succeeded = true })
+            delegate.onRemoveCacSettings(this, cacState, currentPassword, onSuccess = { succeeded = true })
             advanceUntilIdle()
 
             assertEquals(1, preferencesUseCases.clearCacMcpPassword.callCount)
@@ -133,7 +133,7 @@ class SettingsCacDelegateTest {
                 )
             val currentPassword = MutableStateFlow("secret")
 
-            delegate.onClearCacMcpPassword(this, "test", cacState, currentPassword)
+            delegate.onClearCacMcpPassword(this, cacState, currentPassword)
             advanceUntilIdle()
 
             assertEquals(1, preferencesUseCases.clearCacMcpPassword.callCount)
@@ -165,7 +165,7 @@ class SettingsCacDelegateTest {
             val editor = delegate.buildCacEditorUiState(persisted, cacState.value, "")
             val snackbar = mutableListOf<String>()
 
-            delegate.onCacTestConnection(this, "test", cacState, currentPassword, editor) { snackbar += it }
+            delegate.onCacTestConnection(this, cacState, currentPassword, editor) { snackbar += it }
             advanceUntilIdle()
 
             val state = cacState.value
@@ -193,7 +193,7 @@ class SettingsCacDelegateTest {
             val cacState = MutableStateFlow(CacTransientState())
             val editor = delegate.buildCacEditorUiState(persisted, cacState.value, "")
 
-            delegate.onCacTestConnection(this, "test", cacState, MutableStateFlow(""), editor) {}
+            delegate.onCacTestConnection(this, cacState, MutableStateFlow(""), editor) {}
             advanceUntilIdle()
 
             assertEquals("", cacState.value.defaultEnvironment)
@@ -210,7 +210,7 @@ class SettingsCacDelegateTest {
             val editor = delegate.buildCacEditorUiState(persisted, cacState.value, "")
             val snackbar = mutableListOf<String>()
 
-            delegate.onCacTestConnection(this, "test", cacState, MutableStateFlow(""), editor) { snackbar += it }
+            delegate.onCacTestConnection(this, cacState, MutableStateFlow(""), editor) { snackbar += it }
             advanceUntilIdle()
 
             assertEquals(CacConnectionTestStatus.IDLE, cacState.value.connectionTestStatus)
@@ -233,7 +233,7 @@ class SettingsCacDelegateTest {
             val editor = delegate.buildCacEditorUiState(persisted, cacState.value, "")
             val snackbar = mutableListOf<String>()
 
-            delegate.onCacTestConnection(this, "test", cacState, MutableStateFlow(""), editor) { snackbar += it }
+            delegate.onCacTestConnection(this, cacState, MutableStateFlow(""), editor) { snackbar += it }
             advanceUntilIdle()
 
             assertEquals(CacConnectionTestStatus.SUCCESS, cacState.value.connectionTestStatus)
@@ -252,7 +252,7 @@ class SettingsCacDelegateTest {
                     currentPassword = "entered-secret",
                 )
 
-            delegate.onCacTestConnection(this, "test", cacState, MutableStateFlow("entered-secret"), editor) {}
+            delegate.onCacTestConnection(this, cacState, MutableStateFlow("entered-secret"), editor) {}
             advanceUntilIdle()
 
             assertEquals(
@@ -266,7 +266,7 @@ class SettingsCacDelegateTest {
         runTest {
             val cacState = MutableStateFlow(CacTransientState())
 
-            delegate.onCacTestConnection(this, "test", cacState, MutableStateFlow(""), CacEditorUiState()) {}
+            delegate.onCacTestConnection(this, cacState, MutableStateFlow(""), CacEditorUiState()) {}
             advanceUntilIdle()
 
             assertTrue(testerPort.requests.isEmpty())
@@ -282,10 +282,10 @@ class SettingsCacDelegateTest {
             val cacState = MutableStateFlow(CacTransientState())
             val editor = delegate.buildCacEditorUiState(persisted, cacState.value, "")
 
-            delegate.onCacTestConnection(this, "test", cacState, MutableStateFlow(""), editor) {}
+            delegate.onCacTestConnection(this, cacState, MutableStateFlow(""), editor) {}
             val testingEditor = delegate.buildCacEditorUiState(persisted, cacState.value, "")
             assertEquals(CacConnectionTestStatus.TESTING, testingEditor.connectionTestStatus)
-            delegate.onCacTestConnection(this, "test", cacState, MutableStateFlow(""), testingEditor) {}
+            delegate.onCacTestConnection(this, cacState, MutableStateFlow(""), testingEditor) {}
             advanceUntilIdle()
 
             assertEquals(1, testerPort.requests.size)

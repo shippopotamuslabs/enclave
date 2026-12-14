@@ -13,6 +13,9 @@ import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
@@ -40,15 +43,18 @@ class CacIdleSessionWorkerTest {
     private val sessionPort = FakeCacSessionPort()
     private val bindingStore = FakeCacChatBindingStorePort()
     private val settingsPort = FakeSettingsPort()
+    private val loggingPort = FakeLoggingPort()
+    private val telemetryEventPort = FakeTelemetryEventPort()
 
-    private class IdleWorkerFactory(
+    private inner class IdleWorkerFactory(
         private val useCase: StopIdleCacSessionsUseCase,
     ) : WorkerFactory() {
         override fun createWorker(
             appContext: Context,
             workerClassName: String,
             workerParameters: WorkerParameters,
-        ): ListenableWorker = CacIdleSessionWorker(appContext, workerParameters, useCase, FakeLoggingPort())
+        ): ListenableWorker =
+            CacIdleSessionWorker(appContext, workerParameters, useCase, loggingPort, telemetryEventPort, SystemClock())
     }
 
     @BeforeEach
@@ -96,6 +102,10 @@ class CacIdleSessionWorkerTest {
             val result = buildWorker().doWork()
 
             assertEquals(ListenableWorker.Result.success(), result)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("cac.session.idle.check", outcome.operationName)
+            assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             assertTrue(lifecyclePort.calls.contains("stop:chat-1"))
         }
 
@@ -108,6 +118,46 @@ class CacIdleSessionWorkerTest {
             val result = buildWorker().doWork()
 
             assertEquals(ListenableWorker.Result.success(), result)
+            // Unreachable evaluations are no-ops inside the use case, so the
+            // worker-boundary outcome stays SUCCESS ("checked").
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("cac.session.idle.check", outcome.operationName)
+            assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             assertTrue(lifecyclePort.calls.none { it.startsWith("stop:") })
+        }
+
+    @Test
+    fun `doWork retries with EXPECTED outcome when the check throws`() =
+        runTest {
+            seedIdleBinding()
+            settingsPort.settingsFlowFailure = RuntimeException("settings boom")
+
+            val result = buildWorker().doWork()
+
+            assertEquals(ListenableWorker.Result.retry(), result)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("cac.session.idle.check", outcome.operationName)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(false, outcome.isTerminal)
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
+        }
+
+    @Test
+    fun `cancellation propagates and emits no outcome or exceptional record`() =
+        runTest {
+            seedIdleBinding()
+            settingsPort.settingsFlowFailure = kotlinx.coroutines.CancellationException("cancelled")
+
+            var thrown: kotlinx.coroutines.CancellationException? = null
+            try {
+                buildWorker().doWork()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                thrown = e
+            }
+
+            assertTrue(thrown != null)
+            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 }

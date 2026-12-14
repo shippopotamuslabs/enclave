@@ -11,8 +11,11 @@ import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.application.usecase.inference.ObserveToolExecutionEventsUseCase
+import com.browntowndev.enclave.domain.util.AppendBlocksToolResultParser
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.WebSearchResultParser
+import com.browntowndev.enclave.domain.util.malformedReasonOrNull
+import com.browntowndev.enclave.domain.util.parsedOrNull
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import com.browntowndev.enclave.feature.chat.toUiList
 import com.browntowndev.enclave.feature.chat.mapping.ToolCallBannerMapper
@@ -26,9 +29,6 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import javax.inject.Inject
 
 /** Presentation controller (ENC-525 classification): derives the active-tool-call banner from tool-execution/snapshot event streams; no repository access. */
@@ -162,7 +162,14 @@ class ToolExecutionBannerCoordinator
             val toolNameAtFinish = (activeToolNames[event.eventId] ?: "").lowercase()
             val sources =
                 event.resultJson?.let { raw ->
-                    WebSearchResultParser.parse(MessageId("temp"), raw)
+                    val outcome = WebSearchResultParser.parse(MessageId("temp"), raw)
+                    outcome.malformedReasonOrNull()?.let { reason ->
+                        loggingPort.warning(
+                            TAG,
+                            "tool result web search parse malformed reason=$reason",
+                        )
+                    }
+                    outcome.parsedOrNull() ?: emptyList()
                 } ?: emptyList()
             val artifactId = parseArtifactIdFromResult(event.resultJson)
 
@@ -238,20 +245,10 @@ class ToolExecutionBannerCoordinator
         }
 
         private fun parseArtifactIdFromResult(resultJson: String?): String? =
-            resultJson
-                ?.let { raw ->
-                    runCatching {
-                        jsonParser
-                            .parseToJsonElement(raw)
-                            .jsonObject["artifactId"]
-                            ?.jsonPrimitive
-                            ?.content
-                    }.getOrNull()
-                }?.takeIf { it.isNotBlank() }
+            AppendBlocksToolResultParser.artifactIdFromResultJson(resultJson)
 
         private companion object {
             private const val TAG = "ToolExecutionBannerCoordinator"
             private const val MIN_BANNER_VISIBLE_MS = 1000L
-            private val jsonParser = Json { ignoreUnknownKeys = true }
         }
     }

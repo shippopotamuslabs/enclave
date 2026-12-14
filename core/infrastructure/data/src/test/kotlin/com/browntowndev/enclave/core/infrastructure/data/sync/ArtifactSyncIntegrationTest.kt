@@ -35,6 +35,8 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomR
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -85,6 +87,7 @@ class ArtifactSyncIntegrationTest {
             override suspend fun <T> runInTransaction(block: suspend () -> T): T = block()
         }
     private val loggingPort = FakeLoggingPort()
+    private val telemetryEventPort = FakeTelemetryEventPort()
     private val cryptoManager = FakeCryptoManagerPort()
     private val userIdProvider: () -> String? = { "user123" }
 
@@ -433,6 +436,8 @@ class ArtifactSyncIntegrationTest {
                 loggingPort,
                 userIdProvider,
                 syncTrigger,
+                telemetryEventPort,
+                SystemClock(),
             )
     }
 }

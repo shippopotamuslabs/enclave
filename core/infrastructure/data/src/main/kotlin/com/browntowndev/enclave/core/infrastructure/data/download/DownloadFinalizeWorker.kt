@@ -4,17 +4,25 @@ import android.app.ForegroundServiceStartNotAllowedException
 import android.content.Context
 import androidx.annotation.Keep
 import androidx.hilt.work.HiltWorker
-import androidx.work.CoroutineWorker
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.download.FinalizeDownloadUseCase
+import com.browntowndev.enclave.core.infrastructure.data.download.remote.DownloadHttpErrors
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.download.ModelConfig
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.formatBytes
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -34,9 +42,19 @@ class DownloadFinalizeWorker
         private val finalizeDownloadUseCase: FinalizeDownloadUseCase,
         private val notificationManager: DownloadNotificationManager,
         private val logger: LoggingPort,
-    ) : CoroutineWorker(context, workerParams) {
+        private val telemetryEventPort: TelemetryEventPort,
+        private val clock: Clock,
+    ) : TelemetryCoroutineWorker(context, workerParams, telemetryEventPort, logger, clock) {
+        override val telemetryOperationName: String = OPERATION_NAME
+        override val telemetryTag: String = TAG
+
+        override val telemetryRetryFallbackMessage: String = "finalize_retry"
+
+        override val telemetryFailureFallbackMessage: String = "finalize_failed"
+
         companion object {
             private const val TAG = "DownloadFinalizeWorker"
+            const val OPERATION_NAME = "model.finalize"
             private const val NOTIFICATION_TITLE = "Installing Models"
             private const val NOTIFICATION_UPDATE_INTERVAL_MS = 500L
 
@@ -47,7 +65,7 @@ class DownloadFinalizeWorker
 
         private var lastNotificationUpdateMs = 0L
 
-        override suspend fun doWork(): Result {
+        override suspend fun runWork(recorder: WorkerFailureRecorder): Result {
             try {
                 notificationManager.createNotificationChannel()
                 val cancelIntent =
@@ -62,13 +80,16 @@ class DownloadFinalizeWorker
                 )
             } catch (e: ForegroundServiceStartNotAllowedException) {
                 logger.warning(TAG, "Foreground not allowed (app not in foreground), returning retry: ${e.message}")
+                recorder.recordFailure(DownloadHttpErrors.operationErrorType(e), "foreground_not_allowed", e)
                 return Result.retry()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logger.warning(TAG, "Failed to promote finalize worker to foreground: ${e.message}")
             }
 
             return try {
-                runCatching {
+                suspendRunCatching {
                     setProgress(
                         workDataOf(
                             DownloadWorkKeys.KEY_WORKER_STAGE to DownloadWorkKeys.STAGE_FINALIZE,
@@ -78,21 +99,38 @@ class DownloadFinalizeWorker
 
                 val sessionId =
                     inputData.getString(DownloadWorkKeys.KEY_SESSION_ID)
-                        ?: return failWithError("Missing required input: ${DownloadWorkKeys.KEY_SESSION_ID}")
+                        ?: return failWithError(
+                            recorder,
+                            "Missing required input: ${DownloadWorkKeys.KEY_SESSION_ID}",
+                            failure = WorkerFailureContext(OperationErrorType.VALIDATION_FAILED, "missing_session_id"),
+                        )
 
                 val requestKindStr =
                     inputData.getString(DownloadWorkKeys.KEY_REQUEST_KIND)
                         ?: return failWithError(
+                            recorder,
                             "Missing required input: ${DownloadWorkKeys.KEY_REQUEST_KIND}",
                             sessionId,
                             "",
+                            failure = WorkerFailureContext(OperationErrorType.VALIDATION_FAILED, "missing_request_kind"),
                         )
 
                 val requestKind =
                     when (requestKindStr) {
                         REQUEST_INITIALIZE -> FinalizeDownloadUseCase.RequestKind.INITIALIZE
                         REQUEST_RESTORE -> FinalizeDownloadUseCase.RequestKind.RESTORE
-                        else -> return failWithError("Unknown request kind: $requestKindStr", sessionId, requestKindStr)
+                        else ->
+                            return failWithError(
+                                recorder,
+                                "Unknown request kind: $requestKindStr",
+                                sessionId,
+                                requestKindStr,
+                                failure =
+                                    WorkerFailureContext(
+                                        OperationErrorType.VALIDATION_FAILED,
+                                        "unknown_request_kind",
+                                    ),
+                            )
                     }
 
                 val downloadedShasJson = inputData.getString(DownloadWorkKeys.KEY_DOWNLOADED_SHAS) ?: "[]"
@@ -119,19 +157,43 @@ class DownloadFinalizeWorker
                         )
                 ) {
                     FinalizeDownloadUseCase.Outcome.Success -> successResult(sessionId, requestKindStr)
-                    FinalizeDownloadUseCase.Outcome.Retry -> Result.retry()
-                    is FinalizeDownloadUseCase.Outcome.Failure ->
-                        failWithError(outcome.message, sessionId, requestKindStr)
+                    is FinalizeDownloadUseCase.Outcome.Retry -> {
+                        // Classify by the carried fetch cause (message
+                        // fallback) instead of a blanket UNKNOWN, so retry
+                        // telemetry distinguishes 5xx/timeout/offline (ENC-834).
+                        val errorType =
+                            outcome.cause?.let { DownloadHttpErrors.operationErrorType(it) }
+                                ?: DownloadHttpErrors.operationErrorType(outcome.message)
+                        recorder.recordFailure(WorkerFailureContext(errorType, errorType.code, outcome.cause))
+                        Result.retry()
+                    }
+                    is FinalizeDownloadUseCase.Outcome.Failure -> {
+                        val errorType =
+                            outcome.cause?.let { DownloadHttpErrors.operationErrorType(it) }
+                                ?: DownloadHttpErrors.operationErrorType(outcome.message)
+                        failWithError(
+                            recorder,
+                            outcome.message,
+                            sessionId,
+                            requestKindStr,
+                            failure = WorkerFailureContext(errorType, errorType.code, outcome.cause),
+                        )
+                    }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 logger.error(TAG, "Finalization error: ${e.message}", e)
+                val errorType = DownloadHttpErrors.operationErrorType(e)
+                val failure = WorkerFailureContext.forAttempt(errorType, runAttemptCount, e)
                 if (runAttemptCount >= ModelConfig.MAX_RETRY_ATTEMPTS) {
                     failWithError(
+                        recorder,
                         "Finalization failed after ${runAttemptCount + 1} attempts: ${e.message}",
+                        failure = failure,
                     )
                 } else {
+                    recorder.recordFailure(failure)
                     Result.retry()
                 }
             }
@@ -154,7 +216,7 @@ class DownloadFinalizeWorker
             bytesExtracted: Long,
             totalBytes: Long,
         ) {
-            runCatching {
+            suspendRunCatching {
                 setProgress(
                     workDataOf(
                         DownloadWorkKeys.KEY_WORKER_STAGE to DownloadWorkKeys.STAGE_FINALIZE,
@@ -207,11 +269,14 @@ class DownloadFinalizeWorker
             }
 
         private fun failWithError(
+            recorder: WorkerFailureRecorder,
             errorMessage: String,
             sessionId: String = "",
             requestKind: String = "",
-        ): Result =
-            Result.failure(
+            failure: WorkerFailureContext,
+        ): Result {
+            recorder.recordFailure(failure)
+            return Result.failure(
                 workDataOf(
                     DownloadWorkKeys.KEY_ERROR_MESSAGE to errorMessage,
                     DownloadWorkKeys.KEY_SESSION_ID to sessionId,
@@ -219,4 +284,5 @@ class DownloadFinalizeWorker
                     DownloadWorkKeys.KEY_WORKER_STAGE to DownloadWorkKeys.STAGE_FINALIZE,
                 ),
             )
+        }
     }

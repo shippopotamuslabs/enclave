@@ -2,6 +2,7 @@ package com.browntowndev.enclave.application.usecase.settings
 
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl
@@ -51,6 +52,9 @@ private class RecordingSetDefaultModelUseCase : SetDefaultModelUseCase {
 
     val calls = mutableListOf<Call>()
 
+    /** Outcomes returned in order; [SetDefaultModelOutcome.Success] once exhausted. */
+    val outcomeQueue = mutableListOf<SetDefaultModelOutcome>()
+
     override suspend fun invoke(
         modelType: ModelType,
         localConfigId: LocalModelConfigurationId?,
@@ -58,8 +62,9 @@ private class RecordingSetDefaultModelUseCase : SetDefaultModelUseCase {
         ttsProviderId: TtsProviderId?,
         mediaProviderId: MediaProviderId?,
         liveVoiceProviderId: LiveVoiceProviderId?,
-    ) {
+    ): SetDefaultModelOutcome {
         calls += Call(modelType, localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId)
+        return if (outcomeQueue.isEmpty()) SetDefaultModelOutcome.Success else outcomeQueue.removeAt(0)
     }
 }
 
@@ -243,6 +248,24 @@ class AutoAssignLocalModelsUseCaseTest {
 
             val textSlots =
                 ModelType.entries.filter { it.isTextModel && it != ModelType.VISION }
+            textSlots.forEach { slot ->
+                assertAssigned(modelType = slot, localConfigId = localConfigId)
+            }
+        }
+
+    @Test
+    fun `rejected first assignment does not stop later slots`() =
+        runTest {
+            setDefaultModelUseCase.outcomeQueue +=
+                SetDefaultModelOutcome.InvalidAssignment("Candidate rejected for this slot.")
+            val useCase = buildUseCase(localAssets = listOf(localAsset))
+
+            useCase()
+
+            val textSlots =
+                ModelType.entries.filter { it.isTextModel && it != ModelType.VISION }
+            // Every text slot was still attempted after the first rejection.
+            assertTrue(setDefaultModelUseCase.calls.size > 1)
             textSlots.forEach { slot ->
                 assertAssigned(modelType = slot, localConfigId = localConfigId)
             }

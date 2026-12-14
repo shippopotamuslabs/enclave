@@ -11,6 +11,10 @@ import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.Messa
 import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.util.ArtifactBlockUtil
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import javax.inject.Inject
@@ -28,6 +32,12 @@ class EmbeddingRegenerationStoreAdapter
         private val messageRepository: MessagePort,
         private val localEncryption: LocalDataEncryptionService,
     ) : EmbeddingRegenerationStorePort {
+        private companion object {
+            // ENC-782: singleton Json (identical config to the former
+            // per-call allocation in documentBlockTexts).
+            val json = Json { ignoreUnknownKeys = true }
+        }
+
         override suspend fun allMessageIds(): List<String> = messageDao.getAllIds().map { it.value }
 
         override suspend fun allMemoryIds(): List<String> = memoriesDao.getAllIds()
@@ -64,10 +74,13 @@ class EmbeddingRegenerationStoreAdapter
             embeddingDao.insertEmbeddingMetadata(EmbeddingEntity(id, contentHash))
         }
 
-        override suspend fun documentJson(id: String): String? {
+        override suspend fun documentBlockTexts(id: String): List<String>? {
             val entity = documentDao.getDocumentById(id) ?: return null
             val jsonAad = AadContext("DocumentEntity", "json", id).toBytes()
-            return localEncryption.decryptString(entity.json, jsonAad)
+            val jsonText = localEncryption.decryptString(entity.json, jsonAad)
+            val doc = json.parseToJsonElement(jsonText) as JsonObject
+            val blocks = doc["blocks"] as? JsonArray ?: return emptyList()
+            return blocks.map { block -> ArtifactBlockUtil.getVisibleText(block) }
         }
 
         override suspend fun recordDocumentBlockEmbedding(

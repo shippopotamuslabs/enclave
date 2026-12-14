@@ -1,10 +1,14 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
+import com.browntowndev.enclave.application.usecase.share.ShareFailureException
+import com.browntowndev.enclave.application.usecase.share.ShareFailureKind
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.share.ShareOption
 import com.browntowndev.enclave.domain.model.share.SharedChat
 import com.browntowndev.enclave.feature.chat.FakeImportSharedChatUseCase
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.feature.chat.FakeShareChatUseCase
 import app.cash.turbine.test
 import com.browntowndev.enclave.feature.chat.ShareState
@@ -20,6 +24,8 @@ import org.junit.jupiter.api.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatShareCoordinatorTest {
+    private val errorHandler = FakeViewModelErrorHandler()
+
     @Test
     fun onActiveChatChanged_clearsStaleShareUrlCache() =
         runTest {
@@ -36,7 +42,7 @@ class ChatShareCoordinatorTest {
                             ),
                         )
                 }
-            val coordinator = ChatShareCoordinator(shareChatUseCase, FakeImportSharedChatUseCase())
+            val coordinator = ChatShareCoordinator(shareChatUseCase, FakeImportSharedChatUseCase(), errorHandler)
             val chatA = ChatId("chat-a")
             val messageId = MessageId("msg-1")
             val option = ShareOption.SingleTurn(chatA, messageId)
@@ -71,7 +77,7 @@ class ChatShareCoordinatorTest {
         runTest {
             val shareChatUseCase = FakeShareChatUseCase().apply { getSharedChatResult = Result.success(sharedChat()) }
             val importUseCase = FakeImportSharedChatUseCase()
-            val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase)
+            val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase, errorHandler)
 
             coordinator.onLoadSharedChat(this, "share-1", "key")
             advanceUntilIdle()
@@ -86,7 +92,7 @@ class ChatShareCoordinatorTest {
             val shareChatUseCase = FakeShareChatUseCase().apply { getSharedChatResult = Result.success(sharedChat()) }
             val importUseCase =
                 FakeImportSharedChatUseCase().apply { result = ChatId("imported-chat") }
-            val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase)
+            val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase, errorHandler)
 
             coordinator.shareUiEvents.test {
                 coordinator.onLoadSharedChat(this, "share-1", "key")
@@ -106,7 +112,7 @@ class ChatShareCoordinatorTest {
         runTest {
             val shareChatUseCase = FakeShareChatUseCase().apply { getSharedChatResult = Result.success(sharedChat()) }
             val importUseCase = FakeImportSharedChatUseCase()
-            val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase)
+            val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase, errorHandler)
 
             coordinator.onLoadSharedChat(this, "share-1", "key")
             advanceUntilIdle()
@@ -128,7 +134,7 @@ class ChatShareCoordinatorTest {
                     result = ChatId("imported-chat")
                     this.gate = gate
                 }
-            val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase)
+            val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase, errorHandler)
 
             coordinator.shareUiEvents.test {
                 coordinator.onLoadSharedChat(this, "share-1", "key")
@@ -162,7 +168,7 @@ class ChatShareCoordinatorTest {
                     result = ChatId("imported-chat")
                     this.gate = gate
                 }
-            val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase)
+            val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase, errorHandler)
 
             coordinator.shareUiEvents.test {
                 coordinator.onLoadSharedChat(this, "share-1", "key")
@@ -191,7 +197,7 @@ class ChatShareCoordinatorTest {
                     result = ChatId("imported-chat")
                     this.gate = gate
                 }
-            val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase)
+            val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase, errorHandler)
 
             coordinator.shareUiEvents.test {
                 coordinator.onLoadSharedChat(this, "share-1", "key")
@@ -236,7 +242,7 @@ class ChatShareCoordinatorTest {
                 FakeImportSharedChatUseCase().apply {
                     failure = IllegalStateException("persist failed")
                 }
-            val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase)
+            val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase, errorHandler)
 
             coordinator.shareUiEvents.test {
                 coordinator.onLoadSharedChat(this, "share-1", "key")
@@ -274,7 +280,7 @@ class ChatShareCoordinatorTest {
                 }
             val importUseCase =
                 FakeImportSharedChatUseCase().apply { result = ChatId("imported-chat") }
-            val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase)
+            val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase, errorHandler)
 
             coordinator.shareUiEvents.test {
                 // Slow load launched first, still in flight...
@@ -311,12 +317,67 @@ class ChatShareCoordinatorTest {
         runTest {
             val shareChatUseCase = FakeShareChatUseCase().apply { getSharedChatResult = Result.success(null) }
             val importUseCase = FakeImportSharedChatUseCase()
-            val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase)
+            val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase, errorHandler)
 
             coordinator.onLoadSharedChat(this, "share-1", "bad-key")
             advanceUntilIdle()
 
             assertTrue(coordinator.shareState.value is ShareState.Error)
             assertTrue(importUseCase.calls.isEmpty())
+        }
+
+    @Test
+    fun onShareFullChat_typedNetworkFailure_mapsCopyAndReportsExpected() =
+        runTest {
+            val cause = RuntimeException("timeout")
+            val shareChatUseCase =
+                FakeShareChatUseCase().apply {
+                    result =
+                        Result.failure(
+                            ShareFailureException(
+                                ShareFailureKind.NETWORK,
+                                cause,
+                            ),
+                        )
+                }
+            val coordinator = ChatShareCoordinator(shareChatUseCase, FakeImportSharedChatUseCase(), errorHandler)
+            val chatId = ChatId("chat-a")
+
+            coordinator.onShareClick(MessageId("msg-1"), chatId)
+            coordinator.onShareFullChat(this, chatId)
+            advanceUntilIdle()
+
+            assertEquals(
+                ShareState.Error("Check your internet connection and try again."),
+                coordinator.shareState.value,
+            )
+            assertEquals(1, errorHandler.handledRequests.size)
+            val request = errorHandler.handledRequests.single()
+            assertEquals("chat.share.create", request.operationName)
+            assertEquals(
+                FailureClassification.EXPECTED,
+                request.classification,
+            )
+            assertEquals("Check your internet connection and try again.", request.userMessage)
+            assertEquals(cause, request.cause)
+        }
+
+    @Test
+    fun onLoadSharedChat_untypedFailure_mapsGenericCopy() =
+        runTest {
+            val shareChatUseCase =
+                FakeShareChatUseCase().apply {
+                    getSharedChatResult = Result.failure(IllegalStateException("boom NET-1"))
+                }
+            val coordinator = ChatShareCoordinator(shareChatUseCase, FakeImportSharedChatUseCase(), errorHandler)
+
+            coordinator.onLoadSharedChat(this, "share-1", "key")
+            advanceUntilIdle()
+
+            assertEquals(
+                ShareState.Error("Couldn't share this conversation. Please try again."),
+                coordinator.shareState.value,
+            )
+            assertEquals("chat.share.load", errorHandler.handledRequests.single().operationName)
         }
 }

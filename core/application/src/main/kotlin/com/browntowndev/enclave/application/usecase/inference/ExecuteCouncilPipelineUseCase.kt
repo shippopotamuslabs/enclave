@@ -55,14 +55,31 @@ class ExecuteCouncilPipelineUseCase
                 val maxTokensOverride =
                     CouncilPipelinePromptBuilder.calculateMaxTokensForStep(currentStep, activeModelProvider)
                 val result =
-                    executeStepForPipeline(
-                        chatId = chatId,
-                        prompt = prompt,
-                        step = currentStep,
-                        toolingEnabled = currentState.toolingEnabled,
-                        maxTokensOverride = maxTokensOverride,
-                        onThermalCheck = onThermalCheck,
-                    )
+                    try {
+                        executeStepForPipeline(
+                            chatId = chatId,
+                            prompt = prompt,
+                            step = currentStep,
+                            toolingEnabled = currentState.toolingEnabled,
+                            maxTokensOverride = maxTokensOverride,
+                            onThermalCheck = onThermalCheck,
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // The factory fails explicitly when a slot has no
+                        // resolvable model (ENC-790) instead of returning a
+                        // NoOp service: degrade through the same Failed
+                        // envelope as other inference failures, clear the
+                        // persisted pipeline state, and stop the run.
+                        emitPipelineState(
+                            chatId = chatId,
+                            state = MessageGenerationState.Failed(e, modelType),
+                            persistenceSession = persistenceSession,
+                        )
+                        clearPipelineStateUseCase(chatId)
+                        return currentState
+                    }
 
                 currentState = currentState.withStepOutput(currentStep, result)
                 recordPipelineStateUseCase(chatId, currentState)

@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat.components.messagebubble
 
+import com.browntowndev.enclave.core.ui.util.plainTextClipData
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.jupiter.api.Tag
@@ -11,9 +12,9 @@ import org.robolectric.RobolectricTestRunner
 class PlainTextClipDataTest {
     @Test
     fun plainTextClipData_usesStableLabel() {
-        val clipData = plainTextClipData("hello")
+        val clipData = plainTextClipData("Enclave Response", "hello")
 
-        assertEquals(PLAIN_TEXT_CLIP_LABEL, clipData.description.label.toString())
+        assertEquals("Enclave Response", clipData.description.label.toString())
         assertEquals("hello", clipData.getItemAt(0).text.toString())
     }
 }

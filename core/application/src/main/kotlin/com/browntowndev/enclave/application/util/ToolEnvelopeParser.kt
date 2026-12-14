@@ -105,6 +105,21 @@ object ToolEnvelopeParser {
 
     fun extractRequiredMessageId(argumentsJson: String): String = extractRequiredString(argumentsJson, "message_id")
 
+    /**
+     * Reads the `retrieval_hint` field from a spilled tool-result envelope
+     * (ENC-781: envelope parsing owned by this facade; hint interpretation
+     * stays with the caller). Returns null when the envelope carries no
+     * `context_ref` or cannot be parsed.
+     */
+    fun retrievalHintFromSpilledEnvelope(resultJson: String): String? =
+        runCatching {
+            val json = Json.parseToJsonElement(resultJson).jsonObject
+            if (!json.containsKey("context_ref")) {
+                return null
+            }
+            json["retrieval_hint"]?.jsonPrimitive?.content
+        }.getOrNull()
+
     @Suppress("ThrowsCount")
     fun extractRequiredUrls(argumentsJson: String): List<String> {
         parseUrls(argumentsJson)?.let { return it }

@@ -2,29 +2,31 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import android.util.Log
 import androidx.annotation.VisibleForTesting
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
+import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
-import com.google.firebase.crashlytics.FirebaseCrashlytics
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Implementation of [LoggingPort] that uses Android's Log utility.
- * Debug and info logs are gated on [BuildConfig.DEBUG], and warning/error messages plus
- * exception chains are scrubbed before reaching logcat or Crashlytics.
+ * Local-only implementation of [LocalLoggingPort] that uses Android's
+ * Log utility. Debug and info logs are gated on [BuildConfig.DEBUG],
+ * and warning/error messages plus exception chains are scrubbed before
+ * reaching logcat. Exceptional-failure egress (gate, scrub,
+ * Crashlytics) is owned by the telemetry router behind
+ * `ExceptionalFailurePort` (ENC-281); the app-shell composite adapter
+ * pairs this local log with that egress, which keeps the DI graph
+ * acyclic (no Provider-masked cycle).
  */
 @Singleton
 class AndroidLoggingAdapter
     @VisibleForTesting
     internal constructor(
-        private val errorTrackingGate: AutomaticErrorTrackingGate,
         private val isDebug: Boolean,
-    ) : LoggingPort {
+    ) : LocalLoggingPort {
         @Inject
-        constructor(
-            errorTrackingGate: AutomaticErrorTrackingGate,
-        ) : this(errorTrackingGate = errorTrackingGate, isDebug = BuildConfig.DEBUG)
+        constructor() : this(
+            isDebug = BuildConfig.DEBUG,
+        )
 
         override fun debug(
             tag: String,
@@ -61,9 +63,10 @@ class AndroidLoggingAdapter
             )
         }
 
-        // ENC-271: error() is local operational logging only. It never touches
-        // Crashlytics, so expected failures/handled errors cannot pollute the
-        // crash sink. Exceptional failures go through recordExceptionalFailure.
+        // ENC-271: error() is local operational logging only. It never
+        // reaches the crash sink, so expected failures/handled errors
+        // cannot pollute it. Exceptional failures go through the
+        // composite adapter's recordExceptionalFailure (ENC-281).
         override fun error(
             tag: String,
             message: String,
@@ -72,43 +75,13 @@ class AndroidLoggingAdapter
             logLocally(tag, message, throwable)
         }
 
-        override fun recordExceptionalFailure(
-            tag: String,
-            message: String,
-            throwable: Throwable,
-        ) {
-            val (scrubbedMessage, sanitizedThrowable) = logLocally(tag, message, throwable)
-            if (!errorTrackingGate.isAutomaticErrorTrackingEnabled()) {
-                return
-            }
-            // Non-null: recordExceptionalFailure always carries a throwable.
-            publishToCrashlytics(tag, scrubbedMessage, checkNotNull(sanitizedThrowable))
-        }
-
-        // Single scrub-and-log path for both entry points so PII handling
-        // cannot diverge between local error logging and exceptional recording.
         private fun logLocally(
             tag: String,
             message: String,
             throwable: Throwable?,
-        ): Pair<String, Throwable?> {
+        ) {
             val scrubbedMessage = TelemetryPiiScrubber.scrub(message).orEmpty()
             val sanitizedThrowable = throwable?.let(TelemetryPiiScrubber::sanitizeThrowable)
             Log.e(tag, scrubbedMessage, sanitizedThrowable)
-            return scrubbedMessage to sanitizedThrowable
-        }
-
-        private fun publishToCrashlytics(
-            tag: String,
-            scrubbedMessage: String,
-            sanitizedThrowable: Throwable,
-        ) {
-            runCatching {
-                val crashlytics = FirebaseCrashlytics.getInstance()
-                crashlytics.log("$tag: $scrubbedMessage")
-                crashlytics.recordException(sanitizedThrowable)
-            }.onFailure {
-                Log.e("AndroidLoggingAdapter", "Crashlytics not available. Error: $scrubbedMessage", sanitizedThrowable)
-            }
         }
     }

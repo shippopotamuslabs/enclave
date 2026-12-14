@@ -7,10 +7,17 @@ import com.browntowndev.enclave.domain.model.artifact.ExportArtifactDocumentsCom
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.UpdateArtifactExportPreferenceUseCase
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.util.Clock
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel
 import com.browntowndev.enclave.feature.chat.ArtifactExportSheetState
 import com.browntowndev.enclave.feature.chat.ArtifactExportWizardStep
@@ -29,6 +36,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.UUID
 import javax.inject.Inject
 
 /** Presentation controller (ENC-525): export wizard state; document export behind ExportArtifactDocumentsUseCase, message lookup via ChatUseCases, preference persistence via UpdateArtifactExportPreferenceUseCase. */
@@ -39,6 +47,8 @@ class ArtifactExportCoordinator
         private val updateArtifactExportPreferenceUseCase: UpdateArtifactExportPreferenceUseCase,
         private val exportArtifactDocumentsUseCase: ExportArtifactDocumentsUseCase,
         private val loggingPort: LoggingPort,
+        private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
+        private val clock: Clock,
     ) {
         private val _artifactExportSheet = MutableStateFlow<ArtifactExportSheetState>(ArtifactExportSheetState.Hidden)
         val artifactExportSheet: StateFlow<ArtifactExportSheetState> = _artifactExportSheet.asStateFlow()
@@ -117,6 +127,8 @@ class ArtifactExportCoordinator
                         errorMessage = null,
                     ) ?: prev
                 }
+                val startedMs = clock.currentTimeMillis()
+                var outcomeEmitted = false
                 try {
                     val documentJson =
                         resolveExportDocumentJson(visible, currentChatId, initialChatId)
@@ -150,19 +162,68 @@ class ArtifactExportCoordinator
                         )
                     result
                         .onSuccess { outcome ->
+                            outcomeEmitted = true
+                            emitExportOutcome(startedMs, success = true)
                             emitOutcomeMessage(outcome)
                             persistFormatPreferenceIfNeeded(visible.artifactId, format)
                             dismissArtifactExportSheet()
                         }.onFailure { error ->
+                            outcomeEmitted = true
+                            emitExportOutcome(startedMs, success = false)
                             loggingPort.error(TAG, "Artifact export failed", error)
                             showArtifactExportError(error.message ?: "Export failed")
                         }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
+                    if (!outcomeEmitted) emitExportOutcome(startedMs, success = false)
                     loggingPort.error(TAG, "Artifact export failed", e)
                     showArtifactExportError(e.message ?: "Export failed")
                 }
+            }
+        }
+
+        /**
+         * Emits the single operation outcome for one export attempt
+         * (ENC-843), exactly once: the success/failure callbacks set the
+         * emitted flag before calling this, and the catch-Throwable path
+         * emits only when neither callback ran. Expected business
+         * failures (generation/save/share) stay EXPECTED with a bounded
+         * token; emission failure degrades to a local warning.
+         */
+        private suspend fun emitExportOutcome(
+            startedMs: Long,
+            success: Boolean,
+        ) {
+            val nowMs = clock.currentTimeMillis()
+            val outcome =
+                if (success) {
+                    OperationOutcome(
+                        eventId = UUID.randomUUID().toString(),
+                        timestampMs = nowMs,
+                        operationName = OPERATION_NAME,
+                        outcome = OperationOutcomeKind.SUCCESS,
+                        latencyMs = (nowMs - startedMs).coerceAtLeast(0L),
+                    )
+                } else {
+                    OperationOutcome(
+                        eventId = UUID.randomUUID().toString(),
+                        timestampMs = nowMs,
+                        operationName = OPERATION_NAME,
+                        outcome = OperationOutcomeKind.FAILURE,
+                        failureClass = FailureClassification.EXPECTED,
+                        errorType = OperationErrorType.UNKNOWN,
+                        errorMessage = "export_failed",
+                        latencyMs = (nowMs - startedMs).coerceAtLeast(0L),
+                    )
+                }
+            suspendRunCatching {
+                emitOperationOutcomeUseCase(outcome)
+            }.exceptionOrNull()?.let { failure ->
+                loggingPort.warning(
+                    TAG,
+                    "Failed to emit artifact export outcome: ${failure::class.simpleName}",
+                )
             }
         }
 
@@ -184,7 +245,7 @@ class ArtifactExportCoordinator
                 return visible.documentJson
             }
             val chatId = currentChatId ?: initialChatId ?: return null
-            return runCatching {
+            return suspendRunCatching {
                 chatUseCases.getChat(chatId)
                     .first()
                     .firstOrNull { message -> message.id.value == visible.messageId }
@@ -232,5 +293,6 @@ class ArtifactExportCoordinator
 
         private companion object {
             private const val TAG = "ArtifactExportCoordinator"
+            const val OPERATION_NAME = "chat.export.artifacts"
         }
     }

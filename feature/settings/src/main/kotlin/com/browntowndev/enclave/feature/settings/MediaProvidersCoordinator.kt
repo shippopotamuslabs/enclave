@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDetailUseCase
+import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
@@ -11,6 +12,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetU
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.mediaModelTypesFor
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -53,7 +55,6 @@ internal class MediaProvidersCoordinator
 
         fun onMediaAssetFieldChange(
             scope: CoroutineScope,
-            tag: String,
             mediaState: MutableStateFlow<MediaProvidersTransientState>,
             apiState: MutableStateFlow<ApiProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
@@ -87,7 +88,12 @@ internal class MediaProvidersCoordinator
 
             if (asset.id.isNotBlank()) {
                 scope.launch(
-                    errorHandler.coroutineExceptionHandler(tag, "Failed to update default media provider", "Failed to update setting"),
+                    errorHandler.coroutineExceptionHandler(
+                        "settings.providers.media.default.update",
+                        "Failed to update default media provider",
+                        "Failed to update setting",
+                        classification = FailureClassification.EXPECTED,
+                    ),
                 ) {
                     val modelTypes =
                         mediaModelTypesFor(
@@ -101,7 +107,7 @@ internal class MediaProvidersCoordinator
                                 localConfigId = null,
                                 apiConfigId = null,
                                 mediaProviderId = MediaProviderId(asset.id),
-                            )
+                            ).failureOrNull()?.let { throw it }
                         }
                     } else if (previousDraft?.useAsDefault == true) {
                         val previousModelTypes =
@@ -118,19 +124,18 @@ internal class MediaProvidersCoordinator
 
             if (discoveryScopeChanged) {
                 apiState.update { it.copy(discoveredApiModels = emptyList(), discoveredApiModelScope = null) }
-                onFetchMediaModels(scope, tag, mediaState, currentApiKey)
+                onFetchMediaModels(scope, mediaState, currentApiKey)
             } else if (
                 previousDraft?.modelName != asset.modelName &&
                 asset.provider == com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.FAL &&
                 asset.modelName.isNotBlank()
             ) {
-                enrichFalModelTasksIfNeeded(scope, tag, mediaState, currentApiKey, asset)
+                enrichFalModelTasksIfNeeded(scope, mediaState, currentApiKey, asset)
             }
         }
 
         fun onFetchMediaModels(
             scope: CoroutineScope,
-            tag: String,
             mediaState: MutableStateFlow<MediaProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
         ) {
@@ -141,9 +146,10 @@ internal class MediaProvidersCoordinator
             mediaState.update { it.copy(isDiscoveringApiModels = true) }
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    tag,
+                    "settings.providers.media.models.fetch",
                     "Failed to fetch media provider models",
                     "Failed to fetch models",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 try {
@@ -177,7 +183,6 @@ internal class MediaProvidersCoordinator
 
         fun onSelectMediaProviderAsset(
             scope: CoroutineScope,
-            tag: String,
             mediaState: MutableStateFlow<MediaProvidersTransientState>,
             apiState: MutableStateFlow<ApiProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
@@ -194,13 +199,12 @@ internal class MediaProvidersCoordinator
             apiState.update { it.copy(discoveredApiModels = emptyList(), discoveredApiModelScope = null) }
             currentApiKey.value = ""
             if (asset != null) {
-                onFetchMediaModels(scope, tag, mediaState, currentApiKey)
+                onFetchMediaModels(scope, mediaState, currentApiKey)
             }
         }
 
         fun onSaveMediaProvider(
             scope: CoroutineScope,
-            tag: String,
             mediaState: MutableStateFlow<MediaProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
             assignmentsUseCases: SettingsAssignmentUseCases,
@@ -209,7 +213,14 @@ internal class MediaProvidersCoordinator
             val draft = mediaState.value.assetDraft ?: return
             val credentialAlias = resolveMediaCredentialAlias(mediaState.value, draft).orEmpty()
 
-            scope.launch(errorHandler.coroutineExceptionHandler(tag, "Failed to save media provider", "Failed to save provider")) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.providers.media.save",
+                    "Failed to save media provider",
+                    "Failed to save provider",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
                 val mediaId =
                     mediaUseCases.saveMediaProvider(
                         com.browntowndev.enclave.domain.model.config.MediaProviderAsset(
@@ -237,7 +248,7 @@ internal class MediaProvidersCoordinator
                             localConfigId = null,
                             apiConfigId = null,
                             mediaProviderId = mediaId,
-                        )
+                        ).failureOrNull()?.let { throw it }
                     }
                 }
 
@@ -249,7 +260,6 @@ internal class MediaProvidersCoordinator
 
         private fun enrichFalModelTasksIfNeeded(
             scope: CoroutineScope,
-            tag: String,
             mediaState: MutableStateFlow<MediaProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
             draft: MediaProviderAssetUi,
@@ -262,9 +272,10 @@ internal class MediaProvidersCoordinator
 
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    tag,
+                    "settings.providers.media.modelDetails.fetch",
                     "Failed to fetch fal.ai model details",
                     "Failed to fetch model details",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 val detail =
@@ -294,10 +305,16 @@ internal class MediaProvidersCoordinator
 
         fun onDeleteMediaProviderAsset(
             scope: CoroutineScope,
-            tag: String,
             id: com.browntowndev.enclave.domain.model.config.MediaProviderId,
         ) {
-            scope.launch(errorHandler.coroutineExceptionHandler(tag, "Failed to delete media provider", "Failed to delete provider")) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.providers.media.delete",
+                    "Failed to delete media provider",
+                    "Failed to delete provider",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
                 mediaUseCases.deleteMediaProvider(id)
             }
         }

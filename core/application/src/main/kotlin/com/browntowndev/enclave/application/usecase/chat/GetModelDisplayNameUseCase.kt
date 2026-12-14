@@ -6,6 +6,19 @@ import com.browntowndev.enclave.application.port.repository.ActiveModelProviderP
 import javax.inject.Inject
 
 /**
+ * Typed outcome of resolving a model's display name (ENC-275). [DecryptFailed]
+ * means the stored configuration exists but could not be decrypted; presentation
+ * renders its own vault-unlock copy for that branch instead of a name.
+ */
+sealed interface ModelDisplayNameResult {
+    data class Resolved(
+        val name: String,
+    ) : ModelDisplayNameResult
+
+    data object DecryptFailed : ModelDisplayNameResult
+}
+
+/**
  * Use case for getting the display name of a model.
  */
 open class GetModelDisplayNameUseCase
@@ -17,12 +30,17 @@ open class GetModelDisplayNameUseCase
          * Returns the display name of the model for the given type.
          *
          * @param modelType The type of model to get display name for
-         * @return The display name, or empty string if no model is registered
+         * @return [ModelDisplayNameResult.Resolved] with the display name (empty
+         * string when no model is registered), or
+         * [ModelDisplayNameResult.DecryptFailed] when the stored configuration
+         * cannot be decrypted.
          */
-        open suspend operator fun invoke(modelType: ModelType): String =
+        open suspend operator fun invoke(modelType: ModelType): ModelDisplayNameResult =
             try {
-                activeModelProvider.getActiveConfiguration(modelType)?.name ?: ""
+                ModelDisplayNameResult.Resolved(
+                    activeModelProvider.getActiveConfiguration(modelType)?.name ?: "",
+                )
             } catch (_: ActiveModelConfigurationDecryptException) {
-                ActiveModelConfigurationDecryptException.USER_MESSAGE
+                ModelDisplayNameResult.DecryptFailed
             }
     }

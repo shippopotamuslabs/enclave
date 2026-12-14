@@ -49,6 +49,11 @@ class ByokModelOnPresetSettingsRedTest {
                 loggingPort =
                     com.browntowndev.enclave.core.testing
                         .FakeLoggingPort(),
+                emitOperationOutcomeUseCase =
+                    com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase(
+                        com.browntowndev.enclave.core.testing.FakeTelemetryEventPort(),
+                    ),
+                clock = com.browntowndev.enclave.domain.util.SystemClock(),
             )
         mapper = ApiModelAssetUiMapper()
         uiStateFactory =
@@ -206,7 +211,7 @@ class ByokModelOnPresetSettingsRedTest {
                 )
             val currentApiKey = MutableStateFlow("key")
 
-            coordinator.onFetchApiModels(this, "tag", apiState, currentApiKey)
+            coordinator.onFetchApiModels(this, apiState, currentApiKey)
             advanceUntilIdle()
 
             assertEquals("grok-4", discover.calls.single().selectedModelId)
@@ -248,7 +253,7 @@ class ByokModelOnPresetSettingsRedTest {
                 )
             val currentApiKey = MutableStateFlow("sk-x")
 
-            coordinator.onSaveApiCredentials(this, "tag", apiState, currentApiKey, onSuccess = { _, _ -> }, onShowSnackbar = {})
+            coordinator.onSaveApiCredentials(this, apiState, currentApiKey, onSuccess = { _, _ -> }, onShowSnackbar = {})
             advanceUntilIdle()
 
             assertEquals(1, saveDraft.calls.size)

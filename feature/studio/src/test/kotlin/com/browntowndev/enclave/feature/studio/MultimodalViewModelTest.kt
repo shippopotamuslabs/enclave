@@ -20,6 +20,8 @@ import com.browntowndev.enclave.application.usecase.studio.PromoteEphemeralMedia
 import com.browntowndev.enclave.application.usecase.studio.RemoveEphemeralMediaUseCase
 import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
 import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
@@ -92,6 +94,7 @@ class MultimodalViewModelTest {
     private val chatUseCases = FakeChatUseCases(listenToSpeechUseCase)
     private val playbackController = FakeTtsPlaybackController()
     private val dispatcher = FakeStudioGenerationDispatcher()
+    private val errorHandler = FakeViewModelErrorHandler()
     private lateinit var generationCoordinator: StudioGenerationCoordinator
     private lateinit var albumSelectionCoordinator: StudioAlbumSelectionCoordinator
     private lateinit var speechCoordinator: StudioSpeechCoordinator
@@ -186,7 +189,7 @@ class MultimodalViewModelTest {
             ModelPackTestFixtures.juggernautDiffusionAsset(),
         )
 
-        generationCoordinator = StudioGenerationCoordinator(StudioGenerationSession(studioRepository, dispatcher))
+        generationCoordinator = StudioGenerationCoordinator(StudioGenerationSession(studioRepository, dispatcher), errorHandler)
         albumSelectionCoordinator =
             StudioAlbumSelectionCoordinator(
                 ObserveEphemeralStudioMediaUseCase(studioRepository),
@@ -195,7 +198,7 @@ class MultimodalViewModelTest {
                 CreateStudioAlbumUseCase(studioRepository),
                 PromoteEphemeralMediaUseCase(studioRepository),
             )
-        speechCoordinator = StudioSpeechCoordinator(chatUseCases)
+        speechCoordinator = StudioSpeechCoordinator(chatUseCases, errorHandler)
         playbackCoordinator = StudioPlaybackCoordinator(StudioTtsPlaybackUseCase(playbackController))
         studioUiStateReducer = StudioUiStateReducer()
         viewModel = createViewModel()
@@ -256,6 +259,7 @@ class MultimodalViewModelTest {
                     localModelRepository,
                     mediaProviderRepository,
                 ),
+            errorHandler = errorHandler,
             loggingPort = FakeLoggingPort(),
         )
     }
@@ -354,6 +358,7 @@ class MultimodalViewModelTest {
                             localModelRepository,
                             mediaProviderRepository,
                         ),
+                    errorHandler = errorHandler,
                     loggingPort = FakeLoggingPort(),
                 )
 
@@ -1261,6 +1266,26 @@ class MultimodalViewModelTest {
             advanceUntilIdle()
 
             assertEquals(listOf(MediaCapability.MUSIC), setStudioMediaTypeCalls)
+        }
+
+    @Test
+    fun `generate records handler error and surfaces start failure when dispatch throws`() =
+        runTest {
+            val job =
+                backgroundScope.launch(testDispatcher) {
+                    viewModel.uiState.collect {}
+                }
+            dispatcher.startFailure = RuntimeException("dispatch boom")
+            viewModel.onPromptChange("sunset mountains")
+            viewModel.generate()
+            advanceUntilIdle()
+
+            assertEquals("Failed to start generation. Please try again.", viewModel.uiState.value.error)
+            assertEquals(listOf("studio.generation.begin"), errorHandler.handledOperationNames)
+            assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
+            assertEquals(listOf("dispatch boom"), errorHandler.handledMessages)
+            assertEquals(listOf("Failed to start generation. Please try again."), errorHandler.handledUserMessages)
+            job.cancel()
         }
 
     @Test

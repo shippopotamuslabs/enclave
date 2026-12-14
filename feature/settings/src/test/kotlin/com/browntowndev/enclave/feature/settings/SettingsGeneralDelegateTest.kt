@@ -58,7 +58,7 @@ class SettingsGeneralDelegateTest {
             authUseCases.loginWithGoogle.result =
                 Result.success(UserProfile(uid = "uid-1", displayName = null, email = null, photoUrl = null))
 
-            delegate.onLoginWithGoogle(this, "Settings", sheet)
+            delegate.onLoginWithGoogle(this, sheet)
             advanceUntilIdle()
 
             assertEquals(VaultReauthSheetState.EnterPassword(), sheet.value)
@@ -76,7 +76,7 @@ class SettingsGeneralDelegateTest {
             vaultMetadataPort.salt = "salt-b64"
             vaultMetadataPort.wrappedDek = "wrapped-b64"
 
-            delegate.onSubmitVaultReauthPassword(this, "Settings", sheet, "password")
+            delegate.onSubmitVaultReauthPassword(this, sheet, "password")
             advanceUntilIdle()
 
             assertEquals(VaultReauthSheetState.Hidden, sheet.value)
@@ -101,7 +101,7 @@ class SettingsGeneralDelegateTest {
             createVaultUseCase.result = Result.success(wrappedDek)
             startCloudSyncListeningUseCase.result = StartCloudSyncResult.Started
 
-            delegate.onSubmitVaultReauthPassword(this, "Settings", sheet, "password")
+            delegate.onSubmitVaultReauthPassword(this, sheet, "password")
             advanceUntilIdle()
 
             assertEquals(VaultReauthSheetState.Hidden, sheet.value)
@@ -131,7 +131,7 @@ class SettingsGeneralDelegateTest {
             detectVaultReconciliationStateUseCase.result =
                 Result.success(VaultReconciliationOutcome.AlreadyMatching)
 
-            delegate.onSubmitVaultReauthPassword(this, "Settings", sheet, "password")
+            delegate.onSubmitVaultReauthPassword(this, sheet, "password")
             advanceUntilIdle()
 
             assertEquals(VaultReauthSheetState.Hidden, sheet.value)
@@ -147,7 +147,7 @@ class SettingsGeneralDelegateTest {
             detectVaultReconciliationStateUseCase.result =
                 Result.success(VaultReconciliationOutcome.PasswordMismatch)
 
-            delegate.onSubmitVaultReauthPassword(this, "Settings", sheet, "wrong")
+            delegate.onSubmitVaultReauthPassword(this, sheet, "wrong")
             advanceUntilIdle()
 
             assertEquals(
@@ -169,7 +169,7 @@ class SettingsGeneralDelegateTest {
                 Result.success(VaultReconciliationOutcome.AlreadyMatching)
             startCloudSyncListeningUseCase.result = StartCloudSyncResult.Failed(IllegalStateException("replay failed"))
 
-            delegate.onSubmitVaultReauthPassword(this, "Settings", sheet, "password")
+            delegate.onSubmitVaultReauthPassword(this, sheet, "password")
             advanceUntilIdle()
 
             assertEquals(
@@ -190,7 +190,7 @@ class SettingsGeneralDelegateTest {
                 Result.success(VaultReconciliationOutcome.AlreadyMatching)
             startCloudSyncListeningUseCase.result = StartCloudSyncResult.SubscriptionRequired
 
-            delegate.onSubmitVaultReauthPassword(this, "Settings", sheet, "password")
+            delegate.onSubmitVaultReauthPassword(this, sheet, "password")
             advanceUntilIdle()
 
             assertEquals(
@@ -263,7 +263,7 @@ class SettingsGeneralDelegateTest {
                 }
             }
 
-            realDelegate.onSubmitVaultReauthPassword(this, "Settings", sheet, "password")
+            realDelegate.onSubmitVaultReauthPassword(this, sheet, "password")
             advanceUntilIdle()
 
             assertEquals(VaultReauthSheetState.Hidden, sheet.value)
@@ -291,9 +291,9 @@ class SettingsGeneralDelegateTest {
 
             detectVaultReconciliationStateUseCase.result = Result.success(payload)
 
-            realDelegate.onSubmitVaultReauthPassword(this, "Settings", sheet, "password")
+            realDelegate.onSubmitVaultReauthPassword(this, sheet, "password")
             advanceUntilIdle()
-            realDelegate.onConfirmAdoptCloud(this, "Settings", sheet)
+            realDelegate.onConfirmAdoptCloud(this, sheet)
             advanceUntilIdle()
 
             // Adoption path must skip upload but still drive replay -> live listener.

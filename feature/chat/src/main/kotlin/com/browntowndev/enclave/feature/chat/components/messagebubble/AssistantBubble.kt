@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.chat.components.messagebubble
 
-import android.content.ClipData
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -87,6 +86,3 @@ internal fun ExpandableTruncatableMessageText(
     }
 }
 
-internal const val PLAIN_TEXT_CLIP_LABEL = "Enclave Response"
-
-internal fun plainTextClipData(content: String): ClipData = ClipData.newPlainText(PLAIN_TEXT_CLIP_LABEL, content)

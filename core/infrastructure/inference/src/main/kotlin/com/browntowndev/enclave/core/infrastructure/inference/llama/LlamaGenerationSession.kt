@@ -46,10 +46,10 @@ internal object LlamaGenerationSession {
     }
 
     fun createTokenCallback(
-        loggingPort: LoggingPort,
-        emit: (GenerationEvent) -> kotlinx.coroutines.channels.ChannelResult<Unit>,
+            emit: (GenerationEvent) -> kotlinx.coroutines.channels.ChannelResult<Unit>,
         onGenerationComplete: (promptTokens: Int, generatedTokens: Int, fullText: String) -> Unit,
         onTerminal: () -> Unit,
+        loggingPort: LoggingPort,
     ): NativeTokenCallback =
         object : NativeTokenCallback {
             private val sb = StringBuilder()

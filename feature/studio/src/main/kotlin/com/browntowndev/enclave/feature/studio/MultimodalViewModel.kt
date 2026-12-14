@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.studio
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
@@ -85,6 +86,7 @@ class MultimodalViewModel
         private val overrideCoordinator: StudioModelOverrideCoordinator,
         private val resolvedModelCoordinator: StudioResolvedModelCoordinator,
         private val getStudioCapablePresetsUseCase: GetStudioCapablePresetsUseCase,
+        private val errorHandler: ViewModelErrorHandler,
         private val loggingPort: LoggingPort,
     ) : ViewModel() {
         private val generationAttemptInFlight = AtomicBoolean(false)
@@ -629,6 +631,11 @@ class MultimodalViewModel
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    errorHandler.handleExpected(
+                        operationName = "studio.generation.begin",
+                        userMessage = "Failed to start generation. Please try again.",
+                        cause = e,
+                    )
                     loggingPort.error("MultimodalViewModel", "Failed to begin generation", e)
                     generationCoordinator.rejectPrompt("Failed to start generation. Please try again.")
                 } finally {

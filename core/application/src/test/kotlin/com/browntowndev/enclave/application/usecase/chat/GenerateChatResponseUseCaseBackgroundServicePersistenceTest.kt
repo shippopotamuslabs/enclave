@@ -170,7 +170,7 @@ class GenerateChatResponseUseCaseBackgroundServicePersistenceTest {
         }
 
     @Test
-    fun `background service start failure persists the terminal error`() =
+    fun `background service start failure persists the terminal row without baked error copy`() =
         runTest {
             val userMessageId = MessageId("user")
             val assistantMessageId = MessageId("assistant")
@@ -204,13 +204,15 @@ class GenerateChatResponseUseCaseBackgroundServicePersistenceTest {
                 backgroundInferenceEnabled = true,
             ).toList()
 
+            // ENC-275: the terminal row persists with no baked error text; the
+            // typed failure classification lives on the live snapshot instead.
             val matchingIndexes =
                 chatRepository.persistAllMessageDataCalls
                     .withIndex()
                     .filter { (_, call) ->
                         call.messageId == assistantMessageId &&
                             call.messageState == MessageState.COMPLETE &&
-                            call.content.contains("service start failed")
+                            !call.content.contains("service start failed")
                     }.map { it.index }
             assertEquals(1, matchingIndexes.size)
             val persistedIndex = matchingIndexes.single()

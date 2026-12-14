@@ -79,6 +79,7 @@ import com.browntowndev.enclave.application.port.repository.UtilityModelPort
 import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
 import com.browntowndev.enclave.application.port.security.CacCredentialPort
 import com.browntowndev.enclave.application.port.security.VaultMetadataPort
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadPort
 import com.browntowndev.enclave.application.port.update.UpdateCheckPreferencesPort
@@ -218,6 +219,7 @@ import com.browntowndev.enclave.core.infrastructure.data.toolsearch.ToolSearchRe
 import com.browntowndev.enclave.core.infrastructure.data.update.DataStoreUpdateCheckPreferences
 import com.browntowndev.enclave.core.infrastructure.data.update.GitHubLatestReleaseClient
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
+import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
 import com.browntowndev.enclave.domain.qualifier.DownloadHttpClient
@@ -257,7 +259,7 @@ object DataModule {
         // Internal (logcat) port, not the telemetry adapter: TelemetryEventRepositoryImpl
         // depends on this database's DAOs, and the telemetry LoggingPort adapter depends on
         // that repository's use case — the unqualified port would close a Dagger cycle.
-        @InternalTelemetryLogging loggingPort: LoggingPort,
+        @InternalTelemetryLogging loggingPort: LocalLoggingPort,
     ): EnclaveDatabase =
         Room
             .databaseBuilder(
@@ -337,15 +339,16 @@ object DataModule {
     fun provideFirebaseIdTokenCache(
         firebaseAuth: FirebaseAuth,
         idTokenProvider: FirebaseIdTokenProvider,
-        @InternalTelemetryLogging loggingPort: LoggingPort,
+        @InternalTelemetryLogging loggingPort: LocalLoggingPort,
     ): FirebaseIdTokenCache = FirebaseIdTokenCache(idTokenProvider, loggingPort).also { it.start(firebaseAuth) }
 
     @Provides
     @Singleton
     fun provideTelemetryOtelEmitter(
         tokenCache: FirebaseIdTokenCache,
-        @InternalTelemetryLogging loggingPort: LoggingPort,
-    ): TelemetryOtelEmitter = OtelTelemetryEmitter(tokenCache, loggingPort)
+        @InternalTelemetryLogging loggingPort: LocalLoggingPort,
+        correlationProvider: TelemetryCorrelationProvider,
+    ): TelemetryOtelEmitter = OtelTelemetryEmitter(tokenCache, loggingPort, correlationProvider)
 
     @Provides
     @Singleton

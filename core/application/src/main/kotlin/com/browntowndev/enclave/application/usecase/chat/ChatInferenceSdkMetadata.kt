@@ -1,7 +1,8 @@
-package com.browntowndev.enclave.domain.model.chat
+package com.browntowndev.enclave.application.usecase.chat
 
 /**
- * Shared regexes for stripping provider SDK exception dumps from user-facing copy.
+ * Shared regexes for stripping provider SDK exception dumps from failure details.
+ * Moved from domain with the inference failure classifier (ENC-275).
  */
 internal object ChatInferenceSdkMetadata {
     val EXCEPTION_PREFIX = Regex("""(?i)^exception=\w+\s*""")

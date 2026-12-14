@@ -103,6 +103,10 @@ dependencies {
     implementation(platform(libs.opentelemetry.android.bom))
     implementation(libs.opentelemetry.api)
 
+    // Crashlytics (ENC-281): the telemetry router in this module is the
+    // single Crashlytics SDK touchpoint; exceptional records live there.
+    implementation(libs.firebase.crashlytics)
+
     // Auth & Credentials
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)

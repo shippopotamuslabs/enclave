@@ -1,10 +1,11 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
+import com.browntowndev.enclave.application.port.media.SpeechState
+import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.chat.ModelDisplayNameResult
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.application.port.media.SpeechState
-import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.feature.chat.ArtifactExportSheetState
 import com.browntowndev.enclave.feature.chat.ChatModeUi
 import com.browntowndev.enclave.feature.chat.ShareState
@@ -68,8 +69,8 @@ class ChatUiStateReducerOverrideTest {
     fun s17_otherExcludedFromModeModelNames() {
         val modelDisplayNames =
             mapOf(
-                ModelType.FAST to "Slot Fast Name",
-                ModelType.THINKING to "Slot Think Name",
+                ModelType.FAST to ModelDisplayNameResult.Resolved("Slot Fast Name"),
+                ModelType.THINKING to ModelDisplayNameResult.Resolved("Slot Think Name"),
             )
         val result =
             reducer.reduce(

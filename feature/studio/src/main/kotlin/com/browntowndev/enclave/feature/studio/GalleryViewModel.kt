@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.studio
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
@@ -15,6 +16,7 @@ import com.browntowndev.enclave.application.usecase.studio.ObserveStudioMediaUse
 import com.browntowndev.enclave.application.usecase.studio.RenameStudioAlbumUseCase
 import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -39,6 +41,7 @@ class GalleryViewModel
         private val deleteStudioMedia: DeleteStudioMediaUseCase,
         private val deleteStudioAlbum: DeleteStudioAlbumUseCase,
         private val moveStudioMediaToAlbum: MoveStudioMediaToAlbumUseCase,
+        private val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
         private val userAlbums = observeStudioAlbums()
         private val itemAspectRatios = MutableStateFlow<Map<String, Float>>(emptyMap())
@@ -115,7 +118,7 @@ class GalleryViewModel
                 return
             }
 
-            viewModelScope.launch {
+            launchHandled("studio.gallery.album.create") {
                 createStudioAlbum(trimmedName)
             }
         }
@@ -128,13 +131,13 @@ class GalleryViewModel
             if (trimmedName.isEmpty()) {
                 return
             }
-            viewModelScope.launch {
+            launchHandled("studio.gallery.album.rename") {
                 renameStudioAlbum(albumId, trimmedName)
             }
         }
 
         fun deleteMedia(mediaIds: Set<String>) {
-            viewModelScope.launch {
+            launchHandled("studio.gallery.media.delete") {
                 mediaIds.forEach { id ->
                     deleteStudioMedia(id)
                 }
@@ -142,7 +145,7 @@ class GalleryViewModel
         }
 
         fun deleteAlbums(albumIds: Set<String>) {
-            viewModelScope.launch {
+            launchHandled("studio.gallery.album.delete") {
                 albumIds.forEach { id ->
                     deleteStudioAlbum(id)
                 }
@@ -150,7 +153,7 @@ class GalleryViewModel
         }
 
         fun shareMedia(mediaIds: Set<String>) {
-            viewModelScope.launch {
+            launchHandled("studio.gallery.media.share") {
                 val uris = mutableListOf<String>()
                 val mediaList = uiState.value.albums.flatMap { it.items }
 
@@ -168,7 +171,7 @@ class GalleryViewModel
         }
 
         fun shareSingleMedia(mediaId: String) {
-            viewModelScope.launch {
+            launchHandled("studio.gallery.media.shareSingle") {
                 val asset =
                     uiState.value.albums
                         .flatMap { it.items }
@@ -189,8 +192,27 @@ class GalleryViewModel
             mediaIds: Set<String>,
             targetAlbumId: String,
         ) {
-            viewModelScope.launch {
+            launchHandled("studio.gallery.media.move") {
                 moveStudioMediaToAlbum(mediaIds.toList(), targetAlbumId)
+            }
+        }
+
+        private fun launchHandled(
+            operationName: String,
+            block: suspend () -> Unit,
+        ) {
+            viewModelScope.launch {
+                try {
+                    block()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    errorHandler.handleExpected(
+                        operationName = operationName,
+                        userMessage = "",
+                        cause = e,
+                    )
+                }
             }
         }
 

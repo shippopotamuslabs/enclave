@@ -38,29 +38,21 @@ enclave:
     active: true
   ForbiddenJsonEncodingInApplication:
     active: true
+  SwallowedCancellationInSuspend:
+    active: true
+  ForbiddenTelemetrySdkOutsideRouter:
+    active: true
   ForbiddenNonNullAssertion:
     active: true
   ForbiddenSystemClockInCore:
     active: true
   ForbiddenDirectAndroidLog:
+    # ENC-777/ENC-781: allowlist lives inside the rule (bootstrap adapters
+    # AndroidLoggingAdapter, GlobalErrorHandler, plus the standalone
+    # :local-image-gen-android native entry points LocalImageGenNative and
+    # QnnRuntimeBootstrap). No file excludes: every other former raw-Log
+    # site now logs through LoggingPort.
     active: true
-    # ENC-777: named files with no LoggingPort injection path. AndroidLoggingAdapter
-    # and GlobalErrorHandler are allowlisted inside the rule itself (bootstrap
-    # adapters that legitimately wrap android.util.Log). The files below are
-    # static/companion/native-bootstrap contexts: ImageDownscaler is a static
-    # utility object called across modules; TitleGenHarnessDiagnostics is the
-    # on-device harness bridge (it hosts the harness LoggingPort that forwards
-    # to logcat); JniLlamaEngine's companion init loads the native library
-    # before any instance exists (all instance logging in that file is
-    # migrated to LoggingPort); LocalImageGenNative and QnnRuntimeBootstrap
-    # are native bootstrap objects in the leaf local-image-gen module, which
-    # has no DI graph or logging dependency.
-    excludes:
-      - '**/ImageDownscaler.kt'
-      - '**/TitleGenHarnessDiagnostics.kt'
-      - '**/JniLlamaEngine.kt'
-      - '**/LocalImageGenNative.kt'
-      - '**/QnnRuntimeBootstrap.kt'
   ForbiddenBlanketSuppression:
     # ENC-778: @file:Suppress is capped at 3 rule IDs and custom enclave rules
     # may not be suppressed outside the rule's test-source allowlist
@@ -159,8 +151,12 @@ style:
   UnusedPrivateMember:
     active: true
     # Preview composables are entry points for the Compose preview tooling,
-    # never called from production code (ENC-774).
+    # never called from production code (ENC-774). Both mechanisms are kept:
+    # allowedNames carries the name regex (detekt 1.23.8 has no
+    # ignoreAnnotated on this rule); ignoreAnnotated records the intent for
+    # versions that support it.
     ignoreAnnotated: ['Preview', 'EnclavePreview']
+    allowedNames: '(_|ignored|expected|serialVersionUID|.*Preview.*)'
   ForbiddenImport:
     active: true
     imports:

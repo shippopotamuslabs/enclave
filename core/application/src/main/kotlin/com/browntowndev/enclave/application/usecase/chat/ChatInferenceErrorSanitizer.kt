@@ -1,6 +1,12 @@
-package com.browntowndev.enclave.domain.model.chat
+package com.browntowndev.enclave.application.usecase.chat
 
-internal object ChatInferenceUserErrorSanitizer {
+/**
+ * Sanitizes raw provider/exception text into a detail safe to carry as data.
+ * Moved from domain with the inference failure classifier (ENC-275); contains
+ * no app-authored copy. A null result means the caller falls back to its own
+ * presentation-owned default copy.
+ */
+internal object ChatInferenceErrorSanitizer {
     const val REDACTED_SECRET = "[redacted]"
     private const val MAX_DETAIL_CHARS = 500
     private const val MAX_TITLE_CHARS = 500
@@ -27,18 +33,18 @@ internal object ChatInferenceUserErrorSanitizer {
             Regex("""x-api-key[=:]\s*\S+""", RegexOption.IGNORE_CASE),
         )
 
-    fun sanitizeUserFacingTitle(
-        candidate: String?,
-        fallback: String,
-    ): String {
-        if (candidate.isNullOrBlank()) return fallback
+    /**
+     * Sanitizes a candidate title, or null when the candidate is blank, unsafe,
+     * or looks internal (the presentation default copy applies then).
+     */
+    fun sanitizeTitleCandidate(candidate: String?): String? {
+        if (candidate.isNullOrBlank()) return null
         val redacted = redactSecrets(candidate)
         if (looksLikeAgentInternalMessage(redacted) || looksLikeStackTrace(redacted)) {
-            return fallback
+            return null
         }
         return sanitizeProviderDetail(redacted)
             ?: redacted.take(MAX_TITLE_CHARS).takeIf { it.isNotBlank() }
-            ?: fallback
     }
 
     fun sanitizeProviderDetail(candidate: String?): String? {

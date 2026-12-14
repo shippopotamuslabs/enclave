@@ -76,6 +76,7 @@ open class AutoAssignLocalModelsUseCase
                             mediaProviders,
                             capabilities,
                         ) ?: return@forEach
+                    // A rejected candidate leaves the slot as-is; later slots still run.
                     setDefaultModelUseCase(
                         modelType = modelType,
                         localConfigId = candidate.localConfigId,

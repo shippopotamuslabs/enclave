@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.studio
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.application.usecase.media.SaveMediaToGalleryUseCase
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -15,6 +16,7 @@ class FullscreenMediaSaveViewModel
     @Inject
     constructor(
         private val saveMediaToGalleryUseCase: SaveMediaToGalleryUseCase,
+        private val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
         private val _saveFeedback = Channel<String>(Channel.BUFFERED)
         val saveFeedback: Flow<String> = _saveFeedback.receiveAsFlow()
@@ -23,7 +25,14 @@ class FullscreenMediaSaveViewModel
             viewModelScope.launch {
                 saveMediaToGalleryUseCase(asset.effectiveLocalUri(), asset.mediaType)
                     .onSuccess { _saveFeedback.trySend(SAVE_SUCCESS_MESSAGE) }
-                    .onFailure { _saveFeedback.trySend(SAVE_FAILURE_MESSAGE) }
+                    .onFailure { error ->
+                        errorHandler.handleExpected(
+                            operationName = "studio.media.save",
+                            userMessage = SAVE_FAILURE_MESSAGE,
+                            cause = error,
+                        )
+                        _saveFeedback.trySend(SAVE_FAILURE_MESSAGE)
+                    }
             }
         }
 

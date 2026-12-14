@@ -10,6 +10,7 @@ import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.application.port.download.HashingPort
 import com.browntowndev.enclave.application.usecase.FakeUtilityModelPort
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.download.FinalizeDownloadUseCase
 import com.browntowndev.enclave.application.usecase.download.ResolveSd15QnnPackCatalogAssetUseCase
@@ -23,6 +24,7 @@ import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeQnnPackInstaller
 import com.browntowndev.enclave.core.testing.FakeSnapdragonTier
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
@@ -43,6 +45,10 @@ import com.browntowndev.enclave.domain.model.download.ModelPackVerificationDepth
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
@@ -166,8 +172,9 @@ class DownloadFinalizeWorkerTest {
             ttsProviderId: TtsProviderId?,
             mediaProviderId: MediaProviderId?,
             liveVoiceProviderId: LiveVoiceProviderId?,
-        ) {
+        ): SetDefaultModelOutcome {
             calls += Call(modelType, localConfigId)
+            return SetDefaultModelOutcome.Success
         }
     }
 
@@ -188,6 +195,7 @@ class DownloadFinalizeWorkerTest {
     private lateinit var embeddingCoordinator: EmbeddingRegenerationCoordinator
     private lateinit var coordinatorScope: TestScope
     private lateinit var loggingPort: FakeLoggingPort
+    private lateinit var telemetryEventPort: FakeTelemetryEventPort
     private lateinit var qnnPackInstaller: FakeQnnPackInstaller
 
     /** When set, replaces the Context's external files dir (DL-007 stages a pack under @TempDir). */
@@ -212,6 +220,7 @@ class DownloadFinalizeWorkerTest {
         localModelRepository = FakeLocalModelPort()
         modelConfigFetcher = FakeModelConfigFetcher()
         loggingPort = FakeLoggingPort()
+        telemetryEventPort = FakeTelemetryEventPort()
         defaultModelRepository = FakeDefaultModelPort()
         syncLocalModelRegistryUseCase =
             RecordingSyncLocalModelRegistryUseCase(localModelRepository, defaultModelRepository)
@@ -270,6 +279,8 @@ class DownloadFinalizeWorkerTest {
                         context.getSystemService(NotificationManager::class.java),
                     ),
                 logger = loggingPort,
+                telemetryEventPort = telemetryEventPort,
+                clock = SystemClock(),
             )
     }
 
@@ -1056,6 +1067,145 @@ class DownloadFinalizeWorkerTest {
             assertEquals(SESSION_ID, outputData.getString(KEY_SESSION_ID))
             assertEquals(REQUEST_RESTORE, outputData.getString(KEY_REQUEST_KIND))
             assertEquals(STAGE_FINALIZE, outputData.getString(KEY_WORKER_STAGE))
+        }
+
+    // ===== ENC-834 OperationOutcome emission tests =====
+
+    @Test
+    fun `success emits one SUCCESS operation outcome and records no exceptional failure`() =
+        runTest {
+            val downloadedShas = Json.encodeToString(listOf(SHA_1))
+            setInputData(
+                workDataOf(
+                    KEY_SESSION_ID to SESSION_ID,
+                    KEY_REQUEST_KIND to REQUEST_INITIALIZE,
+                    KEY_DOWNLOADED_SHAS to downloadedShas,
+                ),
+            )
+            modelConfigFetcher.fetchRemoteConfigResult =
+                Result.success(listOf(createTestAsset("model1.gguf", SHA_1)))
+
+            val result = worker.doWork()
+
+            assertTrue(result is ListenableWorker.Result.Success)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("model.finalize", outcome.operationName)
+            assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
+            assertEquals(null, outcome.failureClass)
+            assertEquals(null, outcome.errorType)
+            assertEquals(0, outcome.retryAttempt)
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
+        }
+
+    @Test
+    fun `retryable remote config failure emits EXPECTED outcome and records no exceptional failure`() =
+        runTest {
+            val downloadedShas = Json.encodeToString(listOf(SHA_1))
+            setInputData(
+                workDataOf(
+                    KEY_SESSION_ID to SESSION_ID,
+                    KEY_REQUEST_KIND to REQUEST_INITIALIZE,
+                    KEY_DOWNLOADED_SHAS to downloadedShas,
+                ),
+            )
+            modelConfigFetcher.fetchRemoteConfigResult =
+                Result.failure(java.io.IOException("network unavailable"))
+
+            val result = worker.doWork()
+
+            assertTrue(result is ListenableWorker.Result.Retry)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("model.finalize", outcome.operationName)
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
+            assertEquals(false, outcome.isTerminal)
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
+        }
+
+    @Test
+    fun `retryable remote config timeout cause emits EXPECTED outcome classified from the cause`() =
+        runTest {
+            val downloadedShas = Json.encodeToString(listOf(SHA_1))
+            setInputData(
+                workDataOf(
+                    KEY_SESSION_ID to SESSION_ID,
+                    KEY_REQUEST_KIND to REQUEST_INITIALIZE,
+                    KEY_DOWNLOADED_SHAS to downloadedShas,
+                ),
+            )
+            modelConfigFetcher.fetchRemoteConfigResult =
+                Result.failure(java.net.SocketTimeoutException("read timed out"))
+
+            val result = worker.doWork()
+
+            assertTrue(result is ListenableWorker.Result.Retry)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("model.finalize", outcome.operationName)
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.NETWORK_TIMEOUT, outcome.errorType)
+            assertEquals("network_timeout", outcome.errorMessage)
+            assertEquals(false, outcome.isTerminal)
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
+        }
+
+    @Test
+    fun `terminal failure emits EXCEPTIONAL outcome and records exceptional failure exactly once`() =
+        runTest {
+            val downloadedShas = Json.encodeToString(listOf(SHA_1))
+            setInputData(
+                workDataOf(
+                    KEY_SESSION_ID to SESSION_ID,
+                    KEY_REQUEST_KIND to REQUEST_RESTORE,
+                    KEY_TARGET_MODEL_ID to MODEL_ID,
+                    KEY_DOWNLOADED_SHAS to downloadedShas,
+                ),
+            )
+            // No soft-deleted asset registered: terminal RESOURCE_NOT_FOUND.
+
+            val result = worker.doWork()
+
+            assertTrue(result is ListenableWorker.Result.Failure)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("model.finalize", outcome.operationName)
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
+            assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, outcome.errorType)
+            assertEquals("resource_not_found", outcome.errorMessage)
+            assertEquals(true, outcome.isTerminal)
+            assertEquals(1, loggingPort.exceptionalCalls.size)
+            assertEquals("DownloadFinalizeWorker", loggingPort.exceptionalCalls.single().tag)
+            assertEquals("resource_not_found", loggingPort.exceptionalCalls.single().message)
+        }
+
+    @Test
+    fun `rerun after terminal failure does not emit stale exceptional outcome`() =
+        runTest {
+            val downloadedShas = Json.encodeToString(listOf(SHA_1))
+            setInputData(
+                workDataOf(
+                    KEY_SESSION_ID to SESSION_ID,
+                    KEY_REQUEST_KIND to REQUEST_RESTORE,
+                    KEY_TARGET_MODEL_ID to MODEL_ID,
+                    KEY_DOWNLOADED_SHAS to downloadedShas,
+                ),
+            )
+
+            worker.doWork()
+
+            // Fix the world and re-run the same worker instance (retry semantics).
+            val softDeletedAsset = createTestAsset("model.gguf", SHA_1)
+            localModelRepository.registerSoftDeletedModel(LocalModelId(MODEL_ID), softDeletedAsset)
+            modelConfigFetcher.fetchRemoteConfigResult = Result.success(listOf(softDeletedAsset))
+
+            val secondResult = worker.doWork()
+
+            assertTrue(secondResult is ListenableWorker.Result.Success)
+            assertEquals(2, telemetryEventPort.emittedOperationOutcomes.size)
+            assertEquals(OperationOutcomeKind.FAILURE, telemetryEventPort.emittedOperationOutcomes[0].outcome)
+            assertEquals(OperationOutcomeKind.SUCCESS, telemetryEventPort.emittedOperationOutcomes[1].outcome)
+            assertEquals(1, loggingPort.exceptionalCalls.size)
         }
 
     @Test

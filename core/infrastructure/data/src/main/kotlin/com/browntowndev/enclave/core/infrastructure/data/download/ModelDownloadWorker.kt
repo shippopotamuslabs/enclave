@@ -4,16 +4,21 @@ import android.app.ForegroundServiceStartNotAllowedException
 import android.content.Context
 import androidx.annotation.Keep
 import androidx.hilt.work.HiltWorker
-import androidx.work.CoroutineWorker
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.download.DownloadModelFilesUseCase
 import com.browntowndev.enclave.core.infrastructure.data.download.remote.DownloadHttpErrors
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.ModelConfig
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.util.Clock
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
@@ -43,9 +48,19 @@ class ModelDownloadWorker
         private val notificationManager: DownloadNotificationManager,
         private val progressTracker: DownloadProgressTracker,
         private val downloadModelFilesUseCase: DownloadModelFilesUseCase,
-    ) : CoroutineWorker(context, params) {
+        private val telemetryEventPort: TelemetryEventPort,
+        private val clock: Clock,
+    ) : TelemetryCoroutineWorker(context, params, telemetryEventPort, logger, clock) {
+        override val telemetryOperationName: String = OPERATION_NAME
+        override val telemetryTag: String = TAG
+
+        override val telemetryRetryFallbackMessage: String = "download_retry"
+
+        override val telemetryFailureFallbackMessage: String = "download_failed"
+
         companion object {
             private const val TAG = "ModelDownloadWorker"
+            const val OPERATION_NAME = "model.download"
 
             // Worker stage constant (shared keys are in DownloadWorkKeys)
             const val STAGE_DOWNLOAD = DownloadWorkKeys.STAGE_DOWNLOAD
@@ -55,25 +70,14 @@ class ModelDownloadWorker
             private val json = Json { ignoreUnknownKeys = true }
         }
 
-        override suspend fun doWork(): Result {
-            notificationManager.createNotificationChannel()
-
-            try {
-                val cancelIntent =
-                    WorkManager
-                        .getInstance(applicationContext)
-                        .createCancelPendingIntent(id)
-                val foregroundInfo = notificationManager.createForegroundInfo(cancelIntent)
-                setForeground(foregroundInfo)
-            } catch (e: ForegroundServiceStartNotAllowedException) {
-                logger.warning(TAG, "Foreground not allowed (app not in foreground), returning retry: ${e.message}")
-                return Result.retry()
-            }
+        override suspend fun runWork(recorder: WorkerFailureRecorder): Result {
+            promoteToForegroundOrRetry(recorder)?.let { return it }
 
             val requestKind = inputData.getString(DownloadWorkKeys.KEY_REQUEST_KIND) ?: ""
             val sessionId =
                 inputData.getString(DownloadWorkKeys.KEY_SESSION_ID)
                     ?: return failWithError(
+                        recorder,
                         "Missing required input: ${DownloadWorkKeys.KEY_SESSION_ID}",
                     )
             val targetModelId = inputData.getString(DownloadWorkKeys.KEY_TARGET_MODEL_ID)
@@ -81,6 +85,7 @@ class ModelDownloadWorker
             val specs = parseDownloadSpecs()
             if (specs == null) {
                 logger.error(TAG, "No download files specified (key ${DownloadWorkKeys.KEY_DOWNLOAD_FILES} not found)")
+                recorder.recordFailure(OperationErrorType.VALIDATION_FAILED, "no_files_specified")
                 return Result.failure(workDataOf(DownloadWorkKeys.KEY_ERROR_MESSAGE to "No files specified"))
             }
 
@@ -128,6 +133,8 @@ class ModelDownloadWorker
                                 setProgress(progressTracker.serializeToWorkData())
                                 updateNotificationForeground()
                                 progressTracker.markProgressUpdated()
+                            } catch (e: CancellationException) {
+                                throw e
                             } catch (e: Exception) {
                                 logger.warning(TAG, "Failed to update progress: ${e.message}")
                             }
@@ -170,11 +177,21 @@ class ModelDownloadWorker
 
                     if (outcome.failuresBySha.isNotEmpty()) {
                         val currentAttempt = runAttemptCount
-                        val hasNonRetryableFailure =
+                        val failedStates =
                             progressTracker
                                 .getFileStates()
                                 .values
-                                .any { it.status == FileStatus.FAILED && DownloadHttpErrors.isNonRetryable(it.error) }
+                                .filter { it.status == FileStatus.FAILED }
+                        val hasNonRetryableFailure = failedStates.any { DownloadHttpErrors.isNonRetryable(it.error) }
+                        // Classify by the same isNonRetryable predicate that
+                        // decides terminal vs retry below: when a
+                        // non-retryable failure caused the terminal branch,
+                        // it — not map iteration order — names the outcome.
+                        val selectedFailure =
+                            failedStates.firstOrNull { DownloadHttpErrors.isNonRetryable(it.error) }
+                                ?: failedStates.firstOrNull()
+                        val failureErrorType = DownloadHttpErrors.operationErrorType(selectedFailure?.error)
+                        recorder.recordFailure(WorkerFailureContext.forAttempt(failureErrorType, currentAttempt))
                         try {
                             setProgress(progressTracker.serializeToWorkData())
                         } catch (e: Exception) {
@@ -221,6 +238,8 @@ class ModelDownloadWorker
                     throw e
                 } catch (e: Exception) {
                     logger.error(TAG, "Download error: ${e.message}", e)
+                    val errorType = DownloadHttpErrors.operationErrorType(e)
+                    recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
                     if (runAttemptCount >= ModelConfig.MAX_RETRY_ATTEMPTS) {
                         Result.failure(
                             workDataOf(
@@ -273,17 +292,50 @@ class ModelDownloadWorker
             }
         }
 
+        /**
+         * Foreground promotion (ENC-842): returns the retry result to
+         * stop with when promotion fails, or null to continue. The
+         * generic catch retries (mirroring DownloadFinalizeWorker's
+         * guarded promotion) instead of escaping doWork with no
+         * outcome emitted.
+         */
+        private suspend fun promoteToForegroundOrRetry(recorder: WorkerFailureRecorder): Result? =
+            try {
+                notificationManager.createNotificationChannel()
+                val cancelIntent =
+                    WorkManager
+                        .getInstance(applicationContext)
+                        .createCancelPendingIntent(id)
+                val foregroundInfo = notificationManager.createForegroundInfo(cancelIntent)
+                setForeground(foregroundInfo)
+                null
+            } catch (e: ForegroundServiceStartNotAllowedException) {
+                logger.warning(TAG, "Foreground not allowed (app not in foreground), returning retry: ${e.message}")
+                recorder.recordFailure(DownloadHttpErrors.operationErrorType(e), "foreground_not_allowed", e)
+                Result.retry()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.warning(TAG, "Failed to promote download worker to foreground: ${e.message}")
+                val errorType = DownloadHttpErrors.operationErrorType(e)
+                recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
+                Result.retry()
+            }
+
         private fun failWithError(
+            recorder: WorkerFailureRecorder,
             errorMessage: String,
             sessionId: String? = null,
-        ): Result =
-            Result.failure(
+        ): Result {
+            recorder.recordFailure(OperationErrorType.VALIDATION_FAILED, "missing_session_id")
+            return Result.failure(
                 workDataOf(
                     DownloadWorkKeys.KEY_ERROR_MESSAGE to errorMessage,
                     DownloadWorkKeys.KEY_WORKER_STAGE to STAGE_DOWNLOAD,
                     DownloadWorkKeys.KEY_SESSION_ID to (sessionId ?: ""),
                 ),
             )
+        }
 
         private suspend fun updateNotificationForeground() {
             val snapshot = progressTracker.computeOverallProgress()

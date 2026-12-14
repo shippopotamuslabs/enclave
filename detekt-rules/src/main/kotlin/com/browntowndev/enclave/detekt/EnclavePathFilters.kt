@@ -38,6 +38,16 @@ internal object EnclavePathFilters {
 
     fun isApplicationMain(path: String): Boolean = path.contains("/core/application/src/main/", ignoreCase = true)
 
+    // ENC-781: logging is forbidden in both inner layers (domain + application).
+    fun isDomainOrApplicationMain(path: String): Boolean = isDomainMain(path) || isApplicationMain(path)
+
+    // ENC-781: shared components in :core:presentation:ui under the core/ui/component
+    // package tree are in scope for ForbiddenDomainTypeInComposable even though
+    // isFeatureModule exempts them as shared UI implementation zone.
+    fun isCoreUiComponentMain(path: String): Boolean =
+        path.contains("/core/presentation/ui/src/main/", ignoreCase = true) &&
+            path.contains("/core/ui/component/", ignoreCase = true)
+
     fun isFeatureModule(path: String): Boolean {
         if (isExempt(path)) {
             return false

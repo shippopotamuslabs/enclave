@@ -352,10 +352,10 @@ class ApiModelCatalogRepositoryImpl
                     ApiProvider.XAI ->
                         ApiModelCatalogResult(
                             XaiModelCatalogSupport.fetchModels(
-                                loggingPort = loggingPort,
                                 httpClient = httpClient,
                                 apiKey = apiKey,
                                 baseUrl = checkNotNull(resolvedBaseUrl),
+                                loggingPort = loggingPort,
                             ),
                         )
 
@@ -417,10 +417,10 @@ class ApiModelCatalogRepositoryImpl
                     ApiProvider.XAI ->
                         XaiModelCatalogSupport
                             .fetchModelDetail(
-                                loggingPort = loggingPort,
                                 httpClient = httpClient,
                                 apiKey = apiKey,
                                 baseUrl = checkNotNull(resolvedBaseUrl),
+                                loggingPort = loggingPort,
                                 modelId = modelId,
                             )?.applyCatalogCapabilities(provider)
 

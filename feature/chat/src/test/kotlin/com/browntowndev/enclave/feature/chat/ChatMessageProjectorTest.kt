@@ -2,6 +2,8 @@ package com.browntowndev.enclave.feature.chat
 
 import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -353,5 +355,123 @@ class ChatMessageProjectorTest {
                 .content.artifacts[1]
                 .title,
         )
+    }
+
+    // ---------------------------------------------------------------------------
+    // Failed-turn copy renders at the display boundary (ENC-275)
+    // ---------------------------------------------------------------------------
+
+    private fun failedSnapshot(
+        id: MessageId,
+        content: String,
+        kind: ChatInferenceFailureKind,
+        providerDetail: String? = null,
+    ): AccumulatedMessages =
+        AccumulatedMessages(
+            messages =
+                mapOf(
+                    id to
+                        MessageSnapshot(
+                            messageId = id,
+                            modelType = ModelType.FAST,
+                            content = content,
+                            thinkingRaw = "",
+                            messageState = MessageState.COMPLETE,
+                            failureErrorCategory =
+                                ChatInferenceErrorCategory.TRANSPORT_FAILURE,
+                            failureKind = kind,
+                            failureProviderDetail = providerDetail,
+                        ),
+                ),
+        )
+
+    @Test
+    fun `failed live snapshot renders copy below partial streamed text`() {
+        val localProjector = ChatMessageProjector()
+        val assistantId = MessageId("assistant")
+        val key = ActiveChatTurnKey(chatId, assistantId)
+        val snapshot =
+            failedSnapshot(
+                assistantId,
+                content = "partial answer",
+                kind = ChatInferenceFailureKind.TRANSPORT_FAILURE,
+            )
+        val dbMessages =
+            listOf(dbMessage(assistantId, state = MessageState.GENERATING).copy(content = Content("partial answer")))
+
+        val result = localProjector.project(dbMessages, snapshot, key)
+
+        assertEquals(
+            "partial answer\n\nYour model provider is temporarily unavailable.\n\nTry again in a few moments.",
+            result.messages.single().content.text,
+        )
+    }
+
+    @Test
+    fun `failed snapshot with provider detail renders detail as title`() {
+        val localProjector = ChatMessageProjector()
+        val assistantId = MessageId("assistant")
+        val key = ActiveChatTurnKey(chatId, assistantId)
+        val snapshot =
+            failedSnapshot(
+                assistantId,
+                content = "",
+                kind = ChatInferenceFailureKind.RATE_LIMITED,
+                providerDetail = "429: Weekly/Monthly Limit Exhausted.",
+            )
+
+        val result = localProjector.project(emptyList(), snapshot, key)
+
+        val text = result.messages.single().content.text
+        assertTrue(text.startsWith("429: Weekly/Monthly Limit Exhausted.\n\nIf you are on a subscription plan"))
+    }
+
+    @Test
+    fun `failure copy survives snapshot hand-off to the persisted row`() {
+        val localProjector = ChatMessageProjector()
+        val assistantId = MessageId("assistant")
+        val key = ActiveChatTurnKey(chatId, assistantId)
+        val snapshot =
+            failedSnapshot(
+                assistantId,
+                content = "partial answer",
+                kind = ChatInferenceFailureKind.TRANSPORT_FAILURE,
+            )
+        val persisted =
+            dbMessage(assistantId, state = MessageState.COMPLETE).copy(content = Content("partial answer"))
+        val expected =
+            "partial answer\n\nYour model provider is temporarily unavailable.\n\nTry again in a few moments."
+
+        val handedOff = localProjector.project(listOf(persisted), snapshot, key)
+        assertEquals(expected, handedOff.messages.single().content.text)
+
+        // After acknowledgement the snapshot is dropped; the remembered copy
+        // must still render on the persisted row in this session.
+        val afterAck = localProjector.project(listOf(persisted), null, null)
+        assertEquals(expected, afterAck.messages.single().content.text)
+    }
+
+    @Test
+    fun `legacy persisted row already carrying baked copy is not doubled`() {
+        val localProjector = ChatMessageProjector()
+        val assistantId = MessageId("assistant")
+        val key = ActiveChatTurnKey(chatId, assistantId)
+        val snapshot =
+            failedSnapshot(
+                assistantId,
+                content = "partial answer",
+                kind = ChatInferenceFailureKind.TRANSPORT_FAILURE,
+            )
+        val generating =
+            dbMessage(assistantId, state = MessageState.GENERATING).copy(content = Content("partial answer"))
+        localProjector.project(listOf(generating), snapshot, key)
+
+        val legacyText =
+            "partial answer\n\nYour model provider is temporarily unavailable.\n\nTry again in a few moments."
+        val legacyRow =
+            dbMessage(assistantId, state = MessageState.COMPLETE).copy(content = Content(legacyText))
+        val result = localProjector.project(listOf(legacyRow), null, null)
+
+        assertEquals(legacyText, result.messages.single().content.text)
     }
 }

@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.usecase.media.ControlTtsPlaybackUseCase
 import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
@@ -68,7 +70,12 @@ class TtsController
 
             streamingTtsJob =
                 scope.launch(
-                    errorHandler.coroutineExceptionHandler(TAG, "Failed to play TTS audio", "Failed to play audio"),
+                    errorHandler.coroutineExceptionHandler(
+                        "chat.tts.playback",
+                        "Failed to play TTS audio",
+                        "Failed to play audio",
+                        classification = FailureClassification.EXPECTED,
+                    ),
                 ) {
                     controlTtsPlaybackUseCase.play(text)
                         .collect { status ->
@@ -95,10 +102,13 @@ class TtsController
                                     streamingTtsJob = null
                                     loggingPort.error(TAG, "TTS failed: ${status.message}", status.cause)
                                     errorHandler.handleError(
-                                        tag = TAG,
-                                        message = "TTS playback failed: ${status.message}",
-                                        throwable = status.cause ?: RuntimeException(status.message),
-                                        userMessage = "Audio playback failed: ${status.message}",
+                                        ViewModelErrorRequest(
+                                            operationName = "chat.tts.playback",
+                                            classification = FailureClassification.EXPECTED,
+                                            userMessage = "Audio playback failed: ${status.message}",
+                                            cause = status.cause ?: RuntimeException(status.message),
+                                            devMessage = "TTS playback failed",
+                                        ),
                                     )
                                 }
                                 is TtsPlaybackStatus.Stopped -> {

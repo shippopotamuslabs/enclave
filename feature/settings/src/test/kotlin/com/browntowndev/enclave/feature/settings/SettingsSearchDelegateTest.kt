@@ -41,7 +41,6 @@ class SettingsSearchDelegateTest {
 
             delegate.onSaveSearchSkillSettings(
                 scope = this,
-                tag = "test",
                 searchSkillEditorState = editor,
                 transientSearchSkillState = transient,
                 currentTavilyApiKey = MutableStateFlow(""),

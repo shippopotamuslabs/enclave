@@ -5,7 +5,6 @@ import com.browntowndev.enclave.application.port.inference.EmbeddingRegeneration
 import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.domain.util.ArtifactBlockUtil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -14,9 +13,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
 import java.security.MessageDigest
 import javax.inject.Inject
 
@@ -126,19 +122,16 @@ class RegenerateEmbeddingsUseCase
             id: String,
             onDocumentParseFailed: (documentId: String, error: Throwable) -> Unit,
         ) {
-            val doc: JsonObject =
+            val blockTexts =
                 try {
-                    val jsonText = storePort.documentJson(id) ?: return
-                    json.parseToJsonElement(jsonText) as JsonObject
+                    storePort.documentBlockTexts(id) ?: return
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     onDocumentParseFailed(id, e)
                     return
                 }
-            val blocks = doc["blocks"] as? JsonArray ?: return
-            blocks.forEachIndexed { index, blockElement ->
-                val blockText = ArtifactBlockUtil.getVisibleText(blockElement)
+            blockTexts.forEachIndexed { index, blockText ->
                 if (blockText.isBlank()) return@forEachIndexed
                 val compositeId = "${id}_$index"
                 val hash = blockText.sha256()
@@ -161,9 +154,4 @@ class RegenerateEmbeddingsUseCase
                 .digest(toByteArray())
                 .joinToString("") { "%02x".format(it) }
 
-        private companion object {
-            // ENC-782: singleton Json (identical config to the former
-            // per-invocation allocation in processDocument).
-            private val json = Json { ignoreUnknownKeys = true }
-        }
     }

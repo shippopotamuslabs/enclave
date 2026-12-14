@@ -20,6 +20,7 @@ import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import com.browntowndev.enclave.feature.chat.CacSessionStartConfirmUi
 import com.browntowndev.enclave.feature.chat.CacSessionUiState
+import com.browntowndev.enclave.feature.chat.ChatOperationNames
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -159,6 +160,7 @@ class CacSessionCoordinator
             }
             launchCacAction(
                 scope = scope,
+                operationName = "chat.cac.environments.load",
                 message = "Failed to load CAC environments",
                 userMessage = { "Connection test failed" },
                 onError = {
@@ -207,11 +209,11 @@ class CacSessionCoordinator
             val host = _uiState.value.daemonHost
             if (host.isNullOrBlank()) {
                 // Never ask the user to confirm a destination they were not shown.
-                errorHandler.handleError(
-                    TAG,
-                    "Missing CAC daemon host",
-                    IllegalStateException("Daemon host could not be parsed from the configured URL"),
-                    "Set a valid daemon URL in settings first.",
+                errorHandler.handleExpected(
+                    operationName = ChatOperationNames.CAC_SESSION_START,
+                    userMessage = "Set a valid daemon URL in settings first.",
+                    cause = IllegalStateException("Daemon host could not be parsed from the configured URL"),
+                    devMessage = "Missing CAC daemon host",
                 )
                 return
             }
@@ -239,11 +241,11 @@ class CacSessionCoordinator
             val chatId = chatIdState?.value
             if (chatId == null) {
                 _uiState.update { it.copy(isStarting = false) }
-                errorHandler.handleError(
-                    TAG,
-                    "Failed to start CAC session",
-                    IllegalStateException("No chat is open"),
-                    "Open a saved chat to start a remote session.",
+                errorHandler.handleExpected(
+                    operationName = ChatOperationNames.CAC_SESSION_START,
+                    userMessage = "Open a saved chat to start a remote session.",
+                    cause = IllegalStateException("No chat is open"),
+                    devMessage = "Failed to start CAC session",
                 )
                 return
             }
@@ -259,14 +261,18 @@ class CacSessionCoordinator
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: CacRemoteException) {
-                        errorHandler.handleError(
-                            TAG,
-                            "Failed to start CAC session",
-                            error,
-                            cacRemoteExceptionCopy(error, confirmHost),
+                        errorHandler.handleExpected(
+                            operationName = ChatOperationNames.CAC_SESSION_START,
+                            userMessage = cacRemoteExceptionCopy(error, confirmHost),
+                            cause = error,
+                            devMessage = "Failed to start CAC session",
                         )
                     } catch (error: Exception) {
-                        errorHandler.handleError(TAG, "Failed to start CAC session", error)
+                        errorHandler.handleExceptional(
+                            operationName = ChatOperationNames.CAC_SESSION_START,
+                            cause = error,
+                            devMessage = "Failed to start CAC session",
+                        )
                     } finally {
                         _uiState.update { it.copy(isStarting = false) }
                     }
@@ -280,7 +286,12 @@ class CacSessionCoordinator
             startJob?.cancel()
             startJob = null
             val chatId = chatIdState?.value ?: return
-            launchCacAction(scope = scope, message = "Failed to stop CAC session", userMessage = { "An unexpected error occurred" }) {
+            launchCacAction(
+                scope = scope,
+                operationName = "chat.cac.session.stop",
+                message = "Failed to stop CAC session",
+                userMessage = { "An unexpected error occurred" },
+            ) {
                 stopCacSessionUseCase(chatId)
             }
         }
@@ -336,6 +347,7 @@ class CacSessionCoordinator
          */
         private fun launchCacAction(
             scope: CoroutineScope,
+            operationName: String,
             message: String,
             userMessage: (Throwable) -> String,
             onError: () -> Unit = {},
@@ -347,7 +359,12 @@ class CacSessionCoordinator
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    errorHandler.handleError(TAG, message, error, userMessage(error))
+                    errorHandler.handleExpected(
+                        operationName = operationName,
+                        userMessage = userMessage(error),
+                        cause = error,
+                        devMessage = message,
+                    )
                     onError()
                 }
             }

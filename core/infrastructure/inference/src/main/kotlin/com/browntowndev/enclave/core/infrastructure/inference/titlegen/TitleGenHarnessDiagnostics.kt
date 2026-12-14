@@ -2,14 +2,15 @@ package com.browntowndev.enclave.core.infrastructure.inference.titlegen
 
 import ai.onnxruntime.OrtEnvironment
 import android.content.Context
-import android.util.Log
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.application.usecase.chat.ChatTitleSanitizer
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import java.io.File
 import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
 
 /**
  * On-device diagnostic runner for the chat title generator lane.
@@ -68,6 +69,7 @@ object TitleGenHarnessDiagnostics {
         utilityModelFilePort: UtilityModelFilePort,
         userPrompt: String,
         portGenerateTitle: suspend (String) -> String?,
+        loggingPort: LoggingPort,
     ): Report {
         // encoder = graph file (model_q4.onnx), decoder = external weights file (model_q4.onnx_data)
         val encoderPath = utilityModelFilePort.resolveUtilityModelPath(UtilityType.TITLE_GENERATOR_ENCODER)
@@ -154,11 +156,11 @@ object TitleGenHarnessDiagnostics {
             session.use { openSession ->
                 val generation =
                     runTitleGeneration(
-                        loggingPort = LogcatLoggingPort,
                         session = openSession,
                         tokenizer = tokenizer,
                         config = config,
                         userMessage = userPrompt,
+                        loggingPort = loggingPort,
                     )
                 val sanitized = ChatTitleSanitizer.sanitize(generation.rawDecode)
                 val portTitle = portGenerateTitle(userPrompt)
@@ -197,8 +199,10 @@ object TitleGenHarnessDiagnostics {
                     failureDetail = generation.failureDetail,
                 )
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            LogcatLoggingPort.warning(LOG_TAG, "Harness run failed", e)
+            loggingPort.warning(LOG_TAG, "Harness run failed", e)
             Report(
                 userPrompt = userPrompt,
                 encoderPath = resolvedEncoderPath,
@@ -213,7 +217,7 @@ object TitleGenHarnessDiagnostics {
                 generatedTokenIds = emptyList(),
                 rawDecode = null,
                 sanitizedTitle = null,
-                portGenerateTitle = runCatching { portGenerateTitle(userPrompt) }.getOrNull(),
+                portGenerateTitle = suspendRunCatching { portGenerateTitle(userPrompt) }.getOrNull(),
                 failureStage = "exception",
                 failureDetail = "${e.javaClass.simpleName}: ${e.message}",
             )
@@ -245,7 +249,7 @@ object TitleGenHarnessDiagnostics {
             generatedTokenIds = emptyList(),
             rawDecode = null,
             sanitizedTitle = null,
-            portGenerateTitle = runCatching { portGenerateTitle(userPrompt) }.getOrNull(),
+            portGenerateTitle = suspendRunCatching { portGenerateTitle(userPrompt) }.getOrNull(),
             failureStage = stage,
             failureDetail = detail,
         )
@@ -276,7 +280,7 @@ object TitleGenHarnessDiagnostics {
             generatedTokenIds = emptyList(),
             rawDecode = null,
             sanitizedTitle = null,
-            portGenerateTitle = runCatching { portGenerateTitle(userPrompt) }.getOrNull(),
+            portGenerateTitle = suspendRunCatching { portGenerateTitle(userPrompt) }.getOrNull(),
             failureStage = stage,
             failureDetail = detail,
         )
@@ -320,58 +324,4 @@ object TitleGenHarnessDiagnostics {
     }
 
     private const val CONFIG_ASSET_PATH = "models/chat_title_generator/model_config.json"
-}
-
-/**
- * Harness-only [LoggingPort] that forwards straight to logcat (ENC-777).
- * The title-gen harness runs from debug/instrumentation entry points with no
- * Hilt graph, so there is no injected port to use; this bridge is the
- * harness's bootstrap adapter and the reason this file is excluded from
- * ForbiddenDirectAndroidLog in config/detekt/detekt.yml.
- */
-internal object LogcatLoggingPort : LoggingPort {
-    override fun debug(
-        tag: String,
-        message: String,
-    ) {
-        Log.d(tag, message)
-    }
-
-    override fun info(
-        tag: String,
-        message: String,
-    ) {
-        Log.i(tag, message)
-    }
-
-    override fun warning(
-        tag: String,
-        message: String,
-    ) {
-        Log.w(tag, message)
-    }
-
-    override fun warning(
-        tag: String,
-        message: String,
-        throwable: Throwable,
-    ) {
-        Log.w(tag, message, throwable)
-    }
-
-    override fun error(
-        tag: String,
-        message: String,
-        throwable: Throwable?,
-    ) {
-        Log.e(tag, message, throwable)
-    }
-
-    override fun recordExceptionalFailure(
-        tag: String,
-        message: String,
-        throwable: Throwable,
-    ) {
-        Log.e(tag, message, throwable)
-    }
 }

@@ -22,6 +22,8 @@ class EnclaveRuleSetProvider : RuleSetProvider {
                 ForbiddenUseCaseInFeatureMapper(config),
                 ForbiddenDomainLogging(config),
                 ForbiddenJsonEncodingInApplication(config),
+                SwallowedCancellationInSuspend(config),
+                ForbiddenTelemetrySdkOutsideRouter(config),
                 ForbiddenNonNullAssertion(config),
                 ForbiddenSystemClockInCore(config),
                 ForbiddenDirectAndroidLog(config),

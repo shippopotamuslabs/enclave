@@ -2,32 +2,39 @@ package com.browntowndev.enclave.domain.util
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 object ArtifactBlockUtil {
+    /**
+     * Visible text for one block. Malformed elements degrade per element: a bad list item,
+     * table cell, or table row is skipped without blanking the remaining elements.
+     */
     fun getVisibleText(block: JsonElement): String {
-        return try {
-            val obj = block.jsonObject
-            val type = obj["type"]?.jsonPrimitive?.content ?: return ""
-            when (type) {
-                "heading" -> obj["text"]?.jsonPrimitive?.content ?: ""
-                "paragraph" -> obj["text"]?.jsonPrimitive?.content ?: ""
-                "list" -> (obj["items"] as? JsonArray)?.joinToString("\n") { it.jsonPrimitive.content } ?: ""
-                "table" -> {
-                    val header = (obj["header"] as? JsonArray)?.joinToString(" | ") { it.jsonPrimitive.content } ?: ""
-                    val rows =
-                        (obj["rows"] as? JsonArray)?.joinToString("\n") { row ->
-                            (row as? JsonArray)?.joinToString(" | ") { it.jsonPrimitive.content } ?: ""
-                        } ?: ""
-                    "$header\n$rows"
-                }
-                "code" -> obj["text"]?.jsonPrimitive?.content ?: ""
-                "math" -> obj["latex"]?.jsonPrimitive?.content ?: ""
-                else -> ""
-            }
-        } catch (_: Exception) {
-            ""
+        val obj = block as? JsonObject ?: return ""
+        val type = (obj["type"] as? JsonPrimitive)?.content ?: return ""
+        return when (type) {
+            "heading", "paragraph", "code" -> (obj["text"] as? JsonPrimitive)?.content ?: ""
+            "list" ->
+                ((obj["items"] as? JsonArray)?.mapNotNull { primitiveContent(it) } ?: emptyList())
+                    .joinToString("\n")
+            "table" -> tableText(obj)
+            "math" -> (obj["latex"] as? JsonPrimitive)?.content ?: ""
+            else -> ""
         }
     }
+
+    private fun tableText(obj: JsonObject): String {
+        val header = cellRowText(obj["header"])
+        val rows =
+            (obj["rows"] as? JsonArray)?.mapNotNull { row ->
+                (row as? JsonArray)?.let { cellRowText(it) }
+            } ?: emptyList()
+        return "$header\n${rows.joinToString("\n")}"
+    }
+
+    private fun cellRowText(element: JsonElement?): String =
+        ((element as? JsonArray)?.mapNotNull { primitiveContent(it) } ?: emptyList()).joinToString(" | ")
+
+    private fun primitiveContent(element: JsonElement): String? = (element as? JsonPrimitive)?.content
 }

@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
 import kotlinx.coroutines.CoroutineScope
@@ -64,11 +65,17 @@ internal class SettingsMemoriesDelegate
 
         fun onSaveMemory(
             scope: CoroutineScope,
-            tag: String,
             memoriesState: MutableStateFlow<MemoriesTransientState>,
         ) {
             val draft = memoriesState.value.memoryDraft ?: return
-            scope.launch(errorHandler.coroutineExceptionHandler(tag, "Failed to save memory", "Failed to save memory")) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.memories.save",
+                    "Failed to save memory",
+                    "Failed to save memory",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
                 if (draft.id.isEmpty()) {
                     memoriesUseCases.insertMemory(draft.category.toDomain(), draft.text)
                 } else {
@@ -84,24 +91,30 @@ internal class SettingsMemoriesDelegate
 
         fun onDeleteMemory(
             scope: CoroutineScope,
-            tag: String,
             memoryId: String,
         ) {
-            scope.launch(errorHandler.coroutineExceptionHandler(tag, "Failed to delete memory", "Failed to delete memory")) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.memories.delete",
+                    "Failed to delete memory",
+                    "Failed to delete memory",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
                 memoriesUseCases.deleteMemory(memoryId)
             }
         }
 
         fun onAllowMemoriesChange(
             scope: CoroutineScope,
-            tag: String,
             enabled: Boolean,
         ) {
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    tag,
+                    "settings.memories.setting.update",
                     "Failed to update memories setting",
                     "Failed to update setting",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 preferencesUseCases.updateAllowMemories(enabled)
@@ -110,14 +123,14 @@ internal class SettingsMemoriesDelegate
 
         fun onDeleteAllMemories(
             scope: CoroutineScope,
-            tag: String,
             memories: List<StoredMemory>,
         ) {
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    tag,
+                    "settings.memories.delete.all",
                     "Failed to delete all memories",
                     "Failed to delete all memories",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 memories.forEach {

@@ -101,17 +101,7 @@ fun ModelDownloadScreen(
         hiltViewModel<DownloadViewModel, DownloadViewModel.Factory>(
             key = (modelsResult?.modelsToDownload ?: emptyList()).hashCode().toString(),
             creationCallback = { factory ->
-                val safeModelsResult =
-                    modelsResult?.toDomain() ?: DownloadModelsResult(
-                        allModels = emptyMap(),
-                        modelsToDownload = emptyList(),
-                        scanResult =
-                            ModelScanResult(
-                                missingModels = emptyList(),
-                                partialDownloads = emptyMap(),
-                                allValid = true,
-                            ),
-                    )
+                val safeModelsResult = modelsResult?.toDomain() ?: fallbackDownloadModelsResult()
                 factory.create(
                     safeModelsResult,
                     errorMessage,
@@ -239,6 +229,19 @@ fun ModelDownloadScreen(
         onDownloadOnMobileData = { viewModel.downloadOnMobileData() },
     )
 }
+
+/** Empty scan result used when no models-result argument was supplied (ENC-781). */
+private fun fallbackDownloadModelsResult(): DownloadModelsResult =
+    DownloadModelsResult(
+        allModels = emptyMap(),
+        modelsToDownload = emptyList(),
+        scanResult =
+            ModelScanResult(
+                missingModels = emptyList(),
+                partialDownloads = emptyMap(),
+                allValid = true,
+            ),
+    )
 
 /**
  * Stateless screen body (ENC-441): the progress header, file list, error

@@ -12,6 +12,7 @@ import com.browntowndev.enclave.application.usecase.chat.ChatSessionInteractor
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.ClearActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.application.usecase.chat.GetSelectedChatModeUseCase
+import com.browntowndev.enclave.application.usecase.chat.ModelDisplayNameResult
 import com.browntowndev.enclave.application.usecase.chat.MarkWebSearchSourcesExtractedUseCase
 import com.browntowndev.enclave.application.usecase.chat.SetSelectedChatModeUseCase
 import com.browntowndev.enclave.application.usecase.chat.dbMessagesFingerprint
@@ -24,6 +25,7 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.FileAttachment
@@ -286,7 +288,7 @@ class ChatViewModel
                     isReadOnly = args[7] as Boolean,
                     sharedMessages = args[8] as List<Message>,
                     artifactExportSheet = args[9] as ArtifactExportSheetState,
-                    modelDisplayNames = args[10] as Map<ModelType, String>,
+                    modelDisplayNames = args[10] as Map<ModelType, ModelDisplayNameResult>,
                     chatId = args[11] as ChatId?,
                     hasLiveVoiceProviderAssigned = args[12] as Boolean,
                     liveVoiceState = args[13] as LiveVoiceUiState,
@@ -371,6 +373,12 @@ class ChatViewModel
                 inferenceOrchestrator.promptTooLargeFailures.collect { failure ->
                     chatInputCoordinator.onInputChange(failure.prompt)
                     _chatErrorMessages.send(R.string.chat_prompt_too_large)
+                }
+            }
+
+            viewModelScope.launch {
+                inferenceOrchestrator.messageNotSavedFailures.collect {
+                    _chatErrorMessages.send(R.string.chat_response_not_saved)
                 }
             }
 
@@ -468,9 +476,10 @@ class ChatViewModel
             chatInputCoordinator.onModeChange(mode)
             viewModelScope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    TAG,
+                    "chat.attachment.policy",
                     "Failed to evaluate attachment policy",
                     "Could not update the selected mode.",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 val policy =
@@ -553,9 +562,10 @@ class ChatViewModel
         fun onImagesSelected(uris: List<String>) {
             viewModelScope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    TAG,
+                    ChatOperationNames.IMAGE_PREPARE,
                     "Failed to prepare images",
                     "Could not attach the selected images. Please try again.",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 val policy =
@@ -641,9 +651,10 @@ class ChatViewModel
 
             viewModelScope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    TAG,
+                    "chat.message.send",
                     "Failed to send message",
                     "Could not send message. Please try again.",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 val selectedImageUris =
@@ -849,7 +860,7 @@ private data class ChatUiCombineInputs(
     val isReadOnly: Boolean,
     val sharedMessages: List<Message>,
     val artifactExportSheet: ArtifactExportSheetState,
-    val modelDisplayNames: Map<ModelType, String>,
+    val modelDisplayNames: Map<ModelType, ModelDisplayNameResult>,
     val chatId: ChatId?,
     val hasLiveVoiceProviderAssigned: Boolean,
     val liveVoiceState: LiveVoiceUiState,

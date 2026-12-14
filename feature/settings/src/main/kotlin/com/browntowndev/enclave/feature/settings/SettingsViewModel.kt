@@ -24,6 +24,7 @@ import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
@@ -74,10 +75,6 @@ internal class SettingsViewModel
         private val observeThemePreferencesUseCase: ObserveThemePreferencesUseCase,
         private val setThemeFamilyUseCase: SetThemeFamilyUseCase,
     ) : ViewModel() {
-        companion object {
-            private const val TAG = "SettingsViewModel"
-        }
-
         private val _sheetVisibility = MutableStateFlow(SheetVisibilityState())
         private val _memoriesState = MutableStateFlow(MemoriesTransientState())
         private val _feedbackText = MutableStateFlow("")
@@ -215,34 +212,34 @@ internal class SettingsViewModel
         }
 
         // --- General / Auth ---
-        fun onThemeChange(theme: AppThemeUi) = generalDelegate.onThemeChange(viewModelScope, TAG, theme.toDomain())
+        fun onThemeChange(theme: AppThemeUi) = generalDelegate.onThemeChange(viewModelScope, theme.toDomain())
 
-        fun onHapticResponseChange(enabled: Boolean) = generalDelegate.onHapticResponseChange(viewModelScope, TAG, enabled)
+        fun onHapticResponseChange(enabled: Boolean) = generalDelegate.onHapticResponseChange(viewModelScope, enabled)
 
-        fun onBackgroundInferenceChange(enabled: Boolean) = generalDelegate.onBackgroundInferenceChange(viewModelScope, TAG, enabled)
+        fun onBackgroundInferenceChange(enabled: Boolean) = generalDelegate.onBackgroundInferenceChange(viewModelScope, enabled)
 
-        fun onLoginWithGoogle() = generalDelegate.onLoginWithGoogle(viewModelScope, TAG, _vaultReauthSheet)
+        fun onLoginWithGoogle() = generalDelegate.onLoginWithGoogle(viewModelScope, _vaultReauthSheet)
 
-        fun onLogout() = generalDelegate.onLogout(viewModelScope, TAG)
+        fun onLogout() = generalDelegate.onLogout(viewModelScope)
 
         /**
          * Settings re-auth sheet handlers — the post-Settings-sign-in flow that mirrors the
          * cold-start vault unlock + reconciliation in `MainViewModel`.
          */
         fun onSubmitVaultReauthPassword(password: String) =
-            generalDelegate.onSubmitVaultReauthPassword(viewModelScope, TAG, _vaultReauthSheet, password)
+            generalDelegate.onSubmitVaultReauthPassword(viewModelScope, _vaultReauthSheet, password)
 
-        fun onConfirmAdoptCloudFromSettings() = generalDelegate.onConfirmAdoptCloud(viewModelScope, TAG, _vaultReauthSheet)
+        fun onConfirmAdoptCloudFromSettings() = generalDelegate.onConfirmAdoptCloud(viewModelScope, _vaultReauthSheet)
 
         fun onCancelVaultReauth() = generalDelegate.onCancelVaultReauth(_vaultReauthSheet)
 
         fun onShowCustomizationSheet(show: Boolean) = generalDelegate.onShowCustomizationSheet(_sheetVisibility, show)
 
-        fun onCustomizationEnabledChange(enabled: Boolean) = generalDelegate.onCustomizationEnabledChange(viewModelScope, TAG, enabled)
+        fun onCustomizationEnabledChange(enabled: Boolean) = generalDelegate.onCustomizationEnabledChange(viewModelScope, enabled)
 
-        fun onPromptOptionChange(option: SystemPromptOptionUi) = generalDelegate.onPromptOptionChange(viewModelScope, TAG, option)
+        fun onPromptOptionChange(option: SystemPromptOptionUi) = generalDelegate.onPromptOptionChange(viewModelScope, option)
 
-        fun onCustomPromptTextChange(text: String) = generalDelegate.onCustomPromptTextChange(viewModelScope, TAG, text)
+        fun onCustomPromptTextChange(text: String) = generalDelegate.onCustomPromptTextChange(viewModelScope, text)
 
         fun onSaveCustomization() = generalDelegate.onSaveCustomization(_sheetVisibility)
 
@@ -281,21 +278,21 @@ internal class SettingsViewModel
         fun onDismissDataControlsConfirmation() = dataControlsDelegate.onDismissDataControlsConfirmation(_dataControlsState)
 
         fun onAutomaticErrorTrackingChange(enabled: Boolean) =
-            dataControlsDelegate.onAutomaticErrorTrackingChange(viewModelScope, TAG, enabled)
+            dataControlsDelegate.onAutomaticErrorTrackingChange(viewModelScope, enabled)
 
         fun onConfirmDeleteAllChats() =
-            dataControlsDelegate.onConfirmDeleteAllChats(viewModelScope, TAG, _dataControlsState) { _snackbarMessages.trySend(it) }
+            dataControlsDelegate.onConfirmDeleteAllChats(viewModelScope, _dataControlsState) { _snackbarMessages.trySend(it) }
 
         fun onConfirmDeleteAllMedia() =
-            dataControlsDelegate.onConfirmDeleteAllMedia(viewModelScope, TAG, _dataControlsState) { _snackbarMessages.trySend(it) }
+            dataControlsDelegate.onConfirmDeleteAllMedia(viewModelScope, _dataControlsState) { _snackbarMessages.trySend(it) }
 
         fun onConfirmDeleteAllMemories() =
-            dataControlsDelegate.onConfirmDeleteAllMemories(viewModelScope, TAG, _dataControlsState) { _snackbarMessages.trySend(it) }
+            dataControlsDelegate.onConfirmDeleteAllMemories(viewModelScope, _dataControlsState) { _snackbarMessages.trySend(it) }
 
         fun onConfirmDeleteAllArtifacts() =
-            dataControlsDelegate.onConfirmDeleteAllArtifacts(viewModelScope, TAG, _dataControlsState) { _snackbarMessages.trySend(it) }
+            dataControlsDelegate.onConfirmDeleteAllArtifacts(viewModelScope, _dataControlsState) { _snackbarMessages.trySend(it) }
 
-        fun onConfirmDeleteAccount() = dataControlsDelegate.onConfirmDeleteAccount(viewModelScope, TAG, _dataControlsState)
+        fun onConfirmDeleteAccount() = dataControlsDelegate.onConfirmDeleteAccount(viewModelScope, _dataControlsState)
 
         fun onShowMemoriesSheet(show: Boolean) = memoriesDelegate.onShowMemoriesSheet(_sheetVisibility, _memoriesState, show)
 
@@ -308,15 +305,15 @@ internal class SettingsViewModel
             category: MemoryCategoryUi,
         ) = memoriesDelegate.onUpdateMemoryDraft(_memoriesState, text, category)
 
-        fun onSaveMemory() = memoriesDelegate.onSaveMemory(viewModelScope, TAG, _memoriesState)
+        fun onSaveMemory() = memoriesDelegate.onSaveMemory(viewModelScope, _memoriesState)
 
         fun onCancelMemoryEdit() = memoriesDelegate.onCancelMemoryEdit(_memoriesState)
 
-        fun onDeleteMemory(memoryId: String) = memoriesDelegate.onDeleteMemory(viewModelScope, TAG, memoryId)
+        fun onDeleteMemory(memoryId: String) = memoriesDelegate.onDeleteMemory(viewModelScope, memoryId)
 
-        fun onAllowMemoriesChange(enabled: Boolean) = memoriesDelegate.onAllowMemoriesChange(viewModelScope, TAG, enabled)
+        fun onAllowMemoriesChange(enabled: Boolean) = memoriesDelegate.onAllowMemoriesChange(viewModelScope, enabled)
 
-        fun onDeleteAllMemories(memories: List<StoredMemory>) = memoriesDelegate.onDeleteAllMemories(viewModelScope, TAG, memories)
+        fun onDeleteAllMemories(memories: List<StoredMemory>) = memoriesDelegate.onDeleteAllMemories(viewModelScope, memories)
 
         // --- Local Models ---
         fun onShowModelConfigSheet(show: Boolean) = localModelsDelegate.onShowModelConfigSheet(_localModelsState, show)
@@ -329,24 +326,24 @@ internal class SettingsViewModel
             localModelsDelegate.onModelConfigFieldChange(_localModelsState, config)
 
         fun onSaveLocalModelConfig(onSuccess: () -> Unit) =
-            localModelsDelegate.onSaveLocalModelConfig(viewModelScope, TAG, _localModelsState, onSuccess)
+            localModelsDelegate.onSaveLocalModelConfig(viewModelScope, _localModelsState, onSuccess)
 
         fun onDeleteLocalModelConfig(
             id: LocalModelConfigurationId,
             onSuccess: () -> Unit,
-        ) = localModelsDelegate.onDeleteLocalModelConfig(viewModelScope, _deletionState, TAG, id, onSuccess)
+        ) = localModelsDelegate.onDeleteLocalModelConfig(viewModelScope, _deletionState, id, onSuccess)
 
         fun onDeleteLocalModelAsset(id: com.browntowndev.enclave.domain.model.config.LocalModelId) =
-            localModelsDelegate.onDeleteLocalModelAsset(viewModelScope, _deletionState, TAG, id)
+            localModelsDelegate.onDeleteLocalModelAsset(viewModelScope, _deletionState, id)
 
         fun onReDownloadLocalModel(id: com.browntowndev.enclave.domain.model.config.LocalModelId) =
-            localModelsDelegate.onReDownloadLocalModel(viewModelScope, TAG, id)
+            localModelsDelegate.onReDownloadLocalModel(viewModelScope, id)
 
-        fun onDownloadModelPack(packId: String) = localModelsDelegate.onDownloadModelPack(viewModelScope, TAG, packId)
+        fun onDownloadModelPack(packId: String) = localModelsDelegate.onDownloadModelPack(viewModelScope, packId)
 
-        fun onReDownloadModelPack(packId: String) = localModelsDelegate.onReDownloadModelPack(viewModelScope, TAG, packId)
+        fun onReDownloadModelPack(packId: String) = localModelsDelegate.onReDownloadModelPack(viewModelScope, packId)
 
-        fun onDeleteModelPack(packId: String) = localModelsDelegate.onDeleteModelPack(viewModelScope, _deletionState, TAG, packId)
+        fun onDeleteModelPack(packId: String) = localModelsDelegate.onDeleteModelPack(viewModelScope, _deletionState, packId)
 
         fun onClearSelectedLocalModel() {
             _localModelsState.value = _localModelsState.value.copy(selectedAsset = null, configDraft = null)
@@ -389,7 +386,7 @@ internal class SettingsViewModel
 
         fun onSelectApiModelConfig(config: ApiModelConfigUi?) = apiProvidersDelegate.onSelectApiModelConfig(_apiState, config)
 
-        fun onFetchApiModels() = apiProvidersDelegate.onFetchApiModels(viewModelScope, TAG, _apiState, _currentApiKey)
+        fun onFetchApiModels() = apiProvidersDelegate.onFetchApiModels(viewModelScope, _apiState, _currentApiKey)
 
         fun onTestApiProviderConnection() =
             apiProvidersDelegate.onTestApiProviderConnection(viewModelScope, _apiState, _currentApiKey) {
@@ -397,7 +394,7 @@ internal class SettingsViewModel
             }
 
         fun onSaveApiCredentials(onSuccess: (ApiModelAssetUi, ApiModelConfigUi?) -> Unit) =
-            apiProvidersDelegate.onSaveApiCredentials(viewModelScope, TAG, _apiState, _currentApiKey, onSuccess) {
+            apiProvidersDelegate.onSaveApiCredentials(viewModelScope, _apiState, _currentApiKey, onSuccess) {
                 _snackbarMessages.trySend(it)
             }
 
@@ -407,9 +404,9 @@ internal class SettingsViewModel
 
         fun onShowLiveVoiceProvidersSheet(show: Boolean) = apiProvidersDelegate.onShowLiveVoiceProvidersSheet(_liveVoiceState, show)
 
-        fun onFetchTtsModels() = apiProvidersDelegate.onFetchTtsModels(viewModelScope, TAG, _ttsState, _currentApiKey)
+        fun onFetchTtsModels() = apiProvidersDelegate.onFetchTtsModels(viewModelScope, _ttsState, _currentApiKey)
 
-        fun onFetchLiveVoiceModels() = apiProvidersDelegate.onFetchLiveVoiceModels(viewModelScope, TAG, _liveVoiceState, _currentApiKey)
+        fun onFetchLiveVoiceModels() = apiProvidersDelegate.onFetchLiveVoiceModels(viewModelScope, _liveVoiceState, _currentApiKey)
 
         fun onStartCreateTtsProviderAsset() = apiProvidersDelegate.onStartCreateTtsProviderAsset(_ttsState)
 
@@ -418,7 +415,6 @@ internal class SettingsViewModel
         fun onTtsAssetFieldChange(asset: TtsProviderAssetUi) =
             apiProvidersDelegate.onTtsAssetFieldChange(
                 viewModelScope,
-                TAG,
                 _ttsState,
                 _currentApiKey,
                 assignmentsUseCases = assignmentUseCases,
@@ -428,7 +424,6 @@ internal class SettingsViewModel
         fun onSaveTtsProvider(onSuccess: () -> Unit) =
             apiProvidersDelegate.onSaveTtsProvider(
                 viewModelScope,
-                TAG,
                 _ttsState,
                 _currentApiKey,
                 assignmentsUseCases = assignmentUseCases,
@@ -436,12 +431,11 @@ internal class SettingsViewModel
             )
 
         fun onSelectTtsProviderAsset(asset: TtsProviderAssetUi?) =
-            apiProvidersDelegate.onSelectTtsProviderAsset(viewModelScope, TAG, _ttsState, _currentApiKey, asset)
+            apiProvidersDelegate.onSelectTtsProviderAsset(viewModelScope, _ttsState, _currentApiKey, asset)
 
         fun onLiveVoiceAssetFieldChange(asset: LiveVoiceProviderAssetUi) =
             apiProvidersDelegate.onLiveVoiceAssetFieldChange(
                 viewModelScope,
-                TAG,
                 _liveVoiceState,
                 _currentApiKey,
                 assignmentsUseCases = assignmentUseCases,
@@ -451,7 +445,6 @@ internal class SettingsViewModel
         fun onSaveLiveVoiceProvider(onSuccess: () -> Unit) =
             apiProvidersDelegate.onSaveLiveVoiceProvider(
                 viewModelScope,
-                TAG,
                 _liveVoiceState,
                 _currentApiKey,
                 assignmentsUseCases = assignmentUseCases,
@@ -459,10 +452,10 @@ internal class SettingsViewModel
             )
 
         fun onSelectLiveVoiceProviderAsset(asset: LiveVoiceProviderAssetUi?) =
-            apiProvidersDelegate.onSelectLiveVoiceProviderAsset(viewModelScope, TAG, _liveVoiceState, _currentApiKey, asset)
+            apiProvidersDelegate.onSelectLiveVoiceProviderAsset(viewModelScope, _liveVoiceState, _currentApiKey, asset)
 
         fun onDeleteLiveVoiceProviderAsset(id: com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId) =
-            apiProvidersDelegate.onDeleteLiveVoiceProviderAsset(viewModelScope, TAG, id, assignmentUseCases)
+            apiProvidersDelegate.onDeleteLiveVoiceProviderAsset(viewModelScope, id, assignmentUseCases)
 
         fun onShowMediaProvidersSheet(show: Boolean) = apiProvidersDelegate.onShowMediaProvidersSheet(_mediaState, show)
 
@@ -471,7 +464,6 @@ internal class SettingsViewModel
         fun onMediaAssetFieldChange(asset: MediaProviderAssetUi) =
             apiProvidersDelegate.onMediaAssetFieldChange(
                 viewModelScope,
-                TAG,
                 _mediaState,
                 _apiState,
                 _currentApiKey,
@@ -479,15 +471,14 @@ internal class SettingsViewModel
                 asset = asset,
             )
 
-        fun onFetchMediaModels() = apiProvidersDelegate.onFetchMediaModels(viewModelScope, TAG, _mediaState, _currentApiKey)
+        fun onFetchMediaModels() = apiProvidersDelegate.onFetchMediaModels(viewModelScope, _mediaState, _currentApiKey)
 
         fun onSelectMediaProviderAsset(asset: MediaProviderAssetUi?) =
-            apiProvidersDelegate.onSelectMediaProviderAsset(viewModelScope, TAG, _mediaState, _apiState, _currentApiKey, asset)
+            apiProvidersDelegate.onSelectMediaProviderAsset(viewModelScope, _mediaState, _apiState, _currentApiKey, asset)
 
         fun onSaveMediaProvider(onSuccess: () -> Unit) =
             apiProvidersDelegate.onSaveMediaProvider(
                 viewModelScope,
-                TAG,
                 _mediaState,
                 _currentApiKey,
                 assignmentsUseCases = assignmentUseCases,
@@ -497,23 +488,23 @@ internal class SettingsViewModel
         fun onDeleteApiModelAsset(
             id: ApiCredentialsId,
             onSuccess: () -> Unit = {},
-        ) = apiProvidersDelegate.onDeleteApiModelAsset(viewModelScope, _deletionState, TAG, id, onSuccess)
+        ) = apiProvidersDelegate.onDeleteApiModelAsset(viewModelScope, _deletionState, id, onSuccess)
 
         fun onDeleteApiModelConfig(
             id: ApiModelConfigurationId,
             onSuccess: () -> Unit,
-        ) = apiProvidersDelegate.onDeleteApiModelConfig(viewModelScope, _deletionState, TAG, id, onSuccess)
+        ) = apiProvidersDelegate.onDeleteApiModelConfig(viewModelScope, _deletionState, id, onSuccess)
 
-        fun onDeleteTtsProviderAsset(id: TtsProviderId) = apiProvidersDelegate.onDeleteTtsProviderAsset(viewModelScope, TAG, id)
+        fun onDeleteTtsProviderAsset(id: TtsProviderId) = apiProvidersDelegate.onDeleteTtsProviderAsset(viewModelScope, id)
 
-        fun onDeleteMediaProviderAsset(id: MediaProviderId) = apiProvidersDelegate.onDeleteMediaProviderAsset(viewModelScope, TAG, id)
+        fun onDeleteMediaProviderAsset(id: MediaProviderId) = apiProvidersDelegate.onDeleteMediaProviderAsset(viewModelScope, id)
 
         fun onApiKeyChange(key: String) {
             apiProvidersDelegate.onApiKeyChange(_apiState, _currentApiKey, key)
         }
 
         fun onSaveApiModelConfig(onSuccess: () -> Unit) =
-            apiProvidersDelegate.onSaveApiModelConfig(viewModelScope, TAG, _apiState, onSuccess)
+            apiProvidersDelegate.onSaveApiModelConfig(viewModelScope, _apiState, onSuccess)
 
         fun onSelectReusableApiCredential(credentialAlias: String?) {
             val provider =
@@ -769,22 +760,21 @@ internal class SettingsViewModel
                 key,
             )
 
-        fun onClearTavilyApiKey() = searchDelegate.onClearTavilyApiKey(viewModelScope, TAG, _currentTavilyApiKey)
+        fun onClearTavilyApiKey() = searchDelegate.onClearTavilyApiKey(viewModelScope, _currentTavilyApiKey)
 
         fun onExaApiKeyChange(key: String) =
             searchDelegate.onExaApiKeyChange(_currentExaApiKey, _searchSkillState, uiState.value.searchSkillEditor.exaKeyPresent, key)
 
-        fun onClearExaApiKey() = searchDelegate.onClearExaApiKey(viewModelScope, TAG, _currentExaApiKey)
+        fun onClearExaApiKey() = searchDelegate.onClearExaApiKey(viewModelScope, _currentExaApiKey)
 
         fun onSearchProviderChange(provider: SearchProviderUi) = searchDelegate.onSearchProviderChange(_searchSkillState, provider)
 
         fun onUpdateShowSearchProviderSwitchAlert(show: Boolean) =
-            searchDelegate.onUpdateShowSearchProviderSwitchAlert(viewModelScope, TAG, show)
+            searchDelegate.onUpdateShowSearchProviderSwitchAlert(viewModelScope, show)
 
         fun onSaveSearchSkillSettings(onSuccess: () -> Unit) =
             searchDelegate.onSaveSearchSkillSettings(
                 viewModelScope,
-                TAG,
                 uiState.value.searchSkillEditor,
                 _searchSkillState,
                 _currentTavilyApiKey,
@@ -796,12 +786,11 @@ internal class SettingsViewModel
 
         fun onXApiKeyChange(key: String) = searchDelegate.onXApiKeyChange(_currentXApiKey, key)
 
-        fun onClearXApiKey() = searchDelegate.onClearXApiKey(viewModelScope, TAG, _currentXApiKey)
+        fun onClearXApiKey() = searchDelegate.onClearXApiKey(viewModelScope, _currentXApiKey)
 
         fun onSaveXSearchSettings(onSuccess: () -> Unit) =
             searchDelegate.onSaveXSearchSettings(
                 viewModelScope,
-                TAG,
                 uiState.value.xSearchEditor,
                 _xSearchState,
                 _currentXApiKey,
@@ -837,24 +826,30 @@ internal class SettingsViewModel
         fun onTestCacConnection() =
             cacDelegate.onCacTestConnection(
                 viewModelScope,
-                TAG,
                 _cacState,
                 _currentCacPassword,
                 uiState.value.cacEditor,
             ) { message -> _snackbarMessages.trySend(message) }
 
         fun onSaveCacSettings(onSuccess: () -> Unit) =
-            cacDelegate.onSaveCacSettings(viewModelScope, TAG, uiState.value.cacEditor, _currentCacPassword, onSuccess)
+            cacDelegate.onSaveCacSettings(viewModelScope, uiState.value.cacEditor, _currentCacPassword, onSuccess)
 
-        fun onClearCacMcpPassword() = cacDelegate.onClearCacMcpPassword(viewModelScope, TAG, _cacState, _currentCacPassword)
+        fun onClearCacMcpPassword() = cacDelegate.onClearCacMcpPassword(viewModelScope, _cacState, _currentCacPassword)
 
         fun onRemoveCacSettings(onSuccess: () -> Unit) =
-            cacDelegate.onRemoveCacSettings(viewModelScope, TAG, _cacState, _currentCacPassword, onSuccess)
+            cacDelegate.onRemoveCacSettings(viewModelScope, _cacState, _currentCacPassword, onSuccess)
 
         // --- Assignments ---
         fun onSelectModelType(modelType: ModelType) {
             assignmentsDelegate.onShowAssignmentDialog(_assignmentState, true, modelType)
-            viewModelScope.launch(errorHandler.coroutineExceptionHandler(TAG, "Failed to resolve model selection", "")) {
+            viewModelScope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.model.selection.resolve",
+                    "Failed to resolve model selection",
+                    "",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
                 val selection = assignmentUseCases.resolveAssignedModelSelection(modelType) ?: return@launch
                 selection.apiAsset?.let { apiProvidersDelegate.onSelectApiAsset(viewModelScope, _apiState, _currentApiKey, it) }
             }
@@ -869,7 +864,6 @@ internal class SettingsViewModel
             liveVoiceProviderId: com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId? = null,
         ) = assignmentsDelegate.onSetDefaultModel(
             viewModelScope,
-            TAG,
             _assignmentState,
             modelType,
             localConfigId,
@@ -891,7 +885,6 @@ internal class SettingsViewModel
             replacementMediaProviderId: MediaProviderId? = null,
         ) = deletionHelper.onConfirmDeletionWithReassignment(
             viewModelScope,
-            TAG,
             _deletionState,
             replacementLocalConfigId,
             replacementApiConfigId,

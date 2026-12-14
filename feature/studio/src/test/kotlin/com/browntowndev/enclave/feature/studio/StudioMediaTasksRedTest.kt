@@ -26,6 +26,7 @@ import com.browntowndev.enclave.application.usecase.studio.PromoteEphemeralMedia
 import com.browntowndev.enclave.application.usecase.studio.RemoveEphemeralMediaUseCase
 import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
 import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
@@ -118,7 +119,7 @@ class StudioMediaTasksRedTest {
     fun setup() {
         Dispatchers.setMain(testDispatcher)
         studioRepository.emitMedia(listOf(referenceAsset()))
-        generationCoordinator = StudioGenerationCoordinator(StudioGenerationSession(studioRepository, dispatcher))
+        generationCoordinator = StudioGenerationCoordinator(StudioGenerationSession(studioRepository, dispatcher), FakeViewModelErrorHandler())
         viewModel = createViewModel()
     }
 
@@ -336,7 +337,7 @@ class StudioMediaTasksRedTest {
             getImageGenerationCapabilitiesUseCase = GetImageGenerationCapabilitiesUseCase(localModelRepository),
             generationCoordinator = generationCoordinator,
             albumSelectionCoordinator = albumSelectionCoordinator,
-            speechCoordinator = StudioSpeechCoordinator(chatUseCases),
+            speechCoordinator = StudioSpeechCoordinator(chatUseCases, FakeViewModelErrorHandler()),
             playbackCoordinator = StudioPlaybackCoordinator(StudioTtsPlaybackUseCase(playbackController)),
             studioUiStateReducer = StudioUiStateReducer(),
             capabilitiesCoordinator = StudioCapabilitiesCoordinator(),
@@ -361,6 +362,7 @@ class StudioMediaTasksRedTest {
                         ),
                 ),
             getStudioCapablePresetsUseCase = GetStudioCapablePresetsUseCase(localModelRepository, mediaProviderRepository),
+            errorHandler = FakeViewModelErrorHandler(),
             loggingPort = FakeLoggingPort(),
         )
     }

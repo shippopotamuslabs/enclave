@@ -1,11 +1,11 @@
 package com.browntowndev.enclave.titlegen
 
-import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.browntowndev.enclave.application.port.inference.ChatTitleGeneratorPort
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.core.infrastructure.inference.titlegen.TitleGenHarnessDiagnostics
+import com.browntowndev.enclave.core.logging.LoggingPort
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import javax.inject.Inject
@@ -45,6 +45,9 @@ class ChatTitleGeneratorHarnessTest {
     @Inject
     lateinit var utilityModelFilePort: UtilityModelFilePort
 
+    @Inject
+    lateinit var loggingPort: LoggingPort
+
     @Before
     fun setup() {
         hiltRule.inject()
@@ -79,9 +82,10 @@ class ChatTitleGeneratorHarnessTest {
                 utilityModelFilePort = utilityModelFilePort,
                 userPrompt = prompt,
                 portGenerateTitle = { userPrompt -> titleGenerator.generateTitle(userPrompt) },
+                loggingPort = loggingPort,
             )
         report.toLogString().lines().forEach { line ->
-            Log.i(TitleGenHarnessDiagnostics.LOG_TAG, line)
+            loggingPort.info(TitleGenHarnessDiagnostics.LOG_TAG, line)
         }
         if (report.sanitizedTitle == null) {
             fail("Title generation failed. Full harness report:\n${report.toLogString()}")

@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.domain.model.config
+package com.browntowndev.enclave.core.ui.component.assignment
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull

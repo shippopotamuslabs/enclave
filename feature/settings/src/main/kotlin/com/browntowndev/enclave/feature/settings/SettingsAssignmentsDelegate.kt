@@ -1,12 +1,14 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,7 +32,6 @@ internal class SettingsAssignmentsDelegate
 
         fun onSetDefaultModel(
             scope: CoroutineScope,
-            tag: String,
             assignmentState: MutableStateFlow<AssignmentDialogTransientState>,
             modelType: ModelType,
             localConfigId: LocalModelConfigurationId?,
@@ -41,9 +42,10 @@ internal class SettingsAssignmentsDelegate
         ) {
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    tag,
+                    "settings.model.default.set",
                     "Failed to set default model",
                     "Failed to update default model",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 assignmentUseCases.setDefaultModel(
@@ -53,7 +55,7 @@ internal class SettingsAssignmentsDelegate
                     ttsProviderId = ttsProviderId,
                     mediaProviderId = mediaProviderId,
                     liveVoiceProviderId = liveVoiceProviderId,
-                )
+                ).failureOrNull()?.let { throw it }
                 onShowAssignmentDialog(assignmentState, false, null)
             }
         }

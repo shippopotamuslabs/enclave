@@ -2,7 +2,6 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
-import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -21,7 +20,7 @@ class DefaultModelAssignmentUiMapperTest {
 
         val ui = assignment.toUi()
 
-        assertEquals(ActiveModelConfigurationDecryptException.USER_MESSAGE, ui.currentModelName)
+        assertEquals("Could not read your model settings. Unlock your vault with your password and try again.", ui.currentModelName)
     }
 
     @Test
@@ -48,7 +47,7 @@ class DefaultModelAssignmentUiMapperTest {
 
         val ui = assignment.toUi()
 
-        assertEquals(ActiveModelConfigurationDecryptException.USER_MESSAGE, ui.presetName)
+        assertEquals("Could not read your model settings. Unlock your vault with your password and try again.", ui.presetName)
     }
 
     @Test

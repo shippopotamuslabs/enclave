@@ -19,6 +19,9 @@ class FakeActiveChatTurnSnapshotPort : ActiveChatTurnSnapshotPort {
     /** When set, [observe] returns this flow instead of the StateFlow-backed snapshots (ENC-28). */
     var observeFlowOverride: Flow<AccumulatedMessages?>? = null
 
+    /** When set, [getSnapshot] throws this instead of returning the last publish. */
+    var getSnapshotFailure: Throwable? = null
+
     override fun observe(key: ActiveChatTurnKey): Flow<AccumulatedMessages?> =
         observeFlowOverride ?: snapshots.map { it[key] }
 
@@ -51,5 +54,8 @@ class FakeActiveChatTurnSnapshotPort : ActiveChatTurnSnapshotPort {
         snapshots.value = snapshots.value - key
     }
 
-    override suspend fun getSnapshot(key: ActiveChatTurnKey): AccumulatedMessages? = snapshots.value[key]
+    override suspend fun getSnapshot(key: ActiveChatTurnKey): AccumulatedMessages? {
+        getSnapshotFailure?.let { throw it }
+        return snapshots.value[key]
+    }
 }

@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.cloud.CloudDocumentExtractorPor
 import com.browntowndev.enclave.application.port.media.FileAttachmentMetadata
 import com.browntowndev.enclave.application.port.media.FileAttachmentPort
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 
 class LocalDocumentExtractorAdapter
     @Inject
@@ -23,6 +24,8 @@ class LocalDocumentExtractorAdapter
                     com.browntowndev.enclave.core.docgen
                         .extractText(bytes, mimeType)
                 metadata.copy(content = text)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 metadata.copy(content = "Error extracting text: ${e.message}")
             }

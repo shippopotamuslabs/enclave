@@ -11,10 +11,35 @@ import com.browntowndev.enclave.domain.model.inference.PipelineStep
  * @property text The text content
  * @property pipelineStep The pipeline step that generated this content (null for FINAL or user messages)
  */
+/** Presentation mirror of the domain pipeline-step enum (ENC-781). */
+enum class PipelineStepUi {
+    DRAFT_ONE,
+    DRAFT_TWO,
+    SYNTHESIS,
+    FINAL,
+    ;
+
+    fun displayName(): String =
+        when (this) {
+            DRAFT_ONE -> "Draft One"
+            DRAFT_TWO -> "Draft Two"
+            SYNTHESIS -> "Synthesis"
+            FINAL -> "Final Review"
+        }
+}
+
+fun PipelineStep.toPipelineStepUi(): PipelineStepUi =
+    when (this) {
+        PipelineStep.DRAFT_ONE -> PipelineStepUi.DRAFT_ONE
+        PipelineStep.DRAFT_TWO -> PipelineStepUi.DRAFT_TWO
+        PipelineStep.SYNTHESIS -> PipelineStepUi.SYNTHESIS
+        PipelineStep.FINAL -> PipelineStepUi.FINAL
+    }
+
 @Immutable
 data class ContentUi(
     val text: String,
-    val pipelineStep: PipelineStep? = null,
+    val pipelineStep: PipelineStepUi? = null,
     val imageUris: List<String> = emptyList(),
     val webSearchSources: List<WebSearchSourceUi> = emptyList(),
     val artifacts: List<ArtifactCardUiModel> = emptyList(),

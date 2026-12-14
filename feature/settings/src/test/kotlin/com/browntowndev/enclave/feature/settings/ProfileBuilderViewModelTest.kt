@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
@@ -38,6 +40,7 @@ class ProfileBuilderViewModelTest {
     private val ingestionPort = com.browntowndev.enclave.core.testing.FakeProfileExportIngestionPort()
     private val analysisPort = com.browntowndev.enclave.core.testing.FakeProfileAnalysisPort()
     private val memoriesRepository = com.browntowndev.enclave.core.testing.FakeMemoriesPort()
+    private val errorHandler = FakeViewModelErrorHandler()
 
     private val progressFlow = analysisPort.progressFlow
 
@@ -61,6 +64,7 @@ class ProfileBuilderViewModelTest {
                 observeProfileAnalysisProgress = ObserveProfileAnalysisProgressUseCase(analysisPort),
                 getLatestProfileSynthesis = GetLatestProfileSynthesisUseCase(analysisPort),
                 savePsychProfile = SavePsychProfileUseCase(memoriesRepository),
+                errorHandler = errorHandler,
             )
     }
 
@@ -210,5 +214,24 @@ class ProfileBuilderViewModelTest {
             advanceUntilIdle()
 
             assertEquals(listOf(Triple("mem-123", "Refined profile content.", MemoryCategory.PSYCH_PROFILE)), updateMemoryCalls)
+        }
+
+    @Test
+    fun `onProceedFromFiles failure clears loading, returns to files step, and records handler error`() =
+        runTest {
+            viewModel.onFilesSelected(listOf("file://export.zip"), listOf("export.zip"))
+            analysisPort.prepareCorpusFailure = IllegalStateException("corpus boom")
+
+            viewModel.onProceedFromFiles()
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertFalse(state.isPreparingCorpus)
+            assertEquals(PROFILE_BUILDER_STEP_FILES, state.currentStep)
+            assertEquals("Failed to prepare corpus", state.errorMessage)
+            assertEquals(listOf("profile.corpus.prepare"), errorHandler.handledOperationNames)
+            assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
+            assertEquals(listOf("corpus boom"), errorHandler.handledMessages)
+            assertEquals(listOf("Failed to prepare corpus"), errorHandler.handledUserMessages)
         }
 }

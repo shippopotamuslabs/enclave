@@ -118,7 +118,7 @@ abstract class EngineModule {
                     // ENC-356 slice C: decrypt encrypted-at-rest chat images in
                     // memory for the on-device LiteRT path; locked/corrupt fails closed.
                     val mediaCipher = EncryptedMediaFileCipher(cryptoManager)
-                    ImageDownscaler.downscaleToPngBytes(context, uri) { stored ->
+                    ImageDownscaler.downscaleToPngBytes(context, uri, loggingPort = loggingPort) { stored ->
                         (mediaCipher.decryptStored(stored) as? MediaFileReadResult.Ok)?.bytes
                     }
                 },

@@ -19,6 +19,7 @@ internal object KotlinxJsonImports {
         file.importDirectives.any { directive ->
             val fqName = directive.importedFqName?.asString() ?: return@any false
             fqName == "$KOTLINX_JSON_PACKAGE.$member" ||
+                fqName == "kotlinx.serialization.$member" ||
                 (directive.isAllUnder && fqName == KOTLINX_JSON_PACKAGE)
         }
 }

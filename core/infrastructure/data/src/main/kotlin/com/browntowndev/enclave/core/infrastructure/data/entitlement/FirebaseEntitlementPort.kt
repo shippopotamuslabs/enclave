@@ -7,7 +7,7 @@ import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.domain.util.Clock
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
@@ -38,7 +38,7 @@ class FirebaseEntitlementPort
         @ApplicationContext private val context: Context,
         @ApplicationScope private val externalScope: CoroutineScope,
         private val clock: Clock,
-        @param:InternalTelemetryLogging private val loggingPort: LoggingPort,
+        @param:InternalTelemetryLogging private val loggingPort: LocalLoggingPort,
     ) : EntitlementPort {
         @Inject
         constructor(
@@ -47,7 +47,7 @@ class FirebaseEntitlementPort
             @ApplicationContext context: Context,
             @ApplicationScope externalScope: CoroutineScope,
             clock: Clock,
-            @InternalTelemetryLogging loggingPort: LoggingPort,
+            @InternalTelemetryLogging loggingPort: LocalLoggingPort,
         ) : this(
             firebaseAuth = firebaseAuth,
             firestoreProvider = { firestoreProvider.get() },
@@ -63,7 +63,7 @@ class FirebaseEntitlementPort
             context: Context,
             externalScope: CoroutineScope,
             clock: Clock,
-            loggingPort: LoggingPort,
+            loggingPort: LocalLoggingPort,
         ) : this(
             firebaseAuth = firebaseAuth,
             firestoreProvider = { firestore },

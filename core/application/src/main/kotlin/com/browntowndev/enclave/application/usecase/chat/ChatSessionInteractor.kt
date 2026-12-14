@@ -8,7 +8,6 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
-import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -62,7 +61,7 @@ data class ChatSessionFlows(
     val activeTurnKey: StateFlow<ActiveChatTurnKey?>,
     val snapshotObserveKey: SharedFlow<ActiveChatTurnKey?>,
     val snapshotStates: StateFlow<ActiveTurnSnapshotState>,
-    val modelDisplayNames: StateFlow<Map<ModelType, String>>,
+    val modelDisplayNames: StateFlow<Map<ModelType, ModelDisplayNameResult>>,
     val hasTtsProviderAssigned: Flow<Boolean>,
     val hasLiveVoiceProviderAssigned: Flow<Boolean>,
 )
@@ -103,7 +102,7 @@ class ChatSessionInteractor
                     emit(
                         ModelType.entries.associateWith { type ->
                             runCatching { getModelDisplayNameUseCase(type) }
-                                .getOrElse { ActiveModelConfigurationDecryptException.USER_MESSAGE }
+                                .getOrElse { ModelDisplayNameResult.DecryptFailed }
                         },
                     )
                 }.stateIn(

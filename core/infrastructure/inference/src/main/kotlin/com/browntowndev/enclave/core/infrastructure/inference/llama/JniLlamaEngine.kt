@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.inference.llama
 
-import android.util.Log
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.GenerationEvent
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
@@ -37,8 +36,8 @@ import com.browntowndev.enclave.domain.model.chat.ChatMessage as DomainChatMessa
 open class JniLlamaEngine
     @Inject
     constructor(
-        private val loggingPort: LoggingPort,
         private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        private val loggingPort: LoggingPort,
     ) : LlamaEnginePort {
         companion object {
             private const val TAG = "JniLlamaEngine"
@@ -47,15 +46,30 @@ open class JniLlamaEngine
             private const val GENERATION_IDLE_POLL_MS = 25L
             private const val LIBRARY_LLAMA_JNI = "llama-jni"
 
+            private var libraryLoadFailure: Throwable? = null
+
+            private val libraryLoadLogged = AtomicBoolean(false)
+
             init {
                 // Single NEON build for every device (ENC-629). Catch Throwable
                 // so JVM unit tests (no native library on the classpath) can
-                // still instantiate the engine.
+                // still instantiate the engine. The outcome is logged once by
+                // the first instance (ENC-777): companion init has no port.
                 try {
                     System.loadLibrary(LIBRARY_LLAMA_JNI)
-                    Log.i(TAG, "Loaded llama-jni library: $LIBRARY_LLAMA_JNI")
                 } catch (e: Throwable) {
-                    Log.e(TAG, "Failed to load llama-jni library: $LIBRARY_LLAMA_JNI", e)
+                    libraryLoadFailure = e
+                }
+            }
+        }
+
+        init {
+            if (libraryLoadLogged.compareAndSet(false, true)) {
+                val failure = libraryLoadFailure
+                if (failure != null) {
+                    loggingPort.error(TAG, "Failed to load llama-jni library: $LIBRARY_LLAMA_JNI", failure)
+                } else {
+                    loggingPort.info(TAG, "Loaded llama-jni library: $LIBRARY_LLAMA_JNI")
                 }
             }
         }

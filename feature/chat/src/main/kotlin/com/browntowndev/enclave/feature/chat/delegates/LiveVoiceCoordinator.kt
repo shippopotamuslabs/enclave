@@ -26,7 +26,11 @@ import com.browntowndev.enclave.application.usecase.chat.PersistVoiceTurnUseCase
 import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
 import com.browntowndev.enclave.application.usecase.inference.RegisterAllowedExtractUrlsUseCase
 import com.browntowndev.enclave.application.usecase.inference.RequestOutboundToolConfirmationUseCase
+import com.browntowndev.enclave.domain.util.NativeToolResultFormatter
 import com.browntowndev.enclave.domain.util.WebSearchResultParser
+import com.browntowndev.enclave.domain.util.malformedReasonOrNull
+import com.browntowndev.enclave.domain.util.parsedOrNull
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import com.browntowndev.enclave.feature.chat.mapping.ToolCallBannerMapper
@@ -49,8 +53,6 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import java.util.ArrayDeque
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -161,7 +163,7 @@ class LiveVoiceCoordinator
 
                     startJob =
                         scope.launch(
-                            errorHandler.coroutineExceptionHandler(TAG, "Failed to start Live Voice"),
+                            errorHandler.coroutineExceptionHandler("chat.livevoice.start", "Failed to start Live Voice", ""),
                         ) {
                             liveVoiceSessionUseCase().fold(
                                 onSuccess = { openResult ->
@@ -191,7 +193,7 @@ class LiveVoiceCoordinator
 
             endJob =
                 scope.launch(
-                    errorHandler.coroutineExceptionHandler(TAG, "Failed to end Live Voice"),
+                    errorHandler.coroutineExceptionHandler("chat.livevoice.end", "Failed to end Live Voice", ""),
                 ) {
                     lifecycleMutex.withLock {
                         if (generation != sessionGeneration) return@withLock
@@ -270,7 +272,7 @@ class LiveVoiceCoordinator
             captureJob?.cancel()
             captureJob =
                 scope.launch(
-                    errorHandler.coroutineExceptionHandler(TAG, "Microphone capture failed"),
+                    errorHandler.coroutineExceptionHandler("chat.livevoice.capture", "Microphone capture failed", ""),
                 ) {
                     captureRealtimeAudioUseCase
                         .captureEvents(captureSampleRateHz)
@@ -624,13 +626,9 @@ class LiveVoiceCoordinator
                 }
                 if (event.name !in ALLOWED_LIVE_VOICE_TOOLS) {
                     loggingPort.warning(TAG, "Blocked disallowed Live Voice tool=${event.name}")
-                    val disallowedJson =
-                        buildJsonObject {
-                            put("error", "tool_not_allowed")
-                            put("tool", event.name)
-                        }.toString()
+                    val disallowedJson = NativeToolResultFormatter.toolNotAllowedResultJson(event.name)
                     scope.launch {
-                        runCatching {
+                        suspendRunCatching {
                             session?.sendToolResult(event.callId, event.name, disallowedJson)
                         }
                     }
@@ -671,15 +669,22 @@ class LiveVoiceCoordinator
                                 }
                             if (generation != sessionGeneration) return@launch
                             taintTracker.recordToolCompleted(event.name)
-                            WebSearchResultParser
-                                .parse(
+                            val webSearchOutcome =
+                                WebSearchResultParser.parse(
                                     messageId = assistantMessageId,
                                     resultJson = result.resultJson,
-                                ).forEach { source ->
-                                    if (turnWebSearchSources.none { it.url == source.url }) {
-                                        turnWebSearchSources.add(source)
-                                    }
+                                )
+                            webSearchOutcome.parsedOrNull()?.forEach { source ->
+                                if (turnWebSearchSources.none { it.url == source.url }) {
+                                    turnWebSearchSources.add(source)
                                 }
+                            }
+                            webSearchOutcome.malformedReasonOrNull()?.let { reason ->
+                                loggingPort.warning(
+                                    TAG,
+                                    "Live Voice web search result malformed reason=$reason",
+                                )
+                            }
                             session?.sendToolResult(event.callId, event.name, result.resultJson)
                         } catch (e: CancellationException) {
                             throw e
@@ -690,8 +695,8 @@ class LiveVoiceCoordinator
                                 e,
                             )
                             if (generation != sessionGeneration) return@launch
-                            val errorJson = buildToolErrorJson(e.message)
-                            runCatching {
+                            val errorJson = NativeToolResultFormatter.toolErrorResultJson(e.message)
+                            suspendRunCatching {
                                 session?.sendToolResult(event.callId, event.name, errorJson)
                             }
                         } finally {
@@ -705,10 +710,6 @@ class LiveVoiceCoordinator
                 toolJobs[event.callId] = job
             }
 
-            private fun buildToolErrorJson(message: String?): String =
-                buildJsonObject {
-                    put("error", message ?: "tool execution failed")
-                }.toString()
         }
 
         private val toolCallExecutor = ToolCallExecutor()

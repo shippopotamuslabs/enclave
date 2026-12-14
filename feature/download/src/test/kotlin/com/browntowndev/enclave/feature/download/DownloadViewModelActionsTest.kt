@@ -221,8 +221,8 @@ class DownloadViewModelActionsTest {
             advanceUntilIdle()
 
             assertEquals(listOf("Initialization failed"), orchestrator.setErrorCalls)
-            assertEquals(1, errorHandler.recordedErrors.size)
-            assertEquals("Initialization failed", errorHandler.recordedErrors.single().userMessage)
+            assertEquals(1, errorHandler.handledRequests.size)
+            assertEquals("Initialization failed", errorHandler.handledRequests.single().userMessage)
         }
 
     @Test

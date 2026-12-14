@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
@@ -9,6 +10,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -34,7 +36,6 @@ internal class TtsProvidersCoordinator
 
         fun onFetchTtsModels(
             scope: CoroutineScope,
-            tag: String,
             ttsState: MutableStateFlow<TtsProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
         ) {
@@ -45,9 +46,10 @@ internal class TtsProvidersCoordinator
             ttsState.update { it.copy(isDiscoveringApiModels = true) }
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    tag,
+                    "settings.providers.tts.models.fetch",
                     "Failed to fetch TTS provider models",
                     "Failed to fetch models",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 try {
@@ -94,7 +96,6 @@ internal class TtsProvidersCoordinator
 
         fun onTtsAssetFieldChange(
             scope: CoroutineScope,
-            tag: String,
             ttsState: MutableStateFlow<TtsProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
             assignmentsUseCases: SettingsAssignmentUseCases,
@@ -126,7 +127,12 @@ internal class TtsProvidersCoordinator
 
             if (asset.id.isNotBlank()) {
                 scope.launch(
-                    errorHandler.coroutineExceptionHandler(tag, "Failed to update default TTS provider", "Failed to update setting"),
+                    errorHandler.coroutineExceptionHandler(
+                        "settings.providers.tts.default.update",
+                        "Failed to update default TTS provider",
+                        "Failed to update setting",
+                        classification = FailureClassification.EXPECTED,
+                    ),
                 ) {
                     if (asset.useAsDefault) {
                         assignmentsUseCases.setDefaultModel(
@@ -134,7 +140,7 @@ internal class TtsProvidersCoordinator
                             localConfigId = null,
                             apiConfigId = null,
                             ttsProviderId = TtsProviderId(asset.id),
-                        )
+                        ).failureOrNull()?.let { throw it }
                     } else if (previousDraft?.useAsDefault == true) {
                         assignmentsUseCases.clearDefaultModel(ModelType.TTS)
                     }
@@ -143,13 +149,12 @@ internal class TtsProvidersCoordinator
 
             if (discoveryScopeChanged) {
                 ttsState.update { it.copy(discoveredApiModels = emptyList(), discoveredApiModelScope = null) }
-                onFetchTtsModels(scope, tag, ttsState, currentApiKey)
+                onFetchTtsModels(scope, ttsState, currentApiKey)
             }
         }
 
         fun onSelectTtsProviderAsset(
             scope: CoroutineScope,
-            tag: String,
             ttsState: MutableStateFlow<TtsProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
             asset: TtsProviderAssetUi?,
@@ -166,13 +171,12 @@ internal class TtsProvidersCoordinator
             }
             currentApiKey.value = ""
             if (asset != null) {
-                onFetchTtsModels(scope, tag, ttsState, currentApiKey)
+                onFetchTtsModels(scope, ttsState, currentApiKey)
             }
         }
 
         fun onSaveTtsProvider(
             scope: CoroutineScope,
-            tag: String,
             ttsState: MutableStateFlow<TtsProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
             assignmentsUseCases: SettingsAssignmentUseCases,
@@ -186,7 +190,14 @@ internal class TtsProvidersCoordinator
                     null
                 }
 
-            scope.launch(errorHandler.coroutineExceptionHandler(tag, "Failed to save TTS provider", "Failed to save provider")) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.providers.tts.save",
+                    "Failed to save TTS provider",
+                    "Failed to save provider",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
                 val ttsId =
                     ttsUseCases
                         .saveTtsProvider(
@@ -209,7 +220,7 @@ internal class TtsProvidersCoordinator
                         localConfigId = null,
                         apiConfigId = null,
                         ttsProviderId = ttsId,
-                    )
+                    ).failureOrNull()?.let { throw it }
                 }
 
                 currentApiKey.value = ""
@@ -220,10 +231,16 @@ internal class TtsProvidersCoordinator
 
         fun onDeleteTtsProviderAsset(
             scope: CoroutineScope,
-            tag: String,
             id: com.browntowndev.enclave.domain.model.config.TtsProviderId,
         ) {
-            scope.launch(errorHandler.coroutineExceptionHandler(tag, "Failed to delete TTS provider", "Failed to delete provider")) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.providers.tts.delete",
+                    "Failed to delete TTS provider",
+                    "Failed to delete provider",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
                 ttsUseCases.deleteTtsProvider(id)
             }
         }

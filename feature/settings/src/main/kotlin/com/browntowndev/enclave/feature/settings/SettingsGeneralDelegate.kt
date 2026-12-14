@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.error.ViewModelOperationNames
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.security.VaultAadContexts
 import com.browntowndev.enclave.domain.model.security.VaultMetadata
 import com.browntowndev.enclave.domain.model.settings.AppTheme
@@ -19,6 +21,7 @@ import com.browntowndev.enclave.application.usecase.security.VaultCryptoUseCase
 import com.browntowndev.enclave.application.usecase.security.VaultMetadataUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
 import com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -55,24 +58,30 @@ internal class SettingsGeneralDelegate
 
         fun onThemeChange(
             scope: CoroutineScope,
-            tag: String,
             theme: AppTheme,
         ) {
-            scope.launch(errorHandler.coroutineExceptionHandler(tag, "Failed to update theme", "Failed to update theme")) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.general.theme.update",
+                    "Failed to update theme",
+                    "Failed to update theme",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
                 preferencesUseCases.updateTheme(theme)
             }
         }
 
         fun onHapticResponseChange(
             scope: CoroutineScope,
-            tag: String,
             enabled: Boolean,
         ) {
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    tag,
+                    "settings.general.haptics.update",
                     "Failed to update haptic response setting",
                     "Failed to update setting",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 preferencesUseCases.updateHapticResponse(enabled)
@@ -81,14 +90,14 @@ internal class SettingsGeneralDelegate
 
         fun onBackgroundInferenceChange(
             scope: CoroutineScope,
-            tag: String,
             enabled: Boolean,
         ) {
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    tag,
+                    "settings.general.backgroundInference.update",
                     "Failed to update background inference setting",
                     "Failed to update setting",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 preferencesUseCases.updateBackgroundInferenceEnabled(enabled)
@@ -102,10 +111,16 @@ internal class SettingsGeneralDelegate
          */
         fun onLoginWithGoogle(
             scope: CoroutineScope,
-            tag: String,
             vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
         ) {
-            scope.launch(errorHandler.coroutineExceptionHandler(tag, "Failed to sign in with Google", "Failed to sign in")) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    ViewModelOperationNames.AUTH_GOOGLE_SIGNIN,
+                    "Failed to sign in with Google",
+                    "Failed to sign in",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
                 authUseCases.loginWithGoogle().getOrThrow()
                 pendingCloudClobberPayload = null
                 // Drop any in-memory DEK so Application-level auth listeners cannot sync with a
@@ -118,9 +133,15 @@ internal class SettingsGeneralDelegate
 
         fun onLogout(
             scope: CoroutineScope,
-            tag: String,
         ) {
-            scope.launch(errorHandler.coroutineExceptionHandler(tag, "Failed to sign out", "Failed to sign out")) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "auth.signout",
+                    "Failed to sign out",
+                    "Failed to sign out",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
                 authUseCases.logout().getOrThrow()
             }
         }
@@ -138,7 +159,6 @@ internal class SettingsGeneralDelegate
          */
         fun onSubmitVaultReauthPassword(
             scope: CoroutineScope,
-            tag: String,
             vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
             password: String,
         ) {
@@ -149,9 +169,10 @@ internal class SettingsGeneralDelegate
             }
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    tag,
+                    "vault.reconcile",
                     "Failed to reconcile vault from settings",
                     "Failed to reconcile vault",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 val outcome =
@@ -229,7 +250,6 @@ internal class SettingsGeneralDelegate
         /** User accepted the destructive clobber from the sheet's confirmation overlay. */
         fun onConfirmAdoptCloud(
             scope: CoroutineScope,
-            tag: String,
             vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
         ) {
             val current = vaultReauthSheet.value as? VaultReauthSheetState.ConfirmClobber ?: return
@@ -242,7 +262,12 @@ internal class SettingsGeneralDelegate
                 }
 
             scope.launch(
-                errorHandler.coroutineExceptionHandler(tag, "Failed to adopt cloud vault", "Failed to replace local data"),
+                errorHandler.coroutineExceptionHandler(
+                    ViewModelOperationNames.VAULT_CLOUD_ADOPT,
+                    "Failed to adopt cloud vault",
+                    "Failed to replace local data",
+                    classification = FailureClassification.EXPECTED,
+                ),
             ) {
                 val result = adoptCloudVaultUseCase(payload)
                 if (result.isFailure) {
@@ -268,7 +293,7 @@ internal class SettingsGeneralDelegate
         }
 
         private suspend fun initializeVaultFromScratch(password: String): Result<Unit> =
-            runCatching {
+            suspendRunCatching {
                 val salt = vaultCryptoUseCase.generateSalt()
                 val saltBase64 =
                     vaultCryptoUseCase.encodeSalt(salt, CryptoManagerPort.CURRENT_KDF_ITERATIONS)
@@ -378,14 +403,14 @@ internal class SettingsGeneralDelegate
 
         fun onCustomizationEnabledChange(
             scope: CoroutineScope,
-            tag: String,
             enabled: Boolean,
         ) {
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    tag,
+                    "settings.general.customization.update",
                     "Failed to update customization setting",
                     "Failed to update setting",
+                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 preferencesUseCases.updateCustomizationEnabled(enabled)
@@ -394,20 +419,32 @@ internal class SettingsGeneralDelegate
 
         fun onPromptOptionChange(
             scope: CoroutineScope,
-            tag: String,
             option: SystemPromptOptionUi,
         ) {
-            scope.launch(errorHandler.coroutineExceptionHandler(tag, "Failed to update prompt option", "Failed to update setting")) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.general.prompt.option.update",
+                    "Failed to update prompt option",
+                    "Failed to update setting",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
                 preferencesUseCases.updateSelectedPromptOption(option.toDomain())
             }
         }
 
         fun onCustomPromptTextChange(
             scope: CoroutineScope,
-            tag: String,
             text: String,
         ) {
-            scope.launch(errorHandler.coroutineExceptionHandler(tag, "Failed to update custom prompt", "Failed to update setting")) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.general.customPrompt.update",
+                    "Failed to update custom prompt",
+                    "Failed to update setting",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
                 preferencesUseCases.updateCustomPromptText(text)
             }
         }

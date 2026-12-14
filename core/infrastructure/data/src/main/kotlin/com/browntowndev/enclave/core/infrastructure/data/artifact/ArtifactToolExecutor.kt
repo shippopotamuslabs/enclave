@@ -17,6 +17,7 @@ import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
 import com.browntowndev.enclave.domain.util.ArtifactBlockUtil
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -229,8 +230,10 @@ open class ArtifactToolExecutor
                             ),
                         )
                         embeddingDao.insertEmbeddingMetadata(EmbeddingEntity(compositeId, hash))
-                    } catch (ignored: Exception) {
-                        // Embedding persistence is best-effort; don't fail tool execution
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Best-effort: don't fail tool execution on embedding persistence failure.
                     }
                 }
             }

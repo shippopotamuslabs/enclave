@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.media.local
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendKind
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationError
 import com.browntowndev.enclave.domain.model.media.QnnRuntimeLibraryCatalog
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.localimagegen.LocalImageGenConstants
 import com.browntowndev.enclave.localimagegen.NativeImageGenGenerateParams
 import com.browntowndev.enclave.localimagegen.NativeLocalImageGenRuntime
@@ -25,7 +26,7 @@ open class QnnStableDiffusionBackend
         override suspend fun generate(
             request: LocalImageGenerationNativeRequest,
         ): Result<LocalImageGenerationNativeResult> =
-            runCatching {
+            suspendRunCatching {
                 nativeRuntime.ensureQnnRuntimeForModel(request.modelId)
                 val probe = nativeRuntime.probe(kind)
                 if (probe < 2) {

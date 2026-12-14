@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.usecase.download.VerifyModelPackComp
 import com.browntowndev.enclave.application.usecase.media.LocalStableDiffusionTargetResolver
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
+import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
@@ -22,10 +23,71 @@ import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapab
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
+import kotlinx.coroutines.CancellationException
 import java.io.File
 import javax.inject.Inject
 
 private val CHAT_SLOT_TYPES = setOf(ModelType.MAIN, ModelType.THINKING)
+
+/**
+ * Typed outcome of [SetDefaultModelUseCase]. Expected rejections are values,
+ * never thrown exceptions (ENC-273); [VerificationFailed] carries the original
+ * throwable from the catalog/completeness verification that could not run.
+ */
+sealed interface SetDefaultModelOutcome {
+    data object Success : SetDefaultModelOutcome
+
+    data class InvalidAssignment(
+        val message: String,
+    ) : SetDefaultModelOutcome
+
+    data class MissingApiConfiguration(
+        val message: String,
+    ) : SetDefaultModelOutcome
+
+    data class MissingApiCredentials(
+        val message: String,
+    ) : SetDefaultModelOutcome
+
+    data class UnsupportedProvider(
+        val message: String,
+    ) : SetDefaultModelOutcome
+
+    data class MissingLocalModel(
+        val message: String,
+    ) : SetDefaultModelOutcome
+
+    data class UnsupportedLocalModel(
+        val message: String,
+    ) : SetDefaultModelOutcome
+
+    data class PackNotComplete(
+        val message: String,
+    ) : SetDefaultModelOutcome
+
+    data class VerificationFailed(
+        val cause: Throwable,
+    ) : SetDefaultModelOutcome
+}
+
+/**
+ * The throwable representing this outcome for boundary callers that still
+ * surface failures through an exception handler: an [IllegalArgumentException]
+ * carrying the rejection message, or the original [VerificationFailed.cause].
+ * `null` for [SetDefaultModelOutcome.Success].
+ */
+fun SetDefaultModelOutcome.failureOrNull(): Throwable? =
+    when (this) {
+        SetDefaultModelOutcome.Success -> null
+        is SetDefaultModelOutcome.VerificationFailed -> cause
+        is SetDefaultModelOutcome.InvalidAssignment -> IllegalArgumentException(message)
+        is SetDefaultModelOutcome.MissingApiConfiguration -> IllegalArgumentException(message)
+        is SetDefaultModelOutcome.MissingApiCredentials -> IllegalArgumentException(message)
+        is SetDefaultModelOutcome.UnsupportedProvider -> IllegalArgumentException(message)
+        is SetDefaultModelOutcome.MissingLocalModel -> IllegalArgumentException(message)
+        is SetDefaultModelOutcome.UnsupportedLocalModel -> IllegalArgumentException(message)
+        is SetDefaultModelOutcome.PackNotComplete -> IllegalArgumentException(message)
+    }
 
 interface SetDefaultModelUseCase {
     open suspend operator fun invoke(
@@ -35,7 +97,7 @@ interface SetDefaultModelUseCase {
         ttsProviderId: TtsProviderId? = null,
         mediaProviderId: MediaProviderId? = null,
         liveVoiceProviderId: LiveVoiceProviderId? = null,
-    )
+    ): SetDefaultModelOutcome
 }
 
 class SetDefaultModelUseCaseImpl
@@ -64,88 +126,41 @@ class SetDefaultModelUseCaseImpl
             ttsProviderId: TtsProviderId?,
             mediaProviderId: MediaProviderId?,
             liveVoiceProviderId: LiveVoiceProviderId?,
-        ) {
-            if (modelType in CHAT_SLOT_TYPES && apiConfigId != null) {
-                val config =
-                    apiModelRepository.getConfigurationById(apiConfigId)
-                        ?: throw IllegalArgumentException("Chat slot requires a valid API model configuration.")
-                val credentials =
-                    apiModelRepository.getCredentialsById(config.apiCredentialsId)
-                        ?: throw IllegalArgumentException("Chat slot requires valid API credentials.")
-                require(credentials.provider.supportsChat) {
-                    "'${credentials.provider.name}' does not support chat."
+        ): SetDefaultModelOutcome {
+            val rejection =
+                when {
+                    modelType in CHAT_SLOT_TYPES && apiConfigId != null ->
+                        chatSlotOutcome(apiConfigId)
+                    modelType == ModelType.VISION ->
+                        visionSlotOutcome(localConfigId, apiConfigId)
+                    modelType == ModelType.TTS ->
+                        ttsSlotOutcome(localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId)
+                    modelType == ModelType.LIVE_VOICE ->
+                        liveVoiceSlotOutcome(localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId)
+                    modelType == ModelType.IMAGE_GENERATION ->
+                        imageSlotOutcome(
+                            slotLabel = "Image generation",
+                            localConfigId = localConfigId,
+                            apiConfigId = apiConfigId,
+                            ttsProviderId = ttsProviderId,
+                            mediaProviderId = mediaProviderId,
+                            requireImg2ImgEncoder = false,
+                        )
+                    modelType == ModelType.IMAGE_EDIT ->
+                        imageSlotOutcome(
+                            slotLabel = "Image edit",
+                            localConfigId = localConfigId,
+                            apiConfigId = apiConfigId,
+                            ttsProviderId = ttsProviderId,
+                            mediaProviderId = mediaProviderId,
+                            requireImg2ImgEncoder = true,
+                        )
+                    modelType == ModelType.VIDEO_GENERATION ||
+                        modelType == ModelType.MUSIC_GENERATION ->
+                        mediaSlotOutcome(localConfigId, apiConfigId, ttsProviderId, mediaProviderId)
+                    else -> SetDefaultModelOutcome.Success
                 }
-            }
-
-            if (modelType == ModelType.VISION) {
-                require(localConfigId == null) {
-                    "Vision slot is API-only."
-                }
-                val configId = apiConfigId ?: throw IllegalArgumentException("Vision slot requires an API model assignment.")
-                val config =
-                    apiModelRepository.getConfigurationById(configId)
-                        ?: throw IllegalArgumentException("Vision slot requires a valid API model configuration.")
-                val credentials =
-                    apiModelRepository.getCredentialsById(config.apiCredentialsId)
-                        ?: throw IllegalArgumentException("Vision slot requires valid API credentials.")
-                require(credentials.provider.supportsChat) {
-                    "'${credentials.provider.name}' does not support vision."
-                }
-                require(config.isMultimodal) {
-                    "Vision slot requires a multimodal API model."
-                }
-            }
-
-            if (modelType == ModelType.TTS) {
-                require(localConfigId == null && apiConfigId == null && mediaProviderId == null && liveVoiceProviderId == null) {
-                    "TTS slot is TTS-only."
-                }
-                requireNotNull(ttsProviderId) {
-                    "TTS slot requires a TTS provider assignment."
-                }
-            }
-
-            if (modelType == ModelType.LIVE_VOICE) {
-                require(localConfigId == null && apiConfigId == null && ttsProviderId == null && mediaProviderId == null) {
-                    "Live Voice slot is LIVE_VOICE-only."
-                }
-                requireNotNull(liveVoiceProviderId) {
-                    "Live Voice slot requires a Live Voice provider assignment."
-                }
-            }
-
-            if (modelType == ModelType.IMAGE_GENERATION) {
-                validateLocalOrMediaImageSlot(
-                    slotLabel = "Image generation",
-                    localConfigId = localConfigId,
-                    apiConfigId = apiConfigId,
-                    ttsProviderId = ttsProviderId,
-                    mediaProviderId = mediaProviderId,
-                    requireImg2ImgEncoder = false,
-                )
-            }
-
-            if (modelType == ModelType.IMAGE_EDIT) {
-                validateLocalOrMediaImageSlot(
-                    slotLabel = "Image edit",
-                    localConfigId = localConfigId,
-                    apiConfigId = apiConfigId,
-                    ttsProviderId = ttsProviderId,
-                    mediaProviderId = mediaProviderId,
-                    requireImg2ImgEncoder = true,
-                )
-            }
-
-            if (modelType == ModelType.VIDEO_GENERATION ||
-                modelType == ModelType.MUSIC_GENERATION
-            ) {
-                require(localConfigId == null && apiConfigId == null && ttsProviderId == null) {
-                    "Media generation slots are Media-only."
-                }
-                requireNotNull(mediaProviderId) {
-                    "Media generation slot requires a media provider assignment."
-                }
-            }
+            if (rejection != SetDefaultModelOutcome.Success) return rejection
 
             defaultModelRepository.setDefault(
                 modelType,
@@ -155,79 +170,225 @@ class SetDefaultModelUseCaseImpl
                 mediaProviderId,
                 liveVoiceProviderId,
             )
+            return SetDefaultModelOutcome.Success
         }
 
-        private suspend fun validateLocalOrMediaImageSlot(
+        private suspend fun chatSlotOutcome(apiConfigId: ApiModelConfigurationId): SetDefaultModelOutcome {
+            val config =
+                apiModelRepository.getConfigurationById(apiConfigId)
+                    ?: return SetDefaultModelOutcome.MissingApiConfiguration(
+                        "Chat slot requires a valid API model configuration.",
+                    )
+            val credentials =
+                apiModelRepository.getCredentialsById(config.apiCredentialsId)
+                    ?: return SetDefaultModelOutcome.MissingApiCredentials(
+                        "Chat slot requires valid API credentials.",
+                    )
+            return if (credentials.provider.supportsChat) {
+                SetDefaultModelOutcome.Success
+            } else {
+                SetDefaultModelOutcome.UnsupportedProvider("'${credentials.provider.name}' does not support chat.")
+            }
+        }
+
+        private suspend fun visionSlotOutcome(
+            localConfigId: LocalModelConfigurationId?,
+            apiConfigId: ApiModelConfigurationId?,
+        ): SetDefaultModelOutcome =
+            when {
+                localConfigId != null ->
+                    SetDefaultModelOutcome.InvalidAssignment("Vision slot is API-only.")
+                apiConfigId == null ->
+                    SetDefaultModelOutcome.InvalidAssignment("Vision slot requires an API model assignment.")
+                else -> visionApiConfigOutcome(apiConfigId)
+            }
+
+        private suspend fun visionApiConfigOutcome(apiConfigId: ApiModelConfigurationId): SetDefaultModelOutcome {
+            val config =
+                apiModelRepository.getConfigurationById(apiConfigId)
+                    ?: return SetDefaultModelOutcome.MissingApiConfiguration(
+                        "Vision slot requires a valid API model configuration.",
+                    )
+            val credentials =
+                apiModelRepository.getCredentialsById(config.apiCredentialsId)
+                    ?: return SetDefaultModelOutcome.MissingApiCredentials(
+                        "Vision slot requires valid API credentials.",
+                    )
+            return when {
+                !credentials.provider.supportsChat ->
+                    SetDefaultModelOutcome.UnsupportedProvider("'${credentials.provider.name}' does not support vision.")
+                !config.isMultimodal ->
+                    SetDefaultModelOutcome.UnsupportedProvider("Vision slot requires a multimodal API model.")
+                else -> SetDefaultModelOutcome.Success
+            }
+        }
+
+        private fun ttsSlotOutcome(
+            localConfigId: LocalModelConfigurationId?,
+            apiConfigId: ApiModelConfigurationId?,
+            ttsProviderId: TtsProviderId?,
+            mediaProviderId: MediaProviderId?,
+            liveVoiceProviderId: LiveVoiceProviderId?,
+        ): SetDefaultModelOutcome =
+            when {
+                localConfigId != null || apiConfigId != null || mediaProviderId != null || liveVoiceProviderId != null ->
+                    SetDefaultModelOutcome.InvalidAssignment("TTS slot is TTS-only.")
+                ttsProviderId == null ->
+                    SetDefaultModelOutcome.InvalidAssignment("TTS slot requires a TTS provider assignment.")
+                else -> SetDefaultModelOutcome.Success
+            }
+
+        private fun liveVoiceSlotOutcome(
+            localConfigId: LocalModelConfigurationId?,
+            apiConfigId: ApiModelConfigurationId?,
+            ttsProviderId: TtsProviderId?,
+            mediaProviderId: MediaProviderId?,
+            liveVoiceProviderId: LiveVoiceProviderId?,
+        ): SetDefaultModelOutcome =
+            when {
+                localConfigId != null || apiConfigId != null || ttsProviderId != null || mediaProviderId != null ->
+                    SetDefaultModelOutcome.InvalidAssignment("Live Voice slot is LIVE_VOICE-only.")
+                liveVoiceProviderId == null ->
+                    SetDefaultModelOutcome.InvalidAssignment("Live Voice slot requires a Live Voice provider assignment.")
+                else -> SetDefaultModelOutcome.Success
+            }
+
+        private fun mediaSlotOutcome(
+            localConfigId: LocalModelConfigurationId?,
+            apiConfigId: ApiModelConfigurationId?,
+            ttsProviderId: TtsProviderId?,
+            mediaProviderId: MediaProviderId?,
+        ): SetDefaultModelOutcome =
+            when {
+                localConfigId != null || apiConfigId != null || ttsProviderId != null ->
+                    SetDefaultModelOutcome.InvalidAssignment("Media generation slots are Media-only.")
+                mediaProviderId == null ->
+                    SetDefaultModelOutcome.InvalidAssignment("Media generation slot requires a media provider assignment.")
+                else -> SetDefaultModelOutcome.Success
+            }
+
+        private suspend fun imageSlotOutcome(
             slotLabel: String,
             localConfigId: LocalModelConfigurationId?,
             apiConfigId: ApiModelConfigurationId?,
             ttsProviderId: TtsProviderId?,
             mediaProviderId: MediaProviderId?,
             requireImg2ImgEncoder: Boolean,
-        ) {
-            require(apiConfigId == null && ttsProviderId == null) {
-                "$slotLabel slot accepts a local model or a media provider."
-            }
-            require(localConfigId != null || mediaProviderId != null) {
-                "$slotLabel slot requires a local model or a media provider assignment."
-            }
-            require(localConfigId == null || mediaProviderId == null) {
-                "$slotLabel slot cannot assign both a local model and a media provider."
-            }
-            if (localConfigId != null) {
-                require(gpuCapabilityPort.isLocalImageGenerationSupported()) {
-                    LOCAL_IMAGE_GENERATION_UNSUPPORTED_MESSAGE
-                }
-                val asset =
-                    localModelRepository.getAssetByConfigId(localConfigId)
-                        ?: throw IllegalArgumentException(
-                            "$slotLabel slot requires a registered local model configuration.",
+        ): SetDefaultModelOutcome {
+            val shapeRejection =
+                when {
+                    apiConfigId != null || ttsProviderId != null ->
+                        SetDefaultModelOutcome.InvalidAssignment(
+                            "$slotLabel slot accepts a local model or a media provider.",
                         )
-                require(LocalStableDiffusionModelPolicy.supports(asset)) {
-                    "$slotLabel slot requires a supported local diffusion model."
+                    localConfigId == null && mediaProviderId == null ->
+                        SetDefaultModelOutcome.InvalidAssignment(
+                            "$slotLabel slot requires a local model or a media provider assignment.",
+                        )
+                    localConfigId != null && mediaProviderId != null ->
+                        SetDefaultModelOutcome.InvalidAssignment(
+                            "$slotLabel slot cannot assign both a local model and a media provider.",
+                        )
+                    else -> null
                 }
-                requireLocalImageModelAssignmentAllowed(asset)
-                requireImageGenerationPackComplete(asset)
-                if (requireImg2ImgEncoder) {
-                    val launchDir = localStableDiffusionTargetResolver.resolveLaunchDir(localConfigId)
-                    require(LocalImageGenerationPaths.hasImg2ImgCapability(File(launchDir))) {
-                        IMG2IMG_ENCODER_MISSING_MESSAGE
-                    }
+            if (shapeRejection != null) return shapeRejection
+            if (localConfigId == null) return SetDefaultModelOutcome.Success
+            return localImageAssignmentOutcome(
+                slotLabel = slotLabel,
+                localConfigId = localConfigId,
+                requireImg2ImgEncoder = requireImg2ImgEncoder,
+            )
+        }
+
+        private suspend fun localImageAssignmentOutcome(
+            slotLabel: String,
+            localConfigId: LocalModelConfigurationId,
+            requireImg2ImgEncoder: Boolean,
+        ): SetDefaultModelOutcome {
+            if (!gpuCapabilityPort.isLocalImageGenerationSupported()) {
+                return SetDefaultModelOutcome.UnsupportedLocalModel(LOCAL_IMAGE_GENERATION_UNSUPPORTED_MESSAGE)
+            }
+            val asset =
+                localModelRepository.getAssetByConfigId(localConfigId)
+                    ?: return SetDefaultModelOutcome.MissingLocalModel(
+                        "$slotLabel slot requires a registered local model configuration.",
+                    )
+            if (!LocalStableDiffusionModelPolicy.supports(asset)) {
+                return SetDefaultModelOutcome.UnsupportedLocalModel(
+                    "$slotLabel slot requires a supported local diffusion model.",
+                )
+            }
+            val capabilityOutcome = localImageCapabilityOutcome(asset)
+            if (capabilityOutcome != SetDefaultModelOutcome.Success) return capabilityOutcome
+            return packAndEncoderOutcome(
+                asset = asset,
+                localConfigId = localConfigId,
+                requireImg2ImgEncoder = requireImg2ImgEncoder,
+            )
+        }
+
+        private suspend fun packAndEncoderOutcome(
+            asset: LocalModelAsset,
+            localConfigId: LocalModelConfigurationId,
+            requireImg2ImgEncoder: Boolean,
+        ): SetDefaultModelOutcome {
+            val packOutcome = imagePackCompletenessOutcome(asset)
+            if (packOutcome != SetDefaultModelOutcome.Success) return packOutcome
+            if (!requireImg2ImgEncoder) return SetDefaultModelOutcome.Success
+            val launchDir =
+                try {
+                    localStableDiffusionTargetResolver.resolveLaunchDir(localConfigId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: IllegalStateException) {
+                    return SetDefaultModelOutcome.UnsupportedLocalModel(e.message.orEmpty())
+                } catch (e: IllegalArgumentException) {
+                    return SetDefaultModelOutcome.UnsupportedLocalModel(e.message.orEmpty())
                 }
+            return if (LocalImageGenerationPaths.hasImg2ImgCapability(File(launchDir))) {
+                SetDefaultModelOutcome.Success
+            } else {
+                SetDefaultModelOutcome.UnsupportedLocalModel(IMG2IMG_ENCODER_MISSING_MESSAGE)
             }
         }
 
-        private suspend fun requireImageGenerationPackComplete(asset: com.browntowndev.enclave.domain.model.config.LocalModelAsset) {
-            val packId =
-                LocalImageGenerationModelRegistry.descriptorFor(asset)?.packId
-                    ?: run {
-                        val catalog =
-                            resolveModelCatalog().getOrElse {
-                                throw IllegalArgumentException("Unable to verify model pack download status.")
+        private suspend fun imagePackCompletenessOutcome(asset: LocalModelAsset): SetDefaultModelOutcome {
+            val descriptorPackId = LocalImageGenerationModelRegistry.descriptorFor(asset)?.packId
+            if (descriptorPackId == null) {
+                val catalog =
+                    resolveModelCatalog().getOrElse { return SetDefaultModelOutcome.VerificationFailed(it) }
+                val catalogPackId =
+                    catalog.packs
+                        .firstOrNull { pack ->
+                            pack.members.any { member ->
+                                member.role == ModelPackRole.DIFFUSION &&
+                                    member.asset.metadata.sha256
+                                        .equals(asset.metadata.sha256, ignoreCase = true)
                             }
-                        catalog.packs
-                            .firstOrNull { pack ->
-                                pack.members.any { member ->
-                                    member.role == ModelPackRole.DIFFUSION &&
-                                        member.asset.metadata.sha256
-                                            .equals(asset.metadata.sha256, ignoreCase = true)
-                                }
-                            }?.packId
-                    }
-                    ?: return
+                        }?.packId ?: return SetDefaultModelOutcome.Success
+                return verifyPackOutcome(catalogPackId)
+            }
+            return verifyPackOutcome(descriptorPackId)
+        }
+
+        private suspend fun verifyPackOutcome(packId: String): SetDefaultModelOutcome {
             val completeness =
                 verifyModelPackCompleteness(packId).getOrElse {
-                    throw IllegalArgumentException("Unable to verify model pack download status.")
+                    return SetDefaultModelOutcome.VerificationFailed(it)
                 }
-            require(completeness.isComplete) { PACK_NOT_COMPLETE_MESSAGE }
+            return if (completeness.isComplete) {
+                SetDefaultModelOutcome.Success
+            } else {
+                SetDefaultModelOutcome.PackNotComplete(PACK_NOT_COMPLETE_MESSAGE)
+            }
         }
 
-        private fun requireLocalImageModelAssignmentAllowed(asset: com.browntowndev.enclave.domain.model.config.LocalModelAsset) {
-            val modelId = LocalImageGenerationModelRegistry.descriptorFor(asset)?.id ?: return
+        private fun localImageCapabilityOutcome(asset: LocalModelAsset): SetDefaultModelOutcome {
+            val modelId = LocalImageGenerationModelRegistry.descriptorFor(asset)?.id ?: return SetDefaultModelOutcome.Success
             if (modelId != LocalImageGenerationModelId.SDXL_QNN &&
                 modelId != LocalImageGenerationModelId.JUGGERNAUT_XL_QNN
             ) {
-                return
+                return SetDefaultModelOutcome.Success
             }
             val capabilities = capabilityPort.getCapabilities()
             val supported =
@@ -238,11 +399,10 @@ class SetDefaultModelUseCaseImpl
                         capabilities.juggernautXlNpuSupported == LocalImageGenTriState.YES
                     else -> true
                 }
-            if (!supported) {
-                val reason =
-                    capabilities.disabledReasonsByModelId[modelId]
-                        ?: LocalImageGenerationCapabilityPolicy.SDXL_BLOCKED_REASON
-                throw IllegalArgumentException(reason)
-            }
+            if (supported) return SetDefaultModelOutcome.Success
+            val reason =
+                capabilities.disabledReasonsByModelId[modelId]
+                    ?: LocalImageGenerationCapabilityPolicy.SDXL_BLOCKED_REASON
+            return SetDefaultModelOutcome.UnsupportedLocalModel(reason)
         }
     }

@@ -5,6 +5,11 @@ import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacConnectionTestResult
 import com.browntowndev.enclave.domain.model.settings.CacConfig
@@ -24,12 +29,15 @@ class CacConnectionTesterPortImplTest {
     private val server = StubCacServer()
     private val settingsPort = FakeSettingsPort()
     private val credentialPort = FakeCacCredentialPort()
+    private val telemetryEventPort = FakeTelemetryEventPort()
     private val tester =
         CacConnectionTesterPortImpl(
             client = CacMcpClient(server.okHttpClient),
             settingsPort = settingsPort,
             credentialPort = credentialPort,
             loggingPort = FakeLoggingPort(),
+            telemetryEventPort = telemetryEventPort,
+            clock = SystemClock(),
         )
 
     private suspend fun seedStored(
@@ -197,6 +205,85 @@ class CacConnectionTesterPortImplTest {
                 ),
                 result,
             )
+        }
+
+    @Test
+    fun `successful connection test emits one SUCCESS operation outcome`() =
+        runTest {
+            seedStored()
+            server.enqueueHandshake()
+            enqueueEnvList()
+
+            val result = tester.testConnection(CacConnectionTestRequest())
+
+            assertTrue(result is CacConnectionTestResult.Success)
+            val outcomes = telemetryEventPort.emittedOperationOutcomes
+            assertEquals(1, outcomes.size)
+            val outcome = outcomes.single()
+            assertEquals("cac.connection.test", outcome.operationName)
+            assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
+            assertEquals(null, outcome.failureClass)
+            assertEquals(null, outcome.errorType)
+        }
+
+    @Test
+    fun `unauthorized connection test emits one EXPECTED failure with bounded error type`() =
+        runTest {
+            seedStored(password = "dashboard-password")
+            server.enqueue(StubResponse(code = 401))
+
+            val result = tester.testConnection(CacConnectionTestRequest())
+
+            assertEquals(
+                CacConnectionTestResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED),
+                result,
+            )
+            val outcomes = telemetryEventPort.emittedOperationOutcomes
+            assertEquals(1, outcomes.size)
+            val outcome = outcomes.single()
+            assertEquals("cac.connection.test", outcome.operationName)
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
+            assertEquals("cac_connection_unauthorized", outcome.errorMessage)
+        }
+
+    @Test
+    fun `env list degraded success emits SUCCESS not failure`() =
+        runTest {
+            seedStored()
+            server.enqueueHandshake()
+            server.enqueueToolText(requestId = 2, text = "env boom", isError = true)
+
+            val result = tester.testConnection(CacConnectionTestRequest())
+
+            assertTrue(result is CacConnectionTestResult.Success)
+            val outcomes = telemetryEventPort.emittedOperationOutcomes
+            assertEquals(1, outcomes.size)
+            assertEquals(OperationOutcomeKind.SUCCESS, outcomes.single().outcome)
+        }
+
+    @Test
+    fun `telemetry emit failure warns locally and still returns the result`() =
+        runTest {
+            val loggingPort = FakeLoggingPort()
+            val failingTester =
+                CacConnectionTesterPortImpl(
+                    client = CacMcpClient(server.okHttpClient),
+                    settingsPort = settingsPort,
+                    credentialPort = credentialPort,
+                    loggingPort = loggingPort,
+                    telemetryEventPort = FakeTelemetryEventPort().apply { emitFailure = IllegalStateException("db exploded") },
+                    clock = SystemClock(),
+                )
+            seedStored()
+            server.enqueueHandshake()
+            enqueueEnvList()
+
+            val result = failingTester.testConnection(CacConnectionTestRequest())
+
+            assertTrue(result is CacConnectionTestResult.Success)
+            assertEquals(1, loggingPort.warningCalls.size)
         }
 
     @Test

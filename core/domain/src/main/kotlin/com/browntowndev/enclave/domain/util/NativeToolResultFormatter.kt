@@ -8,6 +8,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
 /**
  * Utility for formatting and truncating tool results specifically for local (native) models
@@ -90,7 +91,31 @@ object NativeToolResultFormatter {
                 resultJson
             }
         } catch (_: Exception) {
+            degradedTruncate(resultJson, contextWindowTokens, estimatedUsedTokens, bufferTokens)
+        }
+    }
+
+    /**
+     * Last-resort truncation when structured truncation fails: the over-budget
+     * input must never be returned as if truncated, so fall back to a hard
+     * substring within the same character budget (or the input itself when it
+     * already fits, e.g. short invalid JSON).
+     */
+    private fun degradedTruncate(
+        resultJson: String,
+        contextWindowTokens: Int,
+        estimatedUsedTokens: Int,
+        bufferTokens: Int,
+    ): String {
+        val availableTokens = contextWindowTokens - estimatedUsedTokens - bufferTokens
+        if (availableTokens <= 0) {
+            return """{"error": "cannot read page, context window too full"}"""
+        }
+        val maxChars = maxOf(100, availableTokens * 4)
+        return if (resultJson.length <= maxChars) {
             resultJson
+        } else {
+            resultJson.take(maxChars) + "... (truncated for context)"
         }
     }
 
@@ -122,6 +147,22 @@ object NativeToolResultFormatter {
         val maxChars = maxOf(100, availableTokens * 4)
         return resultJson.take(maxChars) + "... (truncated for context)"
     }
+
+    /**
+     * Tool-result payload for a rejected live-voice tool call (ENC-781:
+     * wire shaping owned here, consumed by the live-voice coordinator).
+     */
+    fun toolNotAllowedResultJson(toolName: String): String =
+        buildJsonObject {
+            put("error", "tool_not_allowed")
+            put("tool", toolName)
+        }.toString()
+
+    /** Tool-result payload for a failed live-voice tool execution (ENC-781). */
+    fun toolErrorResultJson(message: String?): String =
+        buildJsonObject {
+            put("error", message ?: "tool execution failed")
+        }.toString()
 
     /**
      * Parses URLs from model output, handling both comma-separated strings and JSON-like arrays.

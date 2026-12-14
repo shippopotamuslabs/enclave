@@ -45,11 +45,11 @@ internal class Lfm2UtilityOnnxRunner(
                     try {
                         val result =
                             runTitleGeneration(
-                                loggingPort = loggingPort,
                                 session = session,
                                 tokenizer = tokenizer,
                                 config = config,
                                 userMessage = userMessage,
+                                loggingPort = loggingPort,
                             )
                         result.rawDecode?.trim()?.takeIf { it.isNotBlank() }
                     } finally {

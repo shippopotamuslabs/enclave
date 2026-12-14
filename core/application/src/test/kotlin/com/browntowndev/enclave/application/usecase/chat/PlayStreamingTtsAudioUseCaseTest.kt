@@ -8,6 +8,7 @@ import com.browntowndev.enclave.application.usecase.settings.GetLiveVoiceProvide
 import com.browntowndev.enclave.application.usecase.settings.GetTtsProvidersUseCase
 import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedModelSelectionUseCase
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
+import com.browntowndev.enclave.core.testing.FatalTestError
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeAudioPlayer
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
@@ -26,11 +27,13 @@ import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.TtsAudioChunk
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -448,6 +451,53 @@ class PlayStreamingTtsAudioUseCaseTest {
             assertTrue(ttsFactory.createCalls.isEmpty())
             assertTrue(audioPlayer.playAudioCalls.isEmpty())
         }
+
+    @Test
+    fun `invoke propagates Error unchanged instead of emitting Error status`() =
+        runTest {
+            val ttsAsset = openAiAsset()
+            assignTtsAsset(ttsAsset)
+            apiKeyProvider.saveApiKey("alias-1", "test-api-key")
+            val error = FatalTestError(5)
+            val streamingService = FakeStreamingTtsService()
+            streamingService.chunks =
+                flow {
+                    throw error
+                }
+            ttsFactory.streamingService = streamingService
+
+            useCase("Hello").test {
+                awaitItem() // Initializing
+                awaitItem() // Playing
+                assertSame(error, awaitError())
+            }
+            // Streaming player was stopped on the Error path.
+            assertTrue(streamingAudioPlayer.stopCallCount >= 1)
+        }
+
+    @Test
+    fun `invoke propagates CancellationException unchanged instead of emitting Error status`() =
+        runTest {
+            val ttsAsset = openAiAsset()
+            assignTtsAsset(ttsAsset)
+            apiKeyProvider.saveApiKey("alias-1", "test-api-key")
+            val cancellation = CancellationException("cancelled")
+            val streamingService = FakeStreamingTtsService()
+            streamingService.chunks =
+                flow {
+                    throw cancellation
+                }
+            ttsFactory.streamingService = streamingService
+
+            useCase("Hello").test {
+                awaitItem() // Initializing
+                awaitItem() // Playing
+                assertSame(cancellation, awaitError())
+            }
+            // Streaming player was stopped on the cancellation path.
+            assertTrue(streamingAudioPlayer.stopCallCount >= 1)
+        }
+
 
     @Test
     fun `stop does not throw when players have not been initialized`() {

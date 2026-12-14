@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 import com.browntowndev.enclave.domain.model.inference.appendonly.ResolvedSidecar
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -256,6 +257,7 @@ class AnthropicInferenceServiceImpl(
                 modelId = resolvedModelId,
                 success = false,
                 severity = TelemetrySeverity.WARNING,
+                errorType = OperationErrorType.NETWORK_OFFLINE,
                 errorMessage = e.message,
                 baseUrl = baseUrl,
                 loggingPort = loggingPort,

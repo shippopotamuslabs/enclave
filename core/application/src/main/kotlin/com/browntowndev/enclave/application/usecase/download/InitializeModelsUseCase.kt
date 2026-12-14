@@ -213,6 +213,11 @@ open class InitializeModelsUseCase
                     utilityAssets = tierAwareUtilityAssets + tierAwarePackMemberAssets,
                 )
 
+            if (modelsResult.scanResult.directoryError) {
+                modelDownloadOrchestrator.initializeWithStartupResult(modelsResult)
+                return modelsResult
+            }
+
             val remoteShaMap = remoteAssets.associateBy { it.metadata.sha256 }
             val availableSoftDeleted =
                 softDeletedAssets
@@ -350,6 +355,10 @@ open class InitializeModelsUseCase
                     imageGenerationPackMemberSha256s = fallbackImageGenShas,
                     imageEditPackMemberSha256s = fallbackImageEditShas,
                 )
+            if (modelsResult.scanResult.directoryError) {
+                modelDownloadOrchestrator.initializeWithStartupResult(modelsResult)
+                return modelsResult
+            }
             val startupResult =
                 LocalImagePackDownloadPolicy.applySlotDownloadSuppression(
                     result = modelsResult,
