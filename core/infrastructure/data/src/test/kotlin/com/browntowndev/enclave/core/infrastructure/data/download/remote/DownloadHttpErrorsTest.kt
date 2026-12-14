@@ -22,6 +22,12 @@ class DownloadHttpErrorsTest {
     }
 
     @Test
+    fun isNonRetryable_returnsTrueForIntegrityFailures() {
+        assertTrue(DownloadHttpErrors.isNonRetryable("SHA-256 hash mismatch after download"))
+        assertTrue(DownloadHttpErrors.isNonRetryable("Incomplete download"))
+    }
+
+    @Test
     fun isNonRetryable_returnsFalseFor5xxAndNull() {
         assertFalse(DownloadHttpErrors.isNonRetryable("HTTP 503: Service Unavailable"))
         assertFalse(DownloadHttpErrors.isNonRetryable(null))

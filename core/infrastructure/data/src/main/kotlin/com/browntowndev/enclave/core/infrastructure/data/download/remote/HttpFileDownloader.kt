@@ -110,6 +110,41 @@ class HttpFileDownloader
                     return@withContext downloadWithRetry(retryRequest, config, targetDir, progressCallback)
                 }
 
+                if (initialResponse.code == HTTP_PARTIAL_CONTENT && existingBytes > 0) {
+                    // A 206 only resumes safely when the server honored our exact
+                    // range. Appending a body served from a different offset (or
+                    // for a different total) splices corrupt bytes into the temp
+                    // file and guarantees an SHA-256 mismatch (ENC-837).
+                    val contentRange = initialResponse.header("Content-Range")
+                    val rangeStart =
+                        contentRange
+                            ?.substringAfter("bytes ")
+                            ?.substringBefore("-")
+                            ?.trim()
+                            ?.toLongOrNull()
+                    val rangeTotal = contentRange?.split("/")?.lastOrNull()?.toLongOrNull()
+                    if (rangeStart == null ||
+                        rangeStart != existingBytes ||
+                        (rangeTotal != null && rangeTotal != config.expectedSizeBytes)
+                    ) {
+                        initialResponse.close()
+                        logger.warning(
+                            TAG,
+                            "HTTP 206 Content-Range mismatch for $filename: start=$rangeStart " +
+                                "total=$rangeTotal, requested=$existingBytes/${config.expectedSizeBytes}. " +
+                                "Deleting temp files and restarting.",
+                        )
+                        tempFile.delete()
+                        metaFile.delete()
+                        val retryRequest =
+                            Request
+                                .Builder()
+                                .url(requestUrl)
+                                .build()
+                        return@withContext downloadWithRetry(retryRequest, config, targetDir, progressCallback)
+                    }
+                }
+
                 initialResponse.use { response ->
                     if (response.priorResponse?.isRedirect == true) {
                         DownloadSecurity.requireTrustedRedirect(requestUrl, response.request.url)

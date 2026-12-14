@@ -281,6 +281,61 @@ class HttpFileDownloaderTest {
         }
 
     @Test
+    fun downloadFile_restartsFromScratch_whenResumeRangeStartMismatches() =
+        kotlinx.coroutines.test.runTest {
+            // Given: a resumable temp file, but the server answers the Range request
+            // with a 206 whose Content-Range starts at 0 instead of the requested
+            // offset. Appending that body would splice corrupt bytes into the temp
+            // file (ENC-837), so the download must restart from scratch.
+            val existingContent = "existing partial content"
+            val newContent = " - added content"
+            val totalContent = existingContent + newContent
+            val existingFile = File(tempDir, "test-model.gguf.tmp")
+            existingFile.writeText(existingContent)
+
+            val testConfig =
+                FileDownloaderPort.FileDownloadConfig(
+                    filename = "test-model.gguf",
+                    expectedSha256 = computeSha256(totalContent),
+                    expectedSizeBytes = totalContent.length.toLong(),
+                )
+
+            var requestCount = 0
+            handler = { request ->
+                requestCount++
+                if (requestCount == 1) {
+                    contentResponse(
+                        request,
+                        totalContent.toByteArray(StandardCharsets.UTF_8),
+                        code = 206,
+                        extraHeaders =
+                            mapOf(
+                                "Content-Range" to
+                                    "bytes 0-${totalContent.length - 1}/${totalContent.length}",
+                            ),
+                    )
+                } else {
+                    contentResponse(request, totalContent.toByteArray(StandardCharsets.UTF_8))
+                }
+            }
+
+            // When: Download file with resume offset that the server does not honor
+            val result =
+                httpFileDownloader.downloadFile(
+                    config = testConfig,
+                    downloadUrl = "https://example.com/model.gguf",
+                    targetDirPath = tempDir.absolutePath,
+                    existingBytes = existingContent.length.toLong(),
+                    progressCallback = null,
+                )
+
+            // Then: restarted from scratch over a second request, content correct
+            assertFalse(result.isResumed)
+            assertEquals(2, requestCount)
+            assertEquals(totalContent, File(result.filePath).readText())
+        }
+
+    @Test
     fun downloadFile_restartsFromScratch_whenServerIgnoresRangeHeader() =
         kotlinx.coroutines.test.runTest {
             val existingContent = "partial stale content"
