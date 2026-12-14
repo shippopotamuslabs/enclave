@@ -47,7 +47,7 @@ data class StudioUiState(
     val isPlayingTts: Boolean = false,
     val groupedGallery: List<StudioGalleryGroup> = emptyList(),
     val activeGenerationRemainingPlaceholderCount: Int = 0,
-    val hasImageGenerationModel: Boolean = false,
+    val isImageGenerationConfigured: Boolean = false,
     val hasImageEditModel: Boolean = false,
     val hasImageToVideoModel: Boolean = false,
     val activeModelDisplayName: String? = null,
@@ -56,9 +56,3 @@ data class StudioUiState(
     val selectedModelIdInPicker: String? = null,
     val resolvedModelTypeLabel: String? = null,
 )
-
-internal val StudioUiState.isGenerationConfigured: Boolean
-    get() =
-        mediaType != StudioMediaTypeUi.IMAGE ||
-            hasImageGenerationModel ||
-            (settings.referenceImageUriOrNull != null && hasImageEditModel)

@@ -7,7 +7,6 @@ import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
-import com.browntowndev.enclave.domain.model.media.StudioModelOverride
 
 import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase
 import com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase
@@ -151,21 +150,10 @@ class MultimodalViewModel
                     }
                 }.distinctUntilChanged()
 
-        private val hasImageGenerationModelFlow =
-            combine(
-                observeDefaultModelAssignments(),
-                overrideCoordinator.state,
-            ) { assignments, overrideState ->
-                val hasDefault =
-                    assignments.any { assignment ->
-                        assignment.modelType == ModelType.IMAGE_GENERATION &&
-                            (assignment.mediaProviderId != null || assignment.localConfigId != null)
-                    }
-                val hasEligibleImageOverride =
-                    overrideState.committedOverride is StudioModelOverride.Local ||
-                        overrideState.committedOverride is StudioModelOverride.MediaProvider
-                hasDefault || hasEligibleImageOverride
-            }.distinctUntilChanged()
+        private val isImageGenerationConfiguredFlow =
+            resolvedStudioModelFlow
+                .map { it.isImageGenerationConfigured() }
+                .distinctUntilChanged()
 
         private val hasImageEditModelFlow =
             observeDefaultModelAssignments()
@@ -283,15 +271,13 @@ class MultimodalViewModel
                 _isCapabilitiesLoading,
                 activeProviderFlow,
                 activeModelDisplayNameFlow,
-                hasImageGenerationModelFlow,
-            ) { capabilities, isCapabilitiesLoading, activeProvider, activeModelDisplayName, hasImageGeneration ->
+            ) { capabilities, isCapabilitiesLoading, activeProvider, activeModelDisplayName ->
                 CapabilitiesPlaybackInputs(
                     capabilities = capabilities,
                     isCapabilitiesLoading =
                         isCapabilitiesLoading &&
                             remoteCapabilitiesCoordinator.requiresRemoteCapabilitiesLoading(activeProvider),
                     activeModelDisplayName = activeModelDisplayName,
-                    hasImageGenerationModel = hasImageGeneration,
                 )
             }
 
@@ -308,7 +294,6 @@ class MultimodalViewModel
                     isCapabilitiesLoading = capabilitiesPlayback.isCapabilitiesLoading,
                     speechState = speechState,
                     isPlayingTts = isPlayingTts,
-                    hasImageGenerationModel = capabilitiesPlayback.hasImageGenerationModel,
                     hasImageEditModel = hasImageEdit,
                     hasImageToVideoModel = hasImageToVideo,
                     activeModelDisplayName = capabilitiesPlayback.activeModelDisplayName,
@@ -516,12 +501,12 @@ class MultimodalViewModel
 
         val uiState: StateFlow<StudioUiState> =
             combine(
-                promptInputsFlow,
-                generationInputsFlow,
+                combine(promptInputsFlow, generationInputsFlow, ::Pair),
                 selectionInputsFlow,
                 playbackInputsFlow,
                 overrideInputsFlow,
-            ) { promptInputs, generationInputs, selectionInputs, playbackInputs, overrideInputs ->
+                isImageGenerationConfiguredFlow,
+            ) { (promptInputs, generationInputs), selectionInputs, playbackInputs, overrideInputs, isImageGenerationConfigured ->
                 studioUiStateReducer.reduce(
                     StudioUiStateReducer.ReduceParams(
                         prompt = promptInputs.prompt,
@@ -548,7 +533,7 @@ class MultimodalViewModel
                         speechState = playbackInputs.speechState,
                         isPlayingTts = playbackInputs.isPlayingTts,
                         referenceMediaType = promptInputs.referenceMediaType,
-                        hasImageGenerationModel = playbackInputs.hasImageGenerationModel,
+                        isImageGenerationConfigured = isImageGenerationConfigured,
                         hasImageEditModel = playbackInputs.hasImageEditModel,
                         hasImageToVideoModel = playbackInputs.hasImageToVideoModel,
                         activeModelDisplayName = playbackInputs.activeModelDisplayName,
@@ -621,11 +606,8 @@ class MultimodalViewModel
 
             viewModelScope.launch {
                 try {
-                    if (promptCoordinator.mediaType.value == MediaCapability.IMAGE) {
-                        val resolved = resolvedStudioModelFlow.first()
-                        if (resolved.mediaProviderId == null && resolved.localConfigId == null) {
-                            return@launch
-                        }
+                    if (!isImageGenerationConfiguredFlow.first()) {
+                        return@launch
                     }
                     val baselineMediaCountForPrompt =
                         uiState.value.groupedGallery

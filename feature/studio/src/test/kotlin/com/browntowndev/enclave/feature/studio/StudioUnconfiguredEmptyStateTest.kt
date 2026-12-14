@@ -1,127 +1,133 @@
 package com.browntowndev.enclave.feature.studio
 
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.domain.model.config.MediaCapability
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
+import kotlinx.coroutines.test.TestResult
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.robolectric.annotation.Config
+import org.robolectric.junit.jupiter.RobolectricExtension
 
-@RunWith(RobolectricTestRunner::class)
+private enum class StudioEmptyStateScene {
+    UNCONFIGURED_EMPTY_GALLERY,
+    UNCONFIGURED_INPUT_DOCK,
+    UNCONFIGURED_POPULATED_GALLERY,
+}
+
+@ExtendWith(RobolectricExtension::class)
+@Config(application = android.app.Application::class)
 @Tag("slow")
 class StudioUnconfiguredEmptyStateTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
-
+    @OptIn(ExperimentalTestApi::class)
     @Test
-    fun unconfiguredEmptyGallery_rendersExplanationSettingsCtaAndDisabledDock() {
-        var settingsOpened = false
-        composeTestRule.setContent {
-            EnclaveTheme {
-                StudioGalleryPane(
-                    groupedGallery = emptyList(),
-                    selectedIds = emptySet(),
-                    isGenerating = false,
-                    activeGenerationPrompt = null,
-                    generationPlaceholderCount = 0,
-                    listState = rememberLazyListState(),
-                    topPadding = 0.dp,
-                    onMediaClick = {},
-                    onMediaLongClick = {},
-                    isGenerationConfigured = false,
-                    onNavigateToSettings = { settingsOpened = true },
-                )
-            }
-        }
-
-        composeTestRule.onNodeWithText(STUDIO_IMAGE_UNCONFIGURED_TITLE).assertIsDisplayed()
-        composeTestRule.onNodeWithText(STUDIO_IMAGE_UNCONFIGURED_BODY).assertIsDisplayed()
-        composeTestRule.onNodeWithText(STUDIO_IMAGE_UNCONFIGURED_CTA).performClick()
-        assertTrue(settingsOpened)
-    }
-
-    @Test
-    fun unconfiguredInputDock_showsHintSettingsActionAndDisabledTrailingControl() {
-        var settingsOpened = false
-        composeTestRule.setContent {
-            EnclaveTheme {
-                StudioInputDock(
-                    prompt = "",
-                    speechState = StudioSpeechStateUi.Idle,
-                    mediaType = StudioMediaTypeUi.IMAGE,
-                    referenceImageUri = null,
-                    referenceMediaType = null,
-                    isGenerating = false,
-                    isContinualGenerationActive = false,
-                    hasImageEditModel = false,
-                    hasImageToVideoModel = false,
-                    isGenerationConfigured = false,
-                    onPromptChange = {},
-                    onReferenceImageClick = {},
-                    onClearReferenceImage = {},
-                    onMicClick = {},
-                    onGenerateClick = {},
-                    onNavigateToSettings = { settingsOpened = true },
-                )
-            }
-        }
-
-        composeTestRule.onNodeWithText(STUDIO_IMAGE_UNCONFIGURED_DOCK_HINT).assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Voice input").assertIsNotEnabled()
-        composeTestRule.onNodeWithContentDescription(STUDIO_IMAGE_UNCONFIGURED_CTA).performClick()
-        assertTrue(settingsOpened)
-    }
-
-    @Test
-    fun unconfiguredWithPopulatedGallery_stillDisplaysGalleryItems() {
-        val populatedGallery =
-            listOf(
-                StudioGalleryGroup(
-                    prompt = "mountain sunrise",
-                    mediaItems =
-                        listOf(
-                            StudioMediaUi(
-                                id = "asset-1",
-                                localUri = "file:///missing.jpg",
-                                prompt = "mountain sunrise",
-                                mediaType = MediaCapability.IMAGE,
-                                createdAt = 1L,
+    fun unconfiguredImageState_rendersEmptyStateDisabledDockAndPreservesGallery(): TestResult =
+        runComposeUiTest {
+            var scene by mutableStateOf(StudioEmptyStateScene.UNCONFIGURED_EMPTY_GALLERY)
+            var emptySettingsOpened = false
+            var dockSettingsOpened = false
+            val populatedGallery =
+                listOf(
+                    StudioGalleryGroup(
+                        prompt = "mountain sunrise",
+                        mediaItems =
+                            listOf(
+                                StudioMediaUi(
+                                    id = "asset-1",
+                                    localUri = "file:///missing.jpg",
+                                    prompt = "mountain sunrise",
+                                    mediaType = MediaCapability.IMAGE,
+                                    createdAt = 1L,
+                                ),
                             ),
-                        ),
-                ),
-            )
-        composeTestRule.setContent {
-            EnclaveTheme {
-                StudioGalleryPane(
-                    groupedGallery = populatedGallery,
-                    selectedIds = emptySet(),
-                    isGenerating = false,
-                    activeGenerationPrompt = null,
-                    generationPlaceholderCount = 0,
-                    listState = rememberLazyListState(),
-                    topPadding = 0.dp,
-                    onMediaClick = {},
-                    onMediaLongClick = {},
-                    isGenerationConfigured = false,
-                    onNavigateToSettings = {},
+                    ),
                 )
-            }
-        }
 
-        composeTestRule.onAllNodesWithText("mountain sunrise").onFirst().assertIsDisplayed()
-        composeTestRule.onAllNodesWithText(STUDIO_IMAGE_UNCONFIGURED_TITLE).assertCountEquals(0)
-    }
+            setContent {
+                EnclaveTheme {
+                    when (scene) {
+                        StudioEmptyStateScene.UNCONFIGURED_EMPTY_GALLERY ->
+                            StudioGalleryPane(
+                                groupedGallery = emptyList(),
+                                selectedIds = emptySet(),
+                                isGenerating = false,
+                                activeGenerationPrompt = null,
+                                generationPlaceholderCount = 0,
+                                listState = rememberLazyListState(),
+                                topPadding = 0.dp,
+                                isImageGenerationConfigured = false,
+                                onNavigateToSettings = { emptySettingsOpened = true },
+                                onMediaClick = {},
+                                onMediaLongClick = {},
+                            )
+                        StudioEmptyStateScene.UNCONFIGURED_INPUT_DOCK ->
+                            StudioInputDock(
+                                prompt = "",
+                                speechState = StudioSpeechStateUi.Idle,
+                                mediaType = StudioMediaTypeUi.IMAGE,
+                                referenceImageUri = null,
+                                referenceMediaType = null,
+                                isGenerating = false,
+                                isContinualGenerationActive = false,
+                                hasImageEditModel = false,
+                                hasImageToVideoModel = false,
+                                isImageGenerationConfigured = false,
+                                onPromptChange = {},
+                                onReferenceImageClick = {},
+                                onClearReferenceImage = {},
+                                onMicClick = {},
+                                onGenerateClick = {},
+                                onNavigateToSettings = { dockSettingsOpened = true },
+                            )
+                        StudioEmptyStateScene.UNCONFIGURED_POPULATED_GALLERY ->
+                            StudioGalleryPane(
+                                groupedGallery = populatedGallery,
+                                selectedIds = emptySet(),
+                                isGenerating = false,
+                                activeGenerationPrompt = null,
+                                generationPlaceholderCount = 0,
+                                listState = rememberLazyListState(),
+                                topPadding = 0.dp,
+                                isImageGenerationConfigured = false,
+                                onNavigateToSettings = {},
+                                onMediaClick = {},
+                                onMediaLongClick = {},
+                            )
+                    }
+                }
+            }
+
+            onNodeWithText(STUDIO_IMAGE_UNCONFIGURED_TITLE).assertIsDisplayed()
+            onNodeWithText(STUDIO_IMAGE_UNCONFIGURED_BODY).assertIsDisplayed()
+            onNodeWithText(STUDIO_IMAGE_UNCONFIGURED_CTA).performClick()
+            assertTrue(emptySettingsOpened)
+
+            scene = StudioEmptyStateScene.UNCONFIGURED_INPUT_DOCK
+            waitForIdle()
+            onNodeWithText(STUDIO_IMAGE_UNCONFIGURED_DOCK_HINT).assertIsDisplayed()
+            onNodeWithContentDescription("Voice input").assertIsNotEnabled()
+            onNodeWithContentDescription(STUDIO_IMAGE_UNCONFIGURED_CTA).performClick()
+            assertTrue(dockSettingsOpened)
+
+            scene = StudioEmptyStateScene.UNCONFIGURED_POPULATED_GALLERY
+            waitForIdle()
+            onAllNodesWithText("mountain sunrise").onFirst().assertIsDisplayed()
+            onAllNodesWithText(STUDIO_IMAGE_UNCONFIGURED_TITLE).assertCountEquals(0)
+        }
 }

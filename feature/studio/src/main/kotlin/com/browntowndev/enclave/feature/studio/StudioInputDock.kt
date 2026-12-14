@@ -37,14 +37,14 @@ internal fun StudioInputDock(
     isContinualGenerationActive: Boolean,
     hasImageEditModel: Boolean,
     hasImageToVideoModel: Boolean,
+    isImageGenerationConfigured: Boolean,
     onPromptChange: (String) -> Unit,
     onReferenceImageClick: () -> Unit,
     onClearReferenceImage: () -> Unit,
     onMicClick: () -> Unit,
     onGenerateClick: () -> Unit,
+    onNavigateToSettings: () -> Unit,
     modifier: Modifier = Modifier,
-    isGenerationConfigured: Boolean = true,
-    onNavigateToSettings: () -> Unit = {},
 ) {
     var isExpanded by rememberSaveable { mutableStateOf(false) }
 
@@ -73,7 +73,7 @@ internal fun StudioInputDock(
                     null
                 },
             inputContent = {
-                if (isGenerationConfigured) {
+                if (isImageGenerationConfigured) {
                     StudioPromptField(
                         prompt = prompt,
                         speechState = speechState,
@@ -93,7 +93,7 @@ internal fun StudioInputDock(
             },
             actionContent =
                 when {
-                    !isGenerationConfigured -> {
+                    !isImageGenerationConfigured -> {
                         {
                             EnclaveIconButton(
                                 onClick = onNavigateToSettings,
@@ -121,7 +121,7 @@ internal fun StudioInputDock(
                     speechState = speechState.toDomain(),
                     isGenerating = isGenerating || isContinualGenerationActive,
                     canStop = true,
-                    isGlobalInferenceBlocked = !isGenerationConfigured,
+                    isGlobalInferenceBlocked = !isImageGenerationConfigured,
                     onSend = { onGenerateClick() },
                     onStop = onGenerateClick,
                     onMicClick = onMicClick,

@@ -1260,7 +1260,7 @@ class MultimodalViewModelTest {
         }
 
     @Test
-    fun `unconfigured image model exposes false hasImageGenerationModel and generate is a no-op`() =
+    fun `unconfigured image model exposes false isImageGenerationConfigured and generate is a no-op`() =
         runTest {
             defaultModelRepository.emitDefaults(emptyList())
             mediaProviderRepository.emitProviders(emptyList())
@@ -1271,7 +1271,7 @@ class MultimodalViewModelTest {
                 }
             advanceUntilIdle()
 
-            assertFalse(viewModel.uiState.value.hasImageGenerationModel)
+            assertFalse(viewModel.uiState.value.isImageGenerationConfigured)
             assertNull(viewModel.uiState.value.activeModelDisplayName)
 
             viewModel.onPromptChange("unconfigured prompt")
@@ -1285,7 +1285,32 @@ class MultimodalViewModelTest {
         }
 
     @Test
-    fun `local image pack assignment sets hasImageGenerationModel true`() =
+    fun `reference image with unassigned image edit slot reports unconfigured even when image generation default exists`() =
+        runTest {
+            val job =
+                backgroundScope.launch(testDispatcher) {
+                    viewModel.uiState.collect {}
+                }
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.isImageGenerationConfigured)
+
+            viewModel.onUpdateReferenceImage("file://reference.jpg")
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.isImageGenerationConfigured)
+
+            viewModel.onPromptChange("edit without edit model")
+            viewModel.generate()
+            advanceUntilIdle()
+
+            assertTrue(startGenerationPrompts.isEmpty())
+            assertFalse(viewModel.uiState.value.isGenerating)
+            assertNull(viewModel.uiState.value.error)
+            job.cancel()
+        }
+
+    @Test
+    fun `local image pack assignment sets isImageGenerationConfigured true`() =
         runTest {
             val localAssignment =
                 DefaultModelAssignment(
@@ -1301,12 +1326,12 @@ class MultimodalViewModelTest {
                 }
             advanceUntilIdle()
 
-            assertTrue(viewModel.uiState.value.hasImageGenerationModel)
+            assertTrue(viewModel.uiState.value.isImageGenerationConfigured)
             job.cancel()
         }
 
     @Test
-    fun `cloud media provider assignment sets hasImageGenerationModel true`() =
+    fun `cloud media provider assignment sets isImageGenerationConfigured true`() =
         runTest {
             val job =
                 backgroundScope.launch(testDispatcher) {
@@ -1314,7 +1339,7 @@ class MultimodalViewModelTest {
                 }
             advanceUntilIdle()
 
-            assertTrue(viewModel.uiState.value.hasImageGenerationModel)
+            assertTrue(viewModel.uiState.value.isImageGenerationConfigured)
             job.cancel()
         }
 }
