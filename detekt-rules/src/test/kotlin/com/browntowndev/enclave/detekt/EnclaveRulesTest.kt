@@ -115,6 +115,176 @@ class EnclaveRulesTest {
         assertTrue(findings == 0)
     }
 
+    // ---- ENC-779: expanded ForbiddenMaterialComposeInFeatures imports ----
+
+    @Test
+    fun materialImports_flagExpandedForbiddenImportsInFeatures() {
+        val findings =
+            materialChromeFindings(
+                "feature/chat/src/main/kotlin",
+                """
+                import androidx.compose.material3.AlertDialog
+                import androidx.compose.material3.CircularProgressIndicator
+                import androidx.compose.material3.HorizontalDivider
+                import androidx.compose.material3.Switch
+                fun f() {}
+                """.trimIndent(),
+            )
+        assertEquals(4, findings)
+    }
+
+    @Test
+    fun materialImports_allowEnclavePrimitivesInFeatures() {
+        val findings =
+            materialChromeFindings(
+                "feature/chat/src/main/kotlin",
+                """
+                import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
+                import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
+                fun f() {}
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun materialImports_allowExpandedImportsInCoreUiImplementationZone() {
+        val findings =
+            materialChromeFindings(
+                "core/presentation/ui/src/main/kotlin/com/browntowndev/enclave/core/ui/component/enclave/Probe.kt",
+                """
+                import androidx.compose.material3.Switch
+                fun f() {}
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    // ---- ENC-779: ForbiddenRawColorLiteralInFeatures named colors ----
+
+    private fun rawColorFindings(
+        relativePath: String,
+        code: String,
+    ): Int {
+        val ktFile = compileSnippet(relativePath, code)
+        val rule = ForbiddenRawColorLiteralInFeatures(Config.empty)
+        rule.visitFile(ktFile)
+        return rule.findings.size
+    }
+
+    @Test
+    fun rawColor_flagsHexLiteralInFeatures() {
+        val findings =
+            rawColorFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                fun f(): Any = Color(0xFF112233)
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun rawColor_flagsNamedColorsInFeatures() {
+        val findings =
+            rawColorFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                fun f(): Any = listOf(Color.White, Color.Black, Color.Red, Color.Magenta, Color.LightGray)
+                """.trimIndent(),
+            )
+        assertEquals(5, findings)
+    }
+
+    @Test
+    fun rawColor_flagsFullyQualifiedNamedColorInFeatures() {
+        val findings =
+            rawColorFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                fun f(): Any = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.4f)
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun rawColor_allowsTransparentAndUnspecifiedInFeatures() {
+        val findings =
+            rawColorFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                fun f(): Any = listOf(Color.Transparent, Color.Unspecified)
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun rawColor_allowsNamedColorsInCoreUiTheme() {
+        val findings =
+            rawColorFindings(
+                "core/presentation/ui/src/main/kotlin/com/browntowndev/enclave/core/ui/theme/Probe.kt",
+                """
+                fun f(): Any = Color.White
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun rawColor_allowsNamedColorsInScreenshotFixtures() {
+        val findings =
+            rawColorFindings(
+                "feature/settings/src/screenshotTest/kotlin/ProbeScreenshotTest.kt",
+                """
+                fun f(): Any = listOf(Color.LightGray, Color.Gray)
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun rawColor_ignoresUnrelatedReceiverWithSameMemberName() {
+        val findings =
+            rawColorFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                class Palette { val White: Int = 1 }
+                fun f(palette: Palette): Int = palette.White
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    // ---- ENC-779: ShieldOverlay sanctioned suppression (ENC-778 allowlist) ----
+
+    @Test
+    fun blanketSuppression_allowsRawColorSuppressionInShieldOverlay() {
+        val findings =
+            blanketSuppressionFindings(
+                "feature/chat/src/main/kotlin/com/browntowndev/enclave/feature/chat/components/ShieldOverlay.kt",
+                """
+                @Suppress("ForbiddenRawColorLiteralInFeatures")
+                class Probe
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun blanketSuppression_flagsRawColorSuppressionOutsideShieldOverlay() {
+        val findings =
+            blanketSuppressionFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                @Suppress("ForbiddenRawColorLiteralInFeatures")
+                class Probe
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
     @Test
     fun repositoryInViewModel_allowsUseCaseConstructorParam() {
         val dir = Files.createTempDirectory("enclave-detekt")

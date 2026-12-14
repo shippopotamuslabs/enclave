@@ -20,10 +20,12 @@ import org.jetbrains.kotlin.psi.KtStringTemplateExpression
  * capped at [MAX_FILE_LEVEL_SUPPRESSIONS] rule IDs; anything wider belongs on
  * the specific declaration that needs it. Suppressing a custom `enclave` rule
  * is forbidden at any level, because those rules encode architecture and
- * testing contracts — the one sanctioned exception is
+ * testing contracts — the sanctioned exceptions are
  * `ForbiddenMockKInTests` in test sources, where MockK is allowed for
  * third-party SDK types with a justification comment (see
- * [ForbiddenMockKInTests]). Matching is syntax-only (annotation entries and
+ * [ForbiddenMockKInTests]), and `ForbiddenRawColorLiteralInFeatures` in
+ * `ShieldOverlay.kt` only, for the UI_DESIGN_SPEC.md §1 shield-red
+ * exception (ENC-779). Matching is syntax-only (annotation entries and
  * their string arguments), mirroring the other rules in this set.
  */
 class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
@@ -78,6 +80,11 @@ class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
             val normalizedId = ruleId.substringAfterLast(':')
             if (normalizedId !in ENCLAVE_RULE_IDS) continue
             if (isTestSource && normalizedId in TEST_SOURCE_ALLOWLIST) continue
+            // ENC-779 sanctioned exception: UI_DESIGN_SPEC.md §1 names the
+            // shield red `Color.Red` a semantic exception, so ShieldOverlay
+            // may suppress ForbiddenRawColorLiteralInFeatures on that one
+            // declaration. File- and rule-specific; no other site qualifies.
+            if (normalizedId == SHIELD_OVERLAY_RULE_ID && path.endsWith(SHIELD_OVERLAY_PATH_SUFFIX)) continue
             report(
                 CodeSmell(
                     issue = issue,
@@ -104,6 +111,9 @@ class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
         private const val MAX_FILE_LEVEL_SUPPRESSIONS = 3
 
         private val TEST_SOURCE_ALLOWLIST = setOf("ForbiddenMockKInTests")
+
+        private const val SHIELD_OVERLAY_RULE_ID = "ForbiddenRawColorLiteralInFeatures"
+        private const val SHIELD_OVERLAY_PATH_SUFFIX = "/ShieldOverlay.kt"
 
         private val ENCLAVE_RULE_IDS =
             setOf(
