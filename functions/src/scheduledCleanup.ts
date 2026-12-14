@@ -2,7 +2,11 @@ import * as functions from 'firebase-functions/v1';
 import * as admin from 'firebase-admin';
 
 export const ORPHAN_GRACE_MS = 60 * 60 * 1000;
-const SHARED_MEDIA_PREFIX = 'shared_chat_media/';
+export const SHARED_MEDIA_PREFIX = 'shared_chat_media/';
+
+export function shareMediaPrefix(shareId: string): string {
+    return `${SHARED_MEDIA_PREFIX}${shareId}/`;
+}
 
 export interface CleanupStorageFile {
     name: string;
@@ -27,6 +31,47 @@ export interface CleanupDeps {
 export interface CleanupResult {
     expiredSharesDeleted: number;
     orphanedFilesDeleted: number;
+    attemptedShares: number;
+    failedShareIds: string[];
+    failedOrphanFiles: string[];
+}
+
+export interface CleanupFailureSummary {
+    attempted: number;
+    succeeded: number;
+    failed: number;
+    failedShareIds: string[];
+    failedOrphanFiles: string[];
+}
+
+export function buildCleanupFailureSummary(
+    result: CleanupResult,
+): CleanupFailureSummary | null {
+    if (result.failedShareIds.length === 0 && result.failedOrphanFiles.length === 0) {
+        return null;
+    }
+    return {
+        attempted: result.attemptedShares,
+        succeeded: result.expiredSharesDeleted,
+        failed: result.failedShareIds.length,
+        failedShareIds: result.failedShareIds,
+        failedOrphanFiles: result.failedOrphanFiles,
+    };
+}
+
+export function cleanupFailureMessage(summary: CleanupFailureSummary): string {
+    const failures: string[] = [];
+    if (summary.failedShareIds.length > 0) {
+        failures.push(
+            `Failed to delete media for ${summary.failed} expired share(s): ${summary.failedShareIds.join(', ')}`,
+        );
+    }
+    if (summary.failedOrphanFiles.length > 0) {
+        failures.push(
+            `Failed to delete ${summary.failedOrphanFiles.length} orphaned file(s): ${summary.failedOrphanFiles.join(', ')}`,
+        );
+    }
+    return failures.join('; ');
 }
 
 export function extractShareIdFromMediaPath(objectPath: string): string | null {
@@ -54,17 +99,23 @@ export async function runCleanupExpiredShares(
     const orphanGraceMs = options.orphanGraceMs ?? ORPHAN_GRACE_MS;
 
     const expiredIds = await deps.listExpiredShareIds(nowMs);
+    let expiredSharesDeleted = 0;
+    const failedShareIds: string[] = [];
     for (const shareId of expiredIds) {
         try {
-            await deps.deletePrefix(`${SHARED_MEDIA_PREFIX}${shareId}/`);
+            await deps.deletePrefix(shareMediaPrefix(shareId));
         } catch (e) {
             console.error(`Failed to delete media for share ${shareId}`, e);
+            failedShareIds.push(shareId);
+            continue;
         }
         await deps.deleteShareDoc(shareId);
+        expiredSharesDeleted += 1;
     }
 
     const existsCache = new Map<string, boolean>();
     let orphanedFilesDeleted = 0;
+    const failedOrphanFiles: string[] = [];
     let pageToken: string | undefined;
 
     do {
@@ -91,17 +142,21 @@ export async function runCleanupExpiredShares(
                 orphanedFilesDeleted += 1;
             } catch (e) {
                 console.error(`Failed to delete orphaned media ${file.name}`, e);
+                failedOrphanFiles.push(file.name);
             }
         }
         pageToken = page.nextPageToken;
     } while (pageToken);
 
     console.log(
-        `Cleaned up ${expiredIds.length} expired shares and ${orphanedFilesDeleted} orphaned media files.`,
+        `Cleaned up ${expiredSharesDeleted} expired shares and ${orphanedFilesDeleted} orphaned media files.`,
     );
     return {
-        expiredSharesDeleted: expiredIds.length,
+        expiredSharesDeleted,
         orphanedFilesDeleted,
+        attemptedShares: expiredIds.length,
+        failedShareIds,
+        failedOrphanFiles,
     };
 }
 
@@ -109,7 +164,7 @@ export const cleanupExpiredShares = functions.pubsub.schedule('every 24 hours').
     const firestore = admin.firestore();
     const bucket = admin.storage().bucket();
 
-    await runCleanupExpiredShares({
+    const result = await runCleanupExpiredShares({
         listExpiredShareIds: async (nowMs) => {
             const snap = await firestore
                 .collection('shared_chats')
@@ -147,4 +202,12 @@ export const cleanupExpiredShares = functions.pubsub.schedule('every 24 hours').
             };
         },
     });
+    const summary = buildCleanupFailureSummary(result);
+    if (summary !== null) {
+        console.error(
+            'scheduledCleanup expired shares summary',
+            JSON.stringify(summary),
+        );
+        throw new Error(cleanupFailureMessage(summary));
+    }
 });

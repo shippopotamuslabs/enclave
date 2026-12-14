@@ -36,7 +36,7 @@ export const stripeWebhook = functions
             );
             res.status(result.httpStatus).send(result.outcome);
         } catch (error) {
-            functions.logger.error('stripe webhook: handler failed');
+            functions.logger.error('stripe webhook: handler failed', error);
             res.status(500).send('Stripe webhook handler failed.');
         }
     });
