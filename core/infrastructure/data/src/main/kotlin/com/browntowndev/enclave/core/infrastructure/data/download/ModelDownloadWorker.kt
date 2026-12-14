@@ -8,12 +8,18 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.download.DownloadModelFilesUseCase
 import com.browntowndev.enclave.core.infrastructure.data.download.remote.DownloadHttpErrors
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.ModelConfig
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.util.Clock
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
@@ -24,6 +30,7 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.util.UUID
 
 /**
  * WorkManager worker for downloading model files (ENC-521 thin adapter).
@@ -43,15 +50,46 @@ class ModelDownloadWorker
         private val notificationManager: DownloadNotificationManager,
         private val progressTracker: DownloadProgressTracker,
         private val downloadModelFilesUseCase: DownloadModelFilesUseCase,
+        private val telemetryEventPort: TelemetryEventPort,
+        private val clock: Clock,
     ) : CoroutineWorker(context, params) {
         companion object {
             private const val TAG = "ModelDownloadWorker"
+            const val OPERATION_NAME = "model.download"
 
             // Worker stage constant (shared keys are in DownloadWorkKeys)
             const val STAGE_DOWNLOAD = DownloadWorkKeys.STAGE_DOWNLOAD
         }
 
+        /**
+         * Failure context captured at a failure site inside [runWork] and
+         * consumed once by this wrapper (ENC-834). Reset on every
+         * invocation so a re-run on the same instance cannot emit stale
+         * or duplicate outcomes.
+         */
+        private var pendingFailure: DownloadFailureContext? = null
+
+        /**
+         * Worker-boundary emission wrapper (ENC-834): delegates to
+         * [runWork], then emits exactly one [OperationOutcome] for the
+         * invocation. Success emits SUCCESS; `Result.retry()` emits an
+         * EXPECTED failure (never an exceptional record);
+         * `Result.failure` emits an EXCEPTIONAL terminal failure and
+         * records it exactly once via `recordExceptionalFailure`.
+         * `CancellationException` propagates out of [runWork] and emits
+         * nothing (WorkManager cancellation). No consent gating here:
+         * the telemetry repository drops at persist while opted out
+         * (ENC-672), same as inference outcome paths.
+         */
         override suspend fun doWork(): Result {
+            pendingFailure = null
+            val startedMs = clock.currentTimeMillis()
+            val result = runWork()
+            emitOutcomeFor(result, startedMs)
+            return result
+        }
+
+        private suspend fun runWork(): Result {
             notificationManager.createNotificationChannel()
 
             try {
@@ -63,6 +101,7 @@ class ModelDownloadWorker
                 setForeground(foregroundInfo)
             } catch (e: ForegroundServiceStartNotAllowedException) {
                 logger.warning(TAG, "Foreground not allowed (app not in foreground), returning retry: ${e.message}")
+                recordFailure(DownloadHttpErrors.operationErrorType(e), "foreground_not_allowed", e)
                 return Result.retry()
             }
 
@@ -77,6 +116,7 @@ class ModelDownloadWorker
             val specs = parseDownloadSpecs()
             if (specs == null) {
                 logger.error(TAG, "No download files specified (key ${DownloadWorkKeys.KEY_DOWNLOAD_FILES} not found)")
+                recordFailure(OperationErrorType.VALIDATION_FAILED, "no_files_specified")
                 return Result.failure(workDataOf(DownloadWorkKeys.KEY_ERROR_MESSAGE to "No files specified"))
             }
 
@@ -173,6 +213,14 @@ class ModelDownloadWorker
                                 .getFileStates()
                                 .values
                                 .any { it.status == FileStatus.FAILED && DownloadHttpErrors.isNonRetryable(it.error) }
+                        val firstFailureError =
+                            progressTracker
+                                .getFileStates()
+                                .values
+                                .firstOrNull { it.status == FileStatus.FAILED }
+                                ?.error
+                        val failureErrorType = DownloadHttpErrors.operationErrorType(firstFailureError)
+                        val boundedFailureMessage = "${failureErrorType.code} after ${currentAttempt + 1} attempts"
                         try {
                             setProgress(progressTracker.serializeToWorkData())
                         } catch (e: Exception) {
@@ -184,6 +232,7 @@ class ModelDownloadWorker
                             } else {
                                 logger.error(TAG, "Max retry attempts ($currentAttempt) exceeded, failing permanently")
                             }
+                            recordFailure(failureErrorType, boundedFailureMessage)
                             Result.failure(
                                 workDataOf(
                                     DownloadWorkKeys.KEY_ERROR_MESSAGE to
@@ -200,6 +249,7 @@ class ModelDownloadWorker
                                 "Download completed with ${outcome.failuresBySha.size} failed out of " +
                                     "${uniqueSpecs.size}, will retry (attempt $currentAttempt)",
                             )
+                            recordFailure(failureErrorType, boundedFailureMessage)
                             Result.retry()
                         }
                     } else {
@@ -219,6 +269,8 @@ class ModelDownloadWorker
                     throw e
                 } catch (e: Exception) {
                     logger.error(TAG, "Download error: ${e.message}", e)
+                    val errorType = DownloadHttpErrors.operationErrorType(e)
+                    recordFailure(errorType, "${errorType.code} after ${runAttemptCount + 1} attempts", e)
                     if (runAttemptCount >= ModelConfig.MAX_RETRY_ATTEMPTS) {
                         Result.failure(
                             workDataOf(
@@ -274,14 +326,92 @@ class ModelDownloadWorker
         private fun failWithError(
             errorMessage: String,
             sessionId: String? = null,
-        ): Result =
-            Result.failure(
+        ): Result {
+            recordFailure(OperationErrorType.VALIDATION_FAILED, "missing_session_id")
+            return Result.failure(
                 workDataOf(
                     DownloadWorkKeys.KEY_ERROR_MESSAGE to errorMessage,
                     DownloadWorkKeys.KEY_WORKER_STAGE to STAGE_DOWNLOAD,
                     DownloadWorkKeys.KEY_SESSION_ID to (sessionId ?: ""),
                 ),
             )
+        }
+
+        private fun recordFailure(
+            errorType: OperationErrorType,
+            boundedMessage: String,
+            throwable: Throwable? = null,
+        ) {
+            pendingFailure = DownloadFailureContext(errorType, boundedMessage, throwable)
+        }
+
+        private suspend fun emitOutcomeFor(
+            result: Result,
+            startedMs: Long,
+        ) {
+            val nowMs = clock.currentTimeMillis()
+            val latencyMs = (nowMs - startedMs).coerceAtLeast(0L)
+            val outcome =
+                when (result) {
+                    is Result.Success ->
+                        OperationOutcome(
+                            eventId = UUID.randomUUID().toString(),
+                            timestampMs = nowMs,
+                            operationName = OPERATION_NAME,
+                            outcome = OperationOutcomeKind.SUCCESS,
+                            latencyMs = latencyMs,
+                            retryAttempt = runAttemptCount,
+                        )
+                    is Result.Retry -> {
+                        val failure =
+                            pendingFailure
+                                ?: DownloadFailureContext(OperationErrorType.UNKNOWN, "download_retry")
+                        OperationOutcome(
+                            eventId = UUID.randomUUID().toString(),
+                            timestampMs = nowMs,
+                            operationName = OPERATION_NAME,
+                            outcome = OperationOutcomeKind.FAILURE,
+                            failureClass = FailureClassification.EXPECTED,
+                            errorType = failure.errorType,
+                            errorMessage = failure.boundedMessage,
+                            latencyMs = latencyMs,
+                            retryAttempt = runAttemptCount,
+                            isTerminal = false,
+                        )
+                    }
+                    else -> {
+                        val failure =
+                            pendingFailure
+                                ?: DownloadFailureContext(OperationErrorType.UNKNOWN, "download_failed")
+                        OperationOutcome(
+                            eventId = UUID.randomUUID().toString(),
+                            timestampMs = nowMs,
+                            operationName = OPERATION_NAME,
+                            outcome = OperationOutcomeKind.FAILURE,
+                            failureClass = FailureClassification.EXCEPTIONAL,
+                            errorType = failure.errorType,
+                            errorMessage = failure.boundedMessage,
+                            latencyMs = latencyMs,
+                            retryAttempt = runAttemptCount,
+                            isTerminal = true,
+                        )
+                    }
+                }
+            val terminalThrowable =
+                if (result is Result.Failure) {
+                    pendingFailure?.throwable
+                        ?: IllegalStateException(pendingFailure?.boundedMessage ?: "download_failed")
+                } else {
+                    null
+                }
+            DownloadWorkerTelemetry.emit(
+                telemetryEventPort = telemetryEventPort,
+                logger = logger,
+                tag = TAG,
+                outcome = outcome,
+                terminalThrowable = terminalThrowable,
+            )
+        }
 
         private suspend fun updateNotificationForeground() {
             val snapshot = progressTracker.computeOverallProgress()

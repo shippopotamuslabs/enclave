@@ -1,8 +1,14 @@
 package com.browntowndev.enclave.core.infrastructure.data.download.remote
 
+import com.browntowndev.enclave.domain.model.error.FileDownloadException
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 
 class DownloadHttpErrorsTest {
     @Test
@@ -32,5 +38,59 @@ class DownloadHttpErrorsTest {
         assertFalse(DownloadHttpErrors.isNonRetryable("HTTP 503: Service Unavailable"))
         assertFalse(DownloadHttpErrors.isNonRetryable(null))
         assertFalse(DownloadHttpErrors.isNonRetryable("Connection reset"))
+    }
+
+    @Test
+    fun operationErrorType_mapsIntegrityAndHttpMessages() {
+        assertEquals(
+            OperationErrorType.SHA256_MISMATCH,
+            DownloadHttpErrors.operationErrorType(DownloadHttpErrors.SHA256_MISMATCH_MESSAGE),
+        )
+        assertEquals(OperationErrorType.RATE_LIMITED, DownloadHttpErrors.operationErrorType("HTTP 429: Too Many Requests"))
+        assertEquals(OperationErrorType.HTTP_4XX, DownloadHttpErrors.operationErrorType("HTTP 404: Not Found"))
+        assertEquals(OperationErrorType.HTTP_5XX, DownloadHttpErrors.operationErrorType("HTTP 503: Service Unavailable"))
+        assertEquals(OperationErrorType.NETWORK_TIMEOUT, DownloadHttpErrors.operationErrorType("HTTP 408: Request Timeout"))
+    }
+
+    @Test
+    fun operationErrorType_mapsUseCaseCollapseMarkersAndFinalizeMessages() {
+        assertEquals(OperationErrorType.NETWORK_TIMEOUT, DownloadHttpErrors.operationErrorType("Download timed out: timeout"))
+        assertEquals(OperationErrorType.NETWORK_OFFLINE, DownloadHttpErrors.operationErrorType("Connection reset: Broken pipe"))
+        assertEquals(
+            OperationErrorType.INSUFFICIENT_STORAGE,
+            DownloadHttpErrors.operationErrorType("No space left on device"),
+        )
+        assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, DownloadHttpErrors.operationErrorType("Asset not found: some-id"))
+        assertEquals(
+            OperationErrorType.VALIDATION_FAILED,
+            DownloadHttpErrors.operationErrorType("Missing required input for restore: target model id"),
+        )
+        assertEquals(OperationErrorType.UNKNOWN, DownloadHttpErrors.operationErrorType(null as String?))
+        assertEquals(OperationErrorType.UNKNOWN, DownloadHttpErrors.operationErrorType("something else broke"))
+    }
+
+    @Test
+    fun operationErrorType_prefersTypedThrowableSignalsInCauseChain() {
+        assertEquals(
+            OperationErrorType.NETWORK_TIMEOUT,
+            DownloadHttpErrors.operationErrorType(SocketTimeoutException("read timed out")),
+        )
+        assertEquals(
+            OperationErrorType.NETWORK_OFFLINE,
+            DownloadHttpErrors.operationErrorType(UnknownHostException("example.com")),
+        )
+        assertEquals(
+            OperationErrorType.NETWORK_TIMEOUT,
+            DownloadHttpErrors.operationErrorType(FileDownloadException(null, SocketTimeoutException("t"))),
+        )
+        assertEquals(
+            OperationErrorType.INSUFFICIENT_STORAGE,
+            DownloadHttpErrors.operationErrorType(FileDownloadException("No space left on device", IOException("No space left on device"))),
+        )
+        assertEquals(
+            OperationErrorType.HTTP_5XX,
+            DownloadHttpErrors.operationErrorType(FileDownloadException("HTTP 500: Internal Server Error")),
+        )
+        assertEquals(OperationErrorType.UNKNOWN, DownloadHttpErrors.operationErrorType(null as Throwable?))
     }
 }
