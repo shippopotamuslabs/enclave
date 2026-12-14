@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
+import androidx.work.ListenableWorker
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
@@ -47,7 +48,30 @@ internal data class WorkerFailureContext(
  * App-owned mirror of the three WorkManager outcomes, classified by the
  * worker boundary without referencing the restricted Result subclasses.
  */
-internal enum class WorkerResultKind { SUCCESS, RETRY, FAILURE }
+internal enum class WorkerResultKind {
+    SUCCESS,
+    RETRY,
+    FAILURE,
+    ;
+
+    companion object {
+        /**
+         * Classifies a WorkManager [ListenableWorker.Result] by factory
+         * equality: the Result subclasses are restricted to the
+         * androidx.work library group, so type checks are unavailable.
+         * Retry equality matches any Retry, and Success/Failure equality
+         * compares class plus outputData, so rebuilding a Success with
+         * the result's own outputData is exact. Anything that is neither
+         * a Retry nor that rebuilt Success is a Failure.
+         */
+        fun from(result: ListenableWorker.Result): WorkerResultKind =
+            when {
+                result == ListenableWorker.Result.retry() -> RETRY
+                result == ListenableWorker.Result.success(result.outputData) -> SUCCESS
+                else -> FAILURE
+            }
+    }
+}
 
 /**
  * Centralized operation-outcome emission for `:core:infrastructure:data`
