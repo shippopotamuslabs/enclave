@@ -61,6 +61,11 @@ enclave:
       - '**/JniLlamaEngine.kt'
       - '**/LocalImageGenNative.kt'
       - '**/QnnRuntimeBootstrap.kt'
+  ForbiddenBlanketSuppression:
+    # ENC-778: @file:Suppress is capped at 3 rule IDs and custom enclave rules
+    # may not be suppressed outside the rule's test-source allowlist
+    # (ForbiddenMockKInTests in tests, for third-party SDK mocks).
+    active: true
 
 potential-bugs:
   active: true

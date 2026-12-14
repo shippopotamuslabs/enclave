@@ -1,25 +1,3 @@
-@file:Suppress(
-    "MaxLineLength",
-    "MagicNumber",
-    "UnusedPrivateProperty",
-    "UnusedParameter",
-    "TooManyFunctions",
-    "ComplexCondition",
-    "LargeClass",
-    "CyclomaticComplexMethod",
-    "SwallowedException",
-    "InstanceOfCheckForException",
-    "ThrowsCount",
-    "NestedBlockDepth",
-    "ReturnCount",
-    "LoopWithTooManyJumpStatements",
-    "FunctionNaming",
-    "LongMethod",
-    "MatchingDeclarationName",
-    "UnusedPrivateMember",
-    "LongParameterList",
-)
-
 package com.browntowndev.enclave.core.infrastructure.data.local
 
 import androidx.room.Dao
@@ -53,7 +31,11 @@ interface ApiModelConfigurationsDao {
     suspend fun purgeDeleted(ids: List<ApiModelConfigurationId>)
 
     @Query(
-        "UPDATE api_model_configurations SET deleted = 1, pending_sync = 1, updated_at = :timestamp WHERE api_credentials_id = :credentialsId",
+        """
+        UPDATE api_model_configurations
+        SET deleted = 1, pending_sync = 1, updated_at = :timestamp
+        WHERE api_credentials_id = :credentialsId
+        """,
     )
     suspend fun deleteAllForCredentials(
         credentialsId: ApiCredentialsId,

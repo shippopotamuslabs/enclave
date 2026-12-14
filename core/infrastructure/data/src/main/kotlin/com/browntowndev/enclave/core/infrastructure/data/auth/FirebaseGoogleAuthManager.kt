@@ -1,25 +1,3 @@
-@file:Suppress(
-    "MaxLineLength",
-    "MagicNumber",
-    "UnusedPrivateProperty",
-    "UnusedParameter",
-    "TooManyFunctions",
-    "ComplexCondition",
-    "LargeClass",
-    "CyclomaticComplexMethod",
-    "SwallowedException",
-    "InstanceOfCheckForException",
-    "ThrowsCount",
-    "NestedBlockDepth",
-    "ReturnCount",
-    "LoopWithTooManyJumpStatements",
-    "FunctionNaming",
-    "LongMethod",
-    "MatchingDeclarationName",
-    "UnusedPrivateMember",
-    "LongParameterList",
-)
-
 package com.browntowndev.enclave.core.infrastructure.data.auth
 
 import android.content.Context
@@ -84,7 +62,8 @@ class FirebaseGoogleAuthManager
                 if (resourceId == 0) {
                     return Result.failure(
                         Exception(
-                            "Google Sign-In configuration missing: default_web_client_id not found. Please check your google-services.json.",
+                            "Google Sign-In configuration missing: default_web_client_id not found. " +
+                                "Please check your google-services.json.",
                         ),
                     )
                 }

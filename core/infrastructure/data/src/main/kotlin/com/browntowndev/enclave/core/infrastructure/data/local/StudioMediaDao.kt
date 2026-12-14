@@ -1,25 +1,3 @@
-@file:Suppress(
-    "MaxLineLength",
-    "MagicNumber",
-    "UnusedPrivateProperty",
-    "UnusedParameter",
-    "TooManyFunctions",
-    "ComplexCondition",
-    "LargeClass",
-    "CyclomaticComplexMethod",
-    "SwallowedException",
-    "InstanceOfCheckForException",
-    "ThrowsCount",
-    "NestedBlockDepth",
-    "ReturnCount",
-    "LoopWithTooManyJumpStatements",
-    "FunctionNaming",
-    "LongMethod",
-    "MatchingDeclarationName",
-    "UnusedPrivateMember",
-    "LongParameterList",
-)
-
 package com.browntowndev.enclave.core.infrastructure.data.local
 
 import androidx.room.Dao
@@ -105,7 +83,12 @@ interface StudioMediaDao {
      * remoteThumbnailUrl is intentionally not set here — thumbnail generation is not part of this worker's upload flow.
      */
     @Query(
-        "UPDATE studio_gallery SET remoteUrl = :remoteUrl, staging_remote_url = NULL, syncStatus = 'UPLOADED', pending_sync = 1, updated_at = :updatedAt WHERE id = :id",
+        """
+        UPDATE studio_gallery
+        SET remoteUrl = :remoteUrl, staging_remote_url = NULL, syncStatus = 'UPLOADED',
+            pending_sync = 1, updated_at = :updatedAt
+        WHERE id = :id
+        """,
     )
     suspend fun markUploaded(
         id: String,
