@@ -1,31 +1,22 @@
 package com.browntowndev.enclave.app.telemetry
 
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
-import com.browntowndev.enclave.application.usecase.telemetry.EmitTelemetryExceptionUseCase
-import com.browntowndev.enclave.domain.qualifier.ApplicationScope
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Sink-separated [LoggingPort] adapter (ENC-271): [error] delegates locally only
- * and never emits telemetry; [recordExceptionalFailure] is the sole path that
- * forwards to [EmitTelemetryExceptionUseCase.emitException] (the persisted exception
- * record) while preserving Crashlytics reporting through the internal logging
- * port when the user has opted in.
+ * Sink-separated [LoggingPort] adapter (ENC-271, ENC-672): [error] delegates
+ * locally only and never emits telemetry; [recordExceptionalFailure] delegates
+ * to the internal logging port, whose Crashlytics leg (gated by
+ * `AutomaticErrorTrackingGate`) is the single home for exceptional failure
+ * records. No OTLP `ExceptionRecord` is emitted from this adapter.
  */
 @Singleton
 class TelemetryLoggingAdapter
     @Inject
     constructor(
         @param:InternalTelemetryLogging private val delegate: LoggingPort,
-        private val emitTelemetryExceptionUseCase: EmitTelemetryExceptionUseCase,
-        private val errorTrackingGate: AutomaticErrorTrackingGate,
-        @param:ApplicationScope private val applicationScope: CoroutineScope,
     ) : LoggingPort {
         override fun debug(
             tag: String,
@@ -57,7 +48,7 @@ class TelemetryLoggingAdapter
         }
 
         // ENC-271: error() is local-only (canon section 11: one home per class).
-        // It no longer persists an OTLP ExceptionRecord; exceptional failures are
+        // It never persists an OTLP ExceptionRecord; exceptional failures are
         // recorded exactly once via recordExceptionalFailure at the boundary.
         override fun error(
             tag: String,
@@ -67,40 +58,15 @@ class TelemetryLoggingAdapter
             delegate.error(tag, message, throwable)
         }
 
+        // ENC-672: Crashlytics via the delegate is the single home for
+        // exceptional failures. The former OTLP ExceptionRecord fan-out
+        // is removed; OTel gets at most a bare counter, landing with
+        // ENC-840/ENC-281.
         override fun recordExceptionalFailure(
             tag: String,
             message: String,
             throwable: Throwable,
         ) {
             delegate.recordExceptionalFailure(tag, message, throwable)
-            emitExceptionRecord(tag, message, throwable)
-        }
-
-        private fun emitExceptionRecord(
-            tag: String,
-            message: String,
-            throwable: Throwable,
-        ) {
-            if (!errorTrackingGate.isAutomaticErrorTrackingEnabled()) {
-                return
-            }
-            applicationScope.launch {
-                runCatching {
-                    emitTelemetryExceptionUseCase.emitException(
-                        ExceptionRecordFactory.create(
-                            tag = tag,
-                            message = message,
-                            throwable = throwable,
-                            classification = FailureClassification.EXCEPTIONAL,
-                        ),
-                    )
-                }.onFailure { error ->
-                    // ENC-315: a failed exception-record emit must not vanish silently.
-                    delegate.warning(
-                        "TelemetryLoggingAdapter",
-                        "Failed to emit exception record: ${error.message}",
-                    )
-                }
-            }
         }
     }

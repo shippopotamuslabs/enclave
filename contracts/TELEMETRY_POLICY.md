@@ -15,8 +15,10 @@ adopted controls as binding local rules. Enforce with
 | Operational telemetry (`telemetry_events` outbox) | Outcome/metric events via `TelemetryEventPort`, outer layers only | OTLP logs/metrics → Grafana Cloud via `otelProxy` |
 
 Operational event kinds: `InferenceOutcome` and `ToolOutcome` (logs),
-`ExceptionRecord` (log, at the record's severity), `ProviderMetric` (metrics
-histogram). Every record carries event id/type attributes; traces are not
+`ProviderMetric` (metrics histogram). The `ExceptionRecord` type and its
+outbox/OTLP plumbing remain in the codebase pending ENC-281 removal, but no
+record is written from `recordExceptionalFailure` (ENC-672; see below).
+Every record carries event id/type attributes; traces are not
 emitted (tracing disabled in the SDK). Severity is never reclassified in
 export: expected failures are outcome values, not crashes or alerts.
 
@@ -38,21 +40,21 @@ export: expected failures are outcome values, not crashes or alerts.
 - **Retention:** outbox capped at 50,000 rows, oldest-first eviction; uploaded
   rows deleted by the worker; account deletion removes server rate-limit state.
 
-## Open discrepancy — exceptional-failure routing (ENC-672)
+## Exceptional-failure routing (ENC-672, decided)
 
-The canon (`contracts/gospel/engineering/failures.md`; profile:
-`contracts/gospel/reference/observability.md`) gives each failure class one
-home: Crashlytics primary for exceptional failures, with at most a bare
-counter in OTel. Shipped code does
-not match yet: opted-in `recordExceptionalFailure` reaches Crashlytics via
-`AndroidLoggingAdapter` **and** a persisted `ExceptionRecord` in the OTLP
-outbox via `TelemetryLoggingAdapter` → `EmitTelemetryExceptionUseCase`
-(`error()` is local-only in both adapters and unaffected). This policy does
-not endorse dual delivery. The routing decision and a cross-adapter
-regression test (consent off → neither home; consent on → exactly the decided
-home(s); redaction on every egress path) are tracked in ENC-672; until it
-lands, add no new dual-delivery path and change no runtime routing under a
-docs change.
+Crashlytics is the single home for exceptional failure records
+(`contracts/gospel/engineering/failures.md`; profile:
+`contracts/gospel/reference/observability.md`). `recordExceptionalFailure`
+delegates through `TelemetryLoggingAdapter` to `AndroidLoggingAdapter`,
+which reports to Crashlytics only when automatic error tracking is opted
+in, after scrubbing (`TelemetryPiiScrubber`); with the gate off, nothing
+reaches Crashlytics and no OTLP record is emitted either. No persisted
+`ExceptionRecord` is written from this path. OTel gets at most a bare
+`enclave.exceptional.occurred` counter for rate alerting; that counter
+lands with ENC-840/ENC-281 and is not built here. `error()` and `warning()`
+remain strictly local Logcat in both adapters. The `ExceptionRecord` type,
+its Room/outbox plumbing, and `ExceptionRecordFactory` stay untouched
+(schema lock) until ENC-281 removes them.
 
 ## Export proxy (`otelProxy`)
 
