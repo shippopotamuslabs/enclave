@@ -14,14 +14,39 @@ kotlin {
     jvmToolchain(17)
 }
 
+val architectureTest = sourceSets.create("architectureTest") {
+    kotlin.srcDir("src/architectureTest/kotlin")
+}
+
+val architectureTestImplementation: Configuration = configurations.getByName("architectureTestImplementation")
+val architectureTestRuntimeOnly: Configuration = configurations.getByName("architectureTestRuntimeOnly")
+
 dependencies {
     compileOnly("io.gitlab.arturbosch.detekt:detekt-api:1.23.8")
     testImplementation("io.gitlab.arturbosch.detekt:detekt-api:1.23.8")
     testImplementation("io.gitlab.arturbosch.detekt:detekt-parser:1.23.8")
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
+
+    architectureTestImplementation(libs.konsist)
+    architectureTestImplementation(libs.junit.jupiter)
+    architectureTestRuntimeOnly(libs.junit.platform.launcher)
 }
 
 tasks.withType<Test> {
     useJUnitPlatform()
+}
+
+tasks.register<Test>("architectureTest") {
+    description = "Runs cross-module Konsist real-AST presentation architecture checks."
+    group = JavaBasePlugin.VERIFICATION_GROUP
+    testClassesDirs = architectureTest.output.classesDirs
+    classpath = architectureTest.runtimeClasspath
+    useJUnitPlatform()
+    systemProperty("enclave.repoRoot", rootProject.projectDir.absolutePath)
+    inputs.files(
+        rootProject.fileTree(rootProject.projectDir) {
+            include("app/src/main/**/*.kt", "feature/*/src/main/**/*.kt")
+        },
+    )
 }

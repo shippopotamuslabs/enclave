@@ -32,6 +32,9 @@ class EnclaveRuleSetProvider : RuleSetProvider {
                 ForbiddenRawTypographyAndShapeLiteralsInFeatures(config),
                 ForbiddenProductionRunBlockingAndRawScope(config),
                 ForbiddenHardcodedDispatchersInApplication(config),
+                ForbiddenSharedGraphViewModel(config),
+                ForbiddenMultiplePublicStateFlowsInViewModel(config),
+                ForbiddenEagerStateInInViewModel(config),
             ),
         )
 

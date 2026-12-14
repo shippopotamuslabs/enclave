@@ -394,6 +394,10 @@ jobs:
         run: ./gradlew detekt
       - name: verify module graph (ENC-276 gate)
         run: ./gradlew verifyModuleGraph
+      - name: detekt rule tests
+        run: ./gradlew :detekt-rules:test
+      - name: presentation architecture AST tests (Konsist)
+        run: ./gradlew :detekt-rules:architectureTest
       - name: Upload detekt reports
         if: always()
         uses: actions/upload-artifact@v4

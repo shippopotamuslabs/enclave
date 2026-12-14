@@ -79,8 +79,12 @@ Single `StateFlow<UiState>` per ViewModel; one-shot events via
 presentation mapping only in ViewModels/mappers; ViewModels depend on use
 cases only. Detekt `enclave` rules enforce this (`ForbiddenRepositoryInViewModel`,
 `ForbiddenPortInViewModel`, `ForbiddenDomainTypeInComposable`,
-`ForbiddenDomainTypeInUiState`, `ForbiddenUseCaseInFeatureMapper`) at
-`maxIssues: 0` — fix debt, don't suppress it.
+`ForbiddenDomainTypeInUiState`, `ForbiddenUseCaseInFeatureMapper`,
+`ForbiddenSharedGraphViewModel`, `ForbiddenMultiplePublicStateFlowsInViewModel`,
+`ForbiddenEagerStateInInViewModel`) at `maxIssues: 0` — fix debt, don't
+suppress it. Cross-module presentation ownership, route binding, and
+`NavController` boundaries are enforced over the full AST by Konsist
+(`./gradlew :detekt-rules:architectureTest`).
 
 ## Navigation and Scaffold
 
@@ -121,5 +125,6 @@ No blocking work in composables; stable keys on all lazy-list items.
 ## Verification
 
 `./gradlew :core:domain:assembleDebug :core:application:assembleDebug`,
-`./gradlew :app:assembleDebug` for app/graph changes, `./gradlew detekt`, and
+`./gradlew :app:assembleDebug` for app/graph changes, `./gradlew detekt`,
+`./gradlew :detekt-rules:test :detekt-rules:architectureTest`, and
 `verifyModuleGraph` when module edges change. Issue tracking: Linear (ENC team).
