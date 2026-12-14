@@ -7,36 +7,30 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.DownloadWork
 import com.browntowndev.enclave.domain.model.download.DownloadProgressUpdate
 import com.browntowndev.enclave.domain.model.download.FileProgress
 import com.browntowndev.enclave.application.port.download.DownloadProgressParserPort
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
  * [DownloadProgressParserPort] backed by the WorkInfo parser (ENC-21).
- * Keeps the latest WorkInfo from the repository flow so callers parse
- * without ever seeing WorkManager types.
+ *
+ * Reads the current work synchronously at parse time (ENC-863). The
+ * previous implementation collected the repository flow into an
+ * asynchronously updated cache; the download screen triggers parsing
+ * from its OWN collection of the same flow, so on the terminal FAILED
+ * emission the cache could still hold the pre-failure RUNNING work.
+ * Parsing that stale snapshot applied a DOWNLOADING update and, with
+ * no further emission pending, the terminal failure never reached
+ * the UI (screen frozen at full size). Querying the repository at
+ * parse time observes the same DB state the caller's emission came
+ * from, so the terminal update is always parsed.
  */
 @Singleton
 class DownloadProgressParserAdapter @Inject constructor(
-    repository: DownloadWorkRepository,
+    private val repository: DownloadWorkRepository,
     private val parser: WorkProgressParser,
 ) : DownloadProgressParserPort {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
-    @Volatile
-    private var latestWorkInfo: WorkInfo? = null
-
-    init {
-        scope.launch {
-            repository.observeDownloadProgress().collect { latestWorkInfo = it }
-        }
-    }
-
-    override fun parseProgress(currentDownloads: List<FileProgress>): DownloadProgressUpdate? =
-        latestWorkInfo?.let { parser.parse(it.toObservedDownloadWork(), currentDownloads) }
+    override suspend fun parseProgress(currentDownloads: List<FileProgress>): DownloadProgressUpdate? =
+        repository.getCurrentWorkInfo()?.let { parser.parse(it.toObservedDownloadWork(), currentDownloads) }
 }
 
 internal fun WorkInfo.toObservedDownloadWork(): ObservedDownloadWork {

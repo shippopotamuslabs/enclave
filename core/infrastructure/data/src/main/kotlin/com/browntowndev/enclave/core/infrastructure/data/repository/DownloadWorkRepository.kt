@@ -139,7 +139,11 @@ class DownloadWorkRepository
          * Priority:
          * 1. Running finalizer (most relevant for UI)
          * 2. Succeeded finalizer (terminal)
-         * 3. Failed worker (any stage)
+         * 3. Failed worker carrying terminal session output, then any failed worker.
+         *    The dependent finalizer is cascade-marked FAILED with EMPTY output when
+         *    the downloader fails (ENC-863), so list order must never let that
+         *    empty-output failure shadow the downloader's session/error output —
+         *    the parser treats a missing session as stale and drops the failure.
          * 4. Running downloader
          * 5. Enqueued downloader (constraint-waiting: the key fix for first-install race)
          * 6. Succeeded downloader (intermediate — waiting for finalizer)
@@ -147,7 +151,7 @@ class DownloadWorkRepository
          * 8. Any non-cancelled worker
          */
         @Suppress("ReturnCount")
-        private fun selectBestWorkInfo(workInfos: List<WorkInfo>): WorkInfo? {
+        internal fun selectBestWorkInfo(workInfos: List<WorkInfo>): WorkInfo? {
             if (workInfos.isEmpty()) return null
 
             val finalizeWorkers = workInfos.filter { getStage(it) == DownloadWorkKeys.STAGE_FINALIZE }
@@ -160,7 +164,14 @@ class DownloadWorkRepository
             // Priority 2: Succeeded finalizer (terminal)
             finalizeWorkers.find { it.state == WorkInfo.State.SUCCEEDED }?.let { return it }
 
-            // Priority 3: Failed worker (any stage)
+            // Priority 3: Failed worker. Prefer one carrying terminal session
+            // output (ENC-863): a cascade-failed dependent finalizer has EMPTY
+            // output and must not shadow the real failure by list position.
+            workInfos
+                .firstOrNull {
+                    it.state == WorkInfo.State.FAILED &&
+                        !it.outputData.getString(DownloadWorkKeys.KEY_SESSION_ID).isNullOrEmpty()
+                }?.let { return it }
             workInfos.find { it.state == WorkInfo.State.FAILED }?.let { return it }
 
             // Priority 4: Running downloader
