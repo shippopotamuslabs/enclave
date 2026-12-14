@@ -15,6 +15,7 @@ import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
 import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesPort
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
@@ -22,7 +23,9 @@ import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetU
 import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
+import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
@@ -51,13 +54,10 @@ import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -66,6 +66,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
 
 @ExtendWith(MainDispatcherRule::class)
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -121,7 +122,10 @@ class SettingsViewModelTest {
     private val getAuthStateUseCase = FakeGetAuthStateUseCase()
     private val entitlementPort = FakeEntitlementPort()
     private val themePreferencesPort = FakeThemePreferencesPort()
-    private lateinit var uiStateSubscription: TestScope
+
+    @JvmField
+    @RegisterExtension
+    val uiStateSubscription = UiStateSubscriptionExtension()
 
     private val memoriesRepository =
         com.browntowndev.enclave.core.testing
@@ -158,6 +162,8 @@ class SettingsViewModelTest {
     private val clearXApiKeyCallCount get() = clearXApiKeyUseCase.callCount
 
     private lateinit var viewModel: SettingsViewModel
+    private lateinit var apiAssetsFlow: MutableStateFlow<List<ApiModelAsset>>
+    private lateinit var createUnsubscribedViewModel: () -> SettingsViewModel
 
     @BeforeEach
     fun setup() {
@@ -186,7 +192,8 @@ class SettingsViewModelTest {
                         },
                 )
             }
-        getApiModelAssetsUseCase.flow = MutableStateFlow(apiAssets)
+        apiAssetsFlow = MutableStateFlow(apiAssets)
+        getApiModelAssetsUseCase.flow = apiAssetsFlow
 
         val updateSearchProviderUseCase = FakeUpdateSearchProviderUseCase()
         val saveExaApiKeyUseCase = FakeSaveExaApiKeyUseCase()
@@ -362,7 +369,7 @@ class SettingsViewModelTest {
             )
         val assignmentsDelegate = SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler)
 
-        viewModel =
+        createUnsubscribedViewModel = {
             SettingsViewModel(
                 settingsUseCases = settingsUseCases,
                 settingsUiStateFactory =
@@ -399,12 +406,9 @@ class SettingsViewModelTest {
                 observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(themePreferencesPort),
                 setThemeFamilyUseCase = SetThemeFamilyUseCase(themePreferencesPort),
             )
-        uiStateSubscription = viewModel.subscribeUiStateForTest()
-    }
-
-    @AfterEach
-    fun tearDown() {
-        uiStateSubscription.cancel()
+        }
+        viewModel = createUnsubscribedViewModel()
+        uiStateSubscription.subscribe(viewModel)
     }
 
     @Test
@@ -1541,6 +1545,102 @@ class SettingsViewModelTest {
             val updatedPack = viewModel.uiState.value.localModelsSheet.modelPacks.single()
             assertEquals(OptionalPackStatusUi.FAILED, updatedPack.status)
             assertEquals("Download failed", updatedPack.statusLabel)
+        }
+
+    @Test
+    fun `onSaveCacSettings reads latest persisted config when uiState is unsubscribed`() =
+        runTest {
+            val unsubscribedViewModel = createUnsubscribedViewModel()
+            settingsFlow.value =
+                SettingsData(
+                    cacConfig =
+                        CacConfig(
+                            daemonUrl = "https://fresh-cac.example.com",
+                            defaultEnvironment = "stratum",
+                            defaultProject = "enclave",
+                        ),
+                    cacPasswordPresent = true,
+                )
+
+            var succeeded = false
+            unsubscribedViewModel.onSaveCacSettings(onSuccess = { succeeded = true })
+            advanceUntilIdle()
+
+            assertTrue(succeeded)
+            assertEquals(
+                listOf(
+                    CacConfig(
+                        daemonUrl = "https://fresh-cac.example.com",
+                        defaultEnvironment = "stratum",
+                        defaultProject = "enclave",
+                    ),
+                ),
+                saveCacConfigUseCase.calls,
+            )
+        }
+
+    @Test
+    fun `search save handlers read latest persisted key presence when uiState is unsubscribed`() =
+        runTest {
+            val unsubscribedViewModel = createUnsubscribedViewModel()
+            settingsFlow.value =
+                SettingsData(
+                    tavilyKeyPresent = true,
+                    xApiKeyPresent = true,
+                )
+
+            unsubscribedViewModel.onSearchEnabledChange(true)
+            unsubscribedViewModel.onXSearchEnabledChange(true)
+
+            var searchSaved = false
+            var xSearchSaved = false
+            unsubscribedViewModel.onSaveSearchSkillSettings(onSuccess = { searchSaved = true })
+            unsubscribedViewModel.onSaveXSearchSettings(onSuccess = { xSearchSaved = true })
+            advanceUntilIdle()
+
+            assertTrue(searchSaved)
+            assertTrue(xSearchSaved)
+            assertEquals(listOf(true), updateSearchEnabledUseCase.calls)
+            assertEquals(listOf(true), updateXSearchEnabledUseCase.calls)
+        }
+
+    @Test
+    fun `onSelectReusableApiCredential resolves latest asset flow when uiState is unsubscribed`() =
+        runTest {
+            val unsubscribedViewModel = createUnsubscribedViewModel()
+            apiAssetsFlow.value =
+                apiAssetsFlow.value +
+                ApiModelAsset(
+                    credentials =
+                        ApiCredentials(
+                            id = ApiCredentialsId("cred-fresh"),
+                            displayName = "Fresh Anthropic",
+                            provider = ApiProvider.ANTHROPIC,
+                            credentialAlias = "anthropic-fresh",
+                        ),
+                    configurations = emptyList(),
+                )
+
+            unsubscribedViewModel.onStartCreateApiModelAsset()
+            unsubscribedViewModel.onApiProviderAssetDraftChange(
+                ApiModelAssetUi(
+                    credentialsId = "",
+                    displayName = "Second Anthropic",
+                    provider = ApiProvider.ANTHROPIC.toAssignmentUi(),
+                    baseUrl = null,
+                    credentialAlias = "",
+                    configurations = emptyList(),
+                ),
+            )
+            unsubscribedViewModel.onSelectReusableApiCredential("anthropic-fresh")
+            advanceUntilIdle()
+
+            subscribeSettingsUiState(unsubscribedViewModel)
+            runCurrent()
+
+            val editor = unsubscribedViewModel.uiState.value.apiProviderEditor
+            assertEquals("anthropic-fresh", editor.selectedReusableCredential?.credentialAlias)
+            assertEquals("Fresh Anthropic", editor.selectedReusableCredential?.displayName)
         }
 }
 

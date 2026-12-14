@@ -14,11 +14,8 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapp
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.domain.model.config.*
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -29,7 +26,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 @ExtendWith(MainDispatcherRule::class)
 class SettingsViewModelEventTest {
     private lateinit var viewModel: SettingsViewModel
-    private lateinit var uiStateSubscription: TestScope
+    private val themePreferencesPort = FakeThemePreferencesPort()
     private val memoriesRepository =
         com.browntowndev.enclave.core.testing
             .FakeMemoriesPort()
@@ -196,20 +193,15 @@ class SettingsViewModelEventTest {
                         com.browntowndev.enclave.core.testing.download
                             .FakeDownloadWorkObserverPort(),
                     ),
-                observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(FakeThemePreferencesPort()),
-                setThemeFamilyUseCase = SetThemeFamilyUseCase(FakeThemePreferencesPort()),
+                observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(themePreferencesPort),
+                setThemeFamilyUseCase = SetThemeFamilyUseCase(themePreferencesPort),
             )
-        uiStateSubscription = viewModel.subscribeUiStateForTest()
-    }
-
-    @AfterEach
-    fun tearDown() {
-        uiStateSubscription.cancel()
     }
 
     @Test
     fun `onShowDataControlsSheet updates uiState`() =
         runTest {
+            subscribeSettingsUiState(viewModel)
             viewModel.onShowDataControlsSheet(true)
             runCurrent()
             assertTrue(viewModel.uiState.value.dataControls.isSheetOpen)
@@ -222,6 +214,7 @@ class SettingsViewModelEventTest {
     @Test
     fun `onShowMemoriesSheet updates uiState`() =
         runTest {
+            subscribeSettingsUiState(viewModel)
             viewModel.onShowMemoriesSheet(true)
             runCurrent()
             assertTrue(viewModel.uiState.value.memories.isSheetOpen)
@@ -234,6 +227,7 @@ class SettingsViewModelEventTest {
     @Test
     fun `onAddMemory updates memoriesState`() =
         runTest {
+            subscribeSettingsUiState(viewModel)
             viewModel.onAddMemory()
             runCurrent()
 
@@ -245,6 +239,7 @@ class SettingsViewModelEventTest {
     @Test
     fun `onUpdateMemoryDraft updates draft in uiState`() =
         runTest {
+            subscribeSettingsUiState(viewModel)
             viewModel.onAddMemory()
             viewModel.onUpdateMemoryDraft("Test memory", MemoryCategoryUi.FACTS)
             runCurrent()
@@ -257,6 +252,7 @@ class SettingsViewModelEventTest {
     @Test
     fun `onSaveCustomization closes sheet`() =
         runTest {
+            subscribeSettingsUiState(viewModel)
             viewModel.onShowCustomizationSheet(true)
             runCurrent()
             assertTrue(viewModel.uiState.value.customization.isSheetOpen)
@@ -269,6 +265,7 @@ class SettingsViewModelEventTest {
     @Test
     fun `onTavilyApiKeyChange updates uiState`() =
         runTest {
+            subscribeSettingsUiState(viewModel)
             viewModel.onTavilyApiKeyChange("test-key")
             runCurrent()
             assertEquals("test-key", viewModel.uiState.value.searchSkillEditor.currentTavilyApiKey)
@@ -278,6 +275,7 @@ class SettingsViewModelEventTest {
     @Test
     fun `onSearchEnabledChange updates uiState`() =
         runTest {
+            subscribeSettingsUiState(viewModel)
             viewModel.onSearchEnabledChange(true)
             runCurrent()
             assertTrue(viewModel.uiState.value.searchSkillEditor.enabled)
@@ -286,6 +284,7 @@ class SettingsViewModelEventTest {
     @Test
     fun `onSaveMemory calls repository and updates state`() =
         runTest {
+            subscribeSettingsUiState(viewModel)
             viewModel.onAddMemory()
             viewModel.onUpdateMemoryDraft("Test memory", MemoryCategoryUi.FACTS)
 
@@ -300,6 +299,7 @@ class SettingsViewModelEventTest {
     @Test
     fun `onSearchProviderChange updates uiState`() =
         runTest {
+            subscribeSettingsUiState(viewModel)
             // Default provider is TAVILY; switching to EXA must be reflected.
             viewModel.onSearchProviderChange(SearchProviderUi.EXA)
             runCurrent()

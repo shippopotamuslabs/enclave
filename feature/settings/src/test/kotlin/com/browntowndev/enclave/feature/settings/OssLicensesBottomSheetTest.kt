@@ -12,11 +12,8 @@ import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesPort
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -137,23 +134,17 @@ class OssLicensesBottomSheetTest {
     @Nested
     inner class ViewModelEndToEnd {
         private lateinit var viewModel: SettingsViewModel
-        private lateinit var uiStateSubscription: TestScope
 
         @BeforeEach
         fun setup() {
             viewModel = buildMinimalViewModel()
-            uiStateSubscription = viewModel.subscribeUiStateForTest()
-        }
-
-        @AfterEach
-        fun tearDown() {
-            uiStateSubscription.cancel()
         }
 
         // S3-01
         @Test
         fun `onShowOssLicensesSheet true reflects in uiState`() =
             runTest {
+                subscribeSettingsUiState(viewModel)
                 viewModel.onShowOssLicensesSheet(true)
                 assertEquals(true, viewModel.uiState.value.home.isOssLicensesSheetOpen)
             }
@@ -162,6 +153,7 @@ class OssLicensesBottomSheetTest {
         @Test
         fun `onShowOssLicensesSheet false resets flag after being true`() =
             runTest {
+                subscribeSettingsUiState(viewModel)
                 viewModel.onShowOssLicensesSheet(true)
                 viewModel.onShowOssLicensesSheet(false)
                 assertEquals(false, viewModel.uiState.value.home.isOssLicensesSheetOpen)
@@ -171,6 +163,7 @@ class OssLicensesBottomSheetTest {
         @Test
         fun `onShowOssLicensesSheet does not disturb isFeedbackSheetOpen`() =
             runTest {
+                subscribeSettingsUiState(viewModel)
                 viewModel.onShowFeedbackSheet(true)
                 viewModel.onShowOssLicensesSheet(true)
                 assertEquals(true, viewModel.uiState.value.home.isFeedbackSheetOpen)
@@ -542,6 +535,7 @@ private fun buildMinimalViewModel(): SettingsViewModel {
     val mediaProviderAssetUiMapper = MediaProviderAssetUiMapper()
     val reassignmentOptionUiMapper = ReassignmentOptionUiMapper()
     val deletionHelper = SettingsDeletionHelper(settingsUseCases.deletion, reassignmentOptionUiMapper, errorHandler)
+    val themePreferencesPort = FakeThemePreferencesPort()
 
     return SettingsViewModel(
         settingsUseCases = settingsUseCases,
@@ -617,7 +611,7 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                 com.browntowndev.enclave.core.testing.download
                     .FakeDownloadWorkObserverPort(),
             ),
-        observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(FakeThemePreferencesPort()),
-        setThemeFamilyUseCase = SetThemeFamilyUseCase(FakeThemePreferencesPort()),
+        observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(themePreferencesPort),
+        setThemeFamilyUseCase = SetThemeFamilyUseCase(themePreferencesPort),
     )
 }
