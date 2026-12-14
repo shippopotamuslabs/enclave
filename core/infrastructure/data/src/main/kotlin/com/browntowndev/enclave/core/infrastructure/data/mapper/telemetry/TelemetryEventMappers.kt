@@ -154,6 +154,8 @@ private fun encodeOperationOutcome(outcome: OperationOutcome): String =
         outcome.retryAttempt?.let { put("retryAttempt", JsonPrimitive(it)) }
         outcome.isTerminal?.let { put("isTerminal", JsonPrimitive(it)) }
         outcome.correlationId?.let { put("correlationId", JsonPrimitive(it)) }
+        outcome.sessionId?.let { put("sessionId", JsonPrimitive(it)) }
+        outcome.installIdHash?.let { put("installIdHash", JsonPrimitive(it)) }
     }.toString()
 
 private fun encodeExceptionRecord(record: ExceptionRecord): String =
@@ -227,6 +229,8 @@ private fun decodeOperationOutcome(payloadJson: String): OperationOutcome {
         retryAttempt = json.intOrNull("retryAttempt"),
         isTerminal = json.booleanOrNull("isTerminal"),
         correlationId = json.stringOrNull("correlationId"),
+        sessionId = json.stringOrNull("sessionId"),
+        installIdHash = json.stringOrNull("installIdHash"),
     )
 }
 

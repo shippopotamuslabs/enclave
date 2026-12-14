@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.telemetry
 
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toDomain
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationAttributes
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
 import com.browntowndev.enclave.domain.model.telemetry.ExceptionRecord
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
@@ -163,19 +164,17 @@ class OtelTelemetryEmitter(
         counter: LongCounter,
     ) {
         val isFailure = outcome.outcome == OperationOutcomeKind.FAILURE
+        // Persisted correlation wins: a buffered outcome keeps the producing
+        // launch's session/install even when uploaded by a later launch. The
+        // live provider context is only the fallback for legacy rows without
+        // captured values (and the source of app.version).
         val correlation = correlationProvider.correlationContext()
+        val sessionId = outcome.sessionId ?: correlation.sessionId
+        val installIdHash = outcome.installIdHash ?: correlation.installIdHash
         val attributes =
             baseAttributes(entity).apply {
-                put(AttributeKey.stringKey("operation.name"), scrub(outcome.operationName))
-                put(AttributeKey.stringKey("operation.outcome"), outcome.outcome.code)
+                putOperationDimensions(outcome, isFailure, scrub(outcome.operationName))
                 if (isFailure) {
-                    put(
-                        AttributeKey.stringKey("enclave.failure.class"),
-                        failureClassCode(outcome),
-                    )
-                    outcome.errorType?.let {
-                        put(AttributeKey.stringKey("error.type"), it.code)
-                    }
                     outcome.errorMessage?.let {
                         put(AttributeKey.stringKey("error.message"), scrub(it))
                     }
@@ -185,35 +184,70 @@ class OtelTelemetryEmitter(
                     put(AttributeKey.longKey("retry.attempt"), it.toLong())
                 }
                 outcome.isTerminal?.let { put(AttributeKey.booleanKey("is.terminal"), it) }
-                put(AttributeKey.stringKey("session.id"), scrub(correlation.sessionId))
+                put(AttributeKey.stringKey(TelemetryCorrelationAttributes.SESSION_ID), scrub(sessionId))
                 put(
-                    AttributeKey.stringKey("enclave.install.id_hash"),
-                    scrub(correlation.installIdHash),
+                    AttributeKey.stringKey(TelemetryCorrelationAttributes.INSTALL_ID_HASH),
+                    scrub(installIdHash),
                 )
-                put(AttributeKey.stringKey("app.version"), scrub(correlation.appVersion))
+                put(
+                    AttributeKey.stringKey(TelemetryCorrelationAttributes.APP_VERSION),
+                    scrub(correlation.appVersion),
+                )
                 outcome.correlationId?.let {
                     put(AttributeKey.stringKey("correlation.id"), scrub(it))
                 }
             }
         emitLog(entity, outcome.severity, logger, attributes.build())
+
+        // The counter is exactly the shared dimension subset (log minus the
+        // high-cardinality fields), except operation.name is bounded to a
+        // validated identifier so a dynamic caller value cannot explode
+        // metric cardinality; the log keeps the scrubbed original.
         val counterAttributes =
             Attributes
                 .builder()
-                .put(AttributeKey.stringKey("operation.name"), scrub(outcome.operationName))
-                .put(AttributeKey.stringKey("operation.outcome"), outcome.outcome.code)
                 .apply {
-                    if (isFailure) {
-                        put(
-                            AttributeKey.stringKey("enclave.failure.class"),
-                            failureClassCode(outcome),
-                        )
-                        outcome.errorType?.let {
-                            put(AttributeKey.stringKey("error.type"), it.code)
-                        }
-                    }
+                    putOperationDimensions(outcome, isFailure, boundedOperationName(outcome.operationName))
                 }.build()
         counter.add(1L, counterAttributes)
     }
+
+    /**
+     * The four dimensions shared by the log record and the outcome counter
+     * (ENC-840). Single-sourcing them keeps the counter visibly equal to the
+     * log's dimension subset; callers pass the operation-name value each
+     * signal carries (scrubbed original for the log, bounded for the counter).
+     */
+    private fun AttributesBuilder.putOperationDimensions(
+        outcome: OperationOutcome,
+        isFailure: Boolean,
+        operationName: String,
+    ) {
+        put(AttributeKey.stringKey("operation.name"), operationName)
+        put(AttributeKey.stringKey("operation.outcome"), outcome.outcome.code)
+        if (isFailure) {
+            put(
+                AttributeKey.stringKey("enclave.failure.class"),
+                failureClassCode(outcome),
+            )
+            outcome.errorType?.let {
+                put(AttributeKey.stringKey("error.type"), it.code)
+            }
+        }
+    }
+
+    /**
+     * Bounds [operationName] for metric attributes: only lowercase
+     * dot-separated identifier segments up to a fixed length pass through;
+     * anything else (URLs, paths, model ids, user-influenced values) maps to
+     * [UNKNOWN_OPERATION_NAME] so each bad value cannot mint a new series.
+     */
+    private fun boundedOperationName(operationName: String): String =
+        if (operationName.length <= MAX_OPERATION_NAME_LENGTH && OPERATION_NAME_PATTERN.matches(operationName)) {
+            operationName
+        } else {
+            UNKNOWN_OPERATION_NAME
+        }
 
     private fun failureClassCode(outcome: OperationOutcome): String =
         when (outcome.effectiveFailureClass) {
@@ -319,5 +353,8 @@ class OtelTelemetryEmitter(
         const val INSTRUMENTATION_SCOPE_NAME = "com.browntowndev.enclave.telemetry"
         const val PROVIDER_METRIC_INSTRUMENT = "enclave.provider.metric"
         const val OPERATION_OUTCOMES_INSTRUMENT = "enclave.operation.outcomes"
+        const val UNKNOWN_OPERATION_NAME = "unknown"
+        const val MAX_OPERATION_NAME_LENGTH = 64
+        val OPERATION_NAME_PATTERN = Regex("""[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*""")
     }
 }

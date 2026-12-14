@@ -101,6 +101,13 @@ enum class OperationErrorType(
  * and again at emit; it is log-only and never reaches metric attributes.
  * [correlationId] is a short support reference (see `CorrelationIdGenerator`)
  * stamped on the log record when present.
+ *
+ * [sessionId] and [installIdHash] are captured by the repository at persist
+ * time (ENC-840) so a buffered outcome keeps the correlation of the launch
+ * that produced it, even when it is uploaded by a later launch. They are
+ * null on caller-constructed outcomes and on legacy outbox rows written
+ * before capture landed; the emitter then falls back to the live provider
+ * context.
  */
 data class OperationOutcome(
     val eventId: String,
@@ -114,6 +121,8 @@ data class OperationOutcome(
     val retryAttempt: Int? = null,
     val isTerminal: Boolean? = null,
     val correlationId: String? = null,
+    val sessionId: String? = null,
+    val installIdHash: String? = null,
 ) {
     /**
      * The failure's classification: null on success; on failure the declared

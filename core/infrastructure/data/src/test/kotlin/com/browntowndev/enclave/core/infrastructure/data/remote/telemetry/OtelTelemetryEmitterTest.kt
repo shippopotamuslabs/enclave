@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.telemetry
 
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toEntity
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationAttributes
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
@@ -417,12 +418,12 @@ class OtelTelemetryEmitterTest {
             assertEquals("model.download", stringAttr(log.attributes, "operation.name"))
             assertEquals("success", stringAttr(log.attributes, "operation.outcome"))
             assertEquals(250L, log.attributes.asMap()[AttributeKey.longKey("latency.ms")])
-            assertEquals("session-test-1", stringAttr(log.attributes, "session.id"))
+            assertEquals("session-test-1", stringAttr(log.attributes, TelemetryCorrelationAttributes.SESSION_ID))
             assertEquals(
                 "install-hash-test-1",
-                stringAttr(log.attributes, "enclave.install.id_hash"),
+                stringAttr(log.attributes, TelemetryCorrelationAttributes.INSTALL_ID_HASH),
             )
-            assertEquals("1.2.3-test", stringAttr(log.attributes, "app.version"))
+            assertEquals("1.2.3-test", stringAttr(log.attributes, TelemetryCorrelationAttributes.APP_VERSION))
             assertEquals("AB3D-EFGH", stringAttr(log.attributes, "correlation.id"))
             val logKeys = attributeKeys(log.attributes)
             assertFalse(logKeys.contains("enclave.failure.class"))
@@ -563,6 +564,59 @@ class OtelTelemetryEmitterTest {
             assertFalse(counterValues.contains("glc_eyJvIjoiMTIzNDU2In0="))
             assertFalse(counterValues.contains("user@example.com"))
             assertFalse(counterValues.contains("AB3D-EFGH"))
+        }
+
+    @Test
+    fun `persisted correlation wins over the live provider context`() =
+        runTest {
+            val outcome =
+                OperationOutcome(
+                    eventId = "evt-op-persisted-correlation",
+                    timestampMs = 110L,
+                    operationName = "model.download",
+                    outcome = OperationOutcomeKind.SUCCESS,
+                    sessionId = "persisted-session",
+                    installIdHash = "persisted-install-hash",
+                )
+
+            val result = emitter().emitBatch(listOf(outcome.toEntity()))
+
+            assertTrue(result.isSuccess)
+            val log = capturedLogs.single()
+            assertEquals("persisted-session", stringAttr(log.attributes, TelemetryCorrelationAttributes.SESSION_ID))
+            assertEquals(
+                "persisted-install-hash",
+                stringAttr(log.attributes, TelemetryCorrelationAttributes.INSTALL_ID_HASH),
+            )
+            // app.version has no persisted counterpart and stays live.
+            assertEquals("1.2.3-test", stringAttr(log.attributes, TelemetryCorrelationAttributes.APP_VERSION))
+        }
+
+    @Test
+    fun `non-conforming operation name is bounded on the counter but kept on the log`() =
+        runTest {
+            val outcome =
+                OperationOutcome(
+                    eventId = "evt-op-url-name",
+                    timestampMs = 120L,
+                    operationName = "https://api.example.com/v1/models/gpt-4",
+                    outcome = OperationOutcomeKind.SUCCESS,
+                )
+
+            val result = emitter().emitBatch(listOf(outcome.toEntity()))
+
+            assertTrue(result.isSuccess)
+            val log = capturedLogs.single()
+            // The log keeps the (scrubbed) original; only the counter is bounded.
+            assertTrue(
+                stringAttr(log.attributes, "operation.name").toString().contains("api.example.com"),
+            )
+            val counter = capturedCounters.single()
+            assertEquals("unknown", stringAttr(counter.attributes, "operation.name"))
+            assertEquals(
+                setOf("operation.name", "operation.outcome"),
+                attributeKeys(counter.attributes),
+            )
         }
 
     @Test

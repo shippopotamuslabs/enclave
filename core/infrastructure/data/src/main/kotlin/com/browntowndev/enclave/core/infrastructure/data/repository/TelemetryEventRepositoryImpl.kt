@@ -11,6 +11,7 @@ import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.domain.util.suspendRunCatching
@@ -26,6 +27,7 @@ class TelemetryEventRepositoryImpl
         @InternalTelemetryLogging private val loggingPort: LoggingPort,
         private val errorTrackingGate: AutomaticErrorTrackingGate,
         private val telemetryUploadScheduler: TelemetryUploadScheduler? = null,
+        private val correlationProvider: TelemetryCorrelationProvider? = null,
     ) : TelemetryEventPort {
         companion object {
             private const val TAG = "TelemetryEventRepository"
@@ -42,7 +44,17 @@ class TelemetryEventRepositoryImpl
         }
 
         override suspend fun emitOperationOutcome(outcome: OperationOutcome) {
-            persist(outcome.toEntity())
+            // ENC-840: capture the producing launch's correlation at persist
+            // time (without overwriting values a caller already set) so the
+            // emitter stamps them verbatim on a later upload instead of the
+            // uploading launch's live context.
+            val correlation = correlationProvider?.correlationContext()
+            val stamped =
+                outcome.copy(
+                    sessionId = outcome.sessionId ?: correlation?.sessionId,
+                    installIdHash = outcome.installIdHash ?: correlation?.installIdHash,
+                )
+            persist(stamped.toEntity())
         }
 
         override suspend fun emitException(record: ExceptionRecord) {

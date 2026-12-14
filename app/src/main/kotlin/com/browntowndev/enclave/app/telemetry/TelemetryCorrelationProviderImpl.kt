@@ -8,7 +8,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.browntowndev.enclave.BuildConfig
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
+import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -23,7 +25,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private val telemetryInstallIdKey = stringPreferencesKey("telemetry_install_id")
+private val telemetryInstallIdKey =
+    stringPreferencesKey(SettingsPreferenceKeys.TELEMETRY_INSTALL_ID)
 
 /**
  * Production [TelemetryCorrelationProvider] (ENC-840), built on the same
@@ -72,10 +75,32 @@ class TelemetryCorrelationProviderImpl
                 .onEach { stored ->
                     if (stored != null) {
                         installId.value = stored
-                    } else if (installIdPersistScheduled.compareAndSet(false, true)) {
-                        applicationScope.launch {
-                            dataStore.edit { preferences ->
-                                preferences[telemetryInstallIdKey] = UUID.randomUUID().toString()
+                    } else {
+                        // The key was cleared after a value was set (rotation):
+                        // drop the stale id immediately and re-arm generation
+                        // so repeated clears keep rotating.
+                        installId.value = null
+                        installIdPersistScheduled.set(false)
+                        if (installIdPersistScheduled.compareAndSet(false, true)) {
+                            applicationScope.launch {
+                                try {
+                                    dataStore.edit { preferences ->
+                                        // Only write when still absent: a value stored
+                                        // between the null emission and this edit must
+                                        // win instead of being clobbered.
+                                        if (preferences[telemetryInstallIdKey] == null) {
+                                            preferences[telemetryInstallIdKey] =
+                                                UUID.randomUUID().toString()
+                                        }
+                                    }
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (_: Exception) {
+                                    // Recover on a later emission instead of
+                                    // leaving the install hash empty for the
+                                    // whole process lifetime.
+                                    installIdPersistScheduled.set(false)
+                                }
                             }
                         }
                     }

@@ -4,8 +4,10 @@ import com.browntowndev.enclave.core.infrastructure.data.FakeTelemetryEventDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toDomain
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toEntity
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
@@ -175,5 +177,58 @@ class OperationOutcomePersistenceTest {
             val persisted = dao.insertedEvents.single()
             assertFalse(persisted.payloadJson.contains("glc_eyJvIjoiMTIzNDU2In0="))
             assertFalse(persisted.payloadJson.contains("user@example.com"))
+        }
+
+    @Test
+    fun `repository captures session and install correlation at persist time`() =
+        runTest {
+            val dao = FakeTelemetryEventDao()
+            val repository =
+                TelemetryEventRepositoryImpl(
+                    dao,
+                    FakeLoggingPort(),
+                    FakeAutomaticErrorTrackingGate(enabled = true),
+                    correlationProvider =
+                        FakeTelemetryCorrelationProvider(
+                            TelemetryCorrelationContext(
+                                sessionId = "persist-session",
+                                installIdHash = "persist-install-hash",
+                                appVersion = "1.0.0",
+                            ),
+                        ),
+                )
+
+            repository.emitOperationOutcome(expectedFailureOutcome())
+
+            val persisted = dao.insertedEvents.single().toDomain() as OperationOutcome
+            assertEquals("persist-session", persisted.sessionId)
+            assertEquals("persist-install-hash", persisted.installIdHash)
+        }
+
+    @Test
+    fun `repository does not overwrite caller-set correlation`() =
+        runTest {
+            val dao = FakeTelemetryEventDao()
+            val repository =
+                TelemetryEventRepositoryImpl(
+                    dao,
+                    FakeLoggingPort(),
+                    FakeAutomaticErrorTrackingGate(enabled = true),
+                    correlationProvider =
+                        FakeTelemetryCorrelationProvider(
+                            TelemetryCorrelationContext(
+                                sessionId = "live-session",
+                                installIdHash = "live-install-hash",
+                                appVersion = "1.0.0",
+                            ),
+                        ),
+                )
+            val outcome = expectedFailureOutcome().copy(sessionId = "caller-session")
+
+            repository.emitOperationOutcome(outcome)
+
+            val persisted = dao.insertedEvents.single().toDomain() as OperationOutcome
+            assertEquals("caller-session", persisted.sessionId)
+            assertEquals("live-install-hash", persisted.installIdHash)
         }
 }

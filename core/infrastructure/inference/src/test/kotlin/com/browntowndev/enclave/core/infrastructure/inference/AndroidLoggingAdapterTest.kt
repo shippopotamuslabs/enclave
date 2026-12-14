@@ -3,7 +3,9 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import android.util.Log
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationAttributes
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
 import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
@@ -120,9 +122,32 @@ class AndroidLoggingAdapterTest {
         adapter.recordExceptionalFailure("TestTag", "boom", RuntimeException("Test exception"))
 
         verify {
-            crashlytics.setCustomKey("session.id", "session-123")
-            crashlytics.setCustomKey("enclave.install.id_hash", "install-hash-abc")
-            crashlytics.setCustomKey("app.version", "9.9.9")
+            crashlytics.setCustomKey(TelemetryCorrelationAttributes.SESSION_ID, "session-123")
+            crashlytics.setCustomKey(TelemetryCorrelationAttributes.INSTALL_ID_HASH, "install-hash-abc")
+            crashlytics.setCustomKey(TelemetryCorrelationAttributes.APP_VERSION, "9.9.9")
+        }
+    }
+
+    @Test
+    fun `correlation failure still records the crash without custom keys`() {
+        val throwingProvider =
+            object : TelemetryCorrelationProvider {
+                override fun correlationContext(): TelemetryCorrelationContext =
+                    throw RuntimeException("hash unavailable")
+            }
+        val failingAdapter =
+            AndroidLoggingAdapter(
+                errorTrackingGate = errorTrackingGate,
+                correlationProvider = throwingProvider,
+                isDebug = true,
+            )
+
+        failingAdapter.recordExceptionalFailure("TestTag", "boom", RuntimeException("Test exception"))
+
+        verify(exactly = 0) { crashlytics.setCustomKey(any<String>(), any<String>()) }
+        verify {
+            crashlytics.log(any())
+            crashlytics.recordException(any())
         }
     }
 
