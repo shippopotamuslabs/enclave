@@ -2,7 +2,9 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.port.download.DownloadWorkObserverPort
 import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
 import com.browntowndev.enclave.domain.model.download.DownloadWorkLifecycle
@@ -30,6 +32,7 @@ class ModelReDownloadViewModelTest {
         object : DownloadWorkObserverPort {
             override fun observeDownloadWork(): Flow<DownloadWorkSnapshot?> = workFlow
         }
+    private val errorHandler = FakeViewModelErrorHandler()
     private lateinit var viewModel: ModelReDownloadViewModel
 
     @BeforeEach
@@ -39,6 +42,7 @@ class ModelReDownloadViewModelTest {
                 reDownloadModelUseCase,
                 reDownloadModelPackUseCase,
                 ObserveDownloadWorkUseCase(observerPort),
+                errorHandler,
             )
     }
 
@@ -116,7 +120,10 @@ class ModelReDownloadViewModelTest {
 
             // Failed is shown for FAILURE_DELAY_MS and then removed; assert it
             // inside its window, then assert the removal after the delay.
-            assertEquals(ReDownloadProgressUi.Failed("Fetch failed"), viewModel.uiState.value.modelStates[modelId.value])
+            assertEquals(ReDownloadProgressUi.Failed("Download failed"), viewModel.uiState.value.modelStates[modelId.value])
+            assertEquals(listOf("settings.redownload.model"), errorHandler.handledOperationNames)
+            assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
+            assertEquals(listOf("Fetch failed"), errorHandler.handledMessages)
 
             advanceTimeBy(3_000)
             runCurrent()

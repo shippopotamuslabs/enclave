@@ -16,6 +16,9 @@ data class StartedArgs(
 class FakeStudioGenerationDispatcher : StudioGenerationDispatcherPort {
     val startedCalls = mutableListOf<StartedArgs>()
 
+    /** When set, [startGeneration] records the call then throws this instead of returning. */
+    var startFailure: Throwable? = null
+
     var stopCount = 0
         private set
 
@@ -29,6 +32,7 @@ class FakeStudioGenerationDispatcher : StudioGenerationDispatcherPort {
         generationId: String,
         override: StudioModelOverride?,
     ) {
+        startFailure?.let { throw it }
         startedCalls +=
             StartedArgs(
                 prompt = prompt,

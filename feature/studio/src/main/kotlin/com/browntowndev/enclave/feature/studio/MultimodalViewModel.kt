@@ -2,7 +2,10 @@ package com.browntowndev.enclave.feature.studio
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -85,6 +88,7 @@ class MultimodalViewModel
         private val overrideCoordinator: StudioModelOverrideCoordinator,
         private val resolvedModelCoordinator: StudioResolvedModelCoordinator,
         private val getStudioCapablePresetsUseCase: GetStudioCapablePresetsUseCase,
+        private val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
         private val generationAttemptInFlight = AtomicBoolean(false)
         private val sessionMedia = albumSelectionCoordinator.sessionMediaFlow(viewModelScope)
@@ -619,7 +623,15 @@ class MultimodalViewModel
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    android.util.Log.e("MultimodalViewModel", "Failed to begin generation", e)
+                    errorHandler.handleError(
+                        ViewModelErrorRequest(
+                            operationName = "studio.generation.begin",
+                            classification = FailureClassification.EXPECTED,
+                            userMessage = "Failed to start generation. Please try again.",
+                            cause = e,
+                            devMessage = e.message,
+                        ),
+                    )
                     generationCoordinator.rejectPrompt("Failed to start generation. Please try again.")
                 } finally {
                     generationAttemptInFlight.set(false)

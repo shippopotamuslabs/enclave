@@ -4,7 +4,9 @@ import app.cash.turbine.test
 import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.FakeStudioPort
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
@@ -31,6 +33,7 @@ import kotlin.coroutines.coroutineContext
 @OptIn(ExperimentalCoroutinesApi::class)
 class StudioGenerationCoordinatorTest {
     private val studioRepository = FakeStudioPort()
+    private val errorHandler = FakeViewModelErrorHandler()
     private val dispatcher = FakeStudioGenerationDispatcher()
     private val ephemeralMediaFlow get() = studioRepository.ephemeralState
     private val generationErrorFlow get() = studioRepository.generationErrorState
@@ -41,7 +44,7 @@ class StudioGenerationCoordinatorTest {
 
     @BeforeEach
     fun setup() {
-        coordinator = StudioGenerationCoordinator(StudioGenerationSession(studioRepository, dispatcher))
+        coordinator = StudioGenerationCoordinator(StudioGenerationSession(studioRepository, dispatcher), errorHandler)
     }
 
     @Test
@@ -185,7 +188,7 @@ class StudioGenerationCoordinatorTest {
         runTest {
             // Use the real coordinator with a recording fake dispatcher (Fakes preferred over MockK).
             val fakeContinualDispatcher = FakeStudioGenerationDispatcher()
-            val continualCoordinator = StudioGenerationCoordinator(StudioGenerationSession(studioRepository, fakeContinualDispatcher))
+            val continualCoordinator = StudioGenerationCoordinator(StudioGenerationSession(studioRepository, fakeContinualDispatcher), FakeViewModelErrorHandler())
             continualCoordinator.startObservers(this)
 
             val override = StudioModelOverride.MediaProvider(MediaProviderId("fal-1"), "Fal Aura")
@@ -322,4 +325,21 @@ class StudioGenerationCoordinatorTest {
 
             coroutineContext[Job]?.cancelChildren(CancellationException("test complete"))
         }
+
+    @Test
+    fun startGeneration_dispatchFailure_setsDeliberateErrorAndRecordsHandler() {
+        dispatcher.startFailure = IllegalStateException("queue exploded")
+
+        coordinator.startGeneration(
+            prompt = "prompt",
+            mediaType = MediaCapability.IMAGE,
+            settings = ImageGenerationSettings(),
+        )
+
+        assertEquals("Failed to start generation. Please try again.", coordinator.error.value)
+        assertEquals(listOf("studio.generation.dispatch"), errorHandler.handledOperationNames)
+        assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
+        assertEquals(listOf("queue exploded"), errorHandler.handledMessages)
+        assertEquals(listOf("Failed to start generation. Please try again."), errorHandler.handledUserMessages)
+    }
 }

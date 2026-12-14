@@ -105,6 +105,13 @@ class InMemoryTtsPlaybackRegistryTest {
     }
 
     @Test
+    fun `observeStatus exposes read-only StateFlow for registered request`() {
+        registry.register(testRequest)
+
+        assertTrue(registry.observeStatus("test-req-1") is kotlinx.coroutines.flow.StateFlow)
+    }
+
+    @Test
     fun `observeStatus returns Initializing for registered request`() =
         runTest {
             registry.register(testRequest)

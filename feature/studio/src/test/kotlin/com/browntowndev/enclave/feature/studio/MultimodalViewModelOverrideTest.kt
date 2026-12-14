@@ -15,6 +15,7 @@ import com.browntowndev.enclave.application.usecase.studio.PromoteEphemeralMedia
 import com.browntowndev.enclave.application.usecase.studio.RemoveEphemeralMediaUseCase
 import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
 import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
@@ -131,7 +132,7 @@ class MultimodalViewModelOverrideTest {
         }
 
         overrideCoordinator = StudioModelOverrideCoordinator()
-        generationCoordinator = StudioGenerationCoordinator(StudioGenerationSession(studioRepository, fakeDispatcher))
+        generationCoordinator = StudioGenerationCoordinator(StudioGenerationSession(studioRepository, fakeDispatcher), FakeViewModelErrorHandler())
         getStudioCapablePresetsUseCase =
             GetStudioCapablePresetsUseCase(
                 localModelRepository = localModelRepository,
@@ -147,7 +148,7 @@ class MultimodalViewModelOverrideTest {
                 PromoteEphemeralMediaUseCase(studioRepository),
             )
         val chatUseCases = FakeChatUseCases(listenToSpeechUseCase)
-        val speechCoordinator = StudioSpeechCoordinator(chatUseCases)
+        val speechCoordinator = StudioSpeechCoordinator(chatUseCases, FakeViewModelErrorHandler())
         val playbackCoordinator = StudioPlaybackCoordinator(StudioTtsPlaybackUseCase(playbackController))
         val promptCoordinator =
             StudioPromptCoordinator(generationCoordinator)
@@ -198,6 +199,7 @@ class MultimodalViewModelOverrideTest {
                             ),
                     ),
                 getStudioCapablePresetsUseCase = getStudioCapablePresetsUseCase,
+                errorHandler = FakeViewModelErrorHandler(),
             )
     }
 

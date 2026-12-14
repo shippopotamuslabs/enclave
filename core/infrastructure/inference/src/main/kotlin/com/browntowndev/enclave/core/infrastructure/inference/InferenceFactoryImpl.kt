@@ -278,12 +278,10 @@ class InferenceFactoryImpl
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    loggingPort.error(TAG, "Failed to fetch override asset for config $configId.", e)
-                    null
+                    throw IllegalStateException("Failed to fetch override asset for config $configId", e)
                 }
             if (asset == null) {
-                loggingPort.warning(TAG, "No override asset found for config $configId, using NoOpInferenceService")
-                return NoOpInferenceService(overrideSlot)
+                throw IllegalStateException("No override asset found for config $configId")
             }
 
             val filename = asset.metadata.localFileName
@@ -378,8 +376,7 @@ class InferenceFactoryImpl
         ): LlmInferencePort {
             val assignment = defaultAssignment ?: defaultModelRepository.getDefault(modelType)
             if (assignment == null) {
-                loggingPort.warning(TAG, "No default assignment for $modelType, using NoOpInferenceService")
-                return NoOpInferenceService(modelType)
+                throw IllegalStateException("No default assignment for $modelType")
             }
 
             if (modelType == ModelType.VISION) {
@@ -483,8 +480,7 @@ class InferenceFactoryImpl
 
             val localConfigId = assignment.localConfigId
             if (localConfigId == null) {
-                loggingPort.warning(TAG, "No local or API config for $modelType, using NoOpInferenceService")
-                return NoOpInferenceService(modelType)
+                throw IllegalStateException("No local or API config assigned for $modelType")
             }
 
             val asset =
@@ -493,13 +489,11 @@ class InferenceFactoryImpl
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    loggingPort.error(TAG, "Failed to fetch registered asset.", e)
-                    null
+                    throw IllegalStateException("Failed to fetch asset for config $localConfigId ($modelType)", e)
                 }
 
             if (asset == null) {
-                loggingPort.warning(TAG, "No asset found for config $localConfigId ($modelType), using NoOpInferenceService")
-                return NoOpInferenceService(modelType)
+                throw IllegalStateException("No asset found for config $localConfigId ($modelType)")
             }
 
             val filename = asset.metadata.localFileName

@@ -1,7 +1,9 @@
 package com.browntowndev.enclave.feature.studio
 
 import app.cash.turbine.test
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.application.port.media.ShareMediaPort
 import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
@@ -36,8 +38,10 @@ class GalleryViewModelTest {
                     deleteStudioMedia = com.browntowndev.enclave.application.usecase.studio.DeleteStudioMediaUseCase(repository),
                     deleteStudioAlbum = com.browntowndev.enclave.application.usecase.studio.DeleteStudioAlbumUseCase(repository),
                     moveStudioMediaToAlbum = com.browntowndev.enclave.application.usecase.studio.MoveStudioMediaToAlbumUseCase(repository),
+                    errorHandler = errorHandler,
                 )
     private val repository = FakeStudioPort()
+    private val errorHandler = FakeViewModelErrorHandler()
     private val sharedMedia = mutableListOf<Pair<List<String>, String>>()
     private val shareMediaPort =
         object : ShareMediaPort {
@@ -292,6 +296,24 @@ class GalleryViewModelTest {
             }
         }
 
+    @Test
+    fun `add album failure records handler error and leaves albums unchanged`() =
+        runTest {
+            repository.createAlbumFailure = IllegalStateException("album boom")
+            val viewModel = galleryViewModel()
+
+            viewModel.uiState.test {
+                assertEquals(listOf("Default Album"), awaitItem().albums.map { it.name })
+
+                viewModel.addAlbum("Moodboards")
+
+                expectNoEvents()
+                assertEquals(listOf("studio.gallery.album.create"), errorHandler.handledOperationNames)
+                assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
+                assertEquals(listOf("album boom"), errorHandler.handledMessages)
+            }
+        }
+
     private fun studioMediaAsset(id: String): StudioMediaAsset =
         StudioMediaAsset(
             id = id,
@@ -432,7 +454,10 @@ private class FakeStudioPort : StudioPort {
 
     override suspend fun removeEphemeralMedia(id: String) {}
 
+    var createAlbumFailure: Throwable? = null
+
     override suspend fun createAlbum(name: String): String {
+        createAlbumFailure?.let { throw it }
         val id = nextAlbumId++.toString()
         albums.value = albums.value + StudioAlbumAsset(id = id, name = name)
         return id

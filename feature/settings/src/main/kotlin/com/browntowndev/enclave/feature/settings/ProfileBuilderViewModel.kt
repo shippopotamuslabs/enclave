@@ -10,6 +10,9 @@ import com.browntowndev.enclave.application.usecase.profile.ObserveProfileAnalys
 import com.browntowndev.enclave.application.usecase.profile.PrepareProfileCorpusUseCase
 import com.browntowndev.enclave.application.usecase.profile.SavePsychProfileUseCase
 import com.browntowndev.enclave.application.usecase.profile.StartProfileAnalysisUseCase
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -32,6 +35,7 @@ class ProfileBuilderViewModel
         private val observeProfileAnalysisProgress: ObserveProfileAnalysisProgressUseCase,
         private val getLatestProfileSynthesis: GetLatestProfileSynthesisUseCase,
         private val savePsychProfile: SavePsychProfileUseCase,
+        private val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(ProfileBuilderUiState())
         val uiState = _uiState.asStateFlow()
@@ -102,10 +106,19 @@ class ProfileBuilderViewModel
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    errorHandler.handleError(
+                        ViewModelErrorRequest(
+                            operationName = "profile.corpus.prepare",
+                            classification = FailureClassification.EXPECTED,
+                            userMessage = "Failed to prepare corpus",
+                            cause = e,
+                            devMessage = e.message,
+                        ),
+                    )
                     _uiState.update {
                         it.copy(
                             isPreparingCorpus = false,
-                            errorMessage = "Failed to prepare corpus: ${e.message}",
+                            errorMessage = "Failed to prepare corpus",
                             currentStep = PROFILE_BUILDER_STEP_FILES,
                         )
                     }
@@ -134,10 +147,19 @@ class ProfileBuilderViewModel
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    errorHandler.handleError(
+                        ViewModelErrorRequest(
+                            operationName = "profile.analysis.start",
+                            classification = FailureClassification.EXPECTED,
+                            userMessage = "Failed to start analysis",
+                            cause = e,
+                            devMessage = e.message,
+                        ),
+                    )
                     _uiState.update {
                         it.copy(
                             isAnalysisRunning = false,
-                            analysisError = "Failed to start analysis: ${e.message}",
+                            analysisError = "Failed to start analysis",
                         )
                     }
                 }
@@ -206,7 +228,16 @@ class ProfileBuilderViewModel
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    _uiState.update { it.copy(isSaving = false, errorMessage = "Save failed: ${e.message}") }
+                    errorHandler.handleError(
+                        ViewModelErrorRequest(
+                            operationName = "profile.save",
+                            classification = FailureClassification.EXPECTED,
+                            userMessage = "Save failed",
+                            cause = e,
+                            devMessage = e.message,
+                        ),
+                    )
+                    _uiState.update { it.copy(isSaving = false, errorMessage = "Save failed") }
                 }
             }
         }

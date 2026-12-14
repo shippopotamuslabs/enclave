@@ -6,7 +6,10 @@ import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWork
 import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelPackUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelUseCase
 import com.browntowndev.enclave.domain.model.config.LocalModelId
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.download.DownloadWorkLifecycle
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.download.DownloadWorkSnapshot
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
@@ -26,6 +29,7 @@ class ModelReDownloadViewModel
         private val reDownloadModelUseCase: ReDownloadModelUseCase,
         private val reDownloadModelPackUseCase: ReDownloadModelPackUseCase,
         private val observeDownloadWorkUseCase: ObserveDownloadWorkUseCase,
+        private val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
         private companion object {
             const val SUCCESS_DELAY_MS = 2000L
@@ -43,10 +47,19 @@ class ModelReDownloadViewModel
                     .onSuccess {
                         observeDownloadProgress(modelId)
                     }.onFailure { error ->
+                        errorHandler.handleError(
+                            ViewModelErrorRequest(
+                                operationName = "settings.redownload.model",
+                                classification = FailureClassification.EXPECTED,
+                                userMessage = "",
+                                cause = error,
+                                devMessage = error.message,
+                            ),
+                        )
                         _uiState.update {
                             it.copy(
                                 modelStates =
-                                    it.modelStates + (modelId to ReDownloadProgressUi.Failed(error.message ?: "Unknown error")),
+                                    it.modelStates + (modelId to ReDownloadProgressUi.Failed("Download failed")),
                             )
                         }
                         delay(FAILURE_DELAY_MS)
@@ -67,8 +80,17 @@ class ModelReDownloadViewModel
                             observePackDownloadProgress(packId)
                         }
                     }.onFailure { error ->
+                        errorHandler.handleError(
+                            ViewModelErrorRequest(
+                                operationName = "settings.redownload.pack",
+                                classification = FailureClassification.EXPECTED,
+                                userMessage = "",
+                                cause = error,
+                                devMessage = error.message,
+                            ),
+                        )
                         _uiState.update {
-                            it.copy(packStates = it.packStates + (packId to ReDownloadProgressUi.Failed(error.message ?: "Unknown error")))
+                            it.copy(packStates = it.packStates + (packId to ReDownloadProgressUi.Failed("Download failed")))
                         }
                         delay(FAILURE_DELAY_MS)
                         _uiState.update { it.copy(packStates = it.packStates - packId) }

@@ -3,7 +3,10 @@ package com.browntowndev.enclave.feature.studio.coordinators
 import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.media.AspectRatio
 import com.browntowndev.enclave.domain.model.media.GenerationQuality
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
@@ -37,6 +40,7 @@ class StudioGenerationCoordinator
     @Inject
     constructor(
         private val session: StudioGenerationSession,
+        private val errorHandler: ViewModelErrorHandler,
     ) {
         val isGenerating: StateFlow<Boolean> = session.isGenerating
         val isContinualGenerationActive: StateFlow<Boolean> = session.isContinualGenerationActive
@@ -134,7 +138,16 @@ class StudioGenerationCoordinator
                     _error.value = GENERATION_ALREADY_ACTIVE_MESSAGE
                 }
                 is StudioGenerationSession.StartOutcome.DispatchFailed -> {
-                    _error.value = outcome.message ?: GENERATION_ALREADY_ACTIVE_MESSAGE
+                    errorHandler.handleError(
+                        ViewModelErrorRequest(
+                            operationName = "studio.generation.dispatch",
+                            classification = FailureClassification.EXPECTED,
+                            userMessage = GENERATION_START_FAILED_MESSAGE,
+                            cause = null,
+                            devMessage = outcome.message,
+                        ),
+                    )
+                    _error.value = GENERATION_START_FAILED_MESSAGE
                 }
             }
         }
@@ -308,6 +321,7 @@ class StudioGenerationCoordinator
             private const val DEFAULT_DETAIL_VIDEO_DURATION_SECONDS = 5
             private const val DEFAULT_DETAIL_VIDEO_RESOLUTION = "480p"
             private const val GENERATION_ALREADY_ACTIVE_MESSAGE = "Another media generation is already in progress."
+            private const val GENERATION_START_FAILED_MESSAGE = "Failed to start generation. Please try again."
         }
 
         private fun ImageGenerationProgress.toPresentationLabel(): String =

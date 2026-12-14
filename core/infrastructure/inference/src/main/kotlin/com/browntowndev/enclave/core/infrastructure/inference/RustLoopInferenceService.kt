@@ -600,16 +600,31 @@ class RustLoopInferenceService(
                 "selectedModel=$summaryModelType messageCount=${messages.size} " +
                 "trigger=${request.trigger.name}",
         )
-        return inferenceFactoryProvider.get().withInferenceService(summaryModelType) { summaryService ->
-            rollingSummarizer.summarizeAgentRequest(
-                messages = messages,
-                service = summaryService,
-                instruction = request.instruction,
-                focusInstruction = request.focusInstruction,
-                historyRef = request.historyRef,
-                stateLedger = request.stateLedger,
-                trigger = request.trigger,
+        return try {
+            inferenceFactoryProvider.get().withInferenceService(summaryModelType) { summaryService ->
+                rollingSummarizer.summarizeAgentRequest(
+                    messages = messages,
+                    service = summaryService,
+                    instruction = request.instruction,
+                    focusInstruction = request.focusInstruction,
+                    historyRef = request.historyRef,
+                    stateLedger = request.stateLedger,
+                    trigger = request.trigger,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The summary slot may have no resolvable model (the factory now
+            // fails explicitly instead of returning a NoOp service). Compaction
+            // degrades to no summary — the same outcome as the skipped lane —
+            // instead of failing the whole turn across the agent-loop bridge.
+            loggingPort.warning(
+                TAG,
+                "compaction_summary lane=hosted_failed selectedModel=$summaryModelType trigger=${request.trigger.name}",
+                e,
             )
+            null
         }
     }
 

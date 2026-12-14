@@ -7,6 +7,8 @@ import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticError
 import app.cash.turbine.test
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelsUseCase
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiReasoningEffortUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
@@ -124,6 +126,7 @@ class OnboardingViewModelTest {
     private lateinit var saveTts: SaveTtsProviderUseCase
     private lateinit var saveMedia: SaveMediaProviderUseCase
     private lateinit var fakeSetDefaultModel: FakeSetDefaultModelUseCase
+    private val errorHandler = FakeViewModelErrorHandler()
 
     private lateinit var viewModel: OnboardingViewModel
 
@@ -160,6 +163,7 @@ class OnboardingViewModelTest {
                 fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
                 fetchApiProviderModelDetailUseCase = fakeFetchDetail,
                 loggingPort = fakeLogging,
+                errorHandler = errorHandler,
             )
     }
 
@@ -180,6 +184,7 @@ class OnboardingViewModelTest {
                 fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
                 fetchApiProviderModelDetailUseCase = fakeFetchDetail,
             loggingPort = fakeLogging,
+            errorHandler = errorHandler,
         )
     }
 
@@ -480,9 +485,12 @@ class OnboardingViewModelTest {
                 advanceUntilIdle()
 
                 val state = viewModel.uiState.value
-                assertEquals("Network error", state.saveError)
+                assertEquals("Failed to save provider", state.saveError)
                 assertFalse(state.isSaving)
                 assertFalse(fakeSettingsRepository.onboardingCompleted)
+                assertEquals(listOf("onboarding.provider.assign"), errorHandler.handledOperationNames)
+                assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
+                assertEquals(listOf("Network error"), errorHandler.handledMessages)
 
                 expectNoEvents()
                 cancelAndIgnoreRemainingEvents()
@@ -1334,6 +1342,7 @@ class OnboardingViewModelTest {
                     fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
                     fetchApiProviderModelDetailUseCase = fakeFetchDetail,
                     loggingPort = fakeLogging,
+                    errorHandler = errorHandler,
                 )
             gatedViewModel.onModelChoiceSelected(ModelChoice.API)
             gatedViewModel.onProviderSelected(ApiProviderUi.OPENAI)
@@ -1461,5 +1470,30 @@ class OnboardingViewModelTest {
             assertEquals(null, draft.modelName)
             assertEquals(null, draft.baseUrl)
             assertFalse(viewModel.uiState.value.isTtsConfigured)
+        }
+
+    @Test
+    fun `discovery failure sets deliberate discoveryError and records handler error`() =
+        runTest {
+            fakeFetchModels.failure = RuntimeException("catalog boom")
+
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+
+            viewModel.onModelChoiceSelected(ModelChoice.API)
+            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
+            viewModel.onApiKeyChanged("sk-test")
+            viewModel.onDiscoverModels()
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertFalse(state.apiModelDiscovery.isLoading)
+            assertEquals("Model discovery failed", state.discoveryError)
+            assertEquals(listOf("onboarding.model.discovery"), errorHandler.handledOperationNames)
+            assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
+            assertEquals(listOf("catalog boom"), errorHandler.handledMessages)
+            assertEquals(listOf(""), errorHandler.handledUserMessages)
         }
 }
