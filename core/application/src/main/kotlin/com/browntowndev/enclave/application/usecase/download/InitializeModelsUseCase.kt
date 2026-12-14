@@ -214,8 +214,9 @@ open class InitializeModelsUseCase
                 )
 
             if (modelsResult.scanResult.directoryError) {
-                modelDownloadOrchestrator.initializeWithStartupResult(modelsResult)
-                return modelsResult
+                val startupErrorResult = modelsResult.essentialsOnly()
+                modelDownloadOrchestrator.initializeWithStartupResult(startupErrorResult)
+                return startupErrorResult
             }
 
             val remoteShaMap = remoteAssets.associateBy { it.metadata.sha256 }
@@ -270,11 +271,12 @@ open class InitializeModelsUseCase
                     imageEditPackMemberSha256s = imageEditPackMemberShas,
                 )
             val startupResult =
-                LocalImagePackDownloadPolicy.applySlotDownloadSuppression(
-                    result = startupResultWithAvailableModels,
-                    suppressImageGenerationSlot = suppressImageGenerationSlot,
-                    suppressImageEditSlot = suppressImageEditSlot,
-                )
+                LocalImagePackDownloadPolicy
+                    .applySlotDownloadSuppression(
+                        result = startupResultWithAvailableModels,
+                        suppressImageGenerationSlot = suppressImageGenerationSlot,
+                        suppressImageEditSlot = suppressImageEditSlot,
+                    ).essentialsOnly()
 
             modelDownloadOrchestrator.initializeWithStartupResult(startupResult)
             return startupResult
@@ -356,15 +358,17 @@ open class InitializeModelsUseCase
                     imageEditPackMemberSha256s = fallbackImageEditShas,
                 )
             if (modelsResult.scanResult.directoryError) {
-                modelDownloadOrchestrator.initializeWithStartupResult(modelsResult)
-                return modelsResult
+                val startupErrorResult = modelsResult.essentialsOnly()
+                modelDownloadOrchestrator.initializeWithStartupResult(startupErrorResult)
+                return startupErrorResult
             }
             val startupResult =
-                LocalImagePackDownloadPolicy.applySlotDownloadSuppression(
-                    result = modelsResult,
-                    suppressImageGenerationSlot = suppressImageGenerationSlot,
-                    suppressImageEditSlot = suppressImageEditSlot,
-                )
+                LocalImagePackDownloadPolicy
+                    .applySlotDownloadSuppression(
+                        result = modelsResult,
+                        suppressImageGenerationSlot = suppressImageGenerationSlot,
+                        suppressImageEditSlot = suppressImageEditSlot,
+                    ).essentialsOnly()
             modelDownloadOrchestrator.initializeWithStartupResult(startupResult)
             return startupResult
         }

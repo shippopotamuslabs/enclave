@@ -1,0 +1,171 @@
+package com.browntowndev.enclave.domain.model.download
+
+import com.browntowndev.enclave.domain.model.config.CatalogAssetRequirement
+import com.browntowndev.enclave.domain.model.config.LocalModelAsset
+import com.browntowndev.enclave.domain.model.config.LocalModelId
+import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
+import com.browntowndev.enclave.domain.model.config.UtilityType
+import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
+import com.browntowndev.enclave.domain.model.inference.ModelType
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+class DownloadModelsResultTest {
+    @Test
+    fun `hasMissingEssentials is false when modelsToDownload contains only optional assets`() {
+        val result =
+            DownloadModelsResult(
+                allModels = mapOf(ModelType.IMAGE_EDIT to ModelPackTestFixtures.juggernautDiffusionAsset()),
+                utilityAssets = listOf(ModelPackTestFixtures.juggernautQnnPackUtilityAsset()),
+                modelsToDownload =
+                    listOf(
+                        optionalChatAsset(),
+                        ModelPackTestFixtures.juggernautDiffusionAsset(),
+                        ModelPackTestFixtures.juggernautQnnPackUtilityAsset(),
+                    ),
+                scanResult =
+                    ModelScanResult(
+                        missingModels = listOf(ModelPackTestFixtures.juggernautDiffusionAsset()),
+                        partialDownloads = mapOf(ModelPackTestFixtures.JUGGERNAUT_DIFFUSION_FILE to 1024L),
+                        allValid = false,
+                    ),
+            )
+
+        assertFalse(result.hasMissingEssentials)
+    }
+
+    @Test
+    fun `hasMissingEssentials is true when modelsToDownload includes an essential asset`() {
+        val result =
+            DownloadModelsResult(
+                allModels = emptyMap(),
+                utilityAssets = listOf(ModelPackTestFixtures.whisperAsset()),
+                modelsToDownload =
+                    listOf(
+                        ModelPackTestFixtures.juggernautDiffusionAsset(),
+                        ModelPackTestFixtures.whisperAsset(),
+                    ),
+                scanResult =
+                    ModelScanResult(
+                        missingModels = listOf(ModelPackTestFixtures.whisperAsset()),
+                        partialDownloads = emptyMap(),
+                        allValid = false,
+                    ),
+            )
+
+        assertTrue(result.hasMissingEssentials)
+    }
+
+    @Test
+    fun `essentialsOnly strips optional assets from download demand while preserving essentials and metadata`() {
+        val whisper = ModelPackTestFixtures.whisperAsset()
+        val juggernaut = ModelPackTestFixtures.juggernautDiffusionAsset()
+        val juggernautQnn = ModelPackTestFixtures.juggernautQnnPackUtilityAsset()
+        val chat = optionalChatAsset()
+
+        val result =
+            DownloadModelsResult(
+                allModels =
+                    mapOf(
+                        ModelType.MAIN to chat,
+                        ModelType.IMAGE_EDIT to juggernaut,
+                    ),
+                utilityAssets = listOf(whisper, juggernautQnn),
+                modelsToDownload = listOf(whisper, chat, juggernaut, juggernautQnn),
+                scanResult =
+                    ModelScanResult(
+                        missingModels = listOf(whisper, juggernaut),
+                        partialDownloads =
+                            mapOf(
+                                whisper.metadata.localFileName to 100L,
+                                chat.metadata.localFileName to 200L,
+                            ),
+                        allValid = false,
+                        invalidModels = listOf(juggernautQnn),
+                        directoryError = false,
+                    ),
+                availableToRedownload = listOf(chat),
+                imageGenerationPackMemberSha256s = setOf("gen-sha"),
+                imageEditPackMemberSha256s = setOf(juggernaut.metadata.sha256),
+            )
+
+        val filtered = result.essentialsOnly()
+
+        assertTrue(filtered.allModels.isEmpty())
+        assertEquals(listOf(whisper), filtered.utilityAssets)
+        assertEquals(listOf(whisper), filtered.modelsToDownload)
+        assertEquals(listOf(whisper), filtered.scanResult.missingModels)
+        assertEquals(mapOf(whisper.metadata.localFileName to 100L), filtered.scanResult.partialDownloads)
+        assertTrue(filtered.scanResult.invalidModels.isEmpty())
+        assertFalse(filtered.scanResult.allValid)
+        assertEquals(listOf(chat), filtered.availableToRedownload)
+        assertEquals(setOf("gen-sha"), filtered.imageGenerationPackMemberSha256s)
+        assertEquals(setOf(juggernaut.metadata.sha256), filtered.imageEditPackMemberSha256s)
+    }
+
+    @Test
+    fun `essentialsOnly marks scanResult allValid true when only optional files were missing`() {
+        val juggernaut = ModelPackTestFixtures.juggernautDiffusionAsset()
+        val result =
+            DownloadModelsResult(
+                allModels = mapOf(ModelType.IMAGE_EDIT to juggernaut),
+                modelsToDownload = listOf(juggernaut),
+                scanResult =
+                    ModelScanResult(
+                        missingModels = listOf(juggernaut),
+                        partialDownloads = mapOf(juggernaut.metadata.localFileName to 512L),
+                        allValid = false,
+                        directoryError = false,
+                    ),
+            )
+
+        val filtered = result.essentialsOnly()
+
+        assertTrue(filtered.modelsToDownload.isEmpty())
+        assertTrue(filtered.scanResult.missingModels.isEmpty())
+        assertTrue(filtered.scanResult.partialDownloads.isEmpty())
+        assertTrue(filtered.scanResult.allValid)
+        assertFalse(filtered.hasMissingEssentials)
+    }
+
+    @Test
+    fun `essentialsOnly preserves directoryError and keeps allValid false`() {
+        val result =
+            DownloadModelsResult(
+                allModels = emptyMap(),
+                modelsToDownload = emptyList(),
+                scanResult =
+                    ModelScanResult(
+                        missingModels = emptyList(),
+                        partialDownloads = emptyMap(),
+                        allValid = false,
+                        directoryError = true,
+                    ),
+            )
+
+        val filtered = result.essentialsOnly()
+
+        assertTrue(filtered.scanResult.directoryError)
+        assertFalse(filtered.scanResult.allValid)
+    }
+
+    private fun optionalChatAsset(): LocalModelAsset =
+        LocalModelAsset(
+            metadata =
+                LocalModelMetadata(
+                    id = LocalModelId("chat-1"),
+                    displayName = "Optional Chat",
+                    huggingFaceModelName = "hf/chat",
+                    remoteFileName = "chat.gguf",
+                    localFileName = "chat.gguf",
+                    sha256 = "chat-sha",
+                    sizeInBytes = 1000L,
+                    modelFileFormat = ModelFileFormat.GGUF,
+                    utilityType = null,
+                    requirement = CatalogAssetRequirement.OPTIONAL,
+                ),
+            configurations = emptyList(),
+        )
+}

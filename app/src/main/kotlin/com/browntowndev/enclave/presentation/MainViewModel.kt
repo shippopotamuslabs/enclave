@@ -75,7 +75,7 @@ sealed interface AppStartupState {
                     !onboardingCompleted -> Routes.ONBOARDING
                     initializationError != null ||
                         modelsResult == null ||
-                        modelsResult.modelsToDownload.isNotEmpty() -> Routes.MODEL_DOWNLOAD
+                        modelsResult.hasMissingEssentials -> Routes.MODEL_DOWNLOAD
                     else -> Routes.CHAT
                 }
     }

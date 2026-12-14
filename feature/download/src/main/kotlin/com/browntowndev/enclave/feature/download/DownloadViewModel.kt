@@ -158,18 +158,9 @@ class DownloadViewModel
             )
 
         init {
-            // The orchestrator was initialized once at cold start with the unfiltered
-            // DownloadModelsResult (InitializeModelsUseCase -> initializeWithStartupResult).
-            // Onboarding may have later filtered that result for API users (see
-            // EnclaveNavGraph#filterDownloadModelsResultForApiOnboarding). Re-feed the
-            // filtered result here so the orchestrator's cached startupModelsResult and
-            // currentDownloads reflect the suppressed set — otherwise resume/retry/
-            // downloadOnMobileData would fall back to the unfiltered cache and re-enqueue
-            // local LLMs that the user's API choice was meant to skip, and the download
-            // screen would keep showing those LLMs as QUEUED. This must run on every path
-            // (including the error branch) so retry on an error screen also respects the
-            // filter. Guard against cancelling in-flight work: only re-init before any
-            // download has started.
+            // Re-sync the orchestrator with this screen's modelsResult before downloads begin
+            // so retry/mobile-data paths reflect the current startup state without cancelling
+            // any download chain already in progress.
             val currentStatus = modelDownloadOrchestrator.downloadState.value.status
             val downloadsInProgress =
                 currentStatus == DownloadStatus.DOWNLOADING ||

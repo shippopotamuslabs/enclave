@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.domain.model.download
 
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
-import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalStableDiffusionModelPolicy
 
@@ -54,57 +53,6 @@ object LocalImagePackMemberFilter {
                     ModelType.IMAGE_EDIT -> packMemberShas
                     else -> result.imageEditPackMemberSha256s
                 },
-        )
-    }
-
-    /**
-     * Strips models from the download result that are configured to use an API model.
-     *
-     * The nested [DownloadModelsResult.scanResult] is filtered too, otherwise
-     * [InitializeFileProgressUseCase] would keep reading the unfiltered
-     * `missingModels`/`partialDownloads`/`invalidModels` and the download screen would
-     * show suppressed LLMs as QUEUED, prompting the user to resume/retry and re-enqueue them.
-     */
-    fun excludeForApiOnboarding(
-        result: DownloadModelsResult,
-        apiSlots: Set<ModelType>,
-    ): DownloadModelsResult {
-        fun isSuppressed(asset: LocalModelAsset): Boolean {
-            val assignedSlots = asset.configurations.flatMap { it.defaultAssignments }
-            if (assignedSlots.isNotEmpty()) {
-                return assignedSlots.all { it in apiSlots }
-            }
-            val utilityType = asset.metadata.utilityType
-            return when (utilityType) {
-                UtilityType.SD15_QNN_PACK, UtilityType.SDXL_QNN_PACK ->
-                    ModelType.IMAGE_GENERATION in apiSlots
-                UtilityType.JUGGERNAUT_XL_QNN_PACK ->
-                    ModelType.IMAGE_EDIT in apiSlots
-                else -> false
-            }
-        }
-
-        val suppressedLocalFileNames =
-            (result.modelsToDownload + result.utilityAssets + result.availableToRedownload)
-                .filter(::isSuppressed)
-                .mapTo(mutableSetOf()) { it.metadata.localFileName }
-
-        val filteredScan =
-            result.scanResult.copy(
-                missingModels = result.scanResult.missingModels.filter { !isSuppressed(it) },
-                partialDownloads =
-                    result.scanResult.partialDownloads.filterKeys { filename ->
-                        filename !in suppressedLocalFileNames
-                    },
-                invalidModels = result.scanResult.invalidModels.filter { !isSuppressed(it) },
-            )
-
-        return result.copy(
-            allModels = result.allModels.filterKeys { it !in apiSlots },
-            modelsToDownload = result.modelsToDownload.filter { !isSuppressed(it) },
-            utilityAssets = result.utilityAssets.filter { !isSuppressed(it) },
-            availableToRedownload = result.availableToRedownload.filter { !isSuppressed(it) },
-            scanResult = filteredScan,
         )
     }
 }

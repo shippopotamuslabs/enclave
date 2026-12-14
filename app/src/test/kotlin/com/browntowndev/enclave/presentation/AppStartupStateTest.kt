@@ -1,10 +1,13 @@
 package com.browntowndev.enclave.presentation
 
 import com.browntowndev.enclave.core.ui.component.vault.VaultAuthUiState
+import com.browntowndev.enclave.domain.model.config.CatalogAssetRequirement
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
+import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
+import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.presentation.navigation.Routes
@@ -25,8 +28,8 @@ class AppStartupStateTest {
     }
 
     @Test
-    fun `initialRoute should be MODEL_DOWNLOAD when modelsResult has modelsToDownload`() {
-        val modelsResult = modelsResult(modelsToDownload = listOf(sampleAsset()))
+    fun `initialRoute should be MODEL_DOWNLOAD when modelsResult has missing essential asset`() {
+        val modelsResult = modelsResult(modelsToDownload = listOf(essentialAsset()))
 
         val readyState =
             AppStartupState.Ready(
@@ -35,6 +38,27 @@ class AppStartupStateTest {
             )
 
         assertEquals(Routes.MODEL_DOWNLOAD, readyState.initialRoute)
+    }
+
+    @Test
+    fun `initialRoute should be CHAT when modelsResult has only optional modelsToDownload`() {
+        val modelsResult =
+            modelsResult(
+                modelsToDownload =
+                    listOf(
+                        optionalAsset(),
+                        ModelPackTestFixtures.juggernautDiffusionAsset(),
+                        ModelPackTestFixtures.juggernautQnnPackUtilityAsset(),
+                    ),
+            )
+
+        val readyState =
+            AppStartupState.Ready(
+                authState = VaultAuthUiState.Unauthenticated,
+                modelsResult = modelsResult,
+            )
+
+        assertEquals(Routes.CHAT, readyState.initialRoute)
     }
 
     @Test
@@ -73,7 +97,24 @@ class AppStartupStateTest {
                 ),
         )
 
-    private fun sampleAsset(): LocalModelAsset =
+    private fun essentialAsset(): LocalModelAsset =
+        LocalModelAsset(
+            metadata =
+                LocalModelMetadata(
+                    id = LocalModelId("essential-whisper"),
+                    huggingFaceModelName = "ggerganov/whisper.cpp",
+                    remoteFileName = "ggml-base.en.bin",
+                    localFileName = "ggml-base.en.bin",
+                    sha256 = "whisper-sha",
+                    sizeInBytes = 147_964_211L,
+                    modelFileFormat = ModelFileFormat.BIN,
+                    utilityType = UtilityType.WHISPER,
+                    requirement = CatalogAssetRequirement.ESSENTIAL,
+                ),
+            configurations = emptyList(),
+        )
+
+    private fun optionalAsset(): LocalModelAsset =
         LocalModelAsset(
             metadata =
                 LocalModelMetadata(
@@ -84,6 +125,7 @@ class AppStartupStateTest {
                     sha256 = "abc123",
                     sizeInBytes = 1,
                     modelFileFormat = ModelFileFormat.LITERTLM,
+                    requirement = CatalogAssetRequirement.OPTIONAL,
                 ),
             configurations = emptyList(),
         )
