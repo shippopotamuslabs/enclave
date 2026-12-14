@@ -17,6 +17,8 @@ import com.browntowndev.enclave.core.infrastructure.data.download.DownloadWorkKe
 import com.browntowndev.enclave.core.infrastructure.data.download.ModelDownloadWorker
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
+import com.browntowndev.enclave.domain.model.error.FileDownloadException
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -34,19 +36,23 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 class ModelDownloadWorkerTest {
     /** Minimal [FileDownloaderPort] fake (ENC-28); these tests never start a download. */
     private class FakeFileDownloader : FileDownloaderPort {
+        var failure: Throwable? = null
+
         override suspend fun downloadFile(
             config: FileDownloaderPort.FileDownloadConfig,
             downloadUrl: String,
             targetDirPath: String,
             existingBytes: Long,
             progressCallback: FileDownloaderPort.ProgressCallback?,
-        ): FileDownloaderPort.DownloadResult =
-            FileDownloaderPort.DownloadResult(
+        ): FileDownloaderPort.DownloadResult {
+            failure?.let { throw it }
+            return FileDownloaderPort.DownloadResult(
                 filePath = "$targetDirPath/${config.filename}",
                 bytesDownloaded = 0,
                 totalBytes = config.expectedSizeBytes,
                 isResumed = false,
             )
+        }
 
         override suspend fun getServerFileSize(url: String): Long? = null
 
@@ -105,6 +111,7 @@ class ModelDownloadWorkerTest {
     @BeforeEach
     fun setup() {
         context = ApplicationProvider.getApplicationContext()
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(context)
         logger = FakeLoggingPort()
         notificationManager =
             DownloadNotificationManager(
@@ -158,6 +165,49 @@ class ModelDownloadWorkerTest {
             assertEquals(3, retriedWorker.runAttemptCount)
             assertTrue(worker.runAttemptCount == 0)
         }
+    }
+
+    @Nested
+    @DisplayName("Terminal Failure Recording Tests")
+    inner class TerminalFailureRecordingTests {
+        private fun terminalInputData() =
+            workDataOf(
+                DownloadWorkKeys.KEY_DOWNLOAD_FILES to
+                    """[{"remoteFileName":"test.gguf","localFileName":"test.gguf","sha256":"abc123","sizeInBytes":1000,"huggingFaceModelName":"test/model","source":"HUGGING_FACE","modelFileFormat":"GGUF"}]""",
+                DownloadWorkKeys.KEY_SESSION_ID to "test-session-123",
+                DownloadWorkKeys.KEY_REQUEST_KIND to "INITIALIZE_MODELS",
+                DownloadWorkKeys.KEY_TARGET_MODEL_ID to "",
+            )
+
+        @Test
+        @DisplayName("Terminal download failure records exceptional failure exactly once (ENC-834)")
+        fun terminalFailure_recordsExceptionalFailureExactlyOnce() =
+            runTest {
+                (fileDownloader as FakeFileDownloader).failure =
+                    FileDownloadException("HTTP 503: Service Unavailable")
+                val terminalWorker =
+                    buildWorker(inputData = terminalInputData(), runAttemptCount = 3)
+
+                val result = terminalWorker.doWork()
+
+                assertTrue(result is ListenableWorker.Result.Failure)
+                assertEquals(1, logger.exceptionalCalls.size)
+            }
+
+        @Test
+        @DisplayName("Retryable download failure does not record exceptional failure (ENC-834)")
+        fun retryableFailure_recordsNoExceptionalFailure() =
+            runTest {
+                (fileDownloader as FakeFileDownloader).failure =
+                    FileDownloadException("HTTP 503: Service Unavailable")
+                val retryWorker =
+                    buildWorker(inputData = terminalInputData(), runAttemptCount = 0)
+
+                val result = retryWorker.doWork()
+
+                assertTrue(result is ListenableWorker.Result.Retry)
+                assertTrue(logger.exceptionalCalls.isEmpty())
+            }
     }
 
     private inner class ModelDownloadWorkerFactory : androidx.work.WorkerFactory() {

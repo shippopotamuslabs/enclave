@@ -460,6 +460,24 @@ class DownloadFinalizeWorkerTest {
             assertTrue(result is ListenableWorker.Result.Failure)
         }
 
+    @Test
+    fun `terminal finalize failure records exceptional failure exactly once`() =
+        runTest {
+            // Given: Input without sessionId (ENC-834 terminal boundary)
+            val inputData =
+                workDataOf(
+                    KEY_REQUEST_KIND to REQUEST_INITIALIZE,
+                )
+            setInputData(inputData)
+
+            // When: Run the worker
+            val result = worker.doWork()
+
+            // Then: Terminal failure recorded exactly once
+            assertTrue(result is ListenableWorker.Result.Failure)
+            assertTrue(loggingPort.exceptionalCalls.size == 1)
+        }
+
     /**
      * Scenario: success output includes finalizer stage
      * Given finalization succeeds
