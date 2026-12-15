@@ -1,15 +1,30 @@
 package com.browntowndev.enclave.core.infrastructure.inference.utilityonnx
 
+import android.os.Binder
+import android.os.IBinder
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.robolectric.junit.jupiter.RobolectricExtension
 import kotlin.test.assertFailsWith
 
+@ExtendWith(RobolectricExtension::class)
 class IsolatedProcessUtilityOnnxBackendTest {
+    private val sampleRequest =
+        UtilityOnnxGenerationRequest(
+            graphPath = "model.onnx",
+            tokenizerPath = "tokenizer.json",
+            configJson = "{}",
+            userMessage = "How to bake bread?",
+            timeoutMs = 37_500L,
+        )
+
     @Test
     fun `returns generated text and logs any worker warnings on completion`() =
         runTest {
@@ -18,7 +33,7 @@ class IsolatedProcessUtilityOnnxBackendTest {
                 IsolatedProcessUtilityOnnxBackend(
                     loggingPort = loggingPort,
                     processClient =
-                        UtilityOnnxProcessClient { _, _, _, _ ->
+                        UtilityOnnxProcessClient { _ ->
                             UtilityOnnxRemoteResult.Completed(
                                 text = "Sourdough Baking Guide",
                                 warning = "minor quantization warning",
@@ -26,7 +41,7 @@ class IsolatedProcessUtilityOnnxBackendTest {
                         },
                 )
 
-            val result = backend.generate("model.onnx", "tokenizer.json", "{}", "How to bake bread?")
+            val result = backend.generate(sampleRequest)
 
             assertEquals("Sourdough Baking Guide", result)
             assertTrue(loggingPort.warningCalls.any { it.second.contains("minor quantization warning") })
@@ -41,14 +56,14 @@ class IsolatedProcessUtilityOnnxBackendTest {
                 IsolatedProcessUtilityOnnxBackend(
                     loggingPort = loggingPort,
                     processClient =
-                        UtilityOnnxProcessClient { _, _, _, _ ->
+                        UtilityOnnxProcessClient { _ ->
                             clientInvocations += 1
                             UtilityOnnxRemoteResult.ProcessDied("SIGABRT in libonnxruntime4j_jni.so")
                         },
                 )
 
-            val first = backend.generate("model.onnx", "tokenizer.json", "{}", "First prompt")
-            val second = backend.generate("model.onnx", "tokenizer.json", "{}", "Second prompt")
+            val first = backend.generate(sampleRequest)
+            val second = backend.generate(sampleRequest)
 
             assertNull(first)
             assertNull(second)
@@ -67,7 +82,7 @@ class IsolatedProcessUtilityOnnxBackendTest {
                 IsolatedProcessUtilityOnnxBackend(
                     loggingPort = loggingPort,
                     processClient =
-                        UtilityOnnxProcessClient { _, _, _, _ ->
+                        UtilityOnnxProcessClient { _ ->
                             clientInvocations += 1
                             if (clientInvocations == 1) {
                                 UtilityOnnxRemoteResult.TransportFailed("Timed out")
@@ -77,8 +92,8 @@ class IsolatedProcessUtilityOnnxBackendTest {
                         },
                 )
 
-            val first = backend.generate("model.onnx", "tokenizer.json", "{}", "First prompt")
-            val second = backend.generate("model.onnx", "tokenizer.json", "{}", "Second prompt")
+            val first = backend.generate(sampleRequest)
+            val second = backend.generate(sampleRequest)
 
             assertNull(first)
             assertEquals("Recovered Title", second)
@@ -95,7 +110,7 @@ class IsolatedProcessUtilityOnnxBackendTest {
                 IsolatedProcessUtilityOnnxBackend(
                     loggingPort = loggingPort,
                     processClient =
-                        UtilityOnnxProcessClient { _, _, _, _ ->
+                        UtilityOnnxProcessClient { _ ->
                             clientInvocations += 1
                             if (clientInvocations == 1) {
                                 throw CancellationException("caller cancelled")
@@ -105,10 +120,51 @@ class IsolatedProcessUtilityOnnxBackendTest {
                 )
 
             assertFailsWith<CancellationException> {
-                backend.generate("model.onnx", "tokenizer.json", "{}", "Cancelled prompt")
+                backend.generate(sampleRequest)
             }
 
-            val second = backend.generate("model.onnx", "tokenizer.json", "{}", "Next prompt")
+            val second = backend.generate(sampleRequest)
             assertEquals("After Cancel", second)
+        }
+
+    @Test
+    fun `maps linkToDeath RuntimeException to ProcessDied so circuit breaker engages`() =
+        runTest {
+            val throwingBinder =
+                object : Binder() {
+                    override fun linkToDeath(
+                        recipient: IBinder.DeathRecipient,
+                        flags: Int,
+                    ) {
+                        throw NoSuchElementException("remote binder already dead")
+                    }
+                }
+            val resultDeferred = CompletableDeferred<UtilityOnnxRemoteResult>()
+            val loggingPort = FakeLoggingPort()
+            val backend =
+                IsolatedProcessUtilityOnnxBackend(
+                    loggingPort = loggingPort,
+                    processClient =
+                        UtilityOnnxProcessClient { request ->
+                            AndroidUtilityOnnxProcessClient.dispatchRequest(
+                                service = throwingBinder,
+                                deathRecipient = IBinder.DeathRecipient {},
+                                requestId = 1L,
+                                request = request,
+                                callbackBinder = Binder(),
+                                resultDeferred = resultDeferred,
+                            )
+                            resultDeferred.await()
+                        },
+                )
+
+            val first = backend.generate(sampleRequest)
+            val second = backend.generate(sampleRequest)
+
+            assertNull(first)
+            assertNull(second)
+            assertTrue(
+                loggingPort.warningCalls.any { it.second.contains("disabling utility ONNX for this session") },
+            )
         }
 }

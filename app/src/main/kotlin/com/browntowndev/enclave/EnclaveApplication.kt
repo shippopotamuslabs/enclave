@@ -9,6 +9,7 @@ import com.browntowndev.enclave.application.usecase.cac.ScheduleCacIdleSessionCh
 import com.browntowndev.enclave.application.usecase.sync.ObserveCloudSyncGateUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveAutomaticErrorTrackingUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ScheduleTelemetryUploadUseCase
+import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityOnnxProcessService
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.error.GlobalErrorHandler
 import com.browntowndev.enclave.core.ui.error.UncaughtExceptionBoundary
@@ -22,10 +23,8 @@ import dagger.hilt.android.HiltAndroidApp
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 
-private const val UTILITY_ONNX_PROCESS_SUFFIX = ":utility_onnx"
-
 internal fun isIsolatedUtilityOnnxProcess(processName: String?): Boolean =
-    processName?.endsWith(UTILITY_ONNX_PROCESS_SUFFIX) == true
+    processName?.endsWith(UtilityOnnxProcessService.PROCESS_SUFFIX) == true
 
 @HiltAndroidApp
 class EnclaveApplication :
@@ -68,7 +67,18 @@ class EnclaveApplication :
     }
 
     override fun newImageLoader(context: android.content.Context): ImageLoader =
-        mainProcessEntryPoint.imageLoader()
+        resolveImageLoader(context = context, processName = getProcessName())
+
+    internal fun resolveImageLoader(
+        context: android.content.Context,
+        processName: String?,
+        mainLoaderProvider: () -> ImageLoader = { mainProcessEntryPoint.imageLoader() },
+    ): ImageLoader =
+        if (isIsolatedUtilityOnnxProcess(processName)) {
+            ImageLoader.Builder(context).build()
+        } else {
+            mainLoaderProvider()
+        }
 
     override fun onCreate() {
         super.onCreate()
@@ -105,9 +115,18 @@ class EnclaveApplication :
     }
 
     override val workManagerConfiguration: Configuration
-        get() =
+        get() = resolveWorkManagerConfiguration(processName = getProcessName())
+
+    internal fun resolveWorkManagerConfiguration(
+        processName: String?,
+        mainWorkerFactoryProvider: () -> HiltWorkerFactory = { mainProcessEntryPoint.workerFactory() },
+    ): Configuration =
+        if (isIsolatedUtilityOnnxProcess(processName)) {
+            Configuration.Builder().build()
+        } else {
             Configuration
                 .Builder()
-                .setWorkerFactory(mainProcessEntryPoint.workerFactory())
+                .setWorkerFactory(mainWorkerFactoryProvider())
                 .build()
+        }
 }

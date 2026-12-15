@@ -1,15 +1,59 @@
 package com.browntowndev.enclave
 
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityOnnxProcessService
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.robolectric.annotation.Config
+import org.robolectric.junit.jupiter.RobolectricExtension
 
+@ExtendWith(RobolectricExtension::class)
+@Config(application = Application::class)
 class EnclaveApplicationProcessGuardTest {
     @Test
     fun `identifies isolated utility onnx worker process`() {
-        assertTrue(isIsolatedUtilityOnnxProcess("com.browntowndev.enclave:utility_onnx"))
-        assertTrue(isIsolatedUtilityOnnxProcess(":utility_onnx"))
+        assertTrue(
+            isIsolatedUtilityOnnxProcess(
+                "com.browntowndev.enclave${UtilityOnnxProcessService.PROCESS_SUFFIX}",
+            ),
+        )
+        assertTrue(isIsolatedUtilityOnnxProcess(UtilityOnnxProcessService.PROCESS_SUFFIX))
         assertFalse(isIsolatedUtilityOnnxProcess("com.browntowndev.enclave"))
         assertFalse(isIsolatedUtilityOnnxProcess(null))
+    }
+
+    @Test
+    fun `coil and workmanager entry points avoid main hilt graph in isolated utility onnx process`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val enclaveApp = EnclaveApplication()
+        var imageLoaderProviderCalled = false
+        var workerFactoryProviderCalled = false
+
+        val isolatedLoader =
+            enclaveApp.resolveImageLoader(
+                context = context,
+                processName = "com.browntowndev.enclave${UtilityOnnxProcessService.PROCESS_SUFFIX}",
+                mainLoaderProvider = {
+                    imageLoaderProviderCalled = true
+                    error("Main imageLoader must not be resolved in :utility_onnx")
+                },
+            )
+        val isolatedWorkConfig =
+            enclaveApp.resolveWorkManagerConfiguration(
+                processName = "com.browntowndev.enclave${UtilityOnnxProcessService.PROCESS_SUFFIX}",
+                mainWorkerFactoryProvider = {
+                    workerFactoryProviderCalled = true
+                    error("Main workerFactory must not be resolved in :utility_onnx")
+                },
+            )
+
+        assertNotNull(isolatedLoader)
+        assertNotNull(isolatedWorkConfig)
+        assertFalse(imageLoaderProviderCalled)
+        assertFalse(workerFactoryProviderCalled)
     }
 }

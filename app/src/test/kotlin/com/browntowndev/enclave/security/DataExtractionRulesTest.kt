@@ -1,11 +1,11 @@
 package com.browntowndev.enclave.security
 
+import com.browntowndev.enclave.testing.projectRoot
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.w3c.dom.Element
 import java.nio.file.Files
-import java.nio.file.Path
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.io.path.readText
@@ -42,14 +42,6 @@ class DataExtractionRulesTest {
                     .toSet()
             assertEquals(EVERY_BACKUP_DOMAIN, excludedDomains, section)
         }
-    }
-
-    private fun projectRoot(): Path {
-        var current = Path.of(System.getProperty("user.dir"))
-        while (current.parent != null && !Files.exists(current.resolve("settings.gradle.kts"))) {
-            current = current.parent
-        }
-        return current
     }
 
     private companion object {

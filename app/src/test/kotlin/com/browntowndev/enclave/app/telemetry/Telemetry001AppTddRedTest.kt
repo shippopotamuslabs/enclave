@@ -2,13 +2,13 @@ package com.browntowndev.enclave.app.telemetry
 
 import com.browntowndev.enclave.app.AppBindingModule
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.testing.projectRoot
 import dagger.Binds
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
-import java.nio.file.Path
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
 import kotlin.io.path.walk
@@ -74,14 +74,6 @@ class Telemetry001AppTddRedTest {
         assertFalse(gradle.contains("TELEMETRY_OTLP_API_KEY"))
         assertFalse(gradle.contains("TELEMETRY_OTLP_ENDPOINT"))
         assertFalse(gradle.contains("firebase.analytics"))
-    }
-
-    private fun projectRoot(): Path {
-        var current = Path.of(System.getProperty("user.dir"))
-        while (current.parent != null && !Files.exists(current.resolve("settings.gradle.kts"))) {
-            current = current.parent
-        }
-        return current
     }
 
     private fun findRecordExceptionCallSitesInProduction(): List<String> {

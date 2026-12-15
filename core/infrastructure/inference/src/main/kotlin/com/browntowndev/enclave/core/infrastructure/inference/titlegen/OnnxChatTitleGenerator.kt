@@ -1,12 +1,13 @@
 package com.browntowndev.enclave.core.infrastructure.inference.titlegen
 
 import com.browntowndev.enclave.application.port.inference.ChatTitleGeneratorPort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.Lfm2UtilityOnnxRunner
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityModelAssets
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityOnnxExecutionBackend
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityOnnxLoadCoordinator
+import com.browntowndev.enclave.core.logging.LocalLoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -62,8 +63,8 @@ internal data class GenerationDebug(
 /**
  * Assembles a ChatML prompt and runs greedy decoding on [session].
  *
- * The [userMessage] is truncated to `config.maxInputChars` characters before tokenisation.
- * Stops at [TitleGenAssetConfig.eosTokenId] or [TitleGenAssetConfig.maxOutputTokens].
+ * Callers must pass [userMessage] already bounded to `config.maxInputChars`.
+ * Stops at [TitleGenAssetConfig.eosTokenId], [TitleGenAssetConfig.maxOutputTokens], or when [isCancelled] returns true.
  *
  * Session must already be open; the caller is responsible for closing it.
  */
@@ -72,18 +73,17 @@ internal fun runTitleGeneration(
     tokenizer: Lfm2BpeTokenizer,
     config: TitleGenAssetConfig,
     userMessage: String,
-    loggingPort: LoggingPort,
+    loggingPort: LocalLoggingPort,
+    isCancelled: () -> Boolean = { false },
 ): GenerationDebug {
     val bosId = tokenizer.specialTokenId("<|startoftext|>")
     val imStartId = tokenizer.specialTokenId("<|im_start|>")
     val imEndId = tokenizer.specialTokenId("<|im_end|>")
 
-    val truncatedMessage = userMessage.take(config.maxInputChars)
-
     val promptIds: LongArray =
         (
             listOf(bosId.toLong(), imStartId.toLong()) +
-                tokenizer.encode("user\n" + config.instruction + truncatedMessage).map { it.toLong() } +
+                tokenizer.encode("user\n" + config.instruction + userMessage).map { it.toLong() } +
                 listOf(imEndId.toLong()) +
                 tokenizer.encode("\n").map { it.toLong() } +
                 listOf(imStartId.toLong()) +
@@ -144,7 +144,7 @@ internal fun runTitleGeneration(
         var step = 0
         var decoding = true
 
-        while (decoding && step < config.maxOutputTokens) {
+        while (decoding && step < config.maxOutputTokens && !isCancelled()) {
             val stepResult: ai.onnxruntime.OrtSession.Result? =
                 runDecoderStep(
                     environment = environment,
@@ -259,7 +259,7 @@ private fun runDecoderStep(
     convCaches: Map<String, ai.onnxruntime.OnnxTensor>,
     kvCaches: Map<String, ai.onnxruntime.OnnxTensor>,
     step: Int,
-    loggingPort: LoggingPort,
+    loggingPort: LocalLoggingPort,
 ): ai.onnxruntime.OrtSession.Result? {
     val inputIdsTensor =
         ai.onnxruntime.OnnxTensor.createTensor(

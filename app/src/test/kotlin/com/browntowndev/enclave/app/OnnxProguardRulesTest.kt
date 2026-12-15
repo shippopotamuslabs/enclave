@@ -1,9 +1,9 @@
 package com.browntowndev.enclave.app
 
+import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityOnnxProcessService
+import com.browntowndev.enclave.testing.projectRoot
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import java.nio.file.Files
-import java.nio.file.Path
 import kotlin.io.path.readText
 
 /**
@@ -30,16 +30,8 @@ class OnnxProguardRulesTest {
             "AndroidManifest.xml must declare UtilityOnnxProcessService",
         )
         assertTrue(
-            manifest.contains("""android:process=":utility_onnx""""),
-            "UtilityOnnxProcessService must run in android:process=\":utility_onnx\"",
+            manifest.contains("""android:process="${UtilityOnnxProcessService.PROCESS_SUFFIX}""""),
+            "UtilityOnnxProcessService must run in android:process=\"${UtilityOnnxProcessService.PROCESS_SUFFIX}\"",
         )
-    }
-
-    private fun projectRoot(): Path {
-        var current = Path.of(System.getProperty("user.dir"))
-        while (current.parent != null && !Files.exists(current.resolve("settings.gradle.kts"))) {
-            current = current.parent
-        }
-        return current
     }
 }
