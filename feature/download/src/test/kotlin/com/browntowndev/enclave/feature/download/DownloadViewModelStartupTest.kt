@@ -1,9 +1,10 @@
 package com.browntowndev.enclave.feature.download
 
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-
+import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
+import com.browntowndev.enclave.domain.model.config.CatalogAssetRequirement
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
@@ -41,6 +42,7 @@ class DownloadViewModelStartupTest {
                     sha256 = "abc123",
                     sizeInBytes = 1_000_000L,
                     modelFileFormat = ModelFileFormat.GGUF,
+                    requirement = CatalogAssetRequirement.ESSENTIAL,
                 ),
             configurations = emptyList(),
         )
@@ -53,7 +55,7 @@ class DownloadViewModelStartupTest {
                 ModelScanResult(
                     missingModels = listOf(testAsset),
                     partialDownloads = emptyMap(),
-                    allValid = true,
+                    allValid = false,
                 ),
         )
 
@@ -72,6 +74,8 @@ class DownloadViewModelStartupTest {
             override suspend fun parseProgress(currentDownloads: List<com.browntowndev.enclave.domain.model.download.FileProgress>) = null
         }
 
+    private val optionalPackDecisionPort = FakeOptionalPackDecisionPort()
+
     private fun createViewModel(autoStartDownloads: Boolean): DownloadViewModel =
         DownloadViewModel(
             modelDownloadOrchestrator = orchestrator,
@@ -81,6 +85,12 @@ class DownloadViewModelStartupTest {
             parseDownloadProgress =
                 com.browntowndev.enclave.application.usecase.download
                     .ParseDownloadProgressUseCase(progressParserPort),
+            observeOptionalPackDecisions =
+                com.browntowndev.enclave.application.usecase.download
+                    .ObserveOptionalPackDecisionsUseCase(optionalPackDecisionPort),
+            setOptionalPackDecision =
+                com.browntowndev.enclave.application.usecase.download
+                    .SetOptionalPackDecisionUseCase(optionalPackDecisionPort),
             errorHandler = errorHandler,
             loggingPort = FakeLoggingPort(),
             modelsResult = modelsResult,
@@ -146,6 +156,12 @@ class DownloadViewModelStartupTest {
                                 ) = null
                             },
                         ),
+                    observeOptionalPackDecisions =
+                        com.browntowndev.enclave.application.usecase.download
+                            .ObserveOptionalPackDecisionsUseCase(optionalPackDecisionPort),
+                    setOptionalPackDecision =
+                        com.browntowndev.enclave.application.usecase.download
+                            .SetOptionalPackDecisionUseCase(optionalPackDecisionPort),
                     errorHandler = errorHandler,
                     loggingPort = FakeLoggingPort(),
                     modelsResult = modelsResult,
@@ -179,6 +195,12 @@ class DownloadViewModelStartupTest {
                                 ) = null
                             },
                         ),
+                    observeOptionalPackDecisions =
+                        com.browntowndev.enclave.application.usecase.download
+                            .ObserveOptionalPackDecisionsUseCase(optionalPackDecisionPort),
+                    setOptionalPackDecision =
+                        com.browntowndev.enclave.application.usecase.download
+                            .SetOptionalPackDecisionUseCase(optionalPackDecisionPort),
                     errorHandler = errorHandler,
                     loggingPort = FakeLoggingPort(),
                     modelsResult = modelsResult,

@@ -185,11 +185,20 @@ fun ModelDownloadScreen(
         // guard in the ViewModel prevents duplicate enqueuing.
     }
 
-    // Navigate to main UI when ready
-    LaunchedEffect(uiState.status) {
-        if (uiState.status == DownloadStatusUi.READY) {
+    // Navigate automatically only when no optional packs remain to be offered.
+    LaunchedEffect(uiState.autoNavigateOnReady) {
+        if (uiState.autoNavigateOnReady) {
             onReady()
         }
+    }
+
+    uiState.skipSheet?.let { sheet ->
+        SkipOptionalPackBottomSheet(
+            sheet = sheet,
+            onRememberChange = viewModel::setRememberSkipDecision,
+            onConfirm = viewModel::confirmSkipOptionalPack,
+            onDismiss = viewModel::dismissSkipOptionalPackSheet,
+        )
     }
 
     // Permission rationale dialog
@@ -208,17 +217,7 @@ fun ModelDownloadScreen(
     }
 
     DownloadScreenContent(
-        uiState =
-            DownloadUiState(
-                status = uiState.status,
-                overallProgress = uiState.overallProgress,
-                modelsTotal = uiState.modelsTotal,
-                modelsComplete = uiState.modelsComplete,
-                estimatedTimeRemaining = uiState.estimatedTimeRemaining,
-                currentSpeedMBs = uiState.currentSpeedMBs,
-                errorMessage = uiState.errorMessage,
-                postProcessProgress = uiState.postProcessProgress,
-            ),
+        uiState = uiState,
         wifiOnly = uiState.wifiOnly,
         files = uiState.files,
         hasPermission = hasNotificationPermission,
@@ -228,6 +227,10 @@ fun ModelDownloadScreen(
         onRetry = { viewModel.retryFailed() },
         onWifiOnlyChange = { viewModel.setWifiOnly(it) },
         onDownloadOnMobileData = { viewModel.downloadOnMobileData() },
+        onDownloadOptionalPack = viewModel::downloadOptionalPack,
+        onRetryOptionalPack = viewModel::retryOptionalPack,
+        onSkipOptionalPack = viewModel::requestSkipOptionalPack,
+        onContinue = onReady,
     )
 }
 
@@ -270,6 +273,10 @@ internal fun DownloadScreenContent(
     onRetry: () -> Unit,
     onWifiOnlyChange: (Boolean) -> Unit,
     onDownloadOnMobileData: () -> Unit = {},
+    onDownloadOptionalPack: (String) -> Unit = {},
+    onRetryOptionalPack: (String) -> Unit = {},
+    onSkipOptionalPack: (String) -> Unit = {},
+    onContinue: () -> Unit = {},
 ) {
     EnclaveTabScaffold(
         horizontalPadding = 16.dp,
@@ -278,12 +285,14 @@ internal fun DownloadScreenContent(
             DownloadControls(
                 status = uiState.status,
                 wifiOnly = wifiOnly,
+                canContinue = uiState.canContinue,
                 onPause = onPause,
                 onResume = onResume,
                 onCancel = onCancel,
                 onRetry = onRetry,
                 onWifiOnlyChange = onWifiOnlyChange,
                 onDownloadOnMobileData = onDownloadOnMobileData,
+                onContinue = onContinue,
             )
         },
     ) { chrome ->
@@ -308,11 +317,15 @@ internal fun DownloadScreenContent(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // File list
+            // Essentials & optional packs list
             FileProgressList(
                 files = files,
+                optionalPacks = uiState.optionalPacks,
                 downloadStatus = uiState.status,
                 postProcessProgress = uiState.postProcessProgress,
+                onDownloadOptionalPack = onDownloadOptionalPack,
+                onRetryOptionalPack = onRetryOptionalPack,
+                onSkipOptionalPack = onSkipOptionalPack,
                 modifier = Modifier.weight(1f),
             )
 
@@ -487,11 +500,15 @@ internal fun DownloadHeader(
 @Composable
 private fun FileProgressList(
     files: List<FileProgressUiModel>,
+    optionalPacks: List<OptionalPackUiModel> = emptyList(),
     downloadStatus: DownloadStatusUi,
     postProcessProgress: Float?,
+    onDownloadOptionalPack: (String) -> Unit = {},
+    onRetryOptionalPack: (String) -> Unit = {},
+    onSkipOptionalPack: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    if (files.isEmpty()) {
+    if (files.isEmpty() && optionalPacks.isEmpty()) {
         Box(
             modifier = modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center,
@@ -508,16 +525,45 @@ private fun FileProgressList(
             modifier = modifier,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(
-                items = files,
-                key = { it.sha256 },
-            ) { file ->
-                FileProgressItem(
-                    file = file,
-                    progress = { file.progress },
-                    downloadStatus = downloadStatus,
-                    postProcessProgress = postProcessProgress,
-                )
+            if (files.isNotEmpty()) {
+                if (optionalPacks.isNotEmpty()) {
+                    item(key = "essentials-header") {
+                        DownloadSectionHeader(
+                            title = "Essentials",
+                            subtitle = "Required for core app features",
+                        )
+                    }
+                }
+                items(
+                    items = files,
+                    key = { it.sha256 },
+                ) { file ->
+                    FileProgressItem(
+                        file = file,
+                        progress = { file.progress },
+                        downloadStatus = downloadStatus,
+                        postProcessProgress = postProcessProgress,
+                    )
+                }
+            }
+            if (optionalPacks.isNotEmpty()) {
+                item(key = "optionals-header") {
+                    DownloadSectionHeader(
+                        title = "Optional models",
+                        subtitle = "Download only what you want; you can continue anytime once essentials finish",
+                    )
+                }
+                items(
+                    items = optionalPacks,
+                    key = { "optional-${it.packId}" },
+                ) { pack ->
+                    OptionalPackCard(
+                        pack = pack,
+                        onDownload = { onDownloadOptionalPack(pack.packId) },
+                        onRetry = { onRetryOptionalPack(pack.packId) },
+                        onSkip = { onSkipOptionalPack(pack.packId) },
+                    )
+                }
             }
         }
     }
@@ -755,12 +801,14 @@ private fun fileProgressHeaderLabel(file: FileProgressUiModel): String =
 internal fun DownloadControls(
     status: DownloadStatusUi,
     wifiOnly: Boolean,
+    canContinue: Boolean = false,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
     onWifiOnlyChange: (Boolean) -> Unit,
     onDownloadOnMobileData: () -> Unit = {},
+    onContinue: () -> Unit = {},
 ) {
     val allowCancel = FeatureFlags.ALLOW_CANCEL_DOWNLOAD
     val spec = EnclaveThemeAccessor.spec
@@ -808,9 +856,16 @@ internal fun DownloadControls(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            when (status) {
-                DownloadStatusUi.DOWNLOADING,
-                DownloadStatusUi.FINALIZING,
+            when {
+                canContinue -> {
+                    EnclavePrimaryButton(
+                        text = "Continue",
+                        onClick = onContinue,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                status == DownloadStatusUi.DOWNLOADING ||
+                    status == DownloadStatusUi.FINALIZING
                 -> {
                     if (allowCancel) {
                         EnclaveSecondaryButton(
@@ -826,7 +881,7 @@ internal fun DownloadControls(
                         icon = Icons.Default.Pause,
                     )
                 }
-                DownloadStatusUi.PAUSED -> {
+                status == DownloadStatusUi.PAUSED -> {
                     if (allowCancel) {
                         EnclaveSecondaryButton(
                             text = "Cancel",
@@ -841,7 +896,7 @@ internal fun DownloadControls(
                         icon = Icons.Default.PlayArrow,
                     )
                 }
-                DownloadStatusUi.WIFI_BLOCKED -> {
+                status == DownloadStatusUi.WIFI_BLOCKED -> {
                     if (allowCancel) {
                         EnclaveSecondaryButton(
                             text = "Cancel",
@@ -856,7 +911,7 @@ internal fun DownloadControls(
                         icon = Icons.Default.SignalWifiOff,
                     )
                 }
-                DownloadStatusUi.ERROR -> {
+                status == DownloadStatusUi.ERROR -> {
                     EnclavePrimaryButton(
                         text = "Retry All",
                         onClick = onRetry,
