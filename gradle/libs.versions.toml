@@ -1,6 +1,11 @@
 [versions]
 agp = "9.5.3"
 detekt = "1.23.8"
+# ENC-783: de.aaschmid.cpd 4.0 is the first line requiring Gradle 9
+# (this repo is on Gradle 9.8.1) and PMD >= 7.4.0; pmd is the CPD
+# toolVersion, pinned to the plugin's documented default.
+cpd = "4.0"
+pmd = "7.7.0"
 animation = "1.13.1"
 coreKtx = "1.19.1"
 datastorePreferences = "1.3.0"
@@ -187,6 +192,7 @@ kotlin-ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
 ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlintVersion" }
 detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
+cpd = { id = "de.aaschmid.cpd", version.ref = "cpd" }
 google-services = { id = "com.google.gms.google-services", version.ref = "googleServicesVersion" }
 jacoco = { id = "org.jacoco.jacoco", version.ref = "jacocoVersion" }
 firebase-crashlytics = { id = "com.google.firebase.crashlytics", version.ref = "firebaseCrashlyticsPluginVersion" }

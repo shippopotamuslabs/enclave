@@ -25,7 +25,8 @@ PR titles follow the house format enforced by
 ## 2. What runs where
 
 - **On the PR:** unit-test legs for the touched areas, functions
-  tests, detekt, lint aggregation (`static-analysis`), the
+  tests, detekt, lint aggregation (`static-analysis`), CPD clone
+  detection (`cpd`, advisory only and never gating, ENC-783), the
   native-lib freshness gate (a submodule pin change must ship its
   rebuilt `.so` in the same PR), the Rust/agent build legs when
   those paths change, and the Chomp PR review.

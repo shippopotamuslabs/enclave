@@ -19,6 +19,7 @@ plugins {
     alias(libs.plugins.hilt) apply false
     alias(libs.plugins.ktlint) apply false
     alias(libs.plugins.detekt) apply false
+    alias(libs.plugins.cpd)
     alias(libs.plugins.google.services) apply false
     alias(libs.plugins.firebase.crashlytics) apply false
     id("jacoco")
@@ -71,6 +72,10 @@ fun memoryLimitBytes(): Long? {
 }
 
 val jacocoVersion = libs.versions.jacocoVersion.get()
+
+// ENC-783: captured at root scope for the same reason as jacocoVersion
+// above (used inside task configuration closures below).
+val pmdToolVersion = libs.versions.pmd.get()
 
 // ENC-618: captured at root scope (like jacocoVersion above) because the
 // `libs` accessor is not available on subproject receivers inside the
@@ -678,3 +683,60 @@ subprojects {
 
 
 
+
+// ENC-783: PMD CPD cross-file clone detection. One root-level run over
+// every subproject's Kotlin sources, so clones that span modules are
+// found (a per-module run cannot see them).
+// Advisory only: ignoreFailures stays true here (and the CI job is
+// continue-on-error) until the existing clones this surfaces are
+// drained; gating on new duplication is a later step, not this ticket.
+// Source scope mirrors detekt: the subprojects block above sets no
+// detekt source override, so detekt's defaults (src/main + src/test)
+// apply, minus the two modules detekt/ktlint exclude there.
+tasks.withType<de.aaschmid.gradle.plugins.cpd.Cpd>().configureEach {
+    language = "kotlin"
+    toolVersion = pmdToolVersion
+    minimumTokenCount = 70
+    ignoreFailures = true
+    reports {
+        xml.required.set(true)
+        text.required.set(true)
+    }
+    exclude(
+        // Generated build trees.
+        "**/build/**",
+        // UniFFI-generated bindings (the same three files detekt excludes).
+        "**/agent_core.kt",
+        "**/classifier_core.kt",
+        "**/docgen_core.kt",
+        // @Preview-only code lives in dedicated *Preview*.kt files in this
+        // repo. CPD has no content-based exclusion, so @Preview functions
+        // inside mixed files are still analyzed.
+        "**/*Preview*.kt",
+    )
+}
+
+// The plugin's analysis task is cpdCheck; `cpd` is the short name for it.
+tasks.register("cpd") {
+    group = "verification"
+    description = "Runs PMD CPD clone detection over all Kotlin sources (alias for cpdCheck, ENC-783)."
+    dependsOn("cpdCheck")
+}
+
+// Pin the source set only after every subproject has been evaluated:
+// the plugin otherwise collects Java source sets lazily as subprojects
+// are configured, which misses the Android modules' Kotlin directories.
+gradle.projectsEvaluated {
+    tasks.named("cpdCheck", de.aaschmid.gradle.plugins.cpd.Cpd::class.java).configure {
+        setSource(
+            files(
+                subprojects
+                    .filter { it.path !in listOf(":llama-android", ":detekt-rules") }
+                    .flatMap { sub ->
+                        listOf("src/main/kotlin", "src/main/java", "src/test/kotlin", "src/test/java")
+                            .map { sub.file(it) }
+                    },
+            ),
+        )
+    }
+}
