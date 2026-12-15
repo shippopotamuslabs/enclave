@@ -693,9 +693,13 @@ subprojects {
 // Source scope mirrors detekt: the subprojects block above sets no
 // detekt source override, so detekt's defaults (src/main + src/test)
 // apply, minus the two modules detekt/ktlint exclude there.
+// toolVersion lives on the plugin extension, not the Cpd task.
+configure<de.aaschmid.gradle.plugins.cpd.CpdExtension> {
+    toolVersion = pmdToolVersion
+}
+
 tasks.withType<de.aaschmid.gradle.plugins.cpd.Cpd>().configureEach {
     language = "kotlin"
-    toolVersion = pmdToolVersion
     minimumTokenCount = 70
     ignoreFailures = true
     reports {
