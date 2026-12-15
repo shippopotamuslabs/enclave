@@ -1,6 +1,6 @@
 import * as functions from 'firebase-functions/v1';
 import * as admin from 'firebase-admin';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import {
     createFirestoreSharedChatRepository,
     handleInitSharedChatUpload,
@@ -42,7 +42,7 @@ export const initSharedChatUpload = functions.https.onCall(async (_data, context
     return handleInitSharedChatUpload(
         uid,
         createFirestoreSharedChatRepository(admin.firestore()),
-        { generateShareId: () => uuidv4() },
+        { generateShareId: () => randomUUID() },
     );
 });
 
@@ -56,7 +56,7 @@ export const uploadSharedChat = functions.https.onCall(async (data, context) => 
         data,
         uid,
         createFirestoreSharedChatRepository(admin.firestore()),
-        { generateShareId: () => uuidv4() },
+        { generateShareId: () => randomUUID() },
     );
 });
 
