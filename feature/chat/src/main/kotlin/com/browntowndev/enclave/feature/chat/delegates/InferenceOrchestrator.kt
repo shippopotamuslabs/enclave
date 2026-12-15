@@ -28,6 +28,7 @@ import com.browntowndev.enclave.application.usecase.inference.CancelInferenceUse
 import com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.feature.chat.BuildConfig
+import com.browntowndev.enclave.feature.chat.ChatViewModel
 import com.browntowndev.enclave.feature.chat.ChatModeUi
 import com.browntowndev.enclave.feature.chat.mapping.ChatInferenceErrorCopyMapper
 import kotlinx.coroutines.CancellationException
@@ -160,7 +161,7 @@ open class InferenceOrchestrator
                         }
 
                     _currentChatId.value = userResult.chatId
-                    savedStateHandle["chatId"] = userResult.chatId.value
+                    savedStateHandle[ChatViewModel.SAVED_STATE_CHAT_ID_KEY] = userResult.chatId.value
 
                     val persistedUserMessage =
                         domainMessage.copy(
@@ -292,7 +293,7 @@ open class InferenceOrchestrator
          */
         fun adoptChatId(chatId: ChatId) {
             _currentChatId.value = chatId
-            savedStateHandle["chatId"] = chatId.value
+            savedStateHandle[ChatViewModel.SAVED_STATE_CHAT_ID_KEY] = chatId.value
         }
 
         fun syncActiveChatFromNavigation(navChatId: ChatId?) {
@@ -323,7 +324,7 @@ open class InferenceOrchestrator
             }
             _currentChatId.value = null
             _requestedTurnKey.value = null
-            savedStateHandle["chatId"] = null
+            savedStateHandle[ChatViewModel.SAVED_STATE_CHAT_ID_KEY] = null
         }
 
         fun cancelInference(scope: CoroutineScope) {

@@ -21,8 +21,10 @@ import kotlin.coroutines.CoroutineContext
 
 /**
  * Plain-callback sink for exceptional failures (ENC-231 inversion):
- * :core:presentation:ui no longer depends on a logging port; the app shell binds
- * this to its logging implementation.
+ * this handler itself takes no logging port; the app shell binds this sink to
+ * its logging implementation. The module does still depend on
+ * :core:infrastructure:logging: [ViewModelErrorHandlerImpl] injects its
+ * LoggingPort.
  */
 fun interface ExceptionalFailureRecorder {
     fun record(

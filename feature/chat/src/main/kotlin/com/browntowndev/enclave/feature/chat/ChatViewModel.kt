@@ -110,7 +110,7 @@ class ChatViewModel
             ResolveOutboundToolConfirmationUseCase(DenyOutboundToolConfirmationPort),
     ) : ViewModel() {
         val initialChatId: ChatId?
-            get() = savedStateHandle.get<String>("chatId")?.let { ChatId(it) }
+            get() = savedStateHandle.get<String>(SAVED_STATE_CHAT_ID_KEY)?.let { ChatId(it) }
 
         val artifactExportMessages = artifactExportCoordinator.artifactExportMessages
         val shareUiEvents = chatShareCoordinator.shareUiEvents
@@ -837,10 +837,10 @@ class ChatViewModel
             onStopTts()
         }
 
-        private companion object {
+        companion object {
             private const val TAG = "ChatViewModel"
             private const val SUBSCRIBE_TIMEOUT_MS = 5000L
-            private const val SAVED_STATE_CHAT_ID_KEY = "chatId"
+            const val SAVED_STATE_CHAT_ID_KEY = "chatId"
         }
     }
 

@@ -110,7 +110,7 @@ class LocalModelAssetUiMapper
 
             val format =
                 when (asset.metadata.modelFileFormat) {
-                    ModelFileFormat.GGUF -> "GGUF"
+                    ModelFileFormat.GGUF -> ModelFileFormat.GGUF.name
                     ModelFileFormat.LITERTLM, ModelFileFormat.LITERT_ALIAS -> "LiteRT"
                     ModelFileFormat.BIN -> "BIN"
                     ModelFileFormat.ONNX -> "ONNX"

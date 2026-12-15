@@ -114,9 +114,9 @@ internal object RemoteModelCatalogMapper {
 
     private fun requireModelFileFormat(wireValue: String): ModelFileFormat =
         when (wireValue) {
-            "LITERTLM" -> ModelFileFormat.LITERTLM
+            ModelFileFormat.LITERTLM.name -> ModelFileFormat.LITERTLM
             "LITERT" -> ModelFileFormat.LITERT_ALIAS
-            "GGUF" -> ModelFileFormat.GGUF
+            ModelFileFormat.GGUF.name -> ModelFileFormat.GGUF
             "BIN" -> ModelFileFormat.BIN
             "ONNX" -> ModelFileFormat.ONNX
             "SAFETENSORS" -> ModelFileFormat.SAFETENSORS

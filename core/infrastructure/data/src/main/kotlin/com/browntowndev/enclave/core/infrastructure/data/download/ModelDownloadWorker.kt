@@ -126,7 +126,6 @@ class ModelDownloadWorker
 
             return coroutineScope {
                 val progressChannel = Channel<Unit>(Channel.CONFLATED)
-                @Suppress("UnusedPrivateProperty")
                 val progressCollector =
                     launch {
                         for (_unused in progressChannel) {

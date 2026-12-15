@@ -43,7 +43,7 @@ The APK targets arm64 hardware running Android 14 (API 34) or newer. The build s
 
 ## Architecture
 
-The build has 20 Gradle modules plus one composite build. Dependencies point inward to `:core:domain`, which holds the domain models and the ports other modules implement. Feature, data, and native modules adapt storage, network, hardware, and UI around those ports, and `:core:domain` imports no Android framework types. The pinned `contracts/gospel/` submodule's task router (`contracts/gospel/AGENTS.md`) routes to the shared rule set; `contracts/ARCHITECTURE_RULES.md` records Enclave's module graph and local rules.
+The build has 22 Gradle modules plus one composite build. Dependencies point inward to `:core:domain`, which holds the domain models and rules. The ports other modules implement live in `:core:application`, alongside the use cases. Feature, data, and native modules adapt storage, network, hardware, and UI around those ports, and `:core:domain` imports no Android framework types. The pinned `contracts/gospel/` submodule's task router (`contracts/gospel/AGENTS.md`) routes to the shared rule set; `contracts/ARCHITECTURE_RULES.md` records Enclave's module graph and local rules.
 
 Module map, by layer:
 
@@ -80,7 +80,7 @@ Long work runs outside the UI. Foreground services carry the chat inference sess
 - Git, for the clone and the submodules.
 - An arm64 phone or tablet running Android 14 or newer, if you want to install the result.
 
-Gradle comes from the wrapper (Gradle 9.8.1, Android Gradle Plugin 9.4.1, Kotlin 2.3.21). Rust is not required to build the app. Regenerating the UniFFI bindings takes a Rust toolchain (the crates set rust-version 1.78, edition 2021) and the same pinned NDK. That workflow sits at the end of this document.
+Gradle comes from the wrapper (Gradle 9.8.1, Android Gradle Plugin 9.5.3, Kotlin 2.5.0). Rust is not required to build the app. Regenerating the UniFFI bindings takes a Rust toolchain (the crates set rust-version 1.78, edition 2021) and the same pinned NDK. That workflow sits at the end of this document.
 
 ### The Qualcomm SDK, for Studio image generation
 

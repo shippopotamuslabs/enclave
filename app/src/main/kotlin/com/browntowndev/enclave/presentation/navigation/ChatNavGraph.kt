@@ -23,7 +23,7 @@ fun NavGraphBuilder.chatNavGraph(
         route = Routes.CHAT_WITH_ID,
         arguments =
             listOf(
-                navArgument("chatId") {
+                navArgument(ChatViewModel.SAVED_STATE_CHAT_ID_KEY) {
                     type = NavType.StringType
                     nullable = true
                     defaultValue = null
@@ -41,7 +41,9 @@ fun NavGraphBuilder.chatNavGraph(
         popExitTransition = { hierarchicalPopExitTransition() },
     ) { backStackEntry ->
         val navigationChatId =
-            backStackEntry.arguments?.getString("chatId")?.let { chatIdValue -> ChatId(chatIdValue) }
+            backStackEntry.arguments
+                ?.getString(ChatViewModel.SAVED_STATE_CHAT_ID_KEY)
+                ?.let { chatIdValue -> ChatId(chatIdValue) }
         HostedChatRoute(
             actions = actions,
             onNewChat = actions.onNewChatFromChat,
