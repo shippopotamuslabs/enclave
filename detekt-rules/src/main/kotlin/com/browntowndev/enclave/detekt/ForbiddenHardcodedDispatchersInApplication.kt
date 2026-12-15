@@ -90,6 +90,14 @@ class ForbiddenHardcodedDispatchersInApplication(config: Config) : Rule(config) 
     override fun visitDotQualifiedExpression(expression: KtDotQualifiedExpression) {
         super.visitDotQualifiedExpression(expression)
         if (!isDomainOrApplicationMain(expression)) return
+        // An import directive's own reference (e.g. the `Dispatchers.IO`
+        // inside `import kotlinx.coroutines.Dispatchers.IO`) is reported
+        // once by visitImportDirective; do not double-report it here.
+        var ancestor = expression.parent
+        while (ancestor != null) {
+            if (ancestor is KtImportDirective) return
+            ancestor = ancestor.parent
+        }
         val receiver = expression.receiverExpression.text.trim()
         if (receiver != DISPATCHERS_SIMPLE_NAME && receiver != DISPATCHERS_FQ) return
         val selector = expression.selectorExpression?.text?.trim() ?: return
