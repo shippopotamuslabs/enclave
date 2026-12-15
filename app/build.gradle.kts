@@ -20,7 +20,8 @@ plugins {
 // config file is present. The file is committed in the repo (ENC-224, the
 // Stratum STR-204 shape), so normal clones and CI apply both plugins; a
 // clone that deletes app/google-services.json builds with Firebase dark.
-if (file("google-services.json").exists()) {
+val hasGoogleServicesJson = file("google-services.json").exists()
+if (hasGoogleServicesJson) {
     apply(plugin = "com.google.gms.google-services")
     apply(plugin = "com.google.firebase.crashlytics")
 }
@@ -100,7 +101,7 @@ android {
             // explicitly). The extension exists only when the Crashlytics
             // plugin is applied above (google-services.json present, the
             // committed normal case).
-            if (file("google-services.json").exists()) {
+            if (hasGoogleServicesJson) {
                 // No type-safe `firebaseCrashlytics {}` accessor is generated:
                 // the plugin is applied via apply() above, not the plugins
                 // block, so configure the build-type extension directly.

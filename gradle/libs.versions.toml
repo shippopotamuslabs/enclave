@@ -42,7 +42,6 @@ robolectricVersion = "4.19-beta-1"
 androidxTestCoreVersion = "1.7.0"
 markdown = "1.8.1"
 turbineVersion = "1.2.1"
-firebaseCrashlyticsVersion = "21.1.1"
 googleServicesVersion = "4.6.0"
 jacocoVersion = "0.8.16"
 firebaseCrashlyticsPluginVersion = "3.0.8"
@@ -159,10 +158,10 @@ media3-session = { group = "androidx.media3", name = "media3-session", version.r
 media3-datasource = { group = "androidx.media3", name = "media3-datasource", version.ref = "media3" }
 media3-ui = { group = "androidx.media3", name = "media3-ui", version.ref = "media3" }
 firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics" }
-firebase-crashlytics = { group = "com.google.firebase", name = "firebase-crashlytics", version.ref = "firebaseCrashlyticsVersion" }
-# ENC-871: BOM-managed (firebase-bom 35.3.0 pins firebase-crashlytics-ndk 21.1.1,
-# same version as firebase-crashlytics above); no version.ref so the BOM stays the
-# single version authority, matching firebase-auth/firestore/functions below.
+# ENC-871: BOM-managed; firebase-bom is the single version authority for the
+# whole Crashlytics family (firebase-crashlytics and -ndk alike), matching
+# firebase-auth/firestore/functions below.
+firebase-crashlytics = { group = "com.google.firebase", name = "firebase-crashlytics" }
 firebase-crashlytics-ndk = { group = "com.google.firebase", name = "firebase-crashlytics-ndk" }
 firebase-storage = { group = "com.google.firebase", name = "firebase-storage" }
 openai-java = { group = "com.openai", name = "openai-java", version.ref = "openai" }
