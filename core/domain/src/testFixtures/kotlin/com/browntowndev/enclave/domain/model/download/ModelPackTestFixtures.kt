@@ -16,6 +16,8 @@ object ModelPackTestFixtures {
     const val DIFFUSION_FILE = "stable-diffusion-v1-5-Q4_0.gguf"
     const val DIFFUSION_SHA = LocalImageGenerationModelRegistry.SD15_QNN_SHA256
     const val SD15_CONFIG_ID = "sd15-local-config"
+    const val SD15_CPU_PACK_ID = "sd15-cpu-pack"
+    const val SD15_CPU_CONFIG_ID = "sd15-cpu-local-config"
     const val PACK_INCOMPLETE_MESSAGE =
         "Local image pack is not fully downloaded. Download all pack files from Local AI Models before assigning."
     const val WHISPER_SHA = "a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002"

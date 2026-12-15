@@ -127,6 +127,121 @@ class StableDiffusionSd15T2iRedTest {
     }
 
     @Test
+    fun sdxlAssetWithStaleShaIsExcludedFromChatSlotsAndIncludedInImageSlots() {
+        // Regression (ENC-867): the installed SDXL row can carry a SHA that no
+        // longer matches the registry pin (v1.0.3 shipped a stale pin), so the
+        // mapper cannot flag it image-capable. The picker must still treat it
+        // as an image-generation model via its catalog config identity.
+        val mapper = LocalModelAssetUiMapper()
+        val sdxlDrift =
+            mapper.map(
+                localAsset(
+                    "sdxl-drift",
+                    "stale-pin-sha",
+                    assignments = emptyList(),
+                    configId = ModelPackTestFixtures.SDXL_CONFIG_ID,
+                ),
+            )
+        val chatModel = mapper.map(localAsset("chat", "ordinary-chat-model-sha"))
+        assertFalse(sdxlDrift.isImageGenerationCapable)
+
+        listOf(
+            ModelTypeUi.FAST,
+            ModelTypeUi.THINKING,
+            ModelTypeUi.DRAFT_ONE,
+            ModelTypeUi.DRAFT_TWO,
+            ModelTypeUi.MAIN,
+            ModelTypeUi.FINAL_SYNTHESIS,
+        ).forEach { modelType ->
+            val selectable = selectableLocalAssetsForSlot(modelType = modelType, assets = listOf(sdxlDrift, chatModel))
+            assertEquals(
+                listOf(chatModel),
+                selectable,
+                "SDXL asset with stale SHA should be hidden from $modelType assignment options",
+            )
+        }
+
+        listOf(ModelTypeUi.IMAGE_GENERATION, ModelTypeUi.IMAGE_EDIT).forEach { modelType ->
+            assertEquals(
+                listOf(sdxlDrift),
+                selectableLocalAssetsForSlot(modelType = modelType, assets = listOf(chatModel, sdxlDrift)),
+                "SDXL asset with stale SHA should remain assignable to $modelType",
+            )
+        }
+    }
+
+    @Test
+    fun sd15AssetWithStaleShaStaysImageGenerationOnly() {
+        val mapper = LocalModelAssetUiMapper()
+        val sd15Drift =
+            mapper.map(
+                localAsset(
+                    "sd15-drift",
+                    "stale-pin-sha",
+                    assignments = emptyList(),
+                    configId = ModelPackTestFixtures.SD15_CONFIG_ID,
+                ),
+            )
+
+        assertEquals(
+            listOf(sd15Drift),
+            selectableLocalAssetsForSlot(modelType = ModelTypeUi.IMAGE_GENERATION, assets = listOf(sd15Drift)),
+        )
+        assertTrue(
+            selectableLocalAssetsForSlot(modelType = ModelTypeUi.IMAGE_EDIT, assets = listOf(sd15Drift)).isEmpty(),
+        )
+        assertTrue(
+            selectableLocalAssetsForSlot(modelType = ModelTypeUi.FAST, assets = listOf(sd15Drift)).isEmpty(),
+        )
+    }
+
+    @Test
+    fun sd15CpuAssetWithStaleShaIsExcludedFromChatSlotsAndIncludedInImageGeneration() {
+        // The registry's fourth descriptor (SD15 CPU) must be recognized as diffusion
+        // via its catalog config id even when the persisted SHA matches no pin, or a
+        // stale-SHA CPU asset would leak into chat pickers (ENC-867 review).
+        val mapper = LocalModelAssetUiMapper()
+        val sd15CpuDrift =
+            mapper.map(
+                localAsset(
+                    "sd15-cpu-drift",
+                    "stale-pin-sha",
+                    assignments = emptyList(),
+                    configId = ModelPackTestFixtures.SD15_CPU_CONFIG_ID,
+                ),
+            )
+        val chatModel = mapper.map(localAsset("chat", "ordinary-chat-model-sha"))
+        assertFalse(sd15CpuDrift.isImageGenerationCapable)
+        assertEquals(ModelPackTestFixtures.SD15_CPU_PACK_ID, sd15CpuDrift.imageGenerationPackId)
+
+        listOf(
+            ModelTypeUi.FAST,
+            ModelTypeUi.THINKING,
+            ModelTypeUi.DRAFT_ONE,
+            ModelTypeUi.DRAFT_TWO,
+            ModelTypeUi.MAIN,
+            ModelTypeUi.FINAL_SYNTHESIS,
+        ).forEach { modelType ->
+            val selectable = selectableLocalAssetsForSlot(modelType = modelType, assets = listOf(sd15CpuDrift, chatModel))
+            assertEquals(
+                listOf(chatModel),
+                selectable,
+                "SD15 CPU asset with stale SHA should be hidden from $modelType assignment options",
+            )
+        }
+
+        assertEquals(
+            listOf(sd15CpuDrift),
+            selectableLocalAssetsForSlot(modelType = ModelTypeUi.IMAGE_GENERATION, assets = listOf(chatModel, sd15CpuDrift)),
+            "SD15 CPU asset with stale SHA should remain assignable to IMAGE_GENERATION",
+        )
+        assertTrue(
+            selectableLocalAssetsForSlot(modelType = ModelTypeUi.IMAGE_EDIT, assets = listOf(sd15CpuDrift)).isEmpty(),
+            "SD15 CPU asset should not serve IMAGE_EDIT",
+        )
+    }
+
+    @Test
     fun applyLocalImageAssignmentEligibility_hidesBlockedSd15AndSdxlFromAssignmentOptions() {
         val mapper = LocalModelAssetUiMapper()
         val sd15 = mapper.map(ModelPackTestFixtures.diffusionAsset())
@@ -176,6 +291,7 @@ class StableDiffusionSd15T2iRedTest {
         id: String,
         sha256: String,
         assignments: List<ModelType>? = null,
+        configId: String = "$id-config",
     ): LocalModelAsset {
         val modelId = LocalModelId(id)
         return LocalModelAsset(
@@ -193,7 +309,7 @@ class StableDiffusionSd15T2iRedTest {
             configurations =
                 listOf(
                     LocalModelConfiguration(
-                        id = LocalModelConfigurationId("$id-config"),
+                        id = LocalModelConfigurationId(configId),
                         localModelId = modelId,
                         displayName = "Default",
                         maxTokens = 512,

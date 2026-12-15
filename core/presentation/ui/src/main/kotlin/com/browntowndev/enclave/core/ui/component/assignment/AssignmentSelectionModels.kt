@@ -122,6 +122,7 @@ data class LocalModelAssetUi(
     val isExpanded: Boolean = false,
     val isMultimodal: Boolean = false,
     val isImageGenerationCapable: Boolean = false,
+    val imageGenerationPackId: String? = null,
     val isSoftDeleted: Boolean = false,
 )
 

@@ -47,6 +47,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.config.toMediaTaskOrNull
+import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
 
 @Composable
 internal fun ModelConfigurationRoute(
@@ -264,29 +265,52 @@ fun ModelConfigurationScreen(
     }
 }
 
+/**
+ * Local candidates for an assignment slot, filtered by slot capability family
+ * (ENC-867). Diffusion identity is the mapper-resolved `imageGenerationPackId`:
+ * non-null for any asset whose registry descriptor or catalog config id
+ * identifies a diffusion pack, so an image model never leaks into a chat
+ * picker because its persisted SHA drifted from the registry pin. Chat slots
+ * (Fast, Thinking, Crew Mode drafts/Main/Final) list only non-diffusion
+ * assets; image slots list only diffusion assets serving that slot — declared
+ * assignments win where present (Juggernaut catalogs as Image Edit only),
+ * otherwise the registry's assignable slots for the pack decide; every other
+ * slot family (Vision, TTS, Live Voice, video, music, Unassigned) lists no
+ * local models.
+ */
 internal fun selectableLocalAssetsForSlot(
     modelType: ModelTypeUi,
     assets: List<LocalModelAssetUi>,
     modelPacks: List<ModelPackUi> = emptyList(),
 ): List<LocalModelAssetUi> =
-    when {
-        modelType == ModelTypeUi.IMAGE_GENERATION || modelType == ModelTypeUi.IMAGE_EDIT -> {
-            val eligibleAssets = applyLocalImageAssignmentEligibility(assets, modelPacks)
-            eligibleAssets.filter { asset ->
-                asset.isImageGenerationCapable &&
-                    asset.configurations.any { config ->
-                        modelType.toDomain().toAssignmentUi() in config.defaultAssignments
-                    }
+    when (modelType) {
+        ModelTypeUi.IMAGE_GENERATION, ModelTypeUi.IMAGE_EDIT -> {
+            val slot = modelType.toDomain()
+            applyLocalImageAssignmentEligibility(assets, modelPacks).filter { asset ->
+                val packId = asset.imageGenerationPackId ?: return@filter false
+                val declaredAssignments = asset.configurations.flatMap { it.defaultAssignments }
+                if (declaredAssignments.isNotEmpty()) {
+                    slot.toAssignmentUi() in declaredAssignments
+                } else {
+                    slot in LocalImageGenerationModelRegistry.assignableSlotsForPackId(packId)
+                }
             }
         }
-        modelType in LOCAL_MODEL_UNSUPPORTED_ASSIGNMENT_TYPES -> emptyList()
-        modelType.toDomain().isTextModel -> assets.filter { !it.isImageGenerationCapable }
-        else -> assets
+        ModelTypeUi.FAST,
+        ModelTypeUi.THINKING,
+        ModelTypeUi.MAIN,
+        ModelTypeUi.DRAFT_ONE,
+        ModelTypeUi.DRAFT_TWO,
+        ModelTypeUi.FINAL_SYNTHESIS,
+        -> assets.filter { it.imageGenerationPackId == null }
+        else -> emptyList()
     }
 
 /**
- * Merges pack eligibility and completeness into local image assignment options.
- * Red-phase stub: throws until settings maps domain policy outputs onto assignable models.
+ * Hides diffusion assets whose pack is ineligible (e.g. insufficient RAM).
+ * Blocking keys off the pack identity resolved by the mapper (descriptor or
+ * catalog config id), so a diffusion asset whose persisted SHA drifted from
+ * the registry pin is still hidden (ENC-867).
  */
 internal fun applyLocalImageAssignmentEligibility(
     assets: List<LocalModelAssetUi>,
@@ -299,38 +323,8 @@ internal fun applyLocalImageAssignmentEligibility(
     if (blockedPackIds.isEmpty()) {
         return assets
     }
-    return assets.filter { asset ->
-        when {
-            !asset.isImageGenerationCapable -> true
-            asset.imageGenerationPackId() in blockedPackIds -> false
-            else -> true
-        }
-    }
+    return assets.filter { asset -> asset.imageGenerationPackId !in blockedPackIds }
 }
-
-private const val SD15_LOCAL_CONFIG_ID = "sd15-local-config"
-private const val SDXL_LOCAL_CONFIG_ID = "sdxl-local-config"
-private const val JUGGERNAUT_LOCAL_CONFIG_ID = "juggernaut-local-config"
-
-private fun LocalModelAssetUi.imageGenerationPackId(): String? =
-    configurations.firstNotNullOfOrNull { config ->
-        when (config.id) {
-            SD15_LOCAL_CONFIG_ID -> "sd15-t2i"
-            SDXL_LOCAL_CONFIG_ID -> "sdxl-t2i"
-            JUGGERNAUT_LOCAL_CONFIG_ID -> "juggernaut-xl-t2i"
-            else -> null
-        }
-    }
-
-private val LOCAL_MODEL_UNSUPPORTED_ASSIGNMENT_TYPES =
-    setOf(
-        ModelTypeUi.VISION,
-        ModelTypeUi.TTS,
-        ModelTypeUi.LIVE_VOICE,
-        ModelTypeUi.VIDEO_GENERATION,
-        ModelTypeUi.IMAGE_TO_VIDEO,
-        ModelTypeUi.MUSIC_GENERATION,
-    )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
