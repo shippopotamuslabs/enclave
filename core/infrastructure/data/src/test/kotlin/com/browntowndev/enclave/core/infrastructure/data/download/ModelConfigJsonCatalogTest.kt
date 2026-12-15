@@ -21,8 +21,8 @@ class ModelConfigJsonCatalogTest {
         val gemmaAsset =
             assets
                 .single {
-                    it.jsonObject["sha256"]!!.jsonPrimitive.content ==
-                        "0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0"
+                    it.jsonObject["fileName"]!!.jsonPrimitive.content ==
+                        "gemma-4-E4B-it.litertlm"
                 }.jsonObject
         assertEquals("Gemma 4 E4B", gemmaAsset["displayName"]!!.jsonPrimitive.content)
         assertPresetDisplayName(gemmaAsset, "550e8400-e29b-41d4-a716-446655440006", "Fast")
