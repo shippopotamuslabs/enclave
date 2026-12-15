@@ -271,9 +271,9 @@ class ModelFileScannerTest {
             val packDir = File(modelsDir, packSubdir).apply { mkdirs() }
             val requiredFiles =
                 when (utilityType) {
-                    UtilityType.SDXL_QNN_PACK,
-                    UtilityType.JUGGERNAUT_XL_QNN_PACK,
-                    -> LocalImageGenerationPaths.REQUIRED_SDXL_QNN_FILES
+                    UtilityType.SDXL_QNN_PACK -> LocalImageGenerationPaths.REQUIRED_SDXL_QNN_FILES
+                    UtilityType.JUGGERNAUT_XL_QNN_PACK ->
+                        LocalImageGenerationPaths.REQUIRED_SDXL_QNN_FILES + "vae_encoder.bin"
                     UtilityType.SD15_QNN_PACK -> LocalImageGenerationPaths.REQUIRED_SD15_QNN_FILES
                     else -> LocalImageGenerationPaths.REQUIRED_SD15_QNN_FILES
                 }

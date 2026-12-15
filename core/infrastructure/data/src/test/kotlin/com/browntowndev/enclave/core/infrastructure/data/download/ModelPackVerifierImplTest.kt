@@ -487,7 +487,7 @@ class ModelPackVerifierImplTest {
         }
 
     @Test
-    fun `juggernaut pack missing vae_encoder reports NEEDS_DOWNLOAD even with verified zip on disk`() =
+    fun `juggernaut pack missing vae_encoder with verified zip on disk reports ZIP_READY_TO_INSTALL`() =
         runTest {
             val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR).apply { mkdirs() }
             val packDir = File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR).apply { mkdirs() }
@@ -506,9 +506,8 @@ class ModelPackVerifierImplTest {
             val result = verifier.verifyPack(pack, ModelPackVerificationDepth.SIZE_ON_DISK)
 
             assertFalse(result.isComplete)
-            assertEquals(PackPresenceState.NEEDS_DOWNLOAD, result.presenceState)
-            assertTrue(result.members.single().isVerifiedOnDisk)
-            assertFalse(result.members.single().isSourceZipPresentOnDisk)
+            assertFalse(result.members.single().isVerifiedOnDisk)
+            assertEquals(PackPresenceState.ZIP_READY_TO_INSTALL, result.presenceState)
         }
 
     @Test

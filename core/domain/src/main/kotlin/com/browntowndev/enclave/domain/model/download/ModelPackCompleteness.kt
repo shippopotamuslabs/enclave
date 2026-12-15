@@ -21,13 +21,23 @@ data class ModelPackCompleteness(
     val isComplete: Boolean,
     val members: List<ModelPackMemberStatus>,
 ) {
+    val unverifiedMembers: List<ModelPackMemberStatus>
+        get() = members.filterNot { it.isVerifiedOnDisk }
+
+    val missingFileNames: Set<String>
+        get() = unverifiedMembers.mapTo(mutableSetOf()) { it.fileName }
+
+    val localInstallZipShas: List<String>
+        get() = unverifiedMembers.mapNotNull { it.sourceZipSha256 }.distinct()
+
     val presenceState: PackPresenceState
-        get() =
-            when {
+        get() {
+            val missingMembers = unverifiedMembers
+            return when {
                 isComplete -> PackPresenceState.INSTALLED
-                members.any { !it.isVerifiedOnDisk } &&
-                    members.filterNot { it.isVerifiedOnDisk }.all { it.isSourceZipPresentOnDisk } ->
+                missingMembers.isNotEmpty() && missingMembers.all { it.isSourceZipPresentOnDisk } ->
                     PackPresenceState.ZIP_READY_TO_INSTALL
                 else -> PackPresenceState.NEEDS_DOWNLOAD
             }
+        }
 }

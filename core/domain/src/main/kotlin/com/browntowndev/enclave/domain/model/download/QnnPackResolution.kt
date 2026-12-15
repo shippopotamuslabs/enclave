@@ -76,7 +76,7 @@ object QnnPackResolution {
                     File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR),
                 )
             UtilityType.JUGGERNAUT_XL_QNN_PACK ->
-                LocalImageGenerationPaths.hasJuggernautXlQnnArtifacts(
+                LocalImageGenerationPaths.hasJuggernautImageEditArtifacts(
                     File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR),
                 )
             else -> false

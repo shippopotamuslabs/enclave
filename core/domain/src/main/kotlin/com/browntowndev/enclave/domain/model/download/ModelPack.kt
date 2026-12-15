@@ -13,6 +13,15 @@ data class ModelPack(
 ) {
     val isEssential: Boolean
         get() = requirement.isEssential
+
+    fun membersNeedingDownload(missingFileNames: Set<String>): List<ModelPackMember> {
+        if (missingFileNames.isEmpty()) return emptyList()
+        val matching =
+            members
+                .filter { it.asset.metadata.localFileName in missingFileNames }
+                .distinctBy { it.asset.metadata.sha256 }
+        return matching.ifEmpty { members.distinctBy { it.asset.metadata.sha256 } }
+    }
 }
 
 data class ModelPackMember(

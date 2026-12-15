@@ -6,9 +6,11 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.config.requiredArtifacts
+import com.browntowndev.enclave.domain.model.download.AssetScanOutcome
 import com.browntowndev.enclave.domain.model.download.CatalogFileIdentity
 import com.browntowndev.enclave.domain.model.download.LocalFileNameDisambiguator
 import com.browntowndev.enclave.domain.model.download.ModelConfig
+import com.browntowndev.enclave.domain.model.download.ModelScanClassifier
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.download.QnnPackResolution
 import com.browntowndev.enclave.domain.model.download.QnnPackUtilityLookup
@@ -92,39 +94,14 @@ class ModelFileScanner
                     }
                 }
 
-                val missingModels = mutableListOf<LocalModelAsset>()
-                val partialDownloads = mutableMapOf<String, Long>()
-                val invalidModels = mutableListOf<LocalModelAsset>()
-                val localZipInstallModels = mutableListOf<LocalModelAsset>()
-
                 removeOrphanedLegacyCollisionFiles(modelsDir, expectedAssets)
 
                 val qnnUtilityLookup = QnnPackResolution.buildUtilityLookup(utilityAssets)
-
-                // Iterate over expected assets (what we want to have)
-                for (expectedAsset in expectedAssets) {
-                    val outcome = scanExpectedAsset(modelsDir, expectedAsset, qnnUtilityLookup)
-                    partialDownloads.putAll(outcome.partialBytes)
-                    when {
-                        outcome.invalid -> invalidModels.add(expectedAsset)
-                        outcome.localZipReady -> localZipInstallModels.add(expectedAsset)
-                        outcome.missing -> missingModels.add(expectedAsset)
+                val outcomes =
+                    expectedAssets.map { expectedAsset ->
+                        expectedAsset to scanExpectedAsset(modelsDir, expectedAsset, qnnUtilityLookup)
                     }
-                }
-
-                ModelScanResult(
-                    // Preserve per-slot assets for shared files so downstream activation can
-                    // apply every configuration (VISION / FAST / THINKING, etc.) after one download.
-                    missingModels = missingModels.distinct(),
-                    partialDownloads = partialDownloads,
-                    allValid =
-                        missingModels.isEmpty() &&
-                            invalidModels.isEmpty() &&
-                            partialDownloads.isEmpty() &&
-                            localZipInstallModels.isEmpty(),
-                    invalidModels = invalidModels.distinct(),
-                    localZipInstallModels = localZipInstallModels.distinct(),
-                )
+                ModelScanClassifier.aggregate(outcomes)
             }
 
         /**
@@ -238,13 +215,6 @@ class ModelFileScanner
                 allFilesExist && noPartialDownloads
             }
 
-        private data class AssetScanOutcome(
-            val missing: Boolean,
-            val invalid: Boolean,
-            val partialBytes: Map<String, Long>,
-            val localZipReady: Boolean = false,
-        )
-
         private fun scanExpectedAsset(
             modelsDir: File,
             expectedAsset: LocalModelAsset,
@@ -262,44 +232,42 @@ class ModelFileScanner
             expectedAsset: LocalModelAsset,
             qnnType: UtilityType,
         ): AssetScanOutcome {
-            if (
+            val artifactsPresent =
                 QnnPackResolution.areArtifactsPresent(
                     modelsDir = modelsDir,
                     qnnType = qnnType,
                     isSd15CpuVariant = QnnPackResolution.isSd15CpuAsset(expectedAsset),
                 )
-            ) {
-                return AssetScanOutcome(missing = false, invalid = false, partialBytes = emptyMap())
-            }
-            val zipOutcome = scanAssetArtifacts(modelsDir, expectedAsset)
-            if (zipOutcome.missing || zipOutcome.invalid || zipOutcome.partialBytes.isNotEmpty()) {
-                return zipOutcome
-            }
-            val zipFile = getSafeFile(modelsDir, expectedAsset.metadata.localFileName)
-            val hashMatches =
-                runCatching {
-                    hashingPort
-                        .calculateSha256(zipFile.absolutePath)
-                        .equals(expectedAsset.metadata.sha256, ignoreCase = true)
-                }.getOrDefault(false)
-            return if (hashMatches) {
+            val zipOutcome =
+                if (artifactsPresent) {
+                    AssetScanOutcome(missing = false, invalid = false)
+                } else {
+                    scanAssetArtifacts(modelsDir, expectedAsset)
+                }
+            val classified =
+                ModelScanClassifier.classifyQnnZipOutcome(
+                    artifactsPresent = artifactsPresent,
+                    zipArtifactOutcome = zipOutcome,
+                ) {
+                    val zipFile = getSafeFile(modelsDir, expectedAsset.metadata.localFileName)
+                    runCatching {
+                        hashingPort
+                            .calculateSha256(zipFile.absolutePath)
+                            .equals(expectedAsset.metadata.sha256, ignoreCase = true)
+                    }.getOrDefault(false)
+                }
+            if (classified.localZipReady) {
                 logger.debug(
                     TAG,
                     "QNN pack zip ${expectedAsset.metadata.localFileName} is present and SHA-verified for local extraction",
                 )
-                AssetScanOutcome(
-                    missing = false,
-                    invalid = false,
-                    partialBytes = emptyMap(),
-                    localZipReady = true,
-                )
-            } else {
+            } else if (!artifactsPresent && zipOutcome.isCompleteArtifact && classified.invalid) {
                 logger.warning(
                     TAG,
                     "QNN pack zip ${expectedAsset.metadata.localFileName} failed SHA-256 verification; marking invalid for re-download.",
                 )
-                AssetScanOutcome(missing = false, invalid = true, partialBytes = emptyMap())
             }
+            return classified
         }
 
         private fun scanAssetArtifacts(

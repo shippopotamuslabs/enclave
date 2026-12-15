@@ -9,4 +9,12 @@ data class ModelScanResult(
     val directoryError: Boolean = false,
     val invalidModels: List<LocalModelAsset> = emptyList(),
     val localZipInstallModels: List<LocalModelAsset> = emptyList(),
-)
+) {
+    fun unresolvedAssets(expectedAssets: Iterable<LocalModelAsset>): List<LocalModelAsset> {
+        val partialDownloadAssets =
+            partialDownloads.keys.mapNotNull { filename ->
+                expectedAssets.find { it.metadata.localFileName == filename }
+            }
+        return (missingModels + partialDownloadAssets + invalidModels + localZipInstallModels).distinct()
+    }
+}

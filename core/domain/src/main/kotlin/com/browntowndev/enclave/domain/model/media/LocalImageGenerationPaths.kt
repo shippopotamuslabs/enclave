@@ -76,6 +76,21 @@ object LocalImageGenerationPaths {
     fun hasJuggernautXlQnnArtifacts(dir: File): Boolean =
         qnnArtifactsDir(dir, REQUIRED_SDXL_QNN_FILES) != null
 
+    /**
+     * Juggernaut XL serves [ModelType.IMAGE_EDIT], which requires both the base SDXL QNN files and
+     * an img2img encoder (`vae_encoder.bin`) under the resolved launch directory.
+     */
+    fun hasJuggernautImageEditArtifacts(packDir: File): Boolean {
+        if (!hasJuggernautXlQnnArtifacts(packDir)) return false
+        val launchDir =
+            resolveQnnLaunchDir(
+                resolvedStoragePath = packDir.absolutePath,
+                family = LocalImageGenerationModelFamily.SDXL,
+                relativePackSubdir = JUGGERNAUT_XL_QNN_SUBDIR,
+            )
+        return hasImg2ImgCapability(File(launchDir))
+    }
+
     @Deprecated(
         message = "Use hasSd15QnnArtifacts or hasSdxlQnnArtifacts for pack-specific checks.",
         replaceWith = ReplaceWith("hasSd15QnnArtifacts(dir)"),
