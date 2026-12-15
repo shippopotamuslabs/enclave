@@ -684,19 +684,14 @@ class InitializeModelsUseCaseTest {
             val result = useCase()
 
             assertEquals(mapOf(ModelType.MAIN to mainAsset), checkModelsUseCase.calls.last().expectedModels)
-            assertEquals(1, result.modelsToDownload.size)
-            assertEquals(
-                mainAsset.metadata.sha256,
-                result.modelsToDownload
-                    .single()
-                    .metadata.sha256,
-            )
+            // Optional local chat/image assets never gate startup or appear in startup modelsToDownload.
+            assertTrue(result.modelsToDownload.isEmpty())
+            assertFalse(result.hasMissingEssentials)
             assertTrue(result.utilityAssets.isEmpty())
             assertEquals(ModelPackTestFixtures.packMemberShas, result.imageGenerationPackMemberSha256s)
             assertTrue(
                 modelDownloadOrchestrator.initializeCalls.any { startupResult ->
-                    startupResult.modelsToDownload.map { it.metadata.sha256 } ==
-                        listOf(mainAsset.metadata.sha256)
+                    startupResult.modelsToDownload.isEmpty()
                 },
             )
         }
@@ -903,20 +898,16 @@ class InitializeModelsUseCaseTest {
 
             val result = useCase()
 
-            val downloadShas = result.modelsToDownload.map { it.metadata.sha256 }.toSet()
-            val capturedUtilityAssets = checkModelsUseCase.calls.last().utilityAssets
-            val utilityTypes = capturedUtilityAssets.map { it.metadata.utilityType }.toSet()
-            val utilityShas = capturedUtilityAssets.map { it.metadata.sha256 }.toSet()
+            val call = checkModelsUseCase.calls.last()
+            val utilityTypes = call.utilityAssets.map { it.metadata.utilityType }.toSet()
+            val utilityShas = call.utilityAssets.map { it.metadata.sha256 }.toSet()
 
-            // modelsToDownload contains the sd15-t2i diffusion member.
-            assertTrue(ModelPackTestFixtures.DIFFUSION_SHA in downloadShas)
-            // utilityAssets contains the SD15_QNN_PACK member.
+            // Optional packs never gate startup (modelsToDownload contains essentials only).
+            assertTrue(result.modelsToDownload.isEmpty())
+            // checkModelsUseCase still scans only eligible tier packs for on-disk registry sync.
             assertTrue(UtilityType.SD15_QNN_PACK in utilityTypes)
-            // Neither models nor utilities contain any sdxl-t2i or juggernaut-xl-t2i member.
-            assertFalse(ModelPackTestFixtures.SDXL_DIFFUSION_SHA in downloadShas)
             assertFalse(UtilityType.SDXL_QNN_PACK in utilityTypes)
             assertFalse(ModelPackTestFixtures.SDXL_QNN_PACK_SHA in utilityShas)
-            assertFalse(ModelPackTestFixtures.JUGGERNAUT_DIFFUSION_SHA in downloadShas)
             assertFalse(UtilityType.JUGGERNAUT_XL_QNN_PACK in utilityTypes)
             assertFalse(ModelPackTestFixtures.JUGGERNAUT_QNN_PACK_SHA in utilityShas)
         }
@@ -956,7 +947,6 @@ class InitializeModelsUseCaseTest {
 
             val result = useCase()
 
-            val downloadShas = result.modelsToDownload.map { it.metadata.sha256 }.toSet()
             val utilityTypes =
                 checkModelsUseCase.calls
                     .last()
@@ -964,11 +954,9 @@ class InitializeModelsUseCaseTest {
                     .map { it.metadata.utilityType }
                     .toSet()
 
-            // modelsToDownload contains sd15-t2i, sdxl-t2i, and juggernaut-xl-t2i diffusion members.
-            assertTrue(ModelPackTestFixtures.DIFFUSION_SHA in downloadShas)
-            assertTrue(ModelPackTestFixtures.SDXL_DIFFUSION_SHA in downloadShas)
-            assertTrue(ModelPackTestFixtures.JUGGERNAUT_DIFFUSION_SHA in downloadShas)
-            // utilityAssets contains SD15_QNN_PACK, SDXL_QNN_PACK, and JUGGERNAUT_XL_QNN_PACK.
+            // Optional image packs never enter the startup download queue.
+            assertTrue(result.modelsToDownload.isEmpty())
+            // checkModelsUseCase scans all three eligible packs on Gen3+ for on-disk sync.
             assertTrue(UtilityType.SD15_QNN_PACK in utilityTypes)
             assertTrue(UtilityType.SDXL_QNN_PACK in utilityTypes)
             assertTrue(UtilityType.JUGGERNAUT_XL_QNN_PACK in utilityTypes)
@@ -1052,18 +1040,18 @@ class InitializeModelsUseCaseTest {
             val result = useCase()
 
             val call = checkModelsUseCase.calls.last()
-            val downloadShas = result.modelsToDownload.map { it.metadata.sha256 }.toSet()
             val utilityTypes = call.utilityAssets.map { it.metadata.utilityType }.toSet()
             val expectedShas =
                 call.expectedModels.values
                     .map { it.metadata.sha256 }
                     .toSet()
 
-            // Startup gating passes only the Juggernaut diffusion slot asset to CheckModelsUseCase.
+            // Startup scan checks only the Juggernaut diffusion slot asset for on-disk sync.
             assertFalse(ModelPackTestFixtures.DIFFUSION_SHA in expectedShas)
             assertFalse(ModelPackTestFixtures.SDXL_DIFFUSION_SHA in expectedShas)
             assertTrue(ModelPackTestFixtures.JUGGERNAUT_DIFFUSION_SHA in expectedShas)
-            assertTrue(ModelPackTestFixtures.JUGGERNAUT_DIFFUSION_SHA in downloadShas)
+            // Optional packs never appear in startup modelsToDownload.
+            assertTrue(result.modelsToDownload.isEmpty())
             // utilityAssets contains no SD15_QNN_PACK or SDXL_QNN_PACK but keeps JUGGERNAUT_XL_QNN_PACK.
             assertFalse(UtilityType.SD15_QNN_PACK in utilityTypes)
             assertFalse(UtilityType.SDXL_QNN_PACK in utilityTypes)
@@ -1207,5 +1195,66 @@ class InitializeModelsUseCaseTest {
                         it.asset.metadata.sha256 == ModelPackTestFixtures.JUGGERNAUT_DIFFUSION_SHA
                 },
             )
+        }
+
+    @Test
+    fun `ENC-859 returning launch with API image slots and absent local packs yields no missing essentials`() =
+        runTest {
+            val whisper = ModelPackTestFixtures.whisperAsset()
+            val juggernaut = ModelPackTestFixtures.juggernautDiffusionAsset()
+            val juggernautQnn = ModelPackTestFixtures.juggernautQnnPackUtilityAsset()
+            val catalog =
+                ParsedModelCatalog(
+                    assets = listOf(whisper, juggernaut, juggernautQnn),
+                    packs = listOf(ModelPackTestFixtures.juggernautPack()),
+                )
+            modelConfigFetcher.parsedCatalogResult = Result.success(catalog)
+            activeModelProvider.configurationsByType[ModelType.IMAGE_GENERATION] = activeConfig(isLocal = false)
+            activeModelProvider.configurationsByType[ModelType.IMAGE_EDIT] = activeConfig(isLocal = false)
+
+            // Whisper is present on disk, while optional Juggernaut pack members are absent.
+            checkModelsUseCase.result =
+                DownloadModelsResult(
+                    allModels = mapOf(ModelType.IMAGE_EDIT to juggernaut),
+                    utilityAssets = listOf(whisper, juggernautQnn),
+                    modelsToDownload = listOf(juggernaut, juggernautQnn),
+                    scanResult = ModelScanResult(listOf(juggernaut, juggernautQnn), emptyMap(), false),
+                )
+
+            val result = useCase()
+
+            assertFalse(result.hasMissingEssentials)
+            assertTrue(result.modelsToDownload.isEmpty())
+            assertTrue(result.scanResult.allValid)
+            assertEquals(listOf(whisper), result.utilityAssets)
+            assertTrue(modelDownloadOrchestrator.initializeCalls.last().modelsToDownload.isEmpty())
+        }
+
+    @Test
+    fun `ENC-859 missing essential asset surfaces only essentials in startup modelsToDownload`() =
+        runTest {
+            val whisper = ModelPackTestFixtures.whisperAsset()
+            val juggernaut = ModelPackTestFixtures.juggernautDiffusionAsset()
+            val juggernautQnn = ModelPackTestFixtures.juggernautQnnPackUtilityAsset()
+            val catalog =
+                ParsedModelCatalog(
+                    assets = listOf(whisper, juggernaut, juggernautQnn),
+                    packs = listOf(ModelPackTestFixtures.juggernautPack()),
+                )
+            modelConfigFetcher.parsedCatalogResult = Result.success(catalog)
+
+            checkModelsUseCase.result =
+                DownloadModelsResult(
+                    allModels = mapOf(ModelType.IMAGE_EDIT to juggernaut),
+                    utilityAssets = listOf(whisper, juggernautQnn),
+                    modelsToDownload = listOf(whisper, juggernaut, juggernautQnn),
+                    scanResult = ModelScanResult(listOf(whisper, juggernaut, juggernautQnn), emptyMap(), false),
+                )
+
+            val result = useCase()
+
+            assertTrue(result.hasMissingEssentials)
+            assertEquals(listOf(whisper), result.modelsToDownload)
+            assertEquals(listOf(whisper), modelDownloadOrchestrator.initializeCalls.last().modelsToDownload)
         }
 }

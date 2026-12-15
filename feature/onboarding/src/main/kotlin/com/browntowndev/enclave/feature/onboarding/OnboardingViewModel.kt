@@ -7,7 +7,6 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.application.usecase.onboarding.CompleteOnboardingUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ConfirmAgeUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticErrorTrackingUseCase
-import com.browntowndev.enclave.domain.model.download.LocalImagePackDownloadPolicy
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
@@ -624,9 +623,8 @@ class OnboardingViewModel
 
                 // Save deferred Media provider if configured (assigns defaults
                 // when the draft asks to be used as default).
-                val mediaSlots: Set<ModelType>
                 try {
-                    mediaSlots = mediaCoordinator.saveConfiguredMediaProvider(latestState)
+                    mediaCoordinator.saveConfiguredMediaProvider(latestState)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -644,23 +642,9 @@ class OnboardingViewModel
                     return@launch
                 }
 
-                val apiSlots = mutableSetOf<ModelType>()
-                if (latestState.selectedModelChoice == ModelChoice.API) {
-                    apiSlots.addAll(BulkAssignApiProviderUseCase.TEXT_SLOTS)
-                    apiSlots.add(ModelType.VISION)
-                }
-                apiSlots.addAll(mediaSlots)
-                // ENC-767: the API choice means no local models at all, and a
-                // configured cloud media provider means image generation is
-                // API-supplied either way; mark the local image slots as API
-                // slots so local image packs are suppressed for these users.
-                if (latestState.selectedModelChoice == ModelChoice.API || latestState.isMediaConfigured) {
-                    apiSlots.addAll(LocalImagePackDownloadPolicy.LOCAL_IMAGE_SLOTS)
-                }
-
                 completeOnboarding()
                 _uiState.update { it.copy(isSaving = false, saveError = null) }
-                _events.send(OnboardingEvent.NavigateToChat(latestState.selectedModelChoice, apiSlots))
+                _events.send(OnboardingEvent.NavigateToChat)
             }
         }
 

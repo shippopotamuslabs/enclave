@@ -214,8 +214,11 @@ open class InitializeModelsUseCase
                 )
 
             if (modelsResult.scanResult.directoryError) {
-                modelDownloadOrchestrator.initializeWithStartupResult(modelsResult)
-                return modelsResult
+                return finalizeStartupResult(
+                    result = modelsResult,
+                    suppressImageGenerationSlot = suppressImageGenerationSlot,
+                    suppressImageEditSlot = suppressImageEditSlot,
+                )
             }
 
             val remoteShaMap = remoteAssets.associateBy { it.metadata.sha256 }
@@ -269,15 +272,11 @@ open class InitializeModelsUseCase
                     imageGenerationPackMemberSha256s = imageGenPackMemberShas,
                     imageEditPackMemberSha256s = imageEditPackMemberShas,
                 )
-            val startupResult =
-                LocalImagePackDownloadPolicy.applySlotDownloadSuppression(
-                    result = startupResultWithAvailableModels,
-                    suppressImageGenerationSlot = suppressImageGenerationSlot,
-                    suppressImageEditSlot = suppressImageEditSlot,
-                )
-
-            modelDownloadOrchestrator.initializeWithStartupResult(startupResult)
-            return startupResult
+            return finalizeStartupResult(
+                result = startupResultWithAvailableModels,
+                suppressImageGenerationSlot = suppressImageGenerationSlot,
+                suppressImageEditSlot = suppressImageEditSlot,
+            )
         }
 
         private suspend fun persistUtilityAsset(asset: LocalModelAsset) {
@@ -355,21 +354,29 @@ open class InitializeModelsUseCase
                     imageGenerationPackMemberSha256s = fallbackImageGenShas,
                     imageEditPackMemberSha256s = fallbackImageEditShas,
                 )
-            if (modelsResult.scanResult.directoryError) {
-                modelDownloadOrchestrator.initializeWithStartupResult(modelsResult)
-                return modelsResult
-            }
-            val startupResult =
-                LocalImagePackDownloadPolicy.applySlotDownloadSuppression(
-                    result = modelsResult,
-                    suppressImageGenerationSlot = suppressImageGenerationSlot,
-                    suppressImageEditSlot = suppressImageEditSlot,
-                )
-            modelDownloadOrchestrator.initializeWithStartupResult(startupResult)
-            return startupResult
+            return finalizeStartupResult(
+                result = modelsResult,
+                suppressImageGenerationSlot = suppressImageGenerationSlot,
+                suppressImageEditSlot = suppressImageEditSlot,
+            )
         }
 
-        private fun augmentSd15QnnPackUtilities(
+        private fun finalizeStartupResult(
+        result: DownloadModelsResult,
+        suppressImageGenerationSlot: Boolean,
+        suppressImageEditSlot: Boolean,
+    ): DownloadModelsResult {
+        val startupResult =
+            LocalImagePackDownloadPolicy.applyStartupDownloadPolicy(
+                result = result,
+                suppressImageGenerationSlot = suppressImageGenerationSlot,
+                suppressImageEditSlot = suppressImageEditSlot,
+            )
+        modelDownloadOrchestrator.initializeWithStartupResult(startupResult)
+        return startupResult
+    }
+
+    private fun augmentSd15QnnPackUtilities(
             utilities: List<LocalModelAsset>,
             suppressImageGenerationDownloads: Boolean,
             hasLocalImageGenerationSlot: Boolean,

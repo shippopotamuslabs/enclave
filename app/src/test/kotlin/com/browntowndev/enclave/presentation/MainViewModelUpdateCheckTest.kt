@@ -1,38 +1,10 @@
 package com.browntowndev.enclave.presentation
 
-import com.browntowndev.enclave.core.testing.FakeAuthManager
-import com.browntowndev.enclave.core.testing.FakeBiometricPort
-import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
-import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.core.testing.FakeInstalledAppVersionPort
-import com.browntowndev.enclave.core.testing.FakeSyncOrchestrator
-import com.browntowndev.enclave.core.testing.FakeUpdateCheckPreferencesPort
-import com.browntowndev.enclave.core.testing.FakeUpdateMetadataPort
-import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.update.LatestRelease
-import com.browntowndev.enclave.application.usecase.FakeSettingsPort
-import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
-import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
-import com.browntowndev.enclave.application.usecase.security.DecryptBiometricDekUseCase
-import com.browntowndev.enclave.application.usecase.security.GetBiometricDecryptCipherUseCase
-import com.browntowndev.enclave.application.usecase.security.GetBiometricEncryptCipherUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
-import com.browntowndev.enclave.application.usecase.security.StoreBiometricDekUseCase
-import com.browntowndev.enclave.application.usecase.security.VaultSessionInteractor
-import com.browntowndev.enclave.application.usecase.update.CheckForAppUpdateUseCase
-import com.browntowndev.enclave.application.usecase.update.DismissAppUpdateUseCase
-import com.browntowndev.enclave.testing.FakeAdoptCloudVaultUseCase
-import com.browntowndev.enclave.testing.FakeBiometricCipherPort
-import com.browntowndev.enclave.testing.FakeBootstrapCloudVaultFromLocalUseCase
-import com.browntowndev.enclave.testing.FakeCreateVaultUseCase
-import com.browntowndev.enclave.testing.FakeDetectVaultReconciliationStateUseCase
-import com.browntowndev.enclave.testing.FakeInitializeModelsUseCase
-import com.browntowndev.enclave.testing.FakeLoggingPort
-import com.browntowndev.enclave.testing.FakeStartCloudSyncListeningUseCase
-import com.browntowndev.enclave.testing.FakeUnlockVaultUseCase
-import com.browntowndev.enclave.testing.FakeViewModelErrorHandler
+import com.browntowndev.enclave.testing.MainViewModelTestFixture
 import com.browntowndev.enclave.testing.emptyModelsResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
@@ -62,59 +34,23 @@ class MainViewModelUpdateCheckTest {
     @RegisterExtension
     val mainDispatcherRule = MainDispatcherRule(testDispatcher)
 
-    private val events = mutableListOf<String>()
+    private val fixture = MainViewModelTestFixture().apply { clock = TestClock(1_000_000_000L) }
 
-    private val authManager = FakeAuthManager()
-    private val initializeModelsUseCase = FakeInitializeModelsUseCase(events)
-    private val cryptoManager = FakeCryptoManagerPort()
-    private val cloudSyncPort = FakeCloudSyncPort()
-    private val vaultMetadataPort = FakeVaultMetadataPort()
-    private val biometricPort = FakeBiometricPort()
-    private val cipherPort = FakeBiometricCipherPort()
-    private val loggingPort = FakeLoggingPort()
-    private val errorHandler = FakeViewModelErrorHandler()
-    private val syncOrchestrator = FakeSyncOrchestrator()
-    private val startCloudSyncListeningUseCase = FakeStartCloudSyncListeningUseCase(events)
+    private val initializeModelsUseCase get() = fixture.fakeInitializeModelsUseCase
+    private val cryptoManager get() = fixture.cryptoManager
+    private val vaultMetadataPort get() = fixture.vaultMetadataPort
+    private val syncOrchestrator get() = fixture.syncOrchestrator
+    private val startCloudSyncListeningUseCase get() = fixture.startCloudSyncListeningUseCase
 
-    private val updateMetadata = FakeUpdateMetadataPort()
-    private val installedVersion = FakeInstalledAppVersionPort()
-    private val updatePrefs = FakeUpdateCheckPreferencesPort()
-    private val clock = TestClock(1_000_000_000L)
+    private val updateMetadata get() = fixture.updateMetadataPort
+    private val installedVersion get() = fixture.installedAppVersionPort
+    private val updatePrefs get() = fixture.updateCheckPreferencesPort
 
-    private val settingsRepository = FakeSettingsPort()
+    private val settingsRepository get() = fixture.settingsPort
 
     private lateinit var viewModel: MainViewModel
 
-    private fun createViewModel(): MainViewModel {
-        val vaultSession =
-            VaultSessionInteractor(
-                cryptoManager = cryptoManager,
-                cloudSyncPort = cloudSyncPort,
-                vaultMetadataPort = vaultMetadataPort,
-                biometricPort = biometricPort,
-                settingsRepository = settingsRepository,
-                syncOrchestrator = syncOrchestrator,
-            )
-        return MainViewModel(
-            GetAuthStateUseCase(authManager),
-            LoginWithGoogleUseCase(authManager),
-            initializeModelsUseCase,
-            vaultSession,
-            GetBiometricEncryptCipherUseCase(cipherPort),
-            GetBiometricDecryptCipherUseCase(cipherPort),
-            StoreBiometricDekUseCase(cipherPort),
-            DecryptBiometricDekUseCase(cipherPort),
-            FakeCreateVaultUseCase(),
-            FakeUnlockVaultUseCase(),
-            FakeDetectVaultReconciliationStateUseCase(),
-            FakeAdoptCloudVaultUseCase(events),
-            FakeBootstrapCloudVaultFromLocalUseCase(events),
-            loggingPort,
-            errorHandler,
-            CheckForAppUpdateUseCase(updateMetadata, installedVersion, updatePrefs, clock),
-            DismissAppUpdateUseCase(updatePrefs),
-        )
-    }
+    private fun createViewModel(): MainViewModel = fixture.createViewModel()
 
     @BeforeEach
     fun setUp() {

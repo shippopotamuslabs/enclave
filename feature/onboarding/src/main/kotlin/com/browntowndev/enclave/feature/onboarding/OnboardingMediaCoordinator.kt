@@ -26,7 +26,6 @@ import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.mediaModelTypesFor
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
-import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -128,11 +127,10 @@ internal class OnboardingMediaCoordinator(
     /**
      * Persists the confirmed media draft and, when the draft asks to be used
      * as default, assigns it for each task-derived model type (falling back
-     * to the capability legacy type), mirroring Settings. Returns the model
-     * types the saved asset serves; empty when media was not configured.
+     * to the capability legacy type), mirroring Settings. No-ops when media was not configured.
      */
-    suspend fun saveConfiguredMediaProvider(state: OnboardingUiState): Set<ModelType> {
-        if (!state.isMediaConfigured) return emptySet()
+    suspend fun saveConfiguredMediaProvider(state: OnboardingUiState) {
+        if (!state.isMediaConfigured) return
         val draft = state.mediaProviderAssetDraft
         val asset =
             MediaProviderAsset(
@@ -160,7 +158,6 @@ internal class OnboardingMediaCoordinator(
                 ).failureOrNull()?.let { throw it }
             }
         }
-        return modelTypes
     }
 
     private fun launchFetchMediaModels() {

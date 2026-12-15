@@ -31,4 +31,8 @@ data class DownloadModelsResult(
      * SHA-256 hashes of all members in [ModelType.IMAGE_EDIT] catalog packs.
      */
     val imageEditPackMemberSha256s: Set<String> = emptySet(),
-)
+) {
+    /** Whether any essential (mandatory startup-gating) asset still needs downloading. */
+    val hasMissingEssentials: Boolean
+        get() = modelsToDownload.any { it.metadata.requirement.isEssential }
+}
