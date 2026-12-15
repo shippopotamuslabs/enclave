@@ -16,6 +16,9 @@ internal data class UtilityOnnxExecutionOutcome(
 /**
  * Synchronous ONNX Runtime executor invoked inside the isolated `:utility_onnx` service process
  * (and in JVM tests via `InProcessUtilityOnnxBackend`).
+ *
+ * Expects [UtilityOnnxGenerationRequest.userMessage] to be pre-truncated by [Lfm2UtilityOnnxRunner]
+ * and returns raw decoded output without re-truncating or trimming.
  */
 internal class DirectUtilityOnnxExecutor {
     private val lock = Any()

@@ -22,6 +22,11 @@ internal class Lfm2UtilityOnnxRunner(
 
     suspend fun isModelInstalled(): Boolean = resolveLfm2UtilityArtifacts(utilityModelFilePort) != null
 
+    /**
+     * Sole owner of utility-ONNX input/output normalization across the IPC boundary:
+     * truncates [userMessage] to `max_input_chars` before dispatch and trims/filters
+     * blank output after [UtilityOnnxExecutionBackend.generate] returns.
+     */
     suspend fun generate(
         configAssetPath: String,
         userMessage: String,
