@@ -611,17 +611,19 @@ abstract class BaseOpenAiSdkInferenceService(
                     sessionMessageCount = sessionMessages.size,
                 )
             promptCacheLog.logPromptCacheDiagnostics(
-                sequenceIndex = options.telemetrySequenceIndex,
-                inputTokens = response.inputTokens,
-                cacheReadInputTokens = response.cacheReadInputTokens,
-                messages = messages,
-                allowToolCall = allowToolCall,
-                toolCalls = toolCalls,
-                appendOnlyClears = appendOnly.clearCount,
-                appendOnlyLastClearReason = appendOnly.lastClearReason,
-                diagnosticsContext = diagnosticsContext,
-                wireJsonBody = OpenAiWireJsonSerializer.serializeBody(chatParams._body()),
-                sidecarCapture = sidecarCaptureForDiagnostics,
+                OpenAiPromptCacheLog.Turn(
+                    sequenceIndex = options.telemetrySequenceIndex,
+                    inputTokens = response.inputTokens,
+                    cacheReadInputTokens = response.cacheReadInputTokens,
+                    messages = messages,
+                    allowToolCall = allowToolCall,
+                    toolCalls = toolCalls,
+                    appendOnlyClears = appendOnly.clearCount,
+                    appendOnlyLastClearReason = appendOnly.lastClearReason,
+                    diagnosticsContext = diagnosticsContext,
+                    wireJsonBody = OpenAiWireJsonSerializer.serializeBody(chatParams._body()),
+                    sidecarCapture = sidecarCaptureForDiagnostics,
+                ),
             )
 
             val telemetry =
