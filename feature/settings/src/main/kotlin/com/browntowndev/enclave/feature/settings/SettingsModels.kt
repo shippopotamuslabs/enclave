@@ -215,6 +215,14 @@ data class FeedbackUiState(
     val feedbackText: String = "",
 )
 
+enum class OptionalPackStatusUi {
+    NOT_CHOSEN,
+    DECLINED,
+    CHOSEN,
+    DOWNLOADED,
+    FAILED,
+}
+
 @Immutable
 data class ModelPackUi(
     val packId: String,
@@ -226,6 +234,8 @@ data class ModelPackUi(
     val isDiffusionSoftDeleted: Boolean,
     val disabledReason: String? = null,
     val isEligible: Boolean = true,
+    val status: OptionalPackStatusUi = OptionalPackStatusUi.NOT_CHOSEN,
+    val statusLabel: String? = null,
 )
 
 @Immutable

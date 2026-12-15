@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelPackVerifierPort
+import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelPort
 import com.browntowndev.enclave.domain.model.config.UtilityModelId
 import com.browntowndev.enclave.domain.model.config.UtilityModelMetadata
@@ -13,6 +14,8 @@ import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
+import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
+import com.browntowndev.enclave.domain.model.download.OptionalPackStatus
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendKind
@@ -33,6 +36,7 @@ class GetModelPacksForSettingsUseCaseTest {
     private lateinit var localModelRepository: FakeLocalModelPort
     private lateinit var utilityModelRepository: FakeUtilityModelPort
     private lateinit var capabilityPort: FakeLocalImageGenerationCapability
+    private lateinit var optionalPackDecisionPort: FakeOptionalPackDecisionPort
     private lateinit var useCase: GetModelPacksForSettingsUseCase
 
     @BeforeEach
@@ -45,6 +49,7 @@ class GetModelPacksForSettingsUseCaseTest {
         localModelRepository = FakeLocalModelPort()
         utilityModelRepository = FakeUtilityModelPort()
         capabilityPort = FakeLocalImageGenerationCapability()
+        optionalPackDecisionPort = FakeOptionalPackDecisionPort()
         val resolveModelCatalog = ResolveModelCatalogUseCase(modelConfigFetcher)
         useCase =
             GetModelPacksForSettingsUseCase(
@@ -54,6 +59,7 @@ class GetModelPacksForSettingsUseCaseTest {
                 localModelRepository,
                 utilityModelRepository,
                 capabilityPort,
+                optionalPackDecisionPort,
             )
     }
 
@@ -336,6 +342,97 @@ class GetModelPacksForSettingsUseCaseTest {
 
             assertTrue(rows.isEmpty())
         }
+
+    @Test
+    fun `declined incomplete pack surfaces DECLINED status with download action`() =
+        runTest {
+            capabilityPort.capabilities = eligibleSd15Capabilities()
+            optionalPackDecisionPort.setDecision(ModelPackTestFixtures.PACK_ID, OptionalPackDecision.DECLINED)
+            modelPackVerifier.completenessByPackId[ModelPackTestFixtures.PACK_ID] =
+                ModelPackCompleteness(
+                    packId = ModelPackTestFixtures.PACK_ID,
+                    installedCount = 0,
+                    totalCount = 1,
+                    isComplete = false,
+                    members = emptyList(),
+                )
+
+            val row = useCase().single()
+
+            assertEquals(OptionalPackStatus.DECLINED, row.status)
+            assertTrue(row.showDownloadAction)
+        }
+
+    @Test
+    fun `chosen complete registered pack surfaces DOWNLOADED and hides download action`() =
+        runTest {
+            capabilityPort.capabilities = eligibleSd15Capabilities()
+            optionalPackDecisionPort.setDecision(ModelPackTestFixtures.PACK_ID, OptionalPackDecision.CHOSEN)
+            modelPackVerifier.completenessByPackId[ModelPackTestFixtures.PACK_ID] =
+                ModelPackCompleteness(
+                    packId = ModelPackTestFixtures.PACK_ID,
+                    installedCount = 1,
+                    totalCount = 1,
+                    isComplete = true,
+                    members = emptyList(),
+                )
+
+            val row = useCase().single()
+
+            assertEquals(OptionalPackStatus.DOWNLOADED, row.status)
+            assertFalse(row.showDownloadAction)
+        }
+
+    @Test
+    fun `chosen pack with failed download surfaces FAILED status and keeps download action`() =
+        runTest {
+            capabilityPort.capabilities = eligibleSd15Capabilities()
+            optionalPackDecisionPort.setDecision(ModelPackTestFixtures.PACK_ID, OptionalPackDecision.CHOSEN)
+            modelPackVerifier.completenessByPackId[ModelPackTestFixtures.PACK_ID] =
+                ModelPackCompleteness(
+                    packId = ModelPackTestFixtures.PACK_ID,
+                    installedCount = 0,
+                    totalCount = 1,
+                    isComplete = false,
+                    members = emptyList(),
+                )
+
+            val row = useCase(failedDownloadShas = setOf(ModelPackTestFixtures.DIFFUSION_SHA.uppercase())).single()
+
+            assertEquals(OptionalPackStatus.FAILED, row.status)
+            assertTrue(row.showDownloadAction)
+        }
+
+    @Test
+    fun `chosen incomplete pack without failed file surfaces CHOSEN status and download action`() =
+        runTest {
+            capabilityPort.capabilities = eligibleSd15Capabilities()
+            optionalPackDecisionPort.setDecision(ModelPackTestFixtures.PACK_ID, OptionalPackDecision.CHOSEN)
+            modelPackVerifier.completenessByPackId[ModelPackTestFixtures.PACK_ID] =
+                ModelPackCompleteness(
+                    packId = ModelPackTestFixtures.PACK_ID,
+                    installedCount = 0,
+                    totalCount = 1,
+                    isComplete = false,
+                    members = emptyList(),
+                )
+
+            val row = useCase().single()
+
+            assertEquals(OptionalPackStatus.CHOSEN, row.status)
+            assertTrue(row.showDownloadAction)
+        }
+
+    private fun eligibleSd15Capabilities() =
+        LocalImageGenerationCapabilities(
+            npuAvailable = LocalImageGenTriState.YES,
+            sd15NpuSupported = LocalImageGenTriState.YES,
+            sd15CpuSupported = LocalImageGenTriState.YES,
+            sdxlNpuSupported = LocalImageGenTriState.NO,
+            recommendedBackend = LocalImageGenerationBackendKind.QNN_NPU,
+            recommendedModelId = LocalImageGenerationModelId.SD15_QNN,
+            diagnostics = emptyList(),
+        )
 
     private fun utilityMetadata(
         type: UtilityType,

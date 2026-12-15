@@ -113,12 +113,21 @@ internal class SettingsViewModel
                     snapshot != null && (snapshot.isTerminalSuccess || snapshot.isTerminalFailure)
                 }.distinctUntilChanged()
 
+        private val optionalPackDecisionsFlow = localModelUseCases.observeOptionalPackDecisions()
+        private val failedDownloadShasFlow = localModelUseCases.observeFailedDownloadShas()
+
         @OptIn(ExperimentalCoroutinesApi::class)
         private val modelPackRowsFlow =
-            combine(localModelAssetsFlow, utilityModelsFlow, downloadTerminalEventsFlow) { _, _, _ ->
-                Unit
-            }.flatMapLatest {
-                flow { emit(localModelUseCases.getModelPacksForSettings()) }
+            combine(
+                localModelAssetsFlow,
+                utilityModelsFlow,
+                downloadTerminalEventsFlow,
+                optionalPackDecisionsFlow,
+                failedDownloadShasFlow,
+            ) { _, _, _, _, failedShas ->
+                failedShas
+            }.flatMapLatest { failedShas ->
+                flow { emit(localModelUseCases.getModelPacksForSettings(failedShas)) }
             }
         private val memoriesFlow =
             memoriesUseCases.getAllMemoriesFlow().map { memories ->

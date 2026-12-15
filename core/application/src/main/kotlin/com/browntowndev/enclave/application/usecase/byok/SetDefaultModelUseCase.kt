@@ -9,14 +9,18 @@ import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
-import com.browntowndev.enclave.domain.model.download.ModelPackRole
+import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
+import com.browntowndev.enclave.domain.model.download.resolveCatalogPackId
+import com.browntowndev.enclave.domain.model.download.resolveOptionalPackId
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilityPolicy
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
 import com.browntowndev.enclave.domain.model.media.LocalStableDiffusionModelPolicy
+import com.browntowndev.enclave.application.port.download.OptionalPackDecisionPort
 import com.browntowndev.enclave.application.port.media.GpuCapabilityPort
 import com.browntowndev.enclave.application.port.media.LOCAL_IMAGE_GENERATION_UNSUPPORTED_MESSAGE
 import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapabilityPort
@@ -111,6 +115,7 @@ class SetDefaultModelUseCaseImpl
         private val gpuCapabilityPort: GpuCapabilityPort,
         private val capabilityPort: LocalImageGenerationCapabilityPort,
         private val localStableDiffusionTargetResolver: LocalStableDiffusionTargetResolver,
+        private val optionalPackDecisionPort: OptionalPackDecisionPort,
     ) : SetDefaultModelUseCase {
         companion object {
             const val PACK_NOT_COMPLETE_MESSAGE =
@@ -160,7 +165,12 @@ class SetDefaultModelUseCaseImpl
                         mediaSlotOutcome(localConfigId, apiConfigId, ttsProviderId, mediaProviderId)
                     else -> SetDefaultModelOutcome.Success
                 }
-            if (rejection != SetDefaultModelOutcome.Success) return rejection
+            if (rejection != SetDefaultModelOutcome.Success) {
+                if (rejection is SetDefaultModelOutcome.PackNotComplete && localConfigId != null) {
+                    clearDeclinedPackDecision(localConfigId)
+                }
+                return rejection
+            }
 
             defaultModelRepository.setDefault(
                 modelType,
@@ -170,7 +180,32 @@ class SetDefaultModelUseCaseImpl
                 mediaProviderId,
                 liveVoiceProviderId,
             )
+            if (localConfigId != null) {
+                recordChosenPackDecision(localConfigId)
+            }
             return SetDefaultModelOutcome.Success
+        }
+
+        private suspend fun recordChosenPackDecision(localConfigId: LocalModelConfigurationId) {
+            val packId = resolveOptionalPackIdForConfig(localConfigId) ?: return
+            suspendRunCatching {
+                optionalPackDecisionPort.setDecision(packId, OptionalPackDecision.CHOSEN)
+            }
+        }
+
+        private suspend fun clearDeclinedPackDecision(localConfigId: LocalModelConfigurationId) {
+            val packId = resolveOptionalPackIdForConfig(localConfigId) ?: return
+            suspendRunCatching {
+                if (optionalPackDecisionPort.getDecision(packId) == OptionalPackDecision.DECLINED) {
+                    optionalPackDecisionPort.setDecision(packId, OptionalPackDecision.NOT_CHOSEN)
+                }
+            }
+        }
+
+        private suspend fun resolveOptionalPackIdForConfig(localConfigId: LocalModelConfigurationId): String? {
+            val asset = localModelRepository.getAssetByConfigId(localConfigId) ?: return null
+            if (asset.metadata.requirement.isEssential) return null
+            return resolveOptionalPackId(asset, resolveModelCatalog().getOrNull())
         }
 
         private suspend fun chatSlotOutcome(apiConfigId: ApiModelConfigurationId): SetDefaultModelOutcome {
@@ -353,22 +388,14 @@ class SetDefaultModelUseCaseImpl
         }
 
         private suspend fun imagePackCompletenessOutcome(asset: LocalModelAsset): SetDefaultModelOutcome {
-            val descriptorPackId = LocalImageGenerationModelRegistry.descriptorFor(asset)?.packId
-            if (descriptorPackId == null) {
-                val catalog =
-                    resolveModelCatalog().getOrElse { return SetDefaultModelOutcome.VerificationFailed(it) }
-                val catalogPackId =
-                    catalog.packs
-                        .firstOrNull { pack ->
-                            pack.members.any { member ->
-                                member.role == ModelPackRole.DIFFUSION &&
-                                    member.asset.metadata.sha256
-                                        .equals(asset.metadata.sha256, ignoreCase = true)
-                            }
-                        }?.packId ?: return SetDefaultModelOutcome.Success
-                return verifyPackOutcome(catalogPackId)
-            }
-            return verifyPackOutcome(descriptorPackId)
+            val packId =
+                resolveCatalogPackId(asset, catalog = null)
+                    ?: resolveCatalogPackId(
+                        asset,
+                        resolveModelCatalog().getOrElse { return SetDefaultModelOutcome.VerificationFailed(it) },
+                    )
+                    ?: return SetDefaultModelOutcome.Success
+            return verifyPackOutcome(packId)
         }
 
         private suspend fun verifyPackOutcome(packId: String): SetDefaultModelOutcome {

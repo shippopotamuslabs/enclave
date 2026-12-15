@@ -6,11 +6,15 @@ import com.browntowndev.enclave.domain.model.download.LocalImagePackIds
 import com.browntowndev.enclave.domain.model.download.ModelPack
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
 import com.browntowndev.enclave.domain.model.download.ModelPackRole
+import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
+import com.browntowndev.enclave.domain.model.download.OptionalPackStatus
+import com.browntowndev.enclave.domain.model.download.resolveOptionalPackStatus
 import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendLabels
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
 import com.browntowndev.enclave.application.port.download.ModelPackVerifierPort
+import com.browntowndev.enclave.application.port.download.OptionalPackDecisionPort
 import com.browntowndev.enclave.application.port.media.LOCAL_ON_DEVICE_IMAGE_GENERATION_ENABLED
 import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapabilityPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
@@ -29,6 +33,7 @@ data class ModelPackSettingsRow(
     val isEligible: Boolean = true,
     /** SD 1.5 routes to the MNN CPU backend on this device (labels show "(CPU)"). */
     val sd15CpuFallbackActive: Boolean = false,
+    val status: OptionalPackStatus = OptionalPackStatus.NOT_CHOSEN,
 )
 
 open class GetModelPacksForSettingsUseCase
@@ -40,14 +45,15 @@ open class GetModelPacksForSettingsUseCase
         private val localModelRepository: LocalModelPort,
         private val utilityModelRepository: UtilityModelPort,
         private val capabilityPort: LocalImageGenerationCapabilityPort,
+        private val optionalPackDecisionPort: OptionalPackDecisionPort,
     ) {
-        open suspend operator fun invoke(): List<ModelPackSettingsRow> {
+        open suspend operator fun invoke(failedDownloadShas: Set<String> = emptySet()): List<ModelPackSettingsRow> {
             if (!LOCAL_ON_DEVICE_IMAGE_GENERATION_ENABLED) {
                 return emptyList()
             }
 
             val catalog = resolveModelCatalog().getOrNull()
-            val packs = catalog?.packs.orEmpty()
+            val packs = catalog?.packs.orEmpty().filterNot { it.isEssential }
             if (packs.isEmpty()) {
                 return emptyList()
             }
@@ -60,6 +66,8 @@ open class GetModelPacksForSettingsUseCase
 
             val capabilities = capabilityPort.getCapabilities()
             val sd15CpuFallbackActive = LocalImageGenerationBackendLabels.sd15CpuFallbackActive(capabilities)
+            val decisions = optionalPackDecisionPort.getDecisions()
+            val failedShas = failedDownloadShas.mapTo(mutableSetOf()) { it.lowercase() }
 
             return packs.map { pack ->
                 val completeness =
@@ -75,10 +83,10 @@ open class GetModelPacksForSettingsUseCase
                         ?.metadata
                         ?.sha256
                 val diffusionSoftDeleted = diffusionSha != null && diffusionSha in softDeletedDiffusionShas
+                val nonDiffusionMembers = pack.members.filter { it.role != ModelPackRole.DIFFUSION }
                 val areUtilityRegistryEntriesAbsent =
-                    pack.members
-                        .filter { it.role != ModelPackRole.DIFFUSION }
-                        .all { member ->
+                    nonDiffusionMembers.isNotEmpty() &&
+                        nonDiffusionMembers.all { member ->
                             val utilityType = member.asset.metadata.utilityType ?: return@all true
                             utilityModelRepository.getByUtilityType(utilityType) == null
                         }
@@ -87,6 +95,20 @@ open class GetModelPacksForSettingsUseCase
                     diffusionSoftDeleted ||
                         areUtilityRegistryEntriesAbsent ||
                         !completeness.isComplete
+                val decision = decisions[pack.packId] ?: OptionalPackDecision.NOT_CHOSEN
+                val hasFailedDownload =
+                    pack.members.any { it.asset.metadata.sha256.lowercase() in failedShas }
+                val isRegistered = !diffusionSoftDeleted && !areUtilityRegistryEntriesAbsent
+                val status =
+                    resolveOptionalPackStatus(
+                        decision = decision,
+                        isComplete = completeness.isComplete,
+                        isRegistered = isRegistered,
+                        hasFailedDownload = hasFailedDownload,
+                    )
+                val showDownloadAction =
+                    isEligible &&
+                        (hasFailedDownload || needsDownloadAction)
                 val displayPack =
                     if (pack.packId == LocalImagePackIds.SD15) {
                         pack.copy(
@@ -104,10 +126,11 @@ open class GetModelPacksForSettingsUseCase
                     completeness = completeness,
                     isDiffusionSoftDeleted = diffusionSoftDeleted,
                     areUtilityRegistryEntriesAbsent = areUtilityRegistryEntriesAbsent,
-                    showDownloadAction = isEligible && needsDownloadAction,
+                    showDownloadAction = showDownloadAction,
                     disabledReason = disabledReason,
                     isEligible = isEligible,
                     sd15CpuFallbackActive = sd15CpuFallbackActive,
+                    status = status,
                 )
             }
         }

@@ -14,6 +14,7 @@ import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelFileScanner
+import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
@@ -149,6 +150,7 @@ private class RecordingDeleteModelPackUseCase(
         FakeUtilityModelPort(),
         FakeModelFileScanner(),
         ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
+        FakeOptionalPackDecisionPort(),
     ) {
     data class Call(
         val packId: String,
