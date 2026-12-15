@@ -1,13 +1,18 @@
 package com.browntowndev.enclave.core.infrastructure.inference.titlegen
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.core.infrastructure.inference.FakeUtilityModelFilePort
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.FakeUtilityModelAssets
+import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.InProcessUtilityOnnxBackend
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityModelAssets
+import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityOnnxExecutionBackend
+import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityOnnxGenerationRequest
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityOnnxLoadCoordinator
+import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.computeUtilityOnnxTimeoutMs
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.domain.model.config.UtilityType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -21,6 +26,7 @@ class OnnxChatTitleGeneratorTest {
     @BeforeEach
     fun setup() {
         utilityModelFilePort = FakeUtilityModelFilePort()
+        val loggingPort = FakeLoggingPort()
         titleGenerator =
             OnnxChatTitleGenerator(
                 assets =
@@ -30,7 +36,8 @@ class OnnxChatTitleGeneratorTest {
                     ),
                 utilityModelFilePort = utilityModelFilePort,
                 loadCoordinator = UtilityOnnxLoadCoordinator(),
-                loggingPort = FakeLoggingPort(),
+                backend = InProcessUtilityOnnxBackend(loggingPort, "OnnxChatTitleGen"),
+                loggingPort = loggingPort,
             )
     }
 
@@ -123,9 +130,52 @@ class OnnxChatTitleGeneratorTest {
             assertNull(result)
         }
 
+    @Test
+    fun truncatesPromptToMaxInputCharsAndTrimsBackendOutput() =
+        runTest {
+            var capturedRequest: UtilityOnnxGenerationRequest? = null
+            val generator =
+                generatorWith(
+                    assets =
+                        FakeUtilityModelAssets(
+                            "models/chat_title_generator/model_config.json" to
+                                """{"instruction":"Title: ","max_input_chars":5,"max_output_tokens":24}""",
+                        ),
+                    backend =
+                        UtilityOnnxExecutionBackend { request ->
+                            capturedRequest = request
+                            "  Sourdough Bread  "
+                        },
+                )
+
+            val result = generator.generateTitle("1234567890")
+
+            assertEquals("12345", capturedRequest?.userMessage)
+            assertEquals("Sourdough Bread", result)
+            assertTrue((capturedRequest?.timeoutMs ?: 0L) >= 30_000L)
+        }
+
+    @Test
+    fun compactionConfigReceivesLargerTimeoutBudgetThanTitleGeneration() {
+        val titleTimeout =
+            computeUtilityOnnxTimeoutMs(
+                TitleGenAssetConfig.parse("""{"max_input_chars":1500,"max_output_tokens":24}"""),
+            )
+        val compactionTimeout =
+            computeUtilityOnnxTimeoutMs(
+                TitleGenAssetConfig.parse("""{"max_input_chars":28000,"max_output_tokens":768}"""),
+            )
+
+        assertTrue(
+            compactionTimeout > titleTimeout && compactionTimeout >= 180_000L,
+            "Expected compaction timeout ($compactionTimeout) >> title timeout ($titleTimeout)",
+        )
+    }
+
     private fun generatorWith(
         assets: UtilityModelAssets,
         loggingPort: FakeLoggingPort = FakeLoggingPort(),
+        backend: UtilityOnnxExecutionBackend = InProcessUtilityOnnxBackend(loggingPort, "OnnxChatTitleGen"),
     ): OnnxChatTitleGenerator =
         OnnxChatTitleGenerator(
             assets = assets,
@@ -136,6 +186,7 @@ class OnnxChatTitleGeneratorTest {
                     utilityPaths[UtilityType.TITLE_GENERATOR_TOKENIZER] = "path/to/tokenizer"
                 },
             loadCoordinator = UtilityOnnxLoadCoordinator(),
+            backend = backend,
             loggingPort = loggingPort,
         )
 }

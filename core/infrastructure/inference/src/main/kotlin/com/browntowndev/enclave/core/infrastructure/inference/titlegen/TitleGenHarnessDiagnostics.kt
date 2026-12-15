@@ -159,7 +159,7 @@ object TitleGenHarnessDiagnostics {
                         session = openSession,
                         tokenizer = tokenizer,
                         config = config,
-                        userMessage = userPrompt,
+                        userMessage = userPrompt.take(config.maxInputChars),
                         loggingPort = loggingPort,
                     )
                 val sanitized = ChatTitleSanitizer.sanitize(generation.rawDecode)
