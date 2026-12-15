@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.download
 
 import androidx.compose.runtime.Immutable
+import com.browntowndev.enclave.domain.model.config.CatalogAssetRequirement
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -8,10 +9,11 @@ import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
+import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
 import com.browntowndev.enclave.domain.model.download.FileStatus
-import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
+import com.browntowndev.enclave.domain.model.download.OptionalPackDownloadStatus
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
@@ -24,6 +26,43 @@ enum class DownloadStatusUi {
 enum class FileStatusUi {
     QUEUED, DOWNLOADING, COMPLETE, FAILED, PAUSED,
 }
+
+/** Presentation status for an opt-in optional pack on [ModelDownloadScreen] (ENC-856). */
+enum class OptionalPackStatusUi {
+    IDLE, QUEUED, DOWNLOADING, FINALIZING, COMPLETE, FAILED, SKIPPED,
+}
+
+fun OptionalPackDownloadStatus.toUi(): OptionalPackStatusUi =
+    when (this) {
+        OptionalPackDownloadStatus.IDLE -> OptionalPackStatusUi.IDLE
+        OptionalPackDownloadStatus.QUEUED -> OptionalPackStatusUi.QUEUED
+        OptionalPackDownloadStatus.DOWNLOADING -> OptionalPackStatusUi.DOWNLOADING
+        OptionalPackDownloadStatus.FINALIZING -> OptionalPackStatusUi.FINALIZING
+        OptionalPackDownloadStatus.COMPLETE -> OptionalPackStatusUi.COMPLETE
+        OptionalPackDownloadStatus.FAILED -> OptionalPackStatusUi.FAILED
+        OptionalPackDownloadStatus.SKIPPED -> OptionalPackStatusUi.SKIPPED
+    }
+
+@Immutable
+data class OptionalPackUiModel(
+    val packId: String,
+    val displayName: String,
+    val totalBytes: Long,
+    val bytesDownloaded: Long = 0L,
+    val progress: Float = 0f,
+    val speedMBs: Double? = null,
+    val postProcessProgress: Float? = null,
+    val status: OptionalPackStatusUi = OptionalPackStatusUi.IDLE,
+    val errorMessage: String? = null,
+)
+
+@Immutable
+data class SkipOptionalPackSheetUi(
+    val packId: String,
+    val displayName: String,
+    val isDownloading: Boolean,
+    val rememberDecision: Boolean = true,
+)
 
 fun DownloadStatus.toUi(): DownloadStatusUi =
     when (this) {
@@ -90,6 +129,7 @@ data class ModelScanResultUi(
     val allValid: Boolean,
     val directoryError: Boolean = false,
     val invalidModels: List<DownloadLocalModelAssetUi> = emptyList(),
+    val localZipInstallModels: List<DownloadLocalModelAssetUi> = emptyList(),
 )
 
 @Immutable
@@ -116,6 +156,7 @@ data class DownloadLocalModelMetadataUi(
     val mmprojLocalFileName: String? = null,
     val mmprojSha256: String? = null,
     val mmprojSizeInBytes: Long? = null,
+    val requirement: String,
 )
 
 @Immutable
@@ -168,6 +209,7 @@ private fun ModelScanResult.toUi(): ModelScanResultUi =
         allValid = allValid,
         directoryError = directoryError,
         invalidModels = invalidModels.map { it.toUi() },
+        localZipInstallModels = localZipInstallModels.map { it.toUi() },
     )
 
 private fun ModelScanResultUi.toDomain(): ModelScanResult =
@@ -177,6 +219,7 @@ private fun ModelScanResultUi.toDomain(): ModelScanResult =
         allValid = allValid,
         directoryError = directoryError,
         invalidModels = invalidModels.map { it.toDomain() },
+        localZipInstallModels = localZipInstallModels.map { it.toDomain() },
     )
 
 private fun LocalModelAsset.toUi(): DownloadLocalModelAssetUi =
@@ -209,6 +252,7 @@ private fun LocalModelMetadata.toUi(): DownloadLocalModelMetadataUi =
         mmprojLocalFileName = mmprojLocalFileName,
         mmprojSha256 = mmprojSha256,
         mmprojSizeInBytes = mmprojSizeInBytes,
+        requirement = requirement.name,
     )
 
 private fun DownloadLocalModelMetadataUi.toDomain(): LocalModelMetadata =
@@ -229,6 +273,7 @@ private fun DownloadLocalModelMetadataUi.toDomain(): LocalModelMetadata =
         mmprojLocalFileName = mmprojLocalFileName,
         mmprojSha256 = mmprojSha256,
         mmprojSizeInBytes = mmprojSizeInBytes,
+        requirement = CatalogAssetRequirement.valueOf(requirement),
     )
 
 private fun LocalModelConfiguration.toUi(): DownloadLocalModelConfigurationUi =

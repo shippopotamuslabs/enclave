@@ -7,9 +7,6 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -185,11 +181,20 @@ fun ModelDownloadScreen(
         // guard in the ViewModel prevents duplicate enqueuing.
     }
 
-    // Navigate to main UI when ready
-    LaunchedEffect(uiState.status) {
-        if (uiState.status == DownloadStatusUi.READY) {
+    // Navigate automatically only when no optional packs remain to be offered.
+    LaunchedEffect(uiState.autoNavigateOnReady) {
+        if (uiState.autoNavigateOnReady) {
             onReady()
         }
+    }
+
+    uiState.skipSheet?.let { sheet ->
+        SkipOptionalPackBottomSheet(
+            sheet = sheet,
+            onRememberChange = viewModel::setRememberSkipDecision,
+            onConfirm = viewModel::confirmSkipOptionalPack,
+            onDismiss = viewModel::dismissSkipOptionalPackSheet,
+        )
     }
 
     // Permission rationale dialog
@@ -208,19 +213,7 @@ fun ModelDownloadScreen(
     }
 
     DownloadScreenContent(
-        uiState =
-            DownloadUiState(
-                status = uiState.status,
-                overallProgress = uiState.overallProgress,
-                modelsTotal = uiState.modelsTotal,
-                modelsComplete = uiState.modelsComplete,
-                estimatedTimeRemaining = uiState.estimatedTimeRemaining,
-                currentSpeedMBs = uiState.currentSpeedMBs,
-                errorMessage = uiState.errorMessage,
-                postProcessProgress = uiState.postProcessProgress,
-            ),
-        wifiOnly = uiState.wifiOnly,
-        files = uiState.files,
+        uiState = uiState,
         hasPermission = hasNotificationPermission,
         onPause = { viewModel.pauseDownloads() },
         onResume = { viewModel.resumeDownloads() },
@@ -228,6 +221,10 @@ fun ModelDownloadScreen(
         onRetry = { viewModel.retryFailed() },
         onWifiOnlyChange = { viewModel.setWifiOnly(it) },
         onDownloadOnMobileData = { viewModel.downloadOnMobileData() },
+        onDownloadOptionalPack = viewModel::downloadOptionalPack,
+        onRetryOptionalPack = viewModel::retryOptionalPack,
+        onSkipOptionalPack = viewModel::requestSkipOptionalPack,
+        onContinue = onReady,
     )
 }
 
@@ -261,8 +258,6 @@ private fun fallbackDownloadModelsResult(): DownloadModelsResult =
 @Composable
 internal fun DownloadScreenContent(
     uiState: DownloadUiState,
-    wifiOnly: Boolean,
-    files: List<FileProgressUiModel>,
     hasPermission: Boolean,
     onPause: () -> Unit,
     onResume: () -> Unit,
@@ -270,6 +265,10 @@ internal fun DownloadScreenContent(
     onRetry: () -> Unit,
     onWifiOnlyChange: (Boolean) -> Unit,
     onDownloadOnMobileData: () -> Unit = {},
+    onDownloadOptionalPack: (String) -> Unit = {},
+    onRetryOptionalPack: (String) -> Unit = {},
+    onSkipOptionalPack: (String) -> Unit = {},
+    onContinue: () -> Unit = {},
 ) {
     EnclaveTabScaffold(
         horizontalPadding = 16.dp,
@@ -277,13 +276,15 @@ internal fun DownloadScreenContent(
         bottomBar = {
             DownloadControls(
                 status = uiState.status,
-                wifiOnly = wifiOnly,
+                wifiOnly = uiState.wifiOnly,
+                canContinue = uiState.canContinue,
                 onPause = onPause,
                 onResume = onResume,
                 onCancel = onCancel,
                 onRetry = onRetry,
                 onWifiOnlyChange = onWifiOnlyChange,
                 onDownloadOnMobileData = onDownloadOnMobileData,
+                onContinue = onContinue,
             )
         },
     ) { chrome ->
@@ -308,11 +309,15 @@ internal fun DownloadScreenContent(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // File list
+            // Essentials & optional packs list
             FileProgressList(
-                files = files,
+                files = uiState.files,
+                optionalPacks = uiState.optionalPacks,
                 downloadStatus = uiState.status,
                 postProcessProgress = uiState.postProcessProgress,
+                onDownloadOptionalPack = onDownloadOptionalPack,
+                onRetryOptionalPack = onRetryOptionalPack,
+                onSkipOptionalPack = onSkipOptionalPack,
                 modifier = Modifier.weight(1f),
             )
 
@@ -408,21 +413,10 @@ internal fun DownloadHeader(
                 trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
             )
         } else {
-            val animatedProgress by animateFloatAsState(
-                targetValue = headerProgress,
-                animationSpec = tween(durationMillis = 200, easing = LinearEasing),
-                label = "progress",
-            )
-
-            LinearProgressIndicator(
-                progress = { animatedProgress },
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(12.dp)
-                        .clip(EnclaveThemeAccessor.shapes.pillShape),
-                trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
-                strokeCap = StrokeCap.Butt,
+            DownloadProgressBar(
+                progress = headerProgress,
+                modifier = Modifier.height(12.dp),
+                animationLabel = "progress",
             )
         }
 
@@ -487,11 +481,15 @@ internal fun DownloadHeader(
 @Composable
 private fun FileProgressList(
     files: List<FileProgressUiModel>,
+    optionalPacks: List<OptionalPackUiModel> = emptyList(),
     downloadStatus: DownloadStatusUi,
     postProcessProgress: Float?,
+    onDownloadOptionalPack: (String) -> Unit = {},
+    onRetryOptionalPack: (String) -> Unit = {},
+    onSkipOptionalPack: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    if (files.isEmpty()) {
+    if (files.isEmpty() && optionalPacks.isEmpty()) {
         Box(
             modifier = modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center,
@@ -508,16 +506,45 @@ private fun FileProgressList(
             modifier = modifier,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(
-                items = files,
-                key = { it.sha256 },
-            ) { file ->
-                FileProgressItem(
-                    file = file,
-                    progress = { file.progress },
-                    downloadStatus = downloadStatus,
-                    postProcessProgress = postProcessProgress,
-                )
+            if (files.isNotEmpty()) {
+                if (optionalPacks.isNotEmpty()) {
+                    item(key = "essentials-header") {
+                        DownloadSectionHeader(
+                            title = "Essentials",
+                            subtitle = "Required for core app features",
+                        )
+                    }
+                }
+                items(
+                    items = files,
+                    key = { it.sha256 },
+                ) { file ->
+                    FileProgressItem(
+                        file = file,
+                        progress = { file.progress },
+                        downloadStatus = downloadStatus,
+                        postProcessProgress = postProcessProgress,
+                    )
+                }
+            }
+            if (optionalPacks.isNotEmpty()) {
+                item(key = "optionals-header") {
+                    DownloadSectionHeader(
+                        title = "Optional models",
+                        subtitle = "Download only what you want; you can continue anytime once essentials finish",
+                    )
+                }
+                items(
+                    items = optionalPacks,
+                    key = { "optional-${it.packId}" },
+                ) { pack ->
+                    OptionalPackCard(
+                        pack = pack,
+                        onDownload = { onDownloadOptionalPack(pack.packId) },
+                        onRetry = { onRetryOptionalPack(pack.packId) },
+                        onSkip = { onSkipOptionalPack(pack.packId) },
+                    )
+                }
             }
         }
     }
@@ -631,19 +658,9 @@ private fun FileProgressPostProcessingSection(
     )
     postProcessProgress?.let { extractedProgress ->
         Spacer(modifier = Modifier.height(8.dp))
-        val animatedExtractProgress by animateFloatAsState(
-            targetValue = extractedProgress,
-            animationSpec = tween(durationMillis = 200, easing = LinearEasing),
-            label = "extractProgress",
-        )
-        LinearProgressIndicator(
-            progress = { animatedExtractProgress },
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .clip(EnclaveThemeAccessor.shapes.pillShape),
-            trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
-            strokeCap = StrokeCap.Butt,
+        DownloadProgressBar(
+            progress = extractedProgress,
+            animationLabel = "extractProgress",
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
@@ -679,20 +696,9 @@ private fun FileProgressDownloadSection(
     if (file.status != FileStatusUi.FAILED) {
         Spacer(modifier = Modifier.height(8.dp))
 
-        val animatedProgress by animateFloatAsState(
-            targetValue = progress(),
-            animationSpec = tween(durationMillis = 200, easing = LinearEasing),
-            label = "fileProgress",
-        )
-
-        LinearProgressIndicator(
-            progress = { animatedProgress },
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .clip(EnclaveThemeAccessor.shapes.pillShape),
-            trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
-            strokeCap = StrokeCap.Butt,
+        DownloadProgressBar(
+            progress = progress(),
+            animationLabel = "fileProgress",
         )
 
         Spacer(modifier = Modifier.height(4.dp))
@@ -755,12 +761,14 @@ private fun fileProgressHeaderLabel(file: FileProgressUiModel): String =
 internal fun DownloadControls(
     status: DownloadStatusUi,
     wifiOnly: Boolean,
+    canContinue: Boolean = false,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
     onWifiOnlyChange: (Boolean) -> Unit,
     onDownloadOnMobileData: () -> Unit = {},
+    onContinue: () -> Unit = {},
 ) {
     val allowCancel = FeatureFlags.ALLOW_CANCEL_DOWNLOAD
     val spec = EnclaveThemeAccessor.spec
@@ -808,9 +816,16 @@ internal fun DownloadControls(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            when (status) {
-                DownloadStatusUi.DOWNLOADING,
-                DownloadStatusUi.FINALIZING,
+            when {
+                canContinue -> {
+                    EnclavePrimaryButton(
+                        text = "Continue",
+                        onClick = onContinue,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                status == DownloadStatusUi.DOWNLOADING ||
+                    status == DownloadStatusUi.FINALIZING
                 -> {
                     if (allowCancel) {
                         EnclaveSecondaryButton(
@@ -826,7 +841,7 @@ internal fun DownloadControls(
                         icon = Icons.Default.Pause,
                     )
                 }
-                DownloadStatusUi.PAUSED -> {
+                status == DownloadStatusUi.PAUSED -> {
                     if (allowCancel) {
                         EnclaveSecondaryButton(
                             text = "Cancel",
@@ -841,7 +856,7 @@ internal fun DownloadControls(
                         icon = Icons.Default.PlayArrow,
                     )
                 }
-                DownloadStatusUi.WIFI_BLOCKED -> {
+                status == DownloadStatusUi.WIFI_BLOCKED -> {
                     if (allowCancel) {
                         EnclaveSecondaryButton(
                             text = "Cancel",
@@ -856,7 +871,7 @@ internal fun DownloadControls(
                         icon = Icons.Default.SignalWifiOff,
                     )
                 }
-                DownloadStatusUi.ERROR -> {
+                status == DownloadStatusUi.ERROR -> {
                     EnclavePrimaryButton(
                         text = "Retry All",
                         onClick = onRetry,

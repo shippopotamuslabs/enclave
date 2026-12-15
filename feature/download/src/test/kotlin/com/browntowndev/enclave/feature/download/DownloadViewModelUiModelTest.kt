@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.download
 
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-
+import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -22,6 +22,34 @@ import org.junit.jupiter.api.extension.ExtendWith
 class DownloadViewModelUiModelTest {
     private val orchestrator = FakeModelDownloadOrchestrator()
     private val errorHandler = FakeViewModelErrorHandler()
+    private val optionalPackDecisionPort = FakeOptionalPackDecisionPort()
+
+    private fun buildViewModel(result: DownloadModelsResult): DownloadViewModel =
+        DownloadViewModel(
+            modelDownloadOrchestrator = orchestrator,
+            observeDownloadWork =
+                com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(
+                    com.browntowndev.enclave.core.testing.download
+                        .FakeDownloadWorkObserverPort(),
+                ),
+            parseDownloadProgress =
+                com.browntowndev.enclave.application.usecase.download.ParseDownloadProgressUseCase(
+                    object : com.browntowndev.enclave.application.port.download.DownloadProgressParserPort {
+                        override suspend fun parseProgress(currentDownloads: List<FileProgress>) = null
+                    },
+                ),
+            observeOptionalPackDecisions =
+                com.browntowndev.enclave.application.usecase.download
+                    .ObserveOptionalPackDecisionsUseCase(optionalPackDecisionPort),
+            setOptionalPackDecision =
+                com.browntowndev.enclave.application.usecase.download
+                    .SetOptionalPackDecisionUseCase(optionalPackDecisionPort),
+            errorHandler = errorHandler,
+            loggingPort = FakeLoggingPort(),
+            modelsResult = result,
+            initialErrorMessage = null,
+            autoStartDownloads = false,
+        )
 
     private val emptyResult =
         DownloadModelsResult(
@@ -61,19 +89,7 @@ class DownloadViewModelUiModelTest {
 
         val result = emptyResult
 
-        val viewModel =
-            DownloadViewModel(
-                modelDownloadOrchestrator = orchestrator,
-                observeDownloadWork = com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(com.browntowndev.enclave.core.testing.download.FakeDownloadWorkObserverPort()),
-                parseDownloadProgress = com.browntowndev.enclave.application.usecase.download.ParseDownloadProgressUseCase(object : com.browntowndev.enclave.application.port.download.DownloadProgressParserPort {
-                        override suspend fun parseProgress(currentDownloads: List<com.browntowndev.enclave.domain.model.download.FileProgress>) = null
-                    }),
-                errorHandler = errorHandler,
-                loggingPort = FakeLoggingPort(),
-                modelsResult = result,
-                initialErrorMessage = null,
-                autoStartDownloads = false,
-            )
+        val viewModel = buildViewModel(emptyResult)
 
         // When
         val uiModel = with(viewModel) { progress.toUiModel() }
@@ -97,19 +113,7 @@ class DownloadViewModelUiModelTest {
 
         val result = emptyResult
 
-        val viewModel =
-            DownloadViewModel(
-                modelDownloadOrchestrator = orchestrator,
-                observeDownloadWork = com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(com.browntowndev.enclave.core.testing.download.FakeDownloadWorkObserverPort()),
-                parseDownloadProgress = com.browntowndev.enclave.application.usecase.download.ParseDownloadProgressUseCase(object : com.browntowndev.enclave.application.port.download.DownloadProgressParserPort {
-                        override suspend fun parseProgress(currentDownloads: List<com.browntowndev.enclave.domain.model.download.FileProgress>) = null
-                    }),
-                errorHandler = errorHandler,
-                loggingPort = FakeLoggingPort(),
-                modelsResult = result,
-                initialErrorMessage = null,
-                autoStartDownloads = false,
-            )
+        val viewModel = buildViewModel(emptyResult)
 
         // When
         val uiModel = with(viewModel) { progress.toUiModel() }
@@ -158,19 +162,7 @@ class DownloadViewModelUiModelTest {
                 modelTypes = emptyList(),
             )
 
-        val viewModel =
-            DownloadViewModel(
-                modelDownloadOrchestrator = orchestrator,
-                observeDownloadWork = com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(com.browntowndev.enclave.core.testing.download.FakeDownloadWorkObserverPort()),
-                parseDownloadProgress = com.browntowndev.enclave.application.usecase.download.ParseDownloadProgressUseCase(object : com.browntowndev.enclave.application.port.download.DownloadProgressParserPort {
-                        override suspend fun parseProgress(currentDownloads: List<com.browntowndev.enclave.domain.model.download.FileProgress>) = null
-                    }),
-                errorHandler = errorHandler,
-                loggingPort = FakeLoggingPort(),
-                modelsResult = modelsResult,
-                initialErrorMessage = null,
-                autoStartDownloads = false,
-            )
+        val viewModel = buildViewModel(modelsResult)
 
         val uiModel = with(viewModel) { progress.toUiModel() }
 
@@ -218,19 +210,7 @@ class DownloadViewModelUiModelTest {
                 modelTypes = emptyList(),
             )
 
-        val viewModel =
-            DownloadViewModel(
-                modelDownloadOrchestrator = orchestrator,
-                observeDownloadWork = com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(com.browntowndev.enclave.core.testing.download.FakeDownloadWorkObserverPort()),
-                parseDownloadProgress = com.browntowndev.enclave.application.usecase.download.ParseDownloadProgressUseCase(object : com.browntowndev.enclave.application.port.download.DownloadProgressParserPort {
-                        override suspend fun parseProgress(currentDownloads: List<com.browntowndev.enclave.domain.model.download.FileProgress>) = null
-                    }),
-                errorHandler = errorHandler,
-                loggingPort = FakeLoggingPort(),
-                modelsResult = modelsResult,
-                initialErrorMessage = null,
-                autoStartDownloads = false,
-            )
+        val viewModel = buildViewModel(modelsResult)
 
         val uiModel = with(viewModel) { progress.toUiModel() }
 
@@ -253,19 +233,7 @@ class DownloadViewModelUiModelTest {
 
         val result = emptyResult
 
-        val viewModel =
-            DownloadViewModel(
-                modelDownloadOrchestrator = orchestrator,
-                observeDownloadWork = com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(com.browntowndev.enclave.core.testing.download.FakeDownloadWorkObserverPort()),
-                parseDownloadProgress = com.browntowndev.enclave.application.usecase.download.ParseDownloadProgressUseCase(object : com.browntowndev.enclave.application.port.download.DownloadProgressParserPort {
-                        override suspend fun parseProgress(currentDownloads: List<com.browntowndev.enclave.domain.model.download.FileProgress>) = null
-                    }),
-                errorHandler = errorHandler,
-                loggingPort = FakeLoggingPort(),
-                modelsResult = result,
-                initialErrorMessage = null,
-                autoStartDownloads = false,
-            )
+        val viewModel = buildViewModel(emptyResult)
 
         // When
         val uiModel = with(viewModel) { progress.toUiModel() }
