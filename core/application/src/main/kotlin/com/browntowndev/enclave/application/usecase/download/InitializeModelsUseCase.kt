@@ -7,7 +7,6 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.LocalImagePackDownloadPolicy
-import com.browntowndev.enclave.domain.model.download.LocalImagePackIds
 import com.browntowndev.enclave.domain.model.download.LocalImagePackMemberFilter
 import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
@@ -76,27 +75,13 @@ open class InitializeModelsUseCase
                     }
                 }
                 for (asset in candidateAssets) {
-                    val packId =
-                        if (asset.metadata.requirement.isEssential) {
-                            null
-                        } else {
-                            asset.metadata.utilityType?.imagePackIdOrNull()
-                                ?: resolveOptionalPackId(asset, catalog)
-                        }
+                    val packId = resolveOptionalPackId(asset, catalog)
                     if (packId != null && packId in declinedPackIds) {
                         add(asset.metadata.sha256)
                     }
                 }
             }
         }
-
-        private fun UtilityType.imagePackIdOrNull(): String? =
-            when (this) {
-                UtilityType.SD15_QNN_PACK -> LocalImagePackIds.SD15
-                UtilityType.SDXL_QNN_PACK -> LocalImagePackIds.SDXL
-                UtilityType.JUGGERNAUT_XL_QNN_PACK -> LocalImagePackIds.JUGGERNAUT
-                else -> null
-            }
 
         /**
          * Returns the full DownloadModelsResult including scan result and models to download.

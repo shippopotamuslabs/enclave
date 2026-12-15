@@ -48,6 +48,15 @@ object QnnPackResolution {
             }
     }
 
+    /**
+     * Canonical pack id for an asset's QNN utility type (metadata, lookup, then
+     * catalog-variant inference), or null when the asset is not a QNN pack asset.
+     */
+    fun packIdFor(
+        asset: LocalModelAsset,
+        lookup: QnnPackUtilityLookup = QnnPackUtilityLookup.EMPTY,
+    ): String? = imagePackIdForUtilityType(resolveUtilityType(asset, lookup))
+
     fun isSd15CpuAsset(asset: LocalModelAsset): Boolean =
         Sd15QnnPackCatalog
             .variantForAsset(
