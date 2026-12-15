@@ -403,6 +403,35 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # cpd (ENC-783): PMD CPD cross-file clone detection over the Kotlin
+  # sources of every module. ADVISORY ONLY: the job is
+  # continue-on-error, the Gradle task itself is ignoreFailures, and
+  # nothing needs this job (in particular not static-analysis), so it
+  # can never gate a PR. It stays advisory until the existing clones
+  # it surfaces are drained; gating on new duplication is a later
+  # step. PR-only: the report is for the author of the change.
+  cpd:
+    name: cpd
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    if: github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.base != null)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/fetch-submodules
+      - uses: ./.github/actions/android-setup
+      - uses: ./.github/actions/gradle-cache
+      - name: cpd (advisory, ENC-783)
+        run: ./gradlew cpdCheck
+      - name: Upload CPD reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpd-reports
+          path: "build/reports/cpd/"
+          if-no-files-found: ignore
+          retention-days: 7
+
   # lintDebug demoted to push-only (ENC-553, ENC-546 item 4): audit
   # measured 16.1m med / 20.6m p90 with 1 sampled real catch in 30d;
   # the post-merge push run is where the catch now surfaces.

@@ -19,6 +19,7 @@ plugins {
     alias(libs.plugins.hilt) apply false
     alias(libs.plugins.ktlint) apply false
     alias(libs.plugins.detekt) apply false
+    alias(libs.plugins.cpd)
     alias(libs.plugins.google.services) apply false
     alias(libs.plugins.firebase.crashlytics) apply false
     id("jacoco")
@@ -71,6 +72,20 @@ fun memoryLimitBytes(): Long? {
 }
 
 val jacocoVersion = libs.versions.jacocoVersion.get()
+
+// ENC-783: shared static-analysis scope, used by both the detekt/ktlint
+// block in subprojects {} below and the CPD configuration at the bottom
+// of this file, so the two analyses cover exactly the same code.
+// Modules neither analysis runs on.
+val excludedModules = listOf(":llama-android", ":detekt-rules")
+
+// UniFFI-generated bindings, excluded from both analyses.
+val generatedBindings = listOf("**/agent_core.kt", "**/classifier_core.kt", "**/docgen_core.kt")
+
+// CPD source directories, relative to each subproject. This list mirrors
+// detekt's default source scope (src/main + src/test, Kotlin and Java);
+// any new source root a module adds must be added here for CPD to see it.
+val cpdSourceDirs = listOf("src/main/kotlin", "src/main/java", "src/test/kotlin", "src/test/java")
 
 // ENC-618: captured at root scope (like jacocoVersion above) because the
 // `libs` accessor is not available on subproject receivers inside the
@@ -598,7 +613,6 @@ subprojects {
     }
 
     // Centralized Linting and Static Analysis
-    val excludedModules = listOf(":llama-android", ":detekt-rules")
     if (path !in excludedModules) {
         apply(plugin = "org.jlleitschuh.gradle.ktlint")
         apply(plugin = "io.gitlab.arturbosch.detekt")
@@ -624,9 +638,7 @@ subprojects {
         }
 
         tasks.withType<io.gitlab.arturbosch.detekt.Detekt>().configureEach {
-            exclude("**/docgen_core.kt")
-            exclude("**/agent_core.kt")
-            exclude("**/classifier_core.kt")
+            generatedBindings.forEach { exclude(it) }
         }
 
         tasks.matching { it.name.startsWith("assemble") }.configureEach {
@@ -678,3 +690,54 @@ subprojects {
 
 
 
+
+// ENC-783: PMD CPD cross-file clone detection. One root-level run over
+// every subproject's Kotlin sources, so clones that span modules are
+// found (a per-module run cannot see them).
+// Advisory only: ignoreFailures stays true here (and the CI job is
+// continue-on-error) until the existing clones this surfaces are
+// drained; gating on new duplication is a later step, not this ticket.
+// Source scope mirrors detekt: the subprojects block above sets no
+// detekt source override, so detekt's defaults (src/main + src/test)
+// apply, minus the two modules detekt/ktlint exclude there.
+// toolVersion lives on the plugin extension, not the Cpd task.
+configure<de.aaschmid.gradle.plugins.cpd.CpdExtension> {
+    toolVersion = libs.versions.pmd.get()
+}
+
+tasks.withType<de.aaschmid.gradle.plugins.cpd.Cpd>().configureEach {
+    language = "kotlin"
+    minimumTokenCount = 70
+    ignoreFailures = true
+    reports {
+        xml.required.set(true)
+        text.required.set(true)
+    }
+    exclude(
+        // Generated build trees.
+        "**/build/**",
+        // @Preview-only code lives in dedicated *Preview*.kt files in this
+        // repo. CPD has no content-based exclusion, so @Preview functions
+        // inside mixed files are still analyzed.
+        "**/*Preview*.kt",
+    )
+    // UniFFI-generated bindings (the same files detekt excludes).
+    generatedBindings.forEach { exclude(it) }
+}
+
+// Pin the source set only after every subproject has been evaluated:
+// the plugin otherwise collects Java source sets lazily as subprojects
+// are configured, which misses the Android modules' Kotlin directories.
+gradle.projectsEvaluated {
+    tasks.named("cpdCheck", de.aaschmid.gradle.plugins.cpd.Cpd::class.java).configure {
+        setSource(
+            files(
+                subprojects
+                    .filter { it.path !in excludedModules }
+                    .flatMap { sub ->
+                        cpdSourceDirs.map { sub.file(it) }
+                    },
+            ),
+        )
+    }
+}
