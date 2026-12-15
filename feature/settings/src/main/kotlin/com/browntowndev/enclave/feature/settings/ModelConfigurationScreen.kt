@@ -47,6 +47,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.config.toMediaTaskOrNull
+import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
 
 @Composable
 internal fun ModelConfigurationRoute(
@@ -264,6 +265,18 @@ fun ModelConfigurationScreen(
     }
 }
 
+/**
+ * Local candidates for an assignment slot, filtered by slot capability family
+ * (ENC-867). Chat slots (Fast, Thinking, Crew Mode drafts/Main/Final) list only
+ * non-diffusion assets; image slots list only diffusion assets serving that
+ * slot; every other slot family (Vision, TTS, Live Voice, video, music,
+ * Unassigned) lists no local models. Diffusion identity comes from the mapper's
+ * registry flag or, when the persisted SHA no longer matches the registry pin
+ * and the asset carries no assignment evidence, from the asset's catalog config
+ * id — an image model must never leak into a chat picker because its pin drifted.
+ * Declared assignments win over the config-id fallback (Juggernaut catalogs as
+ * Image Edit only).
+ */
 internal fun selectableLocalAssetsForSlot(
     modelType: ModelTypeUi,
     assets: List<LocalModelAssetUi>,
@@ -272,21 +285,27 @@ internal fun selectableLocalAssetsForSlot(
     when {
         modelType == ModelTypeUi.IMAGE_GENERATION || modelType == ModelTypeUi.IMAGE_EDIT -> {
             val eligibleAssets = applyLocalImageAssignmentEligibility(assets, modelPacks)
+            val slot = modelType.toDomain()
             eligibleAssets.filter { asset ->
-                asset.isImageGenerationCapable &&
-                    asset.configurations.any { config ->
-                        modelType.toDomain().toAssignmentUi() in config.defaultAssignments
-                    }
+                (asset.isImageGenerationCapable &&
+                    asset.configurations.any { config -> slot.toAssignmentUi() in config.defaultAssignments }) ||
+                    (asset.configurations.all { it.defaultAssignments.isEmpty() } &&
+                        slot in
+                            LocalImageGenerationModelRegistry.assignableSlotsForPackId(asset.imageGenerationPackId()))
             }
         }
         modelType in LOCAL_MODEL_UNSUPPORTED_ASSIGNMENT_TYPES -> emptyList()
-        modelType.toDomain().isTextModel -> assets.filter { !it.isImageGenerationCapable }
-        else -> assets
+        modelType.toDomain().isTextModel -> assets.filter { !it.isKnownLocalImageGenerationAsset() }
+        else -> emptyList()
     }
 
+private fun LocalModelAssetUi.isKnownLocalImageGenerationAsset(): Boolean =
+    isImageGenerationCapable || imageGenerationPackId() != null
+
 /**
- * Merges pack eligibility and completeness into local image assignment options.
- * Red-phase stub: throws until settings maps domain policy outputs onto assignable models.
+ * Hides diffusion assets whose pack is ineligible (e.g. insufficient RAM).
+ * Blocking keys off the catalog config identity so a diffusion asset whose
+ * persisted SHA drifted from the registry pin is still hidden (ENC-867).
  */
 internal fun applyLocalImageAssignmentEligibility(
     assets: List<LocalModelAssetUi>,
@@ -299,13 +318,7 @@ internal fun applyLocalImageAssignmentEligibility(
     if (blockedPackIds.isEmpty()) {
         return assets
     }
-    return assets.filter { asset ->
-        when {
-            !asset.isImageGenerationCapable -> true
-            asset.imageGenerationPackId() in blockedPackIds -> false
-            else -> true
-        }
-    }
+    return assets.filter { asset -> asset.imageGenerationPackId() !in blockedPackIds }
 }
 
 private const val SD15_LOCAL_CONFIG_ID = "sd15-local-config"

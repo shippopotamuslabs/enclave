@@ -118,8 +118,16 @@ object LocalImageGenerationModelRegistry {
      * (IMAGE_EDIT), so users may assign either to either slot. SD1.5 fills text-to-image only.
      * (Hardware eligibility and img2img-encoder presence are enforced downstream at assignment.)
      */
-    fun assignableSlotsFor(asset: LocalModelAsset): List<ModelType> =
-        when (descriptorFor(asset)?.id) {
+    fun assignableSlotsFor(asset: LocalModelAsset): List<ModelType> = assignableSlotsForPackId(descriptorFor(asset)?.packId)
+
+    /**
+     * Slot membership by pack identity alone, for callers that hold a pack id but no
+     * descriptor-matched asset (the settings picker identifies installed diffusion
+     * assets by their catalog config id when the persisted SHA no longer matches the
+     * registry pin). Unknown packs serve no slot: callers fail closed.
+     */
+    fun assignableSlotsForPackId(packId: String?): List<ModelType> =
+        when (descriptors.firstOrNull { it.packId == packId }?.id) {
             LocalImageGenerationModelId.SD15_QNN,
             LocalImageGenerationModelId.SD15_CPU,
             -> listOf(ModelType.IMAGE_GENERATION)
