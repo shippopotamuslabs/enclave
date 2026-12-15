@@ -3,13 +3,19 @@ package com.browntowndev.enclave.feature.studio
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.ui.component.download.toUi
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
+import com.browntowndev.enclave.domain.model.download.FeaturePackScope
+import com.browntowndev.enclave.domain.model.download.InFeatureOptionalPackPrompt
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 
+import com.browntowndev.enclave.application.usecase.download.InFeatureOptionalPackUseCases
 import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase
 import com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase
 import com.browntowndev.enclave.application.usecase.studio.GetMediaProvidersUseCase
@@ -86,11 +92,20 @@ class MultimodalViewModel
         private val overrideCoordinator: StudioModelOverrideCoordinator,
         private val resolvedModelCoordinator: StudioResolvedModelCoordinator,
         private val getStudioCapablePresetsUseCase: GetStudioCapablePresetsUseCase,
+        private val optionalPackUseCases: InFeatureOptionalPackUseCases,
         private val errorHandler: ViewModelErrorHandler,
         private val loggingPort: LoggingPort,
     ) : ViewModel() {
         private val generationAttemptInFlight = AtomicBoolean(false)
         private val sessionMedia = albumSelectionCoordinator.sessionMediaFlow(viewModelScope)
+        private val activeOptionalPackPromptFlow: StateFlow<InFeatureOptionalPackPrompt?> =
+            optionalPackUseCases
+                .observePrompt(FeaturePackScope.STUDIO)
+                .stateIn(
+                    scope = viewModelScope,
+                    started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
+                    initialValue = null,
+                )
 
         private val _moderationEvents = Channel<ModerationEvent>(Channel.BUFFERED)
         val moderationEvents: Flow<ModerationEvent> = _moderationEvents.receiveAsFlow()
@@ -509,8 +524,14 @@ class MultimodalViewModel
                 selectionInputsFlow,
                 playbackInputsFlow,
                 overrideInputsFlow,
-                isImageGenerationConfiguredFlow,
-            ) { (promptInputs, generationInputs), selectionInputs, playbackInputs, overrideInputs, isImageGenerationConfigured ->
+                combine(isImageGenerationConfiguredFlow, activeOptionalPackPromptFlow, ::Pair),
+            ) {
+                    (promptInputs, generationInputs),
+                    selectionInputs,
+                    playbackInputs,
+                    overrideInputs,
+                    (isImageGenerationConfigured, packPrompt),
+                ->
                 studioUiStateReducer.reduce(
                     StudioUiStateReducer.ReduceParams(
                         prompt = promptInputs.prompt,
@@ -545,6 +566,7 @@ class MultimodalViewModel
                         isModelPickerVisible = overrideInputs.isModelPickerVisible,
                         selectedModelIdInPicker = overrideInputs.selectedModelIdInPicker,
                         resolvedModelTypeLabel = overrideInputs.resolvedModelTypeLabel,
+                        optionalPackPrompt = packPrompt?.toUi(),
                     ),
                 )
             }.stateIn(
@@ -649,6 +671,58 @@ class MultimodalViewModel
                 anchorAssetId = anchorAssetId,
                 mediaType = promptCoordinator.mediaType.value,
             )
+        }
+
+        fun onDownloadOptionalPack() {
+            val prompt = activeOptionalPackPromptFlow.value ?: return
+            launchPackAction("studio.optional_pack.download", "Could not start pack download.") {
+                optionalPackUseCases.executeAction.startDownload(prompt).getOrThrow()
+            }
+        }
+
+        fun onDeclineOptionalPack() {
+            val prompt = activeOptionalPackPromptFlow.value ?: return
+            launchPackAction("studio.optional_pack.decline", "Could not save pack preference.") {
+                optionalPackUseCases.executeAction.declineOffer(prompt.packId).getOrThrow()
+            }
+        }
+
+        fun onRepairOptionalPack() {
+            val prompt = activeOptionalPackPromptFlow.value ?: return
+            launchPackAction("studio.optional_pack.repair", "Could not repair pack.") {
+                optionalPackUseCases.executeAction.repairPack(prompt).getOrThrow()
+            }
+        }
+
+        fun onUnassignBrokenOptionalPack() {
+            val prompt = activeOptionalPackPromptFlow.value ?: return
+            launchPackAction("studio.optional_pack.unassign", "Could not unassign pack.") {
+                optionalPackUseCases.executeAction.unassignBrokenPack(prompt).getOrThrow()
+            }
+        }
+
+        private fun launchPackAction(
+            operationName: String,
+            userMessage: String,
+            block: suspend () -> Unit,
+        ) {
+            viewModelScope.launch {
+                try {
+                    block()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    errorHandler.handleError(
+                        ViewModelErrorRequest(
+                            operationName = operationName,
+                            classification = FailureClassification.EXPECTED,
+                            userMessage = userMessage,
+                            cause = e,
+                            devMessage = "Studio optional pack action failed",
+                        ),
+                    )
+                }
+            }
         }
 
         override fun onCleared() {

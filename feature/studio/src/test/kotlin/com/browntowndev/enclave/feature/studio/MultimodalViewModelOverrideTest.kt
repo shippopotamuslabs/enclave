@@ -201,6 +201,10 @@ class MultimodalViewModelOverrideTest {
                             ),
                     ),
                 getStudioCapablePresetsUseCase = getStudioCapablePresetsUseCase,
+                optionalPackUseCases =
+                    com.browntowndev.enclave.core.testing.download
+                        .FakeInFeatureOptionalPackUseCases()
+                        .bundle,
                 errorHandler = FakeViewModelErrorHandler(),
                 loggingPort = FakeLoggingPort(),
             )

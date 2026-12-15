@@ -184,6 +184,10 @@ class MultimodalViewModelAnimateTest {
                             ),
                     ),
                 getStudioCapablePresetsUseCase = GetStudioCapablePresetsUseCase(localModelRepository, mediaProviderRepository),
+                optionalPackUseCases =
+                    com.browntowndev.enclave.core.testing.download
+                        .FakeInFeatureOptionalPackUseCases()
+                        .bundle,
                 errorHandler = FakeViewModelErrorHandler(),
                 loggingPort = FakeLoggingPort(),
             )

@@ -13,7 +13,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionBottomSheet
+import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackCard
+import com.browntowndev.enclave.core.ui.component.download.InFeaturePackOfferKindUi
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.feature.chat.components.CacRemoteSessionChip
 import com.browntowndev.enclave.feature.chat.components.CacSessionBanner
@@ -75,6 +78,10 @@ fun ChatScreen(
     onStatsClick: (String) -> Unit = {},
     onViewChatStatsClick: () -> Unit = {},
     onNavigateToSettings: () -> Unit = {},
+    onDownloadOptionalPack: () -> Unit = {},
+    onDeclineOptionalPack: () -> Unit = {},
+    onRepairOptionalPack: () -> Unit = {},
+    onUnassignBrokenOptionalPack: () -> Unit = {},
     cacSessionActions: CacSessionActions = CacSessionActions(),
 ) {
     StreamingResponseHapticEffect(
@@ -219,10 +226,35 @@ fun ChatScreen(
                         onPauseAudio = onPauseAudio,
                         onArtifactCardClick = onArtifactCardClick,
                         onNavigateToStudio = onNavigateToStudio,
-                        onNavigateToSettings = onNavigateToSettings,
                         onShareClick = onShareClick,
+                        onNavigateToSettings = onNavigateToSettings,
+                        optionalPackPrompt = uiState.optionalPackPrompt,
+                        onDownloadOptionalPack = onDownloadOptionalPack,
+                        onDeclineOptionalPack = onDeclineOptionalPack,
                         onStatsClick = onStatsClick,
                     )
+
+                    val optionalPackPrompt = uiState.optionalPackPrompt
+                    if (
+                        optionalPackPrompt != null &&
+                        optionalPackPrompt.kind == InFeaturePackOfferKindUi.REPAIR_PACK
+                    ) {
+                        InFeatureOptionalPackCard(
+                            prompt = optionalPackPrompt,
+                            onDownload = onDownloadOptionalPack,
+                            onDecline = onDeclineOptionalPack,
+                            onRepair = onRepairOptionalPack,
+                            onUnassign = onUnassignBrokenOptionalPack,
+                            modifier =
+                                Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(
+                                        top = chrome.top + ShippopotamusSpacing.s12,
+                                        start = ShippopotamusSpacing.s16,
+                                        end = ShippopotamusSpacing.s16,
+                                    ),
+                        )
+                    }
 
                     if (uiState.shieldReason != null) {
                         ShieldOverlay(

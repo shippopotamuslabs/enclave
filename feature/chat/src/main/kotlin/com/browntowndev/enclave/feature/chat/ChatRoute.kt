@@ -230,6 +230,10 @@ fun ChatRoute(
             onStatsClick = { viewModel.onResponseStatsClick(MessageId(it)) },
             onViewChatStatsClick = viewModel::onChatStatsClick,
             onNavigateToSettings = onNavigateToSettings,
+            onDownloadOptionalPack = viewModel::onDownloadOptionalPack,
+            onDeclineOptionalPack = viewModel::onDeclineOptionalPack,
+            onRepairOptionalPack = viewModel::onRepairOptionalPack,
+            onUnassignBrokenOptionalPack = viewModel::onUnassignBrokenOptionalPack,
             cacSessionActions =
                 CacSessionActions(
                     onRemoteSessionClick = viewModel::onCacRemoteSessionClick,

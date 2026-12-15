@@ -259,6 +259,10 @@ class MultimodalViewModelTest {
                     localModelRepository,
                     mediaProviderRepository,
                 ),
+            optionalPackUseCases =
+                com.browntowndev.enclave.core.testing.download
+                    .FakeInFeatureOptionalPackUseCases()
+                    .bundle,
             errorHandler = errorHandler,
             loggingPort = FakeLoggingPort(),
         )
@@ -358,6 +362,10 @@ class MultimodalViewModelTest {
                             localModelRepository,
                             mediaProviderRepository,
                         ),
+                    optionalPackUseCases =
+                        com.browntowndev.enclave.core.testing.download
+                            .FakeInFeatureOptionalPackUseCases()
+                            .bundle,
                     errorHandler = errorHandler,
                     loggingPort = FakeLoggingPort(),
                 )

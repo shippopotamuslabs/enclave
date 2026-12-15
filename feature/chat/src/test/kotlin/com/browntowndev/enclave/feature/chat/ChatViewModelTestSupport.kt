@@ -85,6 +85,10 @@ object ChatViewModelTestSupport {
         stageImageAttachmentUseCase: StageImageAttachmentUseCase,
         uiSelectionRepository: UiSelectionPort = FakeUiSelectionRepository(),
         inferenceTelemetryRepositoryPort: FakeInferenceTelemetryPort = FakeInferenceTelemetryPort(),
+        optionalPackUseCases: com.browntowndev.enclave.application.usecase.download.InFeatureOptionalPackUseCases =
+            com.browntowndev.enclave.core.testing.download
+                .FakeInFeatureOptionalPackUseCases()
+                .bundle,
     ): ChatViewModel =
         createHarness(
             settingsUseCases = settingsUseCases,
@@ -107,6 +111,7 @@ object ChatViewModelTestSupport {
             stageImageAttachmentUseCase = stageImageAttachmentUseCase,
             uiSelectionRepository = uiSelectionRepository,
             inferenceTelemetryRepositoryPort = inferenceTelemetryRepositoryPort,
+            optionalPackUseCases = optionalPackUseCases,
         ).viewModel
 
     fun createHarness(
@@ -131,6 +136,10 @@ object ChatViewModelTestSupport {
         uiSelectionRepository: UiSelectionPort = FakeUiSelectionRepository(),
         inferenceTelemetryRepositoryPort: FakeInferenceTelemetryPort = FakeInferenceTelemetryPort(),
         outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
+        optionalPackUseCases: com.browntowndev.enclave.application.usecase.download.InFeatureOptionalPackUseCases =
+            com.browntowndev.enclave.core.testing.download
+                .FakeInFeatureOptionalPackUseCases()
+                .bundle,
     ): Harness {
         val chatMessageUiMapper = ChatMessageUiMapper()
         val inferenceOrchestrator =
@@ -329,6 +338,7 @@ object ChatViewModelTestSupport {
                     apiModelAssetUiMapper = ApiModelAssetUiMapper(),
                     observeOutboundToolConfirmation = ObserveOutboundToolConfirmationUseCase(outboundToolConfirmationPort),
                     resolveOutboundToolConfirmation = ResolveOutboundToolConfirmationUseCase(outboundToolConfirmationPort),
+                    optionalPackUseCases = optionalPackUseCases,
                 ),
         )
     }

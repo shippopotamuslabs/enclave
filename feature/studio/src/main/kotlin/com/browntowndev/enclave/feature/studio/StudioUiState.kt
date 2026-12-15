@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.studio
 
 import androidx.compose.runtime.Immutable
+import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackPromptUi
 
 sealed interface VideoGenerationState {
     data object Idle : VideoGenerationState
@@ -55,4 +56,5 @@ data class StudioUiState(
     val isModelPickerVisible: Boolean = false,
     val selectedModelIdInPicker: String? = null,
     val resolvedModelTypeLabel: String? = null,
+    val optionalPackPrompt: InFeatureOptionalPackPromptUi? = null,
 )
