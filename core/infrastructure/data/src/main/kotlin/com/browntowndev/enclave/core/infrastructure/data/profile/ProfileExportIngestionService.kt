@@ -63,13 +63,9 @@ class ProfileExportIngestionService
         }
 
         override suspend fun clearAll(corpusRunId: String) {
-            dao.deleteMessagesForRun(corpusRunId)
-            dao.deleteConversationsForRun(corpusRunId)
+            clearCorpus(corpusRunId)
             findingsDao.deleteAll(corpusRunId)
             runDao.delete(corpusRunId)
-            withContext(Dispatchers.IO) {
-                tempDirForRun(corpusRunId).deleteRecursively()
-            }
         }
 
         private suspend fun ingestSingleZip(

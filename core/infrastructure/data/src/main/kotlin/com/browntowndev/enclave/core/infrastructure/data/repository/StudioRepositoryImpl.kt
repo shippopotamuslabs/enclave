@@ -186,19 +186,22 @@ class StudioRepositoryImpl
             albumId: String?,
             createdAt: Long?,
         ): StudioMediaAsset {
-            var finalUri = localUri
-            if (localUri.startsWith("file://")) {
-                val file = File(localUri.replace("file://", ""))
-                if (file.exists() && file.absolutePath.contains(context.cacheDir.path)) {
-                    finalUri =
-                        withContext(Dispatchers.IO) {
+            val finalUri =
+                withContext(Dispatchers.IO) {
+                    if (localUri.startsWith("file://")) {
+                        val file = File(localPath(localUri))
+                        if (file.exists() && file.absolutePath.contains(context.cacheDir.path)) {
                             val destinationFile = File(context.filesDir, file.name)
                             mediaStore.copyToEncryptedDestination(file, destinationFile)
                             file.delete()
                             "file://${destinationFile.absolutePath}"
+                        } else {
+                            localUri
                         }
+                    } else {
+                        localUri
+                    }
                 }
-            }
 
             val newId =
                 java.util.UUID
@@ -374,10 +377,12 @@ class StudioRepositoryImpl
                     context.contentResolver.openInputStream(android.net.Uri.parse(localUri))?.use { true } ?: false
                 }.getOrDefault(false)
             }
-            val path = localUri.replace("file://", "")
+            val path = localPath(localUri)
             if (path.isBlank() || path.startsWith("http")) return false
             return File(path).exists()
         }
+
+        private fun localPath(localUri: String): String = localUri.replace("file://", "")
 
         override suspend fun createAlbum(name: String): String {
             val id =
@@ -437,7 +442,7 @@ class StudioRepositoryImpl
                     return@withContext context.contentResolver.openInputStream(android.net.Uri.parse(localUri))?.use { it.readBytes() }
                 }
 
-                val path = localUri.replace("file://", "")
+                val path = localPath(localUri)
                 val file = File(path)
                 if (file.exists()) {
                     mediaStore.readDecryptedOrNull(file)

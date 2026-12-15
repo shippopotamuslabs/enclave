@@ -131,12 +131,10 @@ class ProfileAnalysisManager
         }
 
         override suspend fun getLatestProfileSynthesis(corpusRunId: String): String? =
-            withContext(Dispatchers.IO) {
-                findingsDao
-                    .getByCategory(corpusRunId, "SYNTHESIS")
-                    .lastOrNull()
-                    ?.content
-            }
+            findingsDao
+                .getByCategory(corpusRunId, ProfileAnalysisOrchestrator.SYNTHESIS_CATEGORY)
+                .lastOrNull()
+                ?.content
 
         private fun getUniqueWorkName(corpusRunId: String): String = "profile_analysis_$corpusRunId"
 

@@ -9,6 +9,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusConv
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusMessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsDao
+import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsEntity
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
@@ -81,10 +82,10 @@ class ProfileAnalysisOrchestrator
 
             onProgress(totalPasses, totalPasses)
 
-            val synthesesCount = findingsDao.getByCategory(corpusRunId, "SYNTHESIS").size
-            loggingPort.info(TAG, "[$corpusRunId] all passes done — SYNTHESIS findings: $synthesesCount")
+            val syntheses = findingsDao.getByCategory(corpusRunId, SYNTHESIS_CATEGORY)
+            loggingPort.info(TAG, "[$corpusRunId] all passes done — SYNTHESIS findings: ${syntheses.size}")
 
-            saveProfileToMemory(corpusRunId)
+            saveProfileToMemory(corpusRunId, syntheses)
 
             runDao.upsert(
                 ProfileAnalysisRunEntity(
@@ -223,8 +224,10 @@ class ProfileAnalysisOrchestrator
             loop.run(messages)
         }
 
-        private suspend fun saveProfileToMemory(corpusRunId: String) {
-            val syntheses = findingsDao.getByCategory(corpusRunId, "SYNTHESIS")
+        private suspend fun saveProfileToMemory(
+            corpusRunId: String,
+            syntheses: List<ProfileFindingsEntity>,
+        ) {
             val profileContent = syntheses.lastOrNull()?.content
             if (profileContent == null) {
                 loggingPort.warning(TAG, "[$corpusRunId] no SYNTHESIS finding — profile will not be saved to memory")
@@ -244,6 +247,7 @@ class ProfileAnalysisOrchestrator
         }
 
         companion object {
+            const val SYNTHESIS_CATEGORY = "SYNTHESIS"
             private const val TAG = "ProfileAnalysisOrchestrator"
             private const val STATUS_COMPLETE = "COMPLETE"
             private const val EXTRACTION_PASS_INDEX = 0
@@ -257,6 +261,6 @@ class ProfileAnalysisOrchestrator
              */
             private const val EXTRACTION_INPUT_RATIO = 0.5
 
-            private val PASS_NAMES = listOf("EXTRACTION", "CLUSTERING", "SYNTHESIS", "CRITIQUE")
+            private val PASS_NAMES = listOf("EXTRACTION", "CLUSTERING", SYNTHESIS_CATEGORY, "CRITIQUE")
         }
     }
