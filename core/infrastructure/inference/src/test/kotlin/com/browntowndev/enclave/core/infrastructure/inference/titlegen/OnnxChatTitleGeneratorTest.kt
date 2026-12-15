@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import kotlin.test.assertFailsWith
 
 class OnnxChatTitleGeneratorTest {
     private lateinit var utilityModelFilePort: FakeUtilityModelFilePort
@@ -78,18 +79,11 @@ class OnnxChatTitleGeneratorTest {
         runTest {
             val loggingPort = FakeLoggingPort()
             val generator =
-                OnnxChatTitleGenerator(
+                generatorWith(
                     assets =
                         UtilityModelAssets {
                             throw UnsatisfiedLinkError("libonnxruntime4j_jni.so missing")
                         },
-                    utilityModelFilePort =
-                        FakeUtilityModelFilePort().apply {
-                            utilityPaths[UtilityType.TITLE_GENERATOR_ENCODER] = "path/to/model.onnx"
-                            utilityPaths[UtilityType.TITLE_GENERATOR_DECODER] = "path/to/data"
-                            utilityPaths[UtilityType.TITLE_GENERATOR_TOKENIZER] = "path/to/tokenizer"
-                        },
-                    loadCoordinator = UtilityOnnxLoadCoordinator(),
                     loggingPort = loggingPort,
                 )
 
@@ -106,28 +100,16 @@ class OnnxChatTitleGeneratorTest {
     fun propagatesCancellationInsteadOfDegradingSilently() =
         runTest {
             val generator =
-                OnnxChatTitleGenerator(
+                generatorWith(
                     assets =
                         UtilityModelAssets {
                             throw CancellationException("cancelled")
                         },
-                    utilityModelFilePort =
-                        FakeUtilityModelFilePort().apply {
-                            utilityPaths[UtilityType.TITLE_GENERATOR_ENCODER] = "path/to/model.onnx"
-                            utilityPaths[UtilityType.TITLE_GENERATOR_DECODER] = "path/to/data"
-                            utilityPaths[UtilityType.TITLE_GENERATOR_TOKENIZER] = "path/to/tokenizer"
-                        },
-                    loadCoordinator = UtilityOnnxLoadCoordinator(),
-                    loggingPort = FakeLoggingPort(),
                 )
 
-            var thrown: Throwable? = null
-            try {
+            assertFailsWith<CancellationException> {
                 generator.generateTitle("Generate title please")
-            } catch (e: CancellationException) {
-                thrown = e
             }
-            assertTrue(thrown is CancellationException, "expected CancellationException to propagate")
         }
 
     @Test
@@ -140,4 +122,20 @@ class OnnxChatTitleGeneratorTest {
             val result = titleGenerator.generateTitle("Generate title please")
             assertNull(result)
         }
+
+    private fun generatorWith(
+        assets: UtilityModelAssets,
+        loggingPort: FakeLoggingPort = FakeLoggingPort(),
+    ): OnnxChatTitleGenerator =
+        OnnxChatTitleGenerator(
+            assets = assets,
+            utilityModelFilePort =
+                FakeUtilityModelFilePort().apply {
+                    utilityPaths[UtilityType.TITLE_GENERATOR_ENCODER] = "path/to/model.onnx"
+                    utilityPaths[UtilityType.TITLE_GENERATOR_DECODER] = "path/to/data"
+                    utilityPaths[UtilityType.TITLE_GENERATOR_TOKENIZER] = "path/to/tokenizer"
+                },
+            loadCoordinator = UtilityOnnxLoadCoordinator(),
+            loggingPort = loggingPort,
+        )
 }

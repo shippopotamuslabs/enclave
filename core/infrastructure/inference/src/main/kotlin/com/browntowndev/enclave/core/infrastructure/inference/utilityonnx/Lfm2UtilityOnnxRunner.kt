@@ -61,14 +61,17 @@ internal class Lfm2UtilityOnnxRunner(
                 } catch (e: LinkageError) {
                     // Broken utility lane (e.g. native library failed to load, ENC-870):
                     // degrade silently like any other failure, never fail the chat turn.
-                    loggingPort.warning(logTag, "Utility ONNX generation failed", e)
-                    null
+                    degrade(e)
                 } catch (e: Exception) {
-                    loggingPort.warning(logTag, "Utility ONNX generation failed", e)
-                    null
+                    degrade(e)
                 }
             }
         }
+
+    private fun degrade(e: Throwable): String? {
+        loggingPort.warning(logTag, "Utility ONNX generation failed", e)
+        return null
+    }
 
     private suspend fun getConfig(configAssetPath: String): TitleGenAssetConfig =
         configCache[configAssetPath]
