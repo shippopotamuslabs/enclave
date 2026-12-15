@@ -194,6 +194,7 @@ class ChatViewModel
         private val activeTurnKeyFlow = chatSessionFlows.activeTurnKey
         private val activeTurnSnapshotStateFlow = chatSessionFlows.snapshotStates
         private val modelDisplayNamesFlow = chatSessionFlows.modelDisplayNames
+        private val hasConfiguredChatModelFlow = chatSessionFlows.hasConfiguredChatModel
         private val hasTtsProviderAssignedFlow = chatSessionFlows.hasTtsProviderAssigned
         private val hasLiveVoiceProviderAssignedFlow = chatSessionFlows.hasLiveVoiceProviderAssigned
 
@@ -274,6 +275,7 @@ class ChatViewModel
                 activeChatIdFlow,
                 hasLiveVoiceProviderAssignedFlow,
                 liveVoiceCoordinator.state,
+                hasConfiguredChatModelFlow,
             ) { args ->
                 ChatUiCombineInputs(
                     inputsWithPolicy = args[0] as UiInputsWithPolicy,
@@ -290,6 +292,7 @@ class ChatViewModel
                     chatId = args[11] as ChatId?,
                     hasLiveVoiceProviderAssigned = args[12] as Boolean,
                     liveVoiceState = args[13] as LiveVoiceUiState,
+                    hasConfiguredChatModel = args[14] as Boolean,
                 )
             }
 
@@ -655,6 +658,9 @@ class ChatViewModel
                     classification = FailureClassification.EXPECTED,
                 ),
             ) {
+                if (!hasConfiguredChatModelFlow.first() && chatInputCoordinator.selectedModelOverride.value == null) {
+                    return@launch
+                }
                 val selectedImageUris =
                     if (
                         photoAttachmentPolicyResolver
@@ -861,6 +867,7 @@ private data class ChatUiCombineInputs(
     val chatId: ChatId?,
     val hasLiveVoiceProviderAssigned: Boolean,
     val liveVoiceState: LiveVoiceUiState,
+    val hasConfiguredChatModel: Boolean,
 )
 
 private fun buildReduceParams(
@@ -893,6 +900,7 @@ private fun buildReduceParams(
         artifactExportSheet = inputs.artifactExportSheet,
         chatId = inputs.chatId,
         modelDisplayNames = inputs.modelDisplayNames,
+        hasConfiguredChatModel = inputs.hasConfiguredChatModel,
         liveVoiceState = inputs.liveVoiceState,
         hasLiveVoiceProviderAssigned = inputs.hasLiveVoiceProviderAssigned,
         hapticState = hapticState,

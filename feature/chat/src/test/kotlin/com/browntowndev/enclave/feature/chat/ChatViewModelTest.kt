@@ -31,6 +31,7 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.CompletableDeferred
@@ -104,7 +105,15 @@ class ChatViewModelTest {
             )
         activeModelProvider.configuration = visionConfig
 
-        defaultModelsFlow = MutableStateFlow(emptyList())
+        defaultModelsFlow =
+            MutableStateFlow(
+                listOf(
+                    DefaultModelAssignment(
+                        modelType = ModelType.FAST,
+                        localConfigId = LocalModelConfigurationId("local-fast-1"),
+                    ),
+                ),
+            )
         settingsUseCases.assignments.getDefaultModels.flow = defaultModelsFlow
 
         savedStateHandle = SavedStateHandle()

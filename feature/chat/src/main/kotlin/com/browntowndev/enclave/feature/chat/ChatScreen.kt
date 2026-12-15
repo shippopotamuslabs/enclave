@@ -74,6 +74,7 @@ fun ChatScreen(
     onDismissShareSheet: () -> Unit = {},
     onStatsClick: (String) -> Unit = {},
     onViewChatStatsClick: () -> Unit = {},
+    onNavigateToSettings: () -> Unit = {},
     cacSessionActions: CacSessionActions = CacSessionActions(),
 ) {
     StreamingResponseHapticEffect(
@@ -157,6 +158,7 @@ fun ChatScreen(
                                 isGenerating = uiState.isGenerating,
                                 canStop = uiState.canStop,
                                 isGlobalInferenceBlocked = uiState.isGlobalInferenceBlocked,
+                                isChatModelConfigured = uiState.isChatModelConfigured,
                                 isLiveVoiceEnabled = uiState.hasLiveVoiceProviderAssigned,
                                 onInputChange = onInputChange,
                                 onSend = onSendMessage,
@@ -188,6 +190,7 @@ fun ChatScreen(
                                 onClearFile = onClearFile,
                                 onMicClick = onMicClick,
                                 onLiveVoiceClick = onStartLiveVoice,
+                                onNavigateToSettings = onNavigateToSettings,
                             )
                         }
                     }
@@ -211,12 +214,14 @@ fun ChatScreen(
                         isPlayingTts = uiState.isPlayingTts,
                         isLoadingTts = uiState.isLoadingTts,
                         isPausedTts = uiState.isPausedTts,
+                        isChatModelConfigured = uiState.isChatModelConfigured || uiState.isReadOnly,
                         chatMode = uiState.selectedMode,
                         onEditMessage = onEditMessage,
                         onPlayAudio = onPlayAudio,
                         onPauseAudio = onPauseAudio,
                         onArtifactCardClick = onArtifactCardClick,
                         onNavigateToStudio = onNavigateToStudio,
+                        onNavigateToSettings = onNavigateToSettings,
                         onShareClick = onShareClick,
                         onStatsClick = onStatsClick,
                     )

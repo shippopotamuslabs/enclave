@@ -59,6 +59,7 @@ fun MessageList(
     isLoadingTts: Boolean = false,
     isPausedTts: Boolean = false,
     isPreview: Boolean = false,
+    isChatModelConfigured: Boolean = true,
     chatMode: ChatModeUi = ChatModeUi.FAST,
     onEditMessage: (String) -> Unit = { _: String -> },
     onPlayAudio: (String) -> Unit = {},
@@ -70,6 +71,7 @@ fun MessageList(
         types: List<String>,
         prompts: List<String>,
     ) -> Unit = { _, _, _, _ -> },
+    onNavigateToSettings: () -> Unit = {},
     onShareClick: (String) -> Unit = {},
     onStatsClick: (String) -> Unit = {},
 ) {
@@ -123,7 +125,14 @@ fun MessageList(
         // state, so the default (non-overlay) rendering is unchanged while
         // the glazed overlay bar gets its measured clearance.
         val emptyStateTopClearance = (topContentPadding - MessageListTopContentPadding).coerceAtLeast(0.dp)
-        MessageListEmptyState(modifier = modifier.padding(top = emptyStateTopClearance))
+        if (!isChatModelConfigured) {
+            UnconfiguredChatState(
+                onNavigateToSettings = onNavigateToSettings,
+                modifier = modifier.padding(top = emptyStateTopClearance),
+            )
+        } else {
+            MessageListEmptyState(modifier = modifier.padding(top = emptyStateTopClearance))
+        }
     } else {
         MessageListContent(
             modifier = modifier,

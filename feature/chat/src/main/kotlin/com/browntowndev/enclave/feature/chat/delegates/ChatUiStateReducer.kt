@@ -67,6 +67,7 @@ class ChatUiStateReducer
             val artifactExportSheet: ArtifactExportSheetState,
             val chatId: ChatId?,
             val modelDisplayNames: Map<ModelType, ModelDisplayNameResult>,
+            val hasConfiguredChatModel: Boolean = true,
             val liveVoiceState: LiveVoiceUiState = LiveVoiceUiState.Idle,
             val hasLiveVoiceProviderAssigned: Boolean = false,
             val hapticState: HapticReducerState = HapticReducerState(),
@@ -189,6 +190,7 @@ class ChatUiStateReducer
                                     selectedModelOverride = null,
                                 )
                             },
+                    isChatModelConfigured = params.hasConfiguredChatModel || params.selectedModelOverride != null,
                     isGlobalInferenceBlocked = params.isGlobalInferenceBlocked,
                     hapticResponse = params.settings.hapticResponse,
                     responseHapticPhase = hapticResolution.phase,

@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.InsertPhoto
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -52,6 +53,8 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.component.enclave.rememberEnclaveDisabledClick
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.feature.chat.CHAT_UNCONFIGURED_CTA
+import com.browntowndev.enclave.feature.chat.CHAT_UNCONFIGURED_INPUT_HINT
 import com.browntowndev.enclave.feature.chat.ChatModeUi
 import com.browntowndev.enclave.feature.chat.ChatSpeechStateUi
 import com.browntowndev.enclave.feature.chat.isActiveVoiceInput
@@ -72,6 +75,7 @@ fun InputBar(
     isGenerating: Boolean,
     canStop: Boolean,
     isGlobalInferenceBlocked: Boolean = false,
+    isChatModelConfigured: Boolean = true,
     isLiveVoiceEnabled: Boolean = false,
     onInputChange: (String) -> Unit,
     onModeChange: (ChatModeUi) -> Unit = {},
@@ -83,6 +87,7 @@ fun InputBar(
     onClearFile: () -> Unit,
     onMicClick: () -> Unit,
     onLiveVoiceClick: () -> Unit = {},
+    onNavigateToSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var isExpanded by remember { mutableStateOf(false) }
@@ -152,7 +157,7 @@ fun InputBar(
         shape = EnclaveThemeAccessor.shapes.inputBarShape,
         modifier =
             modifier.then(
-                if (!isExpanded && !speechState.isActiveVoiceInput) {
+                if (isChatModelConfigured && !isExpanded && !speechState.isActiveVoiceInput) {
                     Modifier.clickable { focusRequester.requestFocus() }
                 } else {
                     Modifier
@@ -218,25 +223,44 @@ fun InputBar(
             }
         },
         inputContent = {
-            UniversalPromptTextField(
-                value = inputText,
-                onValueChange = onInputChange,
-                speechState = speechState.toSpeechState(),
-                idlePlaceholder = "Enter the Enclave",
-                isExpanded = isExpanded,
-                focusRequester = focusRequester,
-            )
+            if (isChatModelConfigured) {
+                UniversalPromptTextField(
+                    value = inputText,
+                    onValueChange = onInputChange,
+                    speechState = speechState.toSpeechState(),
+                    idlePlaceholder = "Enter the Enclave",
+                    isExpanded = isExpanded,
+                    focusRequester = focusRequester,
+                )
+            } else {
+                Text(
+                    text = CHAT_UNCONFIGURED_INPUT_HINT,
+                    style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
         },
         actionContent =
-            if (speechState.isActiveVoiceInput) {
-                null
-            } else {
-                {
-                    EnclaveIconButton(
-                        onClick = { showAttachmentSheet = true },
-                        icon = Icons.Default.Add,
-                        contentDescription = "Show attachment options",
-                    )
+            when {
+                !isChatModelConfigured -> {
+                    {
+                        EnclaveIconButton(
+                            onClick = onNavigateToSettings,
+                            icon = Icons.Default.Settings,
+                            contentDescription = CHAT_UNCONFIGURED_CTA,
+                        )
+                    }
+                }
+                speechState.isActiveVoiceInput -> null
+                else -> {
+                    {
+                        EnclaveIconButton(
+                            onClick = { showAttachmentSheet = true },
+                            icon = Icons.Default.Add,
+                            contentDescription = "Show attachment options",
+                        )
+                    }
                 }
             },
         trailingAction = {
@@ -254,7 +278,7 @@ fun InputBar(
                         permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     }
                 },
-                isGlobalInferenceBlocked = isGlobalInferenceBlocked,
+                isGlobalInferenceBlocked = isGlobalInferenceBlocked || !isChatModelConfigured,
                 onCollapse = { isExpanded = false },
                 onLiveVoiceClick = {
                     if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
@@ -263,7 +287,7 @@ fun InputBar(
                         liveVoicePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     }
                 },
-                isLiveVoiceEnabled = isLiveVoiceEnabled,
+                isLiveVoiceEnabled = isLiveVoiceEnabled && isChatModelConfigured,
                 isExpanded = isExpanded,
                 onExpandToggle = { isExpanded = !isExpanded },
             )

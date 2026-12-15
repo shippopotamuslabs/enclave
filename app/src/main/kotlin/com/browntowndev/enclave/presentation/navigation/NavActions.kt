@@ -12,6 +12,7 @@ data class ChatNavActions(
     ) -> Unit,
     val onShowSnackbar: (message: String, actionLabel: String?, onActionClick: (() -> Unit)?) -> Unit,
     val onNavigateToImportedChat: (com.browntowndev.enclave.domain.model.chat.ChatId) -> Unit = {},
+    val onNavigateToSettings: () -> Unit = {},
 )
 
 data class HistoryNavActions(
