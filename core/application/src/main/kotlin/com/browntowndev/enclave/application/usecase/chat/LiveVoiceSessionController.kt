@@ -2,6 +2,7 @@ package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
 import com.browntowndev.enclave.application.port.media.LiveVoiceSession
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -45,7 +46,7 @@ open class LiveVoiceSessionController
             if (replaced === session) return
             this.session = session
             if (replaced != null) {
-                runCatching { replaced.close() }
+                suspendRunCatching { replaced.close() }
             }
         }
 

@@ -30,8 +30,10 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/** Recording [LiveVoicePort] fake: returns the canned [openSessionResult] and records every call. */
-private class FakeLiveVoicePort : LiveVoicePort {
+/** Recording [LiveVoicePort] fake: returns the canned [openSessionResult] and records every call.
+ * Shared with LiveVoiceSessionControllerTest (same package).
+ */
+class FakeLiveVoicePort : LiveVoicePort {
     data class OpenSessionCall(
         val asset: LiveVoiceProviderAsset,
         val apiKey: String,

@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
-import com.browntowndev.enclave.application.port.media.LiveVoicePort
 import com.browntowndev.enclave.application.port.media.LiveVoiceSession
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
@@ -20,7 +19,6 @@ import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -66,18 +64,6 @@ private class RecordingLiveVoiceSession : LiveVoiceSession {
     ) {
         toolResults += Triple(callId, name, resultJson)
     }
-}
-
-/** Recording [LiveVoicePort] fake: returns the canned [openSessionResult]. */
-private class FakeLiveVoicePort : LiveVoicePort {
-    var openSessionResult: Result<LiveVoiceSession> =
-        Result.failure(IllegalStateException("FakeLiveVoicePort.openSessionResult not set"))
-
-    override suspend fun openSession(
-        asset: LiveVoiceProviderAsset,
-        apiKey: String,
-        tools: List<ToolDefinition>,
-    ): Result<LiveVoiceSession> = openSessionResult
 }
 
 /**

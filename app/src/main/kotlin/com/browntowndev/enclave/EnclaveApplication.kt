@@ -4,10 +4,10 @@ import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import coil3.ImageLoader
-import com.browntowndev.enclave.app.telemetry.AutomaticErrorTrackingCoordinator
 import com.browntowndev.enclave.app.telemetry.OtelSdkInitializer
 import com.browntowndev.enclave.application.usecase.cac.ScheduleCacIdleSessionCheckUseCase
 import com.browntowndev.enclave.application.usecase.sync.ObserveCloudSyncGateUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.ObserveAutomaticErrorTrackingUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ScheduleTelemetryUploadUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.error.GlobalErrorHandler
@@ -60,7 +60,7 @@ class EnclaveApplication :
     lateinit var loggingPort: LoggingPort
 
     @Inject
-    lateinit var automaticErrorTrackingCoordinator: AutomaticErrorTrackingCoordinator
+    lateinit var observeAutomaticErrorTrackingUseCase: ObserveAutomaticErrorTrackingUseCase
 
     @Inject
     lateinit var viewModelErrorHandler: ViewModelErrorHandler
@@ -87,6 +87,7 @@ class EnclaveApplication :
 
         toolEnvelopeParserFacadeInstaller.install()
 
+        observeAutomaticErrorTrackingUseCase.start(applicationScope)
         observeCloudSyncGateUseCase.start(applicationScope)
     }
 
