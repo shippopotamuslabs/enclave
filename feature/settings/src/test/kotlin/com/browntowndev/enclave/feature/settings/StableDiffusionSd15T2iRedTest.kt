@@ -196,6 +196,52 @@ class StableDiffusionSd15T2iRedTest {
     }
 
     @Test
+    fun sd15CpuAssetWithStaleShaIsExcludedFromChatSlotsAndIncludedInImageGeneration() {
+        // The registry's fourth descriptor (SD15 CPU) must be recognized as diffusion
+        // via its catalog config id even when the persisted SHA matches no pin, or a
+        // stale-SHA CPU asset would leak into chat pickers (ENC-867 review).
+        val mapper = LocalModelAssetUiMapper()
+        val sd15CpuDrift =
+            mapper.map(
+                localAsset(
+                    "sd15-cpu-drift",
+                    "stale-pin-sha",
+                    assignments = emptyList(),
+                    configId = ModelPackTestFixtures.SD15_CPU_CONFIG_ID,
+                ),
+            )
+        val chatModel = mapper.map(localAsset("chat", "ordinary-chat-model-sha"))
+        assertFalse(sd15CpuDrift.isImageGenerationCapable)
+        assertEquals(ModelPackTestFixtures.SD15_CPU_PACK_ID, sd15CpuDrift.imageGenerationPackId)
+
+        listOf(
+            ModelTypeUi.FAST,
+            ModelTypeUi.THINKING,
+            ModelTypeUi.DRAFT_ONE,
+            ModelTypeUi.DRAFT_TWO,
+            ModelTypeUi.MAIN,
+            ModelTypeUi.FINAL_SYNTHESIS,
+        ).forEach { modelType ->
+            val selectable = selectableLocalAssetsForSlot(modelType = modelType, assets = listOf(sd15CpuDrift, chatModel))
+            assertEquals(
+                listOf(chatModel),
+                selectable,
+                "SD15 CPU asset with stale SHA should be hidden from $modelType assignment options",
+            )
+        }
+
+        assertEquals(
+            listOf(sd15CpuDrift),
+            selectableLocalAssetsForSlot(modelType = ModelTypeUi.IMAGE_GENERATION, assets = listOf(chatModel, sd15CpuDrift)),
+            "SD15 CPU asset with stale SHA should remain assignable to IMAGE_GENERATION",
+        )
+        assertTrue(
+            selectableLocalAssetsForSlot(modelType = ModelTypeUi.IMAGE_EDIT, assets = listOf(sd15CpuDrift)).isEmpty(),
+            "SD15 CPU asset should not serve IMAGE_EDIT",
+        )
+    }
+
+    @Test
     fun applyLocalImageAssignmentEligibility_hidesBlockedSd15AndSdxlFromAssignmentOptions() {
         val mapper = LocalModelAssetUiMapper()
         val sd15 = mapper.map(ModelPackTestFixtures.diffusionAsset())

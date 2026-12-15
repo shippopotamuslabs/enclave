@@ -137,6 +137,15 @@ class LocalModelAssetUiMapper
                 LOCAL_ON_DEVICE_IMAGE_GENERATION_ENABLED &&
                     LocalStableDiffusionModelPolicy.supports(asset)
 
+            // Single diffusion-identity signal for pickers: the registry descriptor's pack id
+            // when the persisted SHA matches a pin, else the pack id for a catalog config id
+            // the asset still carries. Non-null marks the asset as a diffusion model.
+            val imageGenerationPackId =
+                LocalImageGenerationModelRegistry.descriptorFor(asset)?.packId
+                    ?: asset.configurations.firstNotNullOfOrNull { config ->
+                        LocalImageGenerationModelRegistry.packIdForConfigId(config.id.value)
+                    }
+
             // The persisted local registry drops each config's defaultAssignments, so derive the
             // image-gen slot membership from the descriptor; otherwise SD/SDXL/Juggernaut never
             // surface as assignable options for the Image Generation / Image Edit roles.
@@ -167,6 +176,7 @@ class LocalModelAssetUiMapper
                 configurations = configurations,
                 isMultimodal = asset.metadata.isMultimodal,
                 isImageGenerationCapable = isImageGenerationCapable,
+                imageGenerationPackId = imageGenerationPackId,
                 isSoftDeleted = asset.configurations.isEmpty(),
             )
         }

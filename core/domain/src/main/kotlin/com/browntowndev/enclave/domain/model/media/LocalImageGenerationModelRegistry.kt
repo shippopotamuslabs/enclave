@@ -30,6 +30,7 @@ data class LocalImageGenerationModelDescriptor(
     val family: LocalImageGenerationModelFamily,
     val displayName: String,
     val packId: String,
+    val catalogConfigId: String,
     val catalogSha256: String,
     val utilityType: UtilityType?,
     val relativeModelDir: String,
@@ -55,6 +56,7 @@ object LocalImageGenerationModelRegistry {
                 family = LocalImageGenerationModelFamily.SD15,
                 displayName = "Stable Diffusion 1.5 (NPU)",
                 packId = "sd15-t2i",
+                catalogConfigId = "sd15-local-config",
                 catalogSha256 = SD15_QNN_SHA256,
                 utilityType = UtilityType.SD15_QNN_PACK,
                 relativeModelDir = "sd15-qnn",
@@ -67,6 +69,7 @@ object LocalImageGenerationModelRegistry {
                 family = LocalImageGenerationModelFamily.SD15,
                 displayName = "Stable Diffusion 1.5 (CPU)",
                 packId = "sd15-cpu-pack",
+                catalogConfigId = "sd15-cpu-local-config",
                 catalogSha256 = SD15_CPU_SHA256,
                 utilityType = null,
                 relativeModelDir = "sd15-cpu",
@@ -79,6 +82,7 @@ object LocalImageGenerationModelRegistry {
                 family = LocalImageGenerationModelFamily.SDXL,
                 displayName = "Stable Diffusion XL (NPU)",
                 packId = "sdxl-t2i",
+                catalogConfigId = "sdxl-local-config",
                 catalogSha256 = SDXL_QNN_SHA256,
                 utilityType = UtilityType.SDXL_QNN_PACK,
                 relativeModelDir = "sdxl-qnn",
@@ -91,6 +95,7 @@ object LocalImageGenerationModelRegistry {
                 family = LocalImageGenerationModelFamily.SDXL,
                 displayName = "Juggernaut XL (NPU)",
                 packId = "juggernaut-xl-t2i",
+                catalogConfigId = "juggernaut-local-config",
                 catalogSha256 = JUGGERNAUT_XL_QNN_SHA256,
                 utilityType = UtilityType.JUGGERNAUT_XL_QNN_PACK,
                 relativeModelDir = "juggernaut-qnn",
@@ -110,6 +115,14 @@ object LocalImageGenerationModelRegistry {
         descriptors.firstOrNull { it.id == id }
 
     /**
+     * Pack identity by catalog config id alone, for callers that hold a config id but no
+     * descriptor-matched asset (the persisted SHA may have drifted from the registry pin).
+     * Derived from the descriptors, so every registered pack is covered here.
+     */
+    fun packIdForConfigId(configId: String): String? =
+        descriptors.firstOrNull { it.catalogConfigId == configId }?.packId
+
+    /**
      * Authoritative slot membership for a local image-generation asset. The catalog declares a
      * single default via `defaultAssignments`, but that field is not persisted to the local
      * registry, so the settings UI must derive the *assignable* slots from the descriptor instead.
@@ -118,7 +131,8 @@ object LocalImageGenerationModelRegistry {
      * (IMAGE_EDIT), so users may assign either to either slot. SD1.5 fills text-to-image only.
      * (Hardware eligibility and img2img-encoder presence are enforced downstream at assignment.)
      */
-    fun assignableSlotsFor(asset: LocalModelAsset): List<ModelType> = assignableSlotsForPackId(descriptorFor(asset)?.packId)
+    fun assignableSlotsFor(asset: LocalModelAsset): List<ModelType> =
+        assignableSlotsForId(descriptorFor(asset)?.id)
 
     /**
      * Slot membership by pack identity alone, for callers that hold a pack id but no
@@ -127,7 +141,10 @@ object LocalImageGenerationModelRegistry {
      * registry pin). Unknown packs serve no slot: callers fail closed.
      */
     fun assignableSlotsForPackId(packId: String?): List<ModelType> =
-        when (descriptors.firstOrNull { it.packId == packId }?.id) {
+        assignableSlotsForId(descriptors.firstOrNull { it.packId == packId }?.id)
+
+    private fun assignableSlotsForId(id: LocalImageGenerationModelId?): List<ModelType> =
+        when (id) {
             LocalImageGenerationModelId.SD15_QNN,
             LocalImageGenerationModelId.SD15_CPU,
             -> listOf(ModelType.IMAGE_GENERATION)
