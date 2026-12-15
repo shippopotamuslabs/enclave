@@ -25,6 +25,9 @@ internal data class RemoteModelAssetDto(
     val displayName: String = "",
     val huggingFaceModelName: String = "",
     val huggingFacePath: String? = null,
+    // Optional on the wire for backwards compatibility with live/cached
+    // catalogs predating ENC-869; absent means default-branch resolution.
+    val huggingFaceRevision: String? = null,
     val fileName: String,
     val sha256: String,
     val sizeInBytes: Long = 0L,

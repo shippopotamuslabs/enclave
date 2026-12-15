@@ -36,6 +36,18 @@ internal object DownloadSecurity {
         return fileName
     }
 
+    /**
+     * Validates an HF revision URL segment (ENC-869): a single path segment of
+     * unreserved characters, so a catalog value cannot smuggle extra path
+     * segments (e.g. `main/../../other`) into the resolve URL.
+     */
+    fun requireHuggingFaceRevision(revision: String): String {
+        require(revision.matches(Regex("^[A-Za-z0-9][A-Za-z0-9._-]*$"))) {
+            "Invalid Hugging Face revision segment"
+        }
+        return revision
+    }
+
     fun requireHuggingFaceRepoId(repoId: String): Pair<String, String> {
         require(repoId.isNotBlank()) { "Hugging Face model name is required" }
         val segments = repoId.split('/')

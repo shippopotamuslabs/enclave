@@ -53,6 +53,7 @@ open class ReDownloadModelUseCase
                         sizeInBytes = existingAsset.metadata.sizeInBytes,
                         huggingFaceModelName = existingAsset.metadata.huggingFaceModelName,
                         huggingFacePath = existingAsset.metadata.huggingFacePath,
+                        huggingFaceRevision = existingAsset.metadata.huggingFaceRevision,
                         source = existingAsset.metadata.source.name,
                         modelFileFormat = existingAsset.metadata.modelFileFormat.name,
                         mmprojRemoteFileName = existingAsset.metadata.mmprojRemoteFileName,

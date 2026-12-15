@@ -120,6 +120,7 @@ open class ReDownloadModelPackUseCase
                 sizeInBytes = sizeInBytes,
                 huggingFaceModelName = huggingFaceModelName,
                 huggingFacePath = huggingFacePath,
+                huggingFaceRevision = huggingFaceRevision,
                 source = source.name,
                 modelFileFormat = modelFileFormat.name,
                 utilityType = utilityType?.name,

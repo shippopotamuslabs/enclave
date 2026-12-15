@@ -8,7 +8,13 @@ import {
 
 /** Hugging Face repository holding the entitlement-gated Gemma build. */
 export const GEMMA_HF_REPO = 'litert-community/gemma-4-E4B-it-litert-lm';
-export const GEMMA_HF_REVISION = 'main';
+/**
+ * Immutable HF commit whose blobs match the catalog sha256/size pin for
+ * gemma-4-E4B-it.litertlm (ENC-869; verified 2026-12-14). Keep in sync with
+ * `huggingFaceRevision` in model_config.json; scripts/check-model-pin-drift.py
+ * verifies both against this revision. Deploy functions after changing.
+ */
+export const GEMMA_HF_REVISION = '80a37bb066c198b9464c839124b8541c33d5463f';
 
 /**
  * The only file this callable will resolve. The client sends just a file name;

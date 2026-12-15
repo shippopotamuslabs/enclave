@@ -341,6 +341,7 @@ class ModelConfigFetcherImpl
                         displayName = assetDisplayName,
                         huggingFaceModelName = asset.huggingFaceModelName,
                         huggingFacePath = asset.huggingFacePath,
+                        huggingFaceRevision = asset.huggingFaceRevision,
                         remoteFileName = asset.fileName,
                         localFileName = localFileName,
                         sha256 = asset.sha256,
