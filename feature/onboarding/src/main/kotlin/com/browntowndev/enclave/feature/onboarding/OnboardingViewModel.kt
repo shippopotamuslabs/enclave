@@ -13,6 +13,7 @@ import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboardingFlowModeUseCase
+import com.browntowndev.enclave.application.usecase.onboarding.SkipOnboardingOptionalSetupUseCase
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
@@ -69,6 +70,7 @@ class OnboardingViewModel
         saveMediaProviderUseCase: SaveMediaProviderUseCase,
         private val setDefaultModelUseCase: SetDefaultModelUseCase,
         private val resolveOnboardingFlowModeUseCase: ResolveOnboardingFlowModeUseCase,
+        private val skipOnboardingOptionalSetup: SkipOnboardingOptionalSetupUseCase,
         private val testApiProviderConnectionUseCase: TestApiProviderConnectionUseCase,
         private val applyApiModelMetadataDefaultsUseCase: ApplyApiModelMetadataDefaultsUseCase,
         private val fetchOpenRouterModelEndpointsUseCase: FetchOpenRouterModelEndpointsUseCase,
@@ -138,6 +140,7 @@ class OnboardingViewModel
                 1 -> {
                     when (state.selectedModelChoice) {
                         ModelChoice.LOCAL -> _uiState.update { it.copy(currentStep = 3) }
+                        ModelChoice.SET_UP_LATER -> _uiState.update { it.copy(currentStep = 2) }
                         ModelChoice.API -> {
                             if (!state.hasSelectedProvider ||
                                 state.apiKey.isBlank() ||
@@ -640,6 +643,22 @@ class OnboardingViewModel
                         )
                     }
                     return@launch
+                }
+
+                if (latestState.selectedModelChoice == ModelChoice.SET_UP_LATER) {
+                    // Skipping is best-effort and never blocks completion: a missing
+                    // catalog or decision-store failure leaves stored decisions untouched.
+                    try {
+                        skipOnboardingOptionalSetup()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        errorHandler.handleExpected(
+                            operationName = "onboarding.optionalSetup.skip",
+                            userMessage = "",
+                            cause = e,
+                        )
+                    }
                 }
 
                 completeOnboarding()

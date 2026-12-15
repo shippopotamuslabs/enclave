@@ -24,12 +24,21 @@ class FakeOptionalPackDecisionPort(
         packId: String,
         decision: OptionalPackDecision,
     ) {
-        decisions.update { current ->
-            if (decision == OptionalPackDecision.NOT_CHOSEN) {
-                current - packId
-            } else {
-                current + (packId to decision)
+        setDecisions(mapOf(packId to decision))
+    }
+
+    override suspend fun setDecisions(decisions: Map<String, OptionalPackDecision>) {
+        this.decisions.update { current ->
+            var next = current
+            decisions.forEach { (packId, decision) ->
+                next =
+                    if (decision == OptionalPackDecision.NOT_CHOSEN) {
+                        next - packId
+                    } else {
+                        next + (packId to decision)
+                    }
             }
+            next
         }
     }
 }

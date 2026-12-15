@@ -50,13 +50,22 @@ class DataStoreOptionalPackDecisionStore
             packId: String,
             decision: OptionalPackDecision,
         ) {
-            require(packId.isNotBlank()) { "packId must not be blank" }
-            val key = stringPreferencesKey("$KEY_PREFIX$packId")
+            setDecisions(mapOf(packId to decision))
+        }
+
+        override suspend fun setDecisions(decisions: Map<String, OptionalPackDecision>) {
+            require(decisions.keys.all { it.isNotBlank() }) { "packId must not be blank" }
+            if (decisions.isEmpty()) {
+                return
+            }
             dataStore.edit { preferences ->
-                if (decision == OptionalPackDecision.NOT_CHOSEN) {
-                    preferences.remove(key)
-                } else {
-                    preferences[key] = decision.storageValue
+                decisions.forEach { (packId, decision) ->
+                    val key = stringPreferencesKey("$KEY_PREFIX$packId")
+                    if (decision == OptionalPackDecision.NOT_CHOSEN) {
+                        preferences.remove(key)
+                    } else {
+                        preferences[key] = decision.storageValue
+                    }
                 }
             }
         }

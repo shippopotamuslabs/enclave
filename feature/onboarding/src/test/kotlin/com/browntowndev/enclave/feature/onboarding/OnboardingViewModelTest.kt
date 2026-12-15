@@ -22,10 +22,15 @@ import com.browntowndev.enclave.application.usecase.settings.TestApiProviderConn
 import com.browntowndev.enclave.domain.model.inference.DeepSeekEndpoint
 import com.browntowndev.enclave.domain.model.inference.ZaiEndpoint
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
+import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
+import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.FakeResolveOnboardingFlowModeUseCase
 import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
+import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
+import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
+import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
@@ -40,10 +45,12 @@ import com.browntowndev.enclave.application.usecase.FakeSettingsPort
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
+import com.browntowndev.enclave.application.port.download.OptionalPackDecisionPort
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboardingFlowModeUseCase
+import com.browntowndev.enclave.application.usecase.onboarding.SkipOnboardingOptionalSetupUseCase
 import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
@@ -51,6 +58,8 @@ import com.browntowndev.enclave.domain.usecase.usecase.FakeBulkAssignApiProvider
 import com.browntowndev.enclave.domain.usecase.usecase.FakeFetchOpenRouterModelEndpointsUseCase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -107,6 +116,26 @@ private class FakeSetDefaultModelUseCase : SetDefaultModelUseCase {
     }
 }
 
+/** Decision store whose writes fail, for best-effort optional-setup skip coverage (ENC-860). */
+private class FailingOptionalPackDecisionPort : OptionalPackDecisionPort {
+    override fun observeDecisions(): Flow<Map<String, OptionalPackDecision>> = flowOf(emptyMap())
+
+    override suspend fun getDecisions(): Map<String, OptionalPackDecision> = emptyMap()
+
+    override suspend fun getDecision(packId: String): OptionalPackDecision = OptionalPackDecision.NOT_CHOSEN
+
+    override suspend fun setDecision(
+        packId: String,
+        decision: OptionalPackDecision,
+    ) {
+        throw IllegalStateException("decision store unavailable")
+    }
+
+    override suspend fun setDecisions(decisions: Map<String, OptionalPackDecision>) {
+        throw IllegalStateException("decision store unavailable")
+    }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(MainDispatcherRule::class)
 class OnboardingViewModelTest {
@@ -124,6 +153,9 @@ class OnboardingViewModelTest {
     private lateinit var saveTts: SaveTtsProviderUseCase
     private lateinit var saveMedia: SaveMediaProviderUseCase
     private lateinit var fakeSetDefaultModel: FakeSetDefaultModelUseCase
+    private lateinit var fakeModelConfigFetcher: FakeModelConfigFetcher
+    private lateinit var fakeOptionalPackDecisions: FakeOptionalPackDecisionPort
+    private lateinit var skipOnboardingOptionalSetup: SkipOnboardingOptionalSetupUseCase
     private val errorHandler = FakeViewModelErrorHandler()
 
     private lateinit var viewModel: OnboardingViewModel
@@ -143,6 +175,10 @@ class OnboardingViewModelTest {
         saveTts = SaveTtsProviderUseCase(fakeTtsRepository)
         saveMedia = SaveMediaProviderUseCase(fakeMediaRepository)
         fakeSetDefaultModel = FakeSetDefaultModelUseCase()
+        fakeModelConfigFetcher = FakeModelConfigFetcher()
+        fakeOptionalPackDecisions = FakeOptionalPackDecisionPort()
+        skipOnboardingOptionalSetup =
+            SkipOnboardingOptionalSetupUseCase(fakeModelConfigFetcher, fakeOptionalPackDecisions)
 
         viewModel =
             OnboardingViewModel(
@@ -153,8 +189,9 @@ class OnboardingViewModelTest {
                 discoverApiModelsUseCase = discoverModels,
                 saveTtsProviderUseCase = saveTts,
                 saveMediaProviderUseCase = saveMedia,
-            setDefaultModelUseCase = fakeSetDefaultModel,
+                setDefaultModelUseCase = fakeSetDefaultModel,
                 resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
+                skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
                 testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
                 applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
                 fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
@@ -173,8 +210,9 @@ class OnboardingViewModelTest {
             discoverApiModelsUseCase = discoverModels,
             saveTtsProviderUseCase = saveTts,
             saveMediaProviderUseCase = saveMedia,
-                setDefaultModelUseCase = fakeSetDefaultModel,
+            setDefaultModelUseCase = fakeSetDefaultModel,
             resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
+            skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
             testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
             applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
                 fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
@@ -1299,6 +1337,7 @@ class OnboardingViewModelTest {
                     saveMediaProviderUseCase = saveMedia,
                     setDefaultModelUseCase = fakeSetDefaultModel,
                     resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
+                    skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
                     testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
                     applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
                     fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
@@ -1457,4 +1496,189 @@ class OnboardingViewModelTest {
             assertEquals(listOf("catalog boom"), errorHandler.handledMessages)
             assertEquals(listOf(""), errorHandler.handledUserMessages)
         }
+
+    // -------- OB-24..OB-27 — optional setup deferred to Settings (ENC-860) --------
+
+    @Test
+    @DisplayName("OB-24 — SET_UP_LATER advances to optional offers, then completion")
+    fun `OB-24 set up later advances to optional offers then completion`() =
+        runTest {
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            viewModel.onModelChoiceSelected(ModelChoice.SET_UP_LATER)
+
+            viewModel.onNextStep()
+            advanceUntilIdle()
+
+            assertEquals(2, viewModel.uiState.value.currentStep)
+
+            viewModel.onNextStep()
+            advanceUntilIdle()
+
+            assertEquals(3, viewModel.uiState.value.currentStep)
+        }
+
+    @Test
+    @DisplayName("OB-25 — SET_UP_LATER completion records not-chosen and skips bulk-assign")
+    fun `OB-25 set up later completion records not chosen and skips bulk assign`() =
+        runTest {
+            fakeModelConfigFetcher.persistedCatalogResult = Result.success(optionalCatalog())
+            fakeOptionalPackDecisions.setDecision(ModelPackTestFixtures.PACK_ID, OptionalPackDecision.DECLINED)
+            fakeOptionalPackDecisions.setDecision(
+                "asset:${ModelPackTestFixtures.STANDALONE_OPTIONAL_FILE}",
+                OptionalPackDecision.CHOSEN,
+            )
+
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            viewModel.onModelChoiceSelected(ModelChoice.SET_UP_LATER)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            viewModel.onNextStep()
+            advanceUntilIdle()
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+
+                assertEquals(0, fakeBulkAssign.callCount)
+                assertTrue(fakeSettingsRepository.onboardingCompleted)
+                assertEquals(OptionalPackDecision.NOT_CHOSEN, fakeOptionalPackDecisions.getDecision(ModelPackTestFixtures.PACK_ID))
+                assertEquals(
+                    OptionalPackDecision.NOT_CHOSEN,
+                    fakeOptionalPackDecisions.getDecision("asset:${ModelPackTestFixtures.STANDALONE_OPTIONAL_FILE}"),
+                )
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    @DisplayName("OB-26 — SET_UP_LATER completion survives a decision-store failure")
+    fun `OB-26 set up later completion survives decision store failure`() =
+        runTest {
+            fakeModelConfigFetcher.persistedCatalogResult = Result.success(optionalCatalog())
+            viewModel =
+                OnboardingViewModel(
+                    confirmAge = ConfirmAgeUseCase(fakeSettingsRepository),
+                    setAutomaticErrorTracking = SetAutomaticErrorTrackingUseCase(fakeSettingsRepository),
+                    completeOnboarding = CompleteOnboardingUseCase(fakeSettingsRepository),
+                    bulkAssignApiProviderUseCase = fakeBulkAssign,
+                    discoverApiModelsUseCase = discoverModels,
+                    saveTtsProviderUseCase = saveTts,
+                    saveMediaProviderUseCase = saveMedia,
+                    setDefaultModelUseCase = fakeSetDefaultModel,
+                    resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
+                    skipOnboardingOptionalSetup =
+                        SkipOnboardingOptionalSetupUseCase(
+                            fakeModelConfigFetcher,
+                            FailingOptionalPackDecisionPort(),
+                        ),
+                    testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
+                    applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
+                    fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
+                    fetchApiProviderModelDetailUseCase = fakeFetchDetail,
+                    errorHandler = errorHandler,
+                )
+
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            viewModel.onModelChoiceSelected(ModelChoice.SET_UP_LATER)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            viewModel.onNextStep()
+            advanceUntilIdle()
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+
+                assertTrue(fakeSettingsRepository.onboardingCompleted)
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
+                assertEquals(listOf("onboarding.optionalSetup.skip"), errorHandler.handledOperationNames)
+                assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
+                assertEquals(listOf(""), errorHandler.handledUserMessages)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    @DisplayName("OB-27 — LOCAL completion leaves stored pack decisions untouched")
+    fun `OB-27 local completion leaves stored pack decisions untouched`() =
+        runTest {
+            fakeModelConfigFetcher.persistedCatalogResult = Result.success(optionalCatalog())
+            fakeOptionalPackDecisions.setDecision(ModelPackTestFixtures.PACK_ID, OptionalPackDecision.DECLINED)
+
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            viewModel.onModelChoiceSelected(ModelChoice.LOCAL)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+
+                assertEquals(OptionalPackDecision.DECLINED, fakeOptionalPackDecisions.getDecision(ModelPackTestFixtures.PACK_ID))
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    @DisplayName("OB-29 - SET_UP_LATER backs out of completion to the media step")
+    fun `OB-29 set up later backs out of completion to media step`() =
+        runTest {
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            viewModel.onModelChoiceSelected(ModelChoice.SET_UP_LATER)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            assertEquals(3, viewModel.uiState.value.currentStep)
+
+            viewModel.onPreviousStep()
+
+            assertEquals(2, viewModel.uiState.value.currentStep)
+
+            viewModel.onPreviousStep()
+
+            assertEquals(1, viewModel.uiState.value.currentStep)
+        }
+
+    @Test
+    @DisplayName("OB-30 - LOCAL backs out of completion straight to model choice")
+    fun `OB-30 local backs out of completion straight to model choice`() =
+        runTest {
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            viewModel.onModelChoiceSelected(ModelChoice.LOCAL)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            assertEquals(3, viewModel.uiState.value.currentStep)
+
+            viewModel.onPreviousStep()
+
+            assertEquals(1, viewModel.uiState.value.currentStep)
+        }
+
+    private fun optionalCatalog(): ParsedModelCatalog =
+        ParsedModelCatalog(
+            assets = listOf(ModelPackTestFixtures.diffusionAsset(), ModelPackTestFixtures.standaloneOptionalAsset()),
+            packs = listOf(ModelPackTestFixtures.sd15Pack()),
+        )
+
 }

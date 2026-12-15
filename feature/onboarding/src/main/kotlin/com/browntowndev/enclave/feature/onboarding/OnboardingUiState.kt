@@ -64,6 +64,13 @@ enum class ModelChoice {
     LOCAL,
     API,
 
+    /**
+     * Optional model setup skipped in onboarding (ENC-860). Completion records the
+     * not-chosen decision for every optional pack and routes straight into the app;
+     * the model is chosen later in Settings or from a feature's configure state.
+     */
+    SET_UP_LATER,
+
     /** Existing account with synced model configuration; skip setup steps. */
     RESTORED,
 }

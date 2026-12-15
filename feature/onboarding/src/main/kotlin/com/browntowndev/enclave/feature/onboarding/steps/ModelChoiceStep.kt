@@ -46,6 +46,52 @@ import com.browntowndev.enclave.feature.onboarding.ModelChoice
 import androidx.compose.runtime.saveable.rememberSaveable
 
 @Composable
+private fun ModelChoiceCard(
+    choice: ModelChoice,
+    selectedModelChoice: ModelChoice,
+    title: String,
+    body: String,
+    contentDescription: String,
+    onModelChoiceSelected: (ModelChoice) -> Unit,
+) {
+    val isSelected = selectedModelChoice == choice
+    val borderColor = enclaveBorderColor()
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .enclaveSurface(
+                    backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
+                    borderColor =
+                        if (isSelected) {
+                            EnclaveThemeAccessor.colors.accent
+                        } else {
+                            borderColor
+                        },
+                ).clickable { onModelChoiceSelected(choice) }
+                .semantics { this.contentDescription = contentDescription }
+                .padding(16.dp),
+    ) {
+        Text(
+            text = title,
+            style = EnclaveThemeAccessor.spec.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color =
+                if (isSelected) {
+                    EnclaveThemeAccessor.colors.accent
+                } else {
+                    EnclaveThemeAccessor.colors.textPrimary
+                },
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = body,
+            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+            color = EnclaveThemeAccessor.colors.textMuted,
+        )
+    }
+}
+
+@Composable
 fun ModelChoiceStep(
     selectedModelChoice: ModelChoice,
     selectedProvider: ApiProviderUi?,
@@ -110,6 +156,7 @@ fun ModelChoiceStep(
         when (selectedModelChoice) {
             ModelChoice.LOCAL -> true
             ModelChoice.API -> selectedProvider != null
+            ModelChoice.SET_UP_LATER -> true
             else -> false
         }
 
@@ -140,79 +187,38 @@ fun ModelChoiceStep(
             )
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Local Models card
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .enclaveSurface(
-                            backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
-                            borderColor =
-                                if (selectedModelChoice == ModelChoice.LOCAL) {
-                                    EnclaveThemeAccessor.colors.accent
-                                } else {
-                                    borderColor
-                                },
-                        ).clickable { onModelChoiceSelected(ModelChoice.LOCAL) }
-                        .semantics { contentDescription = "Use Local Models" }
-                        .padding(16.dp),
-            ) {
-                Text(
-                    text = "Use Local Models",
-                    style = EnclaveThemeAccessor.spec.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color =
-                        if (selectedModelChoice == ModelChoice.LOCAL) {
-                            EnclaveThemeAccessor.colors.accent
-                        } else {
-                            EnclaveThemeAccessor.colors.textPrimary
-                        },
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Runs entirely on your device. Secure, private, and no internet or API key required.",
-                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                    color = EnclaveThemeAccessor.colors.textMuted,
-                )
-            }
+            ModelChoiceCard(
+                choice = ModelChoice.LOCAL,
+                selectedModelChoice = selectedModelChoice,
+                title = "Use Local Models",
+                body = "Runs entirely on your device. Secure, private, and no internet or API key required.",
+                contentDescription = "Use Local Models",
+                onModelChoiceSelected = onModelChoiceSelected,
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // API Provider card
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .enclaveSurface(
-                            backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
-                            borderColor =
-                                if (selectedModelChoice == ModelChoice.API) {
-                                    EnclaveThemeAccessor.colors.accent
-                                } else {
-                                    borderColor
-                                },
-                        ).clickable { onModelChoiceSelected(ModelChoice.API) }
-                        .semantics { contentDescription = "Use an API Provider" }
-                        .padding(16.dp),
-            ) {
-                Text(
-                    text = "Use an API Provider",
-                    style = EnclaveThemeAccessor.spec.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color =
-                        if (selectedModelChoice == ModelChoice.API) {
-                            EnclaveThemeAccessor.colors.accent
-                        } else {
-                            EnclaveThemeAccessor.colors.textPrimary
-                        },
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text =
-                        "Connect to premium cloud-based providers (like OpenAI, xAI, " +
-                            "OpenRouter) for advanced capabilities.",
-                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                    color = EnclaveThemeAccessor.colors.textMuted,
-                )
-            }
+            ModelChoiceCard(
+                choice = ModelChoice.API,
+                selectedModelChoice = selectedModelChoice,
+                title = "Use an API Provider",
+                body =
+                    "Connect to premium cloud-based providers (like OpenAI, xAI, " +
+                        "OpenRouter) for advanced capabilities.",
+                contentDescription = "Use an API Provider",
+                onModelChoiceSelected = onModelChoiceSelected,
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            ModelChoiceCard(
+                choice = ModelChoice.SET_UP_LATER,
+                selectedModelChoice = selectedModelChoice,
+                title = "Set Up Later",
+                body = "Choose a local model or connect a provider in Settings when you're ready.",
+                contentDescription = "Set up later in Settings",
+                onModelChoiceSelected = onModelChoiceSelected,
+            )
 
             if (selectedModelChoice == ModelChoice.API) {
                 Spacer(modifier = Modifier.height(24.dp))

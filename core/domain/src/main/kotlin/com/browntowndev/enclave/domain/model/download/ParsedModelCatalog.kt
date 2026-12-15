@@ -13,7 +13,36 @@ data class ParsedModelCatalog(
         packById(packId)?.members?.mapTo(mutableSetOf()) { it.asset.metadata.localFileName } ?: emptySet()
 
     fun isPackMemberAsset(asset: LocalModelAsset): Boolean =
-        packs.any { pack -> pack.members.any { it.asset.metadata.sha256 == asset.metadata.sha256 } }
+        packs.any { pack ->
+            pack.members.any { member ->
+                member.asset.metadata.sha256.equals(asset.metadata.sha256, ignoreCase = true)
+            }
+        }
+
+    /**
+     * Canonical optional-pack decision keys for this catalog: every non-essential pack id plus
+     * every standalone non-essential asset key. Pack members are keyed by their pack. Standalone
+     * assets resolve via resolveOptionalPackId, falling back to asset:localFileName and then
+     * asset:sha256 so the keys match the download-screen and in-feature surfaces.
+     */
+    fun optionalPackDecisionIds(): Set<String> =
+        buildSet {
+            for (pack in packs) {
+                if (!pack.isEssential) {
+                    add(pack.packId)
+                }
+            }
+            for (asset in assets) {
+                if (asset.metadata.requirement.isEssential || isPackMemberAsset(asset)) {
+                    continue
+                }
+                val packId =
+                    resolveOptionalPackId(asset, this@ParsedModelCatalog)
+                        ?: asset.metadata.localFileName.takeIf { it.isNotBlank() }?.let { "asset:$it" }
+                        ?: "asset:${asset.metadata.sha256}"
+                add(packId)
+            }
+        }
 
     fun packMemberSha256sForSlot(slot: ModelType): Set<String> =
         packs
