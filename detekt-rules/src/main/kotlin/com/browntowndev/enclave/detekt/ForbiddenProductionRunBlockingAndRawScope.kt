@@ -68,7 +68,14 @@ class ForbiddenProductionRunBlockingAndRawScope(config: Config) : Rule(config) {
         super.visitImportDirective(importDirective)
         val path = importDirective.containingKtFile.virtualFilePath ?: return
         if (!isProductionMain(path)) return
-        val imported = importDirective.importPath?.pathStr ?: return
+        // Resolve via importedFqName first (alias-free), falling back to
+        // the alias-stripped import path, so an aliased import such as
+        // `import kotlinx.coroutines.runBlocking as rb` is still flagged
+        // (same import-resolution hardening as the Dispatchers rule, ENC-780).
+        val imported =
+            importDirective.importedFqName?.asString()
+                ?: importDirective.importPath?.pathStr?.substringBefore(" as ")?.trim()
+                ?: return
         if (imported != RUN_BLOCKING_IMPORT && !imported.startsWith("$RUN_BLOCKING_IMPORT.")) return
         // An import has no enclosing declaration, so a file whose sites
         // are all sanctioned via targeted @Suppress keeps its import.
