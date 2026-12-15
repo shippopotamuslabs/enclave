@@ -1,21 +1,21 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
-import com.browntowndev.enclave.domain.model.config.LocalModelArtifact
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.config.requiredArtifacts
+import com.browntowndev.enclave.domain.model.download.AssetScanOutcome
 import com.browntowndev.enclave.domain.model.download.CatalogFileIdentity
-import com.browntowndev.enclave.domain.model.download.JuggernautXlQnnPackCatalog
 import com.browntowndev.enclave.domain.model.download.LocalFileNameDisambiguator
 import com.browntowndev.enclave.domain.model.download.ModelConfig
+import com.browntowndev.enclave.domain.model.download.ModelScanClassifier
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
-import com.browntowndev.enclave.domain.model.download.Sd15QnnPackCatalog
-import com.browntowndev.enclave.domain.model.download.SdxlQnnPackCatalog
+import com.browntowndev.enclave.domain.model.download.QnnPackResolution
+import com.browntowndev.enclave.domain.model.download.QnnPackUtilityLookup
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
 import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
+import com.browntowndev.enclave.application.port.download.HashingPort
 import com.browntowndev.enclave.application.port.download.ModelFileScannerPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
@@ -33,6 +33,7 @@ class ModelFileScanner
         private val externalFilesDirectory: ExternalFilesDirectoryPort,
         private val localModelRepository: LocalModelPort,
         private val activeModelProvider: ActiveModelProviderPort,
+        private val hashingPort: HashingPort,
         private val logger: LoggingPort,
     ) : ModelFileScannerPort {
         companion object {
@@ -92,30 +93,14 @@ class ModelFileScanner
                     }
                 }
 
-                val missingModels = mutableListOf<LocalModelAsset>()
-                val partialDownloads = mutableMapOf<String, Long>()
-                val invalidModels = mutableListOf<LocalModelAsset>()
-
                 removeOrphanedLegacyCollisionFiles(modelsDir, expectedAssets)
 
-                // Iterate over expected assets (what we want to have)
-                for (expectedAsset in expectedAssets) {
-                    val outcome = scanExpectedAsset(modelsDir, expectedAsset)
-                    partialDownloads.putAll(outcome.partialBytes)
-                    when {
-                        outcome.invalid -> invalidModels.add(expectedAsset)
-                        outcome.missing -> missingModels.add(expectedAsset)
+                val qnnUtilityLookup = QnnPackResolution.buildUtilityLookup(utilityAssets)
+                val outcomes =
+                    expectedAssets.map { expectedAsset ->
+                        expectedAsset to scanExpectedAsset(modelsDir, expectedAsset, qnnUtilityLookup)
                     }
-                }
-
-                ModelScanResult(
-                    // Preserve per-slot assets for shared files so downstream activation can
-                    // apply every configuration (VISION / FAST / THINKING, etc.) after one download.
-                    missingModels = missingModels.distinct(),
-                    partialDownloads = partialDownloads,
-                    allValid = missingModels.isEmpty() && invalidModels.isEmpty() && partialDownloads.isEmpty(),
-                    invalidModels = invalidModels.distinct(),
-                )
+                ModelScanClassifier.aggregate(outcomes)
             }
 
         /**
@@ -229,69 +214,60 @@ class ModelFileScanner
                 allFilesExist && noPartialDownloads
             }
 
-        private data class AssetScanOutcome(
-            val missing: Boolean,
-            val invalid: Boolean,
-            val partialBytes: Map<String, Long>,
-        )
-
         private fun scanExpectedAsset(
             modelsDir: File,
             expectedAsset: LocalModelAsset,
+            qnnUtilityLookup: QnnPackUtilityLookup,
         ): AssetScanOutcome {
-            qnnPackSubdirFor(expectedAsset.metadata.utilityType)?.let { qnnPackSubdir ->
-                val packDir = File(modelsDir, qnnPackSubdir)
-                val missing =
-                    when (expectedAsset.metadata.utilityType) {
-                        UtilityType.SDXL_QNN_PACK -> !LocalImageGenerationPaths.hasSdxlQnnArtifacts(packDir)
-                        UtilityType.SD15_QNN_PACK -> {
-                            val isCpuVariant =
-                                Sd15QnnPackCatalog
-                                    .variantForAsset(
-                                        expectedAsset.metadata.sha256,
-                                        expectedAsset.metadata.localFileName,
-                                    )?.isCpuMnn == true
-                            if (isCpuVariant) {
-                                val cpuPackDir = File(modelsDir, LocalImageGenerationPaths.SD15_CPU_SUBDIR)
-                                !LocalImageGenerationPaths.hasMnnArtifacts(cpuPackDir)
-                            } else {
-                                !LocalImageGenerationPaths.hasSd15QnnArtifacts(packDir)
-                            }
-                        }
-                        UtilityType.JUGGERNAUT_XL_QNN_PACK ->
-                            !LocalImageGenerationPaths.hasJuggernautXlQnnArtifacts(packDir)
-                        else -> !LocalImageGenerationPaths.hasSd15QnnArtifacts(packDir)
-                    }
-                return AssetScanOutcome(missing = missing, invalid = false, partialBytes = emptyMap())
-            }
-            if (isSdxlQnnCatalogAsset(expectedAsset)) {
-                val packDir = File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR)
-                val missing = !LocalImageGenerationPaths.hasSdxlQnnArtifacts(packDir)
-                return AssetScanOutcome(missing = missing, invalid = false, partialBytes = emptyMap())
-            }
-            if (isJuggernautQnnCatalogAsset(expectedAsset)) {
-                val packDir = File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR)
-                val missing = !LocalImageGenerationPaths.hasJuggernautXlQnnArtifacts(packDir)
-                return AssetScanOutcome(missing = missing, invalid = false, partialBytes = emptyMap())
+            val qnnType = QnnPackResolution.resolveUtilityType(expectedAsset, qnnUtilityLookup)
+            if (qnnType != null) {
+                return scanQnnPackAsset(modelsDir, expectedAsset, qnnType)
             }
             return scanAssetArtifacts(modelsDir, expectedAsset)
         }
 
-        private fun isSdxlQnnCatalogAsset(asset: LocalModelAsset): Boolean =
-            SdxlQnnPackCatalog.findBySha256(asset.metadata.sha256) != null &&
-                asset.metadata.utilityType != UtilityType.SDXL_QNN_PACK
-
-        private fun isJuggernautQnnCatalogAsset(asset: LocalModelAsset): Boolean =
-            JuggernautXlQnnPackCatalog.findBySha256(asset.metadata.sha256) != null &&
-                asset.metadata.utilityType != UtilityType.JUGGERNAUT_XL_QNN_PACK
-
-        private fun qnnPackSubdirFor(utilityType: UtilityType?): String? =
-            when (utilityType) {
-                UtilityType.SD15_QNN_PACK -> LocalImageGenerationPaths.SD15_QNN_SUBDIR
-                UtilityType.SDXL_QNN_PACK -> LocalImageGenerationPaths.SDXL_QNN_SUBDIR
-                UtilityType.JUGGERNAUT_XL_QNN_PACK -> LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR
-                else -> null
+        private fun scanQnnPackAsset(
+            modelsDir: File,
+            expectedAsset: LocalModelAsset,
+            qnnType: UtilityType,
+        ): AssetScanOutcome {
+            val artifactsPresent =
+                QnnPackResolution.areArtifactsPresent(
+                    modelsDir = modelsDir,
+                    qnnType = qnnType,
+                    isSd15CpuVariant = QnnPackResolution.isSd15CpuAsset(expectedAsset),
+                )
+            val zipOutcome =
+                if (artifactsPresent) {
+                    AssetScanOutcome(missing = false, invalid = false)
+                } else {
+                    scanAssetArtifacts(modelsDir, expectedAsset)
+                }
+            val classified =
+                ModelScanClassifier.classifyQnnZipOutcome(
+                    artifactsPresent = artifactsPresent,
+                    zipArtifactOutcome = zipOutcome,
+                ) {
+                    val zipFile = getSafeFile(modelsDir, expectedAsset.metadata.localFileName)
+                    runCatching {
+                        hashingPort
+                            .calculateSha256(zipFile.absolutePath)
+                            .equals(expectedAsset.metadata.sha256, ignoreCase = true)
+                    }.getOrDefault(false)
+                }
+            if (classified.localZipReady) {
+                logger.debug(
+                    TAG,
+                    "QNN pack zip ${expectedAsset.metadata.localFileName} is present and SHA-verified for local extraction",
+                )
+            } else if (!artifactsPresent && zipOutcome.isCompleteArtifact && classified.invalid) {
+                logger.warning(
+                    TAG,
+                    "QNN pack zip ${expectedAsset.metadata.localFileName} failed SHA-256 verification; marking invalid for re-download.",
+                )
             }
+            return classified
+        }
 
         private fun scanAssetArtifacts(
             modelsDir: File,
@@ -312,9 +288,18 @@ class ModelFileScanner
 
                 when {
                     tempExists && tempLength > 0 -> {
-                        val isValidPartial = isValidPartialDownload(metaFile, artifact, tempLength)
+                        val meta = DownloadMetaFile.readOrNull(metaFile)
+                        val resumeOffset = DownloadMetaFile.safeResumeOffset(metaFile, tempLength)
+                        val isValidPartial =
+                            meta != null &&
+                                ModelScanClassifier.isValidPartialDownload(
+                                    metaExpectedSizeBytes = meta.expectedSizeBytes,
+                                    metaExpectedSha256 = meta.expectedSha256,
+                                    artifact = artifact,
+                                    resumeOffset = resumeOffset,
+                                )
                         if (isValidPartial) {
-                            partialBytes[filename] = DownloadMetaFile.safeResumeOffset(metaFile, tempLength)
+                            partialBytes[filename] = resumeOffset
                             logger.debug(TAG, "Model artifact $filename has valid partial download")
                         } else {
                             logger.warning(TAG, "Model artifact $filename has invalid/stale partial download. Deleting.")
@@ -376,17 +361,5 @@ class ModelFileScanner
                 getSafeFile(modelsDir, "${legacyFileName}${ModelConfig.TEMP_EXTENSION}").delete()
                 getSafeFile(modelsDir, "${legacyFileName}${ModelConfig.TEMP_META_EXTENSION}").delete()
             }
-        }
-
-        private fun isValidPartialDownload(
-            metaFile: File,
-            artifact: LocalModelArtifact,
-            tempLength: Long,
-        ): Boolean {
-            val meta = DownloadMetaFile.readOrNull(metaFile) ?: return false
-            val resumeOffset = DownloadMetaFile.safeResumeOffset(metaFile, tempLength)
-            return meta.expectedSizeBytes == artifact.sizeInBytes &&
-                meta.expectedSha256 == artifact.sha256 &&
-                resumeOffset in 1 until meta.expectedSizeBytes
         }
     }

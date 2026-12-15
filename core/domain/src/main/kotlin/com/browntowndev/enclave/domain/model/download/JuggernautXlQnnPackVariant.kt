@@ -22,4 +22,11 @@ object JuggernautXlQnnPackCatalog {
 
     fun findBySha256(sha256: String): JuggernautXlQnnPackVariant? =
         allVariants().firstOrNull { it.sha256.equals(sha256, ignoreCase = true) }
+
+    fun variantForAsset(
+        sha256: String,
+        zipFileName: String,
+    ): JuggernautXlQnnPackVariant? =
+        findBySha256(sha256)
+            ?: allVariants().firstOrNull { it.zipFileName.equals(zipFileName, ignoreCase = true) }
 }

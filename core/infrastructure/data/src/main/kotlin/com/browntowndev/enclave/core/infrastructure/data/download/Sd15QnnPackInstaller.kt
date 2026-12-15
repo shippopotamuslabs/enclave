@@ -90,7 +90,7 @@ class Sd15QnnPackInstaller
                             variantLookup = JuggernautXlQnnPackCatalog::findBySha256,
                             label = "Juggernaut XL",
                             progressListener = progressListener,
-                            artifactsPresent = LocalImageGenerationPaths::hasJuggernautXlQnnArtifacts,
+                            artifactsPresent = LocalImageGenerationPaths::hasJuggernautImageEditArtifacts,
                         )
                     else -> false
                 }

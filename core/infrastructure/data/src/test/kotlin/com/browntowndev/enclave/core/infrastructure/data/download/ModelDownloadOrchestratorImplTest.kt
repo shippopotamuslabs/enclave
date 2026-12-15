@@ -395,4 +395,81 @@ class ModelDownloadOrchestratorImplTest {
                 assertTrue("llm-sha" !in shas)
             }
         }
+
+    @Test
+    fun `startDownloads schedules local zip install without network when all missing packs are localZipInstallModels`() =
+        runTest {
+            val localZipResult =
+                DownloadModelsResult(
+                    allModels = mapOf(ModelType.FAST to testAsset),
+                    modelsToDownload = listOf(testAsset),
+                    scanResult =
+                        ModelScanResult(
+                            missingModels = emptyList(),
+                            partialDownloads = emptyMap(),
+                            allValid = false,
+                            localZipInstallModels = listOf(testAsset),
+                        ),
+                )
+
+            val started = orchestrator.startDownloads(modelsResult = localZipResult, wifiOnly = true)
+
+            assertTrue(started)
+            assertEquals(1, workScheduler.enqueuedRequests.size)
+            val request = workScheduler.enqueuedRequests.single()
+            assertTrue(request.isLocalOnly)
+            assertTrue(request.files.isEmpty())
+            assertEquals(listOf(testAsset.metadata.sha256), request.localInstallShas)
+            assertEquals(DownloadStatus.FINALIZING, orchestrator.downloadState.value.status)
+        }
+
+    @Test
+    fun `startDownloads partitions mixed batch between localInstallShas and remote files`() =
+        runTest {
+            val localZipAsset =
+                testAsset.copy(
+                    metadata =
+                        testAsset.metadata.copy(
+                            id = LocalModelId("sd15-qnn"),
+                            remoteFileName = "AnythingV5.zip",
+                            localFileName = "AnythingV5.zip",
+                            sha256 = "zip-sha",
+                        ),
+                )
+            val remoteAsset =
+                testAsset.copy(
+                    metadata =
+                        testAsset.metadata.copy(
+                            id = LocalModelId("remote-gguf"),
+                            remoteFileName = "remote.gguf",
+                            localFileName = "remote.gguf",
+                            sha256 = "remote-sha",
+                        ),
+                )
+            val mixedResult =
+                DownloadModelsResult(
+                    allModels =
+                        mapOf(
+                            ModelType.MAIN to remoteAsset,
+                            ModelType.IMAGE_GENERATION to localZipAsset,
+                        ),
+                    modelsToDownload = listOf(remoteAsset, localZipAsset),
+                    scanResult =
+                        ModelScanResult(
+                            missingModels = listOf(remoteAsset),
+                            partialDownloads = emptyMap(),
+                            localZipInstallModels = listOf(localZipAsset),
+                            allValid = false,
+                        ),
+                )
+
+            val started = orchestrator.startDownloads(modelsResult = mixedResult, wifiOnly = true)
+
+            assertTrue(started)
+            val request = workScheduler.enqueuedRequests.single()
+            assertFalse(request.isLocalOnly)
+            assertEquals(listOf("remote-sha"), request.files.map { it.sha256 })
+            assertEquals(listOf("zip-sha"), request.localInstallShas)
+            assertEquals(DownloadStatus.DOWNLOADING, orchestrator.downloadState.value.status)
+        }
 }

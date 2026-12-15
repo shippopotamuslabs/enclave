@@ -292,4 +292,81 @@ class CheckModelEligibilityUseCaseTest {
 
         assertEquals(listOf(utilityAsset), result)
     }
+
+    @Test
+    fun `check includes localZipInstallModels and deduplicates with missingModels`() {
+        val missingChat =
+            createModelAsset(
+                sha256 = "chat-sha",
+                localFileName = "chat.litertlm",
+            )
+        val localZipPack =
+            createModelAsset(
+                sha256 = "sdxl-zip-sha",
+                modelFileFormat = ModelFileFormat.BIN,
+                localFileName = "sdxl.zip",
+            ).copy(
+                metadata =
+                    createModelAsset(
+                        sha256 = "sdxl-zip-sha",
+                        modelFileFormat = ModelFileFormat.BIN,
+                        localFileName = "sdxl.zip",
+                    ).metadata.copy(utilityType = UtilityType.SDXL_QNN_PACK),
+                configurations = emptyList(),
+            )
+        val scanResult =
+            ModelScanResult(
+                missingModels = listOf(missingChat, localZipPack),
+                partialDownloads = emptyMap(),
+                invalidModels = emptyList(),
+                localZipInstallModels = listOf(localZipPack),
+                allValid = false,
+                directoryError = false,
+            )
+
+        val result =
+            useCase.check(
+                newModels = mapOf(ModelType.MAIN to missingChat),
+                utilityAssets = listOf(localZipPack),
+                scanResult = scanResult,
+            )
+
+        assertEquals(listOf(missingChat, localZipPack), result)
+    }
+
+    @Test
+    fun `check returns localZipInstallModels when only local zips need extraction`() {
+        val localZipPack =
+            createModelAsset(
+                sha256 = "sd15-zip-sha",
+                modelFileFormat = ModelFileFormat.BIN,
+                localFileName = "AnythingV5.zip",
+            ).copy(
+                metadata =
+                    createModelAsset(
+                        sha256 = "sd15-zip-sha",
+                        modelFileFormat = ModelFileFormat.BIN,
+                        localFileName = "AnythingV5.zip",
+                    ).metadata.copy(utilityType = UtilityType.SD15_QNN_PACK),
+                configurations = emptyList(),
+            )
+        val scanResult =
+            ModelScanResult(
+                missingModels = emptyList(),
+                partialDownloads = emptyMap(),
+                invalidModels = emptyList(),
+                localZipInstallModels = listOf(localZipPack),
+                allValid = false,
+                directoryError = false,
+            )
+
+        val result =
+            useCase.check(
+                newModels = emptyMap(),
+                utilityAssets = listOf(localZipPack),
+                scanResult = scanResult,
+            )
+
+        assertEquals(listOf(localZipPack), result)
+    }
 }

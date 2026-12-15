@@ -13,6 +13,7 @@ import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -65,6 +66,7 @@ class ReDownloadModelPackUseCaseTest {
             assertEquals(OptionalPackDecision.CHOSEN, optionalPackDecisionPort.getDecision(ModelPackTestFixtures.PACK_ID))
             assertEquals(1, scheduled.size)
             assertEquals(1, downloadWorkScheduler.enqueued.size)
+            assertFalse(downloadWorkScheduler.enqueued.single().isLocalOnly)
             assertEquals(
                 ModelPackTestFixtures.DIFFUSION_FILE,
                 downloadWorkScheduler.enqueued
@@ -92,6 +94,39 @@ class ReDownloadModelPackUseCaseTest {
             val scheduled = useCase(ModelPackTestFixtures.PACK_ID).getOrThrow()
 
             assertTrue(scheduled.isEmpty())
+            assertTrue(downloadWorkScheduler.enqueued.isEmpty())
+            assertEquals(OptionalPackDecision.CHOSEN, optionalPackDecisionPort.getDecision(ModelPackTestFixtures.PACK_ID))
+        }
+
+    @Test
+    fun `unzip-only path schedules local install without network download when source zip is on disk`() =
+        runTest {
+            optionalPackDecisionPort.setDecision(ModelPackTestFixtures.PACK_ID, OptionalPackDecision.NOT_CHOSEN)
+            modelPackVerifier.completenessByPackId[ModelPackTestFixtures.PACK_ID] =
+                ModelPackCompleteness(
+                    packId = ModelPackTestFixtures.PACK_ID,
+                    installedCount = 0,
+                    totalCount = 1,
+                    isComplete = false,
+                    members =
+                        listOf(
+                            ModelPackMemberStatus(
+                                role = ModelPackRole.DIFFUSION,
+                                fileName = ModelPackTestFixtures.DIFFUSION_FILE,
+                                isVerifiedOnDisk = false,
+                                isSourceZipPresentOnDisk = true,
+                                sourceZipSha256 = "local-zip-sha",
+                            ),
+                        ),
+                )
+
+            val scheduled = useCase(ModelPackTestFixtures.PACK_ID).getOrThrow()
+
+            assertEquals(1, scheduled.size)
+            val request = downloadWorkScheduler.enqueued.single()
+            assertTrue(request.isLocalOnly)
+            assertTrue(request.files.isEmpty())
+            assertEquals(listOf("local-zip-sha"), request.localInstallShas)
             assertEquals(OptionalPackDecision.CHOSEN, optionalPackDecisionPort.getDecision(ModelPackTestFixtures.PACK_ID))
         }
 

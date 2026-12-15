@@ -135,11 +135,23 @@ class DownloadFinalizeWorker
                     }
 
                 val downloadedShasJson = inputData.getString(DownloadWorkKeys.KEY_DOWNLOADED_SHAS) ?: "[]"
-                val downloadedShas = parseShas(downloadedShasJson)
+                val localInstallShasJson = inputData.getString(DownloadWorkKeys.KEY_LOCAL_INSTALL_SHAS) ?: "[]"
+                val downloadedShas = (parseShas(downloadedShasJson) + parseShas(localInstallShasJson)).distinct()
                 val targetModelId =
                     inputData.getString(DownloadWorkKeys.KEY_TARGET_MODEL_ID)?.let { LocalModelId(it) }
+                val localOnly = inputData.getBoolean(DownloadWorkKeys.KEY_LOCAL_ONLY, false)
+                val catalogSource =
+                    if (localOnly) {
+                        FinalizeDownloadUseCase.CatalogSource.PERSISTED_LOCAL_ONLY
+                    } else {
+                        FinalizeDownloadUseCase.CatalogSource.REMOTE_WITH_RETRY
+                    }
 
-                logger.info(TAG, "Finalizing download: sessionId=$sessionId, requestKind=$requestKindStr, shas=${downloadedShas.size}")
+                logger.info(
+                    TAG,
+                    "Finalizing download: sessionId=$sessionId, requestKind=$requestKindStr, " +
+                        "shas=${downloadedShas.size}, localOnly=$localOnly",
+                )
 
                 val modelsDirPath =
                     File(applicationContext.getExternalFilesDir(null), ModelConfig.MODELS_DIR).absolutePath
@@ -152,6 +164,7 @@ class DownloadFinalizeWorker
                             targetModelId = targetModelId,
                             modelsDirPath = modelsDirPath,
                             runAttemptCount = runAttemptCount,
+                            catalogSource = catalogSource,
                             onInstallProgress = { displayName, bytesExtracted, totalBytes ->
                                 updateInstallProgress(displayName, bytesExtracted, totalBytes)
                             },

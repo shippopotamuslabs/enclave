@@ -25,26 +25,5 @@ open class CheckModelEligibilityUseCase
             newModels: Map<ModelType, LocalModelAsset>,
             utilityAssets: List<LocalModelAsset> = emptyList(),
             scanResult: ModelScanResult,
-        ): List<LocalModelAsset> {
-            val expectedAssets = newModels.values + utilityAssets
-
-            // Also include partial downloads (incomplete .tmp files from failed downloads)
-            val partialDownloadAssets =
-                scanResult.partialDownloads.keys.mapNotNull { filename ->
-                    expectedAssets.find { it.metadata.localFileName == filename }
-                }
-
-            // Check for invalid models from scan (MD5 mismatches)
-            val invalidAssets = scanResult.invalidModels
-
-            // Missing models from scan
-            val missingAssets = scanResult.missingModels
-
-            // Combine missing, partial, and invalid models
-            val allMissingAssets = missingAssets + partialDownloadAssets + invalidAssets
-
-            // Preserve slot-specific assets even when they share the same file. The worker will
-            // deduplicate the physical download by SHA256, but activation must keep every role.
-            return allMissingAssets.distinct()
-        }
+        ): List<LocalModelAsset> = scanResult.unresolvedAssets(newModels.values + utilityAssets)
     }

@@ -6,6 +6,7 @@ import androidx.work.Constraints
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
@@ -37,6 +38,19 @@ open class DownloadWorkScheduler
         }
 
         open override fun enqueue(request: DownloadWorkRequest) {
+            if (request.isLocalOnly) {
+                val storageConstraints =
+                    Constraints
+                        .Builder()
+                        .setRequiresStorageNotLow(true)
+                        .build()
+                val finalizeRequest = buildFinalizeRequest(request, storageConstraints, localOnly = true)
+                workManager
+                    .beginUniqueWork(ModelConfig.WORK_TAG, ExistingWorkPolicy.REPLACE, finalizeRequest)
+                    .enqueue()
+                return
+            }
+
             // Build network constraints
             val networkType = if (request.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
             val constraints =
@@ -76,22 +90,7 @@ open class DownloadWorkScheduler
                     .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                     .build()
 
-            // Build finalize worker request with static request metadata.
-            // Even though WorkManager merges parent output into child input via
-            // OverwritingInputMerger, explicit static metadata ensures the finalizer
-            // is self-sufficient and does not rely solely on parent output.
-            val finalizeInput =
-                workDataOf(
-                    DownloadWorkKeys.KEY_SESSION_ID to request.sessionId,
-                    DownloadWorkKeys.KEY_REQUEST_KIND to request.requestKind.name,
-                    DownloadWorkKeys.KEY_TARGET_MODEL_ID to (request.targetModelId?.value ?: ""),
-                )
-            val finalizeRequest =
-                OneTimeWorkRequestBuilder<DownloadFinalizeWorker>()
-                    .setConstraints(constraints)
-                    .setInputData(finalizeInput)
-                    .addTag(ModelConfig.WORK_TAG)
-                    .build()
+            val finalizeRequest = buildFinalizeRequest(request, constraints, localOnly = false)
 
             // Enqueue as a chained work sequence
             // The chain automatically passes output data from each worker to the next
@@ -99,6 +98,33 @@ open class DownloadWorkScheduler
                 .beginUniqueWork(ModelConfig.WORK_TAG, ExistingWorkPolicy.REPLACE, downloadRequest)
                 .then(finalizeRequest)
                 .enqueue()
+        }
+
+        private fun buildFinalizeRequest(
+            request: DownloadWorkRequest,
+            constraints: Constraints,
+            localOnly: Boolean,
+        ): OneTimeWorkRequest {
+            // Static request metadata ensures the finalizer is self-sufficient and does not rely
+            // solely on parent output merged by OverwritingInputMerger.
+            val dataBuilder =
+                Data
+                    .Builder()
+                    .putString(DownloadWorkKeys.KEY_SESSION_ID, request.sessionId)
+                    .putString(DownloadWorkKeys.KEY_REQUEST_KIND, request.requestKind.name)
+                    .putString(DownloadWorkKeys.KEY_TARGET_MODEL_ID, request.targetModelId?.value ?: "")
+                    .putBoolean(DownloadWorkKeys.KEY_LOCAL_ONLY, localOnly)
+            if (request.localInstallShas.isNotEmpty()) {
+                dataBuilder.putString(
+                    DownloadWorkKeys.KEY_LOCAL_INSTALL_SHAS,
+                    Json.encodeToString(request.localInstallShas),
+                )
+            }
+            return OneTimeWorkRequestBuilder<DownloadFinalizeWorker>()
+                .setConstraints(constraints)
+                .setInputData(dataBuilder.build())
+                .addTag(ModelConfig.WORK_TAG)
+                .build()
         }
 
         open override fun cancel() {

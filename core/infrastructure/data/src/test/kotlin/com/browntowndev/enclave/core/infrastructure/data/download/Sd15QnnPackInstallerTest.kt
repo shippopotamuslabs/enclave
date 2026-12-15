@@ -184,7 +184,7 @@ class Sd15QnnPackInstallerTest {
             val filesDir = File(tempDir, "files").apply { mkdirs() }
             val modelsDir = File(filesDir, ModelConfig.MODELS_DIR).apply { mkdirs() }
             val zipFile = File(modelsDir, "juggernaut_qnn2.28_8gen3.zip")
-            writeMinimalSdxlPackZip(zipFile)
+            writeMinimalJuggernautPackZip(zipFile)
             val sdxlDirBefore = File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR)
 
             val installer = installer(filesDir)
@@ -202,12 +202,39 @@ class Sd15QnnPackInstallerTest {
 
             assertTrue(installer.installIfNeeded(metadata))
             val packDir = File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR)
-            assertTrue(LocalImageGenerationPaths.hasJuggernautXlQnnArtifacts(packDir))
+            assertTrue(LocalImageGenerationPaths.hasJuggernautImageEditArtifacts(packDir))
             assertFalse(sdxlDirBefore.exists())
         }
 
     @Test
     fun `DL-011 Juggernaut zip deletes only after required artifacts verify`() =
+        runTest {
+            val filesDir = File(tempDir, "files").apply { mkdirs() }
+            val modelsDir = File(filesDir, ModelConfig.MODELS_DIR).apply { mkdirs() }
+            val zipFile = File(modelsDir, "juggernaut_qnn2.28_8gen3.zip")
+            writeMinimalJuggernautPackZip(zipFile)
+
+            val installer = installer(filesDir)
+            val metadata =
+                LocalModelMetadata(
+                    id = LocalModelId("juggernaut-qnn-pack"),
+                    huggingFaceModelName = "xororz/sdxl-qnn",
+                    remoteFileName = "juggernaut_qnn2.28_8gen3.zip",
+                    localFileName = "juggernaut_qnn2.28_8gen3.zip",
+                    sha256 = sha256Hex(zipFile),
+                    sizeInBytes = zipFile.length(),
+                    modelFileFormat = ModelFileFormat.BIN,
+                    utilityType = UtilityType.JUGGERNAUT_XL_QNN_PACK,
+                )
+
+            assertTrue(installer.installIfNeeded(metadata))
+            assertFalse(zipFile.exists())
+            val packDir = File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR)
+            assertTrue(LocalImageGenerationPaths.hasJuggernautImageEditArtifacts(packDir))
+        }
+
+    @Test
+    fun `Juggernaut install fails and preserves source zip when vae_encoder is missing`() =
         runTest {
             val filesDir = File(tempDir, "files").apply { mkdirs() }
             val modelsDir = File(filesDir, ModelConfig.MODELS_DIR).apply { mkdirs() }
@@ -227,10 +254,8 @@ class Sd15QnnPackInstallerTest {
                     utilityType = UtilityType.JUGGERNAUT_XL_QNN_PACK,
                 )
 
-            assertTrue(installer.installIfNeeded(metadata))
-            assertFalse(zipFile.exists())
-            val packDir = File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR)
-            assertTrue(LocalImageGenerationPaths.hasJuggernautXlQnnArtifacts(packDir))
+            assertFalse(installer.installIfNeeded(metadata))
+            assertTrue(zipFile.exists(), "Source zip must stay intact when vae_encoder.bin is missing")
         }
 
     @Test
@@ -259,6 +284,37 @@ class Sd15QnnPackInstallerTest {
             assertFalse(installer.installIfNeeded(metadata))
             val packDir = File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR)
             assertFalse(LocalImageGenerationPaths.hasJuggernautXlQnnArtifacts(packDir))
+            assertTrue(zipFile.exists(), "Source zip must stay intact when extracted artifacts fail verification")
+        }
+
+    @Test
+    fun `recovers missing extracted artifacts from zip without download and deletes zip only after verify`() =
+        runTest {
+            val filesDir = File(tempDir, "files").apply { mkdirs() }
+            val modelsDir = File(filesDir, ModelConfig.MODELS_DIR).apply { mkdirs() }
+            val packDir = File(modelsDir, LocalImageGenerationPaths.SD15_QNN_SUBDIR).apply { mkdirs() }
+            // Simulate extracted directory missing a required artifact while source zip remains on disk.
+            File(packDir, "clip_v2.mnn").writeBytes(byteArrayOf(1))
+            val variant = Sd15QnnPackCatalog.catalogTemplate
+            val zipFile = File(modelsDir, variant.localZipFileName)
+            writeMinimalPackZip(zipFile)
+
+            val installer = installer(filesDir)
+            val metadata =
+                LocalModelMetadata(
+                    id = LocalModelId("sd15-qnn-pack"),
+                    huggingFaceModelName = Sd15QnnPackCatalog.HF_REPO,
+                    remoteFileName = variant.zipFileName,
+                    localFileName = variant.localZipFileName,
+                    sha256 = sha256Hex(zipFile),
+                    sizeInBytes = zipFile.length(),
+                    modelFileFormat = ModelFileFormat.BIN,
+                    utilityType = UtilityType.SD15_QNN_PACK,
+                )
+
+            assertTrue(installer.installIfNeeded(metadata))
+            assertTrue(LocalImageGenerationPaths.hasSd15QnnArtifacts(packDir))
+            assertFalse(zipFile.exists(), "Zip must be deleted once extracted runtime files verify present")
         }
 
     @Test
@@ -267,7 +323,7 @@ class Sd15QnnPackInstallerTest {
             val filesDir = File(tempDir, "files").apply { mkdirs() }
             val modelsDir = File(filesDir, ModelConfig.MODELS_DIR).apply { mkdirs() }
             val zipFile = File(modelsDir, "juggernaut_qnn2.28_8gen3.zip")
-            writeMinimalSdxlPackZip(zipFile)
+            writeMinimalJuggernautPackZip(zipFile)
 
             val installer = installer(filesDir)
             val metadata =
@@ -286,7 +342,7 @@ class Sd15QnnPackInstallerTest {
 
             val juggernautDir = File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR)
             assertTrue(juggernautDir.isDirectory, "Juggernaut pack must extract into its own subdir: $juggernautDir")
-            assertTrue(LocalImageGenerationPaths.hasJuggernautXlQnnArtifacts(juggernautDir))
+            assertTrue(LocalImageGenerationPaths.hasJuggernautImageEditArtifacts(juggernautDir))
             val sdxlDir = File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR)
             assertFalse(LocalImageGenerationPaths.hasSdxlQnnArtifacts(sdxlDir))
         }
@@ -342,6 +398,10 @@ class Sd15QnnPackInstallerTest {
                 zip.closeEntry()
             }
         }
+    }
+
+    private fun writeMinimalJuggernautPackZip(zipFile: File) {
+        writePackZip(zipFile, LocalImageGenerationPaths.REQUIRED_SDXL_QNN_FILES + "vae_encoder.bin")
     }
 
     private fun writeMinimalSdxlPackZip(zipFile: File) {

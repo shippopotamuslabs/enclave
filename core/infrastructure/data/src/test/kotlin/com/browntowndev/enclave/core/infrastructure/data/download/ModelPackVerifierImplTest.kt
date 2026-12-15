@@ -1,6 +1,14 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
+import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
+import com.browntowndev.enclave.application.port.download.HashingPort
+import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase
+import com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelPackUseCase
+import com.browntowndev.enclave.core.testing.FakeDownloadWorkSchedulerPort
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
+import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
+import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -13,6 +21,8 @@ import com.browntowndev.enclave.domain.model.download.ModelPackMember
 import com.browntowndev.enclave.domain.model.download.ModelPackRole
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.download.ModelPackVerificationDepth
+import com.browntowndev.enclave.domain.model.download.PackPresenceState
+import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
@@ -20,8 +30,6 @@ import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendKi
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
-import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
-import com.browntowndev.enclave.application.port.download.HashingPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -425,4 +433,182 @@ class ModelPackVerifierImplTest {
             assertTrue(completeResult.isComplete)
             assertEquals(completeResult.totalCount, completeResult.installedCount)
         }
+
+    @Test
+    fun `sdxl full pack with rotated SHA verifies INSTALLED without zip`() =
+        runTest {
+            val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR)
+            val packDir = File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR).apply { mkdirs() }
+            LocalImageGenerationPaths.REQUIRED_SDXL_QNN_FILES.forEach { name ->
+                File(packDir, name).writeBytes(byteArrayOf(1))
+            }
+            val pack = resizedSdxlPack(sizeInBytes = 64L, sha256 = "rotated-sha-different-from-catalog")
+
+            val result = verifier.verifyPack(pack, ModelPackVerificationDepth.SIZE_ON_DISK)
+
+            assertTrue(result.isComplete)
+            assertEquals(PackPresenceState.INSTALLED, result.presenceState)
+        }
+
+    @Test
+    fun `sdxl full pack with extracted files deleted and verified zip kept reports ZIP_READY_TO_INSTALL`() =
+        runTest {
+            val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR).apply { mkdirs() }
+            File(modelsDir, ModelPackTestFixtures.SDXL_QNN_PACK_FILE).writeBytes(ByteArray(64))
+            hashingPort.sha256Result = ModelPackTestFixtures.SDXL_QNN_PACK_SHA
+            val pack = resizedSdxlPack(sizeInBytes = 64L)
+
+            val result = verifier.verifyPack(pack, ModelPackVerificationDepth.SIZE_ON_DISK)
+
+            assertFalse(result.isComplete)
+            assertEquals(PackPresenceState.ZIP_READY_TO_INSTALL, result.presenceState)
+            assertTrue(result.members.all { it.isSourceZipPresentOnDisk })
+        }
+
+    @Test
+    fun `sdxl full pack with corrupted same-size zip on disk reports NEEDS_DOWNLOAD`() =
+        runTest {
+            val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR).apply { mkdirs() }
+            File(modelsDir, ModelPackTestFixtures.SDXL_QNN_PACK_FILE).writeBytes(ByteArray(64))
+            hashingPort.sha256Result = "mismatched-corrupted-sha"
+            val pack = resizedSdxlPack(sizeInBytes = 64L)
+
+            val result = verifier.verifyPack(pack, ModelPackVerificationDepth.SIZE_ON_DISK)
+
+            assertFalse(result.isComplete)
+            assertEquals(PackPresenceState.NEEDS_DOWNLOAD, result.presenceState)
+            assertTrue(result.members.none { it.isSourceZipPresentOnDisk })
+        }
+
+    @Test
+    fun `sdxl full pack with extracted files and zip deleted reports NEEDS_DOWNLOAD`() =
+        runTest {
+            File(externalFilesDir, ModelConfig.MODELS_DIR).mkdirs()
+            val pack = resizedSdxlPack(sizeInBytes = 64L)
+
+            val result = verifier.verifyPack(pack, ModelPackVerificationDepth.SIZE_ON_DISK)
+
+            assertFalse(result.isComplete)
+            assertEquals(PackPresenceState.NEEDS_DOWNLOAD, result.presenceState)
+            assertTrue(result.members.none { it.isSourceZipPresentOnDisk })
+        }
+
+    @Test
+    fun `juggernaut pack missing vae_encoder with verified zip on disk reports ZIP_READY_TO_INSTALL`() =
+        runTest {
+            val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR).apply { mkdirs() }
+            val packDir = File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR).apply { mkdirs() }
+            LocalImageGenerationPaths.REQUIRED_SDXL_QNN_FILES.forEach { name ->
+                File(packDir, name).writeBytes(byteArrayOf(1))
+            }
+            File(modelsDir, ModelPackTestFixtures.JUGGERNAUT_QNN_PACK_FILE).writeBytes(ByteArray(64))
+            val basePack = juggernautQnnPack()
+            hashingPort.sha256Result = basePack.members.single().asset.metadata.sha256
+            val smallZipMember =
+                basePack.members.single().let { member ->
+                    member.copy(asset = member.asset.copy(metadata = member.asset.metadata.copy(sizeInBytes = 64L)))
+                }
+            val pack = basePack.copy(members = listOf(smallZipMember))
+
+            val result = verifier.verifyPack(pack, ModelPackVerificationDepth.SIZE_ON_DISK)
+
+            assertFalse(result.isComplete)
+            assertFalse(result.members.single().isVerifiedOnDisk)
+            assertEquals(PackPresenceState.ZIP_READY_TO_INSTALL, result.presenceState)
+        }
+
+    @Test
+    fun `juggernaut pack with base artifacts absent and verified zip on disk reports ZIP_READY_TO_INSTALL`() =
+        runTest {
+            val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR).apply { mkdirs() }
+            File(modelsDir, ModelPackTestFixtures.JUGGERNAUT_QNN_PACK_FILE).writeBytes(ByteArray(64))
+            val basePack = juggernautQnnPack()
+            hashingPort.sha256Result = basePack.members.single().asset.metadata.sha256
+            val smallZipMember =
+                basePack.members.single().let { member ->
+                    member.copy(asset = member.asset.copy(metadata = member.asset.metadata.copy(sizeInBytes = 64L)))
+                }
+            val pack = basePack.copy(members = listOf(smallZipMember))
+
+            val result = verifier.verifyPack(pack, ModelPackVerificationDepth.SIZE_ON_DISK)
+
+            assertFalse(result.isComplete)
+            assertEquals(PackPresenceState.ZIP_READY_TO_INSTALL, result.presenceState)
+        }
+
+    @Test
+    fun `plain-file pack missing reports NEEDS_DOWNLOAD without zip handling`() =
+        runTest {
+            File(externalFilesDir, ModelConfig.MODELS_DIR).mkdirs()
+            val pack = testPack("plain-model.gguf", 16L)
+
+            val result = verifier.verifyPack(pack, ModelPackVerificationDepth.SIZE_ON_DISK)
+
+            assertFalse(result.isComplete)
+            assertEquals(PackPresenceState.NEEDS_DOWNLOAD, result.presenceState)
+            assertFalse(result.members.single().isSourceZipPresentOnDisk)
+        }
+
+    @Test
+    fun `juggernaut missing vae_encoder repairs via local install when zip present and download when absent`() =
+        runTest {
+            val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR).apply { mkdirs() }
+            val packDir = File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR).apply { mkdirs() }
+            LocalImageGenerationPaths.REQUIRED_SDXL_QNN_FILES.forEach { File(packDir, it).writeBytes(byteArrayOf(1)) }
+            val zipFile = File(modelsDir, ModelPackTestFixtures.JUGGERNAUT_QNN_PACK_FILE).apply { writeBytes(ByteArray(64)) }
+            val basePack = juggernautQnnPack()
+            val smallMember =
+                basePack.members.single().let { m ->
+                    m.copy(asset = m.asset.copy(metadata = m.asset.metadata.copy(sizeInBytes = 64L)))
+                }
+            val pack = basePack.copy(members = listOf(smallMember))
+            hashingPort.sha256Result = smallMember.asset.metadata.sha256
+
+            val scheduler = FakeDownloadWorkSchedulerPort()
+            val fetcher =
+                FakeModelConfigFetcher().apply {
+                    persistedCatalogResult = Result.success(ParsedModelCatalog(assets = listOf(smallMember.asset), packs = listOf(pack)))
+                }
+            val resolveCatalog = ResolveModelCatalogUseCase(fetcher)
+            val reDownload =
+                ReDownloadModelPackUseCase(
+                    downloadWorkScheduler = scheduler,
+                    verifyModelPackCompleteness = VerifyModelPackCompletenessUseCase(verifier, resolveCatalog),
+                    resolveModelCatalog = resolveCatalog,
+                    optionalPackDecisionPort = FakeOptionalPackDecisionPort(),
+                )
+
+            reDownload(pack.packId).getOrThrow()
+            assertEquals(1, scheduler.enqueued.size)
+            assertTrue(scheduler.enqueued[0].isLocalOnly)
+            assertEquals(listOf(smallMember.asset.metadata.sha256), scheduler.enqueued[0].localInstallShas)
+
+            zipFile.delete()
+            reDownload(pack.packId).getOrThrow()
+            assertEquals(2, scheduler.enqueued.size)
+            assertFalse(scheduler.enqueued[1].isLocalOnly)
+            assertEquals(ModelPackTestFixtures.JUGGERNAUT_QNN_PACK_FILE, scheduler.enqueued[1].files.single().localFileName)
+        }
+
+    private fun resizedSdxlPack(
+        sizeInBytes: Long,
+        sha256: String = ModelPackTestFixtures.SDXL_QNN_PACK_SHA,
+    ): ModelPack {
+        val base = ModelPackTestFixtures.sdxlPack()
+        return base.copy(
+            members =
+                base.members.map { member ->
+                    member.copy(
+                        asset =
+                            member.asset.copy(
+                                metadata =
+                                    member.asset.metadata.copy(
+                                        sizeInBytes = sizeInBytes,
+                                        sha256 = sha256,
+                                    ),
+                            ),
+                    )
+                },
+        )
+    }
 }

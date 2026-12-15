@@ -4,9 +4,9 @@ import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
 
 interface DownloadWorkSchedulerPort {
     /**
-     * Enqueues a structured download work request.
-     * This is the sole entry point for both startup and re-download scenarios.
-     * @param request The structured download work request
+     * Enqueues a structured download and/or local-install work request.
+     * This is the sole entry point for startup, mixed-batch, local-install, and re-download scenarios.
+     * @param request The structured work request
      */
     fun enqueue(request: DownloadWorkRequest)
 

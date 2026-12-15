@@ -2,20 +2,18 @@ package com.browntowndev.enclave.core.infrastructure.data.download
 
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.config.requiredArtifacts
-import com.browntowndev.enclave.domain.model.download.JuggernautXlQnnPackCatalog
 import com.browntowndev.enclave.domain.model.download.LocalImagePackIds
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.model.download.ModelPack
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
+import com.browntowndev.enclave.domain.model.download.ModelPackMember
 import com.browntowndev.enclave.domain.model.download.ModelPackMemberStatus
 import com.browntowndev.enclave.domain.model.download.ModelPackVerificationDepth
 import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
+import com.browntowndev.enclave.domain.model.download.QnnPackResolution
+import com.browntowndev.enclave.domain.model.download.QnnPackUtilityLookup
 import com.browntowndev.enclave.domain.model.download.Sd15QnnPackCatalog
-import com.browntowndev.enclave.domain.model.download.SdxlQnnPackCatalog
-import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
-import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelFamily
-import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
 import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.application.port.download.HashingPort
 import com.browntowndev.enclave.application.port.download.ModelPackVerifierPort
@@ -47,63 +45,20 @@ class ModelPackVerifierImpl
                     pack.packId == LocalImagePackIds.SD15 &&
                         capabilities.sd15NpuSupported == LocalImageGenTriState.NO &&
                         capabilities.sd15CpuSupported == LocalImageGenTriState.YES
+                val context =
+                    PackVerificationContext(
+                        modelsDir = modelsDir,
+                        depth = depth,
+                        isSd15CpuFallback = isSd15CpuFallback,
+                        utilityLookup = QnnPackResolution.buildUtilityLookup(pack.members.map { it.asset }),
+                    )
 
                 val memberStatuses =
                     pack.members.map { member ->
-                        val verified =
-                            when (member.asset.metadata.utilityType) {
-                                UtilityType.SD15_QNN_PACK ->
-                                    if (isSd15CpuFallback) {
-                                        LocalImageGenerationPaths.hasMnnArtifacts(
-                                            File(modelsDir, LocalImageGenerationPaths.SD15_CPU_SUBDIR),
-                                        )
-                                    } else {
-                                        LocalImageGenerationPaths.hasSd15QnnArtifacts(
-                                            File(modelsDir, LocalImageGenerationPaths.SD15_QNN_SUBDIR),
-                                        )
-                                    }
-                                UtilityType.SDXL_QNN_PACK ->
-                                    LocalImageGenerationPaths.hasSdxlQnnArtifacts(
-                                        File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR),
-                                    )
-                                UtilityType.JUGGERNAUT_XL_QNN_PACK ->
-                                    LocalImageGenerationPaths.hasJuggernautXlQnnArtifacts(
-                                        File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR),
-                                    )
-                                else -> verifyNonUtilityMember(modelsDir, member, depth)
-                            }
-                        ModelPackMemberStatus(
-                            role = member.role,
-                            fileName = member.asset.metadata.localFileName,
-                            isVerifiedOnDisk = verified,
-                        )
+                        verifyPackMember(context, member)
                     }
-                val installedCount = memberStatuses.count { it.isVerifiedOnDisk }
-                val totalCount = memberStatuses.size
-                val baseComplete = installedCount == totalCount && totalCount > 0
-                val requiresImg2ImgEncoder =
-                    pack.slot == ModelType.IMAGE_EDIT && pack.packId == LocalImagePackIds.JUGGERNAUT
-                val img2ImgReady =
-                    if (requiresImg2ImgEncoder) {
-                        val juggernautDir = File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR)
-                        // Resolve the artifact dir the same way the generator does: the QNN pack may
-                        // extract into a nested subdir, so vae_encoder.bin sits beside the other
-                        // artifacts there, not at the pack root.
-                        val launchDir =
-                            LocalImageGenerationPaths.resolveQnnLaunchDir(
-                                resolvedStoragePath = juggernautDir.absolutePath,
-                                family = LocalImageGenerationModelFamily.SDXL,
-                                relativePackSubdir = LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR,
-                            )
-                        LocalImageGenerationPaths.hasImg2ImgCapability(File(launchDir))
-                    } else {
-                        true
-                    }
-                ModelPackCompleteness(
+                ModelPackCompleteness.fromMembers(
                     packId = pack.packId,
-                    installedCount = installedCount,
-                    totalCount = totalCount,
-                    isComplete = baseComplete && img2ImgReady,
                     members = memberStatuses,
                 )
             }
@@ -117,32 +72,96 @@ class ModelPackVerifierImpl
             return verifyPack(pack, depth)
         }
 
-        private fun verifyNonUtilityMember(
-            modelsDir: File,
-            member: com.browntowndev.enclave.domain.model.download.ModelPackMember,
-            depth: ModelPackVerificationDepth,
-        ): Boolean {
-            val sha256 = member.asset.metadata.sha256
-            val qnnPackDir =
-                when {
-                    JuggernautXlQnnPackCatalog.findBySha256(sha256) != null ->
-                        File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR)
-                    SdxlQnnPackCatalog.findBySha256(sha256) != null ->
-                        File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR)
-                    Sd15QnnPackCatalog.findBySha256(sha256) != null ->
-                        File(modelsDir, LocalImageGenerationPaths.SD15_QNN_SUBDIR)
-                    else -> null
-                }
-            if (qnnPackDir != null) {
-                return when {
-                    JuggernautXlQnnPackCatalog.findBySha256(sha256) != null ->
-                        LocalImageGenerationPaths.hasJuggernautXlQnnArtifacts(qnnPackDir)
-                    SdxlQnnPackCatalog.findBySha256(sha256) != null ->
-                        LocalImageGenerationPaths.hasSdxlQnnArtifacts(qnnPackDir)
-                    else -> LocalImageGenerationPaths.hasSd15QnnArtifacts(qnnPackDir)
-                }
+        private data class PackVerificationContext(
+            val modelsDir: File,
+            val depth: ModelPackVerificationDepth,
+            val isSd15CpuFallback: Boolean,
+            val utilityLookup: QnnPackUtilityLookup,
+        )
+
+        private fun verifyPackMember(
+            context: PackVerificationContext,
+            member: ModelPackMember,
+        ): ModelPackMemberStatus {
+            val qnnType = QnnPackResolution.resolveUtilityType(member.asset, context.utilityLookup)
+            if (qnnType == null) {
+                val verified = verifyPlainArtifacts(context.modelsDir, member, context.depth)
+                return ModelPackMemberStatus(
+                    role = member.role,
+                    fileName = member.asset.metadata.localFileName,
+                    isVerifiedOnDisk = verified,
+                    isSourceZipPresentOnDisk = false,
+                    sourceZipSha256 = null,
+                )
             }
-            return member.asset.metadata.requiredArtifacts().all { artifact ->
+
+            val artifactsVerified =
+                QnnPackResolution.areArtifactsPresent(
+                    modelsDir = context.modelsDir,
+                    qnnType = qnnType,
+                    isSd15CpuVariant = context.isSd15CpuFallback,
+                )
+            val readyZipSha =
+                if (!artifactsVerified) {
+                    findReadySourceZipSha(context, member, qnnType)
+                } else {
+                    null
+                }
+            return ModelPackMemberStatus(
+                role = member.role,
+                fileName = member.asset.metadata.localFileName,
+                isVerifiedOnDisk = artifactsVerified,
+                isSourceZipPresentOnDisk = readyZipSha != null,
+                sourceZipSha256 = readyZipSha,
+            )
+        }
+
+        private data class ZipCandidate(
+            val fileName: String,
+            val sizeInBytes: Long,
+            val sha256: String,
+        )
+
+        private fun findReadySourceZipSha(
+            context: PackVerificationContext,
+            member: ModelPackMember,
+            qnnType: UtilityType,
+        ): String? {
+            val candidates =
+                buildList {
+                    if (qnnType == UtilityType.SD15_QNN_PACK && context.isSd15CpuFallback) {
+                        val cpu = Sd15QnnPackCatalog.cpuMnnVariant
+                        add(ZipCandidate(cpu.localZipFileName, cpu.sizeInBytes, cpu.sha256))
+                    }
+                    add(
+                        ZipCandidate(
+                            fileName = member.asset.metadata.localFileName,
+                            sizeInBytes = member.asset.metadata.sizeInBytes,
+                            sha256 = member.asset.metadata.sha256,
+                        ),
+                    )
+                }.distinctBy { it.fileName.lowercase() }
+
+            return candidates
+                .firstOrNull { candidate ->
+                    val tempFile = safeFile(context.modelsDir, "${candidate.fileName}${ModelConfig.TEMP_EXTENSION}")
+                    !tempFile.exists() &&
+                        verifyArtifact(
+                            modelsDir = context.modelsDir,
+                            localFileName = candidate.fileName,
+                            expectedSizeInBytes = candidate.sizeInBytes,
+                            expectedSha256 = candidate.sha256,
+                            depth = ModelPackVerificationDepth.SHA256_INTEGRITY,
+                        )
+                }?.sha256
+        }
+
+        private fun verifyPlainArtifacts(
+            modelsDir: File,
+            member: ModelPackMember,
+            depth: ModelPackVerificationDepth,
+        ): Boolean =
+            member.asset.metadata.requiredArtifacts().all { artifact ->
                 verifyArtifact(
                     modelsDir = modelsDir,
                     localFileName = artifact.localFileName,
@@ -151,7 +170,6 @@ class ModelPackVerifierImpl
                     depth = depth,
                 )
             }
-        }
 
         private fun verifyArtifact(
             modelsDir: File,

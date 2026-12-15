@@ -11,9 +11,11 @@ import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
+import com.browntowndev.enclave.application.port.download.HashingPort
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -38,11 +40,23 @@ class ModelFileScannerTest {
         modelsDir.deleteRecursively()
         modelsDir.mkdirs()
 
+        val realHashingPort =
+            object : HashingPort {
+                override fun calculateMd5(filePath: String): String = ""
+
+                override fun calculateSha256(filePath: String): String =
+                    java.security.MessageDigest
+                        .getInstance("SHA-256")
+                        .digest(File(filePath).readBytes())
+                        .joinToString("") { "%02x".format(it) }
+            }
+
         scanner =
             ModelFileScanner(
                 externalFilesDirectory = ExternalFilesDirectoryPort { tempDir },
                 localModelRepository = FakeLocalModelPort(),
                 activeModelProvider = FakeActiveModelProvider(),
+                hashingPort = realHashingPort,
                 logger = FakeLoggingPort(),
             )
     }
@@ -257,9 +271,9 @@ class ModelFileScannerTest {
             val packDir = File(modelsDir, packSubdir).apply { mkdirs() }
             val requiredFiles =
                 when (utilityType) {
-                    UtilityType.SDXL_QNN_PACK,
-                    UtilityType.JUGGERNAUT_XL_QNN_PACK,
-                    -> LocalImageGenerationPaths.REQUIRED_SDXL_QNN_FILES
+                    UtilityType.SDXL_QNN_PACK -> LocalImageGenerationPaths.REQUIRED_SDXL_QNN_FILES
+                    UtilityType.JUGGERNAUT_XL_QNN_PACK ->
+                        LocalImageGenerationPaths.REQUIRED_SDXL_QNN_FILES + "vae_encoder.bin"
                     UtilityType.SD15_QNN_PACK -> LocalImageGenerationPaths.REQUIRED_SD15_QNN_FILES
                     else -> LocalImageGenerationPaths.REQUIRED_SD15_QNN_FILES
                 }
@@ -359,6 +373,110 @@ class ModelFileScannerTest {
             assertFalse(File(modelsDir, "model_quantized.onnx").exists())
             assertTrue(result.missingModels.isEmpty())
             assertTrue(result.allValid)
+        }
+
+    @Test
+    fun `scan treats installed SDXL diffusion asset with rotated SHA as present without zip`() =
+        runTest {
+            val packDir = File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR).apply { mkdirs() }
+            LocalImageGenerationPaths.REQUIRED_SDXL_QNN_FILES.forEach { name ->
+                File(packDir, name).writeText("stub")
+            }
+            val rotatedSha = "rotated-sha-not-in-static-catalog"
+            val diffusionAsset =
+                createAsset(
+                    filename = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
+                    sizeBytes = 512L,
+                    sha256 = rotatedSha,
+                )
+            val utilityAsset =
+                createQnnPackAsset(
+                    filename = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
+                    utilityType = UtilityType.SDXL_QNN_PACK,
+                    packSubdir = LocalImageGenerationPaths.SDXL_QNN_SUBDIR,
+                    installArtifacts = false,
+                ).let { asset ->
+                    asset.copy(metadata = asset.metadata.copy(sha256 = rotatedSha, sizeInBytes = 512L))
+                }
+
+            val result =
+                scanner.scanAndCreateDirIfNotExist(
+                    expectedModels = mapOf(ModelType.IMAGE_GENERATION to diffusionAsset),
+                    utilityAssets = listOf(utilityAsset),
+                )
+
+            assertTrue(result.missingModels.isEmpty())
+            assertTrue(result.localZipInstallModels.isEmpty())
+            assertTrue(result.allValid)
+        }
+
+    @Test
+    fun `scan marks QNN zip pack as localZipInstallModels when extracted files deleted and verified zip kept`() =
+        runTest {
+            val zipBytes = ByteArray(100)
+            val actualSha =
+                java.security.MessageDigest
+                    .getInstance("SHA-256")
+                    .digest(zipBytes)
+                    .joinToString("") { "%02x".format(it) }
+            val asset =
+                createQnnPackAsset(
+                    filename = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
+                    utilityType = UtilityType.SDXL_QNN_PACK,
+                    packSubdir = LocalImageGenerationPaths.SDXL_QNN_SUBDIR,
+                    installArtifacts = false,
+                ).let { it.copy(metadata = it.metadata.copy(sha256 = actualSha)) }
+            File(modelsDir, "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip").writeBytes(zipBytes)
+
+            val result =
+                scanner.scanAndCreateDirIfNotExist(
+                    expectedModels = emptyMap(),
+                    utilityAssets = listOf(asset),
+                )
+
+            assertTrue(result.missingModels.isEmpty())
+            assertTrue(result.invalidModels.isEmpty())
+            assertEquals(listOf(asset), result.localZipInstallModels)
+            assertFalse(result.allValid)
+        }
+
+    @Test
+    fun `scan marks QNN zip pack as invalidModels when same-size zip fails sha256 verification`() =
+        runTest {
+            val asset =
+                createQnnPackAsset(
+                    filename = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
+                    utilityType = UtilityType.SDXL_QNN_PACK,
+                    packSubdir = LocalImageGenerationPaths.SDXL_QNN_SUBDIR,
+                    installArtifacts = false,
+                )
+            File(modelsDir, "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip").writeBytes(ByteArray(100))
+
+            val result =
+                scanner.scanAndCreateDirIfNotExist(
+                    expectedModels = emptyMap(),
+                    utilityAssets = listOf(asset),
+                )
+
+            assertTrue(result.localZipInstallModels.isEmpty())
+            assertEquals(listOf(asset), result.invalidModels)
+            assertFalse(result.allValid)
+        }
+
+    @Test
+    fun `scan marks missing plain-file asset without local zip install handling`() =
+        runTest {
+            val asset = createAsset(filename = "model.gguf", sizeBytes = 4L)
+
+            val result =
+                scanner.scanAndCreateDirIfNotExist(
+                    expectedModels = mapOf(ModelType.MAIN to asset),
+                    utilityAssets = emptyList(),
+                )
+
+            assertEquals(listOf(asset), result.missingModels)
+            assertTrue(result.localZipInstallModels.isEmpty())
+            assertFalse(result.allValid)
         }
 
     private fun createCollidingUtilityAsset(
