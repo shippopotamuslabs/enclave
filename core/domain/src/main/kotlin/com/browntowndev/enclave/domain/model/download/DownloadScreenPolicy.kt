@@ -88,6 +88,13 @@ object DownloadScreenPlanner {
         )
     }
 
+    /**
+     * Produces a batch-scoped [DownloadModelsResult] restricted to [targetAssets] for executing an
+     * isolated optional download batch. `allModels` and `utilityAssets` intentionally contain only
+     * [targetAssets] rather than acting as a global disk-presence map (unlike [buildPlan], which
+     * uses [DownloadModelsResultFilter.retainEssentialsOnly] to preserve already-present
+     * essentials). Callers must not read the sliced `allModels`/`utilityAssets` as global presence.
+     */
     fun sliceForAssets(
         modelsResult: DownloadModelsResult,
         targetAssets: List<LocalModelAsset>,
