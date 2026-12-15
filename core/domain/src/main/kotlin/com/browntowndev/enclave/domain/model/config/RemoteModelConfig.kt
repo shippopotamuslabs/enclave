@@ -12,6 +12,8 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
  * @property displayName Human-readable name for the downloadable file (asset level)
  * @property huggingFaceModelName HuggingFace model repo name (used for HF download URL)
  * @property huggingFacePath HuggingFace model repo path (used for HF download URL)
+ * @property huggingFaceRevision Immutable HF repo commit the download URL resolves
+ * against; null on legacy catalogs, where the provider falls back to the default branch
  * @property fileName The filename on the remote server
  * @property sha256 SHA256 hash for integrity verification
  * @property sizeInBytes Exact file size in bytes for validation
@@ -29,6 +31,7 @@ data class RemoteModelAsset(
     val displayName: String = "",
     val huggingFaceModelName: String = "",
     val huggingFacePath: String? = null,
+    val huggingFaceRevision: String? = null,
     val fileName: String,
     val sha256: String,
     val sizeInBytes: Long = 0L,

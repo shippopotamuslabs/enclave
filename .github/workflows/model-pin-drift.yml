@@ -1,0 +1,44 @@
+name: Model Pin Drift
+
+# ENC-869: fail CI when a model_config.json pin drifts from its pinned
+# HF revision, or when the server-side Gemma pin in
+# functions/src/models/gemmaDownloadUrl.ts diverges from the catalog.
+# scripts/check-model-pin-drift.py runs unauthenticated against the
+# public HF API (no secrets); exit 1 (drift) and exit 2 (check error)
+# both fail the job through the default shell behavior.
+
+"on":
+  pull_request:
+    paths:
+      - model_config.json
+      - scripts/check-model-pin-drift.py
+      - scripts/tests/test_check_model_pin_drift.py
+      - functions/src/models/gemmaDownloadUrl.ts
+      - .github/workflows/model-pin-drift.yml
+  push:
+    branches: [main]
+    paths:
+      - model_config.json
+      - scripts/check-model-pin-drift.py
+      - scripts/tests/test_check_model_pin_drift.py
+      - functions/src/models/gemmaDownloadUrl.ts
+      - .github/workflows/model-pin-drift.yml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  model-pin-drift:
+    name: model-pin-drift
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run drift check tests
+        run: python3 -m unittest discover -s scripts/tests
+      - name: Check model pins against pinned HF revisions
+        run: python3 scripts/check-model-pin-drift.py

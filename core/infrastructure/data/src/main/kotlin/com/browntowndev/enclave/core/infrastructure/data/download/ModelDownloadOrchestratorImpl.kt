@@ -240,6 +240,7 @@ class ModelDownloadOrchestratorImpl
                 sizeInBytes = asset.metadata.sizeInBytes,
                 huggingFaceModelName = asset.metadata.huggingFaceModelName,
                 huggingFacePath = asset.metadata.huggingFacePath,
+                huggingFaceRevision = asset.metadata.huggingFaceRevision,
                 source = asset.metadata.source.name,
                 modelFileFormat = asset.metadata.modelFileFormat.name,
                 utilityType = asset.metadata.utilityType?.name,

@@ -1,13 +1,16 @@
 package com.browntowndev.enclave.application.usecase.modelconfig
 
+import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase
 import com.browntowndev.enclave.core.testing.FakeDownloadWorkSchedulerPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
 import com.browntowndev.enclave.domain.model.download.DownloadSource
+import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
 import com.browntowndev.enclave.domain.model.download.ScheduledDownload
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import kotlinx.coroutines.test.runTest
@@ -28,6 +31,7 @@ class ReDownloadModelUseCaseTest {
     private lateinit var localModelRepository: FakeLocalModelPort
     private lateinit var downloadWorkScheduler: FakeDownloadWorkSchedulerPort
     private lateinit var loggingPort: FakeLoggingPort
+    private lateinit var modelConfigFetcher: FakeModelConfigFetcher
     private lateinit var useCase: ReDownloadModelUseCase
 
     private val modelId = LocalModelId("test-model-id")
@@ -53,11 +57,15 @@ class ReDownloadModelUseCaseTest {
     fun setup() {
         localModelRepository = FakeLocalModelPort()
         downloadWorkScheduler = FakeDownloadWorkSchedulerPort()
+        // Default: no persisted catalog (historical failure), so existing
+        // tests exercise the stored-metadata fallback.
+        modelConfigFetcher = FakeModelConfigFetcher()
 
         useCase =
             ReDownloadModelUseCase(
                 localModelRepository = localModelRepository,
                 downloadWorkScheduler = downloadWorkScheduler,
+                resolveModelCatalog = ResolveModelCatalogUseCase(modelConfigFetcher),
             )
     }
 
@@ -204,5 +212,59 @@ class ReDownloadModelUseCaseTest {
             assertTrue(result.isSuccess)
             val scheduled = result.getOrNull()
             assertTrue(scheduled is ScheduledDownload)
+        }
+
+    /**
+     * Scenario: Room-loaded metadata has no revision/path/source, so the pin
+     * is re-resolved from the persisted catalog by sha256 (ENC-869).
+     */
+    @Test
+    fun `resolves revision path and source from persisted catalog when stored metadata lacks them`() =
+        runTest {
+            val catalogRevision = "80a37bb066c198b9464c839124b8541c33d5463f"
+            val catalogAsset =
+                softDeletedAsset.copy(
+                    metadata =
+                        softDeletedAsset.metadata.copy(
+                            huggingFacePath = "onnx",
+                            huggingFaceRevision = catalogRevision,
+                            source = DownloadSource.HUGGING_FACE_PROXY,
+                        ),
+                )
+            modelConfigFetcher.persistedCatalogResult =
+                Result.success(ParsedModelCatalog(assets = listOf(catalogAsset), packs = emptyList()))
+            localModelRepository.registerSoftDeletedModel(modelId, softDeletedAsset)
+
+            val result = useCase(modelId)
+
+            assertTrue(result.isSuccess)
+            val fileSpec = downloadWorkScheduler.enqueued.single().files[0]
+            assertEquals(catalogRevision, fileSpec.huggingFaceRevision)
+            assertEquals("onnx", fileSpec.huggingFacePath)
+            assertEquals(DownloadSource.HUGGING_FACE_PROXY.name, fileSpec.source)
+        }
+
+    /**
+     * Scenario: explicit stored revision wins; catalog miss/failure keeps the
+     * stored metadata unchanged (pre-ENC-869 behavior).
+     */
+    @Test
+    fun `falls back to stored metadata revision when catalog has no match`() =
+        runTest {
+            val storedRevision = "0123456789abcdef0123456789abcdef01234567"
+            val assetWithRevision =
+                softDeletedAsset.copy(
+                    metadata = softDeletedAsset.metadata.copy(huggingFaceRevision = storedRevision),
+                )
+            modelConfigFetcher.persistedCatalogResult =
+                Result.success(ParsedModelCatalog(assets = emptyList(), packs = emptyList()))
+            localModelRepository.registerSoftDeletedModel(modelId, assetWithRevision)
+
+            val result = useCase(modelId)
+
+            assertTrue(result.isSuccess)
+            val fileSpec = downloadWorkScheduler.enqueued.single().files[0]
+            assertEquals(storedRevision, fileSpec.huggingFaceRevision)
+            assertEquals(DownloadSource.HUGGING_FACE.name, fileSpec.source)
         }
 }

@@ -44,6 +44,40 @@ class ModelDownloadWorkerTest {
     }
 
     @Test
+    fun `parseFileSpecFromJson parses huggingFaceRevision and defaults null when absent`() {
+        val revision = "0123456789abcdef0123456789abcdef01234567"
+        val withRevision =
+            """
+            {
+                "remoteFileName": "model.gguf",
+                "localFileName": "model.gguf",
+                "sha256": "abc123",
+                "sizeInBytes": 1000,
+                "huggingFaceModelName": "test/model",
+                "huggingFaceRevision": "$revision",
+                "source": "HUGGING_FACE",
+                "modelFileFormat": "GGUF"
+            }
+            """.trimIndent()
+        assertEquals(revision, json.decodeFromString<DownloadFileSpecDto>(withRevision).toDomain().huggingFaceRevision)
+
+        // Pre-ENC-869 payloads enqueued by an older app version still decode.
+        val withoutRevision =
+            """
+            {
+                "remoteFileName": "model.gguf",
+                "localFileName": "model.gguf",
+                "sha256": "abc123",
+                "sizeInBytes": 1000,
+                "huggingFaceModelName": "test/model",
+                "source": "HUGGING_FACE",
+                "modelFileFormat": "GGUF"
+            }
+            """.trimIndent()
+        assertNull(json.decodeFromString<DownloadFileSpecDto>(withoutRevision).toDomain().huggingFaceRevision)
+    }
+
+    @Test
     fun `parseFileSpecFromJson handles litertlm format`() {
         val jsonStr =
             """

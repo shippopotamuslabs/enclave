@@ -3,6 +3,7 @@
     {
       "displayName": "MiniCPM-V-4.6 1.3B",
       "huggingFaceModelName": "openbmb/MiniCPM-V-4.6-Thinking-gguf",
+      "huggingFaceRevision": "ef64beeeb2ef60d841a8a16a258fcbcccdeebace",
       "fileName": "MiniCPM-V-4_6-Thinking-Q8_0.gguf",
       "modelFileFormat": "GGUF",
       "sha256": "1cfadbb76a841c6a448870dda3f2f46209ae6d552a848ee4ab3205de76b5adfb",
@@ -30,6 +31,7 @@
     {
       "displayName": "Qwen 3.5 2B",
       "huggingFaceModelName": "Jackrong/Qwen3.5-2B-Claude-4.6-Opus-Reasoning-Distilled-GGUF",
+      "huggingFaceRevision": "1826be4d48321a0f35a1c318cbb68167b4e28249",
       "fileName": "Qwen3.5-2B.Q8_0.gguf",
       "modelFileFormat": "GGUF",
       "sha256": "fd6cad5e60993df99704e693e7006658e54e49289cfe02e519f93cf741f27136",
@@ -57,6 +59,7 @@
     {
       "displayName": "Jamba Reasoning 3B",
       "huggingFaceModelName": "bartowski/ai21labs_AI21-Jamba-Reasoning-3B-GGUF",
+      "huggingFaceRevision": "9ceb51eddcb074adbd24f749a2472c577546727d",
       "fileName": "ai21labs_AI21-Jamba-Reasoning-3B-Q8_0.gguf",
       "modelFileFormat": "GGUF",
       "sha256": "a6ce2452d5b1ddd4279607a44ff1b580bfae57695bdcb09b394a7b5e089bb8ff",
@@ -84,6 +87,7 @@
     {
       "displayName": "Gemma 4 E4B",
       "huggingFaceModelName": "litert-community/gemma-4-E4B-it-litert-lm",
+      "huggingFaceRevision": "80a37bb066c198b9464c839124b8541c33d5463f",
       "fileName": "gemma-4-E4B-it.litertlm",
       "modelFileFormat": "LITERTLM",
       "sha256": "5fe10535721076d52470ace26f54952b1648fbbaf5e56f707e5432a74dc5bd1d",
@@ -139,6 +143,7 @@
     {
       "displayName": "Stable Diffusion 1.5 (NPU)",
       "huggingFaceModelName": "gpustack/stable-diffusion-v1-5-GGUF",
+      "huggingFaceRevision": "dcac270609fffc0ce7c7d41a3c0e752721859f7c",
       "fileName": "stable-diffusion-v1-5-Q4_0.gguf",
       "sha256": "c2f6e92f9d08d69cc673a1003528ac8199274b3c0eaec88d5fbefe5af67bd42b",
       "sizeInBytes": 1747190784,
@@ -166,6 +171,7 @@
     {
       "displayName": "Stable Diffusion XL (NPU)",
       "huggingFaceModelName": "xororz/sdxl-qnn",
+      "huggingFaceRevision": "ead90f4635e21e7412b8200a5efd220b0193beeb",
       "fileName": "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
       "sha256": "c0fcb6dfc0f036a9bc3904e42c6961d57a749fc1f57c34394c770b5754ae824c",
       "sizeInBytes": 3504486107,
@@ -192,6 +198,7 @@
     },
     {
       "huggingFaceModelName": "ggerganov/whisper.cpp",
+      "huggingFaceRevision": "5359861c739e955e79d9a303bcbc70fb988958b1",
       "fileName": "ggml-base.en.bin",
       "sha256": "a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002",
       "sizeInBytes": 147964211,
@@ -204,6 +211,7 @@
     },
     {
       "huggingFaceModelName": "sentence-transformers/all-MiniLM-L6-v2",
+      "huggingFaceRevision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
       "huggingFacePath": "onnx",
       "fileName": "model.onnx",
       "sha256": "6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452",
@@ -216,6 +224,7 @@
     },
     {
       "huggingFaceModelName": "sentence-transformers/all-MiniLM-L6-v2",
+      "huggingFaceRevision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
       "huggingFacePath": null,
       "fileName": "vocab.txt",
       "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
@@ -229,6 +238,7 @@
     {
       "displayName": "Chat Title Model",
       "huggingFaceModelName": "LiquidAI/LFM2.5-350M-ONNX",
+      "huggingFaceRevision": "d11593fd9eb408e322667926656598896c2d5ff9",
       "huggingFacePath": "onnx",
       "fileName": "model_q4.onnx",
       "sha256": "d1a705712e93aafaba1346b32245fa59e7857a46e2272003c0e8c524977e0de8",
@@ -242,6 +252,7 @@
     {
       "displayName": "Chat Title Weights",
       "huggingFaceModelName": "LiquidAI/LFM2.5-350M-ONNX",
+      "huggingFaceRevision": "d11593fd9eb408e322667926656598896c2d5ff9",
       "huggingFacePath": "onnx",
       "fileName": "model_q4.onnx_data",
       "sha256": "71ec6ad38a4c463dcb3dba671d06a1d9861be3a23e51290d818b95c0b7d2a5db",
@@ -255,6 +266,7 @@
     {
       "displayName": "SD 1.5 NPU weights",
       "huggingFaceModelName": "xororz/sd-qnn",
+      "huggingFaceRevision": "64d16039e0c3a71d3c5db1faccc090faae93cb28",
       "fileName": "AnythingV5_qnn2.28_8gen2.zip",
       "sha256": "b744c6ec55cf8ce38b641e4b9a1d8d8c9c336f410dca01841be4fe52e290e33f",
       "sizeInBytes": 1057820237,
@@ -268,6 +280,7 @@
     {
       "displayName": "SDXL NPU weights",
       "huggingFaceModelName": "xororz/sdxl-qnn",
+      "huggingFaceRevision": "ead90f4635e21e7412b8200a5efd220b0193beeb",
       "fileName": "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
       "sha256": "c0fcb6dfc0f036a9bc3904e42c6961d57a749fc1f57c34394c770b5754ae824c",
       "sizeInBytes": 3504486107,
@@ -281,6 +294,7 @@
     {
       "displayName": "Juggernaut XL (NPU)",
       "huggingFaceModelName": "xororz/sdxl-qnn",
+      "huggingFaceRevision": "ead90f4635e21e7412b8200a5efd220b0193beeb",
       "fileName": "juggernaut_qnn2.28_8gen3.zip",
       "sha256": "b27231823434c4e4184a61f77401227264a5308c6846c6fc628c37583e76413c",
       "sizeInBytes": 3747687306,
@@ -308,6 +322,7 @@
     {
       "displayName": "Juggernaut XL NPU weights",
       "huggingFaceModelName": "xororz/sdxl-qnn",
+      "huggingFaceRevision": "ead90f4635e21e7412b8200a5efd220b0193beeb",
       "fileName": "juggernaut_qnn2.28_8gen3.zip",
       "sha256": "b27231823434c4e4184a61f77401227264a5308c6846c6fc628c37583e76413c",
       "sizeInBytes": 3747687306,
@@ -321,6 +336,7 @@
     {
       "displayName": "Chat Title Tokenizer",
       "huggingFaceModelName": "LiquidAI/LFM2.5-350M-ONNX",
+      "huggingFaceRevision": "d11593fd9eb408e322667926656598896c2d5ff9",
       "huggingFacePath": null,
       "fileName": "tokenizer.json",
       "sha256": "29d43b4be8e8a896fefd7cd836ca6d6b4eedd249f823866ce0453b368e646f49",

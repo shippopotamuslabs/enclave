@@ -8,6 +8,11 @@ data class LocalModelMetadata(
     val displayName: String = "",
     val huggingFaceModelName: String,
     val huggingFacePath: String? = null,
+    // Not Room-persisted (mirrors huggingFacePath/source): carried from the
+    // fetched catalog to the download spec; Room round-trips lose it, so
+    // ReDownloadModelUseCase re-resolves it from the persisted catalog by
+    // sha256 (ENC-869). Without that lookup the provider falls back to main.
+    val huggingFaceRevision: String? = null,
     val remoteFileName: String,
     val localFileName: String,
     val sha256: String,

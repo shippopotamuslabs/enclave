@@ -1,8 +1,10 @@
 package com.browntowndev.enclave.application.usecase.modelconfig
 
+import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase
 import com.browntowndev.enclave.core.testing.FakeDownloadWorkSchedulerPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
@@ -24,8 +26,9 @@ import org.junit.jupiter.api.Test
  * - Re-download returns ScheduledDownload with session info
  * - Re-download schedules via structured DownloadWorkRequest
  *
- * The refactored ReDownloadModelUseCase no longer depends on ModelConfigFetcherPort
- * because restoration now happens in DownloadFinalizeWorker.
+ * Restoration happens in DownloadFinalizeWorker, not here. The use case does
+ * read the persisted catalog (via ResolveModelCatalogUseCase) to re-resolve
+ * the HF revision pin Room does not persist; that read never restores.
  */
 class ReDownloadModelUseCaseRefactorTest {
     private lateinit var localModelRepository: FakeLocalModelPort
@@ -61,6 +64,7 @@ class ReDownloadModelUseCaseRefactorTest {
             ReDownloadModelUseCase(
                 localModelRepository = localModelRepository,
                 downloadWorkScheduler = downloadWorkScheduler,
+                resolveModelCatalog = ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
             )
     }
 

@@ -22,6 +22,7 @@ data class DownloadFileSpec(
     val sizeInBytes: Long,
     val huggingFaceModelName: String = "",
     val huggingFacePath: String? = null,
+    val huggingFaceRevision: String? = null,
     val source: String = "HUGGING_FACE",
     val modelFileFormat: String = "LITERTLM",
     val utilityType: String? = null,

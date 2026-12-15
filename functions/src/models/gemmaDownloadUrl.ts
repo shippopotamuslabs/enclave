@@ -8,7 +8,20 @@ import {
 
 /** Hugging Face repository holding the entitlement-gated Gemma build. */
 export const GEMMA_HF_REPO = 'litert-community/gemma-4-E4B-it-litert-lm';
-export const GEMMA_HF_REVISION = 'main';
+/**
+ * Immutable HF commit whose blobs match the catalog sha256/size pin for
+ * gemma-4-E4B-it.litertlm (ENC-869; verified 2026-12-14). Keep in sync with
+ * the HF_PROXY asset's `huggingFaceRevision` in model_config.json;
+ * scripts/check-model-pin-drift.py reads this constant and fails (exit 1)
+ * when it diverges from the catalog pin or is missing/unparseable.
+ * The drift script is wired in .github/workflows/model-pin-drift.yml as
+ * the `model-pin-drift` job, running on pull requests and pushes to main
+ * when model_config.json, scripts/check-model-pin-drift.py,
+ * scripts/tests/test_check_model_pin_drift.py, or this file
+ * (functions/src/models/gemmaDownloadUrl.ts) changes.
+ * Deploy functions after changing.
+ */
+export const GEMMA_HF_REVISION = '80a37bb066c198b9464c839124b8541c33d5463f';
 
 /**
  * The only file this callable will resolve. The client sends just a file name;

@@ -112,6 +112,42 @@ class DynamicModelUrlProviderTest {
         }
 
     @Test
+    fun getModelDownloadUrl_usesPinnedRevision_whenPresent() =
+        runTest {
+            val revision = "0123456789abcdef0123456789abcdef01234567"
+            val spec =
+                createFileSpec(
+                    source = "HUGGING_FACE",
+                    huggingFaceModelName = "LiquidAI/LFM2.5-350M-ONNX",
+                    huggingFacePath = "onnx",
+                    fileName = "model_q4.onnx",
+                    huggingFaceRevision = revision,
+                )
+
+            val url = urlProvider.getModelDownloadUrl(spec)
+
+            assertEquals(
+                "https://huggingface.co/LiquidAI/LFM2.5-350M-ONNX/resolve/$revision/onnx/model_q4.onnx",
+                url,
+            )
+        }
+
+    @Test
+    fun getModelDownloadUrl_rejectsTraversalRevision() =
+        runTest {
+            val spec =
+                createFileSpec(
+                    source = "HUGGING_FACE",
+                    huggingFaceModelName = "owner/repo",
+                    fileName = "model.gguf",
+                    huggingFaceRevision = "main/../../other",
+                )
+
+            val error = runCatching { urlProvider.getModelDownloadUrl(spec) }.exceptionOrNull()
+            assertTrue(error is IllegalArgumentException)
+        }
+
+    @Test
     fun getConfigUrl_returnsConfigUrl_unchanged() {
         assertEquals("https://config.enclave-app.com/model_config.json", urlProvider.getConfigUrl())
         assertTrue(resolver.requestedFileNames.isEmpty())
@@ -151,6 +187,7 @@ class DynamicModelUrlProviderTest {
         fileName: String = "model.gguf",
         huggingFaceModelName: String = "",
         huggingFacePath: String? = null,
+        huggingFaceRevision: String? = null,
     ): DownloadFileSpec =
         DownloadFileSpec(
             remoteFileName = fileName,
@@ -159,6 +196,7 @@ class DynamicModelUrlProviderTest {
             sizeInBytes = 1000L,
             huggingFaceModelName = huggingFaceModelName,
             huggingFacePath = huggingFacePath,
+            huggingFaceRevision = huggingFaceRevision,
             source = source,
             modelFileFormat = "GGUF",
         )

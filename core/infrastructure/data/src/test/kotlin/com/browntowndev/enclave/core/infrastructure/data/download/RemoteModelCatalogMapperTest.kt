@@ -49,6 +49,46 @@ class RemoteModelCatalogMapperTest {
     }
 
     @Test
+    fun mapAsset_carriesHuggingFaceRevision_andTreatsBlankAsAbsent() {
+        val revision = "0123456789abcdef0123456789abcdef01234567"
+        val pinned =
+            RemoteModelCatalogMapper.mapAsset(
+                RemoteModelAssetDto(
+                    fileName = "model.gguf",
+                    sha256 = "abc123",
+                    huggingFaceRevision = revision,
+                ),
+            )
+        assertEquals(revision, pinned.huggingFaceRevision)
+
+        val padded =
+            RemoteModelCatalogMapper.mapAsset(
+                RemoteModelAssetDto(
+                    fileName = "model.gguf",
+                    sha256 = "abc123",
+                    huggingFaceRevision = "  $revision ",
+                ),
+            )
+        assertEquals(revision, padded.huggingFaceRevision)
+
+        val legacy =
+            RemoteModelCatalogMapper.mapAsset(
+                RemoteModelAssetDto(fileName = "model.gguf", sha256 = "abc123"),
+            )
+        assertEquals(null, legacy.huggingFaceRevision)
+
+        val blank =
+            RemoteModelCatalogMapper.mapAsset(
+                RemoteModelAssetDto(
+                    fileName = "model.gguf",
+                    sha256 = "abc123",
+                    huggingFaceRevision = "  ",
+                ),
+            )
+        assertEquals(null, blank.huggingFaceRevision)
+    }
+
+    @Test
     fun mapAsset_preservesNullFormatAndUtilityType() {
         val asset =
             RemoteModelCatalogMapper.mapAsset(
