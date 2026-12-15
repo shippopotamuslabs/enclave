@@ -20,23 +20,35 @@ import com.openai.models.chat.completions.ChatCompletionCreateParams
 import com.openai.models.chat.completions.ChatCompletionMessageParam
 import com.openai.models.responses.ResponseCreateParams
 
-/**
- * Provider hooks and client handles that stay on [BaseOpenAiSdkInferenceService]
- * so subclasses can still override sampling, tools, and streaming.
- */
-internal interface OpenAiSdkTurnHost {
+/** Logging identity shared by every extracted OpenAI-SDK turn collaborator. */
+internal interface OpenAiTurnLogging {
+    val loggingPort: LoggingPort
+    val tag: String
+}
+
+/** Prompt-cache diagnostics hooks, used by [OpenAiPromptCacheLog] only. */
+internal interface OpenAiPromptCacheHost : OpenAiTurnLogging {
+    fun enablePromptCacheDiagnostics(): Boolean
+
+    fun logPromptCacheProviderExtras(context: PromptCacheDiagnosticsContext)
+}
+
+/** Client handles and identity the streaming collaborator reads; nothing else. */
+internal interface OpenAiTurnStreamingHost : OpenAiTurnLogging {
     val client: OpenAIClient
     val modelId: String
     val provider: String
     val modelType: ModelType
     val baseUrl: String?
-    val loggingPort: LoggingPort
-    val tag: String
+}
+
+/** Request-assembly hooks: sampling, tools, and provider chat extras. */
+internal interface OpenAiChatRequestHost : OpenAiTurnLogging {
+    val modelId: String
+    val provider: String
     val maxImages: Int
     val useStrictToolSchemas: Boolean
     val decryptBytes: ((ByteArray) -> ByteArray?)?
-    val telemetrySupport: InferenceTelemetrySupport?
-    val telemetryEventPort: TelemetryEventPort?
     val wireMapper: OpenAiWireMessageMapper
 
     fun supportsExplicitCacheControl(requestModelId: String): Boolean
@@ -69,6 +81,15 @@ internal interface OpenAiSdkTurnHost {
         builder: ChatCompletionCreateParams.Builder,
         options: GenerationOptions,
     )
+}
+
+/** Turn-execution hooks: streaming entry points, Responses fallback, and telemetry. */
+internal interface OpenAiSingleTurnHost : OpenAiTurnLogging {
+    val modelId: String
+    val provider: String
+    val baseUrl: String?
+    val telemetrySupport: InferenceTelemetrySupport?
+    val telemetryEventPort: TelemetryEventPort?
 
     fun buildResponseParams(
         responseWireSegments: List<ResponseWireSegment>,
@@ -87,10 +108,6 @@ internal interface OpenAiSdkTurnHost {
         appendOnlyClears: Int,
     )
 
-    fun enablePromptCacheDiagnostics(): Boolean
-
-    fun logPromptCacheProviderExtras(context: PromptCacheDiagnosticsContext)
-
     suspend fun streamChatCompletions(
         params: ChatCompletionCreateParams,
         chatId: ChatId? = null,
@@ -108,5 +125,21 @@ internal interface OpenAiSdkTurnHost {
     ): StreamedOpenAiResponse
 }
 
+/**
+ * Full host surface implemented once by [BaseOpenAiSdkInferenceService]'s forwarding
+ * object. Extracted collaborators depend only on the narrow contract they use
+ * ([OpenAiTurnLogging], [OpenAiPromptCacheHost], [OpenAiTurnStreamingHost],
+ * [OpenAiChatRequestHost], or [OpenAiSingleTurnHost]), never on this composite.
+ */
+internal interface OpenAiSdkTurnHost :
+    OpenAiPromptCacheHost,
+    OpenAiTurnStreamingHost,
+    OpenAiChatRequestHost,
+    OpenAiSingleTurnHost
+
 internal fun String.toOpenAiApiProviderOrNull(): ApiProvider? =
     ApiProvider.entries.firstOrNull { apiProvider -> apiProvider.name.equals(this, ignoreCase = true) }
+
+/** The request's explicit provider, or the service's own provider name resolved to an [ApiProvider]. */
+internal fun GenerationOptions.resolveApiProvider(fallbackProvider: String): ApiProvider? =
+    apiProvider ?: fallbackProvider.toOpenAiApiProviderOrNull()

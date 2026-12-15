@@ -1,90 +1,39 @@
 package com.browntowndev.enclave.core.infrastructure.inference
-import com.browntowndev.enclave.domain.model.inference.appendonly.ResolvedSidecar
-import com.browntowndev.enclave.domain.model.inference.appendonly.SidecarMarkerFactory
-import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
-import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
-import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.AgentRawToolCall
-import com.browntowndev.enclave.domain.model.inference.ApiModelParameterSupport
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
-import com.browntowndev.enclave.domain.model.inference.InferenceNetworkException
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.OpenAiCompatibleVolatilePlacement
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.ProviderAppendOnlyContext
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.ProviderAppendOnlyContextFactory
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.toAppendOnlySyncMessages
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.toToolsFingerprint
-import com.browntowndev.enclave.core.infrastructure.inference.wire.AgentLoopRowKind
 import com.browntowndev.enclave.core.infrastructure.inference.wire.OpenAiAssistantReplayPolicy
 import com.browntowndev.enclave.core.infrastructure.inference.wire.OpenAiWireMessageMapper
-import com.browntowndev.enclave.core.infrastructure.inference.wire.classify
-import com.browntowndev.enclave.core.infrastructure.inference.wire.lastNonToolResultUserIndex
 import com.browntowndev.enclave.core.infrastructure.inference.wire.providerReasoningContent
-import com.browntowndev.enclave.core.infrastructure.inference.wire.toMetadataJsonObject
 import com.browntowndev.enclave.core.infrastructure.inference.wire.truncateForLogs as sharedTruncateForLogs
-import com.browntowndev.enclave.core.infrastructure.inference.openai.OpenAiResponseStreamHandler
-import com.browntowndev.enclave.core.infrastructure.inference.openai.OpenAiStreamUsageAccumulator
-import com.browntowndev.enclave.core.infrastructure.inference.openai.OpenAiWireJsonSerializer
-import com.browntowndev.enclave.core.infrastructure.inference.openai.PreRetrievalContextSidecar
-import com.browntowndev.enclave.core.infrastructure.inference.openai.StreamState
 import com.browntowndev.enclave.core.infrastructure.inference.openai.StreamedOpenAiResponse
-import com.browntowndev.enclave.core.infrastructure.inference.openai.accumulateOpenAiStreamUsage
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
-import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTurnTiming
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.PromptCacheDiagnosticsContext
-import com.browntowndev.enclave.core.infrastructure.inference.telemetry.PromptCachePrefixDiagnostics
-import com.browntowndev.enclave.core.infrastructure.inference.telemetry.PromptCacheSidecarDiagnostics
-import com.browntowndev.enclave.core.infrastructure.inference.telemetry.emitInferenceExecutionOutcome
-import com.fasterxml.jackson.core.type.TypeReference
 import com.openai.client.OpenAIClient
-import com.openai.core.JsonValue
-import com.openai.errors.OpenAIServiceException
 import com.openai.models.chat.completions.ChatCompletionAssistantMessageParam
-import com.openai.models.chat.completions.ChatCompletionContentPart
-import com.openai.models.chat.completions.ChatCompletionContentPartImage
-import com.openai.models.chat.completions.ChatCompletionContentPartText
 import com.openai.models.chat.completions.ChatCompletionCreateParams
-import com.openai.models.chat.completions.ChatCompletionMessageFunctionToolCall
 import com.openai.models.chat.completions.ChatCompletionMessageParam
-import com.openai.models.chat.completions.ChatCompletionStreamOptions
-import com.openai.models.chat.completions.ChatCompletionSystemMessageParam
-import com.openai.models.chat.completions.ChatCompletionToolChoiceOption
-import com.openai.models.chat.completions.ChatCompletionToolMessageParam
-import com.openai.models.chat.completions.ChatCompletionUserMessageParam
 import com.openai.models.responses.ResponseCreateParams
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.runInterruptible
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
-import java.math.BigDecimal
-import java.util.Optional
-import java.util.concurrent.CopyOnWriteArrayList
 
 abstract class BaseOpenAiSdkInferenceService(
     protected val client: OpenAIClient,
@@ -197,7 +146,7 @@ abstract class BaseOpenAiSdkInferenceService(
         options: GenerationOptions,
     ) {
         val conversationId = options.chatId?.value?.takeIf { it.isNotBlank() } ?: return
-        val requestProvider = options.apiProvider ?: provider.toOpenAiApiProviderOrNull()
+        val requestProvider = options.resolveApiProvider(provider)
         if (requestProvider == ApiProvider.OPENAI) {
             builder.promptCacheKey(conversationId)
         }
@@ -211,7 +160,7 @@ abstract class BaseOpenAiSdkInferenceService(
         availableTools: List<ToolDefinition>,
         options: GenerationOptions,
     ): ResponseCreateParams? {
-        val requestProvider = options.apiProvider ?: provider.toOpenAiApiProviderOrNull()
+        val requestProvider = options.resolveApiProvider(provider)
         if (requestProvider == ApiProvider.OPENAI) {
             val responseOptions = options.copy(
                 apiProvider = ApiProvider.OPENAI,
@@ -463,37 +412,4 @@ abstract class BaseOpenAiSdkInferenceService(
     protected fun describeException(e: Exception): String = turnStream.describeException(e)
 
     protected fun truncateForLogs(value: String): String = sharedTruncateForLogs(value)
-}
-
-
-internal fun openAiChatDeltaReasoningText(additionalProperties: Map<String, JsonValue>): String? {
-    val directReasoning =
-        listOf("reasoning_content", "reasoning")
-            .firstNotNullOfOrNull { key ->
-                additionalProperties[key]
-                    ?.convert(String::class.java)
-                    ?.takeIf { value -> value.isNotBlank() }
-            }
-    if (directReasoning != null) return directReasoning
-
-    return additionalProperties["reasoning_details"]
-        ?.let(::reasoningDetailsText)
-        ?.takeIf { text -> text.isNotBlank() }
-}
-
-private fun reasoningDetailsText(value: JsonValue): String {
-    val details =
-        runCatching {
-            value.convert(
-                object : TypeReference<List<Map<String, Any?>>>() {},
-            )
-        }.getOrNull().orEmpty()
-
-    return details.joinToString(separator = "") { detail ->
-        when (detail["type"]) {
-            "reasoning.text" -> detail["text"] as? String
-            "reasoning.summary" -> detail["summary"] as? String
-            else -> null
-        }.orEmpty()
-    }
 }

@@ -16,12 +16,11 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.openai.models.chat.completions.ChatCompletionCreateParams
-import com.openai.models.chat.completions.ChatCompletionMessageParam
 import kotlinx.coroutines.CancellationException
 
 /** One OpenAI-SDK model turn: assemble the request, stream it, and record telemetry. */
 internal class OpenAiSdkSingleTurn(
-    private val host: OpenAiSdkTurnHost,
+    private val host: OpenAiSingleTurnHost,
     private val promptCache: OpenAiPromptCacheLog,
     private val assembler: OpenAiChatRequestAssembler,
 ) {
@@ -111,8 +110,8 @@ internal class OpenAiSdkSingleTurn(
                     messages = prepared.messages,
                     allowToolCall = allowToolCall,
                     toolCalls = toolCalls,
-                    appendOnlyClears = prepared.appendOnly.clearCount,
-                    appendOnlyLastClearReason = prepared.appendOnly.lastClearReason,
+                    appendOnlyClears = prepared.appendOnlyClears,
+                    appendOnlyLastClearReason = prepared.appendOnlyLastClearReason,
                     diagnosticsContext = diagnosticsContext,
                     wireJsonBody = OpenAiWireJsonSerializer.serializeBody(prepared.chatParams._body()),
                     sidecarCapture = prepared.sidecarCaptureForDiagnostics,
@@ -142,7 +141,7 @@ internal class OpenAiSdkSingleTurn(
                                 messages = prepared.messages,
                                 allowToolCall = allowToolCall,
                                 toolCalls = toolCalls,
-                                appendOnlyClears = prepared.appendOnly.clearCount,
+                                appendOnlyClears = prepared.appendOnlyClears,
                             )
                         }
                 } else {

@@ -11,6 +11,8 @@ import com.browntowndev.enclave.core.infrastructure.inference.wire.truncateForLo
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
+import com.fasterxml.jackson.core.type.TypeReference
+import com.openai.core.JsonValue
 import com.openai.errors.OpenAIServiceException
 import com.openai.models.chat.completions.ChatCompletionCreateParams
 import com.openai.models.responses.ResponseCreateParams
@@ -22,7 +24,7 @@ import java.util.Optional
 
 /** Chat Completions and Responses streaming, including tool-call delta assembly. */
 internal class OpenAiSdkTurnStream(
-    private val host: OpenAiSdkTurnHost,
+    private val host: OpenAiTurnStreamingHost,
 ) {
     private val client get() = host.client
     private val modelId get() = host.modelId
@@ -215,11 +217,11 @@ internal class OpenAiSdkTurnStream(
         return false
     }
 
-/**
- * Appends any text content from this delta to `state.accumulatedText` and emits a partial
- * response event. Returns `true` if the accumulator just hit the assistant-text cap and the
- * stream loop should stop.
- */
+    /**
+     * Appends any text content from this delta to `state.accumulatedText` and emits a partial
+     * response event. Returns `true` if the accumulator just hit the assistant-text cap and the
+     * stream loop should stop.
+     */
     private suspend fun processTextDelta(
         delta: com.openai.models.chat.completions.ChatCompletionChunk.Choice.Delta,
         state: StreamAccumulationState,
@@ -392,4 +394,36 @@ internal class OpenAiSdkTurnStream(
         }
 
     private fun serializeBody(body: Any): String = OpenAiWireJsonSerializer.serializeBody(body)
+}
+
+internal fun openAiChatDeltaReasoningText(additionalProperties: Map<String, JsonValue>): String? {
+    val directReasoning =
+        listOf("reasoning_content", "reasoning")
+            .firstNotNullOfOrNull { key ->
+                additionalProperties[key]
+                    ?.convert(String::class.java)
+                    ?.takeIf { value -> value.isNotBlank() }
+            }
+    if (directReasoning != null) return directReasoning
+
+    return additionalProperties["reasoning_details"]
+        ?.let(::reasoningDetailsText)
+        ?.takeIf { text -> text.isNotBlank() }
+}
+
+private fun reasoningDetailsText(value: JsonValue): String {
+    val details =
+        runCatching {
+            value.convert(
+                object : TypeReference<List<Map<String, Any?>>>() {},
+            )
+        }.getOrNull().orEmpty()
+
+    return details.joinToString(separator = "") { detail ->
+        when (detail["type"]) {
+            "reasoning.text" -> detail["text"] as? String
+            "reasoning.summary" -> detail["summary"] as? String
+            else -> null
+        }.orEmpty()
+    }
 }

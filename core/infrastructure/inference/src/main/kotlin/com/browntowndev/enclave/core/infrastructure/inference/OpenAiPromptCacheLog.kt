@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.PromptCacheDiagnosticsContext
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.PromptCachePrefixDiagnostics
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.PromptCacheSidecarDiagnostics
@@ -9,7 +8,7 @@ import com.openai.models.chat.completions.ChatCompletionMessageParam
 
 /** Prompt-cache diagnostic log for one OpenAI-SDK service instance. */
 internal class OpenAiPromptCacheLog(
-    private val host: OpenAiSdkTurnHost,
+    private val host: OpenAiPromptCacheHost,
 ) {
     private val loggingPort get() = host.loggingPort
     private val tag get() = host.tag
