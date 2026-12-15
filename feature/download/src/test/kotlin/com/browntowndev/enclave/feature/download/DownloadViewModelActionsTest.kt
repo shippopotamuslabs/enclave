@@ -1,9 +1,10 @@
 package com.browntowndev.enclave.feature.download
 
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-
+import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
+import com.browntowndev.enclave.domain.model.config.CatalogAssetRequirement
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
@@ -40,6 +41,7 @@ class DownloadViewModelActionsTest {
             sha256 = "abc123",
             sizeInBytes = 1_000_000L,
             modelFileFormat = ModelFileFormat.GGUF,
+            requirement = CatalogAssetRequirement.ESSENTIAL,
         )
 
     private val testModelAsset =
@@ -59,6 +61,8 @@ class DownloadViewModelActionsTest {
                     allValid = true,
                 ),
         )
+
+    private val optionalPackDecisionPort = FakeOptionalPackDecisionPort()
 
     private fun createViewModel(
         modelsResult: DownloadModelsResult = testModelsResult,
@@ -80,6 +84,12 @@ class DownloadViewModelActionsTest {
                             null
                     },
                 ),
+            observeOptionalPackDecisions =
+                com.browntowndev.enclave.application.usecase.download
+                    .ObserveOptionalPackDecisionsUseCase(optionalPackDecisionPort),
+            setOptionalPackDecision =
+                com.browntowndev.enclave.application.usecase.download
+                    .SetOptionalPackDecisionUseCase(optionalPackDecisionPort),
             errorHandler = errorHandler,
             loggingPort = FakeLoggingPort(),
             modelsResult = modelsResult,
