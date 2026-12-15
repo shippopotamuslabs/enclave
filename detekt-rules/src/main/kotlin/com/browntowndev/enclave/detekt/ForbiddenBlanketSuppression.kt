@@ -25,12 +25,7 @@ import org.jetbrains.kotlin.psi.KtStringTemplateExpression
  * third-party SDK types with a justification comment (see
  * [ForbiddenMockKInTests]), and `ForbiddenRawColorLiteralInFeatures` in
  * `ShieldOverlay.kt` only, for the UI_DESIGN_SPEC.md §1 shield-red
- * exception (ENC-779), and `ForbiddenProductionRunBlockingAndRawScope`
- * in the ENC-780 sanctioned files only: the genuine synchronous bridges
- * over suspend APIs (ExoPlayer's TtsDataSource, the committed prompt
- * store, the LiteRT native toolsets) and the legitimate long-lived
- * scope owners (services and SupervisorJob singletons), each exempted
- * for that one file in the path-scoped table below. Matching is
+ * exception (ENC-779). Matching is
  * syntax-only (annotation entries and their string arguments),
  * mirroring the other rules in this set.
  */
@@ -121,70 +116,11 @@ class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
 
         // UI_DESIGN_SPEC.md §1 names the shield red `Color.Red` a semantic
         // exception, so ShieldOverlay may suppress the raw-color rule there.
-        // ENC-780: each entry below exempts the runBlocking/raw-scope rule
-        // in exactly one sanctioned file (synchronous bridges and
-        // long-lived scope owners; see ForbiddenProductionRunBlockingAndRawScope).
         private val PATH_SCOPED_EXEMPTIONS =
             setOf(
                 PathScopedExemption(
                     ruleId = "ForbiddenRawColorLiteralInFeatures",
                     pathSuffix = "/ShieldOverlay.kt",
-                ),
-                PathScopedExemption(
-                    ruleId = "ForbiddenProductionRunBlockingAndRawScope",
-                    pathSuffix = "/tts/TtsDataSource.kt",
-                ),
-                PathScopedExemption(
-                    ruleId = "ForbiddenProductionRunBlockingAndRawScope",
-                    pathSuffix = "/inference/RoomCommittedInferencePromptStore.kt",
-                ),
-                PathScopedExemption(
-                    ruleId = "ForbiddenProductionRunBlockingAndRawScope",
-                    pathSuffix = "/conversation/LiteRtNativeToolsets.kt",
-                ),
-                PathScopedExemption(
-                    ruleId = "ForbiddenProductionRunBlockingAndRawScope",
-                    pathSuffix = "/tts/TtsPlaybackController.kt",
-                ),
-                PathScopedExemption(
-                    ruleId = "ForbiddenProductionRunBlockingAndRawScope",
-                    pathSuffix = "/telemetry/FirebaseIdTokenCache.kt",
-                ),
-                PathScopedExemption(
-                    ruleId = "ForbiddenProductionRunBlockingAndRawScope",
-                    pathSuffix = "/repository/StudioRepositoryImpl.kt",
-                ),
-                PathScopedExemption(
-                    ruleId = "ForbiddenProductionRunBlockingAndRawScope",
-                    pathSuffix = "/security/ApiKeyManager.kt",
-                ),
-                PathScopedExemption(
-                    ruleId = "ForbiddenProductionRunBlockingAndRawScope",
-                    pathSuffix = "/sync/SearchToolSettingsSyncQueue.kt",
-                ),
-                PathScopedExemption(
-                    ruleId = "ForbiddenProductionRunBlockingAndRawScope",
-                    pathSuffix = "/inference/ActiveChatTurnStore.kt",
-                ),
-                PathScopedExemption(
-                    ruleId = "ForbiddenProductionRunBlockingAndRawScope",
-                    pathSuffix = "/service/ChatInferenceService.kt",
-                ),
-                PathScopedExemption(
-                    ruleId = "ForbiddenProductionRunBlockingAndRawScope",
-                    pathSuffix = "/service/CacSessionProgressService.kt",
-                ),
-                PathScopedExemption(
-                    ruleId = "ForbiddenProductionRunBlockingAndRawScope",
-                    pathSuffix = "/moa/service/InferenceService.kt",
-                ),
-                PathScopedExemption(
-                    ruleId = "ForbiddenProductionRunBlockingAndRawScope",
-                    pathSuffix = "/service/MultimediaGenerationService.kt",
-                ),
-                PathScopedExemption(
-                    ruleId = "ForbiddenProductionRunBlockingAndRawScope",
-                    pathSuffix = "/delegates/LiveVoiceCoordinator.kt",
                 ),
             )
 

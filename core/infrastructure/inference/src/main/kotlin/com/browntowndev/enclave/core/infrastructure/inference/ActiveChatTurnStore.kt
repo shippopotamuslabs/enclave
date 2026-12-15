@@ -29,8 +29,7 @@ class ActiveChatTurnStore
     constructor() : ActiveChatTurnSnapshotPort {
         private val entries = ConcurrentHashMap<ActiveChatTurnKey, Entry>()
         private val cleanupJobs = ConcurrentHashMap<ActiveChatTurnKey, Job>()
-        // ENC-780: singleton store owns its cleanup scope for its lifetime.
-        @Suppress("ForbiddenProductionRunBlockingAndRawScope")
+        // ENC-780: sanctioned per the rule's contract record - singleton store owns its cleanup scope for its lifetime.
         private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
         override fun observe(key: ActiveChatTurnKey): Flow<AccumulatedMessages?> = entryFor(key).flow

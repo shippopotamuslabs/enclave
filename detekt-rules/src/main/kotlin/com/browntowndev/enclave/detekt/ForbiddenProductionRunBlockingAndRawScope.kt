@@ -7,14 +7,10 @@ import io.gitlab.arturbosch.detekt.api.Entity
 import io.gitlab.arturbosch.detekt.api.Issue
 import io.gitlab.arturbosch.detekt.api.Rule
 import io.gitlab.arturbosch.detekt.api.Severity
-import org.jetbrains.kotlin.psi.KtAnnotated
-import org.jetbrains.kotlin.psi.KtAnnotationEntry
 import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
-import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtFunction
 import org.jetbrains.kotlin.psi.KtImportDirective
-import org.jetbrains.kotlin.psi.KtTreeVisitorVoid
 import org.jetbrains.kotlin.psi.psiUtil.parents
 
 /**
@@ -34,19 +30,30 @@ import org.jetbrains.kotlin.psi.psiUtil.parents
  *   `provideApplicationScope`); never flagged.
  * - `rememberCoroutineScope()` is a different callee (Compose-owned
  *   scope) and is never flagged.
- * - Genuine synchronous bridges over suspend APIs (ExoPlayer's
- *   `DataSource.open`, the LiteRT native tool callbacks, the committed
- *   prompt store's synchronous port) and legitimate long-lived scope
- *   owners (services and singletons with `SupervisorJob` scopes) keep
- *   their construction/call, marked at the site with a targeted
- *   `@Suppress("ForbiddenProductionRunBlockingAndRawScope")` plus a
- *   comment saying why. This rule honours that site suppression itself
- *   (an ancestor declaration carrying it), and
- *   [ForbiddenBlanketSuppression] path-exempts exactly those files so
- *   the suppression annotation is itself sanctioned. The `runBlocking`
- *   import is flagged only when no site in the file carries the
- *   suppression, because an import has no enclosing declaration a
- *   targeted suppression could attach to.
+ * - Genuine synchronous bridges over suspend APIs and legitimate
+ *   long-lived scope owners are sanctioned INSIDE this rule, not by a
+ *   site `@Suppress` and not by broadening
+ *   [ForbiddenBlanketSuppression]'s allowlist (AGENTS.md §3 /
+ *   CODE_STYLE_RULES.md: never broaden a suppression to hide debt).
+ *   [SANCTIONED_FILE_SUFFIXES] lists exactly those files, mirroring how
+ *   [ForbiddenDirectAndroidLog] allowlists its bootstrap adapters, and
+ *   this rule reports nothing in them (neither the import check nor
+ *   the call check). The sanctioned categories are:
+ *   - Synchronous bridges over suspend APIs: ExoPlayer's synchronous
+ *     `DataSource.open` (`TtsDataSource`), the LiteRT native toolset
+ *     callbacks (`LiteRtNativeToolsets`), and the committed prompt
+ *     store's synchronous port (`RoomCommittedInferencePromptStore`).
+ *   - Lifecycle-owned scopes: Android Services and long-lived
+ *     singletons whose scope IS the lifecycle (`ChatInferenceService`,
+ *     `CacSessionProgressService`, the moa `InferenceService`,
+ *     `MultimediaGenerationService`, `TtsPlaybackController`,
+ *     `FirebaseIdTokenCache`, `StudioRepositoryImpl`, `ApiKeyManager`,
+ *     `SearchToolSettingsSyncQueue`, `ActiveChatTurnStore`,
+ *     `LiveVoiceCoordinator`). Their scope is cancelled with the
+ *     service / owner lifetime, so it does not detach work from a
+ *     caller lifecycle the way an ad-hoc scope in ordinary code does.
+ *   Any other production file must not use `runBlocking` or build a
+ *   raw scope, and must not suppress this rule to do so.
  *
  * Test sources are out of scope: tests may block and build scopes
  * freely. Matching is syntax-only (imports + call names), mirroring
@@ -60,7 +67,7 @@ class ForbiddenProductionRunBlockingAndRawScope(config: Config) : Rule(config) {
             description =
                 "Production code must not call runBlocking or construct a raw CoroutineScope. " +
                     "Launch in an injected or lifecycle-owned scope instead; genuine synchronous " +
-                    "bridges and long-lived scope owners suppress this rule at the site with a reason.",
+                    "bridges and long-lived scope owners are sanctioned inside this rule.",
             debt = Debt.TEN_MINS,
         )
 
@@ -68,6 +75,7 @@ class ForbiddenProductionRunBlockingAndRawScope(config: Config) : Rule(config) {
         super.visitImportDirective(importDirective)
         val path = importDirective.containingKtFile.virtualFilePath ?: return
         if (!isProductionMain(path)) return
+        if (isSanctionedFile(path)) return
         // Resolve via importedFqName first (alias-free), falling back to
         // the alias-stripped import path, so an aliased import such as
         // `import kotlinx.coroutines.runBlocking as rb` is still flagged
@@ -77,9 +85,6 @@ class ForbiddenProductionRunBlockingAndRawScope(config: Config) : Rule(config) {
                 ?: importDirective.importPath?.pathStr?.substringBefore(" as ")?.trim()
                 ?: return
         if (imported != RUN_BLOCKING_IMPORT && !imported.startsWith("$RUN_BLOCKING_IMPORT.")) return
-        // An import has no enclosing declaration, so a file whose sites
-        // are all sanctioned via targeted @Suppress keeps its import.
-        if (fileHasSiteSuppression(importDirective.containingKtFile)) return
         report(
             CodeSmell(
                 issue = issue,
@@ -87,7 +92,7 @@ class ForbiddenProductionRunBlockingAndRawScope(config: Config) : Rule(config) {
                 message =
                     "Production source must not import `$imported`. Blocking a thread on suspend " +
                         "work breaks structured concurrency (ENC-780); use an injected or " +
-                        "lifecycle-owned scope, or suppress at the synchronous-bridge site with a reason.",
+                        "lifecycle-owned scope.",
             ),
         )
     }
@@ -96,7 +101,7 @@ class ForbiddenProductionRunBlockingAndRawScope(config: Config) : Rule(config) {
         super.visitCallExpression(expression)
         val path = expression.containingKtFile.virtualFilePath ?: return
         if (!isProductionMain(path)) return
-        if (isSiteSuppressed(expression)) return
+        if (isSanctionedFile(path)) return
         val callee = qualifiedCallee(expression) ?: return
         when {
             callee == RUN_BLOCKING || callee == RUN_BLOCKING_FQ ->
@@ -107,7 +112,7 @@ class ForbiddenProductionRunBlockingAndRawScope(config: Config) : Rule(config) {
                         message =
                             "Forbidden `runBlocking` in production code. It blocks the calling thread " +
                                 "on suspend work (ENC-780); launch in an injected or lifecycle-owned " +
-                                "scope, or suppress at the synchronous-bridge site with a reason.",
+                                "scope.",
                     ),
                 )
             callee == COROUTINE_SCOPE || callee == COROUTINE_SCOPE_FQ -> {
@@ -120,8 +125,7 @@ class ForbiddenProductionRunBlockingAndRawScope(config: Config) : Rule(config) {
                         message =
                             "Forbidden raw `CoroutineScope(...)` construction in production code. It " +
                                 "detaches work from the caller's lifecycle (ENC-780); use an injected " +
-                                "@ApplicationScope or lifecycle-owned scope, or suppress at the " +
-                                "long-lived scope-owner site with a reason.",
+                                "@ApplicationScope or lifecycle-owned scope.",
                     ),
                 )
             }
@@ -148,36 +152,8 @@ class ForbiddenProductionRunBlockingAndRawScope(config: Config) : Rule(config) {
                 }
         }
 
-    /**
-     * A targeted `@Suppress("ForbiddenProductionRunBlockingAndRawScope")`
-     * on any enclosing declaration sanctions the site (the sanctioned
-     * files are path-exempted in [ForbiddenBlanketSuppression]).
-     */
-    private fun isSiteSuppressed(expression: KtCallExpression): Boolean =
-        expression.parents.any { parent ->
-            (parent as? KtAnnotated)?.annotationEntries?.any { entry -> isRuleSuppression(entry) } == true
-        }
-
-    private fun fileHasSiteSuppression(file: KtFile): Boolean {
-        var found = false
-        file.accept(
-            object : KtTreeVisitorVoid() {
-                override fun visitAnnotationEntry(annotationEntry: KtAnnotationEntry) {
-                    super.visitAnnotationEntry(annotationEntry)
-                    if (isRuleSuppression(annotationEntry)) found = true
-                }
-            },
-        )
-        return found
-    }
-
-    private fun isRuleSuppression(entry: KtAnnotationEntry): Boolean {
-        if (entry.shortName?.asString() != SUPPRESS_ANNOTATION) return false
-        return entry.valueArguments.any { argument ->
-            val text = argument.getArgumentExpression()?.text?.trim()?.trim('"') ?: return@any false
-            text.substringAfterLast(':') == RULE_ID
-        }
-    }
+    private fun isSanctionedFile(path: String): Boolean =
+        SANCTIONED_FILE_SUFFIXES.any { suffix -> path.endsWith(suffix, ignoreCase = true) }
 
     /**
      * The callee name with any dot-qualified receiver reattached (the
@@ -209,6 +185,29 @@ class ForbiddenProductionRunBlockingAndRawScope(config: Config) : Rule(config) {
         const val COROUTINE_SCOPE_FQ = "kotlinx.coroutines.CoroutineScope"
         const val CALLER_CONTEXT_ARGUMENT = "coroutineContext"
         const val PROVIDES_ANNOTATION = "Provides"
-        const val SUPPRESS_ANNOTATION = "Suppress"
+
+        // Sanctioned files (ENC-780): synchronous bridges over suspend
+        // APIs and lifecycle-owned scopes, recorded in
+        // contracts/CODE_STYLE_RULES.md. No @Suppress is carried at
+        // these sites and ForbiddenBlanketSuppression is not broadened.
+        val SANCTIONED_FILE_SUFFIXES =
+            listOf(
+                // Synchronous bridges
+                "/tts/TtsDataSource.kt",
+                "/inference/RoomCommittedInferencePromptStore.kt",
+                "/conversation/LiteRtNativeToolsets.kt",
+                // Lifecycle-owned scopes
+                "/tts/TtsPlaybackController.kt",
+                "/telemetry/FirebaseIdTokenCache.kt",
+                "/repository/StudioRepositoryImpl.kt",
+                "/security/ApiKeyManager.kt",
+                "/sync/SearchToolSettingsSyncQueue.kt",
+                "/inference/ActiveChatTurnStore.kt",
+                "/service/ChatInferenceService.kt",
+                "/service/CacSessionProgressService.kt",
+                "/moa/service/InferenceService.kt",
+                "/service/MultimediaGenerationService.kt",
+                "/delegates/LiveVoiceCoordinator.kt",
+            )
     }
 }

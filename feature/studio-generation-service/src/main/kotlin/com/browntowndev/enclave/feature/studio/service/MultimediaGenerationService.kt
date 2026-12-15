@@ -60,8 +60,7 @@ class MultimediaGenerationService : Service() {
     @Inject lateinit var logger: LoggingPort
 
     private val serviceJob = SupervisorJob()
-    // ENC-780: Android Service owns its scope, cancelled with the service job.
-    @Suppress("ForbiddenProductionRunBlockingAndRawScope")
+    // ENC-780: sanctioned per the rule's contract record - Android Service owns its scope, cancelled with the service job.
     private val serviceScope = CoroutineScope(Dispatchers.IO + serviceJob)
     private var generationJob: Job? = null
     private var activeGenerationId: String? = null

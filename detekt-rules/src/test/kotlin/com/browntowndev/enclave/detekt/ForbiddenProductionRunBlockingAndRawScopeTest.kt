@@ -180,14 +180,14 @@ class ForbiddenProductionRunBlockingAndRawScopeTest {
     }
 
     @Test
-    fun sanctionedSite_allowsSuppressOnEnclosingClass() {
+    fun sanctionedFile_allowsRunBlockingCallWithoutSuppress() {
+        // ENC-780: TtsDataSource is a sanctioned synchronous bridge; the
+        // sanction lives inside the rule, so no @Suppress is needed.
         val findings =
             findings(
-                "app/src/main/kotlin/Probe.kt",
+                "app/src/main/kotlin/com/browntowndev/enclave/app/tts/TtsDataSource.kt",
                 """
                 import kotlinx.coroutines.runBlocking
-
-                @Suppress("ForbiddenProductionRunBlockingAndRawScope")
                 class Probe {
                     fun f() { runBlocking { } }
                 }
@@ -197,18 +197,64 @@ class ForbiddenProductionRunBlockingAndRawScopeTest {
     }
 
     @Test
-    fun sanctionedSite_allowsSuppressOnScopeProperty() {
+    fun sanctionedFile_allowsRunBlockingImportWithoutSuppress() {
         val findings =
             findings(
-                "core/infrastructure/data/src/main/kotlin/Probe.kt",
+                "core/infrastructure/data/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/data/inference/RoomCommittedInferencePromptStore.kt",
+                """
+                import kotlinx.coroutines.runBlocking
+                fun f() = Unit
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun sanctionedFile_allowsRawScopeWithoutSuppress() {
+        // ENC-780: ChatInferenceService is a sanctioned lifecycle-owned
+        // scope owner; the sanction lives inside the rule.
+        val findings =
+            findings(
+                "feature/chat-inference-service/src/main/kotlin/com/browntowndev/enclave/feature/chat/service/ChatInferenceService.kt",
                 """
                 class Probe {
-                    @Suppress("ForbiddenProductionRunBlockingAndRawScope")
                     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
                 }
                 """.trimIndent(),
             )
         assertEquals(0, findings)
+    }
+
+    @Test
+    fun nonSanctionedFile_flagsSameCodeThatSanctionedFileAllows() {
+        val findings =
+            findings(
+                "app/src/main/kotlin/Probe.kt",
+                """
+                import kotlinx.coroutines.runBlocking
+                class Probe {
+                    fun f() { runBlocking { } }
+                }
+                """.trimIndent(),
+            )
+        assertEquals(2, findings)
+    }
+
+    @Test
+    fun nonSanctionedFile_suppressAnnotationNoLongerSanctions() {
+        // ENC-780: a site @Suppress is no longer honoured; the sanction
+        // is the rule's internal sanctioned-file list only.
+        val findings =
+            findings(
+                "app/src/main/kotlin/Probe.kt",
+                """
+                @Suppress("ForbiddenProductionRunBlockingAndRawScope")
+                class Probe {
+                    fun f() { runBlocking { } }
+                }
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
     }
 
     @Test

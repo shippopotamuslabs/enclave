@@ -68,9 +68,12 @@ enclave:
   ForbiddenProductionRunBlockingAndRawScope:
     # ENC-780: no runBlocking or raw CoroutineScope(...) in src/main; the
     # rule itself exempts CoroutineScope(coroutineContext) re-scoping and
-    # @Provides DI scope construction, and sanctioned synchronous bridges
-    # / long-lived scope owners carry a targeted site @Suppress that
-    # ForbiddenBlanketSuppression path-exempts per file.
+    # @Provides DI scope construction, and its allowlist lives inside the
+    # rule (sanctioned synchronous bridges: TtsDataSource,
+    # RoomCommittedInferencePromptStore, LiteRtNativeToolsets; and
+    # lifecycle-owned scopes: Android Services and long-lived singletons
+    # such as ChatInferenceService, ApiKeyManager, LiveVoiceCoordinator).
+    # No site @Suppress and no ForbiddenBlanketSuppression exemption.
     active: true
   ForbiddenHardcodedDispatchersInApplication:
     # ENC-780: no Dispatchers.* references in :core:domain or

@@ -12,9 +12,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-// ENC-780: singleton's default syncScope is a long-lived SupervisorJob scope
+// ENC-780: sanctioned per the rule's contract record - singleton's default syncScope is a long-lived SupervisorJob scope
 // owned by the manager (callers may inject a different scope in tests).
-@Suppress("ForbiddenProductionRunBlockingAndRawScope")
 open class ApiKeyManager
     @VisibleForTesting
     internal constructor(

@@ -34,9 +34,8 @@ import kotlinx.serialization.json.jsonArray
  * Tools discovered via `tool_discovery_tool` that are not listed here (X APIs, media generation, etc.)
  * remain callable through the envelope [ToolExecutorPort] path when the model uses text/JSON tools.
  */
-// ENC-780: LiteRT native tool callbacks are synchronous; runBlocking bridges
+// ENC-780: sanctioned per the rule's contract record - LiteRT native tool callbacks are synchronous; runBlocking bridges
 // the suspend tool loop at these sites only.
-@Suppress("ForbiddenProductionRunBlockingAndRawScope")
 internal object LiteRtNativeToolsets {
     private const val TAG = "ConversationManagerPort"
 
