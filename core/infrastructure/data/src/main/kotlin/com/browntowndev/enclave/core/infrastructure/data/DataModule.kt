@@ -29,6 +29,7 @@ import com.browntowndev.enclave.application.port.download.ModelDownloadOrchestra
 import com.browntowndev.enclave.application.port.download.ModelFileScannerPort
 import com.browntowndev.enclave.application.port.download.ModelPackVerifierPort
 import com.browntowndev.enclave.application.port.download.ModelUrlProviderPort
+import com.browntowndev.enclave.application.port.download.OptionalPackDecisionPort
 import com.browntowndev.enclave.application.port.download.QnnPackInstallerPort
 import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
@@ -94,6 +95,7 @@ import com.browntowndev.enclave.core.infrastructure.data.cac.WorkManagerCacPendi
 import com.browntowndev.enclave.core.infrastructure.data.device.AndroidDeviceMemoryProbePort
 import com.browntowndev.enclave.core.infrastructure.data.device.SnapdragonTierPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.download.AndroidExternalFilesDirectory
+import com.browntowndev.enclave.core.infrastructure.data.download.DataStoreOptionalPackDecisionStore
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadNotificationManager
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadProgressParserAdapter
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadProgressTracker
@@ -975,4 +977,8 @@ abstract class DataRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindUpdateCheckPreferencesPort(impl: DataStoreUpdateCheckPreferences): UpdateCheckPreferencesPort
+
+    @Binds
+    @Singleton
+    abstract fun bindOptionalPackDecisionPort(impl: DataStoreOptionalPackDecisionStore): OptionalPackDecisionPort
 }

@@ -10,6 +10,7 @@ import com.browntowndev.enclave.application.usecase.settings.*
 import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCasesImpl
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
+import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesPort
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
@@ -33,6 +34,8 @@ import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
 import com.browntowndev.enclave.domain.model.download.ModelPackMember
 import com.browntowndev.enclave.domain.model.download.ModelPackRole
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
+import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
+import com.browntowndev.enclave.domain.model.download.OptionalPackStatus
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
@@ -82,6 +85,7 @@ class SettingsViewModelTest {
     private val saveLocalModelPresetUseCase = FakeSaveLocalModelPresetUseCase()
     private val reDownloadModelUseCase = FakeReDownloadModelUseCase()
     private val getModelPacksForSettingsUseCase = FakeGetModelPacksForSettingsUseCase()
+    private val optionalPackDecisionPort = FakeOptionalPackDecisionPort()
     private val getApiModelAssetsUseCase = FakeGetApiModelAssetsUseCase()
     private val saveApiProviderDraftUseCase = FakeSaveApiProviderDraftUseCase()
     private val saveApiPresetUseCase = FakeSaveApiPresetUseCase()
@@ -219,6 +223,8 @@ class SettingsViewModelTest {
                         observeActiveUtilityModels = observeActiveUtilityModelsUseCase,
                         reDownloadModelPack = FakeReDownloadModelPackUseCase(),
                         deleteModelPack = FakeDeleteModelPackUseCase(),
+                        observeOptionalPackDecisions =
+                            FakeObserveOptionalPackDecisionsUseCase(optionalPackDecisionPort),
                     ),
                 apiProviders =
                     SettingsApiProviderUseCasesImpl(
@@ -1390,6 +1396,64 @@ class SettingsViewModelTest {
             assertNotNull(mappedPack)
             assertEquals("Requires Snapdragon 8 Gen 3+ with QNN.", mappedPack!!.disabledReason)
             assertFalse(mappedPack.isEligible)
+        }
+
+    @Test
+    @DisplayName("ENC-858 Settings shows declined pack with Download action and updates reactively on decision change")
+    fun enc858_declinedPackListedInSettingsAndUpdatesReactively() =
+        runTest {
+            val sdxlPack = ModelPackTestFixtures.sdxlPack()
+            val declinedRow =
+                ModelPackSettingsRow(
+                    pack = sdxlPack,
+                    completeness =
+                        ModelPackCompleteness(
+                            packId = ModelPackTestFixtures.SDXL_PACK_ID,
+                            installedCount = 0,
+                            totalCount = 2,
+                            isComplete = false,
+                            members = emptyList(),
+                        ),
+                    isDiffusionSoftDeleted = false,
+                    areUtilityRegistryEntriesAbsent = true,
+                    showDownloadAction = true,
+                    isEligible = true,
+                    decision = OptionalPackDecision.DECLINED,
+                    status = OptionalPackStatus.DECLINED,
+                )
+            advanceUntilIdle()
+            getModelPacksForSettingsUseCase.result = listOf(declinedRow)
+            optionalPackDecisionPort.setDecision(ModelPackTestFixtures.SDXL_PACK_ID, OptionalPackDecision.DECLINED)
+
+            viewModel.onShowModelConfigSheet(show = true)
+            advanceUntilIdle()
+
+            val initialPack = viewModel.uiState.value.localModelsSheet.modelPacks.single()
+            assertEquals(OptionalPackStatusUi.DECLINED, initialPack.status)
+            assertEquals("Declined", initialPack.statusLabel)
+            assertTrue(initialPack.showDownloadAction)
+
+            getModelPacksForSettingsUseCase.result =
+                listOf(
+                    declinedRow.copy(
+                        completeness =
+                            declinedRow.completeness.copy(
+                                installedCount = 2,
+                                isComplete = true,
+                            ),
+                        areUtilityRegistryEntriesAbsent = false,
+                        showDownloadAction = false,
+                        decision = OptionalPackDecision.CHOSEN,
+                        status = OptionalPackStatus.DOWNLOADED,
+                    ),
+                )
+            optionalPackDecisionPort.setDecision(ModelPackTestFixtures.SDXL_PACK_ID, OptionalPackDecision.CHOSEN)
+            advanceUntilIdle()
+
+            val updatedPack = viewModel.uiState.value.localModelsSheet.modelPacks.single()
+            assertEquals(OptionalPackStatusUi.DOWNLOADED, updatedPack.status)
+            assertEquals("Downloaded", updatedPack.statusLabel)
+            assertFalse(updatedPack.showDownloadAction)
         }
 }
 

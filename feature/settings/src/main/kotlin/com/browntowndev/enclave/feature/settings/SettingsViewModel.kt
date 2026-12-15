@@ -113,9 +113,16 @@ internal class SettingsViewModel
                     snapshot != null && (snapshot.isTerminalSuccess || snapshot.isTerminalFailure)
                 }.distinctUntilChanged()
 
+        private val optionalPackDecisionsFlow = localModelUseCases.observeOptionalPackDecisions()
+
         @OptIn(ExperimentalCoroutinesApi::class)
         private val modelPackRowsFlow =
-            combine(localModelAssetsFlow, utilityModelsFlow, downloadTerminalEventsFlow) { _, _, _ ->
+            combine(
+                localModelAssetsFlow,
+                utilityModelsFlow,
+                downloadTerminalEventsFlow,
+                optionalPackDecisionsFlow,
+            ) { _, _, _, _ ->
                 Unit
             }.flatMapLatest {
                 flow { emit(localModelUseCases.getModelPacksForSettings()) }

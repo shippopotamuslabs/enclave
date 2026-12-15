@@ -429,6 +429,7 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                     observeActiveUtilityModels = observeActiveUtilityModelsUseCase,
                     reDownloadModelPack = FakeReDownloadModelPackUseCase(),
                     deleteModelPack = FakeDeleteModelPackUseCase(),
+                    observeOptionalPackDecisions = FakeObserveOptionalPackDecisionsUseCase(),
                 ),
             apiProviders =
                 SettingsApiProviderUseCasesImpl(

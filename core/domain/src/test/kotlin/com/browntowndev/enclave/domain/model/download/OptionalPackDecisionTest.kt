@@ -1,0 +1,125 @@
+package com.browntowndev.enclave.domain.model.download
+
+import com.browntowndev.enclave.domain.model.config.CatalogAssetRequirement
+import com.browntowndev.enclave.domain.model.config.LocalModelAsset
+import com.browntowndev.enclave.domain.model.config.LocalModelId
+import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
+import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
+import com.browntowndev.enclave.domain.model.inference.ModelType
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Test
+
+class OptionalPackDecisionTest {
+    @Test
+    fun `fromStorageValue round-trips known values and defaults unknown or null to NOT_CHOSEN`() {
+        assertEquals(OptionalPackDecision.NOT_CHOSEN, OptionalPackDecision.fromStorageValue("not_chosen"))
+        assertEquals(OptionalPackDecision.DECLINED, OptionalPackDecision.fromStorageValue("declined"))
+        assertEquals(OptionalPackDecision.CHOSEN, OptionalPackDecision.fromStorageValue("chosen"))
+        assertEquals(OptionalPackDecision.NOT_CHOSEN, OptionalPackDecision.fromStorageValue(null))
+        assertEquals(OptionalPackDecision.NOT_CHOSEN, OptionalPackDecision.fromStorageValue("unknown"))
+    }
+
+    @Test
+    fun `resolveOptionalPackStatus derives expected state across all combinations`() {
+        assertEquals(
+            OptionalPackStatus.DECLINED,
+            resolveOptionalPackStatus(
+                decision = OptionalPackDecision.DECLINED,
+                isComplete = false,
+                isRegistered = false,
+                hasFailedDownload = true,
+            ),
+        )
+        assertEquals(
+            OptionalPackStatus.FAILED,
+            resolveOptionalPackStatus(
+                decision = OptionalPackDecision.CHOSEN,
+                isComplete = false,
+                isRegistered = false,
+                hasFailedDownload = true,
+            ),
+        )
+        assertEquals(
+            OptionalPackStatus.DOWNLOADED,
+            resolveOptionalPackStatus(
+                decision = OptionalPackDecision.NOT_CHOSEN,
+                isComplete = true,
+                isRegistered = true,
+                hasFailedDownload = false,
+            ),
+        )
+        assertEquals(
+            OptionalPackStatus.CHOSEN,
+            resolveOptionalPackStatus(
+                decision = OptionalPackDecision.CHOSEN,
+                isComplete = false,
+                isRegistered = false,
+                hasFailedDownload = false,
+            ),
+        )
+        assertEquals(
+            OptionalPackStatus.NOT_CHOSEN,
+            resolveOptionalPackStatus(
+                decision = OptionalPackDecision.NOT_CHOSEN,
+                isComplete = false,
+                isRegistered = false,
+                hasFailedDownload = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `resolveOptionalPackId resolves descriptor pack, catalog fallback, standalone asset, and null for essential`() {
+        val sd15 = ModelPackTestFixtures.diffusionAsset()
+        assertEquals(ModelPackTestFixtures.PACK_ID, resolveOptionalPackId(sd15, catalog = null))
+
+        val customPackMember =
+            LocalModelAsset(
+                metadata =
+                    LocalModelMetadata(
+                        id = LocalModelId("custom-diff"),
+                        huggingFaceModelName = "hf/custom",
+                        remoteFileName = "custom-diff.gguf",
+                        localFileName = "custom-diff.gguf",
+                        sha256 = "custom-diff-sha",
+                        sizeInBytes = 100L,
+                        modelFileFormat = ModelFileFormat.GGUF,
+                        requirement = CatalogAssetRequirement.OPTIONAL,
+                    ),
+                configurations = emptyList(),
+            )
+        val catalog =
+            ParsedModelCatalog(
+                assets = listOf(customPackMember),
+                packs =
+                    listOf(
+                        ModelPack(
+                            packId = "custom-pack",
+                            displayName = "Custom Pack",
+                            slot = ModelType.IMAGE_GENERATION,
+                            members = listOf(ModelPackMember(ModelPackRole.DIFFUSION, customPackMember)),
+                        ),
+                    ),
+            )
+        assertEquals("custom-pack", resolveOptionalPackId(customPackMember, catalog = catalog))
+
+        val chatAsset =
+            LocalModelAsset(
+                metadata =
+                    LocalModelMetadata(
+                        id = LocalModelId("chat-1"),
+                        huggingFaceModelName = "hf/chat",
+                        remoteFileName = "chat.gguf",
+                        localFileName = "chat.gguf",
+                        sha256 = "chat-sha",
+                        sizeInBytes = 100L,
+                        modelFileFormat = ModelFileFormat.GGUF,
+                        requirement = CatalogAssetRequirement.OPTIONAL,
+                    ),
+                configurations = emptyList(),
+            )
+        assertEquals("asset:chat.gguf", resolveOptionalPackId(chatAsset, catalog = catalog))
+        assertNull(resolveOptionalPackId(ModelPackTestFixtures.whisperAsset(), catalog = catalog))
+    }
+}

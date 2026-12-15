@@ -11,6 +11,7 @@ import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelPackVerifierPort
+import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
@@ -26,6 +27,7 @@ import com.browntowndev.enclave.domain.model.config.RemoteModelAsset
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
+import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
@@ -57,6 +59,7 @@ class SetDefaultModelUseCaseTest {
     private lateinit var capabilityPort: FakeLocalImageGenerationCapability
     private lateinit var localStableDiffusionTargetResolver: FakeLocalStableDiffusionTargetResolver
     private lateinit var modelConfigFetcher: FakeModelConfigFetcher
+    private lateinit var optionalPackDecisionPort: FakeOptionalPackDecisionPort
     private lateinit var useCase: SetDefaultModelUseCase
 
     @BeforeEach
@@ -74,6 +77,7 @@ class SetDefaultModelUseCaseTest {
             }
         val resolveModelCatalog = ResolveModelCatalogUseCase(modelConfigFetcher)
         gpuCapabilityPort.localImageGenerationSupported = true
+        optionalPackDecisionPort = FakeOptionalPackDecisionPort()
         capabilityPort.capabilities =
             LocalImageGenerationCapabilities(
                 npuAvailable = LocalImageGenTriState.YES,
@@ -94,6 +98,7 @@ class SetDefaultModelUseCaseTest {
                 gpuCapabilityPort,
                 capabilityPort,
                 localStableDiffusionTargetResolver,
+                optionalPackDecisionPort,
             )
     }
 
@@ -1065,6 +1070,7 @@ class SetDefaultModelUseCaseTest {
                     gpuCapabilityPort,
                     capabilityPort,
                     localStableDiffusionTargetResolver,
+                    optionalPackDecisionPort,
                 )
 
             val error =
@@ -1073,6 +1079,70 @@ class SetDefaultModelUseCaseTest {
                 }
 
             assertSame(cancellation, error)
+        }
+
+    @Test
+    fun `assigning declined complete image pack overrides decline to CHOSEN`() =
+        runTest {
+            val configId = LocalModelConfigurationId(ModelPackTestFixtures.SD15_CONFIG_ID)
+            localModelRepository.seedAssetForConfig(
+                configId,
+                localAsset(configId, LocalImageGenerationModelRegistry.SD15_QNN_SHA256),
+            )
+            modelPackVerifier.completenessByPackId[ModelPackTestFixtures.PACK_ID] =
+                ModelPackCompleteness(
+                    packId = ModelPackTestFixtures.PACK_ID,
+                    installedCount = 1,
+                    totalCount = 1,
+                    isComplete = true,
+                    members = emptyList(),
+                )
+            optionalPackDecisionPort.setDecision(ModelPackTestFixtures.PACK_ID, OptionalPackDecision.DECLINED)
+
+            val outcome = useCase(ModelType.IMAGE_GENERATION, localConfigId = configId, apiConfigId = null)
+
+            assertEquals(SetDefaultModelOutcome.Success, outcome)
+            assertEquals(OptionalPackDecision.CHOSEN, optionalPackDecisionPort.getDecision(ModelPackTestFixtures.PACK_ID))
+        }
+
+    @Test
+    fun `attempting to assign declined incomplete image pack clears remembered decline while rejecting`() =
+        runTest {
+            val configId = LocalModelConfigurationId(ModelPackTestFixtures.SD15_CONFIG_ID)
+            localModelRepository.seedAssetForConfig(
+                configId,
+                localAsset(configId, LocalImageGenerationModelRegistry.SD15_QNN_SHA256),
+            )
+            modelPackVerifier.completenessByPackId[ModelPackTestFixtures.PACK_ID] =
+                ModelPackCompleteness(
+                    packId = ModelPackTestFixtures.PACK_ID,
+                    installedCount = 0,
+                    totalCount = 1,
+                    isComplete = false,
+                    members = emptyList(),
+                )
+            optionalPackDecisionPort.setDecision(ModelPackTestFixtures.PACK_ID, OptionalPackDecision.DECLINED)
+
+            val outcome = useCase(ModelType.IMAGE_GENERATION, localConfigId = configId, apiConfigId = null)
+
+            assertTrue(outcome is SetDefaultModelOutcome.PackNotComplete)
+            assertEquals(OptionalPackDecision.NOT_CHOSEN, optionalPackDecisionPort.getDecision(ModelPackTestFixtures.PACK_ID))
+        }
+
+    @Test
+    fun `assigning declined standalone optional chat model overrides decline to CHOSEN`() =
+        runTest {
+            val configId = LocalModelConfigurationId("chat-config-1")
+            localModelRepository.seedAssetForConfig(
+                configId,
+                localAsset(configId, "chat-sha-1"),
+            )
+            optionalPackDecisionPort.setDecision("asset:model.gguf", OptionalPackDecision.DECLINED)
+
+            val outcome = useCase(ModelType.MAIN, localConfigId = configId, apiConfigId = null)
+
+            assertEquals(SetDefaultModelOutcome.Success, outcome)
+            assertEquals(OptionalPackDecision.CHOSEN, optionalPackDecisionPort.getDecision("asset:model.gguf"))
         }
 
     /** Fetcher whose persisted-catalog lookup throws [failure] (cancellation tests). */

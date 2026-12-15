@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.modelconfig
 
+import com.browntowndev.enclave.application.port.download.DownloadWorkSchedulerPort
+import com.browntowndev.enclave.application.port.download.OptionalPackDecisionPort
 import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase
 import com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
@@ -7,8 +9,8 @@ import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
 import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
 import com.browntowndev.enclave.domain.model.download.ModelPackMember
+import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.download.ScheduledDownload
-import com.browntowndev.enclave.application.port.download.DownloadWorkSchedulerPort
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import java.util.UUID
 import javax.inject.Inject
@@ -19,10 +21,12 @@ open class ReDownloadModelPackUseCase
         private val downloadWorkScheduler: DownloadWorkSchedulerPort,
         private val verifyModelPackCompleteness: VerifyModelPackCompletenessUseCase,
         private val resolveModelCatalog: ResolveModelCatalogUseCase,
+        private val optionalPackDecisionPort: OptionalPackDecisionPort,
     ) {
         open suspend operator fun invoke(packId: String): Result<List<ScheduledDownload>> {
             val completeness =
                 verifyModelPackCompleteness(packId).getOrElse { return Result.failure(it) }
+            optionalPackDecisionPort.setDecision(packId, OptionalPackDecision.CHOSEN)
             if (completeness.isComplete) {
                 return Result.success(emptyList())
             }
@@ -33,7 +37,6 @@ open class ReDownloadModelPackUseCase
                     ?: return Result.failure(IllegalArgumentException("Unknown model pack: $packId"))
 
             return suspendRunCatching {
-
                 val missingFileNames =
                     completeness.members
                         .filterNot { it.isVerifiedOnDisk }

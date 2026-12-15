@@ -18,6 +18,7 @@ import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelFileScanner
+import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.FakeQnnPackInstaller
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
@@ -26,6 +27,7 @@ import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.device.SnapdragonTier
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
+import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
@@ -128,6 +130,41 @@ class MainViewModelStartupGateTest {
             }
         }
 
+    @Test
+    fun `declined optional pack on cold start never prompts or schedules download`() =
+        runTest {
+            val whisper = ModelPackTestFixtures.whisperAsset()
+            val decisionPort =
+                FakeOptionalPackDecisionPort(
+                    mapOf(ModelPackTestFixtures.JUGGERNAUT_PACK_ID to OptionalPackDecision.DECLINED),
+                )
+            assertEquals(
+                OptionalPackDecision.DECLINED,
+                decisionPort.getDecision(ModelPackTestFixtures.JUGGERNAUT_PACK_ID),
+            )
+
+            val orchestrator = FakeModelDownloadOrchestrator()
+
+            val viewModel =
+                createMainViewModel(
+                    activeModelProvider = FakeActiveModelProvider(),
+                    presentFileNames = setOf(whisper.metadata.localFileName),
+                    modelDownloadOrchestrator = orchestrator,
+                )
+
+            try {
+                viewModel.startupState.test {
+                    val ready = awaitReady()
+                    assertEquals(Routes.CHAT, ready.initialRoute)
+                    assertTrue(ready.modelsResult?.modelsToDownload?.isEmpty() == true)
+                    assertTrue(orchestrator.startCalls.isEmpty())
+                    cancelAndIgnoreRemainingEvents()
+                }
+            } finally {
+                viewModel.viewModelScope.cancel()
+            }
+        }
+
     private suspend fun ReceiveTurbine<AppStartupState>.awaitReady(): AppStartupState.Ready {
         while (true) {
             when (val item = awaitItem()) {
@@ -140,6 +177,7 @@ class MainViewModelStartupGateTest {
     private suspend fun createMainViewModel(
         activeModelProvider: FakeActiveModelProvider,
         presentFileNames: Set<String>,
+        modelDownloadOrchestrator: FakeModelDownloadOrchestrator = FakeModelDownloadOrchestrator(),
     ): MainViewModel {
         val whisper = ModelPackTestFixtures.whisperAsset()
         val juggernautDiffusion = ModelPackTestFixtures.juggernautDiffusionAsset()
@@ -182,7 +220,7 @@ class MainViewModelStartupGateTest {
                         FakeTransactionProvider(),
                     ),
                 localModelRepository = localModelPort,
-                modelDownloadOrchestrator = FakeModelDownloadOrchestrator(),
+                modelDownloadOrchestrator = modelDownloadOrchestrator,
                 checkModelsUseCase =
                     CheckModelsUseCase(
                         FakeModelFileScanner().apply { this.presentFileNames = presentFileNames },

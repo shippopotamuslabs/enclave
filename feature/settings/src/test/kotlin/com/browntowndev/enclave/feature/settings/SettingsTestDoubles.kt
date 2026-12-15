@@ -54,6 +54,7 @@ import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
+import com.browntowndev.enclave.application.port.download.OptionalPackDecisionPort
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.repository.SettingsData
@@ -66,6 +67,7 @@ import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCas
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
+import com.browntowndev.enclave.application.usecase.download.ObserveOptionalPackDecisionsUseCase
 import com.browntowndev.enclave.application.usecase.media.DeleteMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
@@ -474,6 +476,7 @@ class FakeReDownloadModelPackUseCase :
             com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
         ),
         com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
+        com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort(),
     ) {
     val calls = mutableListOf<String>()
     var result: Result<List<ScheduledDownload>> = Result.success(emptyList())
@@ -483,6 +486,12 @@ class FakeReDownloadModelPackUseCase :
         return result
     }
 }
+
+/** Fake [ObserveOptionalPackDecisionsUseCase] backed by an [OptionalPackDecisionPort]. */
+class FakeObserveOptionalPackDecisionsUseCase(
+    optionalPackDecisionPort: OptionalPackDecisionPort =
+        com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort(),
+) : ObserveOptionalPackDecisionsUseCase(optionalPackDecisionPort)
 
 /** Result-backed [GetModelPacksForSettingsUseCase] fake (ENC-28). */
 class FakeGetModelPacksForSettingsUseCase :
@@ -496,6 +505,8 @@ class FakeGetModelPacksForSettingsUseCase :
         FakeLocalModelPort(),
         FakeUtilityModelPort(),
         FakeLocalImageGenerationCapability(),
+        com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort(),
+        com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator(),
     ) {
     var result: List<ModelPackSettingsRow> = emptyList()
 
@@ -731,6 +742,7 @@ class FakeExecuteModelDeletionWithReassignmentUseCase :
             FakeUtilityModelPort(),
             FakeModelFileScanner(),
             com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
+            com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort(),
         ),
     ) {
     data class Args(
@@ -768,6 +780,7 @@ class FakeDeleteModelPackUseCase :
         FakeUtilityModelPort(),
         FakeModelFileScanner(),
         com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
+        com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort(),
     ) {
     data class Args(
         val packId: String,
@@ -1106,6 +1119,7 @@ class FakeSettingsLocalModelUseCases(
     override val observeActiveUtilityModels: FakeObserveActiveUtilityModelsUseCase = FakeObserveActiveUtilityModelsUseCase(),
     override val reDownloadModelPack: FakeReDownloadModelPackUseCase = FakeReDownloadModelPackUseCase(),
     override val deleteModelPack: FakeDeleteModelPackUseCase = FakeDeleteModelPackUseCase(),
+    override val observeOptionalPackDecisions: FakeObserveOptionalPackDecisionsUseCase = FakeObserveOptionalPackDecisionsUseCase(),
 ) : com.browntowndev.enclave.application.usecase.settings.SettingsLocalModelUseCases
 
 /** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases] bundle (ENC-28). */

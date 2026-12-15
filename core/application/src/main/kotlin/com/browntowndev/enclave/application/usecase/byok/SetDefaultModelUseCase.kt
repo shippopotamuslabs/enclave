@@ -10,6 +10,8 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.download.ModelPackRole
+import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
+import com.browntowndev.enclave.domain.model.download.resolveOptionalPackId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilityPolicy
@@ -17,6 +19,7 @@ import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
 import com.browntowndev.enclave.domain.model.media.LocalStableDiffusionModelPolicy
+import com.browntowndev.enclave.application.port.download.OptionalPackDecisionPort
 import com.browntowndev.enclave.application.port.media.GpuCapabilityPort
 import com.browntowndev.enclave.application.port.media.LOCAL_IMAGE_GENERATION_UNSUPPORTED_MESSAGE
 import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapabilityPort
@@ -111,6 +114,7 @@ class SetDefaultModelUseCaseImpl
         private val gpuCapabilityPort: GpuCapabilityPort,
         private val capabilityPort: LocalImageGenerationCapabilityPort,
         private val localStableDiffusionTargetResolver: LocalStableDiffusionTargetResolver,
+        private val optionalPackDecisionPort: OptionalPackDecisionPort,
     ) : SetDefaultModelUseCase {
         companion object {
             const val PACK_NOT_COMPLETE_MESSAGE =
@@ -170,7 +174,20 @@ class SetDefaultModelUseCaseImpl
                 mediaProviderId,
                 liveVoiceProviderId,
             )
+            if (localConfigId != null) {
+                recordChosenPackDecision(localConfigId)
+            }
             return SetDefaultModelOutcome.Success
+        }
+
+        private suspend fun recordChosenPackDecision(localConfigId: LocalModelConfigurationId) {
+            val asset = localModelRepository.getAssetByConfigId(localConfigId) ?: return
+            if (asset.metadata.requirement.isEssential) return
+            val packId =
+                LocalImageGenerationModelRegistry.descriptorFor(asset)?.packId
+                    ?: resolveOptionalPackId(asset, resolveModelCatalog().getOrNull())
+                    ?: return
+            optionalPackDecisionPort.setDecision(packId, OptionalPackDecision.CHOSEN)
         }
 
         private suspend fun chatSlotOutcome(apiConfigId: ApiModelConfigurationId): SetDefaultModelOutcome {
@@ -379,6 +396,9 @@ class SetDefaultModelUseCaseImpl
             return if (completeness.isComplete) {
                 SetDefaultModelOutcome.Success
             } else {
+                if (optionalPackDecisionPort.getDecision(packId) == OptionalPackDecision.DECLINED) {
+                    optionalPackDecisionPort.setDecision(packId, OptionalPackDecision.NOT_CHOSEN)
+                }
                 SetDefaultModelOutcome.PackNotComplete(PACK_NOT_COMPLETE_MESSAGE)
             }
         }

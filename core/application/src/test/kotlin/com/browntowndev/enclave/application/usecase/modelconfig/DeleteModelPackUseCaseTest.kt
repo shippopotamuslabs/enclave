@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelFileScanner
+import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelPort
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -16,6 +17,7 @@ import com.browntowndev.enclave.domain.model.config.UtilityModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
+import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -28,6 +30,7 @@ class DeleteModelPackUseCaseTest {
     private lateinit var deleteLocalModel: RecordingDeleteLocalModelUseCase
     private lateinit var utilityModelRepository: FakeUtilityModelPort
     private lateinit var modelFileScanner: FakeModelFileScanner
+    private lateinit var optionalPackDecisionPort: FakeOptionalPackDecisionPort
     private lateinit var useCase: DeleteModelPackUseCase
 
     @BeforeEach
@@ -35,6 +38,7 @@ class DeleteModelPackUseCaseTest {
         deleteLocalModel = RecordingDeleteLocalModelUseCase()
         utilityModelRepository = FakeUtilityModelPort()
         modelFileScanner = FakeModelFileScanner()
+        optionalPackDecisionPort = FakeOptionalPackDecisionPort()
         val modelConfigFetcher =
             FakeModelConfigFetcher().apply {
                 persistedCatalogResult = Result.success(ModelPackTestFixtures.parsedCatalog())
@@ -45,6 +49,7 @@ class DeleteModelPackUseCaseTest {
                 utilityModelRepository,
                 modelFileScanner,
                 ResolveModelCatalogUseCase(modelConfigFetcher),
+                optionalPackDecisionPort,
             )
     }
 
@@ -52,6 +57,8 @@ class DeleteModelPackUseCaseTest {
     @DisplayName("MPK-013 Delete pack removes DB soft-delete and physical files for all members")
     fun mpk013_deletePackRemovesRegistryAndPhysicalFiles() =
         runTest {
+            optionalPackDecisionPort.setDecision(ModelPackTestFixtures.PACK_ID, OptionalPackDecision.CHOSEN)
+
             useCase(ModelPackTestFixtures.PACK_ID).getOrThrow()
 
             assertEquals(
@@ -67,6 +74,10 @@ class DeleteModelPackUseCaseTest {
             )
             assertTrue(utilityModelRepository.softDeletedIds.isEmpty())
             assertTrue(modelFileScanner.deletedFileNames.contains(ModelPackTestFixtures.DIFFUSION_FILE))
+            assertEquals(
+                OptionalPackDecision.NOT_CHOSEN,
+                optionalPackDecisionPort.getDecision(ModelPackTestFixtures.PACK_ID),
+            )
         }
 
     private fun utilityMetadata(

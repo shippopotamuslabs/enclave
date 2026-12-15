@@ -2,8 +2,11 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
+import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
+import com.browntowndev.enclave.domain.model.download.OptionalPackStatus
 import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
@@ -62,6 +65,50 @@ class ModelPackUiMapperTest {
 
         assertEquals("Requires Snapdragon 8 Gen 3+ with QNN.", ui.disabledReason)
         assertEquals(false, ui.isEligible)
+        assertNull(ui.statusLabel)
     }
 
+    @Test
+    fun `maps all optional pack statuses to presentation status and label`() {
+        val statuses =
+            listOf(
+                OptionalPackStatus.NOT_CHOSEN to (OptionalPackStatusUi.NOT_CHOSEN to "Not downloaded"),
+                OptionalPackStatus.DECLINED to (OptionalPackStatusUi.DECLINED to "Declined"),
+                OptionalPackStatus.CHOSEN to (OptionalPackStatusUi.CHOSEN to "Incomplete"),
+                OptionalPackStatus.DOWNLOADED to (OptionalPackStatusUi.DOWNLOADED to "Downloaded"),
+                OptionalPackStatus.FAILED to (OptionalPackStatusUi.FAILED to "Download failed"),
+            )
+
+        statuses.forEach { (domainStatus, expected) ->
+            val row =
+                ModelPackSettingsRow(
+                    pack = ModelPackTestFixtures.sd15Pack(),
+                    completeness =
+                        ModelPackCompleteness(
+                            packId = ModelPackTestFixtures.PACK_ID,
+                            installedCount = 0,
+                            totalCount = 1,
+                            isComplete = domainStatus == OptionalPackStatus.DOWNLOADED,
+                            members = emptyList(),
+                        ),
+                    isDiffusionSoftDeleted = false,
+                    areUtilityRegistryEntriesAbsent = domainStatus != OptionalPackStatus.DOWNLOADED,
+                    showDownloadAction = domainStatus != OptionalPackStatus.DOWNLOADED,
+                    decision =
+                        when (domainStatus) {
+                            OptionalPackStatus.DECLINED -> OptionalPackDecision.DECLINED
+                            OptionalPackStatus.CHOSEN,
+                            OptionalPackStatus.DOWNLOADED,
+                            OptionalPackStatus.FAILED,
+                            -> OptionalPackDecision.CHOSEN
+                            OptionalPackStatus.NOT_CHOSEN -> OptionalPackDecision.NOT_CHOSEN
+                        },
+                    status = domainStatus,
+                )
+
+            val ui = mapper.map(row)
+            assertEquals(expected.first, ui.status)
+            assertEquals(expected.second, ui.statusLabel)
+        }
+    }
 }
