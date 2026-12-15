@@ -1,32 +1,24 @@
 package com.browntowndev.enclave.core.infrastructure.inference.utilityonnx
 
-import ai.onnxruntime.OrtEnvironment
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
-import com.browntowndev.enclave.core.infrastructure.inference.titlegen.Lfm2BpeTokenizer
 import com.browntowndev.enclave.core.infrastructure.inference.titlegen.TitleGenAssetConfig
-import com.browntowndev.enclave.core.infrastructure.inference.titlegen.createSession
-import com.browntowndev.enclave.core.infrastructure.inference.titlegen.runTitleGeneration
+import com.browntowndev.enclave.core.logging.LoggingPort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.File
 
 internal class Lfm2UtilityOnnxRunner(
     private val assets: UtilityModelAssets,
     private val utilityModelFilePort: UtilityModelFilePort,
     private val loadCoordinator: UtilityOnnxLoadCoordinator,
+    private val backend: UtilityOnnxExecutionBackend,
     private val loggingPort: LoggingPort,
     private val logTag: String,
 ) {
     private val cacheMutex = Mutex()
-
-    @Volatile
-    private var cachedTokenizer: Lfm2BpeTokenizer? = null
-
-    private val configCache = mutableMapOf<String, TitleGenAssetConfig>()
+    private val configCache = mutableMapOf<String, CachedConfig>()
 
     suspend fun isModelInstalled(): Boolean = resolveLfm2UtilityArtifacts(utilityModelFilePort) != null
 
@@ -39,23 +31,16 @@ internal class Lfm2UtilityOnnxRunner(
             loadCoordinator.withExclusiveLoad {
                 try {
                     val artifacts = resolveLfm2UtilityArtifacts(utilityModelFilePort) ?: return@withExclusiveLoad null
-                    val config = getConfig(configAssetPath)
-                    val tokenizer = getTokenizer(artifacts.tokenizerPath)
-                    val environment = OrtEnvironment.getEnvironment()
-                    val session = createSession(environment = environment, modelPath = artifacts.graphPath)
-                    try {
-                        val result =
-                            runTitleGeneration(
-                                session = session,
-                                tokenizer = tokenizer,
-                                config = config,
-                                userMessage = userMessage,
-                                loggingPort = loggingPort,
-                            )
-                        result.rawDecode?.trim()?.takeIf { it.isNotBlank() }
-                    } finally {
-                        session.close()
-                    }
+                    val cachedConfig = getConfig(configAssetPath)
+                    val truncatedMessage = userMessage.take(cachedConfig.parsed.maxInputChars)
+                    backend
+                        .generate(
+                            graphPath = artifacts.graphPath,
+                            tokenizerPath = artifacts.tokenizerPath,
+                            configJson = cachedConfig.rawJson,
+                            userMessage = truncatedMessage,
+                        )?.trim()
+                        ?.takeIf { it.isNotBlank() }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: LinkageError) {
@@ -73,17 +58,21 @@ internal class Lfm2UtilityOnnxRunner(
         return null
     }
 
-    private suspend fun getConfig(configAssetPath: String): TitleGenAssetConfig =
+    private suspend fun getConfig(configAssetPath: String): CachedConfig =
         configCache[configAssetPath]
             ?: cacheMutex.withLock {
                 configCache[configAssetPath]
-                    ?: TitleGenAssetConfig.parse(assets.readText(configAssetPath))
-                        .also { configCache[configAssetPath] = it }
+                    ?: run {
+                        val rawJson = assets.readText(configAssetPath)
+                        CachedConfig(
+                            rawJson = rawJson,
+                            parsed = TitleGenAssetConfig.parse(rawJson),
+                        ).also { configCache[configAssetPath] = it }
+                    }
             }
 
-    private suspend fun getTokenizer(tokenizerPath: String): Lfm2BpeTokenizer =
-        cachedTokenizer ?: cacheMutex.withLock {
-            cachedTokenizer ?: Lfm2BpeTokenizer.fromTokenizerJson(File(tokenizerPath).readText())
-                .also { cachedTokenizer = it }
-        }
+    private data class CachedConfig(
+        val rawJson: String,
+        val parsed: TitleGenAssetConfig,
+    )
 }

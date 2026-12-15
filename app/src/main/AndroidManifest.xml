@@ -89,6 +89,13 @@
             </intent-filter>
         </service>
 
+        <!-- ENC-870: Isolate utility ONNX (title gen & compaction) in its own process
+             so a native abort/crash in ONNX Runtime can never take down the main app. -->
+        <service
+            android:name="com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityOnnxProcessService"
+            android:process=":utility_onnx"
+            android:exported="false" />
+
         <!-- WorkManager foreground service for Android 14+ (SDK 34+) - kept for WorkManager internal use -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"

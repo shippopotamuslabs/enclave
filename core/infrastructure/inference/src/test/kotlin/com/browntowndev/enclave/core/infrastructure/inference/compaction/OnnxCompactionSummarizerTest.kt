@@ -1,10 +1,11 @@
 package com.browntowndev.enclave.core.infrastructure.inference.compaction
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.core.infrastructure.inference.FakeUtilityModelFilePort
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.FakeUtilityModelAssets
+import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.InProcessUtilityOnnxBackend
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityOnnxLoadCoordinator
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.domain.model.config.UtilityType
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
@@ -17,6 +18,7 @@ class OnnxCompactionSummarizerTest {
     @BeforeEach
     fun setUp() {
         utilityModelFilePort = FakeUtilityModelFilePort()
+        val loggingPort = FakeLoggingPort()
         summarizer =
             OnnxCompactionSummarizer(
                 assets =
@@ -26,7 +28,8 @@ class OnnxCompactionSummarizerTest {
                     ),
                 utilityModelFilePort = utilityModelFilePort,
                 loadCoordinator = UtilityOnnxLoadCoordinator(),
-                loggingPort = FakeLoggingPort(),
+                backend = InProcessUtilityOnnxBackend(loggingPort, "OnnxCompactionSum"),
+                loggingPort = loggingPort,
             )
     }
 

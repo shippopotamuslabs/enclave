@@ -31,7 +31,9 @@ import com.browntowndev.enclave.core.infrastructure.inference.ProfileAnalysisInf
 import com.browntowndev.enclave.core.infrastructure.inference.compaction.OnnxCompactionSummarizer
 import com.browntowndev.enclave.core.infrastructure.inference.titlegen.OnnxChatTitleGenerator
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.AndroidUtilityModelAssets
+import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.IsolatedProcessUtilityOnnxBackend
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityModelAssets
+import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityOnnxExecutionBackend
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
 import dagger.Binds
@@ -59,6 +61,12 @@ abstract class EngineModule {
 
     @Binds
     abstract fun bindUtilityModelAssets(impl: AndroidUtilityModelAssets): UtilityModelAssets
+
+    @Binds
+    @Singleton
+    abstract fun bindUtilityOnnxExecutionBackend(
+        impl: IsolatedProcessUtilityOnnxBackend,
+    ): UtilityOnnxExecutionBackend
 
     @Binds
     @Singleton

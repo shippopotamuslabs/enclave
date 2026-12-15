@@ -15,60 +15,73 @@ import com.browntowndev.enclave.core.ui.error.UncaughtExceptionBoundary
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.inference.DynamicToolSchemaProvider
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.HiltAndroidApp
+import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
-import javax.inject.Inject
+
+private const val UTILITY_ONNX_PROCESS_SUFFIX = ":utility_onnx"
+
+internal fun isIsolatedUtilityOnnxProcess(processName: String?): Boolean =
+    processName?.endsWith(UTILITY_ONNX_PROCESS_SUFFIX) == true
 
 @HiltAndroidApp
 class EnclaveApplication :
     Application(),
     Configuration.Provider,
     coil3.SingletonImageLoader.Factory {
-    @Inject
-    lateinit var workerFactory: HiltWorkerFactory
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface MainProcessEntryPoint {
+        fun workerFactory(): HiltWorkerFactory
 
-    @Inject
-    lateinit var scheduleTelemetryUploadUseCase: ScheduleTelemetryUploadUseCase
+        fun scheduleTelemetryUploadUseCase(): ScheduleTelemetryUploadUseCase
 
-    @Inject
-    lateinit var scheduleCacIdleSessionCheckUseCase: ScheduleCacIdleSessionCheckUseCase
+        fun scheduleCacIdleSessionCheckUseCase(): ScheduleCacIdleSessionCheckUseCase
 
-    @Inject
-    lateinit var observeCloudSyncGateUseCase: ObserveCloudSyncGateUseCase
+        fun observeCloudSyncGateUseCase(): ObserveCloudSyncGateUseCase
 
-    @Inject
-    @ApplicationScope
-    lateinit var applicationScope: CoroutineScope
+        @ApplicationScope
+        fun applicationScope(): CoroutineScope
 
-    @Inject
-    lateinit var imageLoader: ImageLoader
+        fun imageLoader(): ImageLoader
 
-    @Inject
-    lateinit var toolEnvelopeParserFacadeInstaller: ToolEnvelopeParserFacadeInstaller
+        fun toolEnvelopeParserFacadeInstaller(): ToolEnvelopeParserFacadeInstaller
 
-    // ENC-786: injecting the provider forces its construction (and thus
-    // ToolDefinition.schemaProvider registration in DocGenModule) at the
-    // same point in startup ordering the initializer's install() call
-    // occupied; the field itself is never read.
-    @Inject
-    lateinit var dynamicToolSchemaProvider: DynamicToolSchemaProvider
+        fun dynamicToolSchemaProvider(): DynamicToolSchemaProvider
 
-    @Inject
-    lateinit var otelSdkInitializer: OtelSdkInitializer
+        fun otelSdkInitializer(): OtelSdkInitializer
 
-    @Inject
-    lateinit var loggingPort: LoggingPort
+        fun loggingPort(): LoggingPort
 
-    @Inject
-    lateinit var observeAutomaticErrorTrackingUseCase: ObserveAutomaticErrorTrackingUseCase
+        fun observeAutomaticErrorTrackingUseCase(): ObserveAutomaticErrorTrackingUseCase
 
-    @Inject
-    lateinit var viewModelErrorHandler: ViewModelErrorHandler
+        fun viewModelErrorHandler(): ViewModelErrorHandler
+    }
 
-    override fun newImageLoader(context: android.content.Context): ImageLoader = imageLoader
+    // Lazily resolved so the isolated :utility_onnx worker process never triggers
+    // Hilt injection of DataStore, Room, WorkManager, Coil, or OTel (ENC-870).
+    private val mainProcessEntryPoint: MainProcessEntryPoint by lazy {
+        EntryPointAccessors.fromApplication(this, MainProcessEntryPoint::class.java)
+    }
+
+    override fun newImageLoader(context: android.content.Context): ImageLoader =
+        mainProcessEntryPoint.imageLoader()
 
     override fun onCreate() {
         super.onCreate()
+        if (isIsolatedUtilityOnnxProcess(getProcessName())) return
+
+        val entryPoint = mainProcessEntryPoint
+        val loggingPort = entryPoint.loggingPort()
+        val applicationScope = entryPoint.applicationScope()
+        val scheduleTelemetryUploadUseCase = entryPoint.scheduleTelemetryUploadUseCase()
+        // ENC-786: resolving the provider forces its construction (and thus
+        // ToolDefinition.schemaProvider registration in DocGenModule) at the
+        // same point in startup ordering the field injection occupied.
+        entryPoint.dynamicToolSchemaProvider()
 
         // ENC-311: last-resort exceptional boundary (canon section 11). Installed
         // first so failures during startup still record exactly once; chains to
@@ -80,21 +93,21 @@ class EnclaveApplication :
         // handler (records once, shows generic copy with Ref code). The sink
         // is shared across handler instances, so the ServiceLoader-created
         // GlobalErrorHandler receives it too.
-        GlobalErrorHandler.attach(viewModelErrorHandler)
-        otelSdkInitializer.initialize()
+        GlobalErrorHandler.attach(entryPoint.viewModelErrorHandler())
+        entryPoint.otelSdkInitializer().initialize()
         scheduleTelemetryUploadUseCase()
-        scheduleCacIdleSessionCheckUseCase()
+        entryPoint.scheduleCacIdleSessionCheckUseCase()()
 
-        toolEnvelopeParserFacadeInstaller.install()
+        entryPoint.toolEnvelopeParserFacadeInstaller().install()
 
-        observeAutomaticErrorTrackingUseCase.start(applicationScope)
-        observeCloudSyncGateUseCase.start(applicationScope)
+        entryPoint.observeAutomaticErrorTrackingUseCase().start(applicationScope)
+        entryPoint.observeCloudSyncGateUseCase().start(applicationScope)
     }
 
     override val workManagerConfiguration: Configuration
         get() =
             Configuration
                 .Builder()
-                .setWorkerFactory(workerFactory)
+                .setWorkerFactory(mainProcessEntryPoint.workerFactory())
                 .build()
 }

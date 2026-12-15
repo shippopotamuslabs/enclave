@@ -39,3 +39,12 @@
 -keep class com.browntowndev.enclave.core.infrastructure.inference.llama.NativeTokenCallback { *; }
 -keep class com.browntowndev.enclave.localimagegen.** { *; }
 -keep class com.whispercpp.** { *; }
+
+# ONNX Runtime JNI callbacks (ENC-870).
+# onnxruntime-android's bundled proguard.txt only keeps telemetry classes,
+# while libonnxruntime4j_jni.so resolves NodeInfo, TensorInfo, ValueInfo,
+# OnnxTensor, MapInfo, SequenceInfo, OnnxValue, OrtException, etc. by
+# exact class name and constructor descriptor via FindClass/GetMethodID.
+# If R8 renames or shrinks them, Java_ai_onnxruntime_OrtSession_getInputInfo
+# passes a null jclass to NewObjectArray and ART aborts with SIGABRT.
+-keep class ai.onnxruntime.** { *; }

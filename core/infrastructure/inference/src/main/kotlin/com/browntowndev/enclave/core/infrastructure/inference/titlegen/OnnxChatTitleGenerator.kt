@@ -5,6 +5,7 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.Lfm2UtilityOnnxRunner
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityModelAssets
+import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityOnnxExecutionBackend
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityOnnxLoadCoordinator
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -23,6 +24,7 @@ class OnnxChatTitleGenerator
         assets: UtilityModelAssets,
         utilityModelFilePort: UtilityModelFilePort,
         loadCoordinator: UtilityOnnxLoadCoordinator,
+        backend: UtilityOnnxExecutionBackend,
         loggingPort: LoggingPort,
     ) : ChatTitleGeneratorPort {
         private val runner =
@@ -30,6 +32,7 @@ class OnnxChatTitleGenerator
                 assets = assets,
                 utilityModelFilePort = utilityModelFilePort,
                 loadCoordinator = loadCoordinator,
+                backend = backend,
                 loggingPort = loggingPort,
                 logTag = TAG,
             )
