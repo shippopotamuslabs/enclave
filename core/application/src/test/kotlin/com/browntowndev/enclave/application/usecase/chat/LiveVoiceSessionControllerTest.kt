@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -200,15 +201,20 @@ class LiveVoiceSessionControllerTest {
             controller.attach(session)
             val failures = mutableListOf<Throwable>()
 
-            controller.closeIn(backgroundScope) { failures += it }
-            advanceUntilIdle()
+            // closeIn launches the close in the caller-supplied scope:
+            // backgroundScope tasks are not driven by the test scope's
+            // advanceUntilIdle(), so supply a standalone TestScope on
+            // the same scheduler and advance THAT scope.
+            val teardownScope = TestScope(testScheduler)
+            controller.closeIn(teardownScope) { failures += it }
+            teardownScope.advanceUntilIdle()
 
             assertEquals(1, session.closeCallCount)
             assertTrue(failures.isEmpty())
             // Detached: further operations and closeIn calls are no-ops.
             controller.sendAudio(byteArrayOf(9))
-            controller.closeIn(backgroundScope) { failures += it }
-            advanceUntilIdle()
+            controller.closeIn(teardownScope) { failures += it }
+            teardownScope.advanceUntilIdle()
             assertTrue(session.sentAudio.isEmpty())
             assertEquals(1, session.closeCallCount)
         }
@@ -222,8 +228,9 @@ class LiveVoiceSessionControllerTest {
             controller.attach(session)
             val failures = mutableListOf<Throwable>()
 
-            controller.closeIn(backgroundScope) { failures += it }
-            advanceUntilIdle()
+            val teardownScope = TestScope(testScheduler)
+            controller.closeIn(teardownScope) { failures += it }
+            teardownScope.advanceUntilIdle()
 
             assertEquals(listOf(failure), failures)
         }
@@ -233,8 +240,9 @@ class LiveVoiceSessionControllerTest {
         runTest {
             val failures = mutableListOf<Throwable>()
 
-            controller.closeIn(backgroundScope) { failures += it }
-            advanceUntilIdle()
+            val teardownScope = TestScope(testScheduler)
+            controller.closeIn(teardownScope) { failures += it }
+            teardownScope.advanceUntilIdle()
 
             assertTrue(failures.isEmpty())
         }
