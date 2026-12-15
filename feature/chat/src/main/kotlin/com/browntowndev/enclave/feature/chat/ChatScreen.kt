@@ -157,9 +157,8 @@ fun ChatScreen(
                                 photoAttachmentDisabledReason = uiState.photoAttachmentDisabledReason,
                                 isGenerating = uiState.isGenerating,
                                 canStop = uiState.canStop,
-                                isGlobalInferenceBlocked = uiState.isGlobalInferenceBlocked,
-                                isChatModelConfigured = uiState.isChatModelConfigured,
-                                isLiveVoiceEnabled = uiState.hasLiveVoiceProviderAssigned,
+                                isGlobalInferenceBlocked = uiState.isGlobalInferenceBlocked || !uiState.isChatModelConfigured,
+                                isLiveVoiceEnabled = uiState.hasLiveVoiceProviderAssigned && uiState.isChatModelConfigured,
                                 onInputChange = onInputChange,
                                 onSend = onSendMessage,
                                 onStopGenerating = onStopGenerating,
@@ -190,7 +189,6 @@ fun ChatScreen(
                                 onClearFile = onClearFile,
                                 onMicClick = onMicClick,
                                 onLiveVoiceClick = onStartLiveVoice,
-                                onNavigateToSettings = onNavigateToSettings,
                             )
                         }
                     }

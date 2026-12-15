@@ -10,6 +10,7 @@ import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -105,7 +106,10 @@ class ChatSessionInteractor
                     .mapLatest {
                         ModelType.entries.associateWith { type ->
                             runCatching { getModelDisplayNameUseCase(type) }
-                                .getOrElse { ModelDisplayNameResult.DecryptFailed }
+                                .getOrElse { error ->
+                                    if (error is CancellationException) throw error
+                                    ModelDisplayNameResult.DecryptFailed
+                                }
                         }
                     }.stateIn(
                         scope = scope,
