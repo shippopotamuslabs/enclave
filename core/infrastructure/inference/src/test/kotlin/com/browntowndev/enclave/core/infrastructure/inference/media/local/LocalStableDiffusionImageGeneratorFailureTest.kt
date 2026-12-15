@@ -76,6 +76,64 @@ class LocalStableDiffusionImageGeneratorFailureTest {
             assertTrue(result.exceptionOrNull() is LocalImageGenerationError.RuntimeNotPackaged)
         }
 
+    @Test
+    fun `native request carries the default negative prompt and the user prompt verbatim`() =
+        runTest {
+            val engine = FakeLocalImageGenerationEngine(runtime)
+            engine.result = Result.success(LocalImageGenerationNativeResult(emptyList(), 512, 512, 0L))
+            val generator = createGenerator(engine)
+
+            val result =
+                generator.generate(
+                    prompt = "a giraffe",
+                    target = localTarget(),
+                    settings = ImageGenerationSettings(imageResolution = "512x512"),
+                )
+
+            assertTrue(result.isSuccess)
+            val capturedRequest = engine.generateCalls.single()
+            assertEquals("a giraffe", capturedRequest.prompt)
+            assertEquals("nude, naked, nsfw, explicit", capturedRequest.negativePrompt)
+        }
+
+    @Test
+    fun `EngineUnavailable passes through unchanged and is not recorded a second time`() =
+        runTest {
+            val engine = FakeLocalImageGenerationEngine(runtime)
+            val engineUnavailable =
+                LocalImageGenerationError.EngineUnavailable(
+                    backend = LocalImageGenerationBackendKind.QNN_NPU,
+                    modelId = LocalImageGenerationModelId.SD15_QNN,
+                    detail = "Tokenizer support is not linked into this build.",
+                    correlationId = "ABCD-2345",
+                )
+            engine.result = Result.failure(engineUnavailable)
+            val loggingPort = FakeLoggingPort()
+            val generator =
+                LocalStableDiffusionImageGenerator(
+                    context = context,
+                    engine = engine,
+                    nativeRuntime = runtime,
+                    inferenceLockManager = lockManager,
+                    studioRepository = studioRepository,
+                    loggingPort = loggingPort,
+                    dispatcher = Dispatchers.Unconfined,
+                )
+
+            val result =
+                generator.generate(
+                    prompt = "a giraffe",
+                    target = localTarget(),
+                    settings = ImageGenerationSettings(imageResolution = "512x512"),
+                )
+
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() === engineUnavailable)
+            // The backend already recorded this failure when it created the
+            // error; the generator must not record it again (ENC-946).
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
+        }
+
     private fun createGenerator(engine: LocalImageGenerationEngine): LocalStableDiffusionImageGenerator =
         LocalStableDiffusionImageGenerator(
             context = context,

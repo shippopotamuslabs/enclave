@@ -124,7 +124,11 @@ open class LocalStableDiffusionImageGenerator
                                 modelId = target.modelId,
                                 modelDir = target.modelDir,
                                 prompt = prompt,
-                                negativePrompt = null,
+                                // No user-supplied negative prompt exists in
+                                // the local path today; always send the
+                                // default so the Juggernaut-family priors
+                                // have their standard counterweight (ENC-946).
+                                negativePrompt = DEFAULT_NEGATIVE_PROMPT,
                                 width = normalized.width,
                                 height = normalized.height,
                                 steps = normalized.diffusionSteps,
@@ -141,6 +145,17 @@ open class LocalStableDiffusionImageGenerator
                                     ),
                                 memoryPolicy = memoryPolicy,
                             )
+                        // Diagnosability for conditioning failures (ENC-946):
+                        // the effective negative prompt and CFG are app-side
+                        // values and safe to log; the user's prompt text is
+                        // not logged in a zero-knowledge app, only its length.
+                        loggingPort.info(
+                            TAG,
+                            "Local generation request: model=${target.modelId} backend=${target.selectedBackend} " +
+                                "promptLength=${prompt.length} negative=\"${nativeRequest.negativePrompt}\" " +
+                                "cfg=${nativeRequest.cfgScale} steps=${nativeRequest.steps} " +
+                                "size=${nativeRequest.width}x${nativeRequest.height} scheduler=${nativeRequest.scheduler}",
+                        )
                         val output =
                             withContext(dispatcher) {
                                 val progressJob =
@@ -218,6 +233,7 @@ open class LocalStableDiffusionImageGenerator
             const val TAG = "LocalImageGeneration"
             const val OUTPUT_SUBDIR = "local-image-gen"
             const val GENERATION_FAILED = "Local image generation failed."
+            const val DEFAULT_NEGATIVE_PROMPT = "nude, naked, nsfw, explicit"
             const val PROGRESS_POLL_INTERVAL_MS = 500L
             val SLOW_GENERATION_WARNING_MS = 3.minutes.inWholeMilliseconds
         }

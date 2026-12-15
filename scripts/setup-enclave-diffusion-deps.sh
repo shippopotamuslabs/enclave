@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DEPS="$ROOT/local-image-gen-android/src/main/cpp/engine/thirdparty"
 
-# Shared pins (STB_COMMIT): scripts/native-deps-pins.sh (ENC-716).
+# Shared pins (STB_COMMIT, TOKENIZERS_CPP_COMMIT): scripts/native-deps-pins.sh (ENC-716).
 # shellcheck source=scripts/native-deps-pins.sh
 source "$ROOT/scripts/native-deps-pins.sh"
 
@@ -35,29 +35,39 @@ pin_commit() {
 }
 
 mkdir -p "$DEPS"
-MNN_ONLY=0
-[[ "${1:-}" == "--mnn-only" ]] && MNN_ONLY=1
 # MNN 3.2.1 — matches the Local Dream pin; 3.0.0 lacks int8 unary table support
 # needed by current xororz CPU (MNN) model packs.
 MNN_COMMIT="3db3cc904dfea55286972b472b040ad5525aa083"
 clone_if_missing https://github.com/alibaba/MNN.git "$DEPS/MNN"
 pin_commit "$DEPS/MNN" "$MNN_COMMIT"
-# --mnn-only (release, ENC-639): provision just the pinned MNN backend.
-# tokenizers-cpp/xtensor are skipped: the tokenizer runner intentionally
-# falls back to hash tokenization, and its Rust build collides with the
-# Enclave cargo workspace when nested in this tree.
-if [[ "$MNN_ONLY" -eq 0 ]]; then
-  clone_if_missing https://github.com/mlc-ai/tokenizers-cpp.git "$DEPS/tokenizers-cpp"
-  if [[ -d "$DEPS/tokenizers-cpp/.git" ]]; then
-    git -C "$DEPS/tokenizers-cpp" submodule update --init --depth 1 msgpack sentencepiece 2>/dev/null || true
-  fi
-  clone_if_missing https://github.com/xtensor-stack/xtl.git "$DEPS/xtl" "0.7.7"
-  clone_if_missing https://github.com/xtensor-stack/xtensor.git "$DEPS/xtensor" "0.25.0"
-  if [[ ! -f "$DEPS/stb/stb_image.h" ]]; then
-    mkdir -p "$DEPS/stb"
-    curl -fsSL "https://raw.githubusercontent.com/nothings/stb/${STB_COMMIT}/stb_image.h" \
-      -o "$DEPS/stb/stb_image.h"
-  fi
+# tokenizers-cpp is a required dependency, not an optional extra (ENC-946):
+# the diffusion engine has no fallback tokenizer, so every build flavor —
+# release included — provisions it. (The old --mnn-only release mode skipped
+# it and shipped release builds whose tokenizer could never load.)
+clone_if_missing https://github.com/mlc-ai/tokenizers-cpp.git "$DEPS/tokenizers-cpp"
+pin_commit "$DEPS/tokenizers-cpp" "$TOKENIZERS_CPP_COMMIT"
+if [[ -d "$DEPS/tokenizers-cpp/.git" ]]; then
+  git -C "$DEPS/tokenizers-cpp" submodule update --init --depth 1 msgpack sentencepiece 2>/dev/null || true
+fi
+# Cargo workspace isolation for the tokenizers-cpp Rust crate (ENC-946):
+# tokenizers-cpp's CMake runs `cargo build` inside its rust/ directory, and
+# cargo walks up from there into this repo's root workspace manifest, which
+# rejects the crate as a non-member ("current package believes it's in a
+# workspace when it's not"). Appending an empty [workspace] table to the
+# CLONED crate's manifest makes it its own workspace root. This edits only
+# the gitignored third-party checkout, never a tracked file, and is
+# idempotent.
+TOKENIZERS_RUST_MANIFEST="$DEPS/tokenizers-cpp/rust/Cargo.toml"
+if [[ -f "$TOKENIZERS_RUST_MANIFEST" ]] && ! grep -q '^\[workspace\]' "$TOKENIZERS_RUST_MANIFEST"; then
+  printf '\n[workspace]\n' >> "$TOKENIZERS_RUST_MANIFEST"
+  echo "Isolated tokenizers-cpp Rust crate from the Enclave cargo workspace."
+fi
+clone_if_missing https://github.com/xtensor-stack/xtl.git "$DEPS/xtl" "0.7.7"
+clone_if_missing https://github.com/xtensor-stack/xtensor.git "$DEPS/xtensor" "0.25.0"
+if [[ ! -f "$DEPS/stb/stb_image.h" ]]; then
+  mkdir -p "$DEPS/stb"
+  curl -fsSL "https://raw.githubusercontent.com/nothings/stb/${STB_COMMIT}/stb_image.h" \
+    -o "$DEPS/stb/stb_image.h"
 fi
 
 echo "Enclave diffusion third-party deps ready under $DEPS"

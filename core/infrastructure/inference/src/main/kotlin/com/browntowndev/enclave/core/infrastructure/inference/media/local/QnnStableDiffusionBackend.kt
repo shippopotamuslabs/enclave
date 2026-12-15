@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.media.local
 
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendKind
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationError
 import com.browntowndev.enclave.domain.model.media.QnnRuntimeLibraryCatalog
@@ -16,6 +17,7 @@ open class QnnStableDiffusionBackend
     @Inject
     constructor(
         private val nativeRuntime: NativeLocalImageGenRuntime,
+        private val loggingPort: LoggingPort,
     ) : LocalImageGenerationBackend {
         override val kind: LocalImageGenerationBackendKind = LocalImageGenerationBackendKind.QNN_NPU
 
@@ -66,7 +68,11 @@ open class QnnStableDiffusionBackend
                         ),
                     )
                 if (code != 0) {
-                    val detail = nativeRuntime.lastGenerationError()?.let { ": $it" }.orEmpty()
+                    val nativeDetail = nativeRuntime.lastGenerationError()
+                    if (code == LocalImageGenConstants.RESULT_INIT_FAILED) {
+                        throw recordEngineUnavailable(loggingPort, kind, request.modelId, nativeDetail)
+                    }
+                    val detail = nativeDetail?.let { ": $it" }.orEmpty()
                     throw LocalImageGenerationError.GenerationFailed(
                         kind,
                         "Native QNN returned code $code$detail",

@@ -3,10 +3,7 @@
 #include "clip_prompt_utils.h"
 
 #include <algorithm>
-#include <cctype>
 #include <fstream>
-#include <functional>
-#include <sstream>
 
 #ifdef ENCLAVE_DIFFUSION_HAS_TOKENIZERS_CPP
 #include <tokenizers_cpp.h>
@@ -40,40 +37,32 @@ std::vector<int32_t> normalizeClipTokens(const std::vector<int32_t>& encoded, in
     return tokens;
 }
 
-std::vector<int32_t> fallbackEncode(const std::string& prompt, int max_tokens) {
-    std::vector<int32_t> ids;
-    ids.reserve(static_cast<size_t>(std::max(max_tokens - 2, 0)));
-    std::istringstream stream(prompt);
-    std::string word;
-    std::hash<std::string> hasher;
-    while (stream >> word && static_cast<int>(ids.size()) < max_tokens - 2) {
-        std::transform(word.begin(), word.end(), word.begin(), [](unsigned char c) {
-            return static_cast<char>(std::tolower(c));
-        });
-        ids.push_back(1 + static_cast<int32_t>(hasher(word) % 49400));
-    }
-    return normalizeClipTokens(ids, max_tokens);
-}
-
 }  // namespace
 
 bool TokenizerRunner::load(const std::string& tokenizer_json, std::string& error) {
+#ifndef ENCLAVE_DIFFUSION_HAS_TOKENIZERS_CPP
+    // No degraded mode (ENC-946): a build without tokenizers-cpp linked has
+    // no tokenizer at all. Fail loudly here so generation stops with an
+    // engine-init error instead of conditioning on fabricated token ids.
+    (void)tokenizer_json;
+    error = "Tokenizer support is not linked into this build.";
+    return false;
+#else
     std::ifstream in(tokenizer_json, std::ios::binary);
     if (!in) {
         error = "Missing tokenizer.json.";
         return false;
     }
-    tokenizer_path_ = tokenizer_json;
-#ifdef ENCLAVE_DIFFUSION_HAS_TOKENIZERS_CPP
     std::string blob((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    tokenizer_ = tokenizers::Tokenizer::FromBlobJSON(blob);
-    if (!tokenizer_) {
+    auto tokenizer = tokenizers::Tokenizer::FromBlobJSON(blob);
+    if (!tokenizer) {
         error = "Failed to create tokenizer from tokenizer.json.";
-        tokenizer_path_.clear();
         return false;
     }
-#endif
+    tokenizer_ = std::move(tokenizer);
+    tokenizer_path_ = tokenizer_json;
     return true;
+#endif
 }
 
 void TokenizerRunner::unload() {
@@ -83,7 +72,13 @@ void TokenizerRunner::unload() {
     tokenizer_path_.clear();
 }
 
-bool TokenizerRunner::isLoaded() const { return !tokenizer_path_.empty(); }
+bool TokenizerRunner::isLoaded() const {
+#ifdef ENCLAVE_DIFFUSION_HAS_TOKENIZERS_CPP
+    return tokenizer_ != nullptr;
+#else
+    return false;
+#endif
+}
 
 std::vector<int32_t> TokenizerRunner::encode(const std::string& prompt, int max_tokens) const {
 #ifdef ENCLAVE_DIFFUSION_HAS_TOKENIZERS_CPP
@@ -91,7 +86,9 @@ std::vector<int32_t> TokenizerRunner::encode(const std::string& prompt, int max_
         return normalizeClipTokens(tokenizer_->Encode(prompt), max_tokens);
     }
 #endif
-    return fallbackEncode(prompt, max_tokens);
+    // Unreachable through the pipeline (load() gates encode), and empty on
+    // purpose: callers must treat no tokens as an error, never as a prompt.
+    return {};
 }
 
 }  // namespace enclave::diffusion

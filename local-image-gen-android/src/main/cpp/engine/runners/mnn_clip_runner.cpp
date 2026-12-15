@@ -243,6 +243,13 @@ bool MnnClipRunner::encode(
         error = "CLIP MNN session was unloaded; retry generation.";
         return false;
     }
+    if (!tokenizer.isLoaded()) {
+        // Never condition on an empty token stream (ENC-946): the embedding
+        // builders pad missing positions with EOS, which would silently
+        // degrade to an unconditioned generation.
+        error = "Tokenizer is not loaded.";
+        return false;
+    }
     const std::vector<int32_t> positive = tokenizer.encode(prompt, kClipTokenCount);
     const std::vector<int32_t> negative = tokenizer.encode(negative_prompt, kClipTokenCount);
 

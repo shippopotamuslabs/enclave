@@ -192,7 +192,10 @@ void unloadAfterStage(EnclaveDiffusionHandle* handle, PipelineStage stage, Encla
     }
 }
 
-bool runPipeline(
+// Returns an ENCLAVE_DIFFUSION_RESULT_* code: component load failures are
+// INIT_FAILED so callers can surface them as engine-unavailable (ENC-946);
+// everything else that goes wrong mid-pipeline is FAILED.
+int runPipeline(
     EnclaveDiffusionHandle* handle,
     const EnclaveGenerateParams& params,
     EnclaveProgressFn progress,
@@ -201,13 +204,13 @@ bool runPipeline(
     const bool img2img = params.mode == ENCLAVE_DIFFUSION_MODE_IMG2IMG;
     if (params.mode == ENCLAVE_DIFFUSION_MODE_INPAINT) {
         error = "Inpaint is not enabled in this engine build.";
-        return false;
+        return ENCLAVE_DIFFUSION_RESULT_FAILED;
     }
     if (img2img && !hasImg2ImgEncoder(handle->manifest, handle->config.family)) {
         error = isQnn(handle->config.family)
             ? "img2img requires vae_encoder.bin in the model directory."
             : "img2img requires vae_encoder.mnn in the model directory.";
-        return false;
+        return ENCLAVE_DIFFUSION_RESULT_FAILED;
     }
     const bool use_qnn = isQnn(handle->config.family);
 
@@ -246,19 +249,19 @@ bool runPipeline(
 
     do {
         if (!ensureNotCancelled(handle, error)) {
-            return false;
+            return ENCLAVE_DIFFUSION_RESULT_FAILED;
         }
         const PipelineStage stage = loader.current();
         switch (stage) {
             case PipelineStage::Tokenizer:
                 if (!handle->tokenizer.isLoaded() &&
                     !handle->tokenizer.load(handle->manifest.tokenizer_json, error)) {
-                    return false;
+                    return ENCLAVE_DIFFUSION_RESULT_INIT_FAILED;
                 }
                 break;
             case PipelineStage::ClipEncode:
                 if (!handle->clip.isLoaded() && !handle->clip.load(handle->manifest, error)) {
-                    return false;
+                    return ENCLAVE_DIFFUSION_RESULT_INIT_FAILED;
                 }
                 if (!handle->clip.encode(
                         params.prompt != nullptr ? params.prompt : "",
@@ -268,7 +271,7 @@ bool runPipeline(
                         height,
                         conditioning,
                         error)) {
-                    return false;
+                    return ENCLAVE_DIFFUSION_RESULT_FAILED;
                 }
                 break;
             case PipelineStage::VaeEncode: {
@@ -279,23 +282,23 @@ bool runPipeline(
                         height,
                         image,
                         error)) {
-                    return false;
+                    return ENCLAVE_DIFFUSION_RESULT_FAILED;
                 }
                 if (use_qnn) {
                     if (!handle->qnn.isVaeEncoderLoaded() &&
                         !handle->qnn.loadVaeEncoder(handle->manifest, handle->qnn_paths, error)) {
-                        return false;
+                        return ENCLAVE_DIFFUSION_RESULT_INIT_FAILED;
                     }
                     if (!handle->qnn.runVaeEncoder(image.pixels, vae_moments, error)) {
-                        return false;
+                        return ENCLAVE_DIFFUSION_RESULT_FAILED;
                     }
                 } else {
                     if (!handle->mnn.isVaeEncoderLoaded() &&
                         !handle->mnn.loadVaeEncoder(handle->manifest, error)) {
-                        return false;
+                        return ENCLAVE_DIFFUSION_RESULT_INIT_FAILED;
                     }
                     if (!handle->mnn.runVaeEncoder(image.pixels, vae_moments, error)) {
-                        return false;
+                        return ENCLAVE_DIFFUSION_RESULT_FAILED;
                     }
                 }
                 const size_t latent_count =
@@ -303,7 +306,7 @@ bool runPipeline(
                     static_cast<size_t>(latent_shape.height) * static_cast<size_t>(latent_shape.width);
                 if (vae_moments.mean.size() != latent_count || vae_moments.std.size() != latent_count) {
                     error = "VAE encoder output shape does not match latent shape.";
-                    return false;
+                    return ENCLAVE_DIFFUSION_RESULT_FAILED;
                 }
                 img2img_start_step = img2imgStartStep(scheduler->numTimesteps(), denoise_strength);
                 const int noise_timestep = scheduler->timestepAt(img2img_start_step);
@@ -332,11 +335,11 @@ bool runPipeline(
                 if (use_qnn) {
                     if (!handle->qnn.isUnetLoaded() &&
                         !handle->qnn.loadUnet(handle->manifest, handle->qnn_paths, error)) {
-                        return false;
+                        return ENCLAVE_DIFFUSION_RESULT_INIT_FAILED;
                     }
                 } else if (!handle->mnn.isUnetLoaded() &&
                            !handle->mnn.loadUnet(handle->manifest, error)) {
-                    return false;
+                    return ENCLAVE_DIFFUSION_RESULT_INIT_FAILED;
                 }
                 {
                     const int total_steps = scheduler->numTimesteps() - img2img_start_step;
@@ -346,7 +349,7 @@ bool runPipeline(
                     scaled_latents.resize(latents.size());
                     for (int i = img2img_start_step; i < scheduler->numTimesteps(); ++i) {
                         if (!ensureNotCancelled(handle, error)) {
-                            return false;
+                            return ENCLAVE_DIFFUSION_RESULT_FAILED;
                         }
                         scaled_latents = scheduler->scale_model_input(latents, scheduler->timestepAt(i));
                         const bool ran_unet = use_qnn
@@ -365,7 +368,7 @@ bool runPipeline(
                                   noise_pred,
                                   error);
                         if (!ran_unet) {
-                            return false;
+                            return ENCLAVE_DIFFUSION_RESULT_FAILED;
                         }
                         latents = scheduler->step(latents, noise_pred, i);
                         if (progress != nullptr) {
@@ -378,11 +381,11 @@ bool runPipeline(
                 if (use_qnn) {
                     if (!handle->qnn.isVaeDecoderLoaded() &&
                         !handle->qnn.loadVaeDecoder(handle->manifest, handle->qnn_paths, error)) {
-                        return false;
+                        return ENCLAVE_DIFFUSION_RESULT_INIT_FAILED;
                     }
                 } else if (!handle->mnn.isVaeDecoderLoaded() &&
                            !handle->mnn.loadVaeDecoder(handle->manifest, error)) {
-                    return false;
+                    return ENCLAVE_DIFFUSION_RESULT_INIT_FAILED;
                 }
                 std::vector<float> decode_latents(latents.size());
                 for (size_t i = 0; i < latents.size(); ++i) {
@@ -392,7 +395,7 @@ bool runPipeline(
                     ? handle->qnn.runVaeDecoder(decode_latents, rgb, error)
                     : handle->mnn.runVaeDecoder(decode_latents, rgb, error);
                 if (!decoded) {
-                    return false;
+                    return ENCLAVE_DIFFUSION_RESULT_FAILED;
                 }
                 break;
         }
@@ -401,13 +404,15 @@ bool runPipeline(
 
     if (rgb.empty()) {
         error = "Diffusion pipeline completed without decoded pixels.";
-        return false;
+        return ENCLAVE_DIFFUSION_RESULT_FAILED;
     }
     if (policy == ENCLAVE_MEMORY_POLICY_LOW_RAM) {
         forceUnloadAll(handle);
     }
     drainPendingTrim(handle);
-    return writePngRgbFloat(params.output_png_path != nullptr ? params.output_png_path : "", rgb, width, height, error);
+    return writePngRgbFloat(params.output_png_path != nullptr ? params.output_png_path : "", rgb, width, height, error)
+        ? ENCLAVE_DIFFUSION_RESULT_OK
+        : ENCLAVE_DIFFUSION_RESULT_FAILED;
 }
 
 }  // namespace
@@ -453,18 +458,18 @@ extern "C" int enclave_diffusion_generate(
     int err_len) {
     if (handle == nullptr || params == nullptr) {
         enclave::diffusion::copyError("Diffusion handle or params are null.", err, err_len);
-        return -1;
+        return ENCLAVE_DIFFUSION_RESULT_FAILED;
     }
     std::lock_guard<std::mutex> lock(handle->mutex);
     handle->cancelled.store(false);
     std::string error;
-    const bool ok = enclave::diffusion::runPipeline(handle, *params, progress, user, error);
-    if (!ok) {
+    const int rc = enclave::diffusion::runPipeline(handle, *params, progress, user, error);
+    if (rc != ENCLAVE_DIFFUSION_RESULT_OK) {
         enclave::diffusion::drainPendingTrim(handle);
         enclave::diffusion::copyError(error, err, err_len);
-        return -1;
+        return rc;
     }
-    return 0;
+    return ENCLAVE_DIFFUSION_RESULT_OK;
 }
 
 extern "C" void enclave_diffusion_cancel(EnclaveDiffusionHandle* handle) {

@@ -15,6 +15,10 @@ option(ENCLAVE_DIFFUSION_USE_MNN "Link real MNN CLIP inference" ON)
 # instead of silently shipping the stub CLIP runner (ENC-639). Dev builds
 # keep the warning-only degradation.
 option(ENCLAVE_DIFFUSION_REQUIRE_MNN "Fail configure when the MNN checkout is missing" OFF)
+# Same rule for the tokenizer (ENC-946): release builds set this ON so a
+# missing tokenizers-cpp checkout fails the build instead of silently
+# shipping an engine whose tokenizer can never load.
+option(ENCLAVE_DIFFUSION_REQUIRE_TOKENIZERS "Fail configure when the tokenizers-cpp checkout is missing" OFF)
 
 if(ENCLAVE_DIFFUSION_FETCH_DEPS)
     include(FetchContent)
@@ -68,8 +72,10 @@ endif()
 if(EXISTS "${ENGINE_THIRDPARTY}/tokenizers-cpp/CMakeLists.txt" AND
    EXISTS "${ENGINE_THIRDPARTY}/tokenizers-cpp/sentencepiece/CMakeLists.txt")
     add_subdirectory(${ENGINE_THIRDPARTY}/tokenizers-cpp ${CMAKE_BINARY_DIR}/tokenizers EXCLUDE_FROM_ALL)
+elseif(ENCLAVE_DIFFUSION_REQUIRE_TOKENIZERS)
+    message(FATAL_ERROR "ENCLAVE_DIFFUSION_REQUIRE_TOKENIZERS is ON but the tokenizers-cpp checkout is missing or incomplete under ${ENGINE_THIRDPARTY}/tokenizers-cpp. Run scripts/setup-enclave-diffusion-deps.sh first (ENC-946).")
 else()
-    message(WARNING "tokenizers-cpp missing; tokenizer runner will use hash fallback.")
+    message(WARNING "tokenizers-cpp missing; the tokenizer will fail to load at runtime. Release builds must not ship like this (ENC-946).")
 endif()
 
 set(ENCLAVE_DIFFUSION_HAS_QNN OFF)

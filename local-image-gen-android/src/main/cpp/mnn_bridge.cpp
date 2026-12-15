@@ -82,7 +82,8 @@ extern "C" int mnn_generate_image(
     }
     EnclaveDiffusionHandle* engine = ensureMnnEngine(model_dir, error_out, error_out_len);
     if (engine == nullptr) {
-        return -1;
+        // Pack validation / engine creation is initialization (ENC-946).
+        return ENCLAVE_DIFFUSION_RESULT_INIT_FAILED;
     }
 
     EnclaveGenerateParams params {};

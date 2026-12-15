@@ -47,10 +47,17 @@ android {
             // the stub CLIP runner (ENC-639). The ephemeral CI gates,
             // which do not provision MNN, opt out explicitly with
             // -Penclave.diffusion.requireMnn=false (ENC-679).
+            // The real tokenizer carries the same rule (ENC-946): without
+            // tokenizers-cpp the engine has no tokenizer at all, so the
+            // ephemeral gates opt out with
+            // -Penclave.diffusion.requireTokenizers=false.
             externalNativeBuild {
                 cmake {
                     if (providers.gradleProperty("enclave.diffusion.requireMnn").orNull != "false") {
                         arguments("-DENCLAVE_DIFFUSION_REQUIRE_MNN=ON")
+                    }
+                    if (providers.gradleProperty("enclave.diffusion.requireTokenizers").orNull != "false") {
+                        arguments("-DENCLAVE_DIFFUSION_REQUIRE_TOKENIZERS=ON")
                     }
                 }
             }

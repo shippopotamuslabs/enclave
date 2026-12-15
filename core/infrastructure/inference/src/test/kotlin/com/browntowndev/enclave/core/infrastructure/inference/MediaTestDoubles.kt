@@ -442,7 +442,7 @@ class FakeFalMusicGenerationAdapter :
 
 class FakeQnnStableDiffusionBackend(
     runtime: NativeLocalImageGenRuntime,
-) : QnnStableDiffusionBackend(runtime) {
+) : QnnStableDiffusionBackend(runtime, FakeLoggingPort()) {
     var cancelCount = 0
     val generateCalls = mutableListOf<LocalImageGenerationNativeRequest>()
     var result: Result<LocalImageGenerationNativeResult> =
@@ -462,7 +462,7 @@ class FakeQnnStableDiffusionBackend(
 
 class FakeMnnCpuStableDiffusionBackend(
     runtime: NativeLocalImageGenRuntime,
-) : MnnCpuStableDiffusionBackend(runtime) {
+) : MnnCpuStableDiffusionBackend(runtime, FakeLoggingPort()) {
     var cancelCount = 0
     val generateCalls = mutableListOf<LocalImageGenerationNativeRequest>()
     var result: Result<LocalImageGenerationNativeResult> =
