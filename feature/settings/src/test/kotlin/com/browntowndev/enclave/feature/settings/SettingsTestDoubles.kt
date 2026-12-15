@@ -457,7 +457,13 @@ class FakeSaveLocalModelPresetUseCase :
 
 /** Recording [ReDownloadModelUseCase] fake (ENC-28). */
 class FakeReDownloadModelUseCase :
-    ReDownloadModelUseCase(FakeLocalModelPort(), FakeDownloadWorkSchedulerPort()) {
+    ReDownloadModelUseCase(
+        FakeLocalModelPort(),
+        FakeDownloadWorkSchedulerPort(),
+        com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase(
+            FakeModelConfigFetcher(),
+        ),
+    ) {
     val calls = mutableListOf<LocalModelId>()
     var result: Result<ScheduledDownload> =
         Result.failure(IllegalStateException("FakeReDownloadModelUseCase.result not set"))

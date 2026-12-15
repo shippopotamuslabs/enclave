@@ -32,7 +32,7 @@ internal object RemoteModelCatalogMapper {
             displayName = dto.displayName,
             huggingFaceModelName = dto.huggingFaceModelName,
             huggingFacePath = dto.huggingFacePath,
-            huggingFaceRevision = dto.huggingFaceRevision?.takeIf { it.isNotBlank() },
+            huggingFaceRevision = dto.huggingFaceRevision?.trim()?.takeIf { it.isNotEmpty() },
             fileName = dto.fileName,
             sha256 = dto.sha256,
             sizeInBytes = dto.sizeInBytes,

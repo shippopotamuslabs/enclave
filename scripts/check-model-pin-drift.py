@@ -2,8 +2,8 @@
 """Fail when a model_config.json pin drifts from its pinned HF revision (ENC-869).
 
 Usage:
-  scripts/check-model-pin-drift.py [--config PATH] [--timeout SECONDS]
-  scripts/check-model-pin-drift.py --offline-hf FIXTURE.json [--config PATH]
+  scripts/check-model-pin-drift.py [--config PATH] [--gemma-ts PATH] [--timeout SECONDS]
+  scripts/check-model-pin-drift.py --offline-hf FIXTURE.json [--config PATH] [--gemma-ts PATH]
 
 For every HF-sourced asset (catalog sources ``HF`` and ``HF_PROXY``; the
 latter is only a gated *download* path, its metadata is public) this compares
@@ -18,10 +18,22 @@ Duplicate catalog entries for the same repo file are checked once. Small
 non-LFS catalog files (no LFS hash in the API response) are content-hashed
 from ``/resolve/<rev>/``, capped at 64 MiB.
 
+Server-side Gemma pin: when the catalog contains an ``HF_PROXY`` asset, this
+also reads ``GEMMA_HF_REPO`` / ``GEMMA_HF_REVISION`` from
+``functions/src/models/gemmaDownloadUrl.ts`` (override with ``--gemma-ts``;
+default is that path relative to this script) and requires the TS revision to
+equal each HF_PROXY asset's catalog ``huggingFaceRevision`` (and the TS repo
+to equal the asset's ``huggingFaceModelName``). This is a local file check, so
+it runs in both online and ``--offline-hf`` modes; a catalog with no HF_PROXY
+asset skips it (synthetic/test catalogs keep passing). A missing TS file or
+constant, conflicting duplicate constants, or any mismatch is drift (exit 1),
+not an error: the pins on disk demonstrably disagree or are absent.
+
 Exit codes, kept distinct so CI can tell drift from a broken check:
   0  every pin matches its pinned revision
-  1  drift: missing/non-commit revision, or a pin mismatches the pinned
-     revision (reported by file name on stdout)
+  1  drift: missing/non-commit revision, a pin mismatches the pinned
+     revision, or the Gemma TS pin diverges from / is missing beside an
+     HF_PROXY catalog asset (reported by file name on stdout)
   2  error: network/API failure, bad config, or unknown catalog source
      (reported on stderr; the run proves nothing about drift)
 
@@ -52,6 +64,12 @@ HF_API_REVISION = "https://huggingface.co/api/models/{repo}/revision/{rev}?blobs
 HF_SOURCES = {"HF", "HF_PROXY"}
 EXIT_OK, EXIT_DRIFT, EXIT_ERROR = 0, 1, 2
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
+DEFAULT_GEMMA_TS = (
+    Path(__file__).resolve().parent.parent / "functions/src/models/gemmaDownloadUrl.ts"
+)
+GEMMA_CONST_RE = re.compile(
+    r"\bexport\s+const\s+(GEMMA_HF_REPO|GEMMA_HF_REVISION)\s*=\s*(['\"])([^'\"]+)\2\s*;"
+)
 
 
 class CheckError(Exception):
@@ -87,6 +105,79 @@ def collect_targets(config):
         detail = ", ".join(f"{name} (source={src!r})" for name, src in unknown_sources)
         raise CheckError(f"unsupported catalog source(s), cannot verify: {detail}")
     return targets
+
+
+def parse_gemma_ts_pins(text):
+    """({name: value}, {conflicting names}) for GEMMA_HF_* string constants."""
+    pins = {}
+    conflicts = set()
+    for name, _quote, value in GEMMA_CONST_RE.findall(text):
+        normalized = value.strip()
+        if name in pins and pins[name] != normalized:
+            conflicts.add(name)
+        pins[name] = normalized
+    return pins, conflicts
+
+
+def gemma_ts_drift(config, gemma_ts_path):
+    """Drift lines comparing the TS Gemma pin against HF_PROXY catalog assets.
+
+    Empty when the catalog has no HF_PROXY asset (the server-side pin does not
+    apply) or when every HF_PROXY asset matches. Missing/unreadable TS file,
+    missing/conflicting constants, and mismatches are drift, not errors.
+    """
+    proxy_assets = [
+        asset for asset in config.get("assets", []) if asset.get("source") == "HF_PROXY"
+    ]
+    if not proxy_assets:
+        return []
+    try:
+        text = Path(gemma_ts_path).read_text()
+    except OSError as exc:
+        return [
+            f"DRIFT GEMMA_HF_REVISION ({gemma_ts_path}) missing/unreadable: {exc}"
+        ]
+    pins, conflicts = parse_gemma_ts_pins(text)
+    revision = pins.get("GEMMA_HF_REVISION", "").lower() or None
+    if "GEMMA_HF_REVISION" in conflicts or revision is None:
+        return [
+            f"DRIFT GEMMA_HF_REVISION ({gemma_ts_path}) missing or unparseable"
+        ]
+    repo_pin = pins.get("GEMMA_HF_REPO") or None
+    if "GEMMA_HF_REPO" in conflicts or repo_pin is None:
+        return [f"DRIFT GEMMA_HF_REPO ({gemma_ts_path}) missing or unparseable"]
+    drift = []
+    seen = set()
+    for asset in proxy_assets:
+        identity = (
+            asset.get("fileName"),
+            asset.get("huggingFaceModelName"),
+            asset.get("huggingFaceRevision"),
+        )
+        if identity in seen:
+            continue
+        seen.add(identity)
+        label = asset.get("fileName")
+        catalog_repo = (asset.get("huggingFaceModelName") or "").strip() or None
+        if catalog_repo != repo_pin:
+            drift.append(
+                f"DRIFT {label} GEMMA_HF_REPO={repo_pin} "
+                f"catalog huggingFaceModelName={catalog_repo!r}"
+            )
+        catalog_revision = (
+            (asset.get("huggingFaceRevision") or "").strip().lower() or None
+        )
+        if catalog_revision is None:
+            drift.append(
+                f"DRIFT {label} catalog huggingFaceRevision missing; "
+                f"cannot match GEMMA_HF_REVISION={revision}"
+            )
+        elif catalog_revision != revision:
+            drift.append(
+                f"DRIFT {label} GEMMA_HF_REVISION={revision} "
+                f"catalog huggingFaceRevision={catalog_revision}"
+            )
+    return drift
 
 
 def fetch_siblings(repo, revision, timeout, retries=2, opener=None):
@@ -229,6 +320,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--config", default=str(Path(__file__).resolve().parent.parent / "model_config.json"))
     parser.add_argument("--offline-hf", help="fixture JSON mapping repo -> HF API response/siblings; skips network")
+    parser.add_argument("--gemma-ts", default=str(DEFAULT_GEMMA_TS),
+                        help="gemmaDownloadUrl.ts holding the server-side Gemma pin (default: %(default)s)")
     parser.add_argument("--timeout", type=float, default=30.0, help="per-request timeout in seconds (default 30)")
     args = parser.parse_args(argv)
 
@@ -257,6 +350,8 @@ def main(argv=None):
         drift, checked = compare_targets(
             targets, siblings_by_key, offline=fixture is not None,
             timeout=args.timeout, declared_by_key=declared_by_key)
+        # Local TS-vs-catalog check: runs online and offline alike.
+        drift = drift + gemma_ts_drift(config, args.gemma_ts)
     except (OSError, json.JSONDecodeError, CheckError) as exc:
         print(f"ERROR: pin-drift check could not complete: {exc}", file=sys.stderr)
         return EXIT_ERROR
@@ -264,7 +359,7 @@ def main(argv=None):
     for line in drift:
         print(line)
     if drift:
-        print(f"FAIL: {len(drift)} of {checked} unique HF-pinned file(s) drifted from their pinned revision.")
+        print(f"FAIL: {len(drift)} drift finding(s) across {checked} unique HF-pinned file(s).")
         return EXIT_DRIFT
     print(f"OK: all {checked} unique HF-pinned file(s) match their pinned revision metadata.")
     return EXIT_OK

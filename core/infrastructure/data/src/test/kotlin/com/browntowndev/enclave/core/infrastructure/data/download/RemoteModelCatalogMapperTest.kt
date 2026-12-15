@@ -61,6 +61,16 @@ class RemoteModelCatalogMapperTest {
             )
         assertEquals(revision, pinned.huggingFaceRevision)
 
+        val padded =
+            RemoteModelCatalogMapper.mapAsset(
+                RemoteModelAssetDto(
+                    fileName = "model.gguf",
+                    sha256 = "abc123",
+                    huggingFaceRevision = "  $revision ",
+                ),
+            )
+        assertEquals(revision, padded.huggingFaceRevision)
+
         val legacy =
             RemoteModelCatalogMapper.mapAsset(
                 RemoteModelAssetDto(fileName = "model.gguf", sha256 = "abc123"),

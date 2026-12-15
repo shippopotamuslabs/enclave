@@ -135,16 +135,69 @@ class CompareTargetsTest(unittest.TestCase):
         self.assertIn("sha256 pin=", drift[0])
 
 
+def gemma_ts_text(repo="owner/repo", revision=REV_A):
+    return (
+        f"export const GEMMA_HF_REPO = '{repo}';\n"
+        f"export const GEMMA_HF_REVISION = '{revision}';\n"
+    )
+
+
+class GemmaTsPinTest(unittest.TestCase):
+    """Server-side Gemma pin in functions/src/models/gemmaDownloadUrl.ts."""
+
+    def drift_for(self, config_assets, ts_text=gemma_ts_text(), ts_missing=False):
+        with tempfile.TemporaryDirectory() as tmp:
+            ts_path = Path(tmp) / "gemmaDownloadUrl.ts"
+            if not ts_missing:
+                ts_path.write_text(ts_text)
+            return pin_drift.gemma_ts_drift({"assets": config_assets}, ts_path)
+
+    def test_ts_pin_matching_catalog_proxy_asset_passes(self):
+        config = [asset("gemma.litertlm", source="HF_PROXY", revision=REV_A)]
+        self.assertEqual(self.drift_for(config), [])
+
+    def test_ts_pin_diverging_from_catalog_is_drift(self):
+        config = [asset("gemma.litertlm", source="HF_PROXY", revision=REV_A)]
+        drift = self.drift_for(config, ts_text=gemma_ts_text(revision=REV_B))
+        self.assertEqual(len(drift), 1)
+        self.assertIn("GEMMA_HF_REVISION", drift[0])
+        self.assertIn(REV_B, drift[0])
+        self.assertIn(REV_A, drift[0])
+
+    def test_missing_ts_file_is_drift(self):
+        config = [asset("gemma.litertlm", source="HF_PROXY", revision=REV_A)]
+        drift = self.drift_for(config, ts_missing=True)
+        self.assertEqual(len(drift), 1)
+        self.assertIn("GEMMA_HF_REVISION", drift[0])
+
+    def test_missing_ts_constant_is_drift(self):
+        config = [asset("gemma.litertlm", source="HF_PROXY", revision=REV_A)]
+        drift = self.drift_for(config, ts_text="export const OTHER = 'x';\n")
+        self.assertEqual(len(drift), 1)
+        self.assertIn("GEMMA_HF_REVISION", drift[0])
+
+    def test_no_proxy_asset_skips_ts_check(self):
+        # Synthetic catalogs without an HF_PROXY asset (e.g. existing offline
+        # fixtures) are not failed for a missing TS file.
+        config = [asset("m.zip")]
+        self.assertEqual(self.drift_for(config, ts_missing=True), [])
+
+
 class CliOfflineTest(unittest.TestCase):
-    def run_cli(self, config_assets, fixture):
+    def run_cli(self, config_assets, fixture, gemma_ts_text_value=None, gemma_ts_missing=False):
         with tempfile.TemporaryDirectory() as tmp:
             cfg = Path(tmp) / "model_config.json"
             fx = Path(tmp) / "hf.json"
             cfg.write_text(json.dumps({"assets": config_assets}))
             fx.write_text(json.dumps(fixture))
-            return subprocess.run(
-                [sys.executable, str(SCRIPT), "--config", str(cfg), "--offline-hf", str(fx)],
-                capture_output=True, text=True)
+            cmd = [sys.executable, str(SCRIPT), "--config", str(cfg), "--offline-hf", str(fx)]
+            if gemma_ts_missing:
+                cmd += ["--gemma-ts", str(Path(tmp) / "missing.ts")]
+            elif gemma_ts_text_value is not None:
+                ts_path = Path(tmp) / "gemmaDownloadUrl.ts"
+                ts_path.write_text(gemma_ts_text_value)
+                cmd += ["--gemma-ts", str(ts_path)]
+            return subprocess.run(cmd, capture_output=True, text=True)
 
     def test_clean_exit_0(self):
         result = self.run_cli([asset("m.zip")], {"owner/repo": siblings(lfs("m.zip", SHA_A, 100))})
@@ -187,6 +240,30 @@ class CliOfflineTest(unittest.TestCase):
         }}
         result = self.run_cli([asset("m.zip", revision=REV_A)], fixture)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_gemma_ts_pin_matching_proxy_asset_exit_0_offline(self):
+        # Offline mode still runs the local TS-vs-catalog check (no network).
+        result = self.run_cli(
+            [asset("gemma.litertlm", source="HF_PROXY", revision=REV_A)],
+            {"owner/repo": siblings(lfs("gemma.litertlm", SHA_A, 100))},
+            gemma_ts_text_value=gemma_ts_text(revision=REV_A))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_gemma_ts_pin_diverging_from_proxy_asset_exit_1_offline(self):
+        result = self.run_cli(
+            [asset("gemma.litertlm", source="HF_PROXY", revision=REV_A)],
+            {"owner/repo": siblings(lfs("gemma.litertlm", SHA_A, 100))},
+            gemma_ts_text_value=gemma_ts_text(revision=REV_B))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("GEMMA_HF_REVISION", result.stdout)
+
+    def test_gemma_ts_file_missing_exit_1_offline(self):
+        result = self.run_cli(
+            [asset("gemma.litertlm", source="HF_PROXY", revision=REV_A)],
+            {"owner/repo": siblings(lfs("gemma.litertlm", SHA_A, 100))},
+            gemma_ts_missing=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("GEMMA_HF_REVISION", result.stdout)
 
 
 if __name__ == "__main__":
