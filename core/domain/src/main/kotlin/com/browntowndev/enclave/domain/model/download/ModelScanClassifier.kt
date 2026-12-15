@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.domain.model.download
 
+import com.browntowndev.enclave.domain.model.config.LocalModelArtifact
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 
 data class AssetScanOutcome(
@@ -13,6 +14,16 @@ data class AssetScanOutcome(
 }
 
 object ModelScanClassifier {
+    fun isValidPartialDownload(
+        metaExpectedSizeBytes: Long,
+        metaExpectedSha256: String,
+        artifact: LocalModelArtifact,
+        resumeOffset: Long,
+    ): Boolean =
+        metaExpectedSizeBytes == artifact.sizeInBytes &&
+            metaExpectedSha256 == artifact.sha256 &&
+            resumeOffset in 1 until metaExpectedSizeBytes
+
     fun classifyQnnZipOutcome(
         artifactsPresent: Boolean,
         zipArtifactOutcome: AssetScanOutcome,

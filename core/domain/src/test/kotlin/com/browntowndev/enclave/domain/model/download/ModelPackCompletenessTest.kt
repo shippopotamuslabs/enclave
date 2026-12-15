@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.domain.model.download
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class ModelPackCompletenessTest {
@@ -46,5 +48,27 @@ class ModelPackCompletenessTest {
         assertEquals(listOf("zip-sha-1"), completeness.localInstallZipShas)
         assertEquals(PackPresenceState.ZIP_READY_TO_INSTALL, completeness.presenceState)
         assertEquals(listOf(pack.members[1]), pack.membersNeedingDownload(completeness.missingFileNames))
+
+        val empty = ModelPackCompleteness.fromMembers(packId = pack.packId, members = emptyList())
+        assertFalse(empty.isComplete)
+        assertEquals(0, empty.installedCount)
+        assertEquals(0, empty.totalCount)
+        assertEquals(PackPresenceState.NEEDS_DOWNLOAD, empty.presenceState)
+
+        val derivedPartial = ModelPackCompleteness.fromMembers(packId = pack.packId, members = members)
+        assertFalse(derivedPartial.isComplete)
+        assertEquals(1, derivedPartial.installedCount)
+        assertEquals(2, derivedPartial.totalCount)
+        assertEquals(PackPresenceState.ZIP_READY_TO_INSTALL, derivedPartial.presenceState)
+
+        val derivedComplete =
+            ModelPackCompleteness.fromMembers(
+                packId = pack.packId,
+                members = members.map { it.copy(isVerifiedOnDisk = true, isSourceZipPresentOnDisk = false, sourceZipSha256 = null) },
+            )
+        assertTrue(derivedComplete.isComplete)
+        assertEquals(2, derivedComplete.installedCount)
+        assertEquals(2, derivedComplete.totalCount)
+        assertEquals(PackPresenceState.INSTALLED, derivedComplete.presenceState)
     }
 }

@@ -64,4 +64,21 @@ class ModelScanClassifierTest {
         val expectedAssets: List<LocalModelAsset> = listOf(chat, whisper, qnn)
         assertEquals(listOf(chat, qnn, whisper), overlappingResult.unresolvedAssets(expectedAssets))
     }
+
+    @Test
+    fun `isValidPartialDownload checks expected size, sha, and resume offset bounds`() {
+        val artifact =
+            com.browntowndev.enclave.domain.model.config.LocalModelArtifact(
+                remoteFileName = "model.gguf",
+                localFileName = "model.gguf",
+                sha256 = "expected-sha",
+                sizeInBytes = 100L,
+            )
+        assertTrue(ModelScanClassifier.isValidPartialDownload(100L, "expected-sha", artifact, 1L))
+        assertTrue(ModelScanClassifier.isValidPartialDownload(100L, "expected-sha", artifact, 99L))
+        assertFalse(ModelScanClassifier.isValidPartialDownload(99L, "expected-sha", artifact, 50L))
+        assertFalse(ModelScanClassifier.isValidPartialDownload(100L, "wrong-sha", artifact, 50L))
+        assertFalse(ModelScanClassifier.isValidPartialDownload(100L, "expected-sha", artifact, 0L))
+        assertFalse(ModelScanClassifier.isValidPartialDownload(100L, "expected-sha", artifact, 100L))
+    }
 }

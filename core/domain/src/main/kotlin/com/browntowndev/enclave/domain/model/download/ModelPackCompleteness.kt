@@ -40,4 +40,21 @@ data class ModelPackCompleteness(
                 else -> PackPresenceState.NEEDS_DOWNLOAD
             }
         }
+
+    companion object {
+        fun fromMembers(
+            packId: String,
+            members: List<ModelPackMemberStatus>,
+        ): ModelPackCompleteness {
+            val installedCount = members.count { it.isVerifiedOnDisk }
+            val totalCount = members.size
+            return ModelPackCompleteness(
+                packId = packId,
+                installedCount = installedCount,
+                totalCount = totalCount,
+                isComplete = installedCount == totalCount && totalCount > 0,
+                members = members,
+            )
+        }
+    }
 }

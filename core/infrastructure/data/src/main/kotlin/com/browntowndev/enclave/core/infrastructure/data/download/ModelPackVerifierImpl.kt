@@ -13,10 +13,7 @@ import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
 import com.browntowndev.enclave.domain.model.download.QnnPackResolution
 import com.browntowndev.enclave.domain.model.download.QnnPackUtilityLookup
 import com.browntowndev.enclave.domain.model.download.Sd15QnnPackCatalog
-import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
-import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelFamily
-import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
 import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.application.port.download.HashingPort
 import com.browntowndev.enclave.application.port.download.ModelPackVerifierPort
@@ -48,9 +45,6 @@ class ModelPackVerifierImpl
                     pack.packId == LocalImagePackIds.SD15 &&
                         capabilities.sd15NpuSupported == LocalImageGenTriState.NO &&
                         capabilities.sd15CpuSupported == LocalImageGenTriState.YES
-                val requiresImg2ImgEncoder =
-                    pack.slot == ModelType.IMAGE_EDIT && pack.packId == LocalImagePackIds.JUGGERNAUT
-                val img2ImgReady = isImg2ImgReady(modelsDir, requiresImg2ImgEncoder)
                 val context =
                     PackVerificationContext(
                         modelsDir = modelsDir,
@@ -63,14 +57,8 @@ class ModelPackVerifierImpl
                     pack.members.map { member ->
                         verifyPackMember(context, member)
                     }
-                val installedCount = memberStatuses.count { it.isVerifiedOnDisk }
-                val totalCount = memberStatuses.size
-                val baseComplete = installedCount == totalCount && totalCount > 0
-                ModelPackCompleteness(
+                ModelPackCompleteness.fromMembers(
                     packId = pack.packId,
-                    installedCount = installedCount,
-                    totalCount = totalCount,
-                    isComplete = baseComplete && img2ImgReady,
                     members = memberStatuses,
                 )
             }
@@ -82,26 +70,6 @@ class ModelPackVerifierImpl
         ): ModelPackCompleteness? {
             val pack = catalog.packById(packId) ?: return null
             return verifyPack(pack, depth)
-        }
-
-        private fun isImg2ImgReady(
-            modelsDir: File,
-            requiresImg2ImgEncoder: Boolean,
-        ): Boolean {
-            if (!requiresImg2ImgEncoder) {
-                return true
-            }
-            val juggernautDir = File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR)
-            // Resolve the artifact dir the same way the generator does: the QNN pack may
-            // extract into a nested subdir, so vae_encoder.bin sits beside the other
-            // artifacts there, not at the pack root.
-            val launchDir =
-                LocalImageGenerationPaths.resolveQnnLaunchDir(
-                    resolvedStoragePath = juggernautDir.absolutePath,
-                    family = LocalImageGenerationModelFamily.SDXL,
-                    relativePackSubdir = LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR,
-                )
-            return LocalImageGenerationPaths.hasImg2ImgCapability(File(launchDir))
         }
 
         private data class PackVerificationContext(

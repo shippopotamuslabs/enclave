@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
-import com.browntowndev.enclave.domain.model.config.LocalModelArtifact
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -289,9 +288,18 @@ class ModelFileScanner
 
                 when {
                     tempExists && tempLength > 0 -> {
-                        val isValidPartial = isValidPartialDownload(metaFile, artifact, tempLength)
+                        val meta = DownloadMetaFile.readOrNull(metaFile)
+                        val resumeOffset = DownloadMetaFile.safeResumeOffset(metaFile, tempLength)
+                        val isValidPartial =
+                            meta != null &&
+                                ModelScanClassifier.isValidPartialDownload(
+                                    metaExpectedSizeBytes = meta.expectedSizeBytes,
+                                    metaExpectedSha256 = meta.expectedSha256,
+                                    artifact = artifact,
+                                    resumeOffset = resumeOffset,
+                                )
                         if (isValidPartial) {
-                            partialBytes[filename] = DownloadMetaFile.safeResumeOffset(metaFile, tempLength)
+                            partialBytes[filename] = resumeOffset
                             logger.debug(TAG, "Model artifact $filename has valid partial download")
                         } else {
                             logger.warning(TAG, "Model artifact $filename has invalid/stale partial download. Deleting.")
@@ -353,17 +361,5 @@ class ModelFileScanner
                 getSafeFile(modelsDir, "${legacyFileName}${ModelConfig.TEMP_EXTENSION}").delete()
                 getSafeFile(modelsDir, "${legacyFileName}${ModelConfig.TEMP_META_EXTENSION}").delete()
             }
-        }
-
-        private fun isValidPartialDownload(
-            metaFile: File,
-            artifact: LocalModelArtifact,
-            tempLength: Long,
-        ): Boolean {
-            val meta = DownloadMetaFile.readOrNull(metaFile) ?: return false
-            val resumeOffset = DownloadMetaFile.safeResumeOffset(metaFile, tempLength)
-            return meta.expectedSizeBytes == artifact.sizeInBytes &&
-                meta.expectedSha256 == artifact.sha256 &&
-                resumeOffset in 1 until meta.expectedSizeBytes
         }
     }
