@@ -54,23 +54,23 @@ class ProfileExportIngestionService
                 reports
             }
 
-        override suspend fun clearCorpus(corpusRunId: String) =
+        override suspend fun clearCorpus(corpusRunId: String) {
+            dao.deleteMessagesForRun(corpusRunId)
+            dao.deleteConversationsForRun(corpusRunId)
             withContext(Dispatchers.IO) {
-                dao.deleteMessagesForRun(corpusRunId)
-                dao.deleteConversationsForRun(corpusRunId)
                 tempDirForRun(corpusRunId).deleteRecursively()
-                Unit
             }
+        }
 
-        override suspend fun clearAll(corpusRunId: String) =
+        override suspend fun clearAll(corpusRunId: String) {
+            dao.deleteMessagesForRun(corpusRunId)
+            dao.deleteConversationsForRun(corpusRunId)
+            findingsDao.deleteAll(corpusRunId)
+            runDao.delete(corpusRunId)
             withContext(Dispatchers.IO) {
-                dao.deleteMessagesForRun(corpusRunId)
-                dao.deleteConversationsForRun(corpusRunId)
-                findingsDao.deleteAll(corpusRunId)
-                runDao.delete(corpusRunId)
                 tempDirForRun(corpusRunId).deleteRecursively()
-                Unit
             }
+        }
 
         private suspend fun ingestSingleZip(
             uri: String,
