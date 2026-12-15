@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
+  <!-- Outer Indigo Frame (Top & Bottom) -->
+  <path d="M 35 42.5 L 35 30 L 73 30 L 73 34"
+        fill="none" stroke="#7A7CFF" stroke-width="3.8"
+        stroke-linecap="butt" stroke-linejoin="round" />
+  <path d="M 35 65.5 L 35 78 L 73 78 L 73 74"
+        fill="none" stroke="#7A7CFF" stroke-width="3.8"
+        stroke-linecap="butt" stroke-linejoin="round" />
+
+  <!-- Off-White E Cutout Path -->
+  <path d="M 73 34 L 73 41 L 46.5 41 L 46.5 48.5 L 67.5 48.5 L 67.5 59.5 L 46.5 59.5 L 46.5 67 L 73 67 L 73 74"
+        fill="none" stroke="#EDEEF0" stroke-width="3.8"
+        stroke-linecap="butt" stroke-linejoin="round" />
+
+  <!-- Inner Deep-Indigo Circuit Traces -->
+  <path d="M 67 35.5 L 40.5 35.5 L 40.5 48.5 L 35 48.5 L 35 59.5 L 40.5 59.5 L 40.5 72.5 L 67 72.5"
+        fill="none" stroke="#3B3BAA" stroke-width="3.8"
+        stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M 35 54 L 61.5 54"
+        fill="none" stroke="#3B3BAA" stroke-width="3.8"
+        stroke-linecap="round" />
+
+  <!-- Sky-Blue Node Dots -->
+  <circle cx="35" cy="42.5" r="2.6" fill="#7BB5D6" />
+  <circle cx="35" cy="65.5" r="2.6" fill="#7BB5D6" />
+  <circle cx="67" cy="35.5" r="2.6" fill="#7BB5D6" />
+  <circle cx="61.5" cy="54" r="2.6" fill="#7BB5D6" />
+  <circle cx="67" cy="72.5" r="2.6" fill="#7BB5D6" />
+</svg>
