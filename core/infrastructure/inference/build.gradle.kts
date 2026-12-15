@@ -79,7 +79,7 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.robolectric.junit.platform)
-    testImplementation("com.microsoft.onnxruntime:onnxruntime:1.26.0")
+    testImplementation(libs.onnxruntime.jvm)
     testImplementation(testFixtures(project(":core:domain")))
     testImplementation(testFixtures(project(":core:application")))
     testRuntimeOnly(libs.junit.vintage.engine)
