@@ -241,9 +241,12 @@ class ForbiddenProductionRunBlockingAndRawScopeTest {
     }
 
     @Test
-    fun nonSanctionedFile_suppressAnnotationNoLongerSanctions() {
-        // ENC-780: a site @Suppress is no longer honoured; the sanction
-        // is the rule's internal sanctioned-file list only.
+    fun nonSanctionedFile_suppressAnnotationIsHonouredByDetektCore() {
+        // ENC-780: detekt core itself honours @Suppress("<rule id>") on an
+        // annotated element, so this rule reports nothing for the call.
+        // The guard against abusing that suppression is
+        // ForbiddenBlanketSuppression, which flags suppressions of enclave
+        // rules outside its own allowlist (covered by its test file).
         val findings =
             findings(
                 "app/src/main/kotlin/Probe.kt",
@@ -254,7 +257,7 @@ class ForbiddenProductionRunBlockingAndRawScopeTest {
                 }
                 """.trimIndent(),
             )
-        assertEquals(1, findings)
+        assertEquals(0, findings)
     }
 
     @Test
