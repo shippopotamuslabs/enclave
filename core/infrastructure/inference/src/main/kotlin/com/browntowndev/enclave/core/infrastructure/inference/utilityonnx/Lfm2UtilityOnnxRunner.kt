@@ -7,6 +7,7 @@ import com.browntowndev.enclave.core.infrastructure.inference.titlegen.Lfm2BpeTo
 import com.browntowndev.enclave.core.infrastructure.inference.titlegen.TitleGenAssetConfig
 import com.browntowndev.enclave.core.infrastructure.inference.titlegen.createSession
 import com.browntowndev.enclave.core.infrastructure.inference.titlegen.runTitleGeneration
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -55,12 +56,22 @@ internal class Lfm2UtilityOnnxRunner(
                     } finally {
                         session.close()
                     }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: LinkageError) {
+                    // Broken utility lane (e.g. native library failed to load, ENC-870):
+                    // degrade silently like any other failure, never fail the chat turn.
+                    degrade(e)
                 } catch (e: Exception) {
-                    loggingPort.warning(logTag, "Utility ONNX generation failed", e)
-                    null
+                    degrade(e)
                 }
             }
         }
+
+    private fun degrade(e: Throwable): String? {
+        loggingPort.warning(logTag, "Utility ONNX generation failed", e)
+        return null
+    }
 
     private suspend fun getConfig(configAssetPath: String): TitleGenAssetConfig =
         configCache[configAssetPath]
