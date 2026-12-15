@@ -9,10 +9,14 @@ import java.nio.file.Files
 
 class EnclaveRulesTest {
     @Test
-    fun provider_registersAllTwentyOneRules() {
+    fun provider_registersAllTwentyFourRules() {
         val ruleSet = EnclaveRuleSetProvider().instance(Config.empty)
-        assertEquals(21, ruleSet.rules.size)
+        assertEquals(24, ruleSet.rules.size)
         assertEquals("enclave", ruleSet.id)
+        val ruleIds = ruleSet.rules.map { it.ruleId }.toSet()
+        assertTrue(ForbiddenSharedGraphViewModel.RULE_ID in ruleIds)
+        assertTrue(ForbiddenMultiplePublicStateFlowsInViewModel.RULE_ID in ruleIds)
+        assertTrue(ForbiddenEagerStateInInViewModel.RULE_ID in ruleIds)
     }
 
     @Test

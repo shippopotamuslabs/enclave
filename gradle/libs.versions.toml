@@ -73,6 +73,7 @@ uniffi-kotlin = "1.3.4"
 opentelemetryAndroidBom = "1.9.0-alpha"
 opentelemetryAndroidAgent = "1.9.0"
 javax-inject = "1"
+konsist = "0.18.1"
 
 [libraries]
 javax-inject = { group = "javax.inject", name = "javax.inject", version.ref = "javax-inject" }
@@ -181,6 +182,7 @@ opentelemetry-api = { group = "io.opentelemetry", name = "opentelemetry-api" }
 telephoto-zoomable-image-coil3 = { group = "me.saket.telephoto", name = "zoomable-image-coil3", version.ref = "telephoto" }
 commonmark = { group = "org.commonmark", name = "commonmark", version.ref = "commonmark" }
 commonmark-ext-tables = { group = "org.commonmark", name = "commonmark-ext-gfm-tables", version.ref = "commonmark" }
+konsist = { group = "com.lemonappdev", name = "konsist", version.ref = "konsist" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

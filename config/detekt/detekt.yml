@@ -79,6 +79,18 @@ enclave:
     # ENC-780: no Dispatchers.* references in :core:domain or
     # :core:application main sources; inject a CoroutineDispatcher.
     active: true
+  ForbiddenSharedGraphViewModel:
+    # ENC-890: forbid graph/parent/activity-scoped ViewModel sharing across
+    # destinations; sanctioned/debt allowlist lives inside the rule.
+    active: true
+  ForbiddenMultiplePublicStateFlowsInViewModel:
+    # ENC-890: forbid exposing MutableStateFlow or >1 public StateFlow in
+    # ViewModels unless explicitly sanctioned inside the rule.
+    active: true
+  ForbiddenEagerStateInInViewModel:
+    # ENC-890: require SharingStarted.WhileSubscribed(5_000) in ViewModels
+    # instead of SharingStarted.Eagerly (shrinking allowlist inside the rule).
+    active: true
 
 potential-bugs:
   active: true
