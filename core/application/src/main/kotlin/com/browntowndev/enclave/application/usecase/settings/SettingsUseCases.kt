@@ -7,6 +7,7 @@ import com.browntowndev.enclave.application.usecase.byok.ClearDefaultModelUseCas
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
+import com.browntowndev.enclave.application.usecase.download.ObserveFailedDownloadShasUseCase
 import com.browntowndev.enclave.application.usecase.download.ObserveOptionalPackDecisionsUseCase
 import com.browntowndev.enclave.application.usecase.media.DeleteMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase
@@ -54,6 +55,7 @@ interface SettingsLocalModelUseCases {
     val reDownloadModelPack: ReDownloadModelPackUseCase
     val deleteModelPack: DeleteModelPackUseCase
     val observeOptionalPackDecisions: ObserveOptionalPackDecisionsUseCase
+    val observeFailedDownloadShas: ObserveFailedDownloadShasUseCase
 }
 
 interface SettingsApiProviderUseCases {

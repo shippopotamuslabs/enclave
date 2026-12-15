@@ -2,7 +2,6 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
-import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.download.OptionalPackStatus
 import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -94,15 +93,6 @@ class ModelPackUiMapperTest {
                     isDiffusionSoftDeleted = false,
                     areUtilityRegistryEntriesAbsent = domainStatus != OptionalPackStatus.DOWNLOADED,
                     showDownloadAction = domainStatus != OptionalPackStatus.DOWNLOADED,
-                    decision =
-                        when (domainStatus) {
-                            OptionalPackStatus.DECLINED -> OptionalPackDecision.DECLINED
-                            OptionalPackStatus.CHOSEN,
-                            OptionalPackStatus.DOWNLOADED,
-                            OptionalPackStatus.FAILED,
-                            -> OptionalPackDecision.CHOSEN
-                            OptionalPackStatus.NOT_CHOSEN -> OptionalPackDecision.NOT_CHOSEN
-                        },
                     status = domainStatus,
                 )
 

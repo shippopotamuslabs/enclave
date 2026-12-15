@@ -95,6 +95,17 @@ class ReDownloadModelPackUseCaseTest {
             assertEquals(OptionalPackDecision.CHOSEN, optionalPackDecisionPort.getDecision(ModelPackTestFixtures.PACK_ID))
         }
 
+    @Test
+    fun `unknown pack fails and preserves remembered DECLINED decision`() =
+        runTest {
+            optionalPackDecisionPort.setDecision("unknown-pack", OptionalPackDecision.DECLINED)
+
+            val result = useCase("unknown-pack")
+
+            assertTrue(result.isFailure)
+            assertEquals(OptionalPackDecision.DECLINED, optionalPackDecisionPort.getDecision("unknown-pack"))
+        }
+
     private fun member(
         fileName: String,
         verified: Boolean,

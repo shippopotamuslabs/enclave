@@ -67,6 +67,7 @@ import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCas
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
+import com.browntowndev.enclave.application.usecase.download.ObserveFailedDownloadShasUseCase
 import com.browntowndev.enclave.application.usecase.download.ObserveOptionalPackDecisionsUseCase
 import com.browntowndev.enclave.application.usecase.media.DeleteMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase
@@ -493,6 +494,12 @@ class FakeObserveOptionalPackDecisionsUseCase(
         com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort(),
 ) : ObserveOptionalPackDecisionsUseCase(optionalPackDecisionPort)
 
+/** Fake [ObserveFailedDownloadShasUseCase] backed by a [ModelDownloadOrchestratorPort]. */
+class FakeObserveFailedDownloadShasUseCase(
+    modelDownloadOrchestrator: com.browntowndev.enclave.application.port.download.ModelDownloadOrchestratorPort =
+        com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator(),
+) : ObserveFailedDownloadShasUseCase(modelDownloadOrchestrator)
+
 /** Result-backed [GetModelPacksForSettingsUseCase] fake (ENC-28). */
 class FakeGetModelPacksForSettingsUseCase :
     GetModelPacksForSettingsUseCase(
@@ -506,11 +513,14 @@ class FakeGetModelPacksForSettingsUseCase :
         FakeUtilityModelPort(),
         FakeLocalImageGenerationCapability(),
         com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort(),
-        com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator(),
     ) {
     var result: List<ModelPackSettingsRow> = emptyList()
+    var lastFailedDownloadShas: Set<String>? = null
 
-    override suspend fun invoke(): List<ModelPackSettingsRow> = result
+    override suspend fun invoke(failedDownloadShas: Set<String>): List<ModelPackSettingsRow> {
+        lastFailedDownloadShas = failedDownloadShas
+        return result
+    }
 }
 
 /** Recording [SaveApiProviderDraftUseCase] fake (ENC-28). */
@@ -1120,6 +1130,7 @@ class FakeSettingsLocalModelUseCases(
     override val reDownloadModelPack: FakeReDownloadModelPackUseCase = FakeReDownloadModelPackUseCase(),
     override val deleteModelPack: FakeDeleteModelPackUseCase = FakeDeleteModelPackUseCase(),
     override val observeOptionalPackDecisions: FakeObserveOptionalPackDecisionsUseCase = FakeObserveOptionalPackDecisionsUseCase(),
+    override val observeFailedDownloadShas: FakeObserveFailedDownloadShasUseCase = FakeObserveFailedDownloadShasUseCase(),
 ) : com.browntowndev.enclave.application.usecase.settings.SettingsLocalModelUseCases
 
 /** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases] bundle (ENC-28). */

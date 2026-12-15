@@ -7,10 +7,15 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.LocalImagePackDownloadPolicy
+import com.browntowndev.enclave.domain.model.download.LocalImagePackIds
 import com.browntowndev.enclave.domain.model.download.LocalImagePackMemberFilter
+import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
+import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
 import com.browntowndev.enclave.domain.model.download.filterForDownload
+import com.browntowndev.enclave.domain.model.download.resolveOptionalPackId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.download.ModelDownloadOrchestratorPort
+import com.browntowndev.enclave.application.port.download.OptionalPackDecisionPort
 import com.browntowndev.enclave.application.port.download.QnnPackInstallerPort
 import com.browntowndev.enclave.application.port.media.GpuCapabilityPort
 import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapabilityPort
@@ -38,6 +43,7 @@ open class InitializeModelsUseCase
         private val capabilityPort: LocalImageGenerationCapabilityPort,
         private val resolveSd15QnnPackCatalogAssetUseCase: ResolveSd15QnnPackCatalogAssetUseCase,
         private val qnnPackInstaller: QnnPackInstallerPort,
+        private val optionalPackDecisionPort: OptionalPackDecisionPort,
     ) {
         /**
          * Executes the model initialization logic.
@@ -46,6 +52,49 @@ open class InitializeModelsUseCase
         open suspend operator fun invoke(): DownloadModelsResult =
             withContext(Dispatchers.IO) {
                 checkModelsResult()
+            }
+
+        private suspend fun resolveDeclinedAssetShas(
+            catalog: ParsedModelCatalog,
+            candidateAssets: List<LocalModelAsset>,
+        ): Set<String> {
+            val declinedPackIds =
+                optionalPackDecisionPort
+                    .getDecisions()
+                    .filterValues { it == OptionalPackDecision.DECLINED }
+                    .keys
+            if (declinedPackIds.isEmpty()) {
+                return emptySet()
+            }
+            return buildSet {
+                for (pack in catalog.packs) {
+                    if (pack.packId in declinedPackIds) {
+                        pack.members
+                            .filterNot { it.asset.metadata.requirement.isEssential }
+                            .forEach { add(it.asset.metadata.sha256) }
+                    }
+                }
+                for (asset in candidateAssets) {
+                    val packId =
+                        if (asset.metadata.requirement.isEssential) {
+                            null
+                        } else {
+                            asset.metadata.utilityType?.imagePackIdOrNull()
+                                ?: resolveOptionalPackId(asset, catalog)
+                        }
+                    if (packId != null && packId in declinedPackIds) {
+                        add(asset.metadata.sha256)
+                    }
+                }
+            }
+        }
+
+        private fun UtilityType.imagePackIdOrNull(): String? =
+            when (this) {
+                UtilityType.SD15_QNN_PACK -> LocalImagePackIds.SD15
+                UtilityType.SDXL_QNN_PACK -> LocalImagePackIds.SDXL
+                UtilityType.JUGGERNAUT_XL_QNN_PACK -> LocalImagePackIds.JUGGERNAUT
+                else -> null
             }
 
         /**
@@ -117,12 +166,18 @@ open class InitializeModelsUseCase
             val softDeletedAssets = localModelRepository.getSoftDeletedModels()
 
             val softDeletedShaSet = softDeletedAssets.mapTo(mutableSetOf()) { it.metadata.sha256 }
+            val declinedAssetShas =
+                resolveDeclinedAssetShas(
+                    catalog = catalog,
+                    candidateAssets = slotAssignments.values + utilityAssets + remoteAssets + downloadSlice.packMemberAssets,
+                )
+            val excludedShaSet = softDeletedShaSet + declinedAssetShas
             val imageGenPackMemberShas = catalog.packMemberSha256sForSlot(ModelType.IMAGE_GENERATION)
             val imageEditPackMemberShas = catalog.packMemberSha256sForSlot(ModelType.IMAGE_EDIT)
             val filteredSlotAssignments =
                 buildMap<ModelType, LocalModelAsset> {
                     for ((modelType, asset) in slotAssignments) {
-                        val isDeleted = asset.metadata.sha256 in softDeletedShaSet
+                        val isExcluded = asset.metadata.sha256 in excludedShaSet
                         val activeConfig = activeModelProvider.getActiveConfiguration(modelType)
                         val isApi = activeConfig?.isLocal == false
                         // VISION is an API slot in onboarding but never gets a persisted
@@ -132,7 +187,7 @@ open class InitializeModelsUseCase
                         // An explicit local VISION assignment always wins.
                         val suppressUnassignedVision =
                             modelType == ModelType.VISION && mainIsApi && activeConfig == null
-                        if (!isDeleted && !isApi && !suppressUnassignedVision) {
+                        if (!isExcluded && !isApi && !suppressUnassignedVision) {
                             put(modelType, asset)
                         }
                     }
@@ -153,7 +208,7 @@ open class InitializeModelsUseCase
                             !suppressedSd15 &&
                                 !suppressedSdxl &&
                                 !suppressedJuggernaut &&
-                                asset.metadata.sha256 !in softDeletedShaSet
+                                asset.metadata.sha256 !in excludedShaSet
                         },
                     )
                     if (!suppressImageGenerationSlot) {
@@ -166,9 +221,10 @@ open class InitializeModelsUseCase
                         // (QNN) row alongside it would download both zips.
                         addAll(
                             packUtilityAssets
+                                .filter { it.metadata.sha256 !in excludedShaSet }
                                 .map(resolveSd15QnnPackCatalogAssetUseCase::invoke)
                                 .filter { asset ->
-                                    asset.metadata.sha256 !in softDeletedShaSet
+                                    asset.metadata.sha256 !in excludedShaSet
                                 },
                         )
                     }
@@ -179,9 +235,10 @@ open class InitializeModelsUseCase
                             }
                         addAll(
                             editPackUtilityAssets
+                                .filter { it.metadata.sha256 !in excludedShaSet }
                                 .map(resolveSd15QnnPackCatalogAssetUseCase::invoke)
                                 .filter { asset ->
-                                    asset.metadata.sha256 !in softDeletedShaSet
+                                    asset.metadata.sha256 !in excludedShaSet
                                 },
                         )
                     }
@@ -203,7 +260,7 @@ open class InitializeModelsUseCase
                 LocalImagePackDownloadPolicy.blockedPackMemberSha256s(catalog, capabilities)
             val tierAwarePackMemberAssets =
                 downloadSlice.packMemberAssets.filter { asset ->
-                    asset.metadata.sha256 !in softDeletedShaSet &&
+                    asset.metadata.sha256 !in excludedShaSet &&
                         asset.metadata.sha256 !in blockedPackMemberShas
                 }
 

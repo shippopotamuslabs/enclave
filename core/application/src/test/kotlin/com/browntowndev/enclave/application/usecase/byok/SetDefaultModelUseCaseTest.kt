@@ -1145,6 +1145,42 @@ class SetDefaultModelUseCaseTest {
             assertEquals(OptionalPackDecision.CHOSEN, optionalPackDecisionPort.getDecision("asset:model.gguf"))
         }
 
+    @Test
+    fun `decision persistence IOException does not fail setDefault`() =
+        runTest {
+            val configId = LocalModelConfigurationId("chat-config-2")
+            localModelRepository.seedAssetForConfig(
+                configId,
+                localAsset(configId, "chat-sha-2"),
+            )
+            val failingDecisionPort =
+                object : com.browntowndev.enclave.application.port.download.OptionalPackDecisionPort by FakeOptionalPackDecisionPort() {
+                    override suspend fun setDecision(
+                        packId: String,
+                        decision: OptionalPackDecision,
+                    ) {
+                        throw java.io.IOException("disk full")
+                    }
+                }
+            val resolveModelCatalog = ResolveModelCatalogUseCase(modelConfigFetcher)
+            val resilientUseCase =
+                SetDefaultModelUseCaseImpl(
+                    repository,
+                    apiModelRepository,
+                    localModelRepository,
+                    VerifyModelPackCompletenessUseCase(modelPackVerifier, resolveModelCatalog),
+                    resolveModelCatalog,
+                    gpuCapabilityPort,
+                    capabilityPort,
+                    localStableDiffusionTargetResolver,
+                    failingDecisionPort,
+                )
+
+            val outcome = resilientUseCase(ModelType.MAIN, localConfigId = configId, apiConfigId = null)
+
+            assertEquals(SetDefaultModelOutcome.Success, outcome)
+        }
+
     /** Fetcher whose persisted-catalog lookup throws [failure] (cancellation tests). */
     private class ThrowingModelConfigFetcher(
         private val failure: Throwable,

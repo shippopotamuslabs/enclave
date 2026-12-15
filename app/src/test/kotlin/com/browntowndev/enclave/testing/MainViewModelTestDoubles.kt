@@ -81,6 +81,7 @@ class FakeInitializeModelsUseCase(
         FakeLocalImageGenerationCapability(),
         ResolveSd15QnnPackCatalogAssetUseCase(FakeSnapdragonTier()),
         FakeQnnPackInstaller(),
+        com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort(),
     ) {
     var result: DownloadModelsResult = emptyModelsResult()
     var delayMs: Long = 0

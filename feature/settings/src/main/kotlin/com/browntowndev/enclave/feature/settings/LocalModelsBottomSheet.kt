@@ -752,20 +752,38 @@ private fun ModelPackCard(
     }
 }
 
+private enum class PackProgressCategory {
+    NONE,
+    PREPARING_OR_DOWNLOADING,
+    FINALIZING,
+    COMPLETE,
+    FAILED,
+}
+
+private fun classifyPackProgress(reDownloadProgress: ReDownloadProgressUi?): PackProgressCategory =
+    when (reDownloadProgress) {
+        null, ReDownloadProgressUi.Idle -> PackProgressCategory.NONE
+        ReDownloadProgressUi.Preparing,
+        is ReDownloadProgressUi.Downloading,
+        -> PackProgressCategory.PREPARING_OR_DOWNLOADING
+        is ReDownloadProgressUi.Finalizing -> PackProgressCategory.FINALIZING
+        ReDownloadProgressUi.Complete -> PackProgressCategory.COMPLETE
+        is ReDownloadProgressUi.Failed -> PackProgressCategory.FAILED
+    }
+
 @Composable
 private fun resolvePackStatusDisplay(
     pack: ModelPackUi,
     reDownloadProgress: ReDownloadProgressUi?,
 ): Pair<String?, androidx.compose.ui.graphics.Color> {
+    val category = classifyPackProgress(reDownloadProgress)
     val label =
-        when (reDownloadProgress) {
-            is ReDownloadProgressUi.Failed -> "Download failed"
-            ReDownloadProgressUi.Preparing,
-            is ReDownloadProgressUi.Downloading,
-            -> "Downloading"
-            is ReDownloadProgressUi.Finalizing -> "Finalizing"
-            ReDownloadProgressUi.Complete -> "Downloaded"
-            null, ReDownloadProgressUi.Idle -> {
+        when (category) {
+            PackProgressCategory.FAILED -> ModelPackUiMapper.LABEL_FAILED
+            PackProgressCategory.PREPARING_OR_DOWNLOADING -> ModelPackUiMapper.LABEL_DOWNLOADING
+            PackProgressCategory.FINALIZING -> ModelPackUiMapper.LABEL_FINALIZING
+            PackProgressCategory.COMPLETE -> ModelPackUiMapper.LABEL_DOWNLOADED
+            PackProgressCategory.NONE -> {
                 val suppressUnchosenDisabled =
                     !pack.disabledReason.isNullOrBlank() && pack.status == OptionalPackStatusUi.NOT_CHOSEN
                 if (suppressUnchosenDisabled) null else pack.statusLabel
@@ -773,15 +791,30 @@ private fun resolvePackStatusDisplay(
         }
     val color =
         when {
-            reDownloadProgress is ReDownloadProgressUi.Failed ||
-                (reDownloadProgress == null && pack.status == OptionalPackStatusUi.FAILED) ->
+            category == PackProgressCategory.FAILED ||
+                (category == PackProgressCategory.NONE && pack.status == OptionalPackStatusUi.FAILED) ->
                 EnclaveThemeAccessor.colors.error
-            reDownloadProgress is ReDownloadProgressUi.Complete ||
-                (reDownloadProgress == null && pack.status == OptionalPackStatusUi.DOWNLOADED) ->
+            category == PackProgressCategory.COMPLETE ||
+                (category == PackProgressCategory.NONE && pack.status == OptionalPackStatusUi.DOWNLOADED) ->
                 EnclaveThemeAccessor.colors.success
             else -> EnclaveThemeAccessor.colors.textMuted
         }
     return label to color
+}
+
+@Composable
+private fun PackDownloadIconButton(
+    displayName: String,
+    onClick: () -> Unit,
+) {
+    EnclaveIconButton(
+        onClick = onClick,
+        icon = Icons.Default.Download,
+        contentDescription = "Download $displayName",
+        modifier = Modifier.size(24.dp),
+        size = 24.dp,
+        withShadow = false,
+    )
 }
 
 @Composable
@@ -799,13 +832,9 @@ private fun ModelPackActionIndicator(
     ) {
         when (reDownloadProgress) {
             null, ReDownloadProgressUi.Idle -> {
-                EnclaveIconButton(
+                PackDownloadIconButton(
+                    displayName = pack.displayName,
                     onClick = downloadAction,
-                    icon = Icons.Default.Download,
-                    contentDescription = "Download ${pack.displayName}",
-                    modifier = Modifier.size(24.dp),
-                    size = 24.dp,
-                    withShadow = false,
                 )
             }
             ReDownloadProgressUi.Preparing -> {
@@ -837,13 +866,9 @@ private fun ModelPackActionIndicator(
             }
             is ReDownloadProgressUi.Failed -> {
                 if (showDownload) {
-                    EnclaveIconButton(
+                    PackDownloadIconButton(
+                        displayName = pack.displayName,
                         onClick = downloadAction,
-                        icon = Icons.Default.Download,
-                        contentDescription = "Download ${pack.displayName}",
-                        modifier = Modifier.size(24.dp),
-                        size = 24.dp,
-                        withShadow = false,
                     )
                 } else {
                     Icon(

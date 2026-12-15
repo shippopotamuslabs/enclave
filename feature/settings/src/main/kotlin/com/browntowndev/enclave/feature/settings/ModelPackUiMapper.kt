@@ -12,11 +12,11 @@ class ModelPackUiMapper
             val statusUi = row.status.toUi()
             val statusLabel =
                 when (row.status) {
-                    OptionalPackStatus.DECLINED -> "Declined"
-                    OptionalPackStatus.DOWNLOADED -> "Downloaded"
-                    OptionalPackStatus.FAILED -> "Download failed"
-                    OptionalPackStatus.CHOSEN -> "Incomplete"
-                    OptionalPackStatus.NOT_CHOSEN -> if (row.isEligible) "Not downloaded" else null
+                    OptionalPackStatus.DECLINED -> LABEL_DECLINED
+                    OptionalPackStatus.DOWNLOADED -> LABEL_DOWNLOADED
+                    OptionalPackStatus.FAILED -> LABEL_FAILED
+                    OptionalPackStatus.CHOSEN -> LABEL_CHOSEN
+                    OptionalPackStatus.NOT_CHOSEN -> if (row.isEligible) LABEL_NOT_CHOSEN else null
                 }
             return ModelPackUi(
                 packId = row.pack.packId,
@@ -44,4 +44,14 @@ class ModelPackUiMapper
                 OptionalPackStatus.DOWNLOADED -> OptionalPackStatusUi.DOWNLOADED
                 OptionalPackStatus.FAILED -> OptionalPackStatusUi.FAILED
             }
+
+        companion object {
+            const val LABEL_DECLINED = "Declined"
+            const val LABEL_DOWNLOADED = "Downloaded"
+            const val LABEL_DOWNLOADING = "Downloading"
+            const val LABEL_FINALIZING = "Finalizing"
+            const val LABEL_FAILED = "Download failed"
+            const val LABEL_CHOSEN = "Incomplete"
+            const val LABEL_NOT_CHOSEN = "Not downloaded"
+        }
     }

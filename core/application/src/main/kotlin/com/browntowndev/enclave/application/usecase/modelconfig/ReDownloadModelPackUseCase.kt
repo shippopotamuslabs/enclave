@@ -24,17 +24,18 @@ open class ReDownloadModelPackUseCase
         private val optionalPackDecisionPort: OptionalPackDecisionPort,
     ) {
         open suspend operator fun invoke(packId: String): Result<List<ScheduledDownload>> {
-            val completeness =
-                verifyModelPackCompleteness(packId).getOrElse { return Result.failure(it) }
-            optionalPackDecisionPort.setDecision(packId, OptionalPackDecision.CHOSEN)
-            if (completeness.isComplete) {
-                return Result.success(emptyList())
-            }
-
             val catalog = resolveModelCatalog().getOrElse { return Result.failure(it) }
             val pack =
                 catalog.packById(packId)
                     ?: return Result.failure(IllegalArgumentException("Unknown model pack: $packId"))
+            val completeness =
+                verifyModelPackCompleteness(packId).getOrElse { return Result.failure(it) }
+            if (completeness.isComplete) {
+                return suspendRunCatching {
+                    optionalPackDecisionPort.setDecision(packId, OptionalPackDecision.CHOSEN)
+                    emptyList()
+                }
+            }
 
             return suspendRunCatching {
                 val missingFileNames =
@@ -60,11 +61,14 @@ open class ReDownloadModelPackUseCase
                         }
                     }
 
-                if (specsToEnqueue.isEmpty()) {
-                    emptyList()
-                } else {
-                    enqueuePackDownload(specsToEnqueue)
-                }
+                val scheduled =
+                    if (specsToEnqueue.isEmpty()) {
+                        emptyList()
+                    } else {
+                        enqueuePackDownload(specsToEnqueue)
+                    }
+                optionalPackDecisionPort.setDecision(packId, OptionalPackDecision.CHOSEN)
+                scheduled
             }
         }
 

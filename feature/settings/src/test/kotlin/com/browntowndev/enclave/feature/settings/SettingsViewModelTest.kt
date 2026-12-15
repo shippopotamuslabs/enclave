@@ -12,6 +12,7 @@ import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendS
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
+import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
 import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesPort
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
@@ -29,6 +30,10 @@ import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.download.DownloadSource
+import com.browntowndev.enclave.domain.model.download.DownloadState
+import com.browntowndev.enclave.domain.model.download.DownloadStatus
+import com.browntowndev.enclave.domain.model.download.FileProgress
+import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.ModelPack
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
 import com.browntowndev.enclave.domain.model.download.ModelPackMember
@@ -86,6 +91,7 @@ class SettingsViewModelTest {
     private val reDownloadModelUseCase = FakeReDownloadModelUseCase()
     private val getModelPacksForSettingsUseCase = FakeGetModelPacksForSettingsUseCase()
     private val optionalPackDecisionPort = FakeOptionalPackDecisionPort()
+    private val modelDownloadOrchestrator = FakeModelDownloadOrchestrator()
     private val getApiModelAssetsUseCase = FakeGetApiModelAssetsUseCase()
     private val saveApiProviderDraftUseCase = FakeSaveApiProviderDraftUseCase()
     private val saveApiPresetUseCase = FakeSaveApiPresetUseCase()
@@ -225,6 +231,8 @@ class SettingsViewModelTest {
                         deleteModelPack = FakeDeleteModelPackUseCase(),
                         observeOptionalPackDecisions =
                             FakeObserveOptionalPackDecisionsUseCase(optionalPackDecisionPort),
+                        observeFailedDownloadShas =
+                            FakeObserveFailedDownloadShasUseCase(modelDownloadOrchestrator),
                     ),
                 apiProviders =
                     SettingsApiProviderUseCasesImpl(
@@ -1418,7 +1426,6 @@ class SettingsViewModelTest {
                     areUtilityRegistryEntriesAbsent = true,
                     showDownloadAction = true,
                     isEligible = true,
-                    decision = OptionalPackDecision.DECLINED,
                     status = OptionalPackStatus.DECLINED,
                 )
             advanceUntilIdle()
@@ -1443,7 +1450,6 @@ class SettingsViewModelTest {
                             ),
                         areUtilityRegistryEntriesAbsent = false,
                         showDownloadAction = false,
-                        decision = OptionalPackDecision.CHOSEN,
                         status = OptionalPackStatus.DOWNLOADED,
                     ),
                 )
@@ -1454,6 +1460,60 @@ class SettingsViewModelTest {
             assertEquals(OptionalPackStatusUi.DOWNLOADED, updatedPack.status)
             assertEquals("Downloaded", updatedPack.statusLabel)
             assertFalse(updatedPack.showDownloadAction)
+        }
+
+    @Test
+    @DisplayName("ENC-858 Settings refreshes model packs reactively when failed download SHAs change")
+    fun enc858_failedDownloadShasFlowRefreshesPacksReactively() =
+        runTest {
+            val sdxlPack = ModelPackTestFixtures.sdxlPack()
+            val row =
+                ModelPackSettingsRow(
+                    pack = sdxlPack,
+                    completeness =
+                        ModelPackCompleteness(
+                            packId = ModelPackTestFixtures.SDXL_PACK_ID,
+                            installedCount = 0,
+                            totalCount = 2,
+                            isComplete = false,
+                            members = emptyList(),
+                        ),
+                    isDiffusionSoftDeleted = false,
+                    areUtilityRegistryEntriesAbsent = true,
+                    showDownloadAction = true,
+                    isEligible = true,
+                    status = OptionalPackStatus.CHOSEN,
+                )
+            getModelPacksForSettingsUseCase.result = listOf(row)
+            viewModel.onShowModelConfigSheet(show = true)
+            advanceUntilIdle()
+
+            assertEquals(emptySet<String>(), getModelPacksForSettingsUseCase.lastFailedDownloadShas)
+
+            getModelPacksForSettingsUseCase.result = listOf(row.copy(status = OptionalPackStatus.FAILED))
+            modelDownloadOrchestrator.downloadStateFlow.value =
+                DownloadState(
+                    status = DownloadStatus.DOWNLOADING,
+                    currentDownloads =
+                        listOf(
+                            FileProgress(
+                                filename = ModelPackTestFixtures.SDXL_DIFFUSION_FILE,
+                                sha256 = ModelPackTestFixtures.SDXL_DIFFUSION_SHA.uppercase(),
+                                bytesDownloaded = 0L,
+                                totalBytes = 100L,
+                                status = FileStatus.FAILED,
+                            ),
+                        ),
+                )
+            advanceUntilIdle()
+
+            assertEquals(
+                setOf(ModelPackTestFixtures.SDXL_DIFFUSION_SHA.lowercase()),
+                getModelPacksForSettingsUseCase.lastFailedDownloadShas,
+            )
+            val updatedPack = viewModel.uiState.value.localModelsSheet.modelPacks.single()
+            assertEquals(OptionalPackStatusUi.FAILED, updatedPack.status)
+            assertEquals("Download failed", updatedPack.statusLabel)
         }
 }
 

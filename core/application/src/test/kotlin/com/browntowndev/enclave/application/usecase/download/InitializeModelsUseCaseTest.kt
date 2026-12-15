@@ -11,6 +11,7 @@ import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelFileScanner
+import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.FakeQnnPackInstaller
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
 import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
@@ -28,6 +29,7 @@ import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
+import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -126,6 +128,7 @@ class InitializeModelsUseCaseTest {
     private lateinit var capabilityPort: FakeLocalImageGenerationCapability
     private lateinit var resolveSd15QnnPackCatalogAssetUseCase: ResolveSd15QnnPackCatalogAssetUseCase
     private lateinit var qnnPackInstaller: FakeQnnPackInstaller
+    private lateinit var optionalPackDecisionPort: FakeOptionalPackDecisionPort
     private lateinit var useCase: InitializeModelsUseCase
 
     @BeforeEach
@@ -163,6 +166,7 @@ class InitializeModelsUseCaseTest {
             )
         qnnPackInstaller = FakeQnnPackInstaller()
         qnnPackInstaller.installResult = true
+        optionalPackDecisionPort = FakeOptionalPackDecisionPort()
 
         useCase =
             InitializeModelsUseCase(
@@ -177,6 +181,7 @@ class InitializeModelsUseCaseTest {
                 capabilityPort,
                 resolveSd15QnnPackCatalogAssetUseCase,
                 qnnPackInstaller,
+                optionalPackDecisionPort,
             )
     }
 
@@ -1256,5 +1261,35 @@ class InitializeModelsUseCaseTest {
             assertTrue(result.hasMissingEssentials)
             assertEquals(listOf(whisper), result.modelsToDownload)
             assertEquals(listOf(whisper), modelDownloadOrchestrator.initializeCalls.last().modelsToDownload)
+        }
+
+    @Test
+    fun `ENC-858 declined optional pack is excluded from startup check while essentials stay checked`() =
+        runTest {
+            val whisper = ModelPackTestFixtures.whisperAsset()
+            val sd15Diffusion = ModelPackTestFixtures.diffusionAsset()
+            val sd15Qnn = ModelPackTestFixtures.sd15QnnPackUtilityAsset()
+            val catalog =
+                ParsedModelCatalog(
+                    assets = listOf(whisper, sd15Diffusion, sd15Qnn),
+                    packs = listOf(ModelPackTestFixtures.sd15Pack()),
+                )
+            modelConfigFetcher.parsedCatalogResult = Result.success(catalog)
+            optionalPackDecisionPort.setDecision(ModelPackTestFixtures.PACK_ID, OptionalPackDecision.DECLINED)
+            checkModelsUseCase.result =
+                DownloadModelsResult(
+                    allModels = emptyMap(),
+                    utilityAssets = listOf(whisper),
+                    modelsToDownload = listOf(whisper),
+                    scanResult = ModelScanResult(listOf(whisper), emptyMap(), false),
+                )
+
+            val result = useCase()
+
+            val lastCall = checkModelsUseCase.calls.last()
+            assertTrue(lastCall.expectedModels.isEmpty())
+            assertEquals(listOf(whisper), lastCall.utilityAssets)
+            assertTrue(result.hasMissingEssentials)
+            assertEquals(listOf(whisper), result.modelsToDownload)
         }
 }

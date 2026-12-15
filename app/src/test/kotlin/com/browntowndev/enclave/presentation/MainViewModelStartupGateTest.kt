@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import app.cash.turbine.ReceiveTurbine
 import app.cash.turbine.test
 import com.browntowndev.enclave.application.port.device.SnapdragonTierPort
+import com.browntowndev.enclave.application.port.download.OptionalPackDecisionPort
 import com.browntowndev.enclave.application.usecase.FakeUtilityModelPort
 import com.browntowndev.enclave.application.usecase.download.CheckModelEligibilityUseCase
 import com.browntowndev.enclave.application.usecase.download.CheckModelsUseCase
@@ -150,6 +151,7 @@ class MainViewModelStartupGateTest {
                     activeModelProvider = FakeActiveModelProvider(),
                     presentFileNames = setOf(whisper.metadata.localFileName),
                     modelDownloadOrchestrator = orchestrator,
+                    optionalPackDecisionPort = decisionPort,
                 )
 
             try {
@@ -157,6 +159,8 @@ class MainViewModelStartupGateTest {
                     val ready = awaitReady()
                     assertEquals(Routes.CHAT, ready.initialRoute)
                     assertTrue(ready.modelsResult?.modelsToDownload?.isEmpty() == true)
+                    assertTrue(ready.modelsResult?.allModels?.isEmpty() == true)
+                    assertEquals(listOf(whisper), ready.modelsResult?.utilityAssets)
                     assertTrue(orchestrator.startCalls.isEmpty())
                     cancelAndIgnoreRemainingEvents()
                 }
@@ -178,6 +182,7 @@ class MainViewModelStartupGateTest {
         activeModelProvider: FakeActiveModelProvider,
         presentFileNames: Set<String>,
         modelDownloadOrchestrator: FakeModelDownloadOrchestrator = FakeModelDownloadOrchestrator(),
+        optionalPackDecisionPort: OptionalPackDecisionPort = FakeOptionalPackDecisionPort(),
     ): MainViewModel {
         val whisper = ModelPackTestFixtures.whisperAsset()
         val juggernautDiffusion = ModelPackTestFixtures.juggernautDiffusionAsset()
@@ -236,6 +241,7 @@ class MainViewModelStartupGateTest {
                         },
                     ),
                 qnnPackInstaller = FakeQnnPackInstaller().apply { installResult = true },
+                optionalPackDecisionPort = optionalPackDecisionPort,
             )
 
         val fixture =

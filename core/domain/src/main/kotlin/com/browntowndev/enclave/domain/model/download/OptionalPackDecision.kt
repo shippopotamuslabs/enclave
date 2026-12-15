@@ -39,12 +39,30 @@ fun resolveOptionalPackStatus(
     hasFailedDownload: Boolean,
 ): OptionalPackStatus =
     when {
+        isComplete && isRegistered -> OptionalPackStatus.DOWNLOADED
         decision == OptionalPackDecision.DECLINED -> OptionalPackStatus.DECLINED
         hasFailedDownload -> OptionalPackStatus.FAILED
-        isComplete && isRegistered -> OptionalPackStatus.DOWNLOADED
         decision == OptionalPackDecision.CHOSEN -> OptionalPackStatus.CHOSEN
         else -> OptionalPackStatus.NOT_CHOSEN
     }
+
+/**
+ * Resolves the canonical catalog `packId` for [asset], or `null` when [asset] does not belong
+ * to a catalog pack (including non-diffusion pack members when checking slot packs).
+ */
+fun resolveCatalogPackId(
+    asset: LocalModelAsset,
+    catalog: ParsedModelCatalog?,
+): String? {
+    LocalImageGenerationModelRegistry.descriptorFor(asset)?.packId?.let { return it }
+    return catalog?.packs
+        ?.firstOrNull { pack ->
+            pack.members.any { member ->
+                member.role == ModelPackRole.DIFFUSION &&
+                    member.asset.metadata.sha256.equals(asset.metadata.sha256, ignoreCase = true)
+            }
+        }?.packId
+}
 
 /**
  * Resolves the canonical optional-pack decision key for [asset], or `null` for essential assets.
@@ -59,10 +77,6 @@ fun resolveOptionalPackId(
     if (asset.metadata.requirement.isEssential) {
         return null
     }
-    LocalImageGenerationModelRegistry.descriptorFor(asset)?.packId?.let { return it }
-    catalog?.packs?.firstOrNull { pack ->
-        pack.members.any { it.asset.metadata.sha256.equals(asset.metadata.sha256, ignoreCase = true) }
-    }?.packId?.let { return it }
-    val fileName = asset.metadata.remoteFileName
-    return if (fileName.isNotBlank()) "asset:$fileName" else null
+    return resolveCatalogPackId(asset, catalog)
+        ?: asset.metadata.remoteFileName.takeIf { it.isNotBlank() }?.let { "asset:$it" }
 }

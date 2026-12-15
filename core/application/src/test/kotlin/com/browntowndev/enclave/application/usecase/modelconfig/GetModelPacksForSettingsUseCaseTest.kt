@@ -7,16 +7,11 @@ import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelPackVerifierPort
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
-import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
 import com.browntowndev.enclave.core.testing.FakeUtilityModelPort
 import com.browntowndev.enclave.domain.model.config.UtilityModelId
 import com.browntowndev.enclave.domain.model.config.UtilityModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadSource
-import com.browntowndev.enclave.domain.model.download.DownloadState
-import com.browntowndev.enclave.domain.model.download.DownloadStatus
-import com.browntowndev.enclave.domain.model.download.FileProgress
-import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
@@ -42,7 +37,6 @@ class GetModelPacksForSettingsUseCaseTest {
     private lateinit var utilityModelRepository: FakeUtilityModelPort
     private lateinit var capabilityPort: FakeLocalImageGenerationCapability
     private lateinit var optionalPackDecisionPort: FakeOptionalPackDecisionPort
-    private lateinit var modelDownloadOrchestrator: FakeModelDownloadOrchestrator
     private lateinit var useCase: GetModelPacksForSettingsUseCase
 
     @BeforeEach
@@ -56,7 +50,6 @@ class GetModelPacksForSettingsUseCaseTest {
         utilityModelRepository = FakeUtilityModelPort()
         capabilityPort = FakeLocalImageGenerationCapability()
         optionalPackDecisionPort = FakeOptionalPackDecisionPort()
-        modelDownloadOrchestrator = FakeModelDownloadOrchestrator()
         val resolveModelCatalog = ResolveModelCatalogUseCase(modelConfigFetcher)
         useCase =
             GetModelPacksForSettingsUseCase(
@@ -67,7 +60,6 @@ class GetModelPacksForSettingsUseCaseTest {
                 utilityModelRepository,
                 capabilityPort,
                 optionalPackDecisionPort,
-                modelDownloadOrchestrator,
             )
     }
 
@@ -352,7 +344,7 @@ class GetModelPacksForSettingsUseCaseTest {
         }
 
     @Test
-    fun `declined incomplete pack surfaces DECLINED decision and status with download action`() =
+    fun `declined incomplete pack surfaces DECLINED status with download action`() =
         runTest {
             capabilityPort.capabilities = eligibleSd15Capabilities()
             optionalPackDecisionPort.setDecision(ModelPackTestFixtures.PACK_ID, OptionalPackDecision.DECLINED)
@@ -367,7 +359,6 @@ class GetModelPacksForSettingsUseCaseTest {
 
             val row = useCase().single()
 
-            assertEquals(OptionalPackDecision.DECLINED, row.decision)
             assertEquals(OptionalPackStatus.DECLINED, row.status)
             assertTrue(row.showDownloadAction)
         }
@@ -388,7 +379,6 @@ class GetModelPacksForSettingsUseCaseTest {
 
             val row = useCase().single()
 
-            assertEquals(OptionalPackDecision.CHOSEN, row.decision)
             assertEquals(OptionalPackStatus.DOWNLOADED, row.status)
             assertFalse(row.showDownloadAction)
         }
@@ -406,24 +396,9 @@ class GetModelPacksForSettingsUseCaseTest {
                     isComplete = false,
                     members = emptyList(),
                 )
-            modelDownloadOrchestrator.downloadStateFlow.value =
-                DownloadState(
-                    status = DownloadStatus.ERROR,
-                    currentDownloads =
-                        listOf(
-                            FileProgress(
-                                filename = ModelPackTestFixtures.DIFFUSION_FILE,
-                                sha256 = ModelPackTestFixtures.DIFFUSION_SHA,
-                                bytesDownloaded = 0L,
-                                totalBytes = 100L,
-                                status = FileStatus.FAILED,
-                            ),
-                        ),
-                )
 
-            val row = useCase().single()
+            val row = useCase(failedDownloadShas = setOf(ModelPackTestFixtures.DIFFUSION_SHA.uppercase())).single()
 
-            assertEquals(OptionalPackDecision.CHOSEN, row.decision)
             assertEquals(OptionalPackStatus.FAILED, row.status)
             assertTrue(row.showDownloadAction)
         }
@@ -444,7 +419,6 @@ class GetModelPacksForSettingsUseCaseTest {
 
             val row = useCase().single()
 
-            assertEquals(OptionalPackDecision.CHOSEN, row.decision)
             assertEquals(OptionalPackStatus.CHOSEN, row.status)
             assertTrue(row.showDownloadAction)
         }

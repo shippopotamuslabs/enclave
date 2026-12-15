@@ -8,6 +8,7 @@ import com.browntowndev.enclave.application.usecase.byok.FetchOpenRouterModelEnd
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
+import com.browntowndev.enclave.application.usecase.download.ObserveFailedDownloadShasUseCase
 import com.browntowndev.enclave.application.usecase.download.ObserveOptionalPackDecisionsUseCase
 import com.browntowndev.enclave.application.usecase.media.DeleteMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase
@@ -65,6 +66,7 @@ private class StubSettingsLocalModelUseCases : SettingsLocalModelUseCases {
     override val reDownloadModelPack: ReDownloadModelPackUseCase get() = unused()
     override val deleteModelPack: DeleteModelPackUseCase get() = unused()
     override val observeOptionalPackDecisions: ObserveOptionalPackDecisionsUseCase get() = unused()
+    override val observeFailedDownloadShas: ObserveFailedDownloadShasUseCase get() = unused()
 }
 
 private class StubSettingsApiProviderUseCases : SettingsApiProviderUseCases {

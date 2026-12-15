@@ -43,6 +43,15 @@ class OptionalPackDecisionTest {
         assertEquals(
             OptionalPackStatus.DOWNLOADED,
             resolveOptionalPackStatus(
+                decision = OptionalPackDecision.DECLINED,
+                isComplete = true,
+                isRegistered = true,
+                hasFailedDownload = true,
+            ),
+        )
+        assertEquals(
+            OptionalPackStatus.DOWNLOADED,
+            resolveOptionalPackStatus(
                 decision = OptionalPackDecision.NOT_CHOSEN,
                 isComplete = true,
                 isRegistered = true,
@@ -103,6 +112,41 @@ class OptionalPackDecisionTest {
                     ),
             )
         assertEquals("custom-pack", resolveOptionalPackId(customPackMember, catalog = catalog))
+        assertEquals("custom-pack", resolveCatalogPackId(customPackMember, catalog = catalog))
+
+        val nonDiffusionMember =
+            LocalModelAsset(
+                metadata =
+                    LocalModelMetadata(
+                        id = LocalModelId("custom-vae"),
+                        huggingFaceModelName = "hf/custom",
+                        remoteFileName = "custom-vae.gguf",
+                        localFileName = "custom-vae.gguf",
+                        sha256 = "custom-vae-sha",
+                        sizeInBytes = 50L,
+                        modelFileFormat = ModelFileFormat.GGUF,
+                        requirement = CatalogAssetRequirement.OPTIONAL,
+                    ),
+                configurations = emptyList(),
+            )
+        val catalogWithVae =
+            ParsedModelCatalog(
+                assets = listOf(customPackMember, nonDiffusionMember),
+                packs =
+                    listOf(
+                        ModelPack(
+                            packId = "custom-pack",
+                            displayName = "Custom Pack",
+                            slot = ModelType.IMAGE_GENERATION,
+                            members =
+                                listOf(
+                                    ModelPackMember(ModelPackRole.DIFFUSION, customPackMember),
+                                    ModelPackMember(ModelPackRole.VAE, nonDiffusionMember),
+                                ),
+                        ),
+                    ),
+            )
+        assertNull(resolveCatalogPackId(nonDiffusionMember, catalog = catalogWithVae))
 
         val chatAsset =
             LocalModelAsset(

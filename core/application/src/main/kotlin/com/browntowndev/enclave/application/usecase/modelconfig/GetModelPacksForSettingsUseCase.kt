@@ -2,7 +2,6 @@ package com.browntowndev.enclave.application.usecase.modelconfig
 
 import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase
 import com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase
-import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.LocalImagePackIds
 import com.browntowndev.enclave.domain.model.download.ModelPack
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
@@ -14,7 +13,6 @@ import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendLabels
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
-import com.browntowndev.enclave.application.port.download.ModelDownloadOrchestratorPort
 import com.browntowndev.enclave.application.port.download.ModelPackVerifierPort
 import com.browntowndev.enclave.application.port.download.OptionalPackDecisionPort
 import com.browntowndev.enclave.application.port.media.LOCAL_ON_DEVICE_IMAGE_GENERATION_ENABLED
@@ -35,7 +33,6 @@ data class ModelPackSettingsRow(
     val isEligible: Boolean = true,
     /** SD 1.5 routes to the MNN CPU backend on this device (labels show "(CPU)"). */
     val sd15CpuFallbackActive: Boolean = false,
-    val decision: OptionalPackDecision = OptionalPackDecision.NOT_CHOSEN,
     val status: OptionalPackStatus = OptionalPackStatus.NOT_CHOSEN,
 )
 
@@ -49,9 +46,8 @@ open class GetModelPacksForSettingsUseCase
         private val utilityModelRepository: UtilityModelPort,
         private val capabilityPort: LocalImageGenerationCapabilityPort,
         private val optionalPackDecisionPort: OptionalPackDecisionPort,
-        private val modelDownloadOrchestrator: ModelDownloadOrchestratorPort,
     ) {
-        open suspend operator fun invoke(): List<ModelPackSettingsRow> {
+        open suspend operator fun invoke(failedDownloadShas: Set<String> = emptySet()): List<ModelPackSettingsRow> {
             if (!LOCAL_ON_DEVICE_IMAGE_GENERATION_ENABLED) {
                 return emptyList()
             }
@@ -71,10 +67,7 @@ open class GetModelPacksForSettingsUseCase
             val capabilities = capabilityPort.getCapabilities()
             val sd15CpuFallbackActive = LocalImageGenerationBackendLabels.sd15CpuFallbackActive(capabilities)
             val decisions = optionalPackDecisionPort.getDecisions()
-            val failedShas =
-                modelDownloadOrchestrator.downloadState.value.currentDownloads
-                    .filter { it.status == FileStatus.FAILED }
-                    .mapTo(mutableSetOf()) { it.sha256.lowercase() }
+            val failedShas = failedDownloadShas.mapTo(mutableSetOf()) { it.lowercase() }
 
             return packs.map { pack ->
                 val completeness =
@@ -115,7 +108,7 @@ open class GetModelPacksForSettingsUseCase
                     )
                 val showDownloadAction =
                     isEligible &&
-                        (decision == OptionalPackDecision.DECLINED || hasFailedDownload || needsDownloadAction)
+                        (hasFailedDownload || needsDownloadAction)
                 val displayPack =
                     if (pack.packId == LocalImagePackIds.SD15) {
                         pack.copy(
@@ -137,7 +130,6 @@ open class GetModelPacksForSettingsUseCase
                     disabledReason = disabledReason,
                     isEligible = isEligible,
                     sd15CpuFallbackActive = sd15CpuFallbackActive,
-                    decision = decision,
                     status = status,
                 )
             }
