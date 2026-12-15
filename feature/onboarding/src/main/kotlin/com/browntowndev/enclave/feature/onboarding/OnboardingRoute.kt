@@ -12,7 +12,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 fun OnboardingRoute(
-    onOnboardingComplete: (ModelChoice, Set<String>) -> Unit,
+    onOnboardingComplete: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: OnboardingViewModel = hiltViewModel(),
 ) {
@@ -21,7 +21,7 @@ fun OnboardingRoute(
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
-                is OnboardingEvent.NavigateToChat -> onOnboardingComplete(event.modelChoice, event.apiSlots.map { it.name }.toSet())
+                is OnboardingEvent.NavigateToChat -> onOnboardingComplete()
             }
         }
     }

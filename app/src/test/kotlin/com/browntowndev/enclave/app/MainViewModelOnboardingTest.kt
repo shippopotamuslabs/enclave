@@ -1,37 +1,8 @@
 package com.browntowndev.enclave.app
 
-import com.browntowndev.enclave.core.testing.FakeAuthManager
-import com.browntowndev.enclave.core.testing.FakeBiometricPort
-import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
-import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.core.testing.FakeInstalledAppVersionPort
-import com.browntowndev.enclave.core.testing.FakeSyncOrchestrator
-import com.browntowndev.enclave.core.testing.FakeUpdateCheckPreferencesPort
-import com.browntowndev.enclave.core.testing.FakeUpdateMetadataPort
-import com.browntowndev.enclave.core.testing.TestClock
-import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.application.usecase.FakeSettingsPort
-import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
-import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
-import com.browntowndev.enclave.application.usecase.security.DecryptBiometricDekUseCase
-import com.browntowndev.enclave.application.usecase.security.GetBiometricDecryptCipherUseCase
-import com.browntowndev.enclave.application.usecase.security.GetBiometricEncryptCipherUseCase
-import com.browntowndev.enclave.application.usecase.security.StoreBiometricDekUseCase
-import com.browntowndev.enclave.application.usecase.security.VaultSessionInteractor
-import com.browntowndev.enclave.application.usecase.update.CheckForAppUpdateUseCase
-import com.browntowndev.enclave.application.usecase.update.DismissAppUpdateUseCase
 import com.browntowndev.enclave.presentation.AppStartupState
-import com.browntowndev.enclave.presentation.MainViewModel
-import com.browntowndev.enclave.testing.FakeAdoptCloudVaultUseCase
-import com.browntowndev.enclave.testing.FakeBiometricCipherPort
-import com.browntowndev.enclave.testing.FakeBootstrapCloudVaultFromLocalUseCase
-import com.browntowndev.enclave.testing.FakeCreateVaultUseCase
-import com.browntowndev.enclave.testing.FakeDetectVaultReconciliationStateUseCase
-import com.browntowndev.enclave.testing.FakeInitializeModelsUseCase
-import com.browntowndev.enclave.testing.FakeLoggingPort
-import com.browntowndev.enclave.testing.FakeUnlockVaultUseCase
-import com.browntowndev.enclave.testing.FakeViewModelErrorHandler
+import com.browntowndev.enclave.testing.MainViewModelTestFixture
 import com.browntowndev.enclave.testing.emptyModelsResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -59,58 +30,12 @@ class MainViewModelOnboardingTest {
         runTest(testDispatcher) {
             // Given: FakeSettingsPort that emits SettingsData(onboardingCompleted = false)
             // The default FakeSettingsPort already emits onboardingCompleted = false
-            val fakeSettingsRepository = FakeSettingsPort()
+            val fixture = MainViewModelTestFixture()
+            fixture.fakeInitializeModelsUseCase.result = emptyModelsResult()
+            fixture.cryptoManager.hasCachedKeyValue = true
 
-            val initializeModelsUseCase =
-                FakeInitializeModelsUseCase().apply { result = emptyModelsResult() }
-
-            // Default FakeAuthManager is Unauthenticated.
-            val authManager = FakeAuthManager()
-            val cryptoManager = FakeCryptoManagerPort().apply { hasCachedKeyValue = true }
-            val cloudSyncPort = FakeCloudSyncPort()
-            val vaultMetadataPort = FakeVaultMetadataPort()
-            val biometricPort = FakeBiometricPort()
-            val cipherPort = FakeBiometricCipherPort()
-            val loggingPort = FakeLoggingPort()
-            val errorHandler = FakeViewModelErrorHandler()
-
-            // When: MainViewModel is constructed with the fake settings (onboardingCompleted=false)
-            // ENC-24: ports are wrapped in VaultSessionInteractor + cipher use cases.
-            val viewModel =
-                MainViewModel(
-                    getAuthStateUseCase = GetAuthStateUseCase(authManager),
-                    loginWithGoogleUseCase = LoginWithGoogleUseCase(authManager),
-                    initializeModelsUseCase = initializeModelsUseCase,
-                    vaultSession =
-                        VaultSessionInteractor(
-                            cryptoManager = cryptoManager,
-                            cloudSyncPort = cloudSyncPort,
-                            vaultMetadataPort = vaultMetadataPort,
-                            biometricPort = biometricPort,
-                            settingsRepository = fakeSettingsRepository,
-                            syncOrchestrator = FakeSyncOrchestrator(),
-                        ),
-                    getBiometricEncryptCipherUseCase = GetBiometricEncryptCipherUseCase(cipherPort),
-                    getBiometricDecryptCipherUseCase = GetBiometricDecryptCipherUseCase(cipherPort),
-                    storeBiometricDekUseCase = StoreBiometricDekUseCase(cipherPort),
-                    decryptBiometricDekUseCase = DecryptBiometricDekUseCase(cipherPort),
-                    createVaultUseCase = FakeCreateVaultUseCase(),
-                    unlockVaultUseCase = FakeUnlockVaultUseCase(),
-                    detectVaultReconciliationStateUseCase = FakeDetectVaultReconciliationStateUseCase(),
-                    adoptCloudVaultUseCase = FakeAdoptCloudVaultUseCase(),
-                    bootstrapCloudVaultFromLocalUseCase = FakeBootstrapCloudVaultFromLocalUseCase(),
-                    loggingPort = loggingPort,
-                    errorHandler = errorHandler,
-                    checkForAppUpdateUseCase =
-                        CheckForAppUpdateUseCase(
-                            FakeUpdateMetadataPort(),
-                            FakeInstalledAppVersionPort(),
-                            FakeUpdateCheckPreferencesPort(),
-                            TestClock(),
-                        ),
-                    dismissAppUpdateUseCase =
-                        DismissAppUpdateUseCase(FakeUpdateCheckPreferencesPort()),
-                )
+            // When: MainViewModel is constructed with onboardingCompleted = false
+            val viewModel = fixture.createViewModel()
 
             advanceUntilIdle()
 

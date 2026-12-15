@@ -85,7 +85,10 @@ class FakeModelFileScanner : ModelFileScannerPort {
     val deletedModelIds = mutableListOf<LocalModelId>()
     val deletedFileNames = mutableListOf<String>()
 
-    /** Result returned by [scanAndCreateDirIfNotExist]; defaults to the historical all-valid scan. */
+    /** Optional file-name allowlist; when non-null, only unlisted expected files are reported missing. */
+    var presentFileNames: Set<String>? = null
+
+    /** Result returned by [scanAndCreateDirIfNotExist] when [presentFileNames] is null. */
     var scanResult: ModelScanResult =
         ModelScanResult(missingModels = emptyList(), partialDownloads = emptyMap(), allValid = true)
 
@@ -97,7 +100,14 @@ class FakeModelFileScanner : ModelFileScannerPort {
         utilityAssets: List<LocalModelAsset>,
     ): ModelScanResult {
         scanCalls += expectedModels to utilityAssets
-        return scanResult
+        val present = presentFileNames ?: return scanResult
+        val allExpected = (expectedModels.values + utilityAssets).distinctBy { it.metadata.sha256 }
+        val missing = allExpected.filter { it.metadata.localFileName !in present }
+        return ModelScanResult(
+            missingModels = missing,
+            partialDownloads = emptyMap(),
+            allValid = missing.isEmpty(),
+        )
     }
 
     override suspend fun deleteModelFile(localModelId: LocalModelId) {

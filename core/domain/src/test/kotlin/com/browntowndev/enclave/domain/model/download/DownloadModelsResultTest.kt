@@ -59,7 +59,7 @@ class DownloadModelsResultTest {
     }
 
     @Test
-    fun `essentialsOnly strips optional assets from download demand while preserving essentials and metadata`() {
+    fun `retainEssentialsOnly strips optional assets from download demand while preserving essentials and metadata`() {
         val whisper = ModelPackTestFixtures.whisperAsset()
         val juggernaut = ModelPackTestFixtures.juggernautDiffusionAsset()
         val juggernautQnn = ModelPackTestFixtures.juggernautQnnPackUtilityAsset()
@@ -91,7 +91,7 @@ class DownloadModelsResultTest {
                 imageEditPackMemberSha256s = setOf(juggernaut.metadata.sha256),
             )
 
-        val filtered = result.essentialsOnly()
+        val filtered = DownloadModelsResultFilter.retainEssentialsOnly(result)
 
         assertTrue(filtered.allModels.isEmpty())
         assertEquals(listOf(whisper), filtered.utilityAssets)
@@ -106,7 +106,7 @@ class DownloadModelsResultTest {
     }
 
     @Test
-    fun `essentialsOnly marks scanResult allValid true when only optional files were missing`() {
+    fun `retainEssentialsOnly marks scanResult allValid true when only optional files were missing`() {
         val juggernaut = ModelPackTestFixtures.juggernautDiffusionAsset()
         val result =
             DownloadModelsResult(
@@ -121,7 +121,7 @@ class DownloadModelsResultTest {
                     ),
             )
 
-        val filtered = result.essentialsOnly()
+        val filtered = DownloadModelsResultFilter.retainEssentialsOnly(result)
 
         assertTrue(filtered.modelsToDownload.isEmpty())
         assertTrue(filtered.scanResult.missingModels.isEmpty())
@@ -131,7 +131,7 @@ class DownloadModelsResultTest {
     }
 
     @Test
-    fun `essentialsOnly preserves directoryError and keeps allValid false`() {
+    fun `retainEssentialsOnly preserves directoryError and keeps allValid false`() {
         val result =
             DownloadModelsResult(
                 allModels = emptyMap(),
@@ -145,7 +145,7 @@ class DownloadModelsResultTest {
                     ),
             )
 
-        val filtered = result.essentialsOnly()
+        val filtered = DownloadModelsResultFilter.retainEssentialsOnly(result)
 
         assertTrue(filtered.scanResult.directoryError)
         assertFalse(filtered.scanResult.allValid)

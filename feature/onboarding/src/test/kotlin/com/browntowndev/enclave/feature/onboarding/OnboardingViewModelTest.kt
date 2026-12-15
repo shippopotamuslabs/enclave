@@ -404,12 +404,7 @@ class OnboardingViewModelTest {
                 assertTrue(fakeSettingsRepository.ageConfirmed)
                 assertTrue(fakeSettingsRepository.onboardingCompleted)
 
-                val event = awaitItem() as OnboardingEvent.NavigateToChat
-                assertEquals(ModelChoice.API, event.modelChoice)
-                val expectedSlots =
-                    BulkAssignApiProviderUseCase.TEXT_SLOTS.toSet() +
-                        ModelType.VISION + ModelType.IMAGE_GENERATION + ModelType.IMAGE_EDIT
-                assertEquals(expectedSlots, event.apiSlots)
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
 
                 val state = viewModel.uiState.value
                 assertFalse(state.isSaving)
@@ -443,9 +438,7 @@ class OnboardingViewModelTest {
                 assertEquals(0, fakeBulkAssign.callCount)
                 assertTrue(fakeSettingsRepository.onboardingCompleted)
 
-                val event = awaitItem() as OnboardingEvent.NavigateToChat
-                assertEquals(ModelChoice.LOCAL, event.modelChoice)
-                assertEquals(emptySet<ModelType>(), event.apiSlots)
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
 
                 cancelAndIgnoreRemainingEvents()
             }
@@ -554,12 +547,7 @@ class OnboardingViewModelTest {
                 viewModel.onCompleteOnboarding()
                 advanceUntilIdle()
 
-                val event = awaitItem() as OnboardingEvent.NavigateToChat
-                assertEquals(ModelChoice.API, event.modelChoice)
-                val expectedSlots =
-                    BulkAssignApiProviderUseCase.TEXT_SLOTS.toSet() +
-                        ModelType.VISION + ModelType.IMAGE_GENERATION + ModelType.IMAGE_EDIT
-                assertEquals(expectedSlots, event.apiSlots)
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
 
                 cancelAndIgnoreRemainingEvents()
             }
@@ -581,9 +569,7 @@ class OnboardingViewModelTest {
                 viewModel.onCompleteOnboarding()
                 advanceUntilIdle()
 
-                val event = awaitItem() as OnboardingEvent.NavigateToChat
-                assertEquals(ModelChoice.LOCAL, event.modelChoice)
-                assertEquals(emptySet<ModelType>(), event.apiSlots)
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
 
                 cancelAndIgnoreRemainingEvents()
             }
@@ -673,11 +659,7 @@ class OnboardingViewModelTest {
                 assertEquals("openai", savedMediaAsset.credentialAlias)
 
                 assertTrue(fakeSettingsRepository.onboardingCompleted)
-                val event = awaitItem() as OnboardingEvent.NavigateToChat
-                assertEquals(ModelChoice.API, event.modelChoice)
-                val expectedSlots = BulkAssignApiProviderUseCase.TEXT_SLOTS.toSet() +
-                    ModelType.VISION + ModelType.IMAGE_GENERATION + ModelType.IMAGE_EDIT
-                assertEquals(expectedSlots, event.apiSlots)
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
         }
@@ -685,8 +667,8 @@ class OnboardingViewModelTest {
     // -------- ENC-767 LOCAL + media draft --------
 
     @Test
-    @DisplayName("ENC-767 — LOCAL choice with media draft emits image apiSlots")
-    fun `ENC-767 LOCAL with media draft emits image apiSlots`() =
+    @DisplayName("OB-LOCAL-MEDIA — LOCAL choice with media draft saves media provider and emits NavigateToChat")
+    fun `LOCAL with media draft emits NavigateToChat`() =
         runTest {
             viewModel.onAgeConfirmedChange(true)
             viewModel.onTosAcceptedChange(true)
@@ -716,12 +698,7 @@ class OnboardingViewModelTest {
                 viewModel.onCompleteOnboarding()
                 advanceUntilIdle()
 
-                val event = awaitItem() as OnboardingEvent.NavigateToChat
-                assertEquals(ModelChoice.LOCAL, event.modelChoice)
-                assertEquals(
-                    setOf(ModelType.IMAGE_GENERATION, ModelType.IMAGE_EDIT),
-                    event.apiSlots,
-                )
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
 
                 cancelAndIgnoreRemainingEvents()
             }
@@ -758,9 +735,7 @@ class OnboardingViewModelTest {
 
                 assertTrue(fakeSettingsRepository.onboardingCompleted)
                 assertTrue(fakeSettingsRepository.ageConfirmed)
-                val event = awaitItem() as OnboardingEvent.NavigateToChat
-                assertEquals(ModelChoice.RESTORED, event.modelChoice)
-                assertEquals(emptySet<ModelType>(), event.apiSlots)
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
                 assertEquals(0, fakeBulkAssign.callCount)
                 cancelAndIgnoreRemainingEvents()
             }
@@ -1243,17 +1218,13 @@ class OnboardingViewModelTest {
                     ),
                     fakeSetDefaultModel.calls.toSet(),
                 )
-                val event = awaitItem() as OnboardingEvent.NavigateToChat
-                assertEquals(
-                    setOf(ModelType.IMAGE_GENERATION, ModelType.IMAGE_EDIT),
-                    event.apiSlots,
-                )
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
         }
 
     @Test
-    fun `media MUSIC capability derives MUSIC slot alongside local-image suppression slots` () =
+    fun `media MUSIC capability leaves image slots unassigned and emits NavigateToChat`() =
         runTest {
             viewModel.onAgeConfirmedChange(true)
             viewModel.onTosAcceptedChange(true)
@@ -1276,11 +1247,7 @@ class OnboardingViewModelTest {
                 advanceUntilIdle()
 
                 assertTrue(fakeSetDefaultModel.calls.isEmpty())
-                val event = awaitItem() as OnboardingEvent.NavigateToChat
-                assertEquals(
-                    setOf(ModelType.MUSIC_GENERATION, ModelType.IMAGE_GENERATION, ModelType.IMAGE_EDIT),
-                    event.apiSlots,
-                )
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
         }
@@ -1430,7 +1397,7 @@ class OnboardingViewModelTest {
                     ),
                     fakeSetDefaultModel.calls,
                 )
-                awaitItem() as OnboardingEvent.NavigateToChat
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
         }

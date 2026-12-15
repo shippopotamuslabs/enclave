@@ -158,21 +158,18 @@ class DownloadViewModel
             )
 
         init {
-            // Re-sync the orchestrator with this screen's modelsResult before downloads begin
-            // so retry/mobile-data paths reflect the current startup state without cancelling
-            // any download chain already in progress.
-            val currentStatus = modelDownloadOrchestrator.downloadState.value.status
-            val downloadsInProgress =
-                currentStatus == DownloadStatus.DOWNLOADING ||
-                    currentStatus == DownloadStatus.FINALIZING ||
-                    currentStatus == DownloadStatus.PAUSED
-            if (!downloadsInProgress) {
-                modelDownloadOrchestrator.initializeWithStartupResult(modelsResult)
-            }
-
-            // If there's an initial error from app initialization, set it and skip download logic
-            // Don't try to download - let the user retry manually
+            // If there's an initial error from app initialization, InitializeModelsUseCase did not
+            // populate the orchestrator and ModelDownloadScreen passed fallbackDownloadModelsResult().
+            // Seed the orchestrator only on this error path (and skip when downloads are in flight).
             if (initialErrorMessage != null) {
+                val currentStatus = modelDownloadOrchestrator.downloadState.value.status
+                val downloadsInProgress =
+                    currentStatus == DownloadStatus.DOWNLOADING ||
+                        currentStatus == DownloadStatus.FINALIZING ||
+                        currentStatus == DownloadStatus.PAUSED
+                if (!downloadsInProgress) {
+                    modelDownloadOrchestrator.initializeWithStartupResult(modelsResult)
+                }
                 loggingPort.debug(TAG, "[TRACE] init: App initialization failed, setting error and skipping download")
                 errorHandler.handleError(
                     ViewModelErrorRequest(

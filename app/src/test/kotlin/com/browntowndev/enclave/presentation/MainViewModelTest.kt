@@ -1,58 +1,20 @@
 package com.browntowndev.enclave.presentation
 
-import com.browntowndev.enclave.core.testing.FakeAuthManager
-import com.browntowndev.enclave.core.testing.FakeBiometricPort
-import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
-import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
-import com.browntowndev.enclave.core.testing.FakeSyncOrchestrator
-import com.browntowndev.enclave.core.testing.FakeInstalledAppVersionPort
-import com.browntowndev.enclave.core.testing.FakeUpdateCheckPreferencesPort
-import com.browntowndev.enclave.core.testing.FakeUpdateMetadataPort
-import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.core.testing.TestClock
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.security.VaultAadContexts
+import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.auth.UserProfile
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.repository.CloudSyncPort
-import com.browntowndev.enclave.application.port.repository.SettingsPort
-import com.browntowndev.enclave.application.port.repository.SyncOrchestrator
 import com.browntowndev.enclave.application.port.repository.SyncProgress
-import com.browntowndev.enclave.application.port.security.BiometricPort
-import com.browntowndev.enclave.application.port.security.CryptoManagerPort
-import com.browntowndev.enclave.application.port.security.VaultMetadataPort
-import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
-import com.browntowndev.enclave.application.usecase.FakeSettingsPort
-import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
-import com.browntowndev.enclave.application.usecase.download.InitializeModelsUseCase
-import com.browntowndev.enclave.application.usecase.security.DecryptBiometricDekUseCase
-import com.browntowndev.enclave.application.usecase.security.GetBiometricDecryptCipherUseCase
-import com.browntowndev.enclave.application.usecase.security.GetBiometricEncryptCipherUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
-import com.browntowndev.enclave.application.usecase.security.StoreBiometricDekUseCase
-import com.browntowndev.enclave.application.usecase.security.UnlockVaultUseCase
 import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
-import com.browntowndev.enclave.application.usecase.security.VaultSessionInteractor
-import com.browntowndev.enclave.application.usecase.update.CheckForAppUpdateUseCase
-import com.browntowndev.enclave.application.usecase.update.DismissAppUpdateUseCase
-import com.browntowndev.enclave.testing.FakeAdoptCloudVaultUseCase
-import com.browntowndev.enclave.testing.FakeBiometricCipherPort
-import com.browntowndev.enclave.testing.FakeBootstrapCloudVaultFromLocalUseCase
-import com.browntowndev.enclave.testing.FakeCreateVaultUseCase
-import com.browntowndev.enclave.testing.FakeDetectVaultReconciliationStateUseCase
-import com.browntowndev.enclave.testing.FakeInitializeModelsUseCase
-import com.browntowndev.enclave.testing.FakeLoggingPort
-import com.browntowndev.enclave.testing.FakeStartCloudSyncListeningUseCase
-import com.browntowndev.enclave.testing.FakeUnlockVaultUseCase
-import com.browntowndev.enclave.testing.FakeViewModelErrorHandler
+import com.browntowndev.enclave.testing.MainViewModelTestFixture
 import javax.crypto.Cipher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -87,27 +49,26 @@ class MainViewModelTest {
     @RegisterExtension
     val mainDispatcherRule = MainDispatcherRule(testDispatcher)
 
-    // ENC-27/28: recorded invocations replace MockK verify/coVerify/coVerifyOrder.
-    private val events = mutableListOf<String>()
+    private val fixture = MainViewModelTestFixture()
 
-    private val authManager = FakeAuthManager()
-    private val getAuthStateUseCase = GetAuthStateUseCase(authManager)
-    private val initializeModelsUseCase = FakeInitializeModelsUseCase(events)
-    private val cryptoManager = FakeCryptoManagerPort()
-    private val cloudSyncPort = FakeCloudSyncPort()
-    private val vaultMetadataPort = FakeVaultMetadataPort()
-    private val biometricPort = FakeBiometricPort()
-    private val cipherPort = FakeBiometricCipherPort()
-    private val createVaultUseCase = FakeCreateVaultUseCase()
-    private val unlockVaultUseCase = FakeUnlockVaultUseCase()
-    private val detectVaultReconciliationStateUseCase = FakeDetectVaultReconciliationStateUseCase()
-    private val adoptCloudVaultUseCase = FakeAdoptCloudVaultUseCase(events)
-    private val bootstrapCloudVaultFromLocalUseCase = FakeBootstrapCloudVaultFromLocalUseCase(events)
-    private val startCloudSyncListeningUseCase = FakeStartCloudSyncListeningUseCase(events)
-    private val loggingPort = FakeLoggingPort()
-    private val errorHandler = FakeViewModelErrorHandler()
-    private val syncOrchestrator = FakeSyncOrchestrator()
-    private val loginWithGoogleUseCase = LoginWithGoogleUseCase(authManager)
+    // ENC-27/28: recorded invocations replace MockK verify/coVerify/coVerifyOrder.
+    private val events get() = fixture.events
+    private val authManager get() = fixture.authManager
+    private val initializeModelsUseCase get() = fixture.fakeInitializeModelsUseCase
+    private val cryptoManager get() = fixture.cryptoManager
+    private val cloudSyncPort get() = fixture.cloudSyncPort
+    private val vaultMetadataPort get() = fixture.vaultMetadataPort
+    private val biometricPort get() = fixture.biometricPort
+    private val cipherPort get() = fixture.cipherPort
+    private val createVaultUseCase get() = fixture.createVaultUseCase
+    private val unlockVaultUseCase get() = fixture.unlockVaultUseCase
+    private val detectVaultReconciliationStateUseCase get() = fixture.detectVaultReconciliationStateUseCase
+    private val adoptCloudVaultUseCase get() = fixture.adoptCloudVaultUseCase
+    private val bootstrapCloudVaultFromLocalUseCase get() = fixture.bootstrapCloudVaultFromLocalUseCase
+    private val startCloudSyncListeningUseCase get() = fixture.startCloudSyncListeningUseCase
+    private val loggingPort get() = fixture.loggingPort
+    private val errorHandler get() = fixture.errorHandler
+    private val syncOrchestrator get() = fixture.syncOrchestrator
     private val initializedModelsResult =
         DownloadModelsResult(
             allModels = emptyMap(),
@@ -120,70 +81,11 @@ class MainViewModelTest {
                 ),
         )
 
-    private val settingsRepository = FakeSettingsPort()
+    private val settingsRepository get() = fixture.settingsPort
     private lateinit var viewModel: MainViewModel
     private var workerStartCloudSyncUseCase: StartCloudSyncListeningUseCase = startCloudSyncListeningUseCase
 
-    private fun createViewModel(
-        getAuthState: GetAuthStateUseCase = getAuthStateUseCase,
-        loginWithGoogle: LoginWithGoogleUseCase = loginWithGoogleUseCase,
-        initializeModels: InitializeModelsUseCase = initializeModelsUseCase,
-        crypto: CryptoManagerPort = cryptoManager,
-        cloudSync: CloudSyncPort = cloudSyncPort,
-        vaultMetadata: VaultMetadataPort = vaultMetadataPort,
-        biometric: BiometricPort = biometricPort,
-        createVault: com.browntowndev.enclave.application.usecase.security.CreateVaultUseCase = createVaultUseCase,
-        unlockVault: UnlockVaultUseCase = unlockVaultUseCase,
-        detectReconciliation: com.browntowndev.enclave.application.usecase.security.DetectVaultReconciliationStateUseCase =
-            detectVaultReconciliationStateUseCase,
-        adoptCloud: com.browntowndev.enclave.application.usecase.security.AdoptCloudVaultUseCase = adoptCloudVaultUseCase,
-        bootstrapCloud: com.browntowndev.enclave.application.usecase.security.BootstrapCloudVaultFromLocalUseCase =
-            bootstrapCloudVaultFromLocalUseCase,
-        logging: LoggingPort = loggingPort,
-        errHandler: ViewModelErrorHandler = errorHandler,
-        settings: SettingsPort = settingsRepository,
-        syncOrch: SyncOrchestrator = syncOrchestrator,
-        checkUpdate: CheckForAppUpdateUseCase =
-            CheckForAppUpdateUseCase(
-                FakeUpdateMetadataPort(),
-                FakeInstalledAppVersionPort(),
-                FakeUpdateCheckPreferencesPort(),
-                TestClock(),
-            ),
-        dismissUpdate: DismissAppUpdateUseCase =
-            DismissAppUpdateUseCase(FakeUpdateCheckPreferencesPort()),
-    ): MainViewModel {
-        // ENC-24: the ViewModel depends on VaultSessionInteractor + biometric cipher
-        // use cases; tests fake the underlying ports and wrap them here.
-        val vaultSession =
-            VaultSessionInteractor(
-                cryptoManager = crypto,
-                cloudSyncPort = cloudSync,
-                vaultMetadataPort = vaultMetadata,
-                biometricPort = biometric,
-                settingsRepository = settings,
-                syncOrchestrator = syncOrch,
-            )
-        return MainViewModel(
-            getAuthState,
-            loginWithGoogle,
-            initializeModels,
-            vaultSession,
-            GetBiometricEncryptCipherUseCase(cipherPort),
-            GetBiometricDecryptCipherUseCase(cipherPort),
-            StoreBiometricDekUseCase(cipherPort),
-            DecryptBiometricDekUseCase(cipherPort),
-            createVault,
-            unlockVault,
-            detectReconciliation,
-            adoptCloud,
-            bootstrapCloud,
-            logging,
-            errHandler,
-            checkUpdate,
-            dismissUpdate,
-        )
-    }
+    private fun createViewModel(): MainViewModel = fixture.createViewModel()
 
     @BeforeEach
     fun setUp() {

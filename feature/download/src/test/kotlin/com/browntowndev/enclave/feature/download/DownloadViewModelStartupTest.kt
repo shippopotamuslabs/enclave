@@ -113,15 +113,14 @@ class DownloadViewModelStartupTest {
         }
 
     @Test
-    @DisplayName("init re-initializes orchestrator with the (filtered) modelsResult before downloads start")
-    fun init_reInitializesOrchestratorWithFilteredResult() =
+    @DisplayName("init leaves orchestrator cache intact on normal path before downloads start")
+    fun init_doesNotReInitializeOrchestratorOnNormalPath() =
         runTest {
             val viewModel = createViewModel(autoStartDownloads = false)
             advanceUntilIdle()
 
-            // The VM must push its modelsResult back into the orchestrator so the cached
-            // startupModelsResult and currentDownloads reflect API-onboarding suppression.
-            assertEquals(listOf(modelsResult), orchestrator.initializeCalls)
+            // InitializeModelsUseCase already populated the orchestrator on the normal startup path.
+            assertTrue(orchestrator.initializeCalls.isEmpty())
             assertEquals(DownloadStatusUi.IDLE, viewModel.uiState.value.status)
         }
 
@@ -131,7 +130,28 @@ class DownloadViewModelStartupTest {
         runTest {
             // Simulate an orchestrator already mid-download (e.g. VM recreated by a running app).
             downloadStateFlow.value = DownloadState(status = DownloadStatus.DOWNLOADING)
-            val viewModel = createViewModel(autoStartDownloads = false)
+            val viewModel =
+                DownloadViewModel(
+                    modelDownloadOrchestrator = orchestrator,
+                    observeDownloadWork =
+                        com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(
+                            com.browntowndev.enclave.core.testing.download
+                                .FakeDownloadWorkObserverPort(),
+                        ),
+                    parseDownloadProgress =
+                        com.browntowndev.enclave.application.usecase.download.ParseDownloadProgressUseCase(
+                            object : com.browntowndev.enclave.application.port.download.DownloadProgressParserPort {
+                                override suspend fun parseProgress(
+                                    currentDownloads: List<com.browntowndev.enclave.domain.model.download.FileProgress>,
+                                ) = null
+                            },
+                        ),
+                    errorHandler = errorHandler,
+                    loggingPort = FakeLoggingPort(),
+                    modelsResult = modelsResult,
+                    initialErrorMessage = "boom",
+                    autoStartDownloads = false,
+                )
             advanceUntilIdle()
 
             // Re-init must be skipped to avoid cancelling in-flight WorkManager jobs.
@@ -140,7 +160,7 @@ class DownloadViewModelStartupTest {
         }
 
     @Test
-    @DisplayName("init re-initializes orchestrator even when an initial error is present")
+    @DisplayName("init re-initializes orchestrator when an initial error is present")
     fun init_reInitializesOrchestratorOnErrorMessagePath() =
         runTest {
             val viewModel =
@@ -167,8 +187,8 @@ class DownloadViewModelStartupTest {
                 )
             advanceUntilIdle()
 
-            // Even on the error path, the cache must be refreshed so a later Retry uses the
-            // filtered set rather than the unfiltered startup snapshot.
+            // On the error path, InitializeModelsUseCase did not populate the orchestrator, so
+            // init seeds it with the fallback modelsResult before surfacing the error.
             assertEquals(listOf(modelsResult), orchestrator.initializeCalls)
             assertEquals(listOf("boom"), orchestrator.setErrorCalls)
         }

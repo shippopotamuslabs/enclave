@@ -30,6 +30,7 @@ import com.browntowndev.enclave.application.usecase.update.DismissAppUpdateUseCa
 import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.presentation.navigation.Routes
+import com.browntowndev.enclave.presentation.navigation.requiresDownloadScreen
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,9 +74,7 @@ sealed interface AppStartupState {
             get() =
                 when {
                     !onboardingCompleted -> Routes.ONBOARDING
-                    initializationError != null ||
-                        modelsResult == null ||
-                        modelsResult.hasMissingEssentials -> Routes.MODEL_DOWNLOAD
+                    modelsResult.requiresDownloadScreen(initializationError) -> Routes.MODEL_DOWNLOAD
                     else -> Routes.CHAT
                 }
     }

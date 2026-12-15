@@ -26,19 +26,41 @@ object LocalImagePackDownloadPolicy {
         var current = result
         if (suppressImageGenerationSlot) {
             current =
-                LocalImagePackMemberFilter.excludePackMembersForSlot(
+                DownloadModelsResultFilter.excludePackMembersForSlot(
                     ModelType.IMAGE_GENERATION,
                     current,
                 )
         }
         if (suppressImageEditSlot) {
             current =
-                LocalImagePackMemberFilter.excludePackMembersForSlot(
+                DownloadModelsResultFilter.excludePackMembersForSlot(
                     ModelType.IMAGE_EDIT,
                     current,
                 )
         }
         return current
+    }
+
+    /**
+     * Applies slot download suppression (when directory creation succeeded) followed by
+     * essentials-only filtering so startup demand never includes optional packs or models.
+     */
+    fun applyStartupDownloadPolicy(
+        result: DownloadModelsResult,
+        suppressImageGenerationSlot: Boolean,
+        suppressImageEditSlot: Boolean,
+    ): DownloadModelsResult {
+        val afterSuppression =
+            if (result.scanResult.directoryError) {
+                result
+            } else {
+                applySlotDownloadSuppression(
+                    result = result,
+                    suppressImageGenerationSlot = suppressImageGenerationSlot,
+                    suppressImageEditSlot = suppressImageEditSlot,
+                )
+            }
+        return DownloadModelsResultFilter.retainEssentialsOnly(afterSuppression)
     }
 
     fun applyTierAwareFilter(

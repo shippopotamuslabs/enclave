@@ -95,16 +95,15 @@ fun EnclaveNavGraph(
         startDestination = startDestination,
     ) {
         onboardingNavGraph(
-            onOnboardingComplete = { _, _ ->
-                val needsDownload = errorMessage != null || modelsResult?.hasMissingEssentials == true
-                if (needsDownload) {
-                    navController.navigate(Routes.MODEL_DOWNLOAD) {
-                        popUpTo(Routes.ONBOARDING) { inclusive = true }
+            onOnboardingComplete = {
+                val targetRoute =
+                    if (modelsResult.requiresDownloadScreen(errorMessage)) {
+                        Routes.MODEL_DOWNLOAD
+                    } else {
+                        Routes.CHAT
                     }
-                } else {
-                    navController.navigate(Routes.CHAT) {
-                        popUpTo(Routes.ONBOARDING) { inclusive = true }
-                    }
+                navController.navigate(targetRoute) {
+                    popUpTo(Routes.ONBOARDING) { inclusive = true }
                 }
             },
         )

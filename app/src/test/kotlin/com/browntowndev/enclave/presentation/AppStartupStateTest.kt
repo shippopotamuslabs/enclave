@@ -11,7 +11,10 @@ import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.presentation.navigation.Routes
+import com.browntowndev.enclave.presentation.navigation.requiresDownloadScreen
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class AppStartupStateTest {
@@ -83,6 +86,16 @@ class AppStartupStateTest {
             )
 
         assertEquals(Routes.CHAT, readyState.initialRoute)
+    }
+
+    @Test
+    fun `requiresDownloadScreen matches startup gate rules`() {
+        val nullResult: DownloadModelsResult? = null
+        assertTrue(nullResult.requiresDownloadScreen(initializationError = null))
+        assertTrue(modelsResult(modelsToDownload = emptyList()).requiresDownloadScreen("Error"))
+        assertTrue(modelsResult(modelsToDownload = listOf(essentialAsset())).requiresDownloadScreen(null))
+        assertFalse(modelsResult(modelsToDownload = listOf(optionalAsset())).requiresDownloadScreen(null))
+        assertFalse(modelsResult(modelsToDownload = emptyList()).requiresDownloadScreen(null))
     }
 
     private fun modelsResult(modelsToDownload: List<LocalModelAsset>): DownloadModelsResult =
