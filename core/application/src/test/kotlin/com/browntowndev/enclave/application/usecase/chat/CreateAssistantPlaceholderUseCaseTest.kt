@@ -1,27 +1,23 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
 class CreateAssistantPlaceholderUseCaseTest {
     private lateinit var messageRepository: FakeMessagePort
-    private lateinit var chatRepository: FakeChatPort
     private lateinit var useCase: CreateAssistantPlaceholderUseCase
 
     @BeforeEach
     fun setUp() {
         messageRepository = FakeMessagePort()
-        chatRepository = FakeChatPort()
-        useCase = CreateAssistantPlaceholderUseCase(messageRepository, chatRepository)
+        useCase = CreateAssistantPlaceholderUseCase(messageRepository)
     }
 
     @Test
@@ -55,16 +51,4 @@ class CreateAssistantPlaceholderUseCaseTest {
             assertEquals(MessageId("fixed-asst-id"), messageRepository.messages().single().id)
         }
 
-    @Test
-    @DisplayName("OSDA-D-07 — assistant save never creates chat")
-    fun osdaD07_noChatCreation() =
-        runTest {
-            useCase.invoke(
-                chatId = ChatId("chat-1"),
-                userMessageCreatedAtMillis = 1_700_000_000_000,
-                assistantMessageId = MessageId("asst-pre-1"),
-            )
-
-            assertTrue(chatRepository.chats().isEmpty())
-        }
 }

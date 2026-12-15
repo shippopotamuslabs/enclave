@@ -113,14 +113,6 @@ internal object RemoteModelCatalogMapper {
             ?: throw IllegalArgumentException("Unknown CatalogAssetRequirement in model catalog: $wireValue")
 
     private fun requireModelFileFormat(wireValue: String): ModelFileFormat =
-        when (wireValue) {
-            "LITERTLM" -> ModelFileFormat.LITERTLM
-            "LITERT" -> ModelFileFormat.LITERT_ALIAS
-            "GGUF" -> ModelFileFormat.GGUF
-            "BIN" -> ModelFileFormat.BIN
-            "ONNX" -> ModelFileFormat.ONNX
-            "SAFETENSORS" -> ModelFileFormat.SAFETENSORS
-            "TXT" -> ModelFileFormat.TXT
-            else -> throw IllegalArgumentException("Unknown ModelFileFormat in model catalog: $wireValue")
-        }
+        ModelFileFormat.fromApiValue(wireValue)
+            ?: throw IllegalArgumentException("Unknown ModelFileFormat in model catalog: $wireValue")
 }

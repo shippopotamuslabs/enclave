@@ -5,9 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.ChatNavArgs
 
 object ChatNotificationDeepLink {
-    const val URI_PATTERN = "enclave://chat/{chatId}"
+    const val URI_PATTERN = "enclave://chat/{${ChatNavArgs.CHAT_ID}}"
 
     fun uriStringFor(chatId: ChatId): String = "enclave://chat/${chatId.value}"
 

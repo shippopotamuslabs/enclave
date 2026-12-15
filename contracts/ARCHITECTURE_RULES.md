@@ -26,8 +26,11 @@ graph and local decisions. Telemetry also enforces `TELEMETRY_POLICY.md`.
 :core:presentation:ui             -> core:application, core:domain, core:infrastructure:logging
 :core:support:testing             -> core:domain, core:application, core:presentation:ui,
                                      core:infrastructure:logging
-:llama-android / :local-image-gen-android -> native wrappers (standalone)
-:whisper-android                  -> core:domain + native (composite included build)
+:llama-android / :local-image-gen-android -> native wrappers (standalone); their only
+                                     consumer above is :core:infrastructure:inference
+:whisper-android                  -> composite included build (see settings.gradle.kts);
+                                     :app depends on it directly, not via
+                                     :core:infrastructure:inference (see app/build.gradle.kts)
 :core:domain                      -> nothing app/feature/infrastructure/application/UI/native
 :detekt-rules                     -> Detekt API only; not a runtime dependency
 ```
@@ -41,9 +44,12 @@ Root `./gradlew verifyModuleGraph` (run in CI's detekt job) fails on legacy
 ## Layer responsibilities
 
 - `:core:domain` — models, rules/policies/services, test fixtures. No use cases
-  or ports here; no Android/Compose/Hilt/Room/native types in public APIs.
+  or ports here; no Android/Compose/Hilt/Room/native types in public APIs. It
+  is an Android library module, not a pure JVM module (plugin applied in
+  `core/domain/build.gradle.kts`).
 - `:core:application` — every use case and outbound `*Port`. Depends on domain
-  only; no Android/storage/network types in APIs.
+  only; no Android/storage/network types in APIs. It is likewise an Android
+  library module (plugin applied in `core/application/build.gradle.kts`).
 - `:core:infrastructure:*` — port implementations (class names may keep
   `*Repository`), persistence, network, WorkManager, entity↔domain mapping.
   No Compose UI (`logging` is cross-cutting infrastructure, not a layer).

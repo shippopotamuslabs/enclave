@@ -337,7 +337,7 @@ class FakeSubmitPromptUseCase :
 
 /** Recording [CreateAssistantPlaceholderUseCase] fake (ENC-28). */
 class FakeCreateAssistantPlaceholderUseCase :
-    CreateAssistantPlaceholderUseCase(FakeMessagePort(), FakeChatPort()) {
+    CreateAssistantPlaceholderUseCase(FakeMessagePort()) {
     val calls = mutableListOf<MessageId>()
 
     override suspend fun invoke(

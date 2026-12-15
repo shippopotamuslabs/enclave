@@ -48,7 +48,7 @@ internal class UtilityModelSyncHandler(
         return UtilityModelEntity(
             id = UtilityModelId(doc.id),
             utilityType = utilityType,
-            modelFileFormat = ModelFileFormat.valueOf(doc.getString("model_file_format") ?: "GGUF"),
+            modelFileFormat = ModelFileFormat.valueOf(doc.getString("model_file_format") ?: ModelFileFormat.GGUF.apiValue),
             huggingFaceModelName = doc.getString("huggingface_model_name") ?: "",
             remoteFilename = doc.getString("remote_filename") ?: "",
             localFilename = doc.getString("local_filename") ?: "",

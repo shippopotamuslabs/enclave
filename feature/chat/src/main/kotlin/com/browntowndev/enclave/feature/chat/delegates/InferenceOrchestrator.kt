@@ -9,6 +9,7 @@ import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.application.usecase.chat.ChatInferenceErrorClassifier
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.ChatNavArgs
 import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.FileAttachment
@@ -160,7 +161,7 @@ open class InferenceOrchestrator
                         }
 
                     _currentChatId.value = userResult.chatId
-                    savedStateHandle["chatId"] = userResult.chatId.value
+                    savedStateHandle[ChatNavArgs.CHAT_ID] = userResult.chatId.value
 
                     val persistedUserMessage =
                         domainMessage.copy(
@@ -292,7 +293,7 @@ open class InferenceOrchestrator
          */
         fun adoptChatId(chatId: ChatId) {
             _currentChatId.value = chatId
-            savedStateHandle["chatId"] = chatId.value
+            savedStateHandle[ChatNavArgs.CHAT_ID] = chatId.value
         }
 
         fun syncActiveChatFromNavigation(navChatId: ChatId?) {
@@ -323,7 +324,7 @@ open class InferenceOrchestrator
             }
             _currentChatId.value = null
             _requestedTurnKey.value = null
-            savedStateHandle["chatId"] = null
+            savedStateHandle[ChatNavArgs.CHAT_ID] = null
         }
 
         fun cancelInference(scope: CoroutineScope) {
@@ -337,7 +338,7 @@ open class InferenceOrchestrator
         }
 
         /**
-         * Detach UI/session wiring when [ChatViewModel] is cleared (e.g. navigation away).
+         * Detach UI/session wiring when the chat view model is cleared (e.g. navigation away).
          * In-flight generation continues on [applicationScope]; [ActiveChatTurnSnapshotPort]
          * holds live state for reattachment when the user returns.
          */

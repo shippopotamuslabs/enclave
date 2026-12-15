@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.browntowndev.enclave.domain.theme.ColorMode
 import com.browntowndev.enclave.domain.theme.ThemeFamily
+import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
 import com.browntowndev.enclave.domain.theme.ThemePreferences
 import com.browntowndev.enclave.application.port.repository.ThemePreferencesPort
 import kotlinx.coroutines.flow.Flow
@@ -51,6 +52,6 @@ class DataStoreThemePreferencesRepository @Inject constructor(
     private companion object {
         val FAMILY_KEY = stringPreferencesKey("theme_family")
         val COLOR_MODE_KEY = stringPreferencesKey("theme_color_mode")
-        val LEGACY_THEME_KEY = stringPreferencesKey("settings_theme")
+        val LEGACY_THEME_KEY = stringPreferencesKey(SettingsPreferenceKeys.THEME)
     }
 }

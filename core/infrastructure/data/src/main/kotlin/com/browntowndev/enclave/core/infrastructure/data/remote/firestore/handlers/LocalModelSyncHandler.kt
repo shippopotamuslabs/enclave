@@ -43,7 +43,7 @@ internal class LocalModelSyncHandler(
     override fun fromFirestore(doc: DocumentSnapshot) =
         LocalModelEntity(
             id = LocalModelId(doc.id),
-            modelFileFormat = ModelFileFormat.valueOf(doc.getString("model_file_format") ?: "GGUF"),
+            modelFileFormat = ModelFileFormat.valueOf(doc.getString("model_file_format") ?: ModelFileFormat.GGUF.apiValue),
             displayName = doc.getString("display_name") ?: "",
             huggingFaceModelName = doc.getString("huggingface_model_name") ?: "",
             remoteFilename = doc.getString("remote_filename") ?: "",

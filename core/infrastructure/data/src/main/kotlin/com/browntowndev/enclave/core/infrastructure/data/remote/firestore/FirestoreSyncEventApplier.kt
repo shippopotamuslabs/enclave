@@ -56,7 +56,7 @@ internal class FirestoreSyncEventApplier(
         val applied =
             when (event.operation) {
                 "delete" -> {
-                    applyDelete(userId, event)
+                    applyDelete(event)
                     true
                 }
                 else -> applyUpsert(userId, event)
@@ -124,12 +124,7 @@ internal class FirestoreSyncEventApplier(
         return true
     }
 
-    private suspend fun applyDelete(
-        userId: String,
-        event: FirestoreSyncEvent,
-    ) {
-        @Suppress("UnusedPrivateMember")
-        val unused = userId
+    private suspend fun applyDelete(event: FirestoreSyncEvent) {
         localStore.withTransaction {
             localStore.delete(event.collectionPath, event.entityId)
         }

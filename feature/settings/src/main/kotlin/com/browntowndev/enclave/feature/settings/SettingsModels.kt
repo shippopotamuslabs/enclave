@@ -576,7 +576,7 @@ object MockSettingsData {
                 huggingFaceModelName = "meta-llama/Meta-Llama-3-8B-Instruct",
                 friendlyName = "Meta Llama 3 8B Instruct",
                 providerName = "meta-llama",
-                format = "GGUF",
+                format = MODEL_FORMAT_GGUF,
                 remoteFileName = "Meta-Llama-3-8B-Instruct-Q4_K_M.gguf",
                 sizeInBytes = 4_920_000_000L,
                 configurations =
@@ -607,7 +607,7 @@ object MockSettingsData {
                 huggingFaceModelName = "google/gemma-2-9b-it",
                 friendlyName = "gemma 2 9b it",
                 providerName = "google",
-                format = "GGUF",
+                format = MODEL_FORMAT_GGUF,
                 remoteFileName = "gemma-2-9b-it-Q4_K_M.gguf",
                 sizeInBytes = 5_400_000_000L,
                 configurations =

@@ -3,6 +3,7 @@ package com.browntowndev.enclave.presentation.navigation
 import androidx.compose.runtime.Composable
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
+import com.browntowndev.enclave.domain.model.chat.ChatNavArgs
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.feature.download.DownloadPlanRefresher
 
@@ -35,7 +36,7 @@ fun EnclaveNavGraph(
             onShowSnackbar = onShowSnackbar,
             onNavigateToImportedChat = { chatId ->
                 navController.navigate(
-                    Routes.CHAT_WITH_ID.replace("{chatId}", chatId.value),
+                    Routes.CHAT_WITH_ID.replace("{${ChatNavArgs.CHAT_ID}}", chatId.value),
                 ) {
                     popUpTo(Routes.SHARED_CHAT) { inclusive = true }
                 }
@@ -47,7 +48,7 @@ fun EnclaveNavGraph(
             onNavigateBack = { navController.popBackStack() },
             onNavigateToChat = { id ->
                 if (id != null) {
-                    navController.navigate(Routes.CHAT_WITH_ID.replace("{chatId}", id)) {
+                    navController.navigate(Routes.CHAT_WITH_ID.replace("{${ChatNavArgs.CHAT_ID}}", id)) {
                         openChatFromHistory()
                     }
                 } else {

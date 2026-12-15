@@ -42,6 +42,9 @@ class DownloadModelFilesUseCase
 
             /** Prefix of the per-file connection-reset failure text this use case produces. */
             const val CONNECTION_RESET_MESSAGE_PREFIX = "Connection reset"
+
+            /** Delay before the next attempt after a retryable per-file failure. */
+            const val RETRY_DELAY_MS = 500L
         }
 
         data class Outcome(
@@ -89,15 +92,15 @@ class DownloadModelFilesUseCase
                                     throw e
                                 } catch (e: FileDownloadException) {
                                     failures[spec.sha256] = errorMessageFor(e)
-                                    delay(500)
+                                    delay(RETRY_DELAY_MS)
                                     null
                                 } catch (e: SocketTimeoutException) {
                                     failures[spec.sha256] = "$TIMED_OUT_MESSAGE_PREFIX: ${e.message}"
-                                    delay(500)
+                                    delay(RETRY_DELAY_MS)
                                     null
                                 } catch (e: SocketException) {
                                     failures[spec.sha256] = "$CONNECTION_RESET_MESSAGE_PREFIX: ${e.message}"
-                                    delay(500)
+                                    delay(RETRY_DELAY_MS)
                                     null
                                 } catch (e: Exception) {
                                     failures[spec.sha256] = e.message ?: "Download failed"

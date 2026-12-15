@@ -145,14 +145,6 @@ object ToolEnvelopeParser {
 
     fun buildLocalToolResultMessage(resultJson: String): String = requirePort().buildToolResultMessage(resultJson)
 
-    @Suppress("MaxLineLength")
-    fun stubResultJson(query: String): String =
-        """{"query":"${escapeJson(
-            query,
-        )}","results":[{"title":"Stub Tavily Result","url":"https://example.invalid/stub","content":"${escapeJson(
-            "Enclave stub result for query: $query",
-        )}"}]}"""
-
     private fun envelopesFromPortBatch(batch: ToolEnvelopeBatch): List<LocalToolEnvelope> {
         batch.failures.firstOrNull()?.let { failure ->
             throw failure.toException()
@@ -268,22 +260,6 @@ object ToolEnvelopeParser {
     private fun requirePort(): ToolEnvelopeParserPort =
         portProvider?.invoke()
             ?: throw IllegalStateException("ToolEnvelopeParserPort is not installed")
-
-    private fun escapeJson(value: String): String =
-        buildString(value.length) {
-            value.forEach { char ->
-                when (char) {
-                    '\\' -> append("\\\\")
-                    '"' -> append("\\\"")
-                    '\b' -> append("\\b")
-                    '\u000C' -> append("\\f")
-                    '\n' -> append("\\n")
-                    '\r' -> append("\\r")
-                    '\t' -> append("\\t")
-                    else -> append(char)
-                }
-            }
-        }
 
     @Suppress("LoopWithTooManyJumpStatements")
     private fun unescapeJson(value: String): String {

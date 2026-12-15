@@ -5,20 +5,21 @@ package com.browntowndev.enclave.domain.model.inference
  */
 enum class ModelFileFormat(
     val extension: String,
+    val apiValue: String,
 ) {
-    LITERTLM(".litertlm"),
+    LITERTLM(".litertlm", "LITERTLM"),
 
-    LITERT_ALIAS(".litertlm"),
+    LITERT_ALIAS(".litertlm", "LITERT"),
 
-    GGUF(".gguf"),
+    GGUF(".gguf", "GGUF"),
 
-    BIN(".bin"),
+    BIN(".bin", "BIN"),
 
-    ONNX(".onnx"),
+    ONNX(".onnx", "ONNX"),
 
-    SAFETENSORS(".safetensors"),
+    SAFETENSORS(".safetensors", "SAFETENSORS"),
 
-    TXT(".txt"),
+    TXT(".txt", "TXT"),
 
     ;
 
@@ -26,5 +27,8 @@ enum class ModelFileFormat(
         /** Resolves the format from a file name's extension, or null if no format matches. */
         fun fromFileName(fileName: String): ModelFileFormat? =
             entries.firstOrNull { fileName.endsWith(it.extension, ignoreCase = true) }
+
+        /** Resolves the format from its wire value ([apiValue]), or null if no format matches. */
+        fun fromApiValue(value: String): ModelFileFormat? = entries.firstOrNull { it.apiValue == value }
     }
 }

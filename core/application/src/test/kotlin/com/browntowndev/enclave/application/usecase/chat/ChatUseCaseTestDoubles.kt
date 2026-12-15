@@ -49,7 +49,6 @@ internal class FakeGenerateChatTitleUseCase :
 internal class FakeCreateAssistantPlaceholderUseCase :
     CreateAssistantPlaceholderUseCase(
         FakeMessagePort(),
-        FakeChatPort(),
     ) {
     data class PlaceholderCall(
         val chatId: ChatId,

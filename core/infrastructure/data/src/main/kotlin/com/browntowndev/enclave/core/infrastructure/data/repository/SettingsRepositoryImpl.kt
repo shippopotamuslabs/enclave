@@ -41,7 +41,7 @@ class SettingsRepositoryImpl
         private val searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue? = null,
     ) : SettingsPort {
         companion object {
-            private val THEME_KEY = stringPreferencesKey("settings_theme")
+            private val THEME_KEY = stringPreferencesKey(SettingsPreferenceKeys.THEME)
             private val HAPTIC_RESPONSE_KEY = booleanPreferencesKey("settings_haptic_response")
             private val CUSTOMIZATION_ENABLED_KEY = booleanPreferencesKey("settings_customization_enabled")
             private val SELECTED_PROMPT_OPTION_KEY = stringPreferencesKey("settings_selected_prompt_option")
