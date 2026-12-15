@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.theme.ObserveThemePreferencesUseCase
 import com.browntowndev.enclave.application.theme.SetThemeFamilyUseCase
 import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
@@ -16,13 +17,10 @@ import com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAs
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
-import com.browntowndev.enclave.core.ui.component.assignment.ReusableApiCredentialUi
 import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
-import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
-import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
@@ -31,6 +29,7 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.theme.ThemeFamily
@@ -44,12 +43,16 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+private const val STATE_SHARING_TIMEOUT_MS = 5_000L
 
 @Suppress("TooManyFunctions", "LargeClass")
 @HiltViewModel
@@ -135,18 +138,30 @@ internal class SettingsViewModel
             }
 
         private val persistedSettingsFlow = settingsUseCases.preferences.getSettings()
+        private val apiModelAssetsFlow = settingsUseCases.apiProviders.getApiModelAssets()
+        private val ttsProviderAssetsFlow = settingsUseCases.tts.getTtsProviders()
+        private val liveVoiceProviderAssetsFlow = settingsUseCases.liveVoice.getLiveVoiceProviders()
+        private val mediaProviderAssetsFlow = settingsUseCases.media.getMediaProviders()
 
         private val cacEditorFlow =
             combine(persistedSettingsFlow, _cacState, _currentCacPassword) { persisted, transient, password ->
                 cacDelegate.buildCacEditorUiState(persisted, transient, password)
-            }
+            }.distinctUntilChanged()
 
         private val usageSpendSummaryFlow =
-            _usageSpendPeriod.flatMapLatest { period ->
-                observeUsageSpendSummaryUseCase(period.toDomain())
-            }
+            _usageSpendPeriod
+                .flatMapLatest { period ->
+                    observeUsageSpendSummaryUseCase(period.toDomain())
+                }.distinctUntilChanged()
 
-        private val _themeFamily = MutableStateFlow(ThemeFamilyUi.Tonal)
+        private val themeFamilyFlow =
+            observeThemePreferencesUseCase()
+                .map { prefs ->
+                    when (prefs.family) {
+                        ThemeFamily.Tonal -> ThemeFamilyUi.Tonal
+                        ThemeFamily.NeoBrutalist -> ThemeFamilyUi.NeoBrutalist
+                    }
+                }.distinctUntilChanged()
 
         val uiState: StateFlow<SettingsUiState> =
             combine(
@@ -154,10 +169,10 @@ internal class SettingsViewModel
                     SettingsUiStateSources(
                         persistedSettings = persistedSettingsFlow,
                         localAssets = localModelAssetsFlow,
-                        apiAssets = settingsUseCases.apiProviders.getApiModelAssets(),
-                        ttsAssets = settingsUseCases.tts.getTtsProviders(),
-                        liveVoiceAssets = settingsUseCases.liveVoice.getLiveVoiceProviders(),
-                        mediaAssets = settingsUseCases.media.getMediaProviders(),
+                        apiAssets = apiModelAssetsFlow,
+                        ttsAssets = ttsProviderAssetsFlow,
+                        liveVoiceAssets = liveVoiceProviderAssetsFlow,
+                        mediaAssets = mediaProviderAssetsFlow,
                         defaultModels = assignmentUseCases.getDefaultModels(),
                         authState = settingsUseCases.auth.getAuthState(),
                         entitlementState = observeEntitlementStateUseCase(),
@@ -185,29 +200,16 @@ internal class SettingsViewModel
                         modelPackRows = modelPackRowsFlow,
                     ),
                 ),
-                _themeFamily,
+                themeFamilyFlow,
                 _currentApiKey,
                 cacEditorFlow,
             ) { state, family, apiKey, cacEditor ->
                 state.copy(home = state.home.copy(themeFamily = family), currentApiKey = apiKey, cacEditor = cacEditor)
             }.stateIn(
                 scope = viewModelScope,
-                started = SharingStarted.Eagerly,
+                started = SharingStarted.WhileSubscribed(STATE_SHARING_TIMEOUT_MS),
                 initialValue = SettingsUiState(),
             )
-
-        init {
-            localModelsDelegate.observeActiveLocalModels(viewModelScope, localModelAssetsFlow, _localModelsState)
-            viewModelScope.launch {
-                observeThemePreferencesUseCase().collect { prefs ->
-                    _themeFamily.value =
-                        when (prefs.family) {
-                            ThemeFamily.Tonal -> ThemeFamilyUi.Tonal
-                            ThemeFamily.NeoBrutalist -> ThemeFamilyUi.NeoBrutalist
-                        }
-                }
-            }
-        }
 
         fun onThemeFamilyChange(family: ThemeFamilyUi) {
             viewModelScope.launch {
@@ -520,14 +522,25 @@ internal class SettingsViewModel
                 _apiState.value.assetDraft
                     ?.provider
                     ?.toDomain() ?: return
-            val reusableCredential = findReusableCredential(provider, credentialAlias)
-            _currentApiKey.value = ""
-            _apiState.value =
-                _apiState.value.copy(
-                    selectedReusableApiCredentialAlias = reusableCredential?.credentialAlias,
-                    selectedReusableApiCredentialName = reusableCredential?.displayName,
-                    connectionTestStatus = ApiConnectionTestStatus.IDLE,
-                )
+            viewModelScope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.api.reusableCredential.select",
+                    "Failed to select reusable API credential",
+                    "",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
+                val reusableCredential = findReusableCredential(provider, credentialAlias)
+                if (_apiState.value.assetDraft?.provider?.toDomain() != provider) return@launch
+                _currentApiKey.value = ""
+                _apiState.update { state ->
+                    state.copy(
+                        selectedReusableApiCredentialAlias = reusableCredential?.credentialAlias,
+                        selectedReusableApiCredentialName = reusableCredential?.displayName,
+                        connectionTestStatus = ApiConnectionTestStatus.IDLE,
+                    )
+                }
+            }
         }
 
         fun onSelectReusableLiveVoiceApiCredential(credentialAlias: String?) {
@@ -539,19 +552,37 @@ internal class SettingsViewModel
                         ?.provider
                         ?.toDomain()
                     ?: return
-            val reusableCredential = findReusableCredential(provider, credentialAlias)
-            _currentApiKey.value = ""
-            _liveVoiceState.value =
-                _liveVoiceState.value.copy(
-                    selectedReusableApiCredentialAlias = reusableCredential?.credentialAlias,
-                    selectedReusableApiCredentialName = reusableCredential?.displayName,
-                    discoveredApiModels = emptyList(),
-                    discoveredApiModelScope = null,
-                    isDiscoveringApiModels = false,
-                    modelSearchQuery = "",
-                    modelProviderFilters = emptySet(),
-                    modelSortOption = ModelSortOption.A_TO_Z,
-                )
+            viewModelScope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.liveVoice.reusableCredential.select",
+                    "Failed to select reusable Live Voice API credential",
+                    "",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
+                val reusableCredential = findReusableCredential(provider, credentialAlias)
+                val currentProvider =
+                    _liveVoiceState.value.assetDraft
+                        ?.provider
+                        ?.toDomain()
+                        ?: _liveVoiceState.value.selectedAsset
+                            ?.provider
+                            ?.toDomain()
+                if (currentProvider != provider) return@launch
+                _currentApiKey.value = ""
+                _liveVoiceState.update { state ->
+                    state.copy(
+                        selectedReusableApiCredentialAlias = reusableCredential?.credentialAlias,
+                        selectedReusableApiCredentialName = reusableCredential?.displayName,
+                        discoveredApiModels = emptyList(),
+                        discoveredApiModelScope = null,
+                        isDiscoveringApiModels = false,
+                        modelSearchQuery = "",
+                        modelProviderFilters = emptySet(),
+                        modelSortOption = ModelSortOption.A_TO_Z,
+                    )
+                }
+            }
         }
 
         fun onSelectReusableTtsApiCredential(credentialAlias: String?) {
@@ -563,70 +594,132 @@ internal class SettingsViewModel
                         ?.provider
                         ?.toDomain()
                     ?: return
-            val reusableCredential = findReusableCredential(provider, credentialAlias)
-            _currentApiKey.value = ""
-            _apiState.value =
-                _apiState.value.copy(
-                    discoveredApiModels = emptyList(),
-                    discoveredApiModelScope = null,
-                    isDiscoveringApiModels = false,
-                    modelSearchQuery = "",
-                    modelProviderFilters = emptySet(),
-                    modelSortOption = ModelSortOption.A_TO_Z,
-                )
-            _ttsState.value =
-                _ttsState.value.copy(
-                    selectedReusableApiCredentialAlias = reusableCredential?.credentialAlias,
-                    selectedReusableApiCredentialName = reusableCredential?.displayName,
-                )
+            viewModelScope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.tts.reusableCredential.select",
+                    "Failed to select reusable TTS API credential",
+                    "",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
+                val reusableCredential = findReusableCredential(provider, credentialAlias)
+                val currentProvider =
+                    _ttsState.value.assetDraft
+                        ?.provider
+                        ?.toDomain()
+                        ?: _ttsState.value.selectedAsset
+                            ?.provider
+                            ?.toDomain()
+                if (currentProvider != provider) return@launch
+                _currentApiKey.value = ""
+                _apiState.update { state ->
+                    state.copy(
+                        discoveredApiModels = emptyList(),
+                        discoveredApiModelScope = null,
+                        isDiscoveringApiModels = false,
+                        modelSearchQuery = "",
+                        modelProviderFilters = emptySet(),
+                        modelSortOption = ModelSortOption.A_TO_Z,
+                    )
+                }
+                _ttsState.update { state ->
+                    state.copy(
+                        selectedReusableApiCredentialAlias = reusableCredential?.credentialAlias,
+                        selectedReusableApiCredentialName = reusableCredential?.displayName,
+                    )
+                }
+            }
         }
 
         fun onSelectReusableMediaApiCredential(credentialAlias: String?) {
             val draft = _mediaState.value.assetDraft ?: return
-            val reusableCredential =
-                findReusableCredential(
-                    provider = draft.provider.toDomain(),
-                    credentialAlias = credentialAlias,
-                    excludeMediaProviderId = draft.id.takeIf { it.isNotEmpty() }?.let { MediaProviderId(it) },
-                )
-            _currentApiKey.value = ""
-            _mediaState.value =
-                _mediaState.value.copy(
-                    selectedReusableApiCredentialAlias = reusableCredential?.credentialAlias,
-                    selectedReusableApiCredentialName = reusableCredential?.displayName,
-                    discoveredApiModels = emptyList(),
-                    discoveredApiModelScope = null,
-                    isDiscoveringApiModels = false,
-                    modelSearchQuery = "",
-                    modelProviderFilters = emptySet(),
-                    modelSortOption = ModelSortOption.A_TO_Z,
-                )
-            if (reusableCredential != null) {
-                onFetchMediaModels()
+            val provider = draft.provider.toDomain()
+            val excludeMediaProviderId = draft.id.takeIf { it.isNotEmpty() }?.let { MediaProviderId(it) }
+            viewModelScope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.media.reusableCredential.select",
+                    "Failed to select reusable Media API credential",
+                    "",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
+                val reusableCredential =
+                    findReusableCredential(
+                        provider = provider,
+                        credentialAlias = credentialAlias,
+                        excludeMediaProviderId = excludeMediaProviderId,
+                    )
+                if (_mediaState.value.assetDraft?.provider?.toDomain() != provider) return@launch
+                _currentApiKey.value = ""
+                _mediaState.update { state ->
+                    state.copy(
+                        selectedReusableApiCredentialAlias = reusableCredential?.credentialAlias,
+                        selectedReusableApiCredentialName = reusableCredential?.displayName,
+                        discoveredApiModels = emptyList(),
+                        discoveredApiModelScope = null,
+                        isDiscoveringApiModels = false,
+                        modelSearchQuery = "",
+                        modelProviderFilters = emptySet(),
+                        modelSortOption = ModelSortOption.A_TO_Z,
+                    )
+                }
+                if (reusableCredential != null) {
+                    onFetchMediaModels()
+                }
             }
         }
 
-        private fun findReusableCredential(
-            provider: com.browntowndev.enclave.domain.model.inference.ApiProvider,
+        private suspend fun findReusableCredential(
+            provider: ApiProvider,
             credentialAlias: String?,
-            excludeApiCredentialsId: com.browntowndev.enclave.domain.model.config.ApiCredentialsId? = null,
-            excludeMediaProviderId: com.browntowndev.enclave.domain.model.config.MediaProviderId? = null,
-            excludeTtsProviderId: com.browntowndev.enclave.domain.model.config.TtsProviderId? = null,
-            excludeLiveVoiceProviderId: com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId? = null,
-        ): ReusableApiCredentialUi? {
+            excludeMediaProviderId: MediaProviderId? = null,
+        ): ReusableCredentialMatch? {
             if (credentialAlias.isNullOrBlank()) return null
-            val state = uiState.value
-            return reusableCredentialsForProvider(
-                provider = provider.toAssignmentUi(),
-                apiAssets = state.apiProvidersSheet.assets,
-                mediaAssets = state.mediaProvidersSheet.assets,
-                ttsAssets = state.ttsProvidersSheet.assets,
-                liveVoiceAssets = state.liveVoiceProvidersSheet.assets,
-                excludeApiCredentialsId = excludeApiCredentialsId?.value,
-                excludeMediaProviderId = excludeMediaProviderId?.value,
-                excludeTtsProviderId = excludeTtsProviderId?.value,
-                excludeLiveVoiceProviderId = excludeLiveVoiceProviderId?.value,
-            ).find { it.credentialAlias == credentialAlias }
+            return apiModelAssetsFlow
+                .first()
+                .firstOrNull { asset ->
+                    asset.credentials.provider == provider &&
+                        asset.credentials.credentialAlias == credentialAlias
+                }?.let { asset ->
+                    ReusableCredentialMatch(
+                        credentialAlias = asset.credentials.credentialAlias,
+                        displayName = asset.credentials.displayName,
+                    )
+                }
+                ?: mediaProviderAssetsFlow
+                    .first()
+                    .firstOrNull { asset ->
+                        asset.provider == provider &&
+                            asset.id != excludeMediaProviderId &&
+                            asset.credentialAlias == credentialAlias
+                    }?.let { asset ->
+                        ReusableCredentialMatch(
+                            credentialAlias = asset.credentialAlias,
+                            displayName = asset.displayName,
+                        )
+                    }
+                ?: ttsProviderAssetsFlow
+                    .first()
+                    .firstOrNull { asset ->
+                        asset.provider == provider &&
+                            asset.credentialAlias == credentialAlias
+                    }?.let { asset ->
+                        ReusableCredentialMatch(
+                            credentialAlias = asset.credentialAlias,
+                            displayName = asset.displayName,
+                        )
+                    }
+                ?: liveVoiceProviderAssetsFlow
+                    .first()
+                    .firstOrNull { asset ->
+                        asset.provider == provider &&
+                            asset.credentialAlias == credentialAlias
+                    }?.let { asset ->
+                        ReusableCredentialMatch(
+                            credentialAlias = asset.credentialAlias,
+                            displayName = asset.displayName,
+                        )
+                    }
         }
 
         fun onUpdateModelSearchQuery(query: String) {
@@ -761,18 +854,57 @@ internal class SettingsViewModel
 
         fun onSearchEnabledChange(enabled: Boolean) = searchDelegate.onSearchEnabledChange(_searchSkillState, enabled)
 
-        fun onTavilyApiKeyChange(key: String) =
-            searchDelegate.onTavilyApiKeyChange(
-                _currentTavilyApiKey,
-                _searchSkillState,
-                uiState.value.searchSkillEditor.tavilyKeyPresent,
-                key,
-            )
+        fun onTavilyApiKeyChange(key: String) {
+            _currentTavilyApiKey.value = key
+            if (key.isBlank()) {
+                viewModelScope.launch(
+                    errorHandler.coroutineExceptionHandler(
+                        "settings.search.tavilyKey.change",
+                        "Failed to update Tavily API key",
+                        "",
+                        classification = FailureClassification.EXPECTED,
+                    ),
+                ) {
+                    val persisted = persistedSettingsFlow.first()
+                    val latestKey = _currentTavilyApiKey.value
+                    if (latestKey.isBlank()) {
+                        searchDelegate.onTavilyApiKeyChange(
+                            _currentTavilyApiKey,
+                            _searchSkillState,
+                            persisted.tavilyKeyPresent,
+                            latestKey,
+                        )
+                    }
+                }
+            }
+        }
 
         fun onClearTavilyApiKey() = searchDelegate.onClearTavilyApiKey(viewModelScope, _currentTavilyApiKey)
 
-        fun onExaApiKeyChange(key: String) =
-            searchDelegate.onExaApiKeyChange(_currentExaApiKey, _searchSkillState, uiState.value.searchSkillEditor.exaKeyPresent, key)
+        fun onExaApiKeyChange(key: String) {
+            _currentExaApiKey.value = key
+            if (key.isBlank()) {
+                viewModelScope.launch(
+                    errorHandler.coroutineExceptionHandler(
+                        "settings.search.exaKey.change",
+                        "Failed to update Exa API key",
+                        "",
+                        classification = FailureClassification.EXPECTED,
+                    ),
+                ) {
+                    val persisted = persistedSettingsFlow.first()
+                    val latestKey = _currentExaApiKey.value
+                    if (latestKey.isBlank()) {
+                        searchDelegate.onExaApiKeyChange(
+                            _currentExaApiKey,
+                            _searchSkillState,
+                            persisted.exaKeyPresent,
+                            latestKey,
+                        )
+                    }
+                }
+            }
+        }
 
         fun onClearExaApiKey() = searchDelegate.onClearExaApiKey(viewModelScope, _currentExaApiKey)
 
@@ -781,15 +913,26 @@ internal class SettingsViewModel
         fun onUpdateShowSearchProviderSwitchAlert(show: Boolean) =
             searchDelegate.onUpdateShowSearchProviderSwitchAlert(viewModelScope, show)
 
-        fun onSaveSearchSkillSettings(onSuccess: () -> Unit) =
-            searchDelegate.onSaveSearchSkillSettings(
-                viewModelScope,
-                uiState.value.searchSkillEditor,
-                _searchSkillState,
-                _currentTavilyApiKey,
-                _currentExaApiKey,
-                onSuccess,
-            )
+        fun onSaveSearchSkillSettings(onSuccess: () -> Unit) {
+            viewModelScope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.search.skill.save",
+                    "Failed to save search skill settings",
+                    "Failed to save search settings",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
+                val persisted = persistedSettingsFlow.first()
+                searchDelegate.onSaveSearchSkillSettings(
+                    viewModelScope,
+                    buildSearchSkillEditorState(persisted),
+                    _searchSkillState,
+                    _currentTavilyApiKey,
+                    _currentExaApiKey,
+                    onSuccess,
+                )
+            }
+        }
 
         fun onXSearchEnabledChange(enabled: Boolean) = searchDelegate.onXSearchEnabledChange(_xSearchState, enabled)
 
@@ -797,20 +940,90 @@ internal class SettingsViewModel
 
         fun onClearXApiKey() = searchDelegate.onClearXApiKey(viewModelScope, _currentXApiKey)
 
-        fun onSaveXSearchSettings(onSuccess: () -> Unit) =
-            searchDelegate.onSaveXSearchSettings(
-                viewModelScope,
-                uiState.value.xSearchEditor,
-                _xSearchState,
-                _currentXApiKey,
-                onSuccess,
-            )
+        fun onSaveXSearchSettings(onSuccess: () -> Unit) {
+            viewModelScope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.search.x.save",
+                    "Failed to save X search settings",
+                    "Failed to save X settings",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
+                val persisted = persistedSettingsFlow.first()
+                searchDelegate.onSaveXSearchSettings(
+                    viewModelScope,
+                    buildXSearchEditorState(persisted),
+                    _xSearchState,
+                    _currentXApiKey,
+                    onSuccess,
+                )
+            }
+        }
 
         // --- CAC Remote Coding (ENC-381) ---
-        fun onCacUrlChange(url: String) = cacDelegate.onCacUrlChange(_cacState, _currentCacPassword, uiState.value.cacEditor, url)
+        fun onCacUrlChange(url: String) {
+            _cacState.update { state ->
+                state.copy(
+                    url = url,
+                    connectionTestDiagnostic = null,
+                    connectionTestFingerprint =
+                        if (state.connectionTestStatus == CacConnectionTestStatus.SUCCESS) {
+                            state.connectionTestFingerprint
+                        } else {
+                            null
+                        },
+                )
+            }
+            if (_cacState.value.connectionTestStatus == CacConnectionTestStatus.SUCCESS) {
+                viewModelScope.launch(
+                    errorHandler.coroutineExceptionHandler(
+                        "settings.cac.url.change",
+                        "Failed to update CAC URL",
+                        "",
+                        classification = FailureClassification.EXPECTED,
+                    ),
+                ) {
+                    val persisted = persistedSettingsFlow.first()
+                    if (_cacState.value.connectionTestStatus != CacConnectionTestStatus.SUCCESS) return@launch
+                    val latestUrl = _cacState.value.url ?: persisted.cacConfig.daemonUrl
+                    cacDelegate.onCacUrlChange(_cacState, _currentCacPassword, buildCacEditorState(persisted), latestUrl)
+                }
+            }
+        }
 
-        fun onCacPasswordChange(password: String) =
-            cacDelegate.onCacPasswordChange(_cacState, _currentCacPassword, uiState.value.cacEditor, password)
+        fun onCacPasswordChange(password: String) {
+            _currentCacPassword.value = password
+            _cacState.update { state ->
+                state.copy(
+                    connectionTestDiagnostic = null,
+                    connectionTestFingerprint =
+                        if (state.connectionTestStatus == CacConnectionTestStatus.SUCCESS) {
+                            state.connectionTestFingerprint
+                        } else {
+                            null
+                        },
+                )
+            }
+            if (_cacState.value.connectionTestStatus == CacConnectionTestStatus.SUCCESS) {
+                viewModelScope.launch(
+                    errorHandler.coroutineExceptionHandler(
+                        "settings.cac.password.change",
+                        "Failed to update CAC password",
+                        "",
+                        classification = FailureClassification.EXPECTED,
+                    ),
+                ) {
+                    val persisted = persistedSettingsFlow.first()
+                    if (_cacState.value.connectionTestStatus != CacConnectionTestStatus.SUCCESS) return@launch
+                    cacDelegate.onCacPasswordChange(
+                        _cacState,
+                        _currentCacPassword,
+                        buildCacEditorState(persisted),
+                        _currentCacPassword.value,
+                    )
+                }
+            }
+        }
 
         fun onCacDefaultEnvironmentChange(environment: String) = cacDelegate.onCacDefaultEnvironmentChange(_cacState, environment)
 
@@ -821,27 +1034,95 @@ internal class SettingsViewModel
         fun onCacConnectionTestSucceeded(
             environments: List<String>,
             diagnostic: CacConnectionDiagnostic? = null,
-        ) = cacDelegate.onCacConnectionTestSucceeded(
-            _cacState,
-            _currentCacPassword,
-            uiState.value.cacEditor,
-            environments,
-            diagnostic,
-        )
+        ) {
+            viewModelScope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.cac.connection.testSucceeded",
+                    "Failed to apply CAC connection test result",
+                    "",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
+                val persisted = persistedSettingsFlow.first()
+                cacDelegate.onCacConnectionTestSucceeded(
+                    _cacState,
+                    _currentCacPassword,
+                    buildCacEditorState(persisted),
+                    environments,
+                    diagnostic,
+                )
+            }
+        }
 
         fun onCacConnectionTestFailed(diagnostic: CacConnectionDiagnostic? = null) =
             cacDelegate.onCacConnectionTestFailed(_cacState, diagnostic)
 
-        fun onTestCacConnection() =
-            cacDelegate.onCacTestConnection(
-                viewModelScope,
-                _cacState,
-                _currentCacPassword,
-                uiState.value.cacEditor,
-            ) { message -> _snackbarMessages.trySend(message) }
+        fun onTestCacConnection() {
+            if (_cacState.value.connectionTestStatus == CacConnectionTestStatus.TESTING) return
+            viewModelScope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.cac.connection.test",
+                    "Failed to test CAC connection",
+                    "Connection test failed",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
+                val persisted = persistedSettingsFlow.first()
+                cacDelegate.onCacTestConnection(
+                    viewModelScope,
+                    _cacState,
+                    _currentCacPassword,
+                    buildCacEditorState(persisted),
+                ) { message -> _snackbarMessages.trySend(message) }
+            }
+        }
 
-        fun onSaveCacSettings(onSuccess: () -> Unit) =
-            cacDelegate.onSaveCacSettings(viewModelScope, uiState.value.cacEditor, _currentCacPassword, onSuccess)
+        fun onSaveCacSettings(onSuccess: () -> Unit) {
+            viewModelScope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.cac.save",
+                    "Failed to save CAC settings",
+                    "Failed to save CAC settings",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
+                val persisted = persistedSettingsFlow.first()
+                cacDelegate.onSaveCacSettings(viewModelScope, buildCacEditorState(persisted), _currentCacPassword, onSuccess)
+            }
+        }
+
+        private fun buildSearchSkillEditorState(persisted: SettingsData): SearchSkillEditorUiState {
+            val transient = _searchSkillState.value
+            return SearchSkillEditorUiState(
+                isEditing = transient.isEditing,
+                enabled = transient.enabled ?: persisted.searchEnabled,
+                selectedProvider = transient.selectedProvider ?: persisted.searchProvider.toUi(),
+                tavilyKeyPresent = persisted.tavilyKeyPresent,
+                exaKeyPresent = persisted.exaKeyPresent,
+                currentTavilyApiKey = _currentTavilyApiKey.value,
+                currentExaApiKey = _currentExaApiKey.value,
+                showSwitchAlert = persisted.showSearchProviderSwitchAlert,
+            )
+        }
+
+        private fun buildXSearchEditorState(persisted: SettingsData): XSearchEditorUiState =
+            XSearchEditorUiState(
+                enabled = _xSearchState.value.enabled ?: persisted.xSearchEnabled,
+                apiKeyPresent = persisted.xApiKeyPresent,
+                currentApiKey = _currentXApiKey.value,
+            )
+
+        private fun buildCacEditorState(persisted: SettingsData): CacEditorUiState =
+            cacDelegate.buildCacEditorUiState(
+                persisted = persisted,
+                transient = _cacState.value,
+                currentPassword = _currentCacPassword.value,
+            )
+
+        private data class ReusableCredentialMatch(
+            val credentialAlias: String,
+            val displayName: String,
+        )
 
         fun onClearCacMcpPassword() = cacDelegate.onClearCacMcpPassword(viewModelScope, _cacState, _currentCacPassword)
 

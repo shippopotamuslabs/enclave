@@ -144,6 +144,7 @@ class OssLicensesBottomSheetTest {
         @Test
         fun `onShowOssLicensesSheet true reflects in uiState`() =
             runTest {
+                subscribeSettingsUiState(viewModel)
                 viewModel.onShowOssLicensesSheet(true)
                 assertEquals(true, viewModel.uiState.value.home.isOssLicensesSheetOpen)
             }
@@ -152,6 +153,7 @@ class OssLicensesBottomSheetTest {
         @Test
         fun `onShowOssLicensesSheet false resets flag after being true`() =
             runTest {
+                subscribeSettingsUiState(viewModel)
                 viewModel.onShowOssLicensesSheet(true)
                 viewModel.onShowOssLicensesSheet(false)
                 assertEquals(false, viewModel.uiState.value.home.isOssLicensesSheetOpen)
@@ -161,6 +163,7 @@ class OssLicensesBottomSheetTest {
         @Test
         fun `onShowOssLicensesSheet does not disturb isFeedbackSheetOpen`() =
             runTest {
+                subscribeSettingsUiState(viewModel)
                 viewModel.onShowFeedbackSheet(true)
                 viewModel.onShowOssLicensesSheet(true)
                 assertEquals(true, viewModel.uiState.value.home.isFeedbackSheetOpen)
@@ -532,6 +535,7 @@ private fun buildMinimalViewModel(): SettingsViewModel {
     val mediaProviderAssetUiMapper = MediaProviderAssetUiMapper()
     val reassignmentOptionUiMapper = ReassignmentOptionUiMapper()
     val deletionHelper = SettingsDeletionHelper(settingsUseCases.deletion, reassignmentOptionUiMapper, errorHandler)
+    val themePreferencesPort = FakeThemePreferencesPort()
 
     return SettingsViewModel(
         settingsUseCases = settingsUseCases,
@@ -607,7 +611,7 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                 com.browntowndev.enclave.core.testing.download
                     .FakeDownloadWorkObserverPort(),
             ),
-        observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(FakeThemePreferencesPort()),
-        setThemeFamilyUseCase = SetThemeFamilyUseCase(FakeThemePreferencesPort()),
+        observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(themePreferencesPort),
+        setThemeFamilyUseCase = SetThemeFamilyUseCase(themePreferencesPort),
     )
 }

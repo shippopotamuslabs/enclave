@@ -4,6 +4,13 @@ import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetada
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import org.junit.jupiter.api.extension.AfterEachCallback
+import org.junit.jupiter.api.extension.ExtensionContext
 
 internal fun buildSettingsUiStateFactory(
     localModelAssetUiMapper: LocalModelAssetUiMapper = LocalModelAssetUiMapper(),
@@ -27,3 +34,32 @@ internal fun buildSettingsUiStateFactory(
             modelPackUiMapper = modelPackUiMapper,
         ),
     )
+
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun TestScope.subscribeSettingsUiState(viewModel: SettingsViewModel) {
+    backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+        viewModel.uiState.collect {}
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class UiStateSubscriptionExtension : AfterEachCallback {
+    private var subscriptionScope: TestScope? = null
+
+    internal fun subscribe(viewModel: SettingsViewModel) {
+        subscriptionScope?.cancel()
+        subscriptionScope =
+            TestScope(UnconfinedTestDispatcher()).apply {
+                launch { viewModel.uiState.collect {} }
+            }
+    }
+
+    fun unsubscribe() {
+        subscriptionScope?.cancel()
+        subscriptionScope = null
+    }
+
+    override fun afterEach(context: ExtensionContext) {
+        unsubscribe()
+    }
+}
