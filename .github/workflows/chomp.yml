@@ -15,7 +15,7 @@ name: Chomp Review
 # (contracts/WORKFLOW.md).
 #
 # Supply-chain pinning: the reusable workflow and the forge_ref
-# scripts checkout are both pinned to the v2.7.4 release tag of
+# scripts checkout are both pinned to the v2.7.5 release tag of
 # chomp-reviewer, not a mutable branch, and only the secrets the
 # reusable workflow declares are passed — never `secrets: inherit`.
 # Upgrade = bump both pins to the new tag in one commit.
@@ -34,9 +34,9 @@ permissions:
 
 jobs:
   chomp-review:
-    uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-review.yml@v2.7.4
+    uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-review.yml@v2.7.5
     with:
-      chomp_ref: v2.7.4
+      chomp_ref: v2.7.5
       chomp_agent: "on"
     secrets:
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
