@@ -110,7 +110,11 @@ android {
                 }
             }
             signingConfig = signingConfigs.getByName("release")
+            // ENC-912: R8 shrink + optimize, including unused resources,
+            // but never rename. -dontobfuscate lives in proguard-rules.pro;
+            // res/raw/keep.xml keeps the one string looked up by name.
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

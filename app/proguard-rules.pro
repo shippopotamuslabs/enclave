@@ -5,9 +5,13 @@
 # For more details, see
 #   http://developer.android.com/guide/developing/tools/proguard.html
 
-# Retain line numbers for Crashlytics stack traces while hiding original source file names.
+# ENC-912: shrink and optimize release code, but do not obfuscate.
+# Class and member names stay readable in the release build and in
+# stack traces; no mapping file is needed to interpret them.
+-dontobfuscate
+
+# Retain source file names and line numbers for stack traces.
 -keepattributes SourceFile,LineNumberTable
--renamesourcefileattribute SourceFile
 
 # Strip verbose, debug, and info Android log calls from release bytecode.
 -assumenosideeffects class android.util.Log {
