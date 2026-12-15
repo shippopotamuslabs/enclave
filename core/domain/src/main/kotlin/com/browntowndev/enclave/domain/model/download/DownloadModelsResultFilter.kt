@@ -65,6 +65,7 @@ object DownloadModelsResultFilter {
         val essentialSlotModels = result.allModels.filterValues { it.metadata.requirement.isEssential }
         val essentialMissing = result.scanResult.missingModels.filter { it.metadata.requirement.isEssential }
         val essentialInvalid = result.scanResult.invalidModels.filter { it.metadata.requirement.isEssential }
+        val essentialLocalZips = result.scanResult.localZipInstallModels.filter { it.metadata.requirement.isEssential }
         val essentialFileNames =
             (essentialDownloadAssets + essentialUtilities + essentialSlotModels.values + essentialMissing + essentialInvalid)
                 .mapTo(mutableSetOf()) { it.metadata.localFileName }
@@ -74,11 +75,13 @@ object DownloadModelsResultFilter {
                 missingModels = essentialMissing,
                 partialDownloads = essentialPartial,
                 invalidModels = essentialInvalid,
+                localZipInstallModels = essentialLocalZips,
                 allValid =
                     !result.scanResult.directoryError &&
                         essentialMissing.isEmpty() &&
                         essentialInvalid.isEmpty() &&
-                        essentialPartial.isEmpty(),
+                        essentialPartial.isEmpty() &&
+                        essentialLocalZips.isEmpty(),
             )
         return result.copy(
             allModels = essentialSlotModels,

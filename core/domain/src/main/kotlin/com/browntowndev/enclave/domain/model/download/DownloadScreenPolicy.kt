@@ -3,7 +3,6 @@ package com.browntowndev.enclave.domain.model.download
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.config.requiredArtifacts
-import com.browntowndev.enclave.domain.model.config.totalArtifactSizeInBytes
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
 
 /**
@@ -60,9 +59,8 @@ data class DownloadScreenPlan(
  */
 object DownloadScreenPlanner {
     fun buildPlan(modelsResult: DownloadModelsResult): DownloadScreenPlan {
-        val (essentialAssets, optionalAssets) =
-            modelsResult.modelsToDownload.partition { it.metadata.requirement.isEssential }
-        val essentialModelsResult = sliceForAssets(modelsResult, essentialAssets)
+        val optionalAssets = modelsResult.modelsToDownload.filterNot { it.metadata.requirement.isEssential }
+        val essentialModelsResult = DownloadModelsResultFilter.retainEssentialsOnly(modelsResult)
         val qnnUtilityLookup =
             QnnPackResolution.buildUtilityLookup(modelsResult.utilityAssets + optionalAssets)
         val packsById = linkedMapOf<String, MutableList<LocalModelAsset>>()
@@ -77,7 +75,11 @@ object DownloadScreenPlanner {
                     packId = packId,
                     displayName = resolvePackDisplayName(uniqueAssets),
                     assets = uniqueAssets,
-                    totalBytes = uniqueAssets.sumOf { it.metadata.totalArtifactSizeInBytes() },
+                    totalBytes =
+                        uniqueAssets
+                            .flatMap { it.metadata.requiredArtifacts() }
+                            .distinctBy { it.localFileName.lowercase() to it.sha256.lowercase() }
+                            .sumOf { it.sizeInBytes },
                 )
             }
         return DownloadScreenPlan(
@@ -93,6 +95,7 @@ object DownloadScreenPlanner {
         val targetShas = targetAssets.mapTo(mutableSetOf()) { it.metadata.sha256.lowercase() }
         val allAssetsMatch =
             targetAssets.size == modelsResult.modelsToDownload.size &&
+                modelsResult.modelsToDownload.all { it.metadata.sha256.lowercase() in targetShas } &&
                 modelsResult.allModels.values.all { it.metadata.sha256.lowercase() in targetShas } &&
                 modelsResult.utilityAssets.all { it.metadata.sha256.lowercase() in targetShas }
         if (allAssetsMatch) {
@@ -115,7 +118,12 @@ object DownloadScreenPlanner {
                 ModelScanResult(
                     missingModels = slicedMissing,
                     partialDownloads = slicedPartials,
-                    allValid = targetAssets.isEmpty() && !scan.directoryError,
+                    allValid =
+                        !scan.directoryError &&
+                            slicedMissing.isEmpty() &&
+                            slicedInvalid.isEmpty() &&
+                            slicedPartials.isEmpty() &&
+                            slicedLocalZips.isEmpty(),
                     directoryError = scan.directoryError,
                     invalidModels = slicedInvalid,
                     localZipInstallModels = slicedLocalZips,
@@ -152,7 +160,10 @@ object DownloadScreenPlanner {
                 UtilityType.JUGGERNAUT_XL_QNN_PACK -> LocalImagePackIds.JUGGERNAUT
                 else -> null
             }
-        return qnnPackId ?: resolveOptionalPackId(asset, catalog = null)
+        return qnnPackId
+            ?: resolveOptionalPackId(asset, catalog = null)
+            ?: asset.metadata.localFileName.takeIf { it.isNotBlank() }?.let { "asset:$it" }
+            ?: "asset:${asset.metadata.sha256}"
     }
 
     private fun resolvePackDisplayName(assets: List<LocalModelAsset>): String {
