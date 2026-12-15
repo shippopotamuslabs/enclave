@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.domain.model.download
 
+import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
+
 /**
  * Pure transfer descriptor used by ModelDownloadWorker.
  *
@@ -78,3 +80,26 @@ fun DownloadFileSpec.requiredArtifacts(): List<DownloadArtifact> {
 
 /** Total size in bytes across all artifacts (primary + optional mmproj). */
 fun DownloadFileSpec.totalArtifactSizeInBytes(): Long = requiredArtifacts().sumOf { it.sizeInBytes }
+
+/** Converts [LocalModelMetadata] into a transfer [DownloadFileSpec], preserving catalog pins if provided. */
+fun LocalModelMetadata.toDownloadFileSpec(catalogOverride: LocalModelMetadata? = null): DownloadFileSpec =
+    DownloadFileSpec(
+        remoteFileName = remoteFileName,
+        localFileName = localFileName,
+        sha256 = sha256,
+        sizeInBytes = sizeInBytes,
+        huggingFaceModelName = huggingFaceModelName,
+        huggingFacePath =
+            huggingFacePath?.takeIf { it.isNotBlank() }
+                ?: catalogOverride?.huggingFacePath?.takeIf { it.isNotBlank() },
+        huggingFaceRevision =
+            huggingFaceRevision?.takeIf { it.isNotBlank() }
+                ?: catalogOverride?.huggingFaceRevision?.takeIf { it.isNotBlank() },
+        source = (catalogOverride ?: this).source.name,
+        modelFileFormat = modelFileFormat.name,
+        utilityType = utilityType?.name,
+        mmprojRemoteFileName = mmprojRemoteFileName,
+        mmprojLocalFileName = mmprojLocalFileName,
+        mmprojSha256 = mmprojSha256,
+        mmprojSizeInBytes = mmprojSizeInBytes,
+    )
