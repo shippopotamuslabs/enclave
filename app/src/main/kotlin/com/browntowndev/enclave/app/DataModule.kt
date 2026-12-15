@@ -4,7 +4,6 @@ import android.app.NotificationManager
 import android.content.Context
 import com.browntowndev.enclave.BuildConfig
 import com.browntowndev.enclave.R
-import com.browntowndev.enclave.app.telemetry.AutomaticErrorTrackingGateImpl
 import com.browntowndev.enclave.app.telemetry.TelemetryCorrelationProviderImpl
 import com.browntowndev.enclave.app.telemetry.TelemetryLoggingAdapter
 import com.browntowndev.enclave.core.infrastructure.data.FirebaseAvailability
@@ -14,7 +13,6 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadCon
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryClientBuild
 import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.application.port.telemetry.ExceptionalFailurePort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
@@ -80,10 +78,6 @@ abstract class AppBindingModule {
     @Binds
     @Singleton
     abstract fun bindTelemetryEventPort(impl: TelemetryEventRepositoryImpl): TelemetryEventPort
-
-    @Binds
-    @Singleton
-    abstract fun bindAutomaticErrorTrackingGate(impl: AutomaticErrorTrackingGateImpl): AutomaticErrorTrackingGate
 
     @Binds
     @Singleton

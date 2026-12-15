@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.chat
 import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.application.port.media.TtsPlaybackControllerPort
@@ -250,7 +251,10 @@ object ChatViewModelTestSupport {
             PhotoAttachmentPolicyResolver(getActiveModelConfigurationUseCase = GetActiveModelConfigurationUseCase(activeModelProvider))
         val liveVoiceCoordinator =
             LiveVoiceCoordinator(
-                liveVoiceSessionUseCase = FakeLiveVoiceSessionUseCase(),
+                liveVoiceSessionController =
+                    com.browntowndev.enclave.application.usecase.chat.LiveVoiceSessionController(
+                        FakeLiveVoiceSessionUseCase(),
+                    ),
                 persistVoiceTurnUseCase = FakePersistVoiceTurnUseCase(),
                 captureRealtimeAudioUseCase = CaptureRealtimeAudioUseCase(FakeRealtimeAudioCapturePort()),
                 streamingAudioPlaybackUseCase = StreamingAudioPlaybackUseCase(FakeStreamingAudioPlayerPort()),
@@ -258,6 +262,14 @@ object ChatViewModelTestSupport {
                 loggingPort = loggingPort,
                 executeToolCallUseCase = ExecuteToolCallUseCase(FakeToolExecutor()),
                 voiceChatAudioRouteUseCase = VoiceChatAudioRouteUseCase(FakeVoiceChatAudioRoutePort()),
+                registerAllowedExtractUrlsUseCase =
+                    com.browntowndev.enclave.application.usecase.inference.RegisterAllowedExtractUrlsUseCase(
+                        DenyAllowedExtractUrlStorePort,
+                    ),
+                requestOutboundToolConfirmationUseCase =
+                    com.browntowndev.enclave.application.usecase.inference.RequestOutboundToolConfirmationUseCase(
+                        outboundToolConfirmationPort,
+                    ),
             )
 
         return Harness(

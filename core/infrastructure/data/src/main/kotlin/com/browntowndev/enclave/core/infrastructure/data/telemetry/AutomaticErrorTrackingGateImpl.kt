@@ -1,12 +1,10 @@
-package com.browntowndev.enclave.app.telemetry
+package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
-import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadScheduler
-import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
-import com.browntowndev.enclave.application.port.telemetry.ExceptionalFailurePort
+import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +20,10 @@ import javax.inject.Singleton
 private val automaticErrorTrackingKey =
     booleanPreferencesKey(SettingsPreferenceKeys.AUTOMATIC_ERROR_TRACKING_ENABLED)
 
+/**
+ * DataStore-backed [AutomaticErrorTrackingGate] (ENC-786: moved out of :app
+ * into :core:infrastructure:data, the layer that owns DataStore adapters).
+ */
 @Singleton
 class AutomaticErrorTrackingGateImpl
     @Inject
@@ -30,7 +32,7 @@ class AutomaticErrorTrackingGateImpl
         @ApplicationScope applicationScope: CoroutineScope,
     ) : AutomaticErrorTrackingGate {
         private val enabledState = MutableStateFlow(false)
-        val isEnabledFlow: StateFlow<Boolean> = enabledState.asStateFlow()
+        override val isEnabledFlow: StateFlow<Boolean> = enabledState.asStateFlow()
 
         init {
             dataStore.data
@@ -41,28 +43,4 @@ class AutomaticErrorTrackingGateImpl
         }
 
         override fun isAutomaticErrorTrackingEnabled(): Boolean = enabledState.value
-    }
-
-@Singleton
-class AutomaticErrorTrackingCoordinator
-    @Inject
-    constructor(
-        gate: AutomaticErrorTrackingGateImpl,
-        exceptionalFailurePort: ExceptionalFailurePort,
-        telemetryUploadScheduler: TelemetryUploadScheduler,
-        @ApplicationScope applicationScope: CoroutineScope,
-    ) {
-        init {
-            gate.isEnabledFlow
-                .onEach { isEnabled ->
-                    // ENC-281: the router owns every Crashlytics SDK call,
-                    // including the collection toggle (guarded there).
-                    exceptionalFailurePort.setExceptionalTrackingEnabled(isEnabled)
-                    if (isEnabled) {
-                        telemetryUploadScheduler.schedule()
-                    } else {
-                        telemetryUploadScheduler.cancel()
-                    }
-                }.launchIn(applicationScope)
-        }
     }

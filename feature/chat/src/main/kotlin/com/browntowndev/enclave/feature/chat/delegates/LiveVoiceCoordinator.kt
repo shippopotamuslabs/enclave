@@ -10,14 +10,11 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.LiveVoiceToolset
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
-import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
-import com.browntowndev.enclave.application.port.media.LiveVoiceSession
 import com.browntowndev.enclave.application.port.media.RealtimeCaptureEvent
 import com.browntowndev.enclave.application.port.media.StreamingAudioConfig
-import com.browntowndev.enclave.application.usecase.chat.LiveVoiceSessionUseCase
+import com.browntowndev.enclave.application.usecase.chat.LiveVoiceSessionController
 import com.browntowndev.enclave.application.usecase.inference.ExecuteToolCallUseCase
 import com.browntowndev.enclave.application.usecase.media.CaptureRealtimeAudioUseCase
 import com.browntowndev.enclave.application.usecase.media.StreamingAudioPlaybackUseCase
@@ -40,7 +37,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,7 +60,7 @@ import kotlin.math.sqrt
 class LiveVoiceCoordinator
     @Inject
     constructor(
-        private val liveVoiceSessionUseCase: LiveVoiceSessionUseCase,
+        private val liveVoiceSessionController: LiveVoiceSessionController,
         private val persistVoiceTurnUseCase: PersistVoiceTurnUseCase,
         private val captureRealtimeAudioUseCase: CaptureRealtimeAudioUseCase,
         private val streamingAudioPlaybackUseCase: StreamingAudioPlaybackUseCase,
@@ -72,10 +68,8 @@ class LiveVoiceCoordinator
         private val loggingPort: LoggingPort,
         private val executeToolCallUseCase: ExecuteToolCallUseCase,
         private val voiceChatAudioRouteUseCase: VoiceChatAudioRouteUseCase,
-        private val registerAllowedExtractUrlsUseCase: RegisterAllowedExtractUrlsUseCase =
-            RegisterAllowedExtractUrlsUseCase(DenyAllowedExtractUrlStorePort),
-        private val requestOutboundToolConfirmationUseCase: RequestOutboundToolConfirmationUseCase =
-            RequestOutboundToolConfirmationUseCase(DenyOutboundToolConfirmationPort),
+        private val registerAllowedExtractUrlsUseCase: RegisterAllowedExtractUrlsUseCase,
+        private val requestOutboundToolConfirmationUseCase: RequestOutboundToolConfirmationUseCase,
     ) {
         private val _state = MutableStateFlow<LiveVoiceUiState>(LiveVoiceUiState.Idle)
         val state: StateFlow<LiveVoiceUiState> = _state.asStateFlow()
@@ -84,7 +78,6 @@ class LiveVoiceCoordinator
 
         private val lifecycleMutex = Mutex()
         private var activeScope: CoroutineScope? = null
-        private var session: LiveVoiceSession? = null
         private var captureJob: Job? = null
         private var eventsJob: Job? = null
         private var startJob: Job? = null
@@ -165,13 +158,18 @@ class LiveVoiceCoordinator
                         scope.launch(
                             errorHandler.coroutineExceptionHandler("chat.livevoice.start", "Failed to start Live Voice", ""),
                         ) {
-                            liveVoiceSessionUseCase().fold(
+                            liveVoiceSessionController.open().fold(
                                 onSuccess = { openResult ->
-                                    if (generation != sessionGeneration) return@launch
+                                    if (generation != sessionGeneration) {
+                                        // Stale open: never attach, so this session can
+                                        // never be routed to; close it here instead.
+                                        runCatching { openResult.session.close() }
+                                        return@launch
+                                    }
+                                    liveVoiceSessionController.attach(openResult.session)
                                     currentAsset = openResult.asset
                                     applyProviderConfig(openResult.asset)
-                                    session = openResult.session
-                                    subscribeToEvents(scope, generation, openResult.session)
+                                    subscribeToEvents(scope, generation)
                                 },
                                 onFailure = { error ->
                                     if (generation != sessionGeneration) return@launch
@@ -229,11 +227,10 @@ class LiveVoiceCoordinator
         private fun subscribeToEvents(
             scope: CoroutineScope,
             generation: Int,
-            liveSession: LiveVoiceSession,
         ) {
             eventsJob?.cancel()
             eventsJob =
-                liveSession
+                liveVoiceSessionController
                     .events()
                     .onEach { event ->
                         if (generation != sessionGeneration) return@onEach
@@ -347,7 +344,7 @@ class LiveVoiceCoordinator
                         }
                     else -> null
                 }
-            uploadFrame?.let { session?.sendAudio(it) }
+            uploadFrame?.let { liveVoiceSessionController.sendAudio(it) }
         }
 
         private fun beginAssistantTurn() {
@@ -404,7 +401,7 @@ class LiveVoiceCoordinator
             isAssistantResponseActive = false
             if (wasAssistantResponseActive) {
                 assistantResponseCancelled = true
-                session?.cancelAssistantResponse()
+                liveVoiceSessionController.cancelAssistantResponse()
             }
             activateListeningAfterBargeIn()
         }
@@ -595,19 +592,10 @@ class LiveVoiceCoordinator
         private fun teardown(resetToIdle: Boolean) {
             isTearingDown = true
             taintTracker.reset()
-            val sessionToClose = session
-            session = null
             currentAsset = null
             stopJobsAndPlayback()
-            if (sessionToClose != null) {
-                sessionTeardownScope.launch {
-                    withContext(NonCancellable) {
-                        runCatching { sessionToClose.close() }
-                            .onFailure { error ->
-                                loggingPort.error(TAG, "Failed to close Live Voice session: ${error.message}")
-                            }
-                    }
-                }
+            liveVoiceSessionController.closeIn(sessionTeardownScope) { error ->
+                loggingPort.error(TAG, "Failed to close Live Voice session: ${error.message}")
             }
             if (resetToIdle) {
                 _state.value = LiveVoiceUiState.Idle
@@ -629,7 +617,7 @@ class LiveVoiceCoordinator
                     val disallowedJson = NativeToolResultFormatter.toolNotAllowedResultJson(event.name)
                     scope.launch {
                         suspendRunCatching {
-                            session?.sendToolResult(event.callId, event.name, disallowedJson)
+                            liveVoiceSessionController.sendToolResult(event.callId, event.name, disallowedJson)
                         }
                     }
                     return
@@ -649,7 +637,7 @@ class LiveVoiceCoordinator
                                 val approved = requestOutboundToolConfirmationUseCase(chatId, event.name)
                                 if (!approved) {
                                     loggingPort.warning(TAG, "Blocked tainted Live Voice outbound tool=${event.name}")
-                                    session?.sendToolResult(event.callId, event.name, OUTBOUND_TOOL_BLOCKED_JSON)
+                                    liveVoiceSessionController.sendToolResult(event.callId, event.name, OUTBOUND_TOOL_BLOCKED_JSON)
                                     return@launch
                                 }
                             }
@@ -685,7 +673,7 @@ class LiveVoiceCoordinator
                                     "Live Voice web search result malformed reason=$reason",
                                 )
                             }
-                            session?.sendToolResult(event.callId, event.name, result.resultJson)
+                            liveVoiceSessionController.sendToolResult(event.callId, event.name, result.resultJson)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -697,7 +685,7 @@ class LiveVoiceCoordinator
                             if (generation != sessionGeneration) return@launch
                             val errorJson = NativeToolResultFormatter.toolErrorResultJson(e.message)
                             suspendRunCatching {
-                                session?.sendToolResult(event.callId, event.name, errorJson)
+                                liveVoiceSessionController.sendToolResult(event.callId, event.name, errorJson)
                             }
                         } finally {
                             toolJobs.remove(event.callId, coroutineContext.job)

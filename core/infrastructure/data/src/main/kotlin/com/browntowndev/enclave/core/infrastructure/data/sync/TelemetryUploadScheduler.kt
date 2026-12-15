@@ -10,6 +10,7 @@ import androidx.work.WorkManager
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
+import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadSchedulerPort
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -22,8 +23,8 @@ class TelemetryUploadScheduler
         private val config: TelemetryUploadConfig,
         private val entitlementPort: EntitlementPort,
         private val errorTrackingGate: AutomaticErrorTrackingGate,
-    ) {
-        fun schedule() {
+    ) : TelemetryUploadSchedulerPort {
+        override fun schedule() {
             if (!config.isConfigured) {
                 return
             }
@@ -62,7 +63,7 @@ class TelemetryUploadScheduler
             )
         }
 
-        fun triggerImmediateUpload() {
+        override fun triggerImmediateUpload() {
             if (!config.isConfigured || isUploadBlocked()) {
                 return
             }
@@ -84,7 +85,7 @@ class TelemetryUploadScheduler
             )
         }
 
-        fun cancel() {
+        override fun cancel() {
             workManager.cancelUniqueWork(WORK_NAME)
             workManager.cancelUniqueWork(ONE_TIME_WORK_NAME)
         }

@@ -55,8 +55,8 @@ class Telemetry001AppTddRedTest {
     fun `TEL-056 EnclaveApplication initializes telemetry scheduler`() {
         val source = projectRoot().resolve("app/src/main/kotlin/com/browntowndev/enclave/EnclaveApplication.kt").readText()
         assertTrue(
-            source.contains("telemetryUploadScheduler.schedule()"),
-            "EnclaveApplication.onCreate must call telemetryUploadScheduler.schedule() exactly once",
+            source.contains("scheduleTelemetryUploadUseCase()"),
+            "EnclaveApplication.onCreate must invoke scheduleTelemetryUploadUseCase exactly once (ENC-786)",
         )
     }
 

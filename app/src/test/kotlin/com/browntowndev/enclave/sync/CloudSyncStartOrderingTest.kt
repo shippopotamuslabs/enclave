@@ -1,12 +1,17 @@
 package com.browntowndev.enclave.sync
 
+import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
+import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.auth.UserProfile
+import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
+import com.browntowndev.enclave.application.usecase.sync.ObserveCloudSyncGateUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -30,12 +35,19 @@ class CloudSyncStartOrderingTest {
                     FakeEntitlementPort(EntitlementState.Entitled()),
                 )
 
-            CloudSyncAuthListener.onAuthAndVaultStateChanged(
-                authenticated,
-                isVaultUnlocked = true,
-                EntitlementState.Entitled(),
-                cloudSyncPort,
-            )
+            // ENC-786: onAuthAndVaultStateChanged is internal to
+            // :core:application, so drive the gate through start(scope)
+            // with fakes seeded to authenticated + unlocked + entitled.
+            val cryptoManager = FakeCryptoManagerPort()
+            cryptoManager.setUnlocked(true)
+            ObserveCloudSyncGateUseCase(
+                authManager = FakeAuthManager(authenticated),
+                cryptoManager = cryptoManager,
+                observeEntitlementStateUseCase =
+                    ObserveEntitlementStateUseCase(FakeEntitlementPort(EntitlementState.Entitled())),
+                cloudSyncPort = cloudSyncPort,
+            ).start(backgroundScope)
+            advanceUntilIdle()
             assertEquals(0, cloudSyncPort.count("startListening"))
 
             val result = realUseCase(uploadLocalFirst = false)

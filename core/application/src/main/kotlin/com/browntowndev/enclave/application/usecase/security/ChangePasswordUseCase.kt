@@ -77,7 +77,7 @@ class ChangePasswordUseCase
                     .getOrElse { return Result.failure(it) }
             val newWrappedBytes = cryptoManager.wrapDek(unwrappedDek, newKek).getOrElse { return Result.failure(it) }
 
-            val newSaltBase64 = cryptoManager.encodeSalt(newSaltBytes, CryptoManagerPort.CURRENT_KDF_ITERATIONS)
+            val newSaltBase64 = cryptoManager.encodeSalt(newSaltBytes)
             val newWrappedBase64 = cryptoManager.encodeBase64(newWrappedBytes)
 
             val oldSaltBase64 = saltBase64

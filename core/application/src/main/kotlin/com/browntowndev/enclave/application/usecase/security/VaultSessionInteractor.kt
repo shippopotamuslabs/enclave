@@ -97,7 +97,7 @@ class VaultSessionInteractor
                 val newSalt = cryptoManager.generateSalt()
                 // ENC-356 slice D: new salts declare the current iteration count in-string.
                 saltBase64 =
-                    cryptoManager.encodeSalt(newSalt, CryptoManagerPort.CURRENT_KDF_ITERATIONS)
+                    cryptoManager.encodeSalt(newSalt)
                 vaultMetadataPort.saveVaultSalt(saltBase64)
                 suspendRunCatching { cloudSyncPort.updateVaultSalt(saltBase64) }
             }
@@ -166,7 +166,7 @@ class VaultSessionInteractor
 
         fun currentEncodedSalt(saltBase64: String): String {
             val parsed = cryptoManager.parseSalt(saltBase64)
-            return cryptoManager.encodeSalt(parsed.salt, CryptoManagerPort.CURRENT_KDF_ITERATIONS)
+            return cryptoManager.encodeSalt(parsed.salt)
         }
 
         /**

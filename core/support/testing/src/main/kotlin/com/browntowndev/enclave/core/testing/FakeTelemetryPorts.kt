@@ -9,6 +9,10 @@ import com.browntowndev.enclave.application.port.telemetry.ExceptionalFailurePor
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadSchedulerPort
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** Recording [TelemetryEventPort] fake (ENC-28). */
 class FakeTelemetryEventPort : TelemetryEventPort {
@@ -108,7 +112,39 @@ class FakeExceptionalFailurePort : ExceptionalFailurePort {
 
 /** Toggleable [AutomaticErrorTrackingGate] fake (ENC-28). */
 class FakeAutomaticErrorTrackingGate(
-    var enabled: Boolean = true,
+    enabled: Boolean = true,
 ) : AutomaticErrorTrackingGate {
+    private val enabledState = MutableStateFlow(enabled)
+
+    var enabled: Boolean
+        get() = enabledState.value
+        set(value) {
+            enabledState.value = value
+        }
+
+    override val isEnabledFlow: StateFlow<Boolean> = enabledState.asStateFlow()
+
     override fun isAutomaticErrorTrackingEnabled(): Boolean = enabled
+}
+
+/** Recording [TelemetryUploadSchedulerPort] fake (ENC-786). */
+class FakeTelemetryUploadSchedulerPort : TelemetryUploadSchedulerPort {
+    var scheduleCallCount = 0
+        private set
+    var cancelCallCount = 0
+        private set
+    var triggerImmediateUploadCallCount = 0
+        private set
+
+    override fun schedule() {
+        scheduleCallCount++
+    }
+
+    override fun cancel() {
+        cancelCallCount++
+    }
+
+    override fun triggerImmediateUpload() {
+        triggerImmediateUploadCallCount++
+    }
 }

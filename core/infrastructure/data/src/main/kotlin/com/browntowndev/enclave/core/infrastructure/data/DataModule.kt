@@ -80,9 +80,7 @@ import com.browntowndev.enclave.application.port.repository.UtilityModelPort
 import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
 import com.browntowndev.enclave.application.port.security.CacCredentialPort
 import com.browntowndev.enclave.application.port.security.VaultMetadataPort
-import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
-import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadPort
 import com.browntowndev.enclave.application.port.update.UpdateCheckPreferencesPort
 import com.browntowndev.enclave.application.port.update.UpdateMetadataPort
 import com.browntowndev.enclave.application.services.cac.CacSessionLifecycleService
@@ -162,14 +160,6 @@ import com.browntowndev.enclave.core.infrastructure.data.media.AudioRecordFactor
 import com.browntowndev.enclave.core.infrastructure.data.media.CachedImageAttachmentStorage
 import com.browntowndev.enclave.core.infrastructure.data.profile.analysis.ProfileAnalysisOrchestrator
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreDataSource
-import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseAuthIdTokenProvider
-import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenCache
-import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
-import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.OtelTelemetryEmitter
-import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.TelemetryOtelEmitter
-import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.TelemetryOtlpClient
-import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.TelemetryOtlpClientImpl
-import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.TelemetryUploadAdapter
 import com.browntowndev.enclave.core.infrastructure.data.repository.ActiveModelProviderImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.AllowedExtractUrlStore
 import com.browntowndev.enclave.core.infrastructure.data.repository.ApiModelRepositoryImpl
@@ -334,30 +324,6 @@ object DataModule {
 
     @Provides
     @Singleton
-    fun provideFirebaseIdTokenProvider(firebaseAuth: FirebaseAuth): FirebaseIdTokenProvider = FirebaseAuthIdTokenProvider(firebaseAuth)
-
-    @Provides
-    @Singleton
-    fun provideFirebaseIdTokenCache(
-        firebaseAuth: FirebaseAuth,
-        idTokenProvider: FirebaseIdTokenProvider,
-        @InternalTelemetryLogging loggingPort: LocalLoggingPort,
-    ): FirebaseIdTokenCache = FirebaseIdTokenCache(idTokenProvider, loggingPort).also { it.start(firebaseAuth) }
-
-    @Provides
-    @Singleton
-    fun provideTelemetryOtelEmitter(
-        tokenCache: FirebaseIdTokenCache,
-        @InternalTelemetryLogging loggingPort: LocalLoggingPort,
-        correlationProvider: TelemetryCorrelationProvider,
-    ): TelemetryOtelEmitter = OtelTelemetryEmitter(tokenCache, loggingPort, correlationProvider)
-
-    @Provides
-    @Singleton
-    fun provideTelemetryOtlpClient(emitter: TelemetryOtelEmitter): TelemetryOtlpClient = TelemetryOtlpClientImpl(emitter)
-
-    @Provides
-    @Singleton
     fun provideCloudStoragePort(adapter: FirebaseCloudStorageAdapter): CloudStoragePort = adapter
 
     @Provides
@@ -381,10 +347,6 @@ object DataModule {
     fun provideProfileAnalysisRunnerPort(
         orchestrator: com.browntowndev.enclave.core.infrastructure.data.profile.analysis.ProfileAnalysisOrchestrator,
     ): ProfileAnalysisRunnerPort = orchestrator
-
-    @Provides
-    @Singleton
-    fun provideTelemetryUploadPort(adapter: TelemetryUploadAdapter): TelemetryUploadPort = adapter
 
     // Reflection-only helper for TEL-036; Hilt binding lives in AppBindingModule (TEL-055).
     fun provideTelemetryEventPort(impl: TelemetryEventRepositoryImpl): TelemetryEventPort = impl
