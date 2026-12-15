@@ -93,6 +93,8 @@ fun EnclaveNavGraph(
     NavHost(
         navController = navController,
         startDestination = startDestination,
+        predictivePopEnterTransition = { swipeEdge -> predictivePopEnterTransition(swipeEdge) },
+        predictivePopExitTransition = { swipeEdge -> predictivePopExitTransition(swipeEdge) },
     ) {
         onboardingNavGraph(
             onOnboardingComplete = {
