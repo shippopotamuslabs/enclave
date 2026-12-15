@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import kotlinx.coroutines.Dispatchers
+
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
@@ -261,6 +263,7 @@ class GenerateChatResponseUseCaseNotSavedTest {
             activeChatTurnSnapshotPort = snapshotPort,
             inferenceLockManager = FakeInferenceLockManager(),
             clock = SystemClock(),
+        ioDispatcher = Dispatchers.IO, defaultDispatcher = Dispatchers.Default,
         )
     }
 

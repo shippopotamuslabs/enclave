@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import kotlinx.coroutines.Dispatchers
+
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
@@ -27,6 +29,7 @@ class ImageInspectToolExecutorTest {
     private fun analyzeImageUseCase(factory: FakeInferenceFactory) =
         AnalyzeImageUseCase(
             inferenceFactoryProvider = Provider { factory },
+        ioDispatcher = Dispatchers.IO,
         )
 
     private fun executor(

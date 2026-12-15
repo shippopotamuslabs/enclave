@@ -21,7 +21,7 @@ import com.browntowndev.enclave.application.port.media.GpuCapabilityPort
 import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapabilityPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.ModelConfigFetcherPort
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
@@ -44,13 +44,14 @@ open class InitializeModelsUseCase
         private val resolveSd15QnnPackCatalogAssetUseCase: ResolveSd15QnnPackCatalogAssetUseCase,
         private val qnnPackInstaller: QnnPackInstallerPort,
         private val optionalPackDecisionPort: OptionalPackDecisionPort,
+        private val ioDispatcher: CoroutineDispatcher,
     ) {
         /**
          * Executes the model initialization logic.
          * @return DownloadModelsResult containing which models need to be downloaded
          */
         open suspend operator fun invoke(): DownloadModelsResult =
-            withContext(Dispatchers.IO) {
+            withContext(ioDispatcher) {
                 checkModelsResult()
             }
 

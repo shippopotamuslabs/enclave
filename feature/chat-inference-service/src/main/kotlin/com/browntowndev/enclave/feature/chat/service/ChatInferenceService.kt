@@ -73,6 +73,8 @@ class ChatInferenceService : Service() {
     lateinit var loggingPort: LoggingPort
 
     private val job = SupervisorJob()
+    // ENC-780: Android Service owns its scope, cancelled with the service job.
+    @Suppress("ForbiddenProductionRunBlockingAndRawScope")
     private val serviceScope = CoroutineScope(Dispatchers.Default + job)
 
     @Volatile

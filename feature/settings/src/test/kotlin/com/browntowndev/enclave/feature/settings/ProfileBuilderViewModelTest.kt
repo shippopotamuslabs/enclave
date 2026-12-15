@@ -65,6 +65,7 @@ class ProfileBuilderViewModelTest {
                 getLatestProfileSynthesis = GetLatestProfileSynthesisUseCase(analysisPort),
                 savePsychProfile = SavePsychProfileUseCase(memoriesRepository),
                 errorHandler = errorHandler,
+                applicationScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO),
             )
     }
 

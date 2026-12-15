@@ -875,6 +875,9 @@ class LiveVoiceCoordinator
             private val toolExecutionDispatcher: CoroutineDispatcher
                 get() = toolExecutionDispatcherOverride ?: Dispatchers.IO
 
+            // ENC-780: fallback teardown scope only when no override is installed;
+            // it owns the fire-and-forget session teardown.
+            @Suppress("ForbiddenProductionRunBlockingAndRawScope")
             private val sessionTeardownScope: CoroutineScope
                 get() =
                     sessionTeardownScopeOverride

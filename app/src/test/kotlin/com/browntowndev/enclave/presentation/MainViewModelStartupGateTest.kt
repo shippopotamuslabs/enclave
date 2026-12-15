@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.presentation
 
+import kotlinx.coroutines.Dispatchers
+
 import androidx.lifecycle.viewModelScope
 import app.cash.turbine.ReceiveTurbine
 import app.cash.turbine.test
@@ -242,6 +244,7 @@ class MainViewModelStartupGateTest {
                     ),
                 qnnPackInstaller = FakeQnnPackInstaller().apply { installResult = true },
                 optionalPackDecisionPort = optionalPackDecisionPort,
+            ioDispatcher = Dispatchers.IO,
             )
 
         val fixture =

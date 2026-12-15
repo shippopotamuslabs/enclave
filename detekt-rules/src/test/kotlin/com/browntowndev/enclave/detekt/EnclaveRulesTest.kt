@@ -9,9 +9,9 @@ import java.nio.file.Files
 
 class EnclaveRulesTest {
     @Test
-    fun provider_registersAllNineteenRules() {
+    fun provider_registersAllTwentyOneRules() {
         val ruleSet = EnclaveRuleSetProvider().instance(Config.empty)
-        assertEquals(19, ruleSet.rules.size)
+        assertEquals(21, ruleSet.rules.size)
         assertEquals("enclave", ruleSet.id)
     }
 

@@ -28,6 +28,8 @@ class FirebaseIdTokenCache(
     @Volatile
     private var cached: String? = null
 
+    // ENC-780: singleton token cache owns its refresh scope for its lifetime.
+    @Suppress("ForbiddenProductionRunBlockingAndRawScope")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Volatile

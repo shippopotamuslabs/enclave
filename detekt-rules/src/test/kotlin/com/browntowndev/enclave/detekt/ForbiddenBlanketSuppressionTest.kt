@@ -51,6 +51,60 @@ class ForbiddenBlanketSuppressionTest {
     }
 
     @Test
+    fun blanketSuppression_allowsRunBlockingSuppressionInSanctionedBridgeFile() {
+        // ENC-780: TtsDataSource is a sanctioned synchronous bridge.
+        val findings =
+            blanketSuppressionFindings(
+                "app/src/main/kotlin/com/browntowndev/enclave/app/tts/TtsDataSource.kt",
+                """
+                @Suppress("ForbiddenProductionRunBlockingAndRawScope")
+                class Probe
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun blanketSuppression_allowsRunBlockingSuppressionInSanctionedServiceFile() {
+        // ENC-780: the moa InferenceService is a sanctioned scope owner.
+        val findings =
+            blanketSuppressionFindings(
+                "feature/moa-pipeline-worker/src/main/kotlin/com/browntowndev/enclave/feature/moa/service/InferenceService.kt",
+                """
+                @Suppress("ForbiddenProductionRunBlockingAndRawScope")
+                class Probe
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun blanketSuppression_flagsRunBlockingSuppressionOutsideSanctionedFiles() {
+        val findings =
+            blanketSuppressionFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                @Suppress("ForbiddenProductionRunBlockingAndRawScope")
+                class Probe
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun blanketSuppression_flagsDifferentEnclaveRuleInSanctionedBridgeFile() {
+        val findings =
+            blanketSuppressionFindings(
+                "app/src/main/kotlin/com/browntowndev/enclave/app/tts/TtsDataSource.kt",
+                """
+                @Suppress("ForbiddenDomainLogging")
+                class Probe
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
     fun blanketSuppression_flagsTypographySuppressionInFormerlyExemptIndicatorFile() {
         // ENC-782: the typography/shape exemptions were removed; the
         // preserved values are theme tokens now, so the suppression is

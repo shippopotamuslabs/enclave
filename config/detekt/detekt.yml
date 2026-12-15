@@ -65,6 +65,17 @@ enclave:
     # ENC-782: no raw .sp or RoundedCornerShape(<n>.dp) in features; the
     # rule itself exempts the §4 locked input-bar files.
     active: true
+  ForbiddenProductionRunBlockingAndRawScope:
+    # ENC-780: no runBlocking or raw CoroutineScope(...) in src/main; the
+    # rule itself exempts CoroutineScope(coroutineContext) re-scoping and
+    # @Provides DI scope construction, and sanctioned synchronous bridges
+    # / long-lived scope owners carry a targeted site @Suppress that
+    # ForbiddenBlanketSuppression path-exempts per file.
+    active: true
+  ForbiddenHardcodedDispatchersInApplication:
+    # ENC-780: no Dispatchers.* references in :core:domain or
+    # :core:application main sources; inject a CoroutineDispatcher.
+    active: true
 
 potential-bugs:
   active: true

@@ -52,6 +52,8 @@ class StudioRepositoryImpl
     ) : StudioPort {
         private fun triggerSync() = syncTrigger.trigger()
 
+        // ENC-780: singleton repository owns its scope for its lifetime.
+        @Suppress("ForbiddenProductionRunBlockingAndRawScope")
         private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val ephemeralMedia = MutableStateFlow<List<StudioMediaAsset>>(emptyList())
         private val generationError = MutableStateFlow<String?>(null)

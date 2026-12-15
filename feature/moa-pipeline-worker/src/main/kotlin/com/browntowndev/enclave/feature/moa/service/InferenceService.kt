@@ -84,6 +84,8 @@ class InferenceService : Service() {
     lateinit var restorePipelineStateUseCase: RestorePipelineStateUseCase
 
     @VisibleForTesting
+    // ENC-780: Android Service owns its scope for the service lifetime.
+    @Suppress("ForbiddenProductionRunBlockingAndRawScope")
     internal var serviceScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
     @Volatile

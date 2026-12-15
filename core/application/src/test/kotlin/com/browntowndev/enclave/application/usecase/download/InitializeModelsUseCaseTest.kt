@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.download
 
+import kotlinx.coroutines.Dispatchers
+
 import com.browntowndev.enclave.application.usecase.FakeUtilityModelPort
 import com.browntowndev.enclave.application.usecase.modelconfig.SyncLocalModelRegistryUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.SyncUtilityModelRegistryUseCase
@@ -182,6 +184,7 @@ class InitializeModelsUseCaseTest {
                 resolveSd15QnnPackCatalogAssetUseCase,
                 qnnPackInstaller,
                 optionalPackDecisionPort,
+            ioDispatcher = Dispatchers.IO,
             )
     }
 
