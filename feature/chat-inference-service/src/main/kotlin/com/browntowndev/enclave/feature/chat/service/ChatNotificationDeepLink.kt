@@ -8,7 +8,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatNavArgs
 
 object ChatNotificationDeepLink {
-    const val URI_PATTERN = "enclave://chat/{" + ChatNavArgs.CHAT_ID + "}"
+    const val URI_PATTERN = "enclave://chat/{${ChatNavArgs.CHAT_ID}}"
 
     fun uriStringFor(chatId: ChatId): String = "enclave://chat/${chatId.value}"
 
