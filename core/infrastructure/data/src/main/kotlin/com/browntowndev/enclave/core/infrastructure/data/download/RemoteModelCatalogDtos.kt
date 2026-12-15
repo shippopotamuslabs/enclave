@@ -11,8 +11,7 @@ import kotlinx.serialization.json.JsonNames
  * keys, same defaults, and the display_name alias on the asset label — so
  * catalogs cached on disk by an earlier app version still decode identically.
  * Enum and id fields are raw wire strings (ModelType.apiValue,
- * UtilityType.apiValue, DownloadSource.sourceName, ModelFileFormat serial
- * names, LocalModelConfigurationId.value); RemoteModelCatalogMapper converts
+ * UtilityType.apiValue, DownloadSource.sourceName, ModelFileFormat.apiValue, LocalModelConfigurationId.value); RemoteModelCatalogMapper converts
  * them to the plain domain models and rejects unknown values.
  * `requirement` is optional on the wire for backwards compatibility with
  * live/cached catalogs that predate ENC-857 (derived from utilityType/role

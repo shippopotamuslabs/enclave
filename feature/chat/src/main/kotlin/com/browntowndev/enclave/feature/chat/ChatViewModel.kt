@@ -27,6 +27,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMa
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.ChatNavArgs
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.FileAttachment
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -110,7 +111,7 @@ class ChatViewModel
             ResolveOutboundToolConfirmationUseCase(DenyOutboundToolConfirmationPort),
     ) : ViewModel() {
         val initialChatId: ChatId?
-            get() = savedStateHandle.get<String>(SAVED_STATE_CHAT_ID_KEY)?.let { ChatId(it) }
+            get() = savedStateHandle.get<String>(ChatNavArgs.CHAT_ID)?.let { ChatId(it) }
 
         val artifactExportMessages = artifactExportCoordinator.artifactExportMessages
         val shareUiEvents = chatShareCoordinator.shareUiEvents
@@ -150,7 +151,7 @@ class ChatViewModel
 
         private val navigationChatIdFlow =
             savedStateHandle
-                .getStateFlow<String?>(SAVED_STATE_CHAT_ID_KEY, null)
+                .getStateFlow<String?>(ChatNavArgs.CHAT_ID, null)
                 .map { chatIdValue -> chatIdValue?.let { ChatId(it) } }
                 .stateIn(
                     scope = viewModelScope,
@@ -840,7 +841,6 @@ class ChatViewModel
         companion object {
             private const val TAG = "ChatViewModel"
             private const val SUBSCRIBE_TIMEOUT_MS = 5000L
-            const val SAVED_STATE_CHAT_ID_KEY = "chatId"
         }
     }
 

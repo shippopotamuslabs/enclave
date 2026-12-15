@@ -10,6 +10,7 @@ import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.ChatNavArgs
 import com.browntowndev.enclave.feature.chat.ChatRoute
 import com.browntowndev.enclave.feature.chat.ChatViewModel
 import com.browntowndev.enclave.feature.history.HistoryRoute
@@ -23,7 +24,7 @@ fun NavGraphBuilder.chatNavGraph(
         route = Routes.CHAT_WITH_ID,
         arguments =
             listOf(
-                navArgument(ChatViewModel.SAVED_STATE_CHAT_ID_KEY) {
+                navArgument(ChatNavArgs.CHAT_ID) {
                     type = NavType.StringType
                     nullable = true
                     defaultValue = null
@@ -42,7 +43,7 @@ fun NavGraphBuilder.chatNavGraph(
     ) { backStackEntry ->
         val navigationChatId =
             backStackEntry.arguments
-                ?.getString(ChatViewModel.SAVED_STATE_CHAT_ID_KEY)
+                ?.getString(ChatNavArgs.CHAT_ID)
                 ?.let { chatIdValue -> ChatId(chatIdValue) }
         HostedChatRoute(
             actions = actions,

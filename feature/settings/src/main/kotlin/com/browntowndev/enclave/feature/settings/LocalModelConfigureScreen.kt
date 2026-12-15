@@ -42,9 +42,10 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextFie
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveOutlinedTextFieldColors
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 
 /** Model format string constant for GGUF models handled by llama.cpp. */
-internal const val MODEL_FORMAT_GGUF = "GGUF"
+internal val MODEL_FORMAT_GGUF = ModelFileFormat.GGUF.apiValue
 
 /** Model format string constant for LiteRT models handled by the LiteRT engine. */
 internal const val MODEL_FORMAT_LITERT = "LiteRT"
