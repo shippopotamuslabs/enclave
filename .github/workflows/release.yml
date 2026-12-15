@@ -203,7 +203,12 @@ jobs:
         # Same 2g-metaspace daemon args as the ephemeral composite
         # (ENC-519 R8 OOM fix) but the FULL task incl. Crashlytics
         # mapping upload, which works with the real keystore here.
-        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseG1GC -XX:G1PeriodicGCInterval=10000 -XX:+G1PeriodicGCInvokesConcurrent -XX:MaxHeapFreeRatio=20 -XX:MinHeapFreeRatio=10 -Dfile.encoding=UTF-8" :app:assembleRelease -PversionCode="$VERSION_CODE" -PversionName="$VERSION_NAME"
+        # ENC-871: also upload native (NDK) symbols in the same invocation.
+        # Plugin 3.0.8 does not finalize the symbol upload from
+        # assembleRelease (unlike the mapping upload, which minifyReleaseWithR8
+        # finalizes), so the task must be named explicitly. It needs only the
+        # committed google-services.json (app id); no extra secret.
+        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseG1GC -XX:G1PeriodicGCInterval=10000 -XX:+G1PeriodicGCInvokesConcurrent -XX:MaxHeapFreeRatio=20 -XX:MinHeapFreeRatio=10 -Dfile.encoding=UTF-8" :app:assembleRelease :app:uploadCrashlyticsSymbolFileRelease -PversionCode="$VERSION_CODE" -PversionName="$VERSION_NAME"
       - name: Verify Studio CPU backend (MNN) linked into release APK (ENC-639)
         run: |
           set -euo pipefail

@@ -1,5 +1,6 @@
 import com.android.build.api.artifact.SingleArtifact
 import com.android.build.gradle.internal.tasks.MergeNativeLibsTask
+import com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension
 import org.gradle.api.GradleException
 import java.io.FileInputStream
 import java.util.Properties
@@ -89,6 +90,24 @@ android {
 
     buildTypes {
         release {
+            // ENC-871: enables the plugin's native symbol tasks for this
+            // variant (injectCrashlyticsBuildIdsRelease,
+            // generateCrashlyticsSymbolFileRelease,
+            // uploadCrashlyticsSymbolFileRelease; plugin 3.0.8 source:
+            // CrashlyticsPlugin.registerTasks gates all three on this flag,
+            // default false, and no task is finalizedBy assembleRelease, so
+            // release.yml invokes uploadCrashlyticsSymbolFileRelease
+            // explicitly). The extension exists only when the Crashlytics
+            // plugin is applied above (google-services.json present, the
+            // committed normal case).
+            if (file("google-services.json").exists()) {
+                // No type-safe `firebaseCrashlytics {}` accessor is generated:
+                // the plugin is applied via apply() above, not the plugins
+                // block, so configure the build-type extension directly.
+                extensions.configure<CrashlyticsExtension> {
+                    nativeSymbolUploadEnabled = true
+                }
+            }
             signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             proguardFiles(
@@ -175,6 +194,13 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(platform(libs.grpc.bom))
     implementation(libs.firebase.crashlytics)
+    // ENC-871: native (NDK) crash capture — ONNX/llama/LiteRT/image-gen/Rust
+    // segfaults never reach Java Crashlytics without the NDK handler library.
+    // Collection stays gated by the same opt-in as Java fatals: the router
+    // calls setCrashlyticsCollectionEnabled on the shared FirebaseCrashlytics
+    // instance (TelemetryRouter), which governs local persistence and upload
+    // of native reports too; this dependency adds no other SDK touchpoint.
+    implementation(libs.firebase.crashlytics.ndk)
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.functions)
