@@ -9,6 +9,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusConv
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusMessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsDao
+import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsEntity
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
@@ -16,8 +17,6 @@ import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.ProfileAnalysisTools
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -41,7 +40,7 @@ class ProfileAnalysisOrchestrator
             configId: ApiModelConfigurationId,
             onProgress: suspend (current: Int, total: Int) -> Unit,
         ) {
-            val existing = withContext(Dispatchers.IO) { runDao.getByRunId(corpusRunId) }
+            val existing = runDao.getByRunId(corpusRunId)
             if (existing?.status == STATUS_COMPLETE) {
                 loggingPort.info(TAG, "[$corpusRunId] already complete — skipping")
                 return
@@ -58,16 +57,14 @@ class ProfileAnalysisOrchestrator
                 loggingPort.info(TAG, "[$corpusRunId] beginning $passName (${passIndex + 1}/$totalPasses)")
                 onProgress(passIndex + 1, totalPasses)
 
-                withContext(Dispatchers.IO) {
-                    runDao.upsert(
-                        ProfileAnalysisRunEntity(
-                            corpusRunId = corpusRunId,
-                            configId = configId.value,
-                            status = "PASS_${passIndex + 1}",
-                            currentPassIndex = passIndex,
-                        ),
-                    )
-                }
+                runDao.upsert(
+                    ProfileAnalysisRunEntity(
+                        corpusRunId = corpusRunId,
+                        configId = configId.value,
+                        status = "PASS_${passIndex + 1}",
+                        currentPassIndex = passIndex,
+                    ),
+                )
 
                 if (passIndex == EXTRACTION_PASS_INDEX) {
                     runExtractionPass(corpusRunId, configId, toolExecutor)
@@ -85,25 +82,20 @@ class ProfileAnalysisOrchestrator
 
             onProgress(totalPasses, totalPasses)
 
-            val synthesesCount =
-                withContext(Dispatchers.IO) {
-                    findingsDao.getByCategory(corpusRunId, "SYNTHESIS").size
-                }
-            loggingPort.info(TAG, "[$corpusRunId] all passes done — SYNTHESIS findings: $synthesesCount")
+            val syntheses = findingsDao.getByCategory(corpusRunId, SYNTHESIS_CATEGORY)
+            loggingPort.info(TAG, "[$corpusRunId] all passes done — SYNTHESIS findings: ${syntheses.size}")
 
-            saveProfileToMemory(corpusRunId)
+            saveProfileToMemory(corpusRunId, syntheses)
 
-            withContext(Dispatchers.IO) {
-                runDao.upsert(
-                    ProfileAnalysisRunEntity(
-                        corpusRunId = corpusRunId,
-                        configId = configId.value,
-                        status = STATUS_COMPLETE,
-                        currentPassIndex = totalPasses,
-                        completedAtMs = System.currentTimeMillis(),
-                    ),
-                )
-            }
+            runDao.upsert(
+                ProfileAnalysisRunEntity(
+                    corpusRunId = corpusRunId,
+                    configId = configId.value,
+                    status = STATUS_COMPLETE,
+                    currentPassIndex = totalPasses,
+                    completedAtMs = System.currentTimeMillis(),
+                ),
+            )
         }
 
         /**
@@ -121,10 +113,7 @@ class ProfileAnalysisOrchestrator
             configId: ApiModelConfigurationId,
             toolExecutor: ProfileAnalysisToolExecutor,
         ) {
-            val conversations =
-                withContext(Dispatchers.IO) {
-                    corpusDao.getSelectedConversations(corpusRunId)
-                }
+            val conversations = corpusDao.getSelectedConversations(corpusRunId)
             loggingPort.info(TAG, "[$corpusRunId] EXTRACTION: ${conversations.size} conversations")
 
             if (conversations.isEmpty()) return
@@ -136,12 +125,10 @@ class ProfileAnalysisOrchestrator
             )
 
             val withText =
-                withContext(Dispatchers.IO) {
-                    conversations.mapNotNull { conv ->
-                        val messages = corpusDao.getMessagesForConversation(conv.id)
-                        val text = buildConversationText(messages)
-                        if (text.isBlank()) null else ConvWithText(conv, text)
-                    }
+                conversations.mapNotNull { conv ->
+                    val messages = corpusDao.getMessagesForConversation(conv.id)
+                    val text = buildConversationText(messages)
+                    if (text.isBlank()) null else ConvWithText(conv, text)
                 }
             loggingPort.info(TAG, "[$corpusRunId] EXTRACTION: ${withText.size} non-empty conversations after text build")
 
@@ -237,11 +224,10 @@ class ProfileAnalysisOrchestrator
             loop.run(messages)
         }
 
-        private suspend fun saveProfileToMemory(corpusRunId: String) {
-            val syntheses =
-                withContext(Dispatchers.IO) {
-                    findingsDao.getByCategory(corpusRunId, "SYNTHESIS")
-                }
+        private suspend fun saveProfileToMemory(
+            corpusRunId: String,
+            syntheses: List<ProfileFindingsEntity>,
+        ) {
             val profileContent = syntheses.lastOrNull()?.content
             if (profileContent == null) {
                 loggingPort.warning(TAG, "[$corpusRunId] no SYNTHESIS finding — profile will not be saved to memory")
@@ -261,6 +247,7 @@ class ProfileAnalysisOrchestrator
         }
 
         companion object {
+            const val SYNTHESIS_CATEGORY = "SYNTHESIS"
             private const val TAG = "ProfileAnalysisOrchestrator"
             private const val STATUS_COMPLETE = "COMPLETE"
             private const val EXTRACTION_PASS_INDEX = 0
@@ -274,6 +261,6 @@ class ProfileAnalysisOrchestrator
              */
             private const val EXTRACTION_INPUT_RATIO = 0.5
 
-            private val PASS_NAMES = listOf("EXTRACTION", "CLUSTERING", "SYNTHESIS", "CRITIQUE")
+            private val PASS_NAMES = listOf("EXTRACTION", "CLUSTERING", SYNTHESIS_CATEGORY, "CRITIQUE")
         }
     }

@@ -43,13 +43,11 @@ class ProfileCorpusScorerImpl
                     conversations
                         .map { conv ->
                             val userText =
-                                withContext(Dispatchers.IO) {
-                                    dao
-                                        .getMessagesForConversation(conv.id)
-                                        .filter { it.role == "USER" }
-                                        .sortedBy { it.orderIndex }
-                                        .joinToString("\n") { it.content }
-                                }
+                                dao
+                                    .getMessagesForConversation(conv.id)
+                                    .filter { it.role == "USER" }
+                                    .sortedBy { it.orderIndex }
+                                    .joinToString("\n") { it.content }
 
                             val score =
                                 ConversationScorer.score(
@@ -61,9 +59,7 @@ class ProfileCorpusScorerImpl
                                     newestMs = newestMs,
                                 )
 
-                            withContext(Dispatchers.IO) {
-                                dao.updateSignalScore(conv.id, score)
-                            }
+                            dao.updateSignalScore(conv.id, score)
 
                             score to conv
                         }.filter { (score, _) -> score >= ConversationScoringPolicy.MIN_ELIGIBLE_SCORE }
@@ -85,9 +81,7 @@ class ProfileCorpusScorerImpl
                 val result = ConversationSelector.select(candidatesWithEmbeddings, tokenBudget)
 
                 // Persist selection flags
-                withContext(Dispatchers.IO) {
-                    result.selectedIds.forEach { id -> dao.updateSelected(id, true) }
-                }
+                result.selectedIds.forEach { id -> dao.updateSelected(id, true) }
 
                 SelectedCorpus(
                     corpusRunId = corpusRunId,

@@ -185,39 +185,44 @@ class StudioRepositoryImpl
             mediaType: String,
             albumId: String?,
             createdAt: Long?,
-        ): StudioMediaAsset =
-            withContext(Dispatchers.IO) {
-                var finalUri = localUri
-                if (localUri.startsWith("file://")) {
-                    val file = File(localUri.replace("file://", ""))
-                    if (file.exists() && file.absolutePath.contains(context.cacheDir.path)) {
-                        val destinationFile = File(context.filesDir, file.name)
-                        mediaStore.copyToEncryptedDestination(file, destinationFile)
-                        file.delete()
-                        finalUri = "file://${destinationFile.absolutePath}"
+        ): StudioMediaAsset {
+            val finalUri =
+                withContext(Dispatchers.IO) {
+                    if (localUri.startsWith("file://")) {
+                        val file = File(localPath(localUri))
+                        if (file.exists() && file.absolutePath.contains(context.cacheDir.path)) {
+                            val destinationFile = File(context.filesDir, file.name)
+                            mediaStore.copyToEncryptedDestination(file, destinationFile)
+                            file.delete()
+                            "file://${destinationFile.absolutePath}"
+                        } else {
+                            localUri
+                        }
+                    } else {
+                        localUri
                     }
                 }
 
-                val newId =
-                    java.util.UUID
-                        .randomUUID()
-                        .toString()
-                val plain =
-                    StudioMediaEntity(
-                        id = newId,
-                        prompt = prompt,
-                        mediaUri = finalUri,
-                        mediaType = mediaType,
-                        createdAt = createdAt ?: System.currentTimeMillis(),
-                        albumId = albumId.toPersistentAlbumId(),
-                        pendingSync = 1,
-                    )
-                studioMediaDao.insertMedia(SensitiveEntityFieldEncryptors.encrypt(plain, healer))
-                triggerSync()
-                requireNotNull(getMediaById(newId)) {
-                    "Inserted media $newId could not be reloaded"
-                }
+            val newId =
+                java.util.UUID
+                    .randomUUID()
+                    .toString()
+            val plain =
+                StudioMediaEntity(
+                    id = newId,
+                    prompt = prompt,
+                    mediaUri = finalUri,
+                    mediaType = mediaType,
+                    createdAt = createdAt ?: System.currentTimeMillis(),
+                    albumId = albumId.toPersistentAlbumId(),
+                    pendingSync = 1,
+                )
+            studioMediaDao.insertMedia(SensitiveEntityFieldEncryptors.encrypt(plain, healer))
+            triggerSync()
+            return requireNotNull(getMediaById(newId)) {
+                "Inserted media $newId could not be reloaded"
             }
+        }
 
         override suspend fun saveMedia(
             bytes: ByteArray,
@@ -354,16 +359,16 @@ class StudioRepositoryImpl
             id: String,
             bytes: ByteArray,
         ) {
+            val raw = studioMediaDao.getMediaById(id) ?: return
+            val plain = SensitiveEntityFieldEncryptors.decrypt(raw, healer, null)
+            val extension = StudioMediaExtensionResolver.extensionFor(plain.mediaType)
+            val file = File(context.filesDir, "studio_synced_$id.$extension")
             withContext(Dispatchers.IO) {
-                val raw = studioMediaDao.getMediaById(id) ?: return@withContext
-                val plain = SensitiveEntityFieldEncryptors.decrypt(raw, healer, null)
-                val extension = StudioMediaExtensionResolver.extensionFor(plain.mediaType)
-                val file = File(context.filesDir, "studio_synced_$id.$extension")
                 mediaStore.writeEncryptedOrThrow(file, bytes)
-
-                val updated = plain.copy(mediaUri = "file://${file.absolutePath}")
-                studioMediaDao.insertMedia(SensitiveEntityFieldEncryptors.encrypt(updated, healer))
             }
+
+            val updated = plain.copy(mediaUri = "file://${file.absolutePath}")
+            studioMediaDao.insertMedia(SensitiveEntityFieldEncryptors.encrypt(updated, healer))
         }
 
         private fun localFileExists(localUri: String): Boolean {
@@ -372,10 +377,12 @@ class StudioRepositoryImpl
                     context.contentResolver.openInputStream(android.net.Uri.parse(localUri))?.use { true } ?: false
                 }.getOrDefault(false)
             }
-            val path = localUri.replace("file://", "")
+            val path = localPath(localUri)
             if (path.isBlank() || path.startsWith("http")) return false
             return File(path).exists()
         }
+
+        private fun localPath(localUri: String): String = localUri.replace("file://", "")
 
         override suspend fun createAlbum(name: String): String {
             val id =
@@ -435,7 +442,7 @@ class StudioRepositoryImpl
                     return@withContext context.contentResolver.openInputStream(android.net.Uri.parse(localUri))?.use { it.readBytes() }
                 }
 
-                val path = localUri.replace("file://", "")
+                val path = localPath(localUri)
                 val file = File(path)
                 if (file.exists()) {
                     mediaStore.readDecryptedOrNull(file)
