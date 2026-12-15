@@ -5,6 +5,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.core.content.ContextCompat
+import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackPromptUi
 import com.browntowndev.enclave.feature.chat.stats.ChatStatsSheetUiState
 import com.browntowndev.enclave.feature.chat.stats.ResponseStatsSheetUiState
 
@@ -133,6 +134,7 @@ data class ChatUiState(
     val chatStatsSheet: ChatStatsSheetUiState = ChatStatsSheetUiState(),
     val pendingOutboundToolConfirmation: OutboundToolConfirmationUi? = null,
     val cacSession: CacSessionUiState = CacSessionUiState(),
+    val optionalPackPrompt: InFeatureOptionalPackPromptUi? = null,
 )
 
 sealed interface ShareState {

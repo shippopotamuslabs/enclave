@@ -13,7 +13,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionBottomSheet
+import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackActions
+import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackSlot
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.feature.chat.components.CacRemoteSessionChip
 import com.browntowndev.enclave.feature.chat.components.CacSessionBanner
@@ -75,6 +78,7 @@ fun ChatScreen(
     onStatsClick: (String) -> Unit = {},
     onViewChatStatsClick: () -> Unit = {},
     onNavigateToSettings: () -> Unit = {},
+    optionalPackActions: InFeatureOptionalPackActions = InFeatureOptionalPackActions(),
     cacSessionActions: CacSessionActions = CacSessionActions(),
 ) {
     StreamingResponseHapticEffect(
@@ -219,9 +223,16 @@ fun ChatScreen(
                         onPauseAudio = onPauseAudio,
                         onArtifactCardClick = onArtifactCardClick,
                         onNavigateToStudio = onNavigateToStudio,
-                        onNavigateToSettings = onNavigateToSettings,
                         onShareClick = onShareClick,
+                        onNavigateToSettings = onNavigateToSettings,
                         onStatsClick = onStatsClick,
+                    )
+
+                    InFeatureOptionalPackSlot(
+                        prompt = uiState.optionalPackPrompt,
+                        actions = optionalPackActions,
+                        topPadding = chrome.top,
+                        modifier = Modifier.align(Alignment.TopCenter),
                     )
 
                     if (uiState.shieldReason != null) {

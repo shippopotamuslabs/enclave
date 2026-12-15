@@ -38,6 +38,7 @@ import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
+import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackCoordinator
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.feature.chat.delegates.ArtifactExportCoordinator
@@ -85,6 +86,10 @@ object ChatViewModelTestSupport {
         stageImageAttachmentUseCase: StageImageAttachmentUseCase,
         uiSelectionRepository: UiSelectionPort = FakeUiSelectionRepository(),
         inferenceTelemetryRepositoryPort: FakeInferenceTelemetryPort = FakeInferenceTelemetryPort(),
+        optionalPackUseCases: com.browntowndev.enclave.application.usecase.download.InFeatureOptionalPackUseCases =
+            com.browntowndev.enclave.core.testing.download
+                .FakeInFeatureOptionalPackUseCases()
+                .bundle,
     ): ChatViewModel =
         createHarness(
             settingsUseCases = settingsUseCases,
@@ -107,6 +112,7 @@ object ChatViewModelTestSupport {
             stageImageAttachmentUseCase = stageImageAttachmentUseCase,
             uiSelectionRepository = uiSelectionRepository,
             inferenceTelemetryRepositoryPort = inferenceTelemetryRepositoryPort,
+            optionalPackUseCases = optionalPackUseCases,
         ).viewModel
 
     fun createHarness(
@@ -131,6 +137,10 @@ object ChatViewModelTestSupport {
         uiSelectionRepository: UiSelectionPort = FakeUiSelectionRepository(),
         inferenceTelemetryRepositoryPort: FakeInferenceTelemetryPort = FakeInferenceTelemetryPort(),
         outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
+        optionalPackUseCases: com.browntowndev.enclave.application.usecase.download.InFeatureOptionalPackUseCases =
+            com.browntowndev.enclave.core.testing.download
+                .FakeInFeatureOptionalPackUseCases()
+                .bundle,
     ): Harness {
         val chatMessageUiMapper = ChatMessageUiMapper()
         val inferenceOrchestrator =
@@ -329,6 +339,11 @@ object ChatViewModelTestSupport {
                     apiModelAssetUiMapper = ApiModelAssetUiMapper(),
                     observeOutboundToolConfirmation = ObserveOutboundToolConfirmationUseCase(outboundToolConfirmationPort),
                     resolveOutboundToolConfirmation = ResolveOutboundToolConfirmationUseCase(outboundToolConfirmationPort),
+                    optionalPackCoordinator =
+                        InFeatureOptionalPackCoordinator(
+                            optionalPackUseCases = optionalPackUseCases,
+                            errorHandler = errorHandler,
+                        ),
                 ),
         )
     }

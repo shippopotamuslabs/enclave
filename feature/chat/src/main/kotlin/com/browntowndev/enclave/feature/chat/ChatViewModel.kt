@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.feature.chat
 
+import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackCoordinator
+import com.browntowndev.enclave.domain.model.download.FeaturePackScope
+
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -106,6 +109,7 @@ class ChatViewModel
         private val apiModelAssetUiMapper: ApiModelAssetUiMapper,
         private val observeOutboundToolConfirmation: ObserveOutboundToolConfirmationUseCase,
         private val resolveOutboundToolConfirmation: ResolveOutboundToolConfirmationUseCase,
+        private val optionalPackCoordinator: InFeatureOptionalPackCoordinator,
     ) : ViewModel() {
         val initialChatId: ChatId?
             get() = savedStateHandle.get<String>(ChatNavArgs.CHAT_ID)?.let { ChatId(it) }
@@ -340,15 +344,35 @@ class ChatViewModel
             }
 
         val uiState: StateFlow<ChatUiState> =
-            combine(uiStateWithPendingConfirmation, cacSessionCoordinator.uiState) { state, cacSession ->
-                state.copy(cacSession = cacSession)
+            combine(
+                uiStateWithPendingConfirmation,
+                cacSessionCoordinator.uiState,
+                optionalPackCoordinator.prompt,
+            ) { state, cacSession, packPrompt ->
+                state.copy(
+                    cacSession = cacSession,
+                    optionalPackPrompt = packPrompt,
+                )
             }.stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
                 initialValue = ChatUiState(),
             )
 
+        fun onDownloadOptionalPack() = optionalPackCoordinator.onDownload(viewModelScope)
+
+        fun onDeclineOptionalPack() = optionalPackCoordinator.onDecline(viewModelScope)
+
+        fun onRepairOptionalPack() = optionalPackCoordinator.onRepair(viewModelScope)
+
+        fun onUnassignBrokenOptionalPack() = optionalPackCoordinator.onUnassign(viewModelScope)
+
         init {
+            optionalPackCoordinator.start(
+                scope = viewModelScope,
+                featureScope = FeaturePackScope.CHAT,
+                operationNamePrefix = "chat",
+            )
             cacSessionCoordinator.start(
                 scope = viewModelScope,
                 chatIdState = activeChatIdStringStateFlow,

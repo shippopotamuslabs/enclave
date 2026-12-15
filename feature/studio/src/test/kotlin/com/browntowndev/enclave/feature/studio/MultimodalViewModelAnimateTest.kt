@@ -118,74 +118,17 @@ class MultimodalViewModelAnimateTest {
         kotlinx.coroutines.runBlocking { mediaProviderRepository.saveMediaProvider(providerAsset, null) }
         studioRepository.cacheEphemeralUri = "cache://video.mp4"
 
-        val generationCoordinator = StudioGenerationCoordinator(StudioGenerationSession(studioRepository, dispatcher), FakeViewModelErrorHandler())
-        val albumSelectionCoordinator =
-            StudioAlbumSelectionCoordinator(
-                ObserveEphemeralStudioMediaUseCase(studioRepository),
-                ObserveStudioAlbumsUseCase(studioRepository),
-                ObserveStudioMediaUseCase(studioRepository),
-                CreateStudioAlbumUseCase(studioRepository),
-                PromoteEphemeralMediaUseCase(studioRepository),
-            )
-        val speechCoordinator = StudioSpeechCoordinator(chatUseCases, FakeViewModelErrorHandler())
-        val playbackCoordinator = StudioPlaybackCoordinator(StudioTtsPlaybackUseCase(playbackController))
-        val studioUiStateReducer = StudioUiStateReducer()
-        val capabilitiesCoordinator = StudioCapabilitiesCoordinator()
-
-        val remoteCapabilitiesCoordinator =
-            StudioRemoteCapabilitiesCoordinator(resolveMediaProviderCapabilitiesUseCase)
-        val promptCoordinator =
-            StudioPromptCoordinator(generationCoordinator)
-        val mediaActionsCoordinator =
-            StudioMediaActionsCoordinator(
-                ShareStudioMediaUseCase(shareMediaPort),
-                GetStudioMediaByIdUseCase(studioRepository),
-                AddEphemeralMediaUseCase(studioRepository),
-                DeleteStudioMediaUseCase(studioRepository),
-                RemoveEphemeralMediaUseCase(studioRepository),
-                generationCoordinator,
-            )
-        val uiSelectionRepository = FakeUiSelectionRepository()
-
         viewModel =
-            MultimodalViewModel(
-                observeDefaultModelAssignments =
-                    com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase(
-                        defaultModelRepository,
-                    ),
-                getMediaProviders =
-                    com.browntowndev.enclave.application.usecase.studio
-                        .GetMediaProvidersUseCase(mediaProviderRepository),
-                getImageGenerationCapabilitiesUseCase = GetImageGenerationCapabilitiesUseCase(localModelRepository),
-                generationCoordinator = generationCoordinator,
-                albumSelectionCoordinator = albumSelectionCoordinator,
-                speechCoordinator = speechCoordinator,
-                playbackCoordinator = playbackCoordinator,
-                studioUiStateReducer = studioUiStateReducer,
-                capabilitiesCoordinator = capabilitiesCoordinator,
-                remoteCapabilitiesCoordinator = remoteCapabilitiesCoordinator,
-                promptCoordinator = promptCoordinator,
-                mediaActionsCoordinator = mediaActionsCoordinator,
-                getSelectedStudioMediaType =
-                    com.browntowndev.enclave.application.usecase.studio.GetSelectedStudioMediaTypeUseCase(
-                        uiSelectionRepository,
-                    ),
-                setSelectedStudioMediaType =
-                    com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMediaTypeUseCase(
-                        uiSelectionRepository,
-                    ),
-                overrideCoordinator = StudioModelOverrideCoordinator(),
-                resolvedModelCoordinator =
-                    StudioResolvedModelCoordinator(
-                        resolveMediaModelTypeUseCase = ResolveMediaModelTypeUseCase(),
-                        getMediaProvidersUseCase =
-                            com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase(
-                                mediaProviderRepository,
-                            ),
-                    ),
-                getStudioCapablePresetsUseCase = GetStudioCapablePresetsUseCase(localModelRepository, mediaProviderRepository),
-                errorHandler = FakeViewModelErrorHandler(),
-                loggingPort = FakeLoggingPort(),
+            MultimodalViewModelTestSupport.createViewModel(
+                defaultModelRepository = defaultModelRepository,
+                mediaProviderRepository = mediaProviderRepository,
+                localModelRepository = localModelRepository,
+                studioRepository = studioRepository,
+                shareMediaPort = shareMediaPort,
+                playbackController = playbackController,
+                dispatcher = dispatcher,
+                listenToSpeechUseCase = listenToSpeechUseCase,
+                resolveMediaProviderCapabilitiesUseCase = resolveMediaProviderCapabilitiesUseCase,
             )
     }
 

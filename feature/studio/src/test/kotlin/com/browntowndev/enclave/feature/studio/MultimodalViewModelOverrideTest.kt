@@ -141,68 +141,21 @@ class MultimodalViewModelOverrideTest {
                 mediaProviderRepository = mediaProviderRepository,
             )
 
-        val albumSelectionCoordinator =
-            StudioAlbumSelectionCoordinator(
-                ObserveEphemeralStudioMediaUseCase(studioRepository),
-                ObserveStudioAlbumsUseCase(studioRepository),
-                ObserveStudioMediaUseCase(studioRepository),
-                CreateStudioAlbumUseCase(studioRepository),
-                PromoteEphemeralMediaUseCase(studioRepository),
-            )
-        val chatUseCases = FakeChatUseCases(listenToSpeechUseCase)
-        val speechCoordinator = StudioSpeechCoordinator(chatUseCases, FakeViewModelErrorHandler())
-        val playbackCoordinator = StudioPlaybackCoordinator(StudioTtsPlaybackUseCase(playbackController))
-        val promptCoordinator =
-            StudioPromptCoordinator(generationCoordinator)
-        val mediaActionsCoordinator =
-            StudioMediaActionsCoordinator(
-                ShareStudioMediaUseCase(shareMediaPort),
-                GetStudioMediaByIdUseCase(studioRepository),
-                AddEphemeralMediaUseCase(studioRepository),
-                DeleteStudioMediaUseCase(studioRepository),
-                RemoveEphemeralMediaUseCase(studioRepository),
-                generationCoordinator,
-            )
-
         viewModel =
-            MultimodalViewModel(
-                observeDefaultModelAssignments =
-                    com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase(
-                        defaultModelRepository,
-                    ),
-                getMediaProviders =
-                    com.browntowndev.enclave.application.usecase.studio
-                        .GetMediaProvidersUseCase(mediaProviderRepository),
-                getImageGenerationCapabilitiesUseCase = GetImageGenerationCapabilitiesUseCase(localModelRepository),
+            MultimodalViewModelTestSupport.createViewModel(
+                defaultModelRepository = defaultModelRepository,
+                mediaProviderRepository = mediaProviderRepository,
+                localModelRepository = localModelRepository,
+                studioRepository = studioRepository,
+                uiSelectionRepository = uiSelectionRepository,
+                shareMediaPort = shareMediaPort,
+                playbackController = playbackController,
+                dispatcher = fakeDispatcher,
+                listenToSpeechUseCase = listenToSpeechUseCase,
+                resolveMediaProviderCapabilitiesUseCase = resolveMediaProviderCapabilitiesUseCase,
                 generationCoordinator = generationCoordinator,
-                albumSelectionCoordinator = albumSelectionCoordinator,
-                speechCoordinator = speechCoordinator,
-                playbackCoordinator = playbackCoordinator,
-                studioUiStateReducer = StudioUiStateReducer(),
-                capabilitiesCoordinator = StudioCapabilitiesCoordinator(),
-                remoteCapabilitiesCoordinator = StudioRemoteCapabilitiesCoordinator(resolveMediaProviderCapabilitiesUseCase),
-                promptCoordinator = promptCoordinator,
-                mediaActionsCoordinator = mediaActionsCoordinator,
-                getSelectedStudioMediaType =
-                    com.browntowndev.enclave.application.usecase.studio.GetSelectedStudioMediaTypeUseCase(
-                        uiSelectionRepository,
-                    ),
-                setSelectedStudioMediaType =
-                    com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMediaTypeUseCase(
-                        uiSelectionRepository,
-                    ),
                 overrideCoordinator = overrideCoordinator,
-                resolvedModelCoordinator =
-                    StudioResolvedModelCoordinator(
-                        resolveMediaModelTypeUseCase = ResolveMediaModelTypeUseCase(),
-                        getMediaProvidersUseCase =
-                            com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase(
-                                mediaProviderRepository,
-                            ),
-                    ),
                 getStudioCapablePresetsUseCase = getStudioCapablePresetsUseCase,
-                errorHandler = FakeViewModelErrorHandler(),
-                loggingPort = FakeLoggingPort(),
             )
     }
 

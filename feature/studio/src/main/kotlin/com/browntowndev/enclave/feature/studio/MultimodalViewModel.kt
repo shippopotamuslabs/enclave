@@ -3,10 +3,12 @@ package com.browntowndev.enclave.feature.studio
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackCoordinator
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
+import com.browntowndev.enclave.domain.model.download.FeaturePackScope
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
 
@@ -19,6 +21,7 @@ import com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMedi
 
 import com.browntowndev.enclave.feature.studio.coordinators.CapabilitiesPlaybackInputs
 import com.browntowndev.enclave.feature.studio.coordinators.GenerationInputs
+import com.browntowndev.enclave.feature.studio.coordinators.OptionalPackInputs
 import com.browntowndev.enclave.feature.studio.coordinators.OverrideInputs
 import com.browntowndev.enclave.feature.studio.coordinators.PlaybackInputs
 import com.browntowndev.enclave.feature.studio.coordinators.PromptCoreInputs
@@ -86,6 +89,7 @@ class MultimodalViewModel
         private val overrideCoordinator: StudioModelOverrideCoordinator,
         private val resolvedModelCoordinator: StudioResolvedModelCoordinator,
         private val getStudioCapablePresetsUseCase: GetStudioCapablePresetsUseCase,
+        private val optionalPackCoordinator: InFeatureOptionalPackCoordinator,
         private val errorHandler: ViewModelErrorHandler,
         private val loggingPort: LoggingPort,
     ) : ViewModel() {
@@ -329,7 +333,23 @@ class MultimodalViewModel
                 )
             }
 
+        private val optionalPackInputsFlow: Flow<OptionalPackInputs> =
+            combine(
+                isImageGenerationConfiguredFlow,
+                optionalPackCoordinator.prompt,
+            ) { isImageGenerationConfigured, optionalPackPrompt ->
+                OptionalPackInputs(
+                    isImageGenerationConfigured = isImageGenerationConfigured,
+                    optionalPackPrompt = optionalPackPrompt,
+                )
+            }
+
         init {
+            optionalPackCoordinator.start(
+                scope = viewModelScope,
+                featureScope = FeaturePackScope.STUDIO,
+                operationNamePrefix = "studio",
+            )
             generationCoordinator.startObservers(
                 scope = viewModelScope,
                 onActiveGeneration = promptCoordinator::restoreActiveGeneration,
@@ -509,8 +529,14 @@ class MultimodalViewModel
                 selectionInputsFlow,
                 playbackInputsFlow,
                 overrideInputsFlow,
-                isImageGenerationConfiguredFlow,
-            ) { (promptInputs, generationInputs), selectionInputs, playbackInputs, overrideInputs, isImageGenerationConfigured ->
+                optionalPackInputsFlow,
+            ) {
+                    (promptInputs, generationInputs),
+                    selectionInputs,
+                    playbackInputs,
+                    overrideInputs,
+                    optionalPackInputs,
+                ->
                 studioUiStateReducer.reduce(
                     StudioUiStateReducer.ReduceParams(
                         prompt = promptInputs.prompt,
@@ -537,7 +563,7 @@ class MultimodalViewModel
                         speechState = playbackInputs.speechState,
                         isPlayingTts = playbackInputs.isPlayingTts,
                         referenceMediaType = promptInputs.referenceMediaType,
-                        isImageGenerationConfigured = isImageGenerationConfigured,
+                        isImageGenerationConfigured = optionalPackInputs.isImageGenerationConfigured,
                         hasImageEditModel = playbackInputs.hasImageEditModel,
                         hasImageToVideoModel = playbackInputs.hasImageToVideoModel,
                         activeModelDisplayName = playbackInputs.activeModelDisplayName,
@@ -545,6 +571,7 @@ class MultimodalViewModel
                         isModelPickerVisible = overrideInputs.isModelPickerVisible,
                         selectedModelIdInPicker = overrideInputs.selectedModelIdInPicker,
                         resolvedModelTypeLabel = overrideInputs.resolvedModelTypeLabel,
+                        optionalPackPrompt = optionalPackInputs.optionalPackPrompt,
                     ),
                 )
             }.stateIn(
@@ -650,6 +677,14 @@ class MultimodalViewModel
                 mediaType = promptCoordinator.mediaType.value,
             )
         }
+
+        fun onDownloadOptionalPack() = optionalPackCoordinator.onDownload(viewModelScope)
+
+        fun onDeclineOptionalPack() = optionalPackCoordinator.onDecline(viewModelScope)
+
+        fun onRepairOptionalPack() = optionalPackCoordinator.onRepair(viewModelScope)
+
+        fun onUnassignBrokenOptionalPack() = optionalPackCoordinator.onUnassign(viewModelScope)
 
         override fun onCleared() {
             super.onCleared()

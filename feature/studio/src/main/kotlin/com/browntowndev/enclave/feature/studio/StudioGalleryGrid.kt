@@ -58,6 +58,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.browntowndev.enclave.core.ui.component.VideoPlayer
+import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackActions
+import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackPromptUi
+import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackSlot
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSelectionMark
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
@@ -111,6 +114,8 @@ internal fun StudioGalleryPane(
     onMediaClick: (String) -> Unit,
     onMediaLongClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    optionalPackPrompt: InFeatureOptionalPackPromptUi? = null,
+    optionalPackActions: InFeatureOptionalPackActions = InFeatureOptionalPackActions(),
 ) {
     Box(modifier = modifier) {
         if (groupedGallery.isEmpty() && !isGenerating) {
@@ -135,6 +140,12 @@ internal fun StudioGalleryPane(
                 onMediaLongClick = onMediaLongClick,
             )
         }
+        InFeatureOptionalPackSlot(
+            prompt = optionalPackPrompt,
+            actions = optionalPackActions,
+            topPadding = topPadding,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
     }
 }
 
