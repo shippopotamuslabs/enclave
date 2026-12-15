@@ -22,4 +22,11 @@ object SdxlQnnPackCatalog {
 
     fun findBySha256(sha256: String): SdxlQnnPackVariant? =
         allVariants().firstOrNull { it.sha256.equals(sha256, ignoreCase = true) }
+
+    fun variantForAsset(
+        sha256: String,
+        zipFileName: String,
+    ): SdxlQnnPackVariant? =
+        findBySha256(sha256)
+            ?: allVariants().firstOrNull { it.zipFileName.equals(zipFileName, ignoreCase = true) }
 }

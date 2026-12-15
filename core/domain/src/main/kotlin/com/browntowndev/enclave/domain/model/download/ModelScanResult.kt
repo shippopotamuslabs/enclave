@@ -8,4 +8,5 @@ data class ModelScanResult(
     val allValid: Boolean,
     val directoryError: Boolean = false,
     val invalidModels: List<LocalModelAsset> = emptyList(),
+    val localZipInstallModels: List<LocalModelAsset> = emptyList(),
 )

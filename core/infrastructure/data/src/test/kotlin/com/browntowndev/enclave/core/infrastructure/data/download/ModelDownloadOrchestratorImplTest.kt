@@ -15,6 +15,7 @@ import com.browntowndev.enclave.domain.model.download.DownloadProgressUpdate
 import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
 import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
+import com.browntowndev.enclave.domain.model.download.LocalInstallWorkRequest
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -43,6 +44,7 @@ class ModelDownloadOrchestratorImplTest {
         workManager: WorkManager,
     ) : DownloadWorkScheduler(context, workManager, FakeLoggingPort()) {
         val enqueuedRequests = mutableListOf<DownloadWorkRequest>()
+        val enqueuedLocalInstalls = mutableListOf<LocalInstallWorkRequest>()
         var enqueueFailure: Throwable? = null
         var cancelCalls = 0
             private set
@@ -52,6 +54,11 @@ class ModelDownloadOrchestratorImplTest {
         override fun enqueue(request: DownloadWorkRequest) {
             enqueueFailure?.let { throw it }
             enqueuedRequests += request
+        }
+
+        override fun enqueueLocalInstall(request: LocalInstallWorkRequest) {
+            enqueueFailure?.let { throw it }
+            enqueuedLocalInstalls += request
         }
 
         override fun cancel() {
@@ -394,5 +401,30 @@ class ModelDownloadOrchestratorImplTest {
                 }
                 assertTrue("llm-sha" !in shas)
             }
+        }
+
+    @Test
+    fun `startDownloads schedules local zip install without network when all missing packs are localZipInstallModels`() =
+        runTest {
+            val localZipResult =
+                DownloadModelsResult(
+                    allModels = mapOf(ModelType.FAST to testAsset),
+                    modelsToDownload = listOf(testAsset),
+                    scanResult =
+                        ModelScanResult(
+                            missingModels = emptyList(),
+                            partialDownloads = emptyMap(),
+                            allValid = false,
+                            localZipInstallModels = listOf(testAsset),
+                        ),
+                )
+
+            val started = orchestrator.startDownloads(modelsResult = localZipResult, wifiOnly = true)
+
+            assertTrue(started)
+            assertEquals(1, workScheduler.enqueuedLocalInstalls.size)
+            assertEquals(listOf(testAsset.metadata.sha256), workScheduler.enqueuedLocalInstalls.single().downloadedShas)
+            assertTrue(workScheduler.enqueuedRequests.isEmpty())
+            assertEquals(DownloadStatus.FINALIZING, orchestrator.downloadState.value.status)
         }
 }

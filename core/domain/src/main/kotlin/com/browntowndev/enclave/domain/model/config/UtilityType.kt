@@ -53,6 +53,21 @@ enum class UtilityType(
             }
 
     /**
+     * Whether this utility asset ships as a `.zip` QNN/MNN package whose on-disk
+     * presence requires the two-step dual check (extracted runtime artifacts, then
+     * source zip ready to extract locally).
+     */
+    val isQnnZipPack: Boolean
+        get() =
+            when (this) {
+                SD15_QNN_PACK,
+                SDXL_QNN_PACK,
+                JUGGERNAUT_XL_QNN_PACK,
+                -> true
+                else -> false
+            }
+
+    /**
      * Returns the human-readable display name for download UI and notifications.
      */
     fun displayName(): String =

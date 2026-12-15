@@ -42,6 +42,7 @@ import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.ModelPack
 import com.browntowndev.enclave.domain.model.download.ModelPackVerificationDepth
+import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
@@ -1673,6 +1674,117 @@ class DownloadFinalizeWorkerTest {
                 0,
                 setDefaultModelUseCase.calls.count { it.modelType == ModelType.IMAGE_GENERATION },
             )
+        }
+
+    @Test
+    fun `localOnly finalization resolves persisted catalog with zero network fetch`() =
+        runTest {
+            val remoteAsset = createTestAsset("model1.gguf", SHA_1)
+            modelConfigFetcher.fetchRemoteConfigResult = Result.failure(java.io.IOException("offline"))
+            modelConfigFetcher.persistedCatalogResult = Result.success(ParsedModelCatalog(assets = listOf(remoteAsset), packs = emptyList()))
+            setInputData(
+                workDataOf(
+                    KEY_SESSION_ID to SESSION_ID,
+                    KEY_REQUEST_KIND to REQUEST_INITIALIZE,
+                    KEY_DOWNLOADED_SHAS to Json.encodeToString(listOf(SHA_1)),
+                    DownloadWorkKeys.KEY_LOCAL_ONLY to true,
+                ),
+            )
+
+            val result = worker.doWork()
+
+            assertTrue(result is ListenableWorker.Result.Success)
+            assertEquals(1, syncLocalModelRegistryUseCase.calls.size)
+        }
+
+    @Test
+    fun `localOnly real installer unzips pack without network and deletes zip only after verification`() =
+        runTest {
+            val filesRoot = File(tempDir, "files-local-unzip").apply { mkdirs() }
+            externalFilesDirOverride = filesRoot
+            val modelsDir = File(filesRoot, com.browntowndev.enclave.domain.model.download.ModelConfig.MODELS_DIR).apply { mkdirs() }
+            val zipFile = File(modelsDir, "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip")
+            java.util.zip.ZipOutputStream(zipFile.outputStream()).use { zip ->
+                LocalImageGenerationPaths.REQUIRED_SDXL_QNN_FILES.forEach { entryName ->
+                    zip.putNextEntry(java.util.zip.ZipEntry(entryName))
+                    zip.write(byteArrayOf(1, 2, 3))
+                    zip.closeEntry()
+                }
+            }
+            val zipSha =
+                java.security.MessageDigest
+                    .getInstance("SHA-256")
+                    .digest(zipFile.readBytes())
+                    .joinToString("") { "%02x".format(it) }
+            val sdxlAsset =
+                createTestAsset("realvis_xl_v5_dmd2_qnn2.28_8gen3.zip", zipSha).let { asset ->
+                    asset.copy(
+                        metadata =
+                            asset.metadata.copy(
+                                id = LocalModelId("sdxl-qnn-pack"),
+                                utilityType = UtilityType.SDXL_QNN_PACK,
+                                sizeInBytes = zipFile.length(),
+                            ),
+                        configurations = emptyList(),
+                    )
+                }
+            modelConfigFetcher.fetchRemoteConfigResult = Result.failure(java.io.IOException("network down"))
+            modelConfigFetcher.persistedCatalogResult = Result.success(ParsedModelCatalog(assets = listOf(sdxlAsset), packs = emptyList()))
+
+            val realInstaller =
+                Sd15QnnPackInstaller(
+                    externalFilesDirectory = ExternalFilesDirectoryPort { context.getExternalFilesDir(null) },
+                    logger = loggingPort,
+                    manifestStore = QnnPackManifestStore(File(tempDir, "internal-manifests").apply { mkdirs() }),
+                )
+            val realWorker =
+                DownloadFinalizeWorker(
+                    context = context,
+                    workerParams =
+                        realWorkerParameters(
+                            inputData =
+                                workDataOf(
+                                    KEY_SESSION_ID to SESSION_ID,
+                                    KEY_REQUEST_KIND to REQUEST_INITIALIZE,
+                                    KEY_DOWNLOADED_SHAS to Json.encodeToString(listOf(zipSha)),
+                                    DownloadWorkKeys.KEY_LOCAL_ONLY to true,
+                                ),
+                        ),
+                    finalizeDownloadUseCase =
+                        FinalizeDownloadUseCase(
+                            localModelRepository = localModelRepository,
+                            modelConfigFetcher = modelConfigFetcher,
+                            syncLocalModelRegistryUseCase = syncLocalModelRegistryUseCase,
+                            syncUtilityModelRegistryUseCase = syncUtilityModelRegistryUseCase,
+                            setDefaultModelUseCase = setDefaultModelUseCase,
+                            defaultModelRepository = defaultModelRepository,
+                            qnnPackInstaller = realInstaller,
+                            resolveSd15QnnPackCatalogAssetUseCase =
+                                ResolveSd15QnnPackCatalogAssetUseCase(FakeSnapdragonTier()),
+                            embeddingRegenerationEnqueuePort = EmbeddingRegenerationEnqueueAdapter(embeddingCoordinator),
+                            fileDownloader =
+                                com.browntowndev.enclave.core.infrastructure.data.download.remote.HttpFileDownloader(
+                                    okhttp3.OkHttpClient(),
+                                    loggingPort,
+                                ),
+                        ),
+                    notificationManager =
+                        DownloadNotificationManager(
+                            context,
+                            context.getSystemService(NotificationManager::class.java),
+                        ),
+                    logger = loggingPort,
+                    telemetryEventPort = telemetryEventPort,
+                    clock = SystemClock(),
+                )
+
+            val result = realWorker.doWork()
+
+            assertTrue(result is ListenableWorker.Result.Success)
+            val packDir = File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR)
+            assertTrue(LocalImageGenerationPaths.hasSdxlQnnArtifacts(packDir))
+            assertFalse(zipFile.exists(), "Zip should be deleted after verified extraction")
+            assertEquals(zipSha, fakeUtilityModelRepository.getByUtilityType(UtilityType.SDXL_QNN_PACK)?.sha256)
         }
 
     // ===== Helper method =====

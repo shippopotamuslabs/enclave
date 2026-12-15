@@ -37,11 +37,12 @@ open class CheckModelEligibilityUseCase
             // Check for invalid models from scan (MD5 mismatches)
             val invalidAssets = scanResult.invalidModels
 
-            // Missing models from scan
+            // Missing models from scan (plus QNN zips present locally waiting for extraction)
             val missingAssets = scanResult.missingModels
 
-            // Combine missing, partial, and invalid models
-            val allMissingAssets = missingAssets + partialDownloadAssets + invalidAssets
+            // Combine missing, partial, invalid, and local-zip-ready models
+            val allMissingAssets =
+                missingAssets + partialDownloadAssets + invalidAssets + scanResult.localZipInstallModels
 
             // Preserve slot-specific assets even when they share the same file. The worker will
             // deduplicate the physical download by SHA256, but activation must keep every role.

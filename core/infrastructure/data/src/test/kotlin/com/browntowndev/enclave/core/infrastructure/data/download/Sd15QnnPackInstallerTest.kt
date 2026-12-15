@@ -259,6 +259,37 @@ class Sd15QnnPackInstallerTest {
             assertFalse(installer.installIfNeeded(metadata))
             val packDir = File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR)
             assertFalse(LocalImageGenerationPaths.hasJuggernautXlQnnArtifacts(packDir))
+            assertTrue(zipFile.exists(), "Source zip must stay intact when extracted artifacts fail verification")
+        }
+
+    @Test
+    fun `recovers missing extracted artifacts from zip without download and deletes zip only after verify`() =
+        runTest {
+            val filesDir = File(tempDir, "files").apply { mkdirs() }
+            val modelsDir = File(filesDir, ModelConfig.MODELS_DIR).apply { mkdirs() }
+            val packDir = File(modelsDir, LocalImageGenerationPaths.SD15_QNN_SUBDIR).apply { mkdirs() }
+            // Simulate extracted directory missing a required artifact while source zip remains on disk.
+            File(packDir, "clip_v2.mnn").writeBytes(byteArrayOf(1))
+            val variant = Sd15QnnPackCatalog.catalogTemplate
+            val zipFile = File(modelsDir, variant.localZipFileName)
+            writeMinimalPackZip(zipFile)
+
+            val installer = installer(filesDir)
+            val metadata =
+                LocalModelMetadata(
+                    id = LocalModelId("sd15-qnn-pack"),
+                    huggingFaceModelName = Sd15QnnPackCatalog.HF_REPO,
+                    remoteFileName = variant.zipFileName,
+                    localFileName = variant.localZipFileName,
+                    sha256 = sha256Hex(zipFile),
+                    sizeInBytes = zipFile.length(),
+                    modelFileFormat = ModelFileFormat.BIN,
+                    utilityType = UtilityType.SD15_QNN_PACK,
+                )
+
+            assertTrue(installer.installIfNeeded(metadata))
+            assertTrue(LocalImageGenerationPaths.hasSd15QnnArtifacts(packDir))
+            assertFalse(zipFile.exists(), "Zip must be deleted once extracted runtime files verify present")
         }
 
     @Test

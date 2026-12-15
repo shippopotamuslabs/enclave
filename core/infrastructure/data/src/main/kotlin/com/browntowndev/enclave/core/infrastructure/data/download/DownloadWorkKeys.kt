@@ -14,6 +14,7 @@ object DownloadWorkKeys {
     const val KEY_WORKER_STAGE = "worker_stage"
     const val KEY_DOWNLOADED_SHAS = "downloaded_shas"
     const val KEY_ERROR_MESSAGE = "error_message"
+    const val KEY_LOCAL_ONLY = "local_only"
 
     // Worker stages — values used in output/progress data
     const val STAGE_DOWNLOAD = "DOWNLOAD"

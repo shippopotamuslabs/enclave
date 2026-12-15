@@ -65,6 +65,7 @@ class ReDownloadModelPackUseCaseTest {
             assertEquals(OptionalPackDecision.CHOSEN, optionalPackDecisionPort.getDecision(ModelPackTestFixtures.PACK_ID))
             assertEquals(1, scheduled.size)
             assertEquals(1, downloadWorkScheduler.enqueued.size)
+            assertTrue(downloadWorkScheduler.localInstalls.isEmpty())
             assertEquals(
                 ModelPackTestFixtures.DIFFUSION_FILE,
                 downloadWorkScheduler.enqueued
@@ -92,6 +93,39 @@ class ReDownloadModelPackUseCaseTest {
             val scheduled = useCase(ModelPackTestFixtures.PACK_ID).getOrThrow()
 
             assertTrue(scheduled.isEmpty())
+            assertTrue(downloadWorkScheduler.enqueued.isEmpty())
+            assertTrue(downloadWorkScheduler.localInstalls.isEmpty())
+            assertEquals(OptionalPackDecision.CHOSEN, optionalPackDecisionPort.getDecision(ModelPackTestFixtures.PACK_ID))
+        }
+
+    @Test
+    fun `unzip-only path schedules local install without network download when source zip is on disk`() =
+        runTest {
+            optionalPackDecisionPort.setDecision(ModelPackTestFixtures.PACK_ID, OptionalPackDecision.NOT_CHOSEN)
+            modelPackVerifier.completenessByPackId[ModelPackTestFixtures.PACK_ID] =
+                ModelPackCompleteness(
+                    packId = ModelPackTestFixtures.PACK_ID,
+                    installedCount = 0,
+                    totalCount = 1,
+                    isComplete = false,
+                    members =
+                        listOf(
+                            ModelPackMemberStatus(
+                                role = ModelPackRole.DIFFUSION,
+                                fileName = ModelPackTestFixtures.DIFFUSION_FILE,
+                                isVerifiedOnDisk = false,
+                                isSourceZipPresentOnDisk = true,
+                                sourceZipSha256 = "local-zip-sha",
+                            ),
+                        ),
+                )
+
+            val scheduled = useCase(ModelPackTestFixtures.PACK_ID).getOrThrow()
+
+            assertEquals(1, scheduled.size)
+            assertTrue(downloadWorkScheduler.enqueued.isEmpty())
+            assertEquals(1, downloadWorkScheduler.localInstalls.size)
+            assertEquals(listOf("local-zip-sha"), downloadWorkScheduler.localInstalls.single().downloadedShas)
             assertEquals(OptionalPackDecision.CHOSEN, optionalPackDecisionPort.getDecision(ModelPackTestFixtures.PACK_ID))
         }
 

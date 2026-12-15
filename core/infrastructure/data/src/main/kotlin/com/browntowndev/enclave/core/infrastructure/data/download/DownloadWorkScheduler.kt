@@ -11,6 +11,7 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
+import com.browntowndev.enclave.domain.model.download.LocalInstallWorkRequest
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.application.port.download.DownloadWorkSchedulerPort
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -98,6 +99,31 @@ open class DownloadWorkScheduler
             workManager
                 .beginUniqueWork(ModelConfig.WORK_TAG, ExistingWorkPolicy.REPLACE, downloadRequest)
                 .then(finalizeRequest)
+                .enqueue()
+        }
+
+        open override fun enqueueLocalInstall(request: LocalInstallWorkRequest) {
+            val constraints =
+                Constraints
+                    .Builder()
+                    .setRequiresStorageNotLow(true)
+                    .build()
+            val finalizeInput =
+                workDataOf(
+                    DownloadWorkKeys.KEY_SESSION_ID to request.sessionId,
+                    DownloadWorkKeys.KEY_REQUEST_KIND to request.requestKind.name,
+                    DownloadWorkKeys.KEY_TARGET_MODEL_ID to (request.targetModelId?.value ?: ""),
+                    DownloadWorkKeys.KEY_DOWNLOADED_SHAS to Json.encodeToString(request.downloadedShas),
+                    DownloadWorkKeys.KEY_LOCAL_ONLY to true,
+                )
+            val finalizeRequest =
+                OneTimeWorkRequestBuilder<DownloadFinalizeWorker>()
+                    .setConstraints(constraints)
+                    .setInputData(finalizeInput)
+                    .addTag(ModelConfig.WORK_TAG)
+                    .build()
+            workManager
+                .beginUniqueWork(ModelConfig.WORK_TAG, ExistingWorkPolicy.REPLACE, finalizeRequest)
                 .enqueue()
         }
 

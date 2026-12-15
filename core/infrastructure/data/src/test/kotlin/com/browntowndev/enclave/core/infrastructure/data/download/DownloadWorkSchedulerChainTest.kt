@@ -17,6 +17,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
 import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
+import com.browntowndev.enclave.domain.model.download.LocalInstallWorkRequest
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -259,5 +260,29 @@ class DownloadWorkSchedulerChainTest {
         assertEquals("RESTORE_SOFT_DELETED_MODEL", inputData.getString(DownloadWorkKeys.KEY_REQUEST_KIND))
         assertEquals("model-456", inputData.getString(DownloadWorkKeys.KEY_TARGET_MODEL_ID))
         assertNotNull(inputData.getString(DownloadWorkKeys.KEY_DOWNLOAD_FILES))
+    }
+
+    @Test
+    fun `SCHED_09 - enqueueLocalInstall schedules only offline DownloadFinalizeWorker with localOnly flag`() {
+        scheduler.enqueueLocalInstall(
+            LocalInstallWorkRequest(
+                downloadedShas = listOf("sha-zip-1"),
+                sessionId = "local-session-1",
+                requestKind = DownloadRequestKind.INITIALIZE_MODELS,
+            ),
+        )
+
+        val infos = chainWork()
+        assertEquals(1, infos.size)
+        val finalizer = infos.single()
+        assertTrue(finalizer.tags.contains(DownloadFinalizeWorker::class.java.name))
+        assertEquals(NetworkType.NOT_REQUIRED, finalizer.constraints.requiredNetworkType)
+
+        runWork(finalizer)
+        assertTrue(downloadInputs.isEmpty())
+        val finalizeInput = finalizeInputs.single()
+        assertEquals("local-session-1", finalizeInput.getString(DownloadWorkKeys.KEY_SESSION_ID))
+        assertTrue(finalizeInput.getBoolean(DownloadWorkKeys.KEY_LOCAL_ONLY, false))
+        assertEquals("[\"sha-zip-1\"]", finalizeInput.getString(DownloadWorkKeys.KEY_DOWNLOADED_SHAS))
     }
 }

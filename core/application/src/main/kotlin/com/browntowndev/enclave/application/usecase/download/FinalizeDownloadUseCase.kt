@@ -80,6 +80,7 @@ class FinalizeDownloadUseCase
             targetModelId: LocalModelId?,
             modelsDirPath: String,
             runAttemptCount: Int,
+            localOnly: Boolean = false,
             onInstallProgress: suspend (
                 displayName: String,
                 bytesExtracted: Long,
@@ -89,7 +90,13 @@ class FinalizeDownloadUseCase
             try {
                 when (requestKind) {
                     RequestKind.INITIALIZE ->
-                        handleInitializeModels(downloadedShas, modelsDirPath, runAttemptCount, onInstallProgress)
+                        handleInitializeModels(
+                            downloadedShas = downloadedShas,
+                            modelsDirPath = modelsDirPath,
+                            runAttemptCount = runAttemptCount,
+                            localOnly = localOnly,
+                            onInstallProgress = onInstallProgress,
+                        )
                     RequestKind.RESTORE ->
                         handleRestoreSoftDeletedModel(downloadedShas, targetModelId, runAttemptCount)
                 }
@@ -127,11 +134,24 @@ class FinalizeDownloadUseCase
             downloadedShas: List<String>,
             modelsDirPath: String,
             runAttemptCount: Int,
+            localOnly: Boolean,
             onInstallProgress: suspend (String, Long, Long) -> Unit,
         ): Outcome {
-            val remoteConfigResult = modelConfigFetcher.fetchRemoteConfig()
+            val remoteConfigResult =
+                if (localOnly) {
+                    modelConfigFetcher.getPersistedParsedCatalog().map { it.assets }
+                } else {
+                    modelConfigFetcher.fetchRemoteConfig()
+                }
             if (remoteConfigResult.isFailure) {
-                return remoteConfigFailureOutcome(remoteConfigResult.exceptionOrNull(), runAttemptCount)
+                val cause = remoteConfigResult.exceptionOrNull()
+                if (localOnly) {
+                    return Outcome.Failure(
+                        message = cause?.message ?: "No persisted model catalog available for local install",
+                        cause = cause,
+                    )
+                }
+                return remoteConfigFailureOutcome(cause, runAttemptCount)
             }
 
             val remoteConfig = remoteConfigResult.getOrNull() ?: emptyList()

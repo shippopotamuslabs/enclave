@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
 import com.browntowndev.enclave.domain.model.download.DownloadState
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
 import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
+import com.browntowndev.enclave.domain.model.download.LocalInstallWorkRequest
 import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
 import com.browntowndev.enclave.application.port.download.ModelDownloadOrchestratorPort
 import com.browntowndev.enclave.core.logging.LoggingPort
@@ -165,6 +166,24 @@ class ModelDownloadOrchestratorImpl
                 (modelsResult.allModels.values + modelsResult.utilityAssets).filter { asset ->
                     modelsToDownload.any { candidate -> candidate.matchesPhysicalAsset(asset) }
                 }
+            val localZipShas = scan.localZipInstallModels.mapTo(mutableSetOf()) { it.metadata.sha256 }
+            if (assetsToEnqueue.isNotEmpty() && assetsToEnqueue.all { it.metadata.sha256 in localZipShas }) {
+                val localInstallRequest =
+                    LocalInstallWorkRequest(
+                        downloadedShas = assetsToEnqueue.map { it.metadata.sha256 }.distinct(),
+                        sessionId = sessionId,
+                        requestKind = DownloadRequestKind.INITIALIZE_MODELS,
+                        targetModelId = null,
+                    )
+                logger.info(
+                    TAG,
+                    "All ${localInstallRequest.downloadedShas.size} missing pack(s) already have verified " +
+                        "source zips on disk; scheduling local extraction without download.",
+                )
+                workScheduler.enqueueLocalInstall(localInstallRequest)
+                stateManager.updateStatus(DownloadStatus.FINALIZING)
+                return true
+            }
             val fileSpecs =
                 assetsToEnqueue
                     .distinctBy { it.metadata.sha256 }

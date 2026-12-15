@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.config.UtilityModelId
 import com.browntowndev.enclave.domain.model.config.UtilityModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
+import com.browntowndev.enclave.domain.model.download.LocalInstallWorkRequest
 import com.browntowndev.enclave.domain.model.download.ModelPack
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
 import com.browntowndev.enclave.domain.model.telemetry.ChatTelemetrySummary
@@ -68,11 +69,16 @@ class FakeLiveVoiceProviderRepository(
 /** Recording [DownloadWorkSchedulerPort] fake (ENC-28). */
 class FakeDownloadWorkSchedulerPort : DownloadWorkSchedulerPort {
     val enqueued = mutableListOf<DownloadWorkRequest>()
+    val localInstalls = mutableListOf<LocalInstallWorkRequest>()
     var cancelCount = 0
     var cleanupCount = 0
 
     override fun enqueue(request: DownloadWorkRequest) {
         enqueued += request
+    }
+
+    override fun enqueueLocalInstall(request: LocalInstallWorkRequest) {
+        localInstalls += request
     }
 
     override fun cancel() {

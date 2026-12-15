@@ -14,6 +14,7 @@ import com.browntowndev.enclave.application.port.download.ExternalFilesDirectory
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -359,6 +360,80 @@ class ModelFileScannerTest {
             assertFalse(File(modelsDir, "model_quantized.onnx").exists())
             assertTrue(result.missingModels.isEmpty())
             assertTrue(result.allValid)
+        }
+
+    @Test
+    fun `scan treats installed SDXL diffusion asset with rotated SHA as present without zip`() =
+        runTest {
+            val packDir = File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR).apply { mkdirs() }
+            LocalImageGenerationPaths.REQUIRED_SDXL_QNN_FILES.forEach { name ->
+                File(packDir, name).writeText("stub")
+            }
+            val rotatedSha = "rotated-sha-not-in-static-catalog"
+            val diffusionAsset =
+                createAsset(
+                    filename = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
+                    sizeBytes = 512L,
+                    sha256 = rotatedSha,
+                )
+            val utilityAsset =
+                createQnnPackAsset(
+                    filename = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
+                    utilityType = UtilityType.SDXL_QNN_PACK,
+                    packSubdir = LocalImageGenerationPaths.SDXL_QNN_SUBDIR,
+                    installArtifacts = false,
+                ).let { asset ->
+                    asset.copy(metadata = asset.metadata.copy(sha256 = rotatedSha, sizeInBytes = 512L))
+                }
+
+            val result =
+                scanner.scanAndCreateDirIfNotExist(
+                    expectedModels = mapOf(ModelType.IMAGE_GENERATION to diffusionAsset),
+                    utilityAssets = listOf(utilityAsset),
+                )
+
+            assertTrue(result.missingModels.isEmpty())
+            assertTrue(result.localZipInstallModels.isEmpty())
+            assertTrue(result.allValid)
+        }
+
+    @Test
+    fun `scan marks QNN zip pack as localZipInstallModels when extracted files deleted and zip kept`() =
+        runTest {
+            val asset =
+                createQnnPackAsset(
+                    filename = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
+                    utilityType = UtilityType.SDXL_QNN_PACK,
+                    packSubdir = LocalImageGenerationPaths.SDXL_QNN_SUBDIR,
+                    installArtifacts = false,
+                )
+            File(modelsDir, "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip").writeBytes(ByteArray(100))
+
+            val result =
+                scanner.scanAndCreateDirIfNotExist(
+                    expectedModels = emptyMap(),
+                    utilityAssets = listOf(asset),
+                )
+
+            assertTrue(result.missingModels.isEmpty())
+            assertEquals(listOf(asset), result.localZipInstallModels)
+            assertFalse(result.allValid)
+        }
+
+    @Test
+    fun `scan marks missing plain-file asset without local zip install handling`() =
+        runTest {
+            val asset = createAsset(filename = "model.gguf", sizeBytes = 4L)
+
+            val result =
+                scanner.scanAndCreateDirIfNotExist(
+                    expectedModels = mapOf(ModelType.MAIN to asset),
+                    utilityAssets = emptyList(),
+                )
+
+            assertEquals(listOf(asset), result.missingModels)
+            assertTrue(result.localZipInstallModels.isEmpty())
+            assertFalse(result.allValid)
         }
 
     private fun createCollidingUtilityAsset(

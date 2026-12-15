@@ -13,6 +13,7 @@ import com.browntowndev.enclave.domain.model.download.ModelPackMember
 import com.browntowndev.enclave.domain.model.download.ModelPackRole
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.download.ModelPackVerificationDepth
+import com.browntowndev.enclave.domain.model.download.PackPresenceState
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
@@ -425,4 +426,104 @@ class ModelPackVerifierImplTest {
             assertTrue(completeResult.isComplete)
             assertEquals(completeResult.totalCount, completeResult.installedCount)
         }
+
+    @Test
+    fun `sdxl full pack with rotated SHA verifies INSTALLED without zip`() =
+        runTest {
+            val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR)
+            val packDir = File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR).apply { mkdirs() }
+            LocalImageGenerationPaths.REQUIRED_SDXL_QNN_FILES.forEach { name ->
+                File(packDir, name).writeBytes(byteArrayOf(1))
+            }
+            val pack = resizedSdxlPack(sizeInBytes = 64L, sha256 = "rotated-sha-different-from-catalog")
+
+            val result = verifier.verifyPack(pack, ModelPackVerificationDepth.SIZE_ON_DISK)
+
+            assertTrue(result.isComplete)
+            assertEquals(PackPresenceState.INSTALLED, result.presenceState)
+        }
+
+    @Test
+    fun `sdxl full pack with extracted files deleted and zip kept reports ZIP_READY_TO_INSTALL`() =
+        runTest {
+            val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR).apply { mkdirs() }
+            File(modelsDir, ModelPackTestFixtures.SDXL_QNN_PACK_FILE).writeBytes(ByteArray(64))
+            val pack = resizedSdxlPack(sizeInBytes = 64L)
+
+            val result = verifier.verifyPack(pack, ModelPackVerificationDepth.SIZE_ON_DISK)
+
+            assertFalse(result.isComplete)
+            assertEquals(PackPresenceState.ZIP_READY_TO_INSTALL, result.presenceState)
+            assertTrue(result.members.all { it.isSourceZipPresentOnDisk })
+        }
+
+    @Test
+    fun `sdxl full pack with extracted files and zip deleted reports NEEDS_DOWNLOAD`() =
+        runTest {
+            File(externalFilesDir, ModelConfig.MODELS_DIR).mkdirs()
+            val pack = resizedSdxlPack(sizeInBytes = 64L)
+
+            val result = verifier.verifyPack(pack, ModelPackVerificationDepth.SIZE_ON_DISK)
+
+            assertFalse(result.isComplete)
+            assertEquals(PackPresenceState.NEEDS_DOWNLOAD, result.presenceState)
+            assertTrue(result.members.none { it.isSourceZipPresentOnDisk })
+        }
+
+    @Test
+    fun `juggernaut pack missing vae_encoder with zip on disk reports ZIP_READY_TO_INSTALL`() =
+        runTest {
+            val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR).apply { mkdirs() }
+            val packDir = File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR).apply { mkdirs() }
+            LocalImageGenerationPaths.REQUIRED_SDXL_QNN_FILES.forEach { name ->
+                File(packDir, name).writeBytes(byteArrayOf(1))
+            }
+            File(modelsDir, ModelPackTestFixtures.JUGGERNAUT_QNN_PACK_FILE).writeBytes(ByteArray(64))
+            val basePack = juggernautQnnPack()
+            val smallZipMember =
+                basePack.members.single().let { member ->
+                    member.copy(asset = member.asset.copy(metadata = member.asset.metadata.copy(sizeInBytes = 64L)))
+                }
+            val pack = basePack.copy(members = listOf(smallZipMember))
+
+            val result = verifier.verifyPack(pack, ModelPackVerificationDepth.SIZE_ON_DISK)
+
+            assertFalse(result.isComplete)
+            assertEquals(PackPresenceState.ZIP_READY_TO_INSTALL, result.presenceState)
+        }
+
+    @Test
+    fun `plain-file pack missing reports NEEDS_DOWNLOAD without zip handling`() =
+        runTest {
+            File(externalFilesDir, ModelConfig.MODELS_DIR).mkdirs()
+            val pack = testPack("plain-model.gguf", 16L)
+
+            val result = verifier.verifyPack(pack, ModelPackVerificationDepth.SIZE_ON_DISK)
+
+            assertFalse(result.isComplete)
+            assertEquals(PackPresenceState.NEEDS_DOWNLOAD, result.presenceState)
+            assertFalse(result.members.single().isSourceZipPresentOnDisk)
+        }
+
+    private fun resizedSdxlPack(
+        sizeInBytes: Long,
+        sha256: String = ModelPackTestFixtures.SDXL_QNN_PACK_SHA,
+    ): ModelPack {
+        val base = ModelPackTestFixtures.sdxlPack()
+        return base.copy(
+            members =
+                base.members.map { member ->
+                    member.copy(
+                        asset =
+                            member.asset.copy(
+                                metadata =
+                                    member.asset.metadata.copy(
+                                        sizeInBytes = sizeInBytes,
+                                        sha256 = sha256,
+                                    ),
+                            ),
+                    )
+                },
+        )
+    }
 }
