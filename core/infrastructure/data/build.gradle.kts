@@ -92,7 +92,7 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
 
     // Security — EncryptedSharedPreferences for BYOK API key storage
-    implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    implementation("androidx.security:security-crypto:1.1.0")
 
     // Markdown to HTML conversion
     implementation(libs.commonmark)
