@@ -193,11 +193,23 @@ open class ObserveInFeatureOptionalPackPromptUseCase
             if (!isMissing && !hasFailedSha) return null
 
             val fileSpecs = memberAssets.map { it.metadata.toDownloadFileSpec() }
+            val failedFileNames =
+                memberAssets
+                    .flatMap { it.metadata.requiredArtifacts() }
+                    .filter { it.sha256.lowercase() in context.failedShas }
+                    .map { it.localFileName }
             val cleanNames =
-                buildList {
-                    addAll(memberAssets.flatMap { it.metadata.requiredArtifacts().map { a -> a.localFileName } })
-                    completeness?.missingFileNames?.let(::addAll)
-                }.distinct()
+                if (completeness != null) {
+                    val unverifiedNames =
+                        completeness.members
+                            .filter { !it.isVerifiedOnDisk }
+                            .map { it.fileName }
+                    (completeness.missingFileNames + unverifiedNames + failedFileNames).distinct()
+                } else {
+                    memberAssets
+                        .flatMap { it.metadata.requiredArtifacts().map { a -> a.localFileName } }
+                        .distinct()
+                }
             return AssignedLocalPackHealth(
                 packId = packId,
                 displayName = pack?.displayName ?: asset.metadata.displayName.ifBlank { packId },
@@ -382,16 +394,22 @@ open class ObserveInFeatureOptionalPackPromptUseCase
                 } ?: return null
 
             val packId = InFeaturePackOfferPolicy.resolveCanonicalPackId(candidateAsset, catalog)
-            val spec = candidateAsset.metadata.toDownloadFileSpec()
+            val pack = catalog?.packById(packId)
+            val candidateAssets =
+                pack?.members?.map { it.asset }?.distinctBy { it.metadata.sha256.lowercase() }
+                    ?: listOf(candidateAsset)
+            val fileSpecs = candidateAssets.map { it.metadata.toDownloadFileSpec() }
             val decision = decisions[packId] ?: OptionalPackDecision.NOT_CHOSEN
-            val artifacts = candidateAsset.metadata.requiredArtifacts()
+            val artifacts = candidateAssets.flatMap { it.metadata.requiredArtifacts() }
             val hasHashFail = artifacts.any { it.sha256.lowercase() in failedShas }
             val scan =
                 if (decision == OptionalPackDecision.CHOSEN && !hasHashFail) {
+                    val expectedModels =
+                        (listOf(ModelType.MAIN) + ModelType.entries.filter { it != ModelType.MAIN })
+                            .zip(candidateAssets)
+                            .toMap()
                     suspendRunCatching {
-                        modelFileScanner.scanAndCreateDirIfNotExist(
-                            expectedModels = mapOf(ModelType.MAIN to candidateAsset),
-                        )
+                        modelFileScanner.scanAndCreateDirIfNotExist(expectedModels = expectedModels)
                     }.getOrNull()
                 } else {
                     null
@@ -405,9 +423,9 @@ open class ObserveInFeatureOptionalPackPromptUseCase
 
             return OfferCandidatePack(
                 packId = packId,
-                displayName = candidateAsset.metadata.displayName.ifBlank { candidateAsset.metadata.localFileName },
-                totalBytes = spec.totalArtifactSizeInBytes(),
-                fileSpecs = listOf(spec),
+                displayName = pack?.displayName ?: candidateAsset.metadata.displayName.ifBlank { candidateAsset.metadata.localFileName },
+                totalBytes = fileSpecs.sumOf { it.totalArtifactSizeInBytes() },
+                fileSpecs = fileSpecs,
                 localFileNamesToClean = artifacts.map { it.localFileName }.distinct(),
                 hasPartialOrHashFailure = hasPartial,
                 failureMessage = errorMessage.takeIf { hasHashFail },

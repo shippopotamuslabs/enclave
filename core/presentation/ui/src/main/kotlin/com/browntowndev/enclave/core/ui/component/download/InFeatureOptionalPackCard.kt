@@ -19,11 +19,14 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
+import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.model.download.InFeatureOptionalPackPrompt
 import com.browntowndev.enclave.domain.model.download.InFeaturePackOfferKind
@@ -145,5 +148,87 @@ fun InFeatureOptionalPackCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun InFeatureOptionalPackCardPreviewSample() {
+    Column(
+        modifier = Modifier.padding(ShippopotamusSpacing.s16),
+        verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
+    ) {
+        InFeatureOptionalPackCard(
+            prompt =
+                InFeatureOptionalPackPromptUi(
+                    packId = "sdxl-t2i",
+                    displayName = "Stable Diffusion XL (NPU)",
+                    formattedSize = "3.3 GB",
+                    kind = InFeaturePackOfferKindUi.OFFER_DOWNLOAD,
+                ),
+            onDownload = {},
+            onDecline = {},
+            onRepair = {},
+            onUnassign = {},
+        )
+        InFeatureOptionalPackCard(
+            prompt =
+                InFeatureOptionalPackPromptUi(
+                    packId = "sdxl-t2i",
+                    displayName = "Stable Diffusion XL (NPU)",
+                    formattedSize = "3.3 GB",
+                    kind = InFeaturePackOfferKindUi.OFFER_DOWNLOAD,
+                    isDownloadInProgress = true,
+                ),
+            onDownload = {},
+            onDecline = {},
+            onRepair = {},
+            onUnassign = {},
+        )
+        InFeatureOptionalPackCard(
+            prompt =
+                InFeatureOptionalPackPromptUi(
+                    packId = "asset:gemma-4.litertlm",
+                    displayName = "Gemma 4 E4B",
+                    formattedSize = "3.2 GB",
+                    kind = InFeaturePackOfferKindUi.REPAIR_PACK,
+                    errorMessage = "SHA-256 verification failed on disk.",
+                ),
+            onDownload = {},
+            onDecline = {},
+            onRepair = {},
+            onUnassign = {},
+        )
+    }
+}
+
+@Preview(name = "Tonal Light", showBackground = true)
+@Composable
+private fun InFeatureOptionalPackCardTonalLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        InFeatureOptionalPackCardPreviewSample()
+    }
+}
+
+@Preview(name = "Tonal Dark", showBackground = true, backgroundColor = 0xFF0E1117)
+@Composable
+private fun InFeatureOptionalPackCardTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        InFeatureOptionalPackCardPreviewSample()
+    }
+}
+
+@Preview(name = "Neo Light", showBackground = true)
+@Composable
+private fun InFeatureOptionalPackCardNeoLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        InFeatureOptionalPackCardPreviewSample()
+    }
+}
+
+@Preview(name = "Neo Dark", showBackground = true, backgroundColor = 0xFF141118)
+@Composable
+private fun InFeatureOptionalPackCardNeoDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        InFeatureOptionalPackCardPreviewSample()
     }
 }

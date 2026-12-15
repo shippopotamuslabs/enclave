@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.usecase.download
 
+import app.cash.turbine.test
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
@@ -35,9 +36,9 @@ import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -89,13 +90,15 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
     @Test
     fun `studio without configured image model offers eligible pack and hides when declined`() =
         runTest {
-            val initial = useCase(FeaturePackScope.STUDIO).first()
-            assertEquals(InFeaturePackOfferKind.OFFER_DOWNLOAD, initial?.kind)
-            assertEquals(LocalImagePackIds.SDXL, initial?.packId)
+            useCase(FeaturePackScope.STUDIO).test {
+                val initial = awaitItem()
+                assertEquals(InFeaturePackOfferKind.OFFER_DOWNLOAD, initial?.kind)
+                assertEquals(LocalImagePackIds.SDXL, initial?.packId)
 
-            decisionPort.setDecision(initial!!.packId, OptionalPackDecision.DECLINED)
-            val afterDecline = useCase(FeaturePackScope.STUDIO).first()
-            assertNull(afterDecline)
+                decisionPort.setDecision(initial!!.packId, OptionalPackDecision.DECLINED)
+                assertNull(awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
     @Test
@@ -143,11 +146,14 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
                         ),
                 )
 
-            val prompt = useCase(FeaturePackScope.STUDIO).first()
-            assertEquals(InFeaturePackOfferKind.REPAIR_PACK, prompt?.kind)
-            assertEquals(LocalImagePackIds.SDXL, prompt?.packId)
-            assertEquals(listOf(ModelType.IMAGE_GENERATION), prompt?.affectedSlots)
-            assertEquals("SHA-256 verification failed", prompt?.errorMessage)
+            useCase(FeaturePackScope.STUDIO).test {
+                val prompt = awaitItem()
+                assertEquals(InFeaturePackOfferKind.REPAIR_PACK, prompt?.kind)
+                assertEquals(LocalImagePackIds.SDXL, prompt?.packId)
+                assertEquals(listOf(ModelType.IMAGE_GENERATION), prompt?.affectedSlots)
+                assertEquals("SHA-256 verification failed", prompt?.errorMessage)
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
     @Test
@@ -162,20 +168,22 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
                     ),
                 )
 
-            val offered = useCase(FeaturePackScope.CHAT).first()
-            assertEquals(InFeaturePackOfferKind.OFFER_DOWNLOAD, offered?.kind)
-            assertEquals("asset:gemma-4.litertlm", offered?.packId)
+            useCase(FeaturePackScope.CHAT).test {
+                val offered = awaitItem()
+                assertEquals(InFeaturePackOfferKind.OFFER_DOWNLOAD, offered?.kind)
+                assertEquals("asset:gemma-4.litertlm", offered?.packId)
 
-            defaultModelPort.emitDefaults(
-                listOf(
-                    DefaultModelAssignment(
-                        modelType = ModelType.FAST,
-                        apiConfigId = ApiModelConfigurationId("byok-fast"),
+                defaultModelPort.emitDefaults(
+                    listOf(
+                        DefaultModelAssignment(
+                            modelType = ModelType.FAST,
+                            apiConfigId = ApiModelConfigurationId("byok-fast"),
+                        ),
                     ),
-                ),
-            )
-            val afterByok = useCase(FeaturePackScope.CHAT).first()
-            assertNull(afterByok)
+                )
+                assertNull(awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
     @Test
@@ -197,13 +205,16 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
                     allValid = false,
                 )
 
-            val prompt = useCase(FeaturePackScope.CHAT).first()
-            assertEquals(InFeaturePackOfferKind.REPAIR_PACK, prompt?.kind)
-            assertEquals(listOf(ModelType.FAST, ModelType.MAIN), prompt?.affectedSlots)
+            useCase(FeaturePackScope.CHAT).test {
+                val prompt = awaitItem()
+                assertEquals(InFeaturePackOfferKind.REPAIR_PACK, prompt?.kind)
+                assertEquals(listOf(ModelType.FAST, ModelType.MAIN), prompt?.affectedSlots)
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
     @Test
-    fun `studio broken slot excludes healthy sibling slot from affectedSlots`() =
+    fun `studio broken slot excludes healthy sibling slot and healthy pack member from cleanup`() =
         runTest {
             val catalog = ModelPackTestFixtures.parsedCatalogWithSdxl()
             val sdxlAsset = ModelPackTestFixtures.sdxlDiffusionAsset()
@@ -222,8 +233,8 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
             modelPackVerifier.completenessByPackId[LocalImagePackIds.SDXL] =
                 ModelPackCompleteness(
                     packId = LocalImagePackIds.SDXL,
-                    installedCount = 0,
-                    totalCount = 1,
+                    installedCount = 1,
+                    totalCount = 2,
                     isComplete = false,
                     members =
                         listOf(
@@ -231,6 +242,11 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
                                 role = ModelPackRole.DIFFUSION,
                                 fileName = ModelPackTestFixtures.SDXL_DIFFUSION_FILE,
                                 isVerifiedOnDisk = false,
+                            ),
+                            ModelPackMemberStatus(
+                                role = ModelPackRole.TEXT_ENCODER,
+                                fileName = ModelPackTestFixtures.SD15_QNN_PACK_FILE,
+                                isVerifiedOnDisk = true,
                             ),
                         ),
                 )
@@ -243,10 +259,15 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
                     members = emptyList(),
                 )
 
-            val prompt = useCase(FeaturePackScope.STUDIO).first()
-            assertEquals(InFeaturePackOfferKind.REPAIR_PACK, prompt?.kind)
-            assertEquals(LocalImagePackIds.SDXL, prompt?.packId)
-            assertEquals(listOf(ModelType.IMAGE_GENERATION), prompt?.affectedSlots)
+            useCase(FeaturePackScope.STUDIO).test {
+                val prompt = awaitItem()
+                assertEquals(InFeaturePackOfferKind.REPAIR_PACK, prompt?.kind)
+                assertEquals(LocalImagePackIds.SDXL, prompt?.packId)
+                assertEquals(listOf(ModelType.IMAGE_GENERATION), prompt?.affectedSlots)
+                assertEquals(listOf(ModelPackTestFixtures.SDXL_DIFFUSION_FILE), prompt?.localFileNamesToClean)
+                assertFalse(ModelPackTestFixtures.SD15_QNN_PACK_FILE in prompt?.localFileNamesToClean.orEmpty())
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
     @Test
@@ -278,8 +299,14 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
             decisionPort.setDecision(LocalImagePackIds.SDXL, OptionalPackDecision.CHOSEN)
             decisionPort.setDecision("asset:gemma-4.litertlm", OptionalPackDecision.CHOSEN)
 
-            assertNull(useCase(FeaturePackScope.STUDIO).first())
-            assertNull(useCase(FeaturePackScope.CHAT).first())
+            useCase(FeaturePackScope.STUDIO).test {
+                assertNull(awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+            useCase(FeaturePackScope.CHAT).test {
+                assertNull(awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
     private fun optionalChatAsset(): LocalModelAsset =
