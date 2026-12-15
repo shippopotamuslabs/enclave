@@ -8,10 +8,9 @@ import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
 import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
-import com.browntowndev.enclave.domain.model.download.LocalInstallWorkRequest
 import com.browntowndev.enclave.domain.model.download.ModelPack
-import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
 import com.browntowndev.enclave.domain.model.download.ModelPackMember
+import com.browntowndev.enclave.domain.model.download.ModelPackMemberStatus
 import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.download.PackPresenceState
 import com.browntowndev.enclave.domain.model.download.ScheduledDownload
@@ -34,19 +33,16 @@ open class ReDownloadModelPackUseCase
                     ?: return Result.failure(IllegalArgumentException("Unknown model pack: $packId"))
             val completeness =
                 verifyModelPackCompleteness(packId).getOrElse { return Result.failure(it) }
-            if (completeness.isComplete) {
-                return suspendRunCatching {
-                    optionalPackDecisionPort.setDecision(packId, OptionalPackDecision.CHOSEN)
-                    emptyList()
-                }
-            }
 
             return suspendRunCatching {
+                val unverifiedMembers = completeness.members.filterNot { it.isVerifiedOnDisk }
                 val scheduled =
                     when (completeness.presenceState) {
                         PackPresenceState.INSTALLED -> emptyList()
-                        PackPresenceState.ZIP_READY_TO_INSTALL -> enqueueLocalZipInstall(completeness, pack)
-                        PackPresenceState.NEEDS_DOWNLOAD -> enqueueMissingDownload(completeness, pack)
+                        PackPresenceState.ZIP_READY_TO_INSTALL ->
+                            enqueueLocalZipInstall(unverifiedMembers, pack)
+                        PackPresenceState.NEEDS_DOWNLOAD ->
+                            enqueueMissingDownload(unverifiedMembers, pack)
                     }
                 optionalPackDecisionPort.setDecision(packId, OptionalPackDecision.CHOSEN)
                 scheduled
@@ -54,33 +50,21 @@ open class ReDownloadModelPackUseCase
         }
 
         private fun enqueueLocalZipInstall(
-            completeness: ModelPackCompleteness,
+            unverifiedMembers: List<ModelPackMemberStatus>,
             pack: ModelPack,
         ): List<ScheduledDownload> {
-            val unverifiedMembers = completeness.members.filterNot { it.isVerifiedOnDisk }
-            val unverifiedFileNames = unverifiedMembers.mapTo(mutableSetOf()) { it.fileName }
-            val shasByFile =
-                unverifiedMembers
-                    .mapNotNull { memberStatus ->
-                        memberStatus.sourceZipSha256?.let { sha -> memberStatus.fileName to sha }
-                    }.toMap()
-            val shas =
-                pack.members
-                    .filter { it.asset.metadata.localFileName in unverifiedFileNames }
-                    .map { member ->
-                        shasByFile[member.asset.metadata.localFileName] ?: member.asset.metadata.sha256
-                    }.distinct()
-                    .ifEmpty { unverifiedMembers.mapNotNull { it.sourceZipSha256 }.distinct() }
+            val shas = unverifiedMembers.mapNotNull { it.sourceZipSha256 }.distinct()
             if (shas.isEmpty()) {
-                return enqueueMissingDownload(completeness, pack)
+                return enqueueMissingDownload(unverifiedMembers, pack)
             }
             val sessionId = UUID.randomUUID().toString()
-            downloadWorkScheduler.enqueueLocalInstall(
-                LocalInstallWorkRequest(
-                    downloadedShas = shas,
+            downloadWorkScheduler.enqueue(
+                DownloadWorkRequest(
+                    files = emptyList(),
                     sessionId = sessionId,
                     requestKind = DownloadRequestKind.INITIALIZE_MODELS,
                     targetModelId = null,
+                    localInstallShas = shas,
                 ),
             )
             return listOf(
@@ -92,12 +76,11 @@ open class ReDownloadModelPackUseCase
         }
 
         private fun enqueueMissingDownload(
-            completeness: ModelPackCompleteness,
+            unverifiedMembers: List<ModelPackMemberStatus>,
             pack: ModelPack,
         ): List<ScheduledDownload> {
             val missingFileNames =
-                completeness.members
-                    .filterNot { it.isVerifiedOnDisk }
+                unverifiedMembers
                     .map { it.fileName }
                     .toSet()
 

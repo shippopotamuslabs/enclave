@@ -15,7 +15,6 @@ import com.browntowndev.enclave.domain.model.download.DownloadProgressUpdate
 import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
 import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
-import com.browntowndev.enclave.domain.model.download.LocalInstallWorkRequest
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -44,7 +43,6 @@ class ModelDownloadOrchestratorImplTest {
         workManager: WorkManager,
     ) : DownloadWorkScheduler(context, workManager, FakeLoggingPort()) {
         val enqueuedRequests = mutableListOf<DownloadWorkRequest>()
-        val enqueuedLocalInstalls = mutableListOf<LocalInstallWorkRequest>()
         var enqueueFailure: Throwable? = null
         var cancelCalls = 0
             private set
@@ -54,11 +52,6 @@ class ModelDownloadOrchestratorImplTest {
         override fun enqueue(request: DownloadWorkRequest) {
             enqueueFailure?.let { throw it }
             enqueuedRequests += request
-        }
-
-        override fun enqueueLocalInstall(request: LocalInstallWorkRequest) {
-            enqueueFailure?.let { throw it }
-            enqueuedLocalInstalls += request
         }
 
         override fun cancel() {
@@ -422,9 +415,61 @@ class ModelDownloadOrchestratorImplTest {
             val started = orchestrator.startDownloads(modelsResult = localZipResult, wifiOnly = true)
 
             assertTrue(started)
-            assertEquals(1, workScheduler.enqueuedLocalInstalls.size)
-            assertEquals(listOf(testAsset.metadata.sha256), workScheduler.enqueuedLocalInstalls.single().downloadedShas)
-            assertTrue(workScheduler.enqueuedRequests.isEmpty())
+            assertEquals(1, workScheduler.enqueuedRequests.size)
+            val request = workScheduler.enqueuedRequests.single()
+            assertTrue(request.isLocalOnly)
+            assertTrue(request.files.isEmpty())
+            assertEquals(listOf(testAsset.metadata.sha256), request.localInstallShas)
             assertEquals(DownloadStatus.FINALIZING, orchestrator.downloadState.value.status)
+        }
+
+    @Test
+    fun `startDownloads partitions mixed batch between localInstallShas and remote files`() =
+        runTest {
+            val localZipAsset =
+                testAsset.copy(
+                    metadata =
+                        testAsset.metadata.copy(
+                            id = LocalModelId("sd15-qnn"),
+                            remoteFileName = "AnythingV5.zip",
+                            localFileName = "AnythingV5.zip",
+                            sha256 = "zip-sha",
+                        ),
+                )
+            val remoteAsset =
+                testAsset.copy(
+                    metadata =
+                        testAsset.metadata.copy(
+                            id = LocalModelId("remote-gguf"),
+                            remoteFileName = "remote.gguf",
+                            localFileName = "remote.gguf",
+                            sha256 = "remote-sha",
+                        ),
+                )
+            val mixedResult =
+                DownloadModelsResult(
+                    allModels =
+                        mapOf(
+                            ModelType.MAIN to remoteAsset,
+                            ModelType.IMAGE_GENERATION to localZipAsset,
+                        ),
+                    modelsToDownload = listOf(remoteAsset, localZipAsset),
+                    scanResult =
+                        ModelScanResult(
+                            missingModels = listOf(remoteAsset),
+                            partialDownloads = emptyMap(),
+                            localZipInstallModels = listOf(localZipAsset),
+                            allValid = false,
+                        ),
+                )
+
+            val started = orchestrator.startDownloads(modelsResult = mixedResult, wifiOnly = true)
+
+            assertTrue(started)
+            val request = workScheduler.enqueuedRequests.single()
+            assertFalse(request.isLocalOnly)
+            assertEquals(listOf("remote-sha"), request.files.map { it.sha256 })
+            assertEquals(listOf("zip-sha"), request.localInstallShas)
+            assertEquals(DownloadStatus.DOWNLOADING, orchestrator.downloadState.value.status)
         }
 }

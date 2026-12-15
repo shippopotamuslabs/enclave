@@ -7,15 +7,14 @@ import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.config.requiredArtifacts
 import com.browntowndev.enclave.domain.model.download.CatalogFileIdentity
-import com.browntowndev.enclave.domain.model.download.JuggernautXlQnnPackCatalog
 import com.browntowndev.enclave.domain.model.download.LocalFileNameDisambiguator
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
-import com.browntowndev.enclave.domain.model.download.Sd15QnnPackCatalog
-import com.browntowndev.enclave.domain.model.download.SdxlQnnPackCatalog
+import com.browntowndev.enclave.domain.model.download.QnnPackResolution
+import com.browntowndev.enclave.domain.model.download.QnnPackUtilityLookup
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
 import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
+import com.browntowndev.enclave.application.port.download.HashingPort
 import com.browntowndev.enclave.application.port.download.ModelFileScannerPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
@@ -33,6 +32,7 @@ class ModelFileScanner
         private val externalFilesDirectory: ExternalFilesDirectoryPort,
         private val localModelRepository: LocalModelPort,
         private val activeModelProvider: ActiveModelProviderPort,
+        private val hashingPort: HashingPort,
         private val logger: LoggingPort,
     ) : ModelFileScannerPort {
         companion object {
@@ -99,24 +99,11 @@ class ModelFileScanner
 
                 removeOrphanedLegacyCollisionFiles(modelsDir, expectedAssets)
 
-                val qnnUtilityBySha =
-                    utilityAssets
-                        .mapNotNull { asset ->
-                            asset.metadata.utilityType
-                                ?.takeIf { it.isQnnZipPack }
-                                ?.let { asset.metadata.sha256.lowercase() to it }
-                        }.toMap()
-                val qnnUtilityByFileName =
-                    utilityAssets
-                        .mapNotNull { asset ->
-                            asset.metadata.utilityType
-                                ?.takeIf { it.isQnnZipPack }
-                                ?.let { asset.metadata.localFileName.lowercase() to it }
-                        }.toMap()
+                val qnnUtilityLookup = QnnPackResolution.buildUtilityLookup(utilityAssets)
 
                 // Iterate over expected assets (what we want to have)
                 for (expectedAsset in expectedAssets) {
-                    val outcome = scanExpectedAsset(modelsDir, expectedAsset, qnnUtilityBySha, qnnUtilityByFileName)
+                    val outcome = scanExpectedAsset(modelsDir, expectedAsset, qnnUtilityLookup)
                     partialDownloads.putAll(outcome.partialBytes)
                     when {
                         outcome.invalid -> invalidModels.add(expectedAsset)
@@ -261,10 +248,9 @@ class ModelFileScanner
         private fun scanExpectedAsset(
             modelsDir: File,
             expectedAsset: LocalModelAsset,
-            qnnUtilityBySha: Map<String, UtilityType>,
-            qnnUtilityByFileName: Map<String, UtilityType>,
+            qnnUtilityLookup: QnnPackUtilityLookup,
         ): AssetScanOutcome {
-            val qnnType = resolveQnnPackUtilityType(expectedAsset, qnnUtilityBySha, qnnUtilityByFileName)
+            val qnnType = QnnPackResolution.resolveUtilityType(expectedAsset, qnnUtilityLookup)
             if (qnnType != null) {
                 return scanQnnPackAsset(modelsDir, expectedAsset, qnnType)
             }
@@ -276,102 +262,44 @@ class ModelFileScanner
             expectedAsset: LocalModelAsset,
             qnnType: UtilityType,
         ): AssetScanOutcome {
-            if (areQnnArtifactsPresent(modelsDir, expectedAsset, qnnType)) {
+            if (
+                QnnPackResolution.areArtifactsPresent(
+                    modelsDir = modelsDir,
+                    qnnType = qnnType,
+                    isSd15CpuVariant = QnnPackResolution.isSd15CpuAsset(expectedAsset),
+                )
+            ) {
                 return AssetScanOutcome(missing = false, invalid = false, partialBytes = emptyMap())
             }
-            val zipFilename = expectedAsset.metadata.localFileName
-            val zipFile = getSafeFile(modelsDir, zipFilename)
-            val tempFile = getSafeFile(modelsDir, "$zipFilename${ModelConfig.TEMP_EXTENSION}")
-            if (!tempFile.exists() && zipFile.isFile && zipFile.length() == expectedAsset.metadata.sizeInBytes) {
-                logger.debug(TAG, "QNN pack zip $zipFilename is present on disk and ready for local extraction")
-                return AssetScanOutcome(
+            val zipOutcome = scanAssetArtifacts(modelsDir, expectedAsset)
+            if (zipOutcome.missing || zipOutcome.invalid || zipOutcome.partialBytes.isNotEmpty()) {
+                return zipOutcome
+            }
+            val zipFile = getSafeFile(modelsDir, expectedAsset.metadata.localFileName)
+            val hashMatches =
+                runCatching {
+                    hashingPort
+                        .calculateSha256(zipFile.absolutePath)
+                        .equals(expectedAsset.metadata.sha256, ignoreCase = true)
+                }.getOrDefault(false)
+            return if (hashMatches) {
+                logger.debug(
+                    TAG,
+                    "QNN pack zip ${expectedAsset.metadata.localFileName} is present and SHA-verified for local extraction",
+                )
+                AssetScanOutcome(
                     missing = false,
                     invalid = false,
                     partialBytes = emptyMap(),
                     localZipReady = true,
                 )
-            }
-            return scanPartialOrMissingZip(modelsDir, expectedAsset)
-        }
-
-        private fun scanPartialOrMissingZip(
-            modelsDir: File,
-            expectedAsset: LocalModelAsset,
-        ): AssetScanOutcome {
-            val filename = expectedAsset.metadata.localFileName
-            val tempFile = getSafeFile(modelsDir, "$filename${ModelConfig.TEMP_EXTENSION}")
-            val metaFile = getSafeFile(modelsDir, "$filename${ModelConfig.TEMP_META_EXTENSION}")
-            val tempLength = if (tempFile.exists()) tempFile.length() else 0L
-            if (tempFile.exists() && tempLength > 0) {
-                val artifact = expectedAsset.metadata.requiredArtifacts().firstOrNull()
-                if (artifact != null && isValidPartialDownload(metaFile, artifact, tempLength)) {
-                    val resumeOffset = DownloadMetaFile.safeResumeOffset(metaFile, tempLength)
-                    return AssetScanOutcome(
-                        missing = false,
-                        invalid = false,
-                        partialBytes = mapOf(filename to resumeOffset),
-                    )
-                }
-                tempFile.delete()
-                metaFile.delete()
             } else {
-                if (tempFile.exists()) tempFile.delete()
-                if (metaFile.exists()) metaFile.delete()
+                logger.warning(
+                    TAG,
+                    "QNN pack zip ${expectedAsset.metadata.localFileName} failed SHA-256 verification; marking invalid for re-download.",
+                )
+                AssetScanOutcome(missing = false, invalid = true, partialBytes = emptyMap())
             }
-            return AssetScanOutcome(missing = true, invalid = false, partialBytes = emptyMap())
-        }
-
-        private fun areQnnArtifactsPresent(
-            modelsDir: File,
-            expectedAsset: LocalModelAsset,
-            qnnType: UtilityType,
-        ): Boolean =
-            when (qnnType) {
-                UtilityType.SDXL_QNN_PACK -> {
-                    val packDir = File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR)
-                    LocalImageGenerationPaths.hasSdxlQnnArtifacts(packDir)
-                }
-                UtilityType.JUGGERNAUT_XL_QNN_PACK -> {
-                    val packDir = File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR)
-                    LocalImageGenerationPaths.hasJuggernautXlQnnArtifacts(packDir)
-                }
-                UtilityType.SD15_QNN_PACK -> {
-                    val isCpuVariant =
-                        Sd15QnnPackCatalog
-                            .variantForAsset(
-                                expectedAsset.metadata.sha256,
-                                expectedAsset.metadata.localFileName,
-                            )?.isCpuMnn == true
-                    if (isCpuVariant) {
-                        val cpuPackDir = File(modelsDir, LocalImageGenerationPaths.SD15_CPU_SUBDIR)
-                        LocalImageGenerationPaths.hasMnnArtifacts(cpuPackDir)
-                    } else {
-                        val packDir = File(modelsDir, LocalImageGenerationPaths.SD15_QNN_SUBDIR)
-                        LocalImageGenerationPaths.hasSd15QnnArtifacts(packDir)
-                    }
-                }
-                else -> false
-            }
-
-        private fun resolveQnnPackUtilityType(
-            asset: LocalModelAsset,
-            qnnUtilityBySha: Map<String, UtilityType>,
-            qnnUtilityByFileName: Map<String, UtilityType>,
-        ): UtilityType? {
-            asset.metadata.utilityType?.let { type ->
-                return if (type.isQnnZipPack) type else null
-            }
-            val shaKey = asset.metadata.sha256.lowercase()
-            val fileKey = asset.metadata.localFileName.lowercase()
-            return qnnUtilityBySha[shaKey]
-                ?: qnnUtilityByFileName[fileKey]
-                ?: when {
-                    SdxlQnnPackCatalog.variantForAsset(shaKey, fileKey) != null -> UtilityType.SDXL_QNN_PACK
-                    JuggernautXlQnnPackCatalog.variantForAsset(shaKey, fileKey) != null ->
-                        UtilityType.JUGGERNAUT_XL_QNN_PACK
-                    Sd15QnnPackCatalog.variantForAsset(shaKey, fileKey) != null -> UtilityType.SD15_QNN_PACK
-                    else -> null
-                }
         }
 
         private fun scanAssetArtifacts(

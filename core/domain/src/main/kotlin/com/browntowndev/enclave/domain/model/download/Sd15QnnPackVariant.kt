@@ -73,6 +73,9 @@ object Sd15QnnPackCatalog {
             isCpuMnn = true,
         )
 
+    /** Explicit CPU MNN variant for fallback lookups without going through tier inference. */
+    val cpuMnnVariant: Sd15QnnPackVariant = CPU_MNN
+
     /** Catalog template (Gen2); [ResolveSd15QnnPackCatalogAssetUseCase] may substitute per device. */
     val catalogTemplate: Sd15QnnPackVariant = GEN2
 }

@@ -11,6 +11,7 @@ import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
+import com.browntowndev.enclave.application.port.download.HashingPort
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
@@ -39,11 +40,23 @@ class ModelFileScannerTest {
         modelsDir.deleteRecursively()
         modelsDir.mkdirs()
 
+        val realHashingPort =
+            object : HashingPort {
+                override fun calculateMd5(filePath: String): String = ""
+
+                override fun calculateSha256(filePath: String): String =
+                    java.security.MessageDigest
+                        .getInstance("SHA-256")
+                        .digest(File(filePath).readBytes())
+                        .joinToString("") { "%02x".format(it) }
+            }
+
         scanner =
             ModelFileScanner(
                 externalFilesDirectory = ExternalFilesDirectoryPort { tempDir },
                 localModelRepository = FakeLocalModelPort(),
                 activeModelProvider = FakeActiveModelProvider(),
+                hashingPort = realHashingPort,
                 logger = FakeLoggingPort(),
             )
     }
@@ -398,7 +411,37 @@ class ModelFileScannerTest {
         }
 
     @Test
-    fun `scan marks QNN zip pack as localZipInstallModels when extracted files deleted and zip kept`() =
+    fun `scan marks QNN zip pack as localZipInstallModels when extracted files deleted and verified zip kept`() =
+        runTest {
+            val zipBytes = ByteArray(100)
+            val actualSha =
+                java.security.MessageDigest
+                    .getInstance("SHA-256")
+                    .digest(zipBytes)
+                    .joinToString("") { "%02x".format(it) }
+            val asset =
+                createQnnPackAsset(
+                    filename = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
+                    utilityType = UtilityType.SDXL_QNN_PACK,
+                    packSubdir = LocalImageGenerationPaths.SDXL_QNN_SUBDIR,
+                    installArtifacts = false,
+                ).let { it.copy(metadata = it.metadata.copy(sha256 = actualSha)) }
+            File(modelsDir, "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip").writeBytes(zipBytes)
+
+            val result =
+                scanner.scanAndCreateDirIfNotExist(
+                    expectedModels = emptyMap(),
+                    utilityAssets = listOf(asset),
+                )
+
+            assertTrue(result.missingModels.isEmpty())
+            assertTrue(result.invalidModels.isEmpty())
+            assertEquals(listOf(asset), result.localZipInstallModels)
+            assertFalse(result.allValid)
+        }
+
+    @Test
+    fun `scan marks QNN zip pack as invalidModels when same-size zip fails sha256 verification`() =
         runTest {
             val asset =
                 createQnnPackAsset(
@@ -415,8 +458,8 @@ class ModelFileScannerTest {
                     utilityAssets = listOf(asset),
                 )
 
-            assertTrue(result.missingModels.isEmpty())
-            assertEquals(listOf(asset), result.localZipInstallModels)
+            assertTrue(result.localZipInstallModels.isEmpty())
+            assertEquals(listOf(asset), result.invalidModels)
             assertFalse(result.allValid)
         }
 

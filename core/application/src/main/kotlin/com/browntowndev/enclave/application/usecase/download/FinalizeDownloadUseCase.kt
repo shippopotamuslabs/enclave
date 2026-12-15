@@ -55,6 +55,11 @@ class FinalizeDownloadUseCase
             const val ASSET_NOT_FOUND_MESSAGE_MARKER = "Asset not found"
         }
 
+        enum class CatalogSource {
+            REMOTE_WITH_RETRY,
+            PERSISTED_LOCAL_ONLY,
+        }
+
         sealed interface Outcome {
             data object Success : Outcome
 
@@ -80,7 +85,7 @@ class FinalizeDownloadUseCase
             targetModelId: LocalModelId?,
             modelsDirPath: String,
             runAttemptCount: Int,
-            localOnly: Boolean = false,
+            catalogSource: CatalogSource = CatalogSource.REMOTE_WITH_RETRY,
             onInstallProgress: suspend (
                 displayName: String,
                 bytesExtracted: Long,
@@ -94,7 +99,7 @@ class FinalizeDownloadUseCase
                             downloadedShas = downloadedShas,
                             modelsDirPath = modelsDirPath,
                             runAttemptCount = runAttemptCount,
-                            localOnly = localOnly,
+                            catalogSource = catalogSource,
                             onInstallProgress = onInstallProgress,
                         )
                     RequestKind.RESTORE ->
@@ -134,24 +139,27 @@ class FinalizeDownloadUseCase
             downloadedShas: List<String>,
             modelsDirPath: String,
             runAttemptCount: Int,
-            localOnly: Boolean,
+            catalogSource: CatalogSource,
             onInstallProgress: suspend (String, Long, Long) -> Unit,
         ): Outcome {
             val remoteConfigResult =
-                if (localOnly) {
-                    modelConfigFetcher.getPersistedParsedCatalog().map { it.assets }
-                } else {
-                    modelConfigFetcher.fetchRemoteConfig()
+                when (catalogSource) {
+                    CatalogSource.PERSISTED_LOCAL_ONLY ->
+                        modelConfigFetcher.getPersistedParsedCatalog().map { it.assets }
+                    CatalogSource.REMOTE_WITH_RETRY ->
+                        modelConfigFetcher.fetchRemoteConfig()
                 }
             if (remoteConfigResult.isFailure) {
                 val cause = remoteConfigResult.exceptionOrNull()
-                if (localOnly) {
-                    return Outcome.Failure(
-                        message = cause?.message ?: "No persisted model catalog available for local install",
-                        cause = cause,
-                    )
+                return when (catalogSource) {
+                    CatalogSource.PERSISTED_LOCAL_ONLY ->
+                        Outcome.Failure(
+                            message = cause?.message ?: "No persisted model catalog available for local install",
+                            cause = cause,
+                        )
+                    CatalogSource.REMOTE_WITH_RETRY ->
+                        remoteConfigFailureOutcome(cause, runAttemptCount)
                 }
-                return remoteConfigFailureOutcome(cause, runAttemptCount)
             }
 
             val remoteConfig = remoteConfigResult.getOrNull() ?: emptyList()

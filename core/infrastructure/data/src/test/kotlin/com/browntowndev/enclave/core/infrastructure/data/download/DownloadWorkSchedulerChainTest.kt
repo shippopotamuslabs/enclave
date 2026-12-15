@@ -17,11 +17,11 @@ import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
 import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
-import com.browntowndev.enclave.domain.model.download.LocalInstallWorkRequest
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -263,12 +263,13 @@ class DownloadWorkSchedulerChainTest {
     }
 
     @Test
-    fun `SCHED_09 - enqueueLocalInstall schedules only offline DownloadFinalizeWorker with localOnly flag`() {
-        scheduler.enqueueLocalInstall(
-            LocalInstallWorkRequest(
-                downloadedShas = listOf("sha-zip-1"),
+    fun `SCHED_09 - enqueue local-only request schedules only offline DownloadFinalizeWorker with localOnly flag`() {
+        scheduler.enqueue(
+            DownloadWorkRequest(
+                files = emptyList(),
                 sessionId = "local-session-1",
                 requestKind = DownloadRequestKind.INITIALIZE_MODELS,
+                localInstallShas = listOf("sha-zip-1"),
             ),
         )
 
@@ -283,6 +284,31 @@ class DownloadWorkSchedulerChainTest {
         val finalizeInput = finalizeInputs.single()
         assertEquals("local-session-1", finalizeInput.getString(DownloadWorkKeys.KEY_SESSION_ID))
         assertTrue(finalizeInput.getBoolean(DownloadWorkKeys.KEY_LOCAL_ONLY, false))
-        assertEquals("[\"sha-zip-1\"]", finalizeInput.getString(DownloadWorkKeys.KEY_DOWNLOADED_SHAS))
+        assertEquals("[\"sha-zip-1\"]", finalizeInput.getString(DownloadWorkKeys.KEY_LOCAL_INSTALL_SHAS))
+    }
+
+    @Test
+    fun `SCHED_10 - mixed batch chains remote files to download worker and localInstallShas to finalizer`() {
+        val request =
+            testRequest(
+                requestKind = DownloadRequestKind.INITIALIZE_MODELS,
+                targetModelId = null,
+                sessionId = "mixed-session-1",
+            ).copy(localInstallShas = listOf("sha-zip-1"))
+
+        scheduler.enqueue(request)
+
+        val infos = chainWork()
+        assertEquals(2, infos.size)
+        runWork(infos[0])
+        runWork(infos[1])
+
+        val downloadInput = downloadInputs.single()
+        assertTrue(downloadInput.getString(DownloadWorkKeys.KEY_DOWNLOAD_FILES)!!.contains("sha123"))
+        assertFalse(downloadInput.getString(DownloadWorkKeys.KEY_DOWNLOAD_FILES)!!.contains("sha-zip-1"))
+
+        val finalizeInput = finalizeInputs.single()
+        assertFalse(finalizeInput.getBoolean(DownloadWorkKeys.KEY_LOCAL_ONLY, true))
+        assertEquals("[\"sha-zip-1\"]", finalizeInput.getString(DownloadWorkKeys.KEY_LOCAL_INSTALL_SHAS))
     }
 }

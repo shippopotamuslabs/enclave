@@ -2,17 +2,17 @@ package com.browntowndev.enclave.core.infrastructure.data.download
 
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.config.requiredArtifacts
-import com.browntowndev.enclave.domain.model.device.SnapdragonTier
-import com.browntowndev.enclave.domain.model.download.JuggernautXlQnnPackCatalog
 import com.browntowndev.enclave.domain.model.download.LocalImagePackIds
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.model.download.ModelPack
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
+import com.browntowndev.enclave.domain.model.download.ModelPackMember
 import com.browntowndev.enclave.domain.model.download.ModelPackMemberStatus
 import com.browntowndev.enclave.domain.model.download.ModelPackVerificationDepth
 import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
+import com.browntowndev.enclave.domain.model.download.QnnPackResolution
+import com.browntowndev.enclave.domain.model.download.QnnPackUtilityLookup
 import com.browntowndev.enclave.domain.model.download.Sd15QnnPackCatalog
-import com.browntowndev.enclave.domain.model.download.SdxlQnnPackCatalog
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelFamily
@@ -51,33 +51,17 @@ class ModelPackVerifierImpl
                 val requiresImg2ImgEncoder =
                     pack.slot == ModelType.IMAGE_EDIT && pack.packId == LocalImagePackIds.JUGGERNAUT
                 val img2ImgReady = isImg2ImgReady(modelsDir, requiresImg2ImgEncoder)
-                val qnnUtilityBySha =
-                    pack.members
-                        .mapNotNull { member ->
-                            member.asset.metadata.utilityType
-                                ?.takeIf { it.isQnnZipPack }
-                                ?.let { member.asset.metadata.sha256.lowercase() to it }
-                        }.toMap()
-                val qnnUtilityByFileName =
-                    pack.members
-                        .mapNotNull { member ->
-                            member.asset.metadata.utilityType
-                                ?.takeIf { it.isQnnZipPack }
-                                ?.let { member.asset.metadata.localFileName.lowercase() to it }
-                        }.toMap()
+                val context =
+                    PackVerificationContext(
+                        modelsDir = modelsDir,
+                        depth = depth,
+                        isSd15CpuFallback = isSd15CpuFallback,
+                        utilityLookup = QnnPackResolution.buildUtilityLookup(pack.members.map { it.asset }),
+                    )
 
                 val memberStatuses =
                     pack.members.map { member ->
-                        verifyPackMember(
-                            modelsDir = modelsDir,
-                            member = member,
-                            depth = depth,
-                            isSd15CpuFallback = isSd15CpuFallback,
-                            requiresImg2ImgEncoder = requiresImg2ImgEncoder,
-                            img2ImgReady = img2ImgReady,
-                            qnnUtilityBySha = qnnUtilityBySha,
-                            qnnUtilityByFileName = qnnUtilityByFileName,
-                        )
+                        verifyPackMember(context, member)
                     }
                 val installedCount = memberStatuses.count { it.isVerifiedOnDisk }
                 val totalCount = memberStatuses.size
@@ -120,19 +104,20 @@ class ModelPackVerifierImpl
             return LocalImageGenerationPaths.hasImg2ImgCapability(File(launchDir))
         }
 
+        private data class PackVerificationContext(
+            val modelsDir: File,
+            val depth: ModelPackVerificationDepth,
+            val isSd15CpuFallback: Boolean,
+            val utilityLookup: QnnPackUtilityLookup,
+        )
+
         private fun verifyPackMember(
-            modelsDir: File,
-            member: com.browntowndev.enclave.domain.model.download.ModelPackMember,
-            depth: ModelPackVerificationDepth,
-            isSd15CpuFallback: Boolean,
-            requiresImg2ImgEncoder: Boolean,
-            img2ImgReady: Boolean,
-            qnnUtilityBySha: Map<String, UtilityType>,
-            qnnUtilityByFileName: Map<String, UtilityType>,
+            context: PackVerificationContext,
+            member: ModelPackMember,
         ): ModelPackMemberStatus {
-            val qnnType = resolveQnnPackType(member, qnnUtilityBySha, qnnUtilityByFileName)
+            val qnnType = QnnPackResolution.resolveUtilityType(member.asset, context.utilityLookup)
             if (qnnType == null) {
-                val verified = verifyPlainArtifacts(modelsDir, member, depth)
+                val verified = verifyPlainArtifacts(context.modelsDir, member, context.depth)
                 return ModelPackMemberStatus(
                     role = member.role,
                     fileName = member.asset.metadata.localFileName,
@@ -143,22 +128,14 @@ class ModelPackVerifierImpl
             }
 
             val artifactsVerified =
-                areQnnArtifactsVerified(
-                    modelsDir = modelsDir,
+                QnnPackResolution.areArtifactsPresent(
+                    modelsDir = context.modelsDir,
                     qnnType = qnnType,
-                    isSd15CpuFallback = isSd15CpuFallback,
-                    requiresImg2ImgEncoder = requiresImg2ImgEncoder,
-                    img2ImgReady = img2ImgReady,
+                    isSd15CpuVariant = context.isSd15CpuFallback,
                 )
             val readyZipSha =
                 if (!artifactsVerified) {
-                    findReadySourceZipSha(
-                        modelsDir = modelsDir,
-                        member = member,
-                        qnnType = qnnType,
-                        isSd15CpuFallback = isSd15CpuFallback,
-                        depth = depth,
-                    )
+                    findReadySourceZipSha(context, member, qnnType)
                 } else {
                     null
                 }
@@ -171,56 +148,6 @@ class ModelPackVerifierImpl
             )
         }
 
-        private fun resolveQnnPackType(
-            member: com.browntowndev.enclave.domain.model.download.ModelPackMember,
-            qnnUtilityBySha: Map<String, UtilityType>,
-            qnnUtilityByFileName: Map<String, UtilityType>,
-        ): UtilityType? {
-            member.asset.metadata.utilityType?.let { type ->
-                return if (type.isQnnZipPack) type else null
-            }
-            val shaKey = member.asset.metadata.sha256.lowercase()
-            val fileKey = member.asset.metadata.localFileName.lowercase()
-            return qnnUtilityBySha[shaKey]
-                ?: qnnUtilityByFileName[fileKey]
-                ?: when {
-                    JuggernautXlQnnPackCatalog.variantForAsset(shaKey, fileKey) != null ->
-                        UtilityType.JUGGERNAUT_XL_QNN_PACK
-                    SdxlQnnPackCatalog.variantForAsset(shaKey, fileKey) != null -> UtilityType.SDXL_QNN_PACK
-                    Sd15QnnPackCatalog.variantForAsset(shaKey, fileKey) != null -> UtilityType.SD15_QNN_PACK
-                    else -> null
-                }
-        }
-
-        private fun areQnnArtifactsVerified(
-            modelsDir: File,
-            qnnType: UtilityType,
-            isSd15CpuFallback: Boolean,
-            requiresImg2ImgEncoder: Boolean,
-            img2ImgReady: Boolean,
-        ): Boolean =
-            when (qnnType) {
-                UtilityType.SD15_QNN_PACK ->
-                    if (isSd15CpuFallback) {
-                        LocalImageGenerationPaths.hasMnnArtifacts(
-                            File(modelsDir, LocalImageGenerationPaths.SD15_CPU_SUBDIR),
-                        )
-                    } else {
-                        LocalImageGenerationPaths.hasSd15QnnArtifacts(
-                            File(modelsDir, LocalImageGenerationPaths.SD15_QNN_SUBDIR),
-                        )
-                    }
-                UtilityType.SDXL_QNN_PACK ->
-                    LocalImageGenerationPaths.hasSdxlQnnArtifacts(
-                        File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR),
-                    )
-                UtilityType.JUGGERNAUT_XL_QNN_PACK ->
-                    LocalImageGenerationPaths.hasJuggernautXlQnnArtifacts(
-                        File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR),
-                    ) && (!requiresImg2ImgEncoder || img2ImgReady)
-                else -> false
-            }
-
         private data class ZipCandidate(
             val fileName: String,
             val sizeInBytes: Long,
@@ -228,16 +155,14 @@ class ModelPackVerifierImpl
         )
 
         private fun findReadySourceZipSha(
-            modelsDir: File,
-            member: com.browntowndev.enclave.domain.model.download.ModelPackMember,
+            context: PackVerificationContext,
+            member: ModelPackMember,
             qnnType: UtilityType,
-            isSd15CpuFallback: Boolean,
-            depth: ModelPackVerificationDepth,
         ): String? {
             val candidates =
                 buildList {
-                    if (qnnType == UtilityType.SD15_QNN_PACK && isSd15CpuFallback) {
-                        val cpu = Sd15QnnPackCatalog.variantFor(SnapdragonTier.UNKNOWN)
+                    if (qnnType == UtilityType.SD15_QNN_PACK && context.isSd15CpuFallback) {
+                        val cpu = Sd15QnnPackCatalog.cpuMnnVariant
                         add(ZipCandidate(cpu.localZipFileName, cpu.sizeInBytes, cpu.sha256))
                     }
                     add(
@@ -251,21 +176,21 @@ class ModelPackVerifierImpl
 
             return candidates
                 .firstOrNull { candidate ->
-                    val tempFile = safeFile(modelsDir, "${candidate.fileName}${ModelConfig.TEMP_EXTENSION}")
+                    val tempFile = safeFile(context.modelsDir, "${candidate.fileName}${ModelConfig.TEMP_EXTENSION}")
                     !tempFile.exists() &&
                         verifyArtifact(
-                            modelsDir = modelsDir,
+                            modelsDir = context.modelsDir,
                             localFileName = candidate.fileName,
                             expectedSizeInBytes = candidate.sizeInBytes,
                             expectedSha256 = candidate.sha256,
-                            depth = depth,
+                            depth = ModelPackVerificationDepth.SHA256_INTEGRITY,
                         )
                 }?.sha256
         }
 
         private fun verifyPlainArtifacts(
             modelsDir: File,
-            member: com.browntowndev.enclave.domain.model.download.ModelPackMember,
+            member: ModelPackMember,
             depth: ModelPackVerificationDepth,
         ): Boolean =
             member.asset.metadata.requiredArtifacts().all { artifact ->

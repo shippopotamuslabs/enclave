@@ -13,6 +13,7 @@ import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -65,7 +66,7 @@ class ReDownloadModelPackUseCaseTest {
             assertEquals(OptionalPackDecision.CHOSEN, optionalPackDecisionPort.getDecision(ModelPackTestFixtures.PACK_ID))
             assertEquals(1, scheduled.size)
             assertEquals(1, downloadWorkScheduler.enqueued.size)
-            assertTrue(downloadWorkScheduler.localInstalls.isEmpty())
+            assertFalse(downloadWorkScheduler.enqueued.single().isLocalOnly)
             assertEquals(
                 ModelPackTestFixtures.DIFFUSION_FILE,
                 downloadWorkScheduler.enqueued
@@ -94,7 +95,6 @@ class ReDownloadModelPackUseCaseTest {
 
             assertTrue(scheduled.isEmpty())
             assertTrue(downloadWorkScheduler.enqueued.isEmpty())
-            assertTrue(downloadWorkScheduler.localInstalls.isEmpty())
             assertEquals(OptionalPackDecision.CHOSEN, optionalPackDecisionPort.getDecision(ModelPackTestFixtures.PACK_ID))
         }
 
@@ -123,9 +123,10 @@ class ReDownloadModelPackUseCaseTest {
             val scheduled = useCase(ModelPackTestFixtures.PACK_ID).getOrThrow()
 
             assertEquals(1, scheduled.size)
-            assertTrue(downloadWorkScheduler.enqueued.isEmpty())
-            assertEquals(1, downloadWorkScheduler.localInstalls.size)
-            assertEquals(listOf("local-zip-sha"), downloadWorkScheduler.localInstalls.single().downloadedShas)
+            val request = downloadWorkScheduler.enqueued.single()
+            assertTrue(request.isLocalOnly)
+            assertTrue(request.files.isEmpty())
+            assertEquals(listOf("local-zip-sha"), request.localInstallShas)
             assertEquals(OptionalPackDecision.CHOSEN, optionalPackDecisionPort.getDecision(ModelPackTestFixtures.PACK_ID))
         }
 

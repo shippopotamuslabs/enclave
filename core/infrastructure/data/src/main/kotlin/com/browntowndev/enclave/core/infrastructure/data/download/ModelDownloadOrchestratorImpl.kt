@@ -8,7 +8,6 @@ import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
 import com.browntowndev.enclave.domain.model.download.DownloadState
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
 import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
-import com.browntowndev.enclave.domain.model.download.LocalInstallWorkRequest
 import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
 import com.browntowndev.enclave.application.port.download.ModelDownloadOrchestratorPort
 import com.browntowndev.enclave.core.logging.LoggingPort
@@ -167,44 +166,23 @@ class ModelDownloadOrchestratorImpl
                     modelsToDownload.any { candidate -> candidate.matchesPhysicalAsset(asset) }
                 }
             val localZipShas = scan.localZipInstallModels.mapTo(mutableSetOf()) { it.metadata.sha256 }
-            if (assetsToEnqueue.isNotEmpty() && assetsToEnqueue.all { it.metadata.sha256 in localZipShas }) {
-                val localInstallRequest =
-                    LocalInstallWorkRequest(
-                        downloadedShas = assetsToEnqueue.map { it.metadata.sha256 }.distinct(),
-                        sessionId = sessionId,
-                        requestKind = DownloadRequestKind.INITIALIZE_MODELS,
-                        targetModelId = null,
-                    )
-                logger.info(
-                    TAG,
-                    "All ${localInstallRequest.downloadedShas.size} missing pack(s) already have verified " +
-                        "source zips on disk; scheduling local extraction without download.",
-                )
-                workScheduler.enqueueLocalInstall(localInstallRequest)
-                stateManager.updateStatus(DownloadStatus.FINALIZING)
-                return true
-            }
-            val fileSpecs =
-                assetsToEnqueue
-                    .distinctBy { it.metadata.sha256 }
-                    .map { asset ->
-                        DownloadFileSpec(
-                            remoteFileName = asset.metadata.remoteFileName,
-                            localFileName = asset.metadata.localFileName,
-                            sha256 = asset.metadata.sha256,
-                            sizeInBytes = asset.metadata.sizeInBytes,
-                            huggingFaceModelName = asset.metadata.huggingFaceModelName,
-                            huggingFacePath = asset.metadata.huggingFacePath,
-                            source = asset.metadata.source.name,
-                            modelFileFormat = asset.metadata.modelFileFormat.name,
-                            utilityType = asset.metadata.utilityType?.name,
-                            mmprojRemoteFileName = asset.metadata.mmprojRemoteFileName,
-                            mmprojLocalFileName = asset.metadata.mmprojLocalFileName,
-                            mmprojSha256 = asset.metadata.mmprojSha256,
-                            mmprojSizeInBytes = asset.metadata.mmprojSizeInBytes,
-                        )
-                    }
+            return dispatchDownloadOrLocalInstall(
+                assetsToEnqueue = assetsToEnqueue,
+                localZipShas = localZipShas,
+                sessionId = sessionId,
+                wifiOnly = wifiOnly,
+            )
+        }
 
+        private suspend fun dispatchDownloadOrLocalInstall(
+            assetsToEnqueue: List<LocalModelAsset>,
+            localZipShas: Set<String>,
+            sessionId: String,
+            wifiOnly: Boolean,
+        ): Boolean {
+            val uniqueAssets = assetsToEnqueue.distinctBy { it.metadata.sha256 }
+            val (localZipAssets, remoteAssets) = uniqueAssets.partition { it.metadata.sha256 in localZipShas }
+            val fileSpecs = remoteAssets.map(::toDownloadFileSpec)
             val request =
                 DownloadWorkRequest(
                     files = fileSpecs,
@@ -212,20 +190,29 @@ class ModelDownloadOrchestratorImpl
                     requestKind = DownloadRequestKind.INITIALIZE_MODELS,
                     targetModelId = null,
                     wifiOnly = wifiOnly,
+                    localInstallShas = localZipAssets.map { it.metadata.sha256 },
                 )
 
-            logger.info(
-                TAG,
-                "Enqueuing ${assetsToEnqueue.size} assets for ${fileSpecs.size} physical downloads: ${
-                    assetsToEnqueue.joinToString { asset ->
-                        val label =
-                            asset.metadata.displayName.ifBlank {
-                                asset.configurations.firstOrNull()?.displayName ?: asset.metadata.localFileName
-                            }
-                        asset.metadata.utilityType?.let { "${it.name} -> $label" } ?: label
-                    }
-                }",
-            )
+            if (localZipAssets.isNotEmpty()) {
+                logger.info(
+                    TAG,
+                    "Routing ${localZipAssets.size} verified local zip pack(s) to offline extraction " +
+                        "and ${fileSpecs.size} asset(s) to remote download.",
+                )
+            } else {
+                logger.info(
+                    TAG,
+                    "Enqueuing ${assetsToEnqueue.size} assets for ${fileSpecs.size} physical downloads: ${
+                        assetsToEnqueue.joinToString { asset ->
+                            val label =
+                                asset.metadata.displayName.ifBlank {
+                                    asset.configurations.firstOrNull()?.displayName ?: asset.metadata.localFileName
+                                }
+                            asset.metadata.utilityType?.let { "${it.name} -> $label" } ?: label
+                        }
+                    }",
+                )
+            }
             try {
                 workScheduler.enqueue(request)
             } catch (e: DownloadWorkPayloadTooLargeException) {
@@ -237,14 +224,30 @@ class ModelDownloadOrchestratorImpl
                 return false
             }
 
-            // Set DOWNLOADING status immediately — WorkManager handles WiFi gating via
-            // UNMETERED constraint. If WiFi is unavailable, the work transitions to BLOCKED
-            // and the observer flow reports WIFI_BLOCKED via WorkProgressParser.
-            // Do NOT call isWifiConnected() here — it races with ConnectivityManager during
-            // app startup and incorrectly sets WIFI_BLOCKED when WiFi is already available.
-            stateManager.updateStatus(DownloadStatus.DOWNLOADING)
+            // Set DOWNLOADING status immediately for remote work — WorkManager handles WiFi gating
+            // via UNMETERED constraint. Pure local extraction jumps straight to FINALIZING.
+            stateManager.updateStatus(
+                if (request.isLocalOnly) DownloadStatus.FINALIZING else DownloadStatus.DOWNLOADING,
+            )
             return true
         }
+
+        private fun toDownloadFileSpec(asset: LocalModelAsset): DownloadFileSpec =
+            DownloadFileSpec(
+                remoteFileName = asset.metadata.remoteFileName,
+                localFileName = asset.metadata.localFileName,
+                sha256 = asset.metadata.sha256,
+                sizeInBytes = asset.metadata.sizeInBytes,
+                huggingFaceModelName = asset.metadata.huggingFaceModelName,
+                huggingFacePath = asset.metadata.huggingFacePath,
+                source = asset.metadata.source.name,
+                modelFileFormat = asset.metadata.modelFileFormat.name,
+                utilityType = asset.metadata.utilityType?.name,
+                mmprojRemoteFileName = asset.metadata.mmprojRemoteFileName,
+                mmprojLocalFileName = asset.metadata.mmprojLocalFileName,
+                mmprojSha256 = asset.metadata.mmprojSha256,
+                mmprojSizeInBytes = asset.metadata.mmprojSizeInBytes,
+            )
 
         override suspend fun updateFromProgressUpdate(update: DownloadProgressUpdate) {
             val now = System.currentTimeMillis()

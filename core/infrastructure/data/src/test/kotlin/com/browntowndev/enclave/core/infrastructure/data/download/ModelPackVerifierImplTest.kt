@@ -444,10 +444,11 @@ class ModelPackVerifierImplTest {
         }
 
     @Test
-    fun `sdxl full pack with extracted files deleted and zip kept reports ZIP_READY_TO_INSTALL`() =
+    fun `sdxl full pack with extracted files deleted and verified zip kept reports ZIP_READY_TO_INSTALL`() =
         runTest {
             val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR).apply { mkdirs() }
             File(modelsDir, ModelPackTestFixtures.SDXL_QNN_PACK_FILE).writeBytes(ByteArray(64))
+            hashingPort.sha256Result = ModelPackTestFixtures.SDXL_QNN_PACK_SHA
             val pack = resizedSdxlPack(sizeInBytes = 64L)
 
             val result = verifier.verifyPack(pack, ModelPackVerificationDepth.SIZE_ON_DISK)
@@ -455,6 +456,21 @@ class ModelPackVerifierImplTest {
             assertFalse(result.isComplete)
             assertEquals(PackPresenceState.ZIP_READY_TO_INSTALL, result.presenceState)
             assertTrue(result.members.all { it.isSourceZipPresentOnDisk })
+        }
+
+    @Test
+    fun `sdxl full pack with corrupted same-size zip on disk reports NEEDS_DOWNLOAD`() =
+        runTest {
+            val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR).apply { mkdirs() }
+            File(modelsDir, ModelPackTestFixtures.SDXL_QNN_PACK_FILE).writeBytes(ByteArray(64))
+            hashingPort.sha256Result = "mismatched-corrupted-sha"
+            val pack = resizedSdxlPack(sizeInBytes = 64L)
+
+            val result = verifier.verifyPack(pack, ModelPackVerificationDepth.SIZE_ON_DISK)
+
+            assertFalse(result.isComplete)
+            assertEquals(PackPresenceState.NEEDS_DOWNLOAD, result.presenceState)
+            assertTrue(result.members.none { it.isSourceZipPresentOnDisk })
         }
 
     @Test
@@ -471,7 +487,7 @@ class ModelPackVerifierImplTest {
         }
 
     @Test
-    fun `juggernaut pack missing vae_encoder with zip on disk reports ZIP_READY_TO_INSTALL`() =
+    fun `juggernaut pack missing vae_encoder reports NEEDS_DOWNLOAD even with verified zip on disk`() =
         runTest {
             val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR).apply { mkdirs() }
             val packDir = File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR).apply { mkdirs() }
@@ -480,6 +496,28 @@ class ModelPackVerifierImplTest {
             }
             File(modelsDir, ModelPackTestFixtures.JUGGERNAUT_QNN_PACK_FILE).writeBytes(ByteArray(64))
             val basePack = juggernautQnnPack()
+            hashingPort.sha256Result = basePack.members.single().asset.metadata.sha256
+            val smallZipMember =
+                basePack.members.single().let { member ->
+                    member.copy(asset = member.asset.copy(metadata = member.asset.metadata.copy(sizeInBytes = 64L)))
+                }
+            val pack = basePack.copy(members = listOf(smallZipMember))
+
+            val result = verifier.verifyPack(pack, ModelPackVerificationDepth.SIZE_ON_DISK)
+
+            assertFalse(result.isComplete)
+            assertEquals(PackPresenceState.NEEDS_DOWNLOAD, result.presenceState)
+            assertTrue(result.members.single().isVerifiedOnDisk)
+            assertFalse(result.members.single().isSourceZipPresentOnDisk)
+        }
+
+    @Test
+    fun `juggernaut pack with base artifacts absent and verified zip on disk reports ZIP_READY_TO_INSTALL`() =
+        runTest {
+            val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR).apply { mkdirs() }
+            File(modelsDir, ModelPackTestFixtures.JUGGERNAUT_QNN_PACK_FILE).writeBytes(ByteArray(64))
+            val basePack = juggernautQnnPack()
+            hashingPort.sha256Result = basePack.members.single().asset.metadata.sha256
             val smallZipMember =
                 basePack.members.single().let { member ->
                     member.copy(asset = member.asset.copy(metadata = member.asset.metadata.copy(sizeInBytes = 64L)))

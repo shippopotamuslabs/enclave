@@ -36,7 +36,9 @@ class InitializeFileProgressUseCase
                         (allModels.values + utilityAssets).find { filename == it.metadata.localFileName }
                     }
 
-            val allAssetsToDownload = (missingAssets + partialDownloadAssets).distinctBy { it.metadata.sha256 }
+            val allAssetsToDownload =
+                (missingAssets + partialDownloadAssets + scanResult.localZipInstallModels)
+                    .distinctBy { it.metadata.sha256 }
 
             // Map SHA256 to list of ModelTypes that use it
             val sha256ToModelTypes =

@@ -268,6 +268,50 @@ class InitializeFileProgressUseCaseTest {
         assertEquals(0, result.modelsComplete)
     }
 
+    @Test
+    fun `invoke includes localZipInstallModels in progress list and missing count`() {
+        val localZipAsset =
+            createLocalModelAsset(
+                modelType = ModelType.IMAGE_GENERATION,
+                localFileName = "AnythingV5.zip",
+                sha256 = "sd15-zip-sha",
+                sizeInBytes = 1_000_000L,
+            ).copy(
+                metadata =
+                    LocalModelMetadata(
+                        id = LocalModelId("sd15-qnn"),
+                        huggingFaceModelName = "xororz/sd-mnn",
+                        remoteFileName = "AnythingV5.zip",
+                        localFileName = "AnythingV5.zip",
+                        sha256 = "sd15-zip-sha",
+                        sizeInBytes = 1_000_000L,
+                        modelFileFormat = ModelFileFormat.BIN,
+                        utilityType = UtilityType.SD15_QNN_PACK,
+                    ),
+                configurations = emptyList(),
+            )
+        val scanResult =
+            ModelScanResult(
+                missingModels = emptyList(),
+                partialDownloads = emptyMap(),
+                localZipInstallModels = listOf(localZipAsset),
+                allValid = false,
+                directoryError = false,
+            )
+
+        val result =
+            useCase(
+                scanResult = scanResult,
+                allModels = emptyMap(),
+                utilityAssets = listOf(localZipAsset),
+            )
+
+        assertEquals(1, result.fileProgressList.size)
+        assertEquals("AnythingV5.zip", result.fileProgressList.single().filename)
+        assertEquals(1, result.modelsTotal)
+        assertEquals(0, result.modelsComplete)
+    }
+
     private fun createLocalModelAsset(
         modelType: ModelType,
         localFileName: String,

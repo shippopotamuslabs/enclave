@@ -1698,6 +1698,31 @@ class DownloadFinalizeWorkerTest {
         }
 
     @Test
+    fun `mixed batch finalization merges downloaded shas and local install shas`() =
+        runTest {
+            val downloadedAsset = createTestAsset("remote.gguf", SHA_1)
+            val localZipAsset = createTestAsset("local-pack.zip", SHA_2)
+            modelConfigFetcher.fetchRemoteConfigResult = Result.success(listOf(downloadedAsset, localZipAsset))
+            setInputData(
+                workDataOf(
+                    KEY_SESSION_ID to SESSION_ID,
+                    KEY_REQUEST_KIND to REQUEST_INITIALIZE,
+                    KEY_DOWNLOADED_SHAS to Json.encodeToString(listOf(SHA_1)),
+                    DownloadWorkKeys.KEY_LOCAL_INSTALL_SHAS to Json.encodeToString(listOf(SHA_2)),
+                    DownloadWorkKeys.KEY_LOCAL_ONLY to false,
+                ),
+            )
+
+            val result = worker.doWork()
+
+            assertTrue(result is ListenableWorker.Result.Success)
+            assertEquals(
+                listOf(SHA_1, SHA_2),
+                syncLocalModelRegistryUseCase.calls.map { it.asset.metadata.sha256 },
+            )
+        }
+
+    @Test
     fun `localOnly real installer unzips pack without network and deletes zip only after verification`() =
         runTest {
             val filesRoot = File(tempDir, "files-local-unzip").apply { mkdirs() }

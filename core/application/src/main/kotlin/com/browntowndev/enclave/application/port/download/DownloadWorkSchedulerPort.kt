@@ -1,20 +1,14 @@
 package com.browntowndev.enclave.application.port.download
 
 import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
-import com.browntowndev.enclave.domain.model.download.LocalInstallWorkRequest
 
 interface DownloadWorkSchedulerPort {
     /**
-     * Enqueues a structured download work request.
-     * This is the sole entry point for both startup and re-download scenarios.
-     * @param request The structured download work request
+     * Enqueues a structured download and/or local-install work request.
+     * This is the sole entry point for startup, mixed-batch, local-install, and re-download scenarios.
+     * @param request The structured work request
      */
     fun enqueue(request: DownloadWorkRequest)
-
-    /**
-     * Enqueues local installation/extraction of already-present archives without network traffic.
-     */
-    fun enqueueLocalInstall(request: LocalInstallWorkRequest)
 
     /**
      * Cancels any pending unique download work.
