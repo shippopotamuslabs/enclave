@@ -31,6 +31,7 @@ fun ChatRoute(
     onShowSnackbar: (message: String, actionLabel: String?, onActionClick: (() -> Unit)?) -> Unit,
     onNewChat: () -> Unit,
     onNavigateToStudio: (ids: List<String>, uris: List<String>, types: List<String>, prompts: List<String>) -> Unit,
+    onNavigateToSettings: () -> Unit = {},
     navigationChatId: String? = null,
     onNavigateToImportedChat: (String) -> Unit = {},
     onSharedChatImportCancelled: () -> Unit = {},
@@ -228,6 +229,7 @@ fun ChatRoute(
             onDismissShareSheet = viewModel::onDismissShareSheet,
             onStatsClick = { viewModel.onResponseStatsClick(MessageId(it)) },
             onViewChatStatsClick = viewModel::onChatStatsClick,
+            onNavigateToSettings = onNavigateToSettings,
             cacSessionActions =
                 CacSessionActions(
                     onRemoteSessionClick = viewModel::onCacRemoteSessionClick,

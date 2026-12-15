@@ -17,6 +17,8 @@ import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.usecase.chat.ModelDisplayNameResult
@@ -68,6 +70,15 @@ class ChatViewModelGenerationStateTransitionTest {
         cancelInferenceUseCase = FakeCancelInferenceUseCase()
 
         val settingsUseCases = FakeChatSettingsUseCases()
+        settingsUseCases.assignments.getDefaultModels.flow =
+            kotlinx.coroutines.flow.MutableStateFlow(
+                listOf(
+                    DefaultModelAssignment(
+                        modelType = ModelType.FAST,
+                        localConfigId = LocalModelConfigurationId("local-fast-1"),
+                    ),
+                ),
+            )
         val chatUseCases = FakeChatUseCases()
         // The VM reads messages through the same repository the stop path mutates, so
         // updateMessageState/updateMessageContent are visible in the getChat flow.

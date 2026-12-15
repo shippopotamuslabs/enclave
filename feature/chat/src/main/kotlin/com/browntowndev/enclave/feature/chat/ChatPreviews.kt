@@ -29,7 +29,7 @@ fun PreviewChatTopBarDark() {
 fun PreviewChatScreenDark() {
     EnclaveTheme(darkTheme = true) {
         ChatScreen(
-            uiState = ChatUiState(),
+            uiState = ChatUiState(isChatModelConfigured = true),
             onNavigateToHistory = {},
             onNewChat = {},
             onSendMessage = {},

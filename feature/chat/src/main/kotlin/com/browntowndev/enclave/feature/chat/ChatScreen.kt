@@ -74,6 +74,7 @@ fun ChatScreen(
     onDismissShareSheet: () -> Unit = {},
     onStatsClick: (String) -> Unit = {},
     onViewChatStatsClick: () -> Unit = {},
+    onNavigateToSettings: () -> Unit = {},
     cacSessionActions: CacSessionActions = CacSessionActions(),
 ) {
     StreamingResponseHapticEffect(
@@ -156,8 +157,8 @@ fun ChatScreen(
                                 photoAttachmentDisabledReason = uiState.photoAttachmentDisabledReason,
                                 isGenerating = uiState.isGenerating,
                                 canStop = uiState.canStop,
-                                isGlobalInferenceBlocked = uiState.isGlobalInferenceBlocked,
-                                isLiveVoiceEnabled = uiState.hasLiveVoiceProviderAssigned,
+                                isGlobalInferenceBlocked = uiState.isGlobalInferenceBlocked || !uiState.isChatModelConfigured,
+                                isLiveVoiceEnabled = uiState.hasLiveVoiceProviderAssigned && uiState.isChatModelConfigured,
                                 onInputChange = onInputChange,
                                 onSend = onSendMessage,
                                 onStopGenerating = onStopGenerating,
@@ -211,12 +212,14 @@ fun ChatScreen(
                         isPlayingTts = uiState.isPlayingTts,
                         isLoadingTts = uiState.isLoadingTts,
                         isPausedTts = uiState.isPausedTts,
+                        isChatModelConfigured = uiState.isChatModelConfigured || uiState.isReadOnly,
                         chatMode = uiState.selectedMode,
                         onEditMessage = onEditMessage,
                         onPlayAudio = onPlayAudio,
                         onPauseAudio = onPauseAudio,
                         onArtifactCardClick = onArtifactCardClick,
                         onNavigateToStudio = onNavigateToStudio,
+                        onNavigateToSettings = onNavigateToSettings,
                         onShareClick = onShareClick,
                         onStatsClick = onStatsClick,
                     )

@@ -41,6 +41,7 @@ fun EnclaveNavGraph(
                     popUpTo(Routes.SHARED_CHAT) { inclusive = true }
                 }
             },
+            onNavigateToSettings = { navController.navigate(Routes.SETTINGS_GRAPH) },
         )
 
     val historyActions =

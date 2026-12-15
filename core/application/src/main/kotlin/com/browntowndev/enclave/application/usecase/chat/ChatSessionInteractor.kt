@@ -5,10 +5,12 @@ import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.ChatModelConfigurationPolicy
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -24,9 +26,9 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
@@ -62,6 +64,7 @@ data class ChatSessionFlows(
     val snapshotObserveKey: SharedFlow<ActiveChatTurnKey?>,
     val snapshotStates: StateFlow<ActiveTurnSnapshotState>,
     val modelDisplayNames: StateFlow<Map<ModelType, ModelDisplayNameResult>>,
+    val hasConfiguredChatModel: Flow<Boolean>,
     val hasTtsProviderAssigned: Flow<Boolean>,
     val hasLiveVoiceProviderAssigned: Flow<Boolean>,
 )
@@ -97,19 +100,26 @@ class ChatSessionInteractor
             acknowledgedTurnKeys: Flow<Set<ActiveChatTurnKey>>,
             debugLog: (tag: String, message: String) -> Unit = { _, _ -> },
         ): ChatSessionFlows {
+            val defaultModels = settingsUseCases.assignments.getDefaultModels()
             val modelDisplayNames =
-                flow {
-                    emit(
+                defaultModels
+                    .mapLatest {
                         ModelType.entries.associateWith { type ->
                             runCatching { getModelDisplayNameUseCase(type) }
-                                .getOrElse { ModelDisplayNameResult.DecryptFailed }
-                        },
+                                .getOrElse { error ->
+                                    if (error is CancellationException) throw error
+                                    ModelDisplayNameResult.DecryptFailed
+                                }
+                        }
+                    }.stateIn(
+                        scope = scope,
+                        started = SharingStarted.Eagerly,
+                        initialValue = emptyMap(),
                     )
-                }.stateIn(
-                    scope = scope,
-                    started = SharingStarted.Eagerly,
-                    initialValue = emptyMap(),
-                )
+            val hasConfiguredChatModel =
+                defaultModels
+                    .map(ChatModelConfigurationPolicy::hasConfiguredChatModel)
+                    .distinctUntilChanged()
 
             val hasTtsProviderAssigned =
                 providerAssignedFlow(ModelType.TTS)
@@ -221,6 +231,7 @@ class ChatSessionInteractor
                 snapshotObserveKey = snapshotObserveKey,
                 snapshotStates = snapshotStates,
                 modelDisplayNames = modelDisplayNames,
+                hasConfiguredChatModel = hasConfiguredChatModel,
                 hasTtsProviderAssigned = hasTtsProviderAssigned,
                 hasLiveVoiceProviderAssigned = hasLiveVoiceProviderAssigned,
             )

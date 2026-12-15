@@ -118,6 +118,7 @@ data class ChatUiState(
     val liveVoiceState: LiveVoiceUiState = LiveVoiceUiState.Idle,
     val selectedModeModelName: String? = null,
     val modeModelNames: Map<ChatModeUi, String?> = emptyMap(),
+    val isChatModelConfigured: Boolean = false,
     val hasLiveVoiceProviderAssigned: Boolean = false,
     val isPlayingTts: Boolean = false,
     val isLoadingTts: Boolean = false,

@@ -20,6 +20,8 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.usecase.chat.ChatTurnTiming
 import com.browntowndev.enclave.feature.chat.R
@@ -90,6 +92,15 @@ class ChatViewModelSendHappyPathTest {
 
         messagesFlow = MutableStateFlow(emptyList())
         chatUseCases.getChatUseCase.flow = messagesFlow
+        settingsUseCases.assignments.getDefaultModels.flow =
+            MutableStateFlow(
+                listOf(
+                    DefaultModelAssignment(
+                        modelType = ModelType.FAST,
+                        localConfigId = LocalModelConfigurationId("local-fast-1"),
+                    ),
+                ),
+            )
 
         mockSubmitPrompt(
             chatUseCases = chatUseCases,
