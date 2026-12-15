@@ -128,7 +128,7 @@ class ModelDownloadWorker
                 val progressChannel = Channel<Unit>(Channel.CONFLATED)
                 val progressCollector =
                     launch {
-                        for (_unused in progressChannel) {
+                        for (_ in progressChannel) {
                             try {
                                 setProgress(progressTracker.serializeToWorkData())
                                 updateNotificationForeground()
