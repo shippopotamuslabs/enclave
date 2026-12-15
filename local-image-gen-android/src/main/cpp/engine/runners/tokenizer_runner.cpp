@@ -80,15 +80,19 @@ bool TokenizerRunner::isLoaded() const {
 #endif
 }
 
-std::vector<int32_t> TokenizerRunner::encode(const std::string& prompt, int max_tokens) const {
+bool TokenizerRunner::encode(
+    const std::string& prompt,
+    int max_tokens,
+    std::vector<int32_t>& tokens_out,
+    std::string& error) const {
 #ifdef ENCLAVE_DIFFUSION_HAS_TOKENIZERS_CPP
     if (tokenizer_) {
-        return normalizeClipTokens(tokenizer_->Encode(prompt), max_tokens);
+        tokens_out = normalizeClipTokens(tokenizer_->Encode(prompt), max_tokens);
+        return true;
     }
 #endif
-    // Unreachable through the pipeline (load() gates encode), and empty on
-    // purpose: callers must treat no tokens as an error, never as a prompt.
-    return {};
+    error = "Tokenizer is not loaded.";
+    return false;
 }
 
 }  // namespace enclave::diffusion

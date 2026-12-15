@@ -16,7 +16,9 @@ class TokenizerRunner {
     void unload();
     bool isLoaded() const;
 
-    std::vector<int32_t> encode(const std::string& prompt, int max_tokens) const;
+    // Explicit failure channel, matching load(): encoding with no tokenizer
+    // loaded is an error, never an empty or fabricated token stream (ENC-946).
+    bool encode(const std::string& prompt, int max_tokens, std::vector<int32_t>& tokens_out, std::string& error) const;
 
  private:
     std::string tokenizer_path_;

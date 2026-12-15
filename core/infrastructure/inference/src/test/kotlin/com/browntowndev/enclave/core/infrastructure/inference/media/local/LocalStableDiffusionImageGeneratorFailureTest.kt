@@ -15,6 +15,7 @@ import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendKind
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationError
+import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelPolicy
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
 import com.browntowndev.enclave.core.infrastructure.inference.FakeInferenceLockManager
@@ -93,11 +94,14 @@ class LocalStableDiffusionImageGeneratorFailureTest {
             assertTrue(result.isSuccess)
             val capturedRequest = engine.generateCalls.single()
             assertEquals("a giraffe", capturedRequest.prompt)
-            assertEquals("nude, naked, nsfw, explicit", capturedRequest.negativePrompt)
+            assertEquals(
+                LocalImageGenerationModelPolicy.DEFAULT_NEGATIVE_PROMPT,
+                capturedRequest.negativePrompt,
+            )
         }
 
     @Test
-    fun `EngineUnavailable passes through unchanged and is not recorded a second time`() =
+    fun `EngineUnavailable passes through unchanged and is recorded exactly once at the generator`() =
         runTest {
             val engine = FakeLocalImageGenerationEngine(runtime)
             val engineUnavailable =
@@ -129,9 +133,20 @@ class LocalStableDiffusionImageGeneratorFailureTest {
 
             assertTrue(result.isFailure)
             assertTrue(result.exceptionOrNull() === engineUnavailable)
-            // The backend already recorded this failure when it created the
-            // error; the generator must not record it again (ENC-946).
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
+            // The backend only threw the error; the generator boundary
+            // records it, exactly once, under the same correlation id the
+            // user sees (ENC-946).
+            assertEquals(1, loggingPort.exceptionalCalls.size)
+            val record = loggingPort.exceptionalCalls.single()
+            assertTrue(record.throwable === engineUnavailable)
+            assertTrue(
+                record.message.contains(engineUnavailable.correlationId),
+                "record missing correlation id: ${record.message}",
+            )
+            assertTrue(
+                record.message.contains(engineUnavailable.detail),
+                "record missing native detail: ${record.message}",
+            )
         }
 
     private fun createGenerator(engine: LocalImageGenerationEngine): LocalStableDiffusionImageGenerator =

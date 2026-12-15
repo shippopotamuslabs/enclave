@@ -2,7 +2,6 @@ package com.browntowndev.enclave.core.infrastructure.inference.media.local
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendKind
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationError
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
@@ -45,7 +44,7 @@ class QnnStableDiffusionBackendTest {
                 File(params.outputPath).writeBytes(byteArrayOf(1))
                 LocalImageGenConstants.RESULT_OK
             }
-            val backend = QnnStableDiffusionBackend(nativeRuntime, FakeLoggingPort())
+            val backend = QnnStableDiffusionBackend(nativeRuntime)
 
             val result = backend.generate(request())
 
@@ -54,14 +53,13 @@ class QnnStableDiffusionBackendTest {
         }
 
     @Test
-    fun `QNN native init failure surfaces EngineUnavailable with correlation id and one exceptional record`() =
+    fun `QNN native init failure surfaces EngineUnavailable with correlation id`() =
         runTest {
             ShadowFakeNativeLocalImageGenRuntime.generateHandler = null
             ShadowFakeNativeLocalImageGenRuntime.generateResult = LocalImageGenConstants.RESULT_INIT_FAILED
             ShadowFakeNativeLocalImageGenRuntime.lastError = "Failed to create tokenizer from tokenizer.json."
-            val loggingPort = FakeLoggingPort()
 
-            val result = QnnStableDiffusionBackend(nativeRuntime, loggingPort).generate(request())
+            val result = QnnStableDiffusionBackend(nativeRuntime).generate(request())
 
             val error = result.exceptionOrNull()
             assertTrue(error is LocalImageGenerationError.EngineUnavailable, "expected EngineUnavailable, got $error")
@@ -77,25 +75,18 @@ class QnnStableDiffusionBackendTest {
                 "There's a problem with the app, so it can't use this model right now. (Ref: ${error.correlationId})",
                 error.message,
             )
-            assertEquals(1, loggingPort.exceptionalCalls.size)
-            val record = loggingPort.exceptionalCalls.single()
-            assertTrue(record.throwable === error)
-            assertTrue(record.message.contains(error.correlationId), "record missing correlation id: ${record.message}")
-            assertTrue(record.message.contains(error.detail), "record missing native detail: ${record.message}")
         }
 
     @Test
-    fun `QNN native mid-generation failure stays GenerationFailed with no exceptional record`() =
+    fun `QNN native mid-generation failure stays GenerationFailed`() =
         runTest {
             ShadowFakeNativeLocalImageGenRuntime.generateHandler = null
             ShadowFakeNativeLocalImageGenRuntime.generateResult = LocalImageGenConstants.RESULT_FAILED
             ShadowFakeNativeLocalImageGenRuntime.lastError = "QNN graph execution failed."
-            val loggingPort = FakeLoggingPort()
 
-            val result = QnnStableDiffusionBackend(nativeRuntime, loggingPort).generate(request())
+            val result = QnnStableDiffusionBackend(nativeRuntime).generate(request())
 
             assertTrue(result.exceptionOrNull() is LocalImageGenerationError.GenerationFailed)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     private fun request(): LocalImageGenerationNativeRequest =

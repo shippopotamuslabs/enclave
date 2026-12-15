@@ -128,7 +128,7 @@ open class LocalStableDiffusionImageGenerator
                                 // the local path today; always send the
                                 // default so the Juggernaut-family priors
                                 // have their standard counterweight (ENC-946).
-                                negativePrompt = DEFAULT_NEGATIVE_PROMPT,
+                                negativePrompt = LocalImageGenerationModelPolicy.DEFAULT_NEGATIVE_PROMPT,
                                 width = normalized.width,
                                 height = normalized.height,
                                 steps = normalized.diffusionSteps,
@@ -218,9 +218,23 @@ open class LocalStableDiffusionImageGenerator
                 when (cause) {
                     is kotlinx.coroutines.CancellationException,
                     is InferenceBusyException,
-                    is LocalImageGenerationError,
                     is IllegalArgumentException,
                     -> throw cause
+                    is LocalImageGenerationError -> {
+                        // The generator is the boundary that surfaces local
+                        // generation failures, so an engine-init failure is
+                        // recorded here, exactly once (ENC-946); the backend
+                        // that created the error only threw it.
+                        if (cause is LocalImageGenerationError.EngineUnavailable) {
+                            loggingPort.recordExceptionalFailure(
+                                TAG,
+                                "Local image engine failed to initialize for model ${cause.modelId} on " +
+                                    "${cause.backend} (Ref: ${cause.correlationId}): ${cause.detail}",
+                                cause,
+                            )
+                        }
+                        throw cause
+                    }
                     else -> throw LocalImageGenerationError.GenerationFailed(
                         target.selectedBackend,
                         GENERATION_FAILED,
@@ -233,7 +247,6 @@ open class LocalStableDiffusionImageGenerator
             const val TAG = "LocalImageGeneration"
             const val OUTPUT_SUBDIR = "local-image-gen"
             const val GENERATION_FAILED = "Local image generation failed."
-            const val DEFAULT_NEGATIVE_PROMPT = "nude, naked, nsfw, explicit"
             const val PROGRESS_POLL_INTERVAL_MS = 500L
             val SLOW_GENERATION_WARNING_MS = 3.minutes.inWholeMilliseconds
         }

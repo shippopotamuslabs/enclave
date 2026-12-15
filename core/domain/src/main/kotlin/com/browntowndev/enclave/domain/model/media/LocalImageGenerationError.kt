@@ -39,8 +39,9 @@ sealed class LocalImageGenerationError(
      * an app defect, not a user or model-content problem, so the message is
      * the honest user copy plus the support [correlationId]; the native
      * [detail] rides along for logs and tests, never for the user. The
-     * backend that creates this error also records it as an exceptional
-     * failure under the same [correlationId], exactly once.
+     * backend that creates this error only throws it; the generator boundary
+     * that surfaces it records it as an exceptional failure under the same
+     * [correlationId], exactly once.
      */
     class EngineUnavailable(
         val backend: LocalImageGenerationBackendKind,

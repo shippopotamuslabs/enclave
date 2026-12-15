@@ -3,6 +3,10 @@ package com.browntowndev.enclave.domain.model.media
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 
 object LocalImageGenerationModelPolicy {
+    // The local path has no user-supplied negative prompt; this default is
+    // always sent so the Juggernaut-family priors keep their standard
+    // counterweight (ENC-946).
+    const val DEFAULT_NEGATIVE_PROMPT = "nude, naked, nsfw, explicit"
     const val DEFAULT_IMG2IMG_DENOISE_STRENGTH = 0.75f
     const val JUGGERNAUT_DEFAULT_IMG2IMG_DENOISE_STRENGTH = 0.35f
     const val MIN_IMG2IMG_DENOISE_STRENGTH = 0.25f

@@ -215,31 +215,25 @@ jobs:
         # finalizes), so the task must be named explicitly. It needs only the
         # committed google-services.json (app id); no extra secret.
         run: ./gradlew -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseG1GC -XX:G1PeriodicGCInterval=10000 -XX:+G1PeriodicGCInvokesConcurrent -XX:MaxHeapFreeRatio=20 -XX:MinHeapFreeRatio=10 -Dfile.encoding=UTF-8" :app:assembleRelease :app:uploadCrashlyticsSymbolFileRelease -PversionCode="$VERSION_CODE" -PversionName="$VERSION_NAME"
-      - name: Verify Studio CPU backend (MNN) linked into release APK (ENC-639)
+      - name: Verify diffusion native lib linked into release APK (ENC-639/ENC-946)
         run: |
           set -euo pipefail
           apk="$(ls app/build/outputs/apk/release/*.apk | head -n 1)"
           test -n "$apk"
           tmpdir="$(mktemp -d)"
           unzip -p "$apk" 'lib/arm64-v8a/liblocal_image_gen_jni.so' > "$tmpdir/liblocal_image_gen_jni.so"
+          # Studio CPU backend (MNN) is dynamically linked: check its symbols.
           nm -D "$tmpdir/liblocal_image_gen_jni.so" > "$tmpdir/syms.txt"
           if ! grep -q ' MNNMemoryCallocAlign$' "$tmpdir/syms.txt"; then
             echo "::error::Release APK native lib has no MNN symbols; Studio CPU backend is stubbed (ENC-639)" >&2
             exit 1
           fi
           echo "MNN symbols present in release APK native lib (ENC-639)." >> "$GITHUB_STEP_SUMMARY"
-      - name: Verify real tokenizer linked into release APK (ENC-946)
-        run: |
-          set -euo pipefail
-          apk="$(ls app/build/outputs/apk/release/*.apk | head -n 1)"
-          test -n "$apk"
-          tmpdir="$(mktemp -d)"
-          unzip -p "$apk" 'lib/arm64-v8a/liblocal_image_gen_jni.so' > "$tmpdir/liblocal_image_gen_jni.so"
           # tokenizers-cpp is statically linked, so there are no dynamic
-          # symbols to nm for (unlike MNN above); its sentencepiece half
-          # leaves distinctive strings in the binary. Absence means the
-          # build linked no real tokenizer and the engine would fail
-          # every generation at tokenizer load.
+          # symbols to nm for; its sentencepiece half leaves distinctive
+          # strings in the binary. Absence means the build linked no real
+          # tokenizer and the engine would fail every generation at
+          # tokenizer load (ENC-946).
           if ! strings "$tmpdir/liblocal_image_gen_jni.so" | grep -qi 'sentencepiece'; then
             echo "::error::Release APK native lib has no sentencepiece/tokenizer content; the real tokenizer is not linked (ENC-946)" >&2
             exit 1

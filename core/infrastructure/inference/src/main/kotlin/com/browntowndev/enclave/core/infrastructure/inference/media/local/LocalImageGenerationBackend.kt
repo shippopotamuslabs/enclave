@@ -1,12 +1,12 @@
 package com.browntowndev.enclave.core.infrastructure.inference.media.local
 
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendKind
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationError
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationMemoryPolicy
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelPolicy
 import com.browntowndev.enclave.domain.util.telemetry.CorrelationIdGenerator
+import com.browntowndev.enclave.localimagegen.LocalImageGenConstants
 
 enum class LocalImageGenerationMode {
     TXT2IMG,
@@ -47,35 +47,45 @@ interface LocalImageGenerationBackend {
     suspend fun generate(request: LocalImageGenerationNativeRequest): Result<LocalImageGenerationNativeResult>
 }
 
-private const val ENGINE_UNAVAILABLE_TAG = "LocalImageGeneration"
-
 /**
- * Builds the typed failure for a native engine-init failure (ENC-946) and
- * records it as an exceptional failure under a fresh correlation id. This is
- * the single recording site for this failure class: the backends create the
- * error here, and every layer above only propagates it, so the exceptional
- * record fires exactly once and carries the same correlation id the user
- * sees in the error copy.
+ * The single failure mapping for a nonzero native generation result, shared
+ * by every backend (ENC-946). An init failure
+ * ([LocalImageGenConstants.RESULT_INIT_FAILED]) becomes the typed
+ * [LocalImageGenerationError.EngineUnavailable] carrying a fresh correlation
+ * id; the backends only throw it, and the generator boundary records it as an
+ * exceptional failure exactly once. Any other code stays a plain
+ * [LocalImageGenerationError.GenerationFailed].
  */
-internal fun recordEngineUnavailable(
-    loggingPort: LoggingPort,
+internal fun throwForNativeResultCode(
+    code: Int,
+    backendLabel: String,
     backend: LocalImageGenerationBackendKind,
     modelId: LocalImageGenerationModelId,
-    detail: String?,
-): LocalImageGenerationError.EngineUnavailable {
-    val correlationId = CorrelationIdGenerator.generate()
-    val error =
-        LocalImageGenerationError.EngineUnavailable(
+    nativeDetail: String?,
+): Nothing {
+    if (code == LocalImageGenConstants.RESULT_INIT_FAILED) {
+        throw LocalImageGenerationError.EngineUnavailable(
             backend = backend,
             modelId = modelId,
-            detail = detail?.takeIf { it.isNotBlank() } ?: "no native detail reported",
-            correlationId = correlationId,
+            detail = nativeDetail?.takeIf { it.isNotBlank() } ?: "no native detail reported",
+            correlationId = CorrelationIdGenerator.generate(),
         )
-    loggingPort.recordExceptionalFailure(
-        ENGINE_UNAVAILABLE_TAG,
-        "Local image engine failed to initialize for model $modelId on $backend " +
-            "(Ref: $correlationId): ${error.detail}",
-        error,
+    }
+    val detail = nativeDetail?.let { ": $it" }.orEmpty()
+    throw LocalImageGenerationError.GenerationFailed(
+        backend,
+        "Native $backendLabel returned code $code$detail",
     )
-    return error
 }
+
+internal fun LocalImageGenerationMode.toNative(): Int =
+    when (this) {
+        LocalImageGenerationMode.TXT2IMG -> LocalImageGenConstants.MODE_TXT2IMG
+        LocalImageGenerationMode.IMG2IMG -> LocalImageGenConstants.MODE_IMG2IMG
+    }
+
+internal fun LocalImageGenerationMemoryPolicy.toNative(): Int =
+    when (this) {
+        LocalImageGenerationMemoryPolicy.FULL -> LocalImageGenConstants.MEMORY_POLICY_FULL
+        LocalImageGenerationMemoryPolicy.LOW_RAM -> LocalImageGenConstants.MEMORY_POLICY_LOW_RAM
+    }
