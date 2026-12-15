@@ -32,7 +32,7 @@ class AutomaticErrorTrackingGateImpl
         @ApplicationScope applicationScope: CoroutineScope,
     ) : AutomaticErrorTrackingGate {
         private val enabledState = MutableStateFlow(false)
-        val isEnabledFlow: StateFlow<Boolean> = enabledState.asStateFlow()
+        override val isEnabledFlow: StateFlow<Boolean> = enabledState.asStateFlow()
 
         init {
             dataStore.data

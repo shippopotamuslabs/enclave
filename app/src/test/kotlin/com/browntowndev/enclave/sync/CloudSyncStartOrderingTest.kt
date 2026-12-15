@@ -11,6 +11,7 @@ import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementS
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
 import com.browntowndev.enclave.application.usecase.sync.ObserveCloudSyncGateUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -34,16 +35,19 @@ class CloudSyncStartOrderingTest {
                     FakeEntitlementPort(EntitlementState.Entitled()),
                 )
 
+            // ENC-786: onAuthAndVaultStateChanged is internal to
+            // :core:application, so drive the gate through start(scope)
+            // with fakes seeded to authenticated + unlocked + entitled.
+            val cryptoManager = FakeCryptoManagerPort()
+            cryptoManager.setUnlocked(true)
             ObserveCloudSyncGateUseCase(
-                authManager = FakeAuthManager(),
-                cryptoManager = FakeCryptoManagerPort(),
-                observeEntitlementStateUseCase = ObserveEntitlementStateUseCase(FakeEntitlementPort()),
+                authManager = FakeAuthManager(authenticated),
+                cryptoManager = cryptoManager,
+                observeEntitlementStateUseCase =
+                    ObserveEntitlementStateUseCase(FakeEntitlementPort(EntitlementState.Entitled())),
                 cloudSyncPort = cloudSyncPort,
-            ).onAuthAndVaultStateChanged(
-                authenticated,
-                isVaultUnlocked = true,
-                EntitlementState.Entitled(),
-            )
+            ).start(backgroundScope)
+            advanceUntilIdle()
             assertEquals(0, cloudSyncPort.count("startListening"))
 
             val result = realUseCase(uploadLocalFirst = false)

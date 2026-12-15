@@ -55,7 +55,7 @@ internal suspend fun rewrapVaultIfNeeded(
                 .deriveKek(password, parsed.salt, CryptoManagerPort.CURRENT_KDF_ITERATIONS)
                 .getOrThrow()
         val newWrapped = cryptoManager.wrapDek(dek, newKek).getOrThrow()
-        val newSaltBase64 = cryptoManager.encodeSalt(parsed.salt, CryptoManagerPort.CURRENT_KDF_ITERATIONS)
+        val newSaltBase64 = cryptoManager.encodeSalt(parsed.salt)
         val newWrappedBase64 = cryptoManager.encodeBase64(newWrapped)
         vaultMetadataPort.saveSaltAndWrappedDek(newSaltBase64, newWrappedBase64)
         runCatching {

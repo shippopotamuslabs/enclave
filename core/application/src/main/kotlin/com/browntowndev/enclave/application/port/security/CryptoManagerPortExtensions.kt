@@ -24,7 +24,7 @@ fun CryptoManagerPort.parseSalt(saltBase64: String): ParsedVaultSalt {
 /** Encodes [salt] with its iteration count as `v2:<iterations>:<base64>` for storage. */
 fun CryptoManagerPort.encodeSalt(
     salt: ByteArray,
-    iterations: Int,
+    iterations: Int = CryptoManagerPort.CURRENT_KDF_ITERATIONS,
 ): String = "$SALT_PREFIX$iterations:${encodeBase64(salt)}"
 
 /**

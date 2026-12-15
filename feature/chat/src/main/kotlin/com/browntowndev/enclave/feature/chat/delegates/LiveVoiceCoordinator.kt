@@ -159,10 +159,16 @@ class LiveVoiceCoordinator
                             errorHandler.coroutineExceptionHandler("chat.livevoice.start", "Failed to start Live Voice", ""),
                         ) {
                             liveVoiceSessionController.open().fold(
-                                onSuccess = { asset ->
-                                    if (generation != sessionGeneration) return@launch
-                                    currentAsset = asset
-                                    applyProviderConfig(asset)
+                                onSuccess = { openResult ->
+                                    if (generation != sessionGeneration) {
+                                        // Stale open: never attach, so this session can
+                                        // never be routed to; close it here instead.
+                                        runCatching { openResult.session.close() }
+                                        return@launch
+                                    }
+                                    liveVoiceSessionController.attach(openResult.session)
+                                    currentAsset = openResult.asset
+                                    applyProviderConfig(openResult.asset)
                                     subscribeToEvents(scope, generation)
                                 },
                                 onFailure = { error ->

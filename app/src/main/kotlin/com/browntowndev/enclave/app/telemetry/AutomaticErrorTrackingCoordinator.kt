@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.app.telemetry
 
+import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.application.port.telemetry.ExceptionalFailurePort
-import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadScheduler
-import com.browntowndev.enclave.core.infrastructure.data.telemetry.AutomaticErrorTrackingGateImpl
+import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadSchedulerPort
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.launchIn
@@ -14,9 +14,9 @@ import javax.inject.Singleton
 class AutomaticErrorTrackingCoordinator
     @Inject
     constructor(
-        gate: AutomaticErrorTrackingGateImpl,
+        gate: AutomaticErrorTrackingGate,
         exceptionalFailurePort: ExceptionalFailurePort,
-        telemetryUploadScheduler: TelemetryUploadScheduler,
+        telemetryUploadScheduler: TelemetryUploadSchedulerPort,
         @ApplicationScope applicationScope: CoroutineScope,
     ) {
         init {

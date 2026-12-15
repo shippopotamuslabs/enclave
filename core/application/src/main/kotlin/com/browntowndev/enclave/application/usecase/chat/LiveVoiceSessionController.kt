@@ -2,7 +2,6 @@ package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
 import com.browntowndev.enclave.application.port.media.LiveVoiceSession
-import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -15,8 +14,12 @@ import javax.inject.Inject
  * Owns the active [LiveVoiceSession] on behalf of feature coordinators
  * (ENC-786): feature code routes every session operation through this
  * application-layer controller instead of holding the raw session port.
- * Opening a session delegates to [LiveVoiceSessionUseCase]; the returned
- * asset is the only session detail feature code receives.
+ *
+ * Opening is split in two so a stale open cannot hijack the controller:
+ * [open] returns the [LiveVoiceSessionOpenResult] WITHOUT attaching its
+ * session, and the coordinator calls [attach] only after its generation
+ * check passes. A result that is never attached is never routed to, and
+ * the coordinator owns closing it.
  */
 open class LiveVoiceSessionController
     @Inject
@@ -25,13 +28,26 @@ open class LiveVoiceSessionController
     ) {
         private var session: LiveVoiceSession? = null
 
-        open suspend fun open(): Result<LiveVoiceProviderAsset> =
-            liveVoiceSessionUseCase().map { openResult ->
-                session = openResult.session
-                openResult.asset
-            }
+        /**
+         * Opens a new session via [LiveVoiceSessionUseCase] and returns the
+         * full result. Does NOT attach the session: [events], [sendAudio],
+         * and the other operations keep targeting the previously attached
+         * session (if any) until [attach] is called.
+         */
+        open suspend fun open(): Result<LiveVoiceSessionOpenResult> = liveVoiceSessionUseCase()
 
-        open fun hasActiveSession(): Boolean = session != null
+        /**
+         * Attaches [session] as the active session, closing any session it
+         * replaces. Attaching the already-active session is a no-op.
+         */
+        open suspend fun attach(session: LiveVoiceSession) {
+            val replaced = this.session
+            if (replaced === session) return
+            this.session = session
+            if (replaced != null) {
+                runCatching { replaced.close() }
+            }
+        }
 
         open fun events(): Flow<LiveVoiceEvent> = session?.events() ?: emptyFlow()
 

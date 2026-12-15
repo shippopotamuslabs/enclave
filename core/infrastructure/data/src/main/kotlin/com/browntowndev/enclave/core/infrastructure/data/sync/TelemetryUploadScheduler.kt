@@ -63,7 +63,7 @@ class TelemetryUploadScheduler
             )
         }
 
-        fun triggerImmediateUpload() {
+        override fun triggerImmediateUpload() {
             if (!config.isConfigured || isUploadBlocked()) {
                 return
             }

@@ -48,7 +48,7 @@ class ObserveCloudSyncGateUseCase
             }
         }
 
-        fun onAuthAndVaultStateChanged(
+        internal fun onAuthAndVaultStateChanged(
             authState: AuthState,
             isVaultUnlocked: Boolean,
             entitlementState: EntitlementState,

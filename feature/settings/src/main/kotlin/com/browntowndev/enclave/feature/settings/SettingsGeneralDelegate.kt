@@ -295,7 +295,7 @@ internal class SettingsGeneralDelegate
             suspendRunCatching {
                 val salt = vaultCryptoUseCase.generateSalt()
                 val saltBase64 =
-                    vaultCryptoUseCase.encodeSaltWithCurrentKdfIterations(salt)
+                    vaultCryptoUseCase.encodeSalt(salt)
                 val wrappedDek = createVaultUseCase(password, salt).getOrThrow()
                 val wrappedDekBase64 = vaultCryptoUseCase.encodeBase64(wrappedDek)
 

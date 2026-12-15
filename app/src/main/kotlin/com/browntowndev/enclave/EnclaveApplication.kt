@@ -9,11 +9,11 @@ import com.browntowndev.enclave.app.telemetry.OtelSdkInitializer
 import com.browntowndev.enclave.application.usecase.cac.ScheduleCacIdleSessionCheckUseCase
 import com.browntowndev.enclave.application.usecase.sync.ObserveCloudSyncGateUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ScheduleTelemetryUploadUseCase
-import com.browntowndev.enclave.core.docgen.ToolDefinitionSchemaProviderInitializer
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.error.GlobalErrorHandler
 import com.browntowndev.enclave.core.ui.error.UncaughtExceptionBoundary
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.inference.DynamicToolSchemaProvider
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
@@ -46,8 +46,12 @@ class EnclaveApplication :
     @Inject
     lateinit var toolEnvelopeParserFacadeInstaller: ToolEnvelopeParserFacadeInstaller
 
+    // ENC-786: injecting the provider forces its construction (and thus
+    // ToolDefinition.schemaProvider registration in DocGenModule) at the
+    // same point in startup ordering the initializer's install() call
+    // occupied; the field itself is never read.
     @Inject
-    lateinit var toolDefinitionSchemaProviderInitializer: ToolDefinitionSchemaProviderInitializer
+    lateinit var dynamicToolSchemaProvider: DynamicToolSchemaProvider
 
     @Inject
     lateinit var otelSdkInitializer: OtelSdkInitializer
@@ -82,7 +86,6 @@ class EnclaveApplication :
         scheduleCacIdleSessionCheckUseCase()
 
         toolEnvelopeParserFacadeInstaller.install()
-        toolDefinitionSchemaProviderInitializer.install()
 
         observeCloudSyncGateUseCase.start(applicationScope)
     }

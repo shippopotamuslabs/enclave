@@ -9,4 +9,6 @@ interface TelemetryUploadSchedulerPort {
     fun schedule()
 
     fun cancel()
+
+    fun triggerImmediateUpload()
 }
