@@ -32,7 +32,7 @@ enum class OptionalPackStatus {
     FAILED,
 }
 
-fun resolveOptionalPackStatus(
+internal fun resolveOptionalPackStatus(
     decision: OptionalPackDecision,
     isComplete: Boolean,
     isRegistered: Boolean,
@@ -45,6 +45,49 @@ fun resolveOptionalPackStatus(
         decision == OptionalPackDecision.CHOSEN -> OptionalPackStatus.CHOSEN
         else -> OptionalPackStatus.NOT_CHOSEN
     }
+
+/**
+ * Settings-row policy derived from one pack's facts (ENC-876): its derived
+ * status and whether the download action shows.
+ */
+data class OptionalPackSettingsState(
+    val status: OptionalPackStatus,
+    val showDownloadAction: Boolean,
+)
+
+/**
+ * Derives the settings-row policy for one optional pack from its decision state,
+ * completeness, soft-delete and registry facts, failed-download hit, and eligibility.
+ * Pure derivation; callers fetch the facts.
+ */
+fun resolveOptionalPackSettingsState(
+    decision: OptionalPackDecision,
+    isComplete: Boolean,
+    isDiffusionSoftDeleted: Boolean,
+    areUtilityRegistryEntriesAbsent: Boolean,
+    hasFailedDownload: Boolean,
+    isEligible: Boolean,
+): OptionalPackSettingsState {
+    val needsDownloadAction =
+        isDiffusionSoftDeleted ||
+            areUtilityRegistryEntriesAbsent ||
+            !isComplete
+    val isRegistered = !isDiffusionSoftDeleted && !areUtilityRegistryEntriesAbsent
+    val status =
+        resolveOptionalPackStatus(
+            decision = decision,
+            isComplete = isComplete,
+            isRegistered = isRegistered,
+            hasFailedDownload = hasFailedDownload,
+        )
+    val showDownloadAction =
+        isEligible &&
+            (hasFailedDownload || needsDownloadAction)
+    return OptionalPackSettingsState(
+        status = status,
+        showDownloadAction = showDownloadAction,
+    )
+}
 
 /**
  * Resolves the canonical catalog `packId` for [asset], or `null` when [asset] does not belong

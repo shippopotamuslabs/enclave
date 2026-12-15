@@ -223,7 +223,7 @@ class FakeUtilityModelPort : UtilityModelPort {
 
     override suspend fun getByUtilityType(utilityType: UtilityType): UtilityModelMetadata? = metadataByType[utilityType]
 
-    override suspend fun getAllActive(): List<UtilityModelMetadata> = emptyList()
+    override suspend fun getAllActive(): List<UtilityModelMetadata> = metadataByType.values.toList()
 
     override fun observeAllActive(): Flow<List<UtilityModelMetadata>> = flowOf(emptyList())
 

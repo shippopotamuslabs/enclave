@@ -15,7 +15,6 @@ import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.domain.model.download.ModelPackRole
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.flow.first
@@ -46,8 +45,7 @@ open class PrepareModelDeletionUseCase
             val catalog = resolveModelCatalog().getOrNull() ?: return PreparedModelDeletion.Ready(ModelDeletionTarget.ModelPack(packId))
             val pack = catalog.packById(packId) ?: return PreparedModelDeletion.Ready(ModelDeletionTarget.ModelPack(packId))
             val diffusionId =
-                pack.members
-                    .firstOrNull { it.role == ModelPackRole.DIFFUSION }
+                pack.diffusionMember()
                     ?.asset
                     ?.metadata
                     ?.id
