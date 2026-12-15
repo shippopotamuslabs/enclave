@@ -1,6 +1,146 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "dependencyDashboard": true,
   "extends": [
     "config:recommended"
-  ]
+  ],
+  "minimumReleaseAge": "7 days",
+  "osvVulnerabilityAlerts": true,
+  "packageRules": [
+    {
+      "description": "Auto-merge minor, patch, pin and digest updates once CI passes; major bumps and GitHub Actions updates still need review",
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ],
+      "automerge": true
+    },
+    {
+      "description": "Never auto-merge GitHub Actions updates; workflow pins need review",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "automerge": false
+    },
+    {
+      "description": "Group AndroidX / AGP / Compose updates into one weekly PR",
+      "groupName": "androidx",
+      "matchPackageNames": [
+        "/^androidx\\./",
+        "/^com\\.android\\./"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ]
+    },
+    {
+      "description": "Group Kotlin updates into one weekly PR",
+      "groupName": "kotlin",
+      "matchPackageNames": [
+        "/^org\\.jetbrains\\.kotlin/"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ]
+    },
+    {
+      "description": "Group Firebase and Google Play services updates into one weekly PR",
+      "groupName": "firebase-google",
+      "matchPackageNames": [
+        "/^com\\.google\\.firebase/",
+        "/^com\\.google\\.gms/",
+        "/^com\\.google\\.android\\.libraries/"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ]
+    },
+    {
+      "description": "Group Dagger/Hilt updates into one weekly PR",
+      "groupName": "dagger-hilt",
+      "matchPackageNames": [
+        "/^com\\.google\\.dagger/"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ]
+    },
+    {
+      "description": "Group Rust crate updates into one weekly PR",
+      "groupName": "cargo",
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ]
+    },
+    {
+      "description": "Group Node dependency updates into one weekly PR",
+      "groupName": "npm",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ]
+    },
+    {
+      "description": "Group Python dependency updates into one weekly PR",
+      "groupName": "python",
+      "matchManagers": [
+        "pip_requirements"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ]
+    },
+    {
+      "description": "Group GitHub Actions updates into one weekly PR",
+      "groupName": "github-actions",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ]
+    }
+  ],
+  "prConcurrentLimit": 5,
+  "schedule": [
+    "on monday before 9am"
+  ],
+  "semanticCommitScope": "deps",
+  "semanticCommitType": "chore",
+  "semanticCommits": "enabled",
+  "timezone": "America/New_York",
+  "vulnerabilityAlerts": {
+    "minimumReleaseAge": null
+  }
 }
