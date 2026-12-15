@@ -1,8 +1,5 @@
 package com.browntowndev.enclave.feature.download
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,14 +17,10 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,6 +105,7 @@ private fun OptionalPackHeader(pack: OptionalPackUiModel) {
                 OptionalPackStatusUi.FAILED -> EnclaveThemeAccessor.colors.error
                 OptionalPackStatusUi.IDLE,
                 OptionalPackStatusUi.QUEUED,
+                OptionalPackStatusUi.SKIPPED,
                 -> EnclaveThemeAccessor.colors.textMuted
             }
         val icon =
@@ -150,6 +144,7 @@ private fun OptionalPackHeader(pack: OptionalPackUiModel) {
                 OptionalPackStatusUi.FINALIZING -> "Installing..."
                 OptionalPackStatusUi.COMPLETE -> "Ready"
                 OptionalPackStatusUi.FAILED -> "Failed"
+                OptionalPackStatusUi.SKIPPED -> "Skipped"
             }
         Text(
             text = statusLabel,
@@ -163,19 +158,9 @@ private fun OptionalPackHeader(pack: OptionalPackUiModel) {
 private fun OptionalPackBody(pack: OptionalPackUiModel) {
     when (pack.status) {
         OptionalPackStatusUi.DOWNLOADING -> {
-            val animatedProgress by animateFloatAsState(
-                targetValue = pack.progress,
-                animationSpec = tween(durationMillis = 200, easing = LinearEasing),
-                label = "optionalPackProgress",
-            )
-            LinearProgressIndicator(
-                progress = { animatedProgress },
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(EnclaveThemeAccessor.shapes.pillShape),
-                trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
-                strokeCap = StrokeCap.Butt,
+            DownloadProgressBar(
+                progress = pack.progress,
+                animationLabel = "optionalPackProgress",
             )
             Text(
                 text = "${formatBytes(pack.bytesDownloaded)} / ${formatBytes(pack.totalBytes)}",
@@ -191,14 +176,9 @@ private fun OptionalPackBody(pack: OptionalPackUiModel) {
                 style = EnclaveThemeAccessor.spec.typography.bodySmall,
             )
             val extractProgress = pack.postProcessProgress ?: pack.progress
-            LinearProgressIndicator(
-                progress = { extractProgress },
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(EnclaveThemeAccessor.shapes.pillShape),
-                trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
-                strokeCap = StrokeCap.Butt,
+            DownloadProgressBar(
+                progress = extractProgress,
+                animationLabel = "optionalPackExtractProgress",
             )
         }
         OptionalPackStatusUi.FAILED -> {
@@ -220,7 +200,9 @@ private fun OptionalPackActions(
     onSkip: () -> Unit,
 ) {
     when (pack.status) {
-        OptionalPackStatusUi.COMPLETE -> Unit
+        OptionalPackStatusUi.COMPLETE,
+        OptionalPackStatusUi.SKIPPED,
+        -> Unit
         OptionalPackStatusUi.IDLE -> {
             Row(
                 modifier = Modifier.fillMaxWidth(),

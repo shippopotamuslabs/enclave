@@ -7,9 +7,6 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -218,8 +214,6 @@ fun ModelDownloadScreen(
 
     DownloadScreenContent(
         uiState = uiState,
-        wifiOnly = uiState.wifiOnly,
-        files = uiState.files,
         hasPermission = hasNotificationPermission,
         onPause = { viewModel.pauseDownloads() },
         onResume = { viewModel.resumeDownloads() },
@@ -264,8 +258,6 @@ private fun fallbackDownloadModelsResult(): DownloadModelsResult =
 @Composable
 internal fun DownloadScreenContent(
     uiState: DownloadUiState,
-    wifiOnly: Boolean,
-    files: List<FileProgressUiModel>,
     hasPermission: Boolean,
     onPause: () -> Unit,
     onResume: () -> Unit,
@@ -284,7 +276,7 @@ internal fun DownloadScreenContent(
         bottomBar = {
             DownloadControls(
                 status = uiState.status,
-                wifiOnly = wifiOnly,
+                wifiOnly = uiState.wifiOnly,
                 canContinue = uiState.canContinue,
                 onPause = onPause,
                 onResume = onResume,
@@ -319,7 +311,7 @@ internal fun DownloadScreenContent(
 
             // Essentials & optional packs list
             FileProgressList(
-                files = files,
+                files = uiState.files,
                 optionalPacks = uiState.optionalPacks,
                 downloadStatus = uiState.status,
                 postProcessProgress = uiState.postProcessProgress,
@@ -421,21 +413,10 @@ internal fun DownloadHeader(
                 trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
             )
         } else {
-            val animatedProgress by animateFloatAsState(
-                targetValue = headerProgress,
-                animationSpec = tween(durationMillis = 200, easing = LinearEasing),
-                label = "progress",
-            )
-
-            LinearProgressIndicator(
-                progress = { animatedProgress },
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(12.dp)
-                        .clip(EnclaveThemeAccessor.shapes.pillShape),
-                trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
-                strokeCap = StrokeCap.Butt,
+            DownloadProgressBar(
+                progress = headerProgress,
+                modifier = Modifier.height(12.dp),
+                animationLabel = "progress",
             )
         }
 
@@ -677,19 +658,9 @@ private fun FileProgressPostProcessingSection(
     )
     postProcessProgress?.let { extractedProgress ->
         Spacer(modifier = Modifier.height(8.dp))
-        val animatedExtractProgress by animateFloatAsState(
-            targetValue = extractedProgress,
-            animationSpec = tween(durationMillis = 200, easing = LinearEasing),
-            label = "extractProgress",
-        )
-        LinearProgressIndicator(
-            progress = { animatedExtractProgress },
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .clip(EnclaveThemeAccessor.shapes.pillShape),
-            trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
-            strokeCap = StrokeCap.Butt,
+        DownloadProgressBar(
+            progress = extractedProgress,
+            animationLabel = "extractProgress",
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
@@ -725,20 +696,9 @@ private fun FileProgressDownloadSection(
     if (file.status != FileStatusUi.FAILED) {
         Spacer(modifier = Modifier.height(8.dp))
 
-        val animatedProgress by animateFloatAsState(
-            targetValue = progress(),
-            animationSpec = tween(durationMillis = 200, easing = LinearEasing),
-            label = "fileProgress",
-        )
-
-        LinearProgressIndicator(
-            progress = { animatedProgress },
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .clip(EnclaveThemeAccessor.shapes.pillShape),
-            trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
-            strokeCap = StrokeCap.Butt,
+        DownloadProgressBar(
+            progress = progress(),
+            animationLabel = "fileProgress",
         )
 
         Spacer(modifier = Modifier.height(4.dp))

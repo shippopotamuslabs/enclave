@@ -13,14 +13,9 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.download.DownloadBatchTarget
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.DownloadScreenPlanner
-import com.browntowndev.enclave.domain.model.download.DownloadState
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
 import com.browntowndev.enclave.domain.model.download.DownloadWorkLifecycle
 import com.browntowndev.enclave.domain.model.download.FileProgress
-import com.browntowndev.enclave.domain.model.download.FileStatus
-import com.browntowndev.enclave.domain.model.download.OptionalDownloadPack
-import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
-import com.browntowndev.enclave.domain.model.download.OptionalPackDownloadStatus
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -32,7 +27,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -42,7 +36,6 @@ import kotlinx.coroutines.launch
  * capability packs, persists optional declines, and contains optional failures to their pack.
  */
 @HiltViewModel(assistedFactory = DownloadViewModel.Factory::class)
-@Suppress("TooManyFunctions", "LongParameterList")
 class DownloadViewModel
     @AssistedInject
     constructor(
@@ -61,24 +54,7 @@ class DownloadViewModel
         companion object {
             private const val TAG = "DownloadViewModel"
             private const val THROTTLE_MS = 5000L
-            private val IN_FLIGHT_STATUSES =
-                setOf(DownloadStatus.DOWNLOADING, DownloadStatus.FINALIZING, DownloadStatus.PAUSED)
         }
-
-        private data class OptionalPackRuntimeState(
-            val status: OptionalPackDownloadStatus = OptionalPackDownloadStatus.IDLE,
-            val bytesDownloaded: Long = 0L,
-            val totalBytes: Long = 0L,
-            val progress: Float = 0f,
-            val speedMBs: Double? = null,
-            val postProcessProgress: Float? = null,
-            val errorMessage: String? = null,
-        )
-
-        private data class SheetSelection(
-            val packId: String?,
-            val rememberDecision: Boolean,
-        )
 
         private val screenPlan = DownloadScreenPlanner.buildPlan(modelsResult)
 
@@ -144,63 +120,47 @@ class DownloadViewModel
         @Volatile
         private var downloadsStarted = false
 
-        private val pendingOptionalQueue = ArrayDeque<String>()
-        private val _activeBatch = MutableStateFlow(initialActiveBatchTarget())
-        private val _essentialsState = MutableStateFlow(initialEssentialsState())
-        private val _optionalRuntimeStates =
-            MutableStateFlow(
-                screenPlan.optionalPacks.associate { pack ->
-                    pack.packId to OptionalPackRuntimeState(totalBytes = pack.totalBytes)
-                },
-            )
-        private val _sessionSkippedPackIds = MutableStateFlow<Set<String>>(emptySet())
-        private val _skipSheetPackId = MutableStateFlow<String?>(null)
-        private val _rememberSkipDecision = MutableStateFlow(true)
         private val _wifiOnly = MutableStateFlow(true)
-
-        private val sheetSelectionFlow =
-            combine(_skipSheetPackId, _rememberSkipDecision) { packId, remember ->
-                SheetSelection(packId = packId, rememberDecision = remember)
-            }
-
-        private val optionalPacksStateFlow =
-            combine(
-                _optionalRuntimeStates,
-                observeOptionalPackDecisions(),
-                _sessionSkippedPackIds,
-            ) { runtimeStates, decisions, sessionSkipped ->
-                buildOptionalPackUiModels(runtimeStates, decisions, sessionSkipped)
-            }
+        private val coordinator =
+            OptionalPackBatchCoordinator(
+                screenPlan = screenPlan,
+                modelsResult = modelsResult,
+                initialErrorMessage = initialErrorMessage,
+                initialOrchestratorState = modelDownloadOrchestrator.downloadState.value,
+                observeOptionalPackDecisions = observeOptionalPackDecisions,
+                setOptionalPackDecision = setOptionalPackDecision,
+                scope = viewModelScope,
+                onStartBatch = { slice ->
+                    modelDownloadOrchestrator.startDownloads(modelsResult = slice, wifiOnly = _wifiOnly.value)
+                },
+                onCancelActiveWork = { modelDownloadOrchestrator.cancelDownloads() },
+                onObserveWorkProgress = ::observeWorkProgress,
+            )
 
         val uiState: StateFlow<DownloadUiState> =
             combine(
-                _essentialsState,
+                coordinator.essentialsState,
+                coordinator.activeBatch,
                 _wifiOnly,
-                optionalPacksStateFlow,
-                sheetSelectionFlow,
-            ) { state, wifiOnly, optionalPacks, sheet ->
+                coordinator.optionalPacks,
+                coordinator.skipSheet,
+            ) { state, activeBatch, wifiOnly, optionalPacks, skipSheet ->
+                val essentialsAlreadySatisfied =
+                    !screenPlan.hasMissingEssentials &&
+                        initialErrorMessage == null &&
+                        activeBatch != DownloadBatchTarget.Essential &&
+                        state.status !in OptionalPackBatchCoordinator.IN_FLIGHT_STATUSES
+                val effectiveStatus = if (essentialsAlreadySatisfied) DownloadStatus.READY else state.status
+                val effectiveProgress = if (essentialsAlreadySatisfied) 1f else state.overallProgress
                 val canContinue =
                     DownloadScreenPlanner.canLeaveDownloadScreen(
-                        essentialsStatus = state.status,
+                        essentialsStatus = effectiveStatus,
                         hasMissingEssentials = screenPlan.hasMissingEssentials,
                         hasInitialError = initialErrorMessage != null,
                     )
-                val activeSheet =
-                    sheet.packId?.let { id ->
-                        optionalPacks.firstOrNull { it.packId == id }?.let { pack ->
-                            SkipOptionalPackSheetUi(
-                                packId = pack.packId,
-                                displayName = pack.displayName,
-                                isDownloading =
-                                    pack.status == OptionalPackStatusUi.DOWNLOADING ||
-                                        pack.status == OptionalPackStatusUi.FINALIZING,
-                                rememberDecision = sheet.rememberDecision,
-                            )
-                        }
-                    }
                 DownloadUiState(
-                    status = state.status.toUi(),
-                    overallProgress = state.overallProgress,
+                    status = effectiveStatus.toUi(),
+                    overallProgress = effectiveProgress,
                     modelsTotal = state.modelsTotal,
                     modelsComplete = state.modelsComplete,
                     estimatedTimeRemaining = state.estimatedTimeRemaining,
@@ -217,7 +177,7 @@ class DownloadViewModel
                             hasOptionalPacks = screenPlan.optionalPacks.isNotEmpty(),
                             canLeave = canContinue,
                         ),
-                    skipSheet = activeSheet,
+                    skipSheet = skipSheet,
                 )
             }.stateIn(
                 scope = viewModelScope,
@@ -228,13 +188,13 @@ class DownloadViewModel
         init {
             viewModelScope.launch {
                 modelDownloadOrchestrator.downloadState.collect { state ->
-                    handleOrchestratorState(state)
+                    coordinator.onOrchestratorState(state)
                 }
             }
 
             if (initialErrorMessage != null) {
                 val currentStatus = modelDownloadOrchestrator.downloadState.value.status
-                val downloadsInProgress = currentStatus in IN_FLIGHT_STATUSES
+                val downloadsInProgress = currentStatus in OptionalPackBatchCoordinator.IN_FLIGHT_STATUSES
                 if (!downloadsInProgress) {
                     modelDownloadOrchestrator.initializeWithStartupResult(modelsResult)
                 }
@@ -270,162 +230,12 @@ class DownloadViewModel
             }
         }
 
-        private fun initialActiveBatchTarget(): DownloadBatchTarget? {
-            val currentStatus = modelDownloadOrchestrator.downloadState.value.status
-            return if (screenPlan.hasMissingEssentials ||
-                initialErrorMessage != null ||
-                currentStatus in IN_FLIGHT_STATUSES
-            ) {
-                DownloadBatchTarget.Essential
-            } else {
-                null
-            }
-        }
-
-        private fun initialEssentialsState(): DownloadState =
-            if (!screenPlan.hasMissingEssentials && initialActiveBatchTarget() == null) {
-                DownloadState(status = DownloadStatus.READY, overallProgress = 1f)
-            } else {
-                modelDownloadOrchestrator.downloadState.value
-            }
-
-        private fun buildOptionalPackUiModels(
-            runtimeStates: Map<String, OptionalPackRuntimeState>,
-            decisions: Map<String, OptionalPackDecision>,
-            sessionSkipped: Set<String>,
-        ): List<OptionalPackUiModel> =
-            screenPlan.optionalPacks.mapNotNull { pack ->
-                val runtime = runtimeStates[pack.packId] ?: OptionalPackRuntimeState(totalBytes = pack.totalBytes)
-                val persistedDeclined = decisions[pack.packId] == OptionalPackDecision.DECLINED
-                if (persistedDeclined || pack.packId in sessionSkipped) {
-                    return@mapNotNull null
-                }
-                val uiStatus = runtime.status.toUi() ?: return@mapNotNull null
-                OptionalPackUiModel(
-                    packId = pack.packId,
-                    displayName = pack.displayName,
-                    totalBytes = runtime.totalBytes.takeIf { it > 0L } ?: pack.totalBytes,
-                    bytesDownloaded = runtime.bytesDownloaded,
-                    progress = runtime.progress,
-                    speedMBs = runtime.speedMBs,
-                    postProcessProgress = runtime.postProcessProgress,
-                    status = uiStatus,
-                    errorMessage = runtime.errorMessage,
-                )
-            }
-
-        private fun handleOrchestratorState(state: DownloadState) {
-            when (val target = _activeBatch.value) {
-                DownloadBatchTarget.Essential -> {
-                    _essentialsState.value = state
-                    if (state.status == DownloadStatus.READY && initialErrorMessage == null) {
-                        _activeBatch.value = null
-                        startNextQueuedOptionalPack()
-                    }
-                }
-                is DownloadBatchTarget.Optional -> {
-                    val pack = screenPlan.optionalPacks.firstOrNull { it.packId == target.packId } ?: return
-                    applyOptionalBatchState(pack, state)
-                }
-                null -> Unit
-            }
-        }
-
-        private fun applyOptionalBatchState(
-            pack: OptionalDownloadPack,
-            state: DownloadState,
-        ) {
-            val packFiles =
-                state.currentDownloads
-                    .filter { it.sha256.lowercase() in pack.fileShas }
-                    .ifEmpty { state.currentDownloads }
-            val hasFailedFile =
-                state.status == DownloadStatus.ERROR || packFiles.any { it.status == FileStatus.FAILED }
-            if (hasFailedFile) {
-                val failureMessage = state.errorMessage ?: "Download failed"
-                updateOptionalRuntime(pack.packId) {
-                    copy(
-                        status = OptionalPackDownloadStatus.FAILED,
-                        speedMBs = null,
-                        errorMessage = failureMessage,
-                    )
-                }
-                _activeBatch.value = null
-                startNextQueuedOptionalPack()
-                return
-            }
-            when (state.status) {
-                DownloadStatus.READY -> {
-                    updateOptionalRuntime(pack.packId) {
-                        copy(
-                            status = OptionalPackDownloadStatus.COMPLETE,
-                            bytesDownloaded = pack.totalBytes,
-                            totalBytes = pack.totalBytes,
-                            progress = 1f,
-                            speedMBs = null,
-                            postProcessProgress = null,
-                            errorMessage = null,
-                        )
-                    }
-                    _activeBatch.value = null
-                    startNextQueuedOptionalPack()
-                }
-                DownloadStatus.FINALIZING -> {
-                    val extractProgress = state.postProcessProgress ?: state.overallProgress
-                    updateOptionalRuntime(pack.packId) {
-                        copy(
-                            status = OptionalPackDownloadStatus.FINALIZING,
-                            bytesDownloaded = pack.totalBytes,
-                            totalBytes = pack.totalBytes,
-                            progress = extractProgress.coerceIn(0f, 1f),
-                            speedMBs = null,
-                            postProcessProgress = state.postProcessProgress,
-                            errorMessage = null,
-                        )
-                    }
-                }
-                DownloadStatus.DOWNLOADING,
-                DownloadStatus.WIFI_BLOCKED,
-                -> {
-                    val downloaded = packFiles.sumOf { it.bytesDownloaded }
-                    val total = packFiles.sumOf { it.totalBytes }.takeIf { it > 0L } ?: pack.totalBytes
-                    val computedProgress =
-                        if (total > 0L && packFiles.isNotEmpty()) {
-                            (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                        } else {
-                            state.overallProgress.coerceIn(0f, 1f)
-                        }
-                    updateOptionalRuntime(pack.packId) {
-                        copy(
-                            status = OptionalPackDownloadStatus.DOWNLOADING,
-                            bytesDownloaded = downloaded,
-                            totalBytes = total,
-                            progress = computedProgress,
-                            speedMBs = state.currentSpeedMBs,
-                            errorMessage = null,
-                        )
-                    }
-                }
-                else -> Unit
-            }
-        }
-
-        private fun updateOptionalRuntime(
-            packId: String,
-            transform: OptionalPackRuntimeState.() -> OptionalPackRuntimeState,
-        ) {
-            _optionalRuntimeStates.update { states ->
-                val current = states[packId] ?: OptionalPackRuntimeState()
-                states + (packId to current.transform())
-            }
-        }
-
         fun checkModels() {
             loggingPort.debug(TAG, "Checking models...")
             viewModelScope.launch {
                 val essentialMissing = screenPlan.essentialModelsResult.modelsToDownload
                 if (essentialMissing.isNotEmpty()) {
-                    val currentStatus = _essentialsState.value.status
+                    val currentStatus = coordinator.essentialsState.value.status
                     val isStalledStatus =
                         currentStatus != DownloadStatus.DOWNLOADING &&
                             currentStatus != DownloadStatus.PAUSED &&
@@ -456,7 +266,7 @@ class DownloadViewModel
                 return
             }
             downloadsStarted = true
-            _activeBatch.value = DownloadBatchTarget.Essential
+            coordinator.markEssentialsActive()
             loggingPort.debug(TAG, "startDownloads called for essentials (wifiOnly=${_wifiOnly.value})")
 
             viewModelScope.launch {
@@ -468,116 +278,17 @@ class DownloadViewModel
             }
         }
 
-        fun downloadOptionalPack(packId: String) {
-            val pack = screenPlan.optionalPacks.firstOrNull { it.packId == packId } ?: return
-            _sessionSkippedPackIds.update { it - packId }
-            viewModelScope.launch {
-                setOptionalPackDecision(packId, OptionalPackDecision.CHOSEN)
-                val essentialsReady =
-                    DownloadScreenPlanner.canLeaveDownloadScreen(
-                        essentialsStatus = _essentialsState.value.status,
-                        hasMissingEssentials = screenPlan.hasMissingEssentials,
-                        hasInitialError = initialErrorMessage != null,
-                    )
-                if (essentialsReady && _activeBatch.value == null) {
-                    startOptionalPackBatch(pack)
-                } else {
-                    enqueueOptionalPack(pack.packId)
-                }
-            }
-        }
+        fun downloadOptionalPack(packId: String) = coordinator.downloadPack(packId)
 
-        fun retryOptionalPack(packId: String) {
-            downloadOptionalPack(packId)
-        }
+        fun retryOptionalPack(packId: String) = coordinator.downloadPack(packId)
 
-        fun requestSkipOptionalPack(packId: String) {
-            if (screenPlan.optionalPacks.none { it.packId == packId }) return
-            _rememberSkipDecision.value = true
-            _skipSheetPackId.value = packId
-        }
+        fun requestSkipOptionalPack(packId: String) = coordinator.requestSkip(packId)
 
-        fun setRememberSkipDecision(remember: Boolean) {
-            _rememberSkipDecision.value = remember
-        }
+        fun setRememberSkipDecision(remember: Boolean) = coordinator.setRememberSkipDecision(remember)
 
-        fun dismissSkipOptionalPackSheet() {
-            _skipSheetPackId.value = null
-        }
+        fun dismissSkipOptionalPackSheet() = coordinator.dismissSkipSheet()
 
-        fun confirmSkipOptionalPack() {
-            val packId = _skipSheetPackId.value ?: return
-            val remember = _rememberSkipDecision.value
-            _skipSheetPackId.value = null
-            pendingOptionalQueue.removeAll { it == packId }
-            _sessionSkippedPackIds.update { it + packId }
-            updateOptionalRuntime(packId) {
-                copy(
-                    status = OptionalPackDownloadStatus.SKIPPED,
-                    speedMBs = null,
-                    errorMessage = null,
-                )
-            }
-            val wasDownloadingThisPack = _activeBatch.value == DownloadBatchTarget.Optional(packId)
-            if (wasDownloadingThisPack) {
-                _activeBatch.value = null
-            }
-            viewModelScope.launch {
-                if (remember) {
-                    setOptionalPackDecision(packId, OptionalPackDecision.DECLINED)
-                }
-                if (wasDownloadingThisPack) {
-                    modelDownloadOrchestrator.cancelDownloads()
-                    startNextQueuedOptionalPack()
-                }
-            }
-        }
-
-        private fun enqueueOptionalPack(packId: String) {
-            if (_activeBatch.value == DownloadBatchTarget.Optional(packId)) {
-                return
-            }
-            if (packId !in pendingOptionalQueue) {
-                pendingOptionalQueue.addLast(packId)
-            }
-            updateOptionalRuntime(packId) {
-                copy(
-                    status = OptionalPackDownloadStatus.QUEUED,
-                    speedMBs = null,
-                    errorMessage = null,
-                )
-            }
-        }
-
-        private fun startNextQueuedOptionalPack() {
-            val nextId = pendingOptionalQueue.removeFirstOrNull() ?: return
-            val pack = screenPlan.optionalPacks.firstOrNull { it.packId == nextId } ?: return
-            viewModelScope.launch {
-                startOptionalPackBatch(pack)
-            }
-        }
-
-        private suspend fun startOptionalPackBatch(pack: OptionalDownloadPack) {
-            updateOptionalRuntime(pack.packId) {
-                copy(
-                    status = OptionalPackDownloadStatus.DOWNLOADING,
-                    bytesDownloaded = 0L,
-                    totalBytes = pack.totalBytes,
-                    progress = 0f,
-                    speedMBs = null,
-                    postProcessProgress = null,
-                    errorMessage = null,
-                )
-            }
-            val packSlice = DownloadScreenPlanner.sliceForAssets(modelsResult, pack.assets)
-            val started = modelDownloadOrchestrator.startDownloads(modelsResult = packSlice, wifiOnly = _wifiOnly.value)
-            _activeBatch.value = DownloadBatchTarget.Optional(pack.packId)
-            val currentState = modelDownloadOrchestrator.downloadState.value
-            if (!started || currentState.status != DownloadStatus.IDLE) {
-                handleOrchestratorState(currentState)
-            }
-            observeWorkProgress()
-        }
+        fun confirmSkipOptionalPack() = coordinator.confirmSkip()
 
         fun onAppForegrounded() {
             loggingPort.debug(TAG, "App foregrounded")
@@ -612,7 +323,7 @@ class DownloadViewModel
         fun retryFailed() {
             loggingPort.info(TAG, "User action: retry failed downloads")
             downloadsStarted = false
-            _activeBatch.value = DownloadBatchTarget.Essential
+            coordinator.markEssentialsActive()
             viewModelScope.launch {
                 modelDownloadOrchestrator.pauseDownloads()
                 refreshDownloadPlan?.refresh()

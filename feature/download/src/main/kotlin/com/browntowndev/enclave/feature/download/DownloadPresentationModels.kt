@@ -29,10 +29,10 @@ enum class FileStatusUi {
 
 /** Presentation status for an opt-in optional pack on [ModelDownloadScreen] (ENC-856). */
 enum class OptionalPackStatusUi {
-    IDLE, QUEUED, DOWNLOADING, FINALIZING, COMPLETE, FAILED,
+    IDLE, QUEUED, DOWNLOADING, FINALIZING, COMPLETE, FAILED, SKIPPED,
 }
 
-fun OptionalPackDownloadStatus.toUi(): OptionalPackStatusUi? =
+fun OptionalPackDownloadStatus.toUi(): OptionalPackStatusUi =
     when (this) {
         OptionalPackDownloadStatus.IDLE -> OptionalPackStatusUi.IDLE
         OptionalPackDownloadStatus.QUEUED -> OptionalPackStatusUi.QUEUED
@@ -40,7 +40,7 @@ fun OptionalPackDownloadStatus.toUi(): OptionalPackStatusUi? =
         OptionalPackDownloadStatus.FINALIZING -> OptionalPackStatusUi.FINALIZING
         OptionalPackDownloadStatus.COMPLETE -> OptionalPackStatusUi.COMPLETE
         OptionalPackDownloadStatus.FAILED -> OptionalPackStatusUi.FAILED
-        OptionalPackDownloadStatus.SKIPPED -> null
+        OptionalPackDownloadStatus.SKIPPED -> OptionalPackStatusUi.SKIPPED
     }
 
 @Immutable
@@ -156,7 +156,7 @@ data class DownloadLocalModelMetadataUi(
     val mmprojLocalFileName: String? = null,
     val mmprojSha256: String? = null,
     val mmprojSizeInBytes: Long? = null,
-    val requirement: String = CatalogAssetRequirement.defaultForAsset(utilityType?.let { UtilityType.valueOf(it) }).name,
+    val requirement: String,
 )
 
 @Immutable

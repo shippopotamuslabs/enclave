@@ -100,6 +100,18 @@ private fun DownloadReworkSample() {
                         modelsTotal = 2,
                         modelsComplete = 2,
                         canContinue = true,
+                        wifiOnly = true,
+                        files =
+                            listOf(
+                                FileProgressUiModel(
+                                    filename = "ggml-base.en.bin",
+                                    sha256 = "whisper-sha",
+                                    displayName = "Speech Recognition",
+                                    bytesDownloaded = 147_964_211L,
+                                    totalBytes = 147_964_211L,
+                                    status = FileStatusUi.COMPLETE,
+                                ),
+                            ),
                         optionalPacks =
                             listOf(
                                 OptionalPackUiModel(
@@ -125,18 +137,6 @@ private fun DownloadReworkSample() {
                                     errorMessage = "Hash mismatch on verification",
                                 ),
                             ),
-                    ),
-                wifiOnly = true,
-                files =
-                    listOf(
-                        FileProgressUiModel(
-                            filename = "ggml-base.en.bin",
-                            sha256 = "whisper-sha",
-                            displayName = "Speech Recognition",
-                            bytesDownloaded = 147_964_211L,
-                            totalBytes = 147_964_211L,
-                            status = FileStatusUi.COMPLETE,
-                        ),
                     ),
                 hasPermission = true,
                 onPause = {},
