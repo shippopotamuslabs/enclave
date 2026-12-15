@@ -1,29 +1,40 @@
-package com.browntowndev.enclave.sync
+package com.browntowndev.enclave.application.usecase.sync
 
-import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
-import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.auth.UserProfile
+import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
+import com.browntowndev.enclave.core.testing.FakeAuthManager
+import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
+import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 /**
  * BUG-04 — Application-level cloud sync gate stops listeners when unsafe; start is owned by
- * [com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase].
+ * [StartCloudSyncListeningUseCase][com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase].
  * Only [EntitlementState.NotEntitled] stops sync; [EntitlementState.Unknown] keeps the existing
  * retryable-error behavior and [EntitlementState.SignedOut] keeps the existing sign-in gate.
+ * Moved from :app with the gate itself in ENC-786.
  */
-class CloudSyncAuthListenerTest {
+class ObserveCloudSyncGateUseCaseTest {
     private val cloudSyncPort = FakeCloudSyncPort()
+    private val useCase =
+        ObserveCloudSyncGateUseCase(
+            authManager = FakeAuthManager(),
+            cryptoManager = FakeCryptoManagerPort(),
+            observeEntitlementStateUseCase = ObserveEntitlementStateUseCase(FakeEntitlementPort()),
+            cloudSyncPort = cloudSyncPort,
+        )
     private val authenticated = AuthState.Authenticated(UserProfile("uid", "User", "u@example.com", null))
 
     @Test
     fun `authenticated and vault unlocked does not start or stop listening`() {
-        CloudSyncAuthListener.onAuthAndVaultStateChanged(
+        useCase.onAuthAndVaultStateChanged(
             authenticated,
             isVaultUnlocked = true,
             EntitlementState.Entitled(),
-            cloudSyncPort,
         )
 
         assertEquals(0, cloudSyncPort.count("stopListening"))
@@ -32,11 +43,10 @@ class CloudSyncAuthListenerTest {
 
     @Test
     fun `authenticated but vault locked stops listening without starting`() {
-        CloudSyncAuthListener.onAuthAndVaultStateChanged(
+        useCase.onAuthAndVaultStateChanged(
             authenticated,
             isVaultUnlocked = false,
             EntitlementState.Entitled(),
-            cloudSyncPort,
         )
 
         assertEquals(1, cloudSyncPort.count("stopListening"))
@@ -45,11 +55,10 @@ class CloudSyncAuthListenerTest {
 
     @Test
     fun `unauthenticated stops listening`() {
-        CloudSyncAuthListener.onAuthAndVaultStateChanged(
+        useCase.onAuthAndVaultStateChanged(
             AuthState.Unauthenticated,
             isVaultUnlocked = true,
             EntitlementState.SignedOut,
-            cloudSyncPort,
         )
 
         assertEquals(1, cloudSyncPort.count("stopListening"))
@@ -58,11 +67,10 @@ class CloudSyncAuthListenerTest {
 
     @Test
     fun `auth loading does not start listening`() {
-        CloudSyncAuthListener.onAuthAndVaultStateChanged(
+        useCase.onAuthAndVaultStateChanged(
             AuthState.Loading,
             isVaultUnlocked = true,
             EntitlementState.Unknown,
-            cloudSyncPort,
         )
 
         assertEquals(0, cloudSyncPort.count("startListening"))
@@ -70,11 +78,10 @@ class CloudSyncAuthListenerTest {
 
     @Test
     fun `lapse mid-session stops listening without starting`() {
-        CloudSyncAuthListener.onAuthAndVaultStateChanged(
+        useCase.onAuthAndVaultStateChanged(
             authenticated,
             isVaultUnlocked = true,
             EntitlementState.NotEntitled,
-            cloudSyncPort,
         )
 
         assertEquals(1, cloudSyncPort.count("stopListening"))
@@ -83,11 +90,10 @@ class CloudSyncAuthListenerTest {
 
     @Test
     fun `unknown entitlement keeps existing behavior`() {
-        CloudSyncAuthListener.onAuthAndVaultStateChanged(
+        useCase.onAuthAndVaultStateChanged(
             authenticated,
             isVaultUnlocked = true,
             EntitlementState.Unknown,
-            cloudSyncPort,
         )
 
         assertEquals(0, cloudSyncPort.count("stopListening"))
@@ -96,11 +102,10 @@ class CloudSyncAuthListenerTest {
 
     @Test
     fun `signed out entitlement keeps existing unauthenticated behavior`() {
-        CloudSyncAuthListener.onAuthAndVaultStateChanged(
+        useCase.onAuthAndVaultStateChanged(
             AuthState.Unauthenticated,
             isVaultUnlocked = true,
             EntitlementState.SignedOut,
-            cloudSyncPort,
         )
 
         assertEquals(1, cloudSyncPort.count("stopListening"))

@@ -1,11 +1,15 @@
 package com.browntowndev.enclave.sync
 
+import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
+import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.auth.UserProfile
+import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
+import com.browntowndev.enclave.application.usecase.sync.ObserveCloudSyncGateUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -30,11 +34,15 @@ class CloudSyncStartOrderingTest {
                     FakeEntitlementPort(EntitlementState.Entitled()),
                 )
 
-            CloudSyncAuthListener.onAuthAndVaultStateChanged(
+            ObserveCloudSyncGateUseCase(
+                authManager = FakeAuthManager(),
+                cryptoManager = FakeCryptoManagerPort(),
+                observeEntitlementStateUseCase = ObserveEntitlementStateUseCase(FakeEntitlementPort()),
+                cloudSyncPort = cloudSyncPort,
+            ).onAuthAndVaultStateChanged(
                 authenticated,
                 isVaultUnlocked = true,
                 EntitlementState.Entitled(),
-                cloudSyncPort,
             )
             assertEquals(0, cloudSyncPort.count("startListening"))
 

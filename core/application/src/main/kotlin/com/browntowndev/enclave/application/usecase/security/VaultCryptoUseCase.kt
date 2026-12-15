@@ -19,6 +19,10 @@ open class VaultCryptoUseCase
             iterations: Int,
         ): String = cryptoManager.encodeSalt(salt, iterations)
 
+        /** Encodes [salt] at the current KDF iteration count (ENC-786: feature code must not read the port constant). */
+        open fun encodeSaltWithCurrentKdfIterations(salt: ByteArray): String =
+            cryptoManager.encodeSalt(salt, CryptoManagerPort.CURRENT_KDF_ITERATIONS)
+
         open fun encodeBase64(data: ByteArray): String = cryptoManager.encodeBase64(data)
 
         open fun encrypt(

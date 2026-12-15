@@ -80,9 +80,11 @@ import com.browntowndev.enclave.application.port.repository.UtilityModelPort
 import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
 import com.browntowndev.enclave.application.port.security.CacCredentialPort
 import com.browntowndev.enclave.application.port.security.VaultMetadataPort
+import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadPort
+import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadSchedulerPort
 import com.browntowndev.enclave.application.port.update.UpdateCheckPreferencesPort
 import com.browntowndev.enclave.application.port.update.UpdateMetadataPort
 import com.browntowndev.enclave.application.services.cac.CacSessionLifecycleService
@@ -216,6 +218,8 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.FirebaseCloudStora
 import com.browntowndev.enclave.core.infrastructure.data.sync.MessageFileCloudSyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.sync.StudioMediaCloudSyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncOrchestratorImpl
+import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadScheduler
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.AutomaticErrorTrackingGateImpl
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodecPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.toolsearch.ToolSearchResolverImpl
 import com.browntowndev.enclave.core.infrastructure.data.update.DataStoreUpdateCheckPreferences
@@ -632,6 +636,14 @@ abstract class DataRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindCloudSyncPort(impl: FirestoreDataSource): CloudSyncPort
+
+    @Binds
+    @Singleton
+    abstract fun bindAutomaticErrorTrackingGate(impl: AutomaticErrorTrackingGateImpl): AutomaticErrorTrackingGate
+
+    @Binds
+    @Singleton
+    abstract fun bindTelemetryUploadSchedulerPort(impl: TelemetryUploadScheduler): TelemetryUploadSchedulerPort
 
     @Binds
     @Singleton

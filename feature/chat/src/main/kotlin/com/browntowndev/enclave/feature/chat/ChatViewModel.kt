@@ -4,7 +4,6 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
-import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.media.SpeechState
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.chat.ActiveTurnSnapshotState
@@ -104,10 +103,8 @@ class ChatViewModel
         private val setSelectedChatMode: SetSelectedChatModeUseCase,
         private val localModelAssetUiMapper: LocalModelAssetUiMapper,
         private val apiModelAssetUiMapper: ApiModelAssetUiMapper,
-        private val observeOutboundToolConfirmation: ObserveOutboundToolConfirmationUseCase =
-            ObserveOutboundToolConfirmationUseCase(DenyOutboundToolConfirmationPort),
-        private val resolveOutboundToolConfirmation: ResolveOutboundToolConfirmationUseCase =
-            ResolveOutboundToolConfirmationUseCase(DenyOutboundToolConfirmationPort),
+        private val observeOutboundToolConfirmation: ObserveOutboundToolConfirmationUseCase,
+        private val resolveOutboundToolConfirmation: ResolveOutboundToolConfirmationUseCase,
     ) : ViewModel() {
         val initialChatId: ChatId?
             get() = savedStateHandle.get<String>("chatId")?.let { ChatId(it) }

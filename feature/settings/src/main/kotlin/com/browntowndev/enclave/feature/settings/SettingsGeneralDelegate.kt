@@ -6,7 +6,6 @@ import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.security.VaultAadContexts
 import com.browntowndev.enclave.domain.model.security.VaultMetadata
 import com.browntowndev.enclave.domain.model.settings.AppTheme
-import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase.Companion.VAULT_VERIFICATION_MAGIC_STRING
 import com.browntowndev.enclave.application.usecase.security.AdoptCloudVaultUseCase
 import com.browntowndev.enclave.application.usecase.security.BootstrapCloudVaultFromLocalUseCase
@@ -296,7 +295,7 @@ internal class SettingsGeneralDelegate
             suspendRunCatching {
                 val salt = vaultCryptoUseCase.generateSalt()
                 val saltBase64 =
-                    vaultCryptoUseCase.encodeSalt(salt, CryptoManagerPort.CURRENT_KDF_ITERATIONS)
+                    vaultCryptoUseCase.encodeSaltWithCurrentKdfIterations(salt)
                 val wrappedDek = createVaultUseCase(password, salt).getOrThrow()
                 val wrappedDekBase64 = vaultCryptoUseCase.encodeBase64(wrappedDek)
 
