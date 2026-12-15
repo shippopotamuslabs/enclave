@@ -23,7 +23,6 @@ import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -65,7 +64,6 @@ internal class SettingsViewModel
         private val localModelsDelegate: SettingsLocalModelsDelegate,
         private val apiProvidersDelegate: SettingsApiProvidersDelegate,
         private val searchDelegate: SettingsSearchDelegate,
-        private val cacDelegate: SettingsCacDelegate,
         private val assignmentsDelegate: SettingsAssignmentsDelegate,
         private val deletionHelper: SettingsDeletionHelper,
         settingsUseCases: SettingsUseCases,
@@ -91,7 +89,6 @@ internal class SettingsViewModel
         private val _deletionState = MutableStateFlow(DeletionTransientState())
         private val _dataControlsState = MutableStateFlow(DataControlsTransientState())
         private val _xSearchState = MutableStateFlow(XSearchTransientState())
-        private val _cacState = MutableStateFlow(CacTransientState())
         private val _vaultReauthSheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
         private val _usageSpendPeriod = MutableStateFlow(UsagePeriodUi.LIFETIME)
         private val _snackbarMessages = Channel<String>(Channel.BUFFERED)
@@ -100,7 +97,6 @@ internal class SettingsViewModel
         private val _currentTavilyApiKey = MutableStateFlow("")
         private val _currentExaApiKey = MutableStateFlow("")
         private val _currentXApiKey = MutableStateFlow("")
-        private val _currentCacPassword = MutableStateFlow("")
 
         val snackbarMessages: Flow<String> = _snackbarMessages.receiveAsFlow()
 
@@ -142,11 +138,6 @@ internal class SettingsViewModel
         private val ttsProviderAssetsFlow = settingsUseCases.tts.getTtsProviders()
         private val liveVoiceProviderAssetsFlow = settingsUseCases.liveVoice.getLiveVoiceProviders()
         private val mediaProviderAssetsFlow = settingsUseCases.media.getMediaProviders()
-
-        private val cacEditorFlow =
-            combine(persistedSettingsFlow, _cacState, _currentCacPassword) { persisted, transient, password ->
-                cacDelegate.buildCacEditorUiState(persisted, transient, password)
-            }.distinctUntilChanged()
 
         private val usageSpendSummaryFlow =
             _usageSpendPeriod
@@ -202,9 +193,8 @@ internal class SettingsViewModel
                 ),
                 themeFamilyFlow,
                 _currentApiKey,
-                cacEditorFlow,
-            ) { state, family, apiKey, cacEditor ->
-                state.copy(home = state.home.copy(themeFamily = family), currentApiKey = apiKey, cacEditor = cacEditor)
+            ) { state, family, apiKey ->
+                state.copy(home = state.home.copy(themeFamily = family), currentApiKey = apiKey)
             }.stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(STATE_SHARING_TIMEOUT_MS),
@@ -960,137 +950,6 @@ internal class SettingsViewModel
             }
         }
 
-        // --- CAC Remote Coding (ENC-381) ---
-        fun onCacUrlChange(url: String) {
-            _cacState.update { state ->
-                state.copy(
-                    url = url,
-                    connectionTestDiagnostic = null,
-                    connectionTestFingerprint =
-                        if (state.connectionTestStatus == CacConnectionTestStatus.SUCCESS) {
-                            state.connectionTestFingerprint
-                        } else {
-                            null
-                        },
-                )
-            }
-            if (_cacState.value.connectionTestStatus == CacConnectionTestStatus.SUCCESS) {
-                viewModelScope.launch(
-                    errorHandler.coroutineExceptionHandler(
-                        "settings.cac.url.change",
-                        "Failed to update CAC URL",
-                        "",
-                        classification = FailureClassification.EXPECTED,
-                    ),
-                ) {
-                    val persisted = persistedSettingsFlow.first()
-                    if (_cacState.value.connectionTestStatus != CacConnectionTestStatus.SUCCESS) return@launch
-                    val latestUrl = _cacState.value.url ?: persisted.cacConfig.daemonUrl
-                    cacDelegate.onCacUrlChange(_cacState, _currentCacPassword, buildCacEditorState(persisted), latestUrl)
-                }
-            }
-        }
-
-        fun onCacPasswordChange(password: String) {
-            _currentCacPassword.value = password
-            _cacState.update { state ->
-                state.copy(
-                    connectionTestDiagnostic = null,
-                    connectionTestFingerprint =
-                        if (state.connectionTestStatus == CacConnectionTestStatus.SUCCESS) {
-                            state.connectionTestFingerprint
-                        } else {
-                            null
-                        },
-                )
-            }
-            if (_cacState.value.connectionTestStatus == CacConnectionTestStatus.SUCCESS) {
-                viewModelScope.launch(
-                    errorHandler.coroutineExceptionHandler(
-                        "settings.cac.password.change",
-                        "Failed to update CAC password",
-                        "",
-                        classification = FailureClassification.EXPECTED,
-                    ),
-                ) {
-                    val persisted = persistedSettingsFlow.first()
-                    if (_cacState.value.connectionTestStatus != CacConnectionTestStatus.SUCCESS) return@launch
-                    cacDelegate.onCacPasswordChange(
-                        _cacState,
-                        _currentCacPassword,
-                        buildCacEditorState(persisted),
-                        _currentCacPassword.value,
-                    )
-                }
-            }
-        }
-
-        fun onCacDefaultEnvironmentChange(environment: String) = cacDelegate.onCacDefaultEnvironmentChange(_cacState, environment)
-
-        fun onCacProjectChange(project: String) = cacDelegate.onCacProjectChange(_cacState, project)
-
-        fun onCacConnectionTestStarted() = cacDelegate.onCacConnectionTestStarted(_cacState)
-
-        fun onCacConnectionTestSucceeded(
-            environments: List<String>,
-            diagnostic: CacConnectionDiagnostic? = null,
-        ) {
-            viewModelScope.launch(
-                errorHandler.coroutineExceptionHandler(
-                    "settings.cac.connection.testSucceeded",
-                    "Failed to apply CAC connection test result",
-                    "",
-                    classification = FailureClassification.EXPECTED,
-                ),
-            ) {
-                val persisted = persistedSettingsFlow.first()
-                cacDelegate.onCacConnectionTestSucceeded(
-                    _cacState,
-                    _currentCacPassword,
-                    buildCacEditorState(persisted),
-                    environments,
-                    diagnostic,
-                )
-            }
-        }
-
-        fun onCacConnectionTestFailed(diagnostic: CacConnectionDiagnostic? = null) =
-            cacDelegate.onCacConnectionTestFailed(_cacState, diagnostic)
-
-        fun onTestCacConnection() {
-            if (_cacState.value.connectionTestStatus == CacConnectionTestStatus.TESTING) return
-            viewModelScope.launch(
-                errorHandler.coroutineExceptionHandler(
-                    "settings.cac.connection.test",
-                    "Failed to test CAC connection",
-                    "Connection test failed",
-                    classification = FailureClassification.EXPECTED,
-                ),
-            ) {
-                val persisted = persistedSettingsFlow.first()
-                cacDelegate.onCacTestConnection(
-                    viewModelScope,
-                    _cacState,
-                    _currentCacPassword,
-                    buildCacEditorState(persisted),
-                ) { message -> _snackbarMessages.trySend(message) }
-            }
-        }
-
-        fun onSaveCacSettings(onSuccess: () -> Unit) {
-            viewModelScope.launch(
-                errorHandler.coroutineExceptionHandler(
-                    "settings.cac.save",
-                    "Failed to save CAC settings",
-                    "Failed to save CAC settings",
-                    classification = FailureClassification.EXPECTED,
-                ),
-            ) {
-                val persisted = persistedSettingsFlow.first()
-                cacDelegate.onSaveCacSettings(viewModelScope, buildCacEditorState(persisted), _currentCacPassword, onSuccess)
-            }
-        }
-
         private fun buildSearchSkillEditorState(persisted: SettingsData): SearchSkillEditorUiState {
             val transient = _searchSkillState.value
             return SearchSkillEditorUiState(
@@ -1112,22 +971,10 @@ internal class SettingsViewModel
                 currentApiKey = _currentXApiKey.value,
             )
 
-        private fun buildCacEditorState(persisted: SettingsData): CacEditorUiState =
-            cacDelegate.buildCacEditorUiState(
-                persisted = persisted,
-                transient = _cacState.value,
-                currentPassword = _currentCacPassword.value,
-            )
-
         private data class ReusableCredentialMatch(
             val credentialAlias: String,
             val displayName: String,
         )
-
-        fun onClearCacMcpPassword() = cacDelegate.onClearCacMcpPassword(viewModelScope, _cacState, _currentCacPassword)
-
-        fun onRemoveCacSettings(onSuccess: () -> Unit) =
-            cacDelegate.onRemoveCacSettings(viewModelScope, _cacState, _currentCacPassword, onSuccess)
 
         // --- Assignments ---
         fun onSelectModelType(modelType: ModelType) {
