@@ -73,9 +73,19 @@ fun memoryLimitBytes(): Long? {
 
 val jacocoVersion = libs.versions.jacocoVersion.get()
 
-// ENC-783: captured at root scope for the same reason as jacocoVersion
-// above (used inside task configuration closures below).
-val pmdToolVersion = libs.versions.pmd.get()
+// ENC-783: shared static-analysis scope, used by both the detekt/ktlint
+// block in subprojects {} below and the CPD configuration at the bottom
+// of this file, so the two analyses cover exactly the same code.
+// Modules neither analysis runs on.
+val excludedModules = listOf(":llama-android", ":detekt-rules")
+
+// UniFFI-generated bindings, excluded from both analyses.
+val generatedBindings = listOf("**/agent_core.kt", "**/classifier_core.kt", "**/docgen_core.kt")
+
+// CPD source directories, relative to each subproject. This list mirrors
+// detekt's default source scope (src/main + src/test, Kotlin and Java);
+// any new source root a module adds must be added here for CPD to see it.
+val cpdSourceDirs = listOf("src/main/kotlin", "src/main/java", "src/test/kotlin", "src/test/java")
 
 // ENC-618: captured at root scope (like jacocoVersion above) because the
 // `libs` accessor is not available on subproject receivers inside the
@@ -603,7 +613,6 @@ subprojects {
     }
 
     // Centralized Linting and Static Analysis
-    val excludedModules = listOf(":llama-android", ":detekt-rules")
     if (path !in excludedModules) {
         apply(plugin = "org.jlleitschuh.gradle.ktlint")
         apply(plugin = "io.gitlab.arturbosch.detekt")
@@ -629,9 +638,7 @@ subprojects {
         }
 
         tasks.withType<io.gitlab.arturbosch.detekt.Detekt>().configureEach {
-            exclude("**/docgen_core.kt")
-            exclude("**/agent_core.kt")
-            exclude("**/classifier_core.kt")
+            generatedBindings.forEach { exclude(it) }
         }
 
         tasks.matching { it.name.startsWith("assemble") }.configureEach {
@@ -695,7 +702,7 @@ subprojects {
 // apply, minus the two modules detekt/ktlint exclude there.
 // toolVersion lives on the plugin extension, not the Cpd task.
 configure<de.aaschmid.gradle.plugins.cpd.CpdExtension> {
-    toolVersion = pmdToolVersion
+    toolVersion = libs.versions.pmd.get()
 }
 
 tasks.withType<de.aaschmid.gradle.plugins.cpd.Cpd>().configureEach {
@@ -709,22 +716,13 @@ tasks.withType<de.aaschmid.gradle.plugins.cpd.Cpd>().configureEach {
     exclude(
         // Generated build trees.
         "**/build/**",
-        // UniFFI-generated bindings (the same three files detekt excludes).
-        "**/agent_core.kt",
-        "**/classifier_core.kt",
-        "**/docgen_core.kt",
         // @Preview-only code lives in dedicated *Preview*.kt files in this
         // repo. CPD has no content-based exclusion, so @Preview functions
         // inside mixed files are still analyzed.
         "**/*Preview*.kt",
     )
-}
-
-// The plugin's analysis task is cpdCheck; `cpd` is the short name for it.
-tasks.register("cpd") {
-    group = "verification"
-    description = "Runs PMD CPD clone detection over all Kotlin sources (alias for cpdCheck, ENC-783)."
-    dependsOn("cpdCheck")
+    // UniFFI-generated bindings (the same files detekt excludes).
+    generatedBindings.forEach { exclude(it) }
 }
 
 // Pin the source set only after every subproject has been evaluated:
@@ -735,10 +733,9 @@ gradle.projectsEvaluated {
         setSource(
             files(
                 subprojects
-                    .filter { it.path !in listOf(":llama-android", ":detekt-rules") }
+                    .filter { it.path !in excludedModules }
                     .flatMap { sub ->
-                        listOf("src/main/kotlin", "src/main/java", "src/test/kotlin", "src/test/java")
-                            .map { sub.file(it) }
+                        cpdSourceDirs.map { sub.file(it) }
                     },
             ),
         )
