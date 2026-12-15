@@ -19,6 +19,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.qualifier.DefaultDispatcher
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryClientBuild
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryCostSource
@@ -28,7 +29,7 @@ import com.browntowndev.enclave.domain.model.telemetry.TelemetrySourceKind
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetryId
 import com.browntowndev.enclave.domain.util.suspendRunCatching
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
@@ -62,6 +63,8 @@ open class GenerateChatResponseUseCase
         private val activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort = NoOpActiveChatTurnSnapshotPort,
         private val inferenceLockManager: InferenceLockManager,
         private val clock: Clock,
+        private val ioDispatcher: CoroutineDispatcher,
+        @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
     ) {
         private val persistAccumulatedMessages =
             PersistAccumulatedChatMessagesUseCase(
@@ -164,7 +167,7 @@ open class GenerateChatResponseUseCase
                         emit(snapshot)
                     }
                 }
-            }.buffer(FLOW_BUFFER_SIZE).flowOn(Dispatchers.Default)
+            }.buffer(FLOW_BUFFER_SIZE).flowOn(defaultDispatcher)
 
         /**
          * Final-turn persistence, run from the flow's finally under
@@ -187,7 +190,7 @@ open class GenerateChatResponseUseCase
         ): AccumulatedMessages? {
             var notSavedSnapshot: AccumulatedMessages? = null
             try {
-                withContext(NonCancellable + Dispatchers.IO) {
+                withContext(NonCancellable + ioDispatcher) {
                     if (!shouldSkipFinalPersistenceForBackgroundCancellation(
                             mode = mode,
                             backgroundInferenceEnabled = backgroundInferenceEnabled,

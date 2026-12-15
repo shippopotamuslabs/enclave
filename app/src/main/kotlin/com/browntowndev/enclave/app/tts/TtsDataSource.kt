@@ -33,6 +33,8 @@ import javax.inject.Inject
  * on its internal loading thread, NOT the UI/main thread. This is the standard
  * pattern for DataSource implementations that perform IO.
  */
+// ENC-780: sanctioned per the rule's contract record - ExoPlayer calls open() synchronously on its loading thread, so the
+// suspend use case is bridged with runBlocking at this site only.
 class TtsDataSource(
     private val resolveTtsPlaybackRequestUseCase: ResolveTtsPlaybackRequestUseCase,
     private val openTtsMediaStreamUseCase: OpenTtsMediaStreamUseCase,

@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import kotlinx.coroutines.Dispatchers
+
 import com.browntowndev.enclave.domain.util.SystemClock
 
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
@@ -120,7 +122,7 @@ class GenerateChatResponseUseCaseSearchToolTest {
                         ),
                     embeddingEngine = FakeEmbeddingEngine(),
                     inferenceLockManager = FakeInferenceLockManager(),
-                    clock = SystemClock(),)
+                    clock = SystemClock(), ioDispatcher = Dispatchers.IO, defaultDispatcher = Dispatchers.Default,)
 
             useCase(
                 prompt = "Find recent Android agent news",
@@ -194,7 +196,7 @@ class GenerateChatResponseUseCaseSearchToolTest {
                         ),
                     embeddingEngine = FakeEmbeddingEngine(),
                     inferenceLockManager = FakeInferenceLockManager(),
-                    clock = SystemClock(),)
+                    clock = SystemClock(), ioDispatcher = Dispatchers.IO, defaultDispatcher = Dispatchers.Default,)
 
             useCase(
                 prompt = "hello",

@@ -17,6 +17,17 @@ classification). This file keeps Enclave examples and enforcement only.
   Material or color literals in features, no `ForbiddenMockKInTests` /
   `ForbiddenVerifyInViewModelTests` violations, no domain logging. Never
   broaden a suppression to hide debt — file a sub-issue.
+- `ForbiddenProductionRunBlockingAndRawScope` (ENC-780) sanction record:
+  production `runBlocking` and raw `CoroutineScope(...)` are forbidden,
+  except in the files sanctioned inside that rule itself (its
+  allowlist is maintained in the rule, like `ForbiddenDirectAndroidLog`'s
+  bootstrap adapters; no site `@Suppress` and no
+  `ForbiddenBlanketSuppression` exemption). The sanctioned categories are
+  synchronous bridges over suspend APIs (ExoPlayer `DataSource.open`,
+  LiteRT native toolset callbacks, the committed prompt store) and
+  lifecycle-owned scopes (Android Services and long-lived singletons
+  whose scope is the lifecycle). Any new sanctioned file is added to
+  the rule's list with its category, not by suppressing the rule.
 - Tests: JUnit 5 + Turbine + fakes from `:core:support:testing`
   (`UNIT_TESTING.md`). MockK only at third-party SDK boundaries with
   `@Suppress` + one-line justification; never `verify` in ViewModel tests.

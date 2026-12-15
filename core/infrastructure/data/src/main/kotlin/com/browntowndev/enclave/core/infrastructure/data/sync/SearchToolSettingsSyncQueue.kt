@@ -30,6 +30,8 @@ import javax.inject.Inject
  * `syncPendingChangesInternal` without losing the captured claim.
  */
 @javax.inject.Singleton
+// ENC-780: sanctioned per the rule's contract record - the default syncScope is only a constructor fallback; production
+// injection supplies the @ApplicationScope scope.
 class SearchToolSettingsSyncQueue
     @Inject
     constructor(

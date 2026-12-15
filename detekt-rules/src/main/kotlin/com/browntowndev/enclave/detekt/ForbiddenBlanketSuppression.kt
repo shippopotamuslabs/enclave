@@ -25,8 +25,9 @@ import org.jetbrains.kotlin.psi.KtStringTemplateExpression
  * third-party SDK types with a justification comment (see
  * [ForbiddenMockKInTests]), and `ForbiddenRawColorLiteralInFeatures` in
  * `ShieldOverlay.kt` only, for the UI_DESIGN_SPEC.md §1 shield-red
- * exception (ENC-779). Matching is syntax-only (annotation entries and
- * their string arguments), mirroring the other rules in this set.
+ * exception (ENC-779). Matching is
+ * syntax-only (annotation entries and their string arguments),
+ * mirroring the other rules in this set.
  */
 class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
     override val issue =

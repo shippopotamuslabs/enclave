@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import kotlinx.coroutines.Dispatchers
+
 import com.browntowndev.enclave.application.usecase.FakeInferenceFactory
 import com.browntowndev.enclave.application.usecase.FakeInferenceService
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -28,7 +30,7 @@ class AnalyzeImageUseCaseTest {
             factory.serviceMap[ModelType.VISION] = visionService
 
             val result =
-                AnalyzeImageUseCase(javax.inject.Provider { factory })(
+                AnalyzeImageUseCase(javax.inject.Provider { factory }, ioDispatcher = Dispatchers.IO,)(
                     imageUris = listOf("file:///tmp/test-image.jpg"),
                     prompt = "What is happening here?",
                 )
@@ -54,7 +56,7 @@ class AnalyzeImageUseCaseTest {
             factory.serviceMap[ModelType.VISION] = visionService
 
             val result =
-                AnalyzeImageUseCase(javax.inject.Provider { factory })(
+                AnalyzeImageUseCase(javax.inject.Provider { factory }, ioDispatcher = Dispatchers.IO,)(
                     imageUris = listOf("file:///tmp/blocked.jpg"),
                     prompt = "Describe it",
                 )
@@ -79,7 +81,7 @@ class AnalyzeImageUseCaseTest {
             factory.serviceMap[ModelType.VISION] = visionService
 
             val result =
-                AnalyzeImageUseCase(javax.inject.Provider { factory })(
+                AnalyzeImageUseCase(javax.inject.Provider { factory }, ioDispatcher = Dispatchers.IO,)(
                     imageUris = listOf("file:///tmp/blank.jpg"),
                     prompt = "Describe it",
                 )
@@ -105,7 +107,7 @@ class AnalyzeImageUseCaseTest {
             factory.serviceMap[ModelType.VISION] = visionService
 
             val result =
-                AnalyzeImageUseCase(javax.inject.Provider { factory })(
+                AnalyzeImageUseCase(javax.inject.Provider { factory }, ioDispatcher = Dispatchers.IO,)(
                     imageUris = listOf("file:///tmp/error.jpg"),
                     prompt = "Describe it",
                 )

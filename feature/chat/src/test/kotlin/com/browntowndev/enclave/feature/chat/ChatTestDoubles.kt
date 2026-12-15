@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.chat
 
+import kotlinx.coroutines.Dispatchers
+
 import com.browntowndev.enclave.domain.util.SystemClock
 
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
@@ -361,7 +363,7 @@ class FakeGenerateChatResponseUseCase :
         embeddingEngine = FakeEmbeddingEngine(),
         activeChatTurnSnapshotPort = FakeActiveChatTurnSnapshotPort(),
         inferenceLockManager = FakeInferenceLockManager(),
-        clock = SystemClock(),) {
+        clock = SystemClock(), ioDispatcher = Dispatchers.IO, defaultDispatcher = Dispatchers.Default,) {
     data class Args(
         val prompt: String,
         val userMessageId: MessageId,
@@ -597,6 +599,7 @@ class FakeExportArtifactDocumentsUseCase :
         FakeDocumentGeneratorPort,
         FakeShareMediaPort(),
         FakeSaveBinaryToDownloadsPort(),
+        ioDispatcher = Dispatchers.IO,
     ) {
     val calls = mutableListOf<ExportArtifactDocumentsCommand>()
     var result: Result<ArtifactExportOutcome> = Result.success(ArtifactExportOutcome.Shared(fileCount = 0))
@@ -633,6 +636,7 @@ fun fakeExportArtifactDocumentsUseCase(): com.browntowndev.enclave.application.u
         shareMediaPort = com.browntowndev.enclave.core.testing.FakeShareMediaPort(),
         saveBinaryToDownloadsPort =
             com.browntowndev.enclave.application.port.media.SaveBinaryToDownloadsPort { _, _, _ -> Result.success(Unit) },
+        ioDispatcher = Dispatchers.IO,
     )
 
 // ---------- Settings-side fakes used by chat tests ----------

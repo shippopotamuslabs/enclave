@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.artifact
 
+import kotlinx.coroutines.Dispatchers
+
 import com.browntowndev.enclave.domain.model.artifact.ArtifactExportDestination
 import com.browntowndev.enclave.domain.model.artifact.ArtifactExportFormat
 import com.browntowndev.enclave.domain.model.artifact.ArtifactExportOutcome
@@ -32,6 +34,7 @@ class ExportArtifactDocumentsUseCaseTest {
                     documentGeneratorPort = docGen,
                     shareMediaPort = share,
                     saveBinaryToDownloadsPort = save,
+                ioDispatcher = Dispatchers.IO,
                 )
             val cmd =
                 ExportArtifactDocumentsCommand(
@@ -66,6 +69,7 @@ class ExportArtifactDocumentsUseCaseTest {
                     documentGeneratorPort = docGen,
                     shareMediaPort = share,
                     saveBinaryToDownloadsPort = save,
+                ioDispatcher = Dispatchers.IO,
                 )
             val cmd =
                 ExportArtifactDocumentsCommand(
@@ -104,6 +108,7 @@ class ExportArtifactDocumentsUseCaseTest {
                     documentGeneratorPort = docGen,
                     shareMediaPort = share,
                     saveBinaryToDownloadsPort = save,
+                ioDispatcher = Dispatchers.IO,
                 )
             val cmd =
                 ExportArtifactDocumentsCommand(
@@ -137,6 +142,7 @@ class ExportArtifactDocumentsUseCaseTest {
                     documentGeneratorPort = docGen,
                     shareMediaPort = FakeShareMedia(),
                     saveBinaryToDownloadsPort = FakeSaveDownloads(),
+                ioDispatcher = Dispatchers.IO,
                 )
             val result =
                 useCase(
@@ -160,6 +166,7 @@ class ExportArtifactDocumentsUseCaseTest {
                     documentGeneratorPort = docGen,
                     shareMediaPort = FakeShareMedia(),
                     saveBinaryToDownloadsPort = FakeSaveDownloads(),
+                ioDispatcher = Dispatchers.IO,
                 )
 
             val result =
@@ -188,6 +195,7 @@ class ExportArtifactDocumentsUseCaseTest {
                     documentGeneratorPort = FakeDocumentGenerator(pdfBytes = byteArrayOf(1)),
                     shareMediaPort = FakeShareMedia(),
                     saveBinaryToDownloadsPort = save,
+                ioDispatcher = Dispatchers.IO,
                 )
             val result =
                 useCase(
@@ -210,6 +218,7 @@ class ExportArtifactDocumentsUseCaseTest {
                     documentGeneratorPort = ThrowingDocumentGenerator(error),
                     shareMediaPort = FakeShareMedia(),
                     saveBinaryToDownloadsPort = FakeSaveDownloads(),
+                ioDispatcher = Dispatchers.IO,
                 )
             val thrown =
                 assertThrows<FatalTestError> {

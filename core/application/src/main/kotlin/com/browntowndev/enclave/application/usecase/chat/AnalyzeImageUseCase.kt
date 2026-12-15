@@ -7,7 +7,7 @@ import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Provider
@@ -27,6 +27,7 @@ class AnalyzeImageUseCase
     @Inject
     constructor(
         private val inferenceFactoryProvider: Provider<InferenceFactoryPort>,
+        private val ioDispatcher: CoroutineDispatcher,
     ) {
         companion object {
             @Suppress("MaxLineLength")
@@ -39,7 +40,7 @@ class AnalyzeImageUseCase
             imageUris: List<String>,
             prompt: String,
         ): Result<String> =
-            withContext(Dispatchers.IO) {
+            withContext(ioDispatcher) {
                 val effectivePrompt = buildPrompt(prompt)
                 suspendRunCatching {
                     inferenceFactoryProvider.get().withInferenceService(ModelType.VISION) { service ->

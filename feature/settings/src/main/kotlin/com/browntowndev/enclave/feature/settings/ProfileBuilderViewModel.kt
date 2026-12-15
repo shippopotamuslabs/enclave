@@ -12,9 +12,11 @@ import com.browntowndev.enclave.application.usecase.profile.SavePsychProfileUseC
 import com.browntowndev.enclave.application.usecase.profile.StartProfileAnalysisUseCase
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.profile.AnalysisPass
+import com.browntowndev.enclave.domain.qualifier.ApplicationScope
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +37,9 @@ class ProfileBuilderViewModel
         private val getLatestProfileSynthesis: GetLatestProfileSynthesisUseCase,
         private val savePsychProfile: SavePsychProfileUseCase,
         private val errorHandler: ViewModelErrorHandler,
+        // ENC-780: onCleared cleanup outlives viewModelScope, so it runs on the
+        // application scope instead of a raw CoroutineScope.
+        @ApplicationScope private val applicationScope: CoroutineScope,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(ProfileBuilderUiState())
         val uiState = _uiState.asStateFlow()
@@ -235,7 +240,7 @@ class ProfileBuilderViewModel
             val state = _uiState.value
             if (!state.saved) {
                 // Purge transient data if flow was cancelled or abandoned before saving
-                kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                applicationScope.launch(Dispatchers.IO) {
                     suspendRunCatching { clearProfileCorpus(state.corpusRunId) }
                 }
             }

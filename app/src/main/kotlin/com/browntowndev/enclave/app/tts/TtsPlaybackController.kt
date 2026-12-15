@@ -56,6 +56,7 @@ class TtsPlaybackController
         private val logger: LoggingPort,
     ) : TtsPlaybackControllerPort {
         private val statusFlow = MutableStateFlow<TtsPlaybackStatus>(TtsPlaybackStatus.Initializing)
+        // ENC-780: sanctioned per the rule's contract record - singleton playback controller owns its scope for its lifetime.
         private val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var currentRequestId: String? = null
         private var playbackJob: Job? = null

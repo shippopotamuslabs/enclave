@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.testing
 
+import kotlinx.coroutines.Dispatchers
+
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
@@ -82,6 +84,7 @@ class FakeInitializeModelsUseCase(
         ResolveSd15QnnPackCatalogAssetUseCase(FakeSnapdragonTier()),
         FakeQnnPackInstaller(),
         com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort(),
+    ioDispatcher = Dispatchers.IO,
     ) {
     var result: DownloadModelsResult = emptyModelsResult()
     var delayMs: Long = 0

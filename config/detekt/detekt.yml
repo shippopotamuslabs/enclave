@@ -65,6 +65,20 @@ enclave:
     # ENC-782: no raw .sp or RoundedCornerShape(<n>.dp) in features; the
     # rule itself exempts the §4 locked input-bar files.
     active: true
+  ForbiddenProductionRunBlockingAndRawScope:
+    # ENC-780: no runBlocking or raw CoroutineScope(...) in src/main; the
+    # rule itself exempts CoroutineScope(coroutineContext) re-scoping and
+    # @Provides DI scope construction, and its allowlist lives inside the
+    # rule (sanctioned synchronous bridges: TtsDataSource,
+    # RoomCommittedInferencePromptStore, LiteRtNativeToolsets; and
+    # lifecycle-owned scopes: Android Services and long-lived singletons
+    # such as ChatInferenceService, ApiKeyManager, LiveVoiceCoordinator).
+    # No site @Suppress and no ForbiddenBlanketSuppression exemption.
+    active: true
+  ForbiddenHardcodedDispatchersInApplication:
+    # ENC-780: no Dispatchers.* references in :core:domain or
+    # :core:application main sources; inject a CoroutineDispatcher.
+    active: true
 
 potential-bugs:
   active: true

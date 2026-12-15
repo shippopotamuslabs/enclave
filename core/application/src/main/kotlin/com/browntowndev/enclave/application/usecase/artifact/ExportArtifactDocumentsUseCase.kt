@@ -10,7 +10,7 @@ import com.browntowndev.enclave.application.port.docgen.DocumentGeneratorPort
 import com.browntowndev.enclave.application.port.media.SaveBinaryToDownloadsPort
 import com.browntowndev.enclave.application.port.media.ShareMediaPort
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
@@ -20,6 +20,7 @@ open class ExportArtifactDocumentsUseCase
         private val documentGeneratorPort: DocumentGeneratorPort,
         private val shareMediaPort: ShareMediaPort,
         private val saveBinaryToDownloadsPort: SaveBinaryToDownloadsPort,
+        private val ioDispatcher: CoroutineDispatcher,
     ) {
         companion object {
             private const val MAX_BASE_FILE_NAME_LENGTH = 120
@@ -34,7 +35,7 @@ open class ExportArtifactDocumentsUseCase
 
                 suspend fun addPdf() {
                     val bytes =
-                        withContext(Dispatchers.IO) {
+                        withContext(ioDispatcher) {
                             documentGeneratorPort.generatePdfDocument(json).getOrThrow()
                         }
                     val name = "$base.pdf"
@@ -57,7 +58,7 @@ open class ExportArtifactDocumentsUseCase
 
                 suspend fun addWord() {
                     val bytes =
-                        withContext(Dispatchers.IO) {
+                        withContext(ioDispatcher) {
                             documentGeneratorPort.generateWordDocument(json).getOrThrow()
                         }
                     val name = "$base.docx"

@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import kotlinx.coroutines.Dispatchers
+
 import com.browntowndev.enclave.domain.util.SystemClock
 
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
@@ -549,7 +551,7 @@ class GenerateChatResponseUseCaseImageToolTest {
             chatInferenceExecutor = directExecutor,
             embeddingEngine = FakeEmbeddingEngine(),
             inferenceLockManager = FakeInferenceLockManager(),
-            clock = SystemClock(),)
+            clock = SystemClock(), ioDispatcher = Dispatchers.IO, defaultDispatcher = Dispatchers.Default,)
     }
 
     private fun fakeActiveModelProvider(

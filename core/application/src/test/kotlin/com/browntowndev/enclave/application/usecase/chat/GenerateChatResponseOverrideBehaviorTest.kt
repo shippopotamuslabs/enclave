@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import kotlinx.coroutines.Dispatchers
+
 import com.browntowndev.enclave.domain.util.SystemClock
 
 import com.browntowndev.enclave.application.usecase.FakeInferenceLockManager
@@ -84,7 +86,7 @@ class GenerateChatResponseOverrideBehaviorTest {
                         chatInferenceExecutor = executor,
                         embeddingEngine = FakeEmbeddingEngine(),
                         inferenceLockManager = FakeInferenceLockManager(),
-                        clock = SystemClock(),)
+                        clock = SystemClock(), ioDispatcher = Dispatchers.IO, defaultDispatcher = Dispatchers.Default,)
 
                 val override =
                     ChatModelOverride.Api(
@@ -145,7 +147,7 @@ class GenerateChatResponseOverrideBehaviorTest {
                         chatInferenceExecutor = executor,
                         embeddingEngine = FakeEmbeddingEngine(),
                         inferenceLockManager = FakeInferenceLockManager(),
-                        clock = SystemClock(),)
+                        clock = SystemClock(), ioDispatcher = Dispatchers.IO, defaultDispatcher = Dispatchers.Default,)
 
                 val override =
                     ChatModelOverride.Local(

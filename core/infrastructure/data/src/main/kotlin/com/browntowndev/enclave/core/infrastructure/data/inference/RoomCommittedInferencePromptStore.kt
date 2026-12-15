@@ -19,6 +19,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
+// ENC-780: sanctioned per the rule's contract record - the committed-prompt port is synchronous; runBlocking bridges its
+// suspend DAO work at these two sites only.
 class RoomCommittedInferencePromptStore
     @Inject
     constructor(

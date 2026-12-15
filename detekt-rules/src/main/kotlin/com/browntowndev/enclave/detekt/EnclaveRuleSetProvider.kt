@@ -30,6 +30,8 @@ class EnclaveRuleSetProvider : RuleSetProvider {
                 ForbiddenBlanketSuppression(config),
                 ForbiddenInlineJsonCreation(config),
                 ForbiddenRawTypographyAndShapeLiteralsInFeatures(config),
+                ForbiddenProductionRunBlockingAndRawScope(config),
+                ForbiddenHardcodedDispatchersInApplication(config),
             ),
         )
 

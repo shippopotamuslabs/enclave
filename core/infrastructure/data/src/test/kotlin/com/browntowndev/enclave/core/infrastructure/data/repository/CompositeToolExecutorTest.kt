@@ -672,6 +672,7 @@ class CompositeToolExecutorTest {
         val analyzeImageUseCase =
             AnalyzeImageUseCase(
                 inferenceFactoryProvider = Provider { FakeInferenceFactory() },
+            ioDispatcher = Dispatchers.IO,
             )
         val generateMediaUseCase: GenerateMediaUseCase
 

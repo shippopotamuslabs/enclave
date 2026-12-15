@@ -51,6 +51,22 @@ class ForbiddenBlanketSuppressionTest {
     }
 
     @Test
+    fun blanketSuppression_flagsRunBlockingSuppressionEvenInFormerlySanctionedFile() {
+        // ENC-780: the runBlocking/raw-scope sanction lives inside
+        // ForbiddenProductionRunBlockingAndRawScope itself, so suppressing
+        // that rule is flagged like any other enclave-rule suppression.
+        val findings =
+            blanketSuppressionFindings(
+                "app/src/main/kotlin/com/browntowndev/enclave/app/tts/TtsDataSource.kt",
+                """
+                @Suppress("ForbiddenProductionRunBlockingAndRawScope")
+                class Probe
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
     fun blanketSuppression_flagsTypographySuppressionInFormerlyExemptIndicatorFile() {
         // ENC-782: the typography/shape exemptions were removed; the
         // preserved values are theme tokens now, so the suppression is
