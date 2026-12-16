@@ -101,7 +101,7 @@ class ApiModelConfigSyncHandlerTest {
                 "orphaned config must not be written, was ${configurationsDao.configurationsById}",
             )
             val reason = (outcome as? UpsertLocalOutcome.Skipped)?.reason
-            assertTrue(reason != null, "expected a typed Skipped outcome, was $outcome")
+                ?: error("expected a typed Skipped outcome, was $outcome")
             assertTrue(
                 reason.contains(entity.id.value) && reason.contains(entity.apiCredentialsId.value),
                 "expected the skip reason to name the config and its credentials, was $reason",
