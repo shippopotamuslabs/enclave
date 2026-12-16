@@ -575,7 +575,6 @@ class FalServiceTest {
     }
 
     @Test
-    @Tag("characterization")
     fun status_cancellationDuringBackoff_stopsFurtherAttempts() = runTest {
         val requests = mutableListOf<Request>()
         everyResponses(
@@ -650,7 +649,6 @@ class FalServiceTest {
     }
 
     @Test
-    @Tag("characterization")
     fun downloadBytes_cancellationDuringBackoff_stopsFurtherAttempts() = runTest {
         val requests = mutableListOf<Request>()
         everyResponses(requests = requests, bytesResponse(byteArrayOf(1), code = 429))
