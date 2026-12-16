@@ -95,12 +95,14 @@ class FakeModelPackVerifierPort : ModelPackVerifierPort {
 
     override suspend fun verifyPack(
         pack: ModelPack,
+        capabilities: com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities,
         depth: com.browntowndev.enclave.domain.model.download.ModelPackVerificationDepth,
     ): ModelPackCompleteness = completenessByPackId[pack.packId] ?: completeness
 
     override suspend fun verifyPackById(
         catalog: com.browntowndev.enclave.domain.model.download.ParsedModelCatalog,
         packId: String,
+        capabilities: com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities,
         depth: com.browntowndev.enclave.domain.model.download.ModelPackVerificationDepth,
     ): ModelPackCompleteness? = completenessByPackId[packId] ?: completeness
 
@@ -109,10 +111,19 @@ class FakeModelPackVerifierPort : ModelPackVerifierPort {
 
     var standalonePresence: PackPresenceState = PackPresenceState.INSTALLED
 
+    /** Asset ids whose standalone verification throws (per-asset isolation tests). */
+    val failingStandaloneAssetIds = mutableSetOf<com.browntowndev.enclave.domain.model.config.LocalModelId>()
+
     override suspend fun verifyStandalonePresence(
         asset: com.browntowndev.enclave.domain.model.config.LocalModelAsset,
+        capabilities: com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities,
         depth: com.browntowndev.enclave.domain.model.download.ModelPackVerificationDepth,
-    ): PackPresenceState = standalonePresenceByAssetId[asset.metadata.id] ?: standalonePresence
+    ): PackPresenceState {
+        if (asset.metadata.id in failingStandaloneAssetIds) {
+            throw IllegalStateException("Standalone verification failed for ${asset.metadata.id}")
+        }
+        return standalonePresenceByAssetId[asset.metadata.id] ?: standalonePresence
+    }
 }
 
 /** Flow-backed [InferenceTelemetryPort] fake (ENC-28). */

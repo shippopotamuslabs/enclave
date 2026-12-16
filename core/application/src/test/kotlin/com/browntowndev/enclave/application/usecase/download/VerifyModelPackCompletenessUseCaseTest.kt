@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.download
 
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
+import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeModelPackVerifierPort
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
 import com.browntowndev.enclave.domain.model.download.ModelPackMemberStatus
@@ -25,7 +26,7 @@ class VerifyModelPackCompletenessUseCaseTest {
         modelPackVerifier = FakeModelPackVerifierPort()
         modelConfigFetcher = FakeModelConfigFetcher()
         resolveModelCatalog = ResolveModelCatalogUseCase(modelConfigFetcher)
-        useCase = VerifyModelPackCompletenessUseCase(modelPackVerifier, resolveModelCatalog)
+        useCase = VerifyModelPackCompletenessUseCase(modelPackVerifier, resolveModelCatalog, FakeLocalImageGenerationCapability())
     }
 
     @Test

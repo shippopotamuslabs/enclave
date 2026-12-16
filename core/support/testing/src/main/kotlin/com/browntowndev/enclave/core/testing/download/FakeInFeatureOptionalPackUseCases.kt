@@ -43,7 +43,12 @@ class FakeInFeatureOptionalPackUseCases {
             getDefaultModels = GetDefaultModelsUseCaseImpl(defaultModelPort),
             localModelPort = FakeLocalModelPort(),
             modelFileScanner = modelFileScanner,
-            verifyModelPackCompleteness = VerifyModelPackCompletenessUseCase(FakeModelPackVerifierPort(), resolveCatalog),
+            verifyModelPackCompleteness =
+                VerifyModelPackCompletenessUseCase(
+                    FakeModelPackVerifierPort(),
+                    resolveCatalog,
+                    FakeLocalImageGenerationCapability(),
+                ),
             capabilityPort = FakeLocalImageGenerationCapability(),
             optionalPackDecisionPort = decisionPort,
             observeFailedDownloadShas = ObserveFailedDownloadShasUseCase(orchestrator),
@@ -61,7 +66,12 @@ class FakeInFeatureOptionalPackUseCases {
             reDownloadModelPack =
                 ReDownloadModelPackUseCase(
                     downloadWorkScheduler = workScheduler,
-                    verifyModelPackCompleteness = VerifyModelPackCompletenessUseCase(FakeModelPackVerifierPort(), resolveCatalog),
+                    verifyModelPackCompleteness =
+                        VerifyModelPackCompletenessUseCase(
+                            FakeModelPackVerifierPort(),
+                            resolveCatalog,
+                            FakeLocalImageGenerationCapability(),
+                        ),
                     resolveModelCatalog = resolveCatalog,
                     optionalPackDecisionPort = decisionPort,
                 ),

@@ -115,30 +115,47 @@ internal class SettingsViewModel
         private val optionalPackDecisionsFlow = localModelUseCases.observeOptionalPackDecisions()
         private val failedDownloadShasFlow = localModelUseCases.observeFailedDownloadShas()
 
+        /**
+         * Shared retrigger skeleton for one-shot settings snapshots: each new
+         * trigger value cancels the in-flight fetch and emits a fresh snapshot.
+         */
         @OptIn(ExperimentalCoroutinesApi::class)
-        private val modelPackRowsFlow =
-            combine(
-                localModelAssetsFlow,
-                utilityModelsFlow,
-                downloadTerminalEventsFlow,
-                optionalPackDecisionsFlow,
-                failedDownloadShasFlow,
-            ) { _, _, _, _, failedShas ->
-                failedShas
-            }.flatMapLatest { failedShas ->
-                flow { emit(localModelUseCases.getModelPacksForSettings(failedShas)) }
+        private fun <T, R> retriggerOnDownloadInputs(
+            trigger: Flow<T>,
+            fetch: suspend (T) -> R,
+        ): Flow<R> =
+            trigger.flatMapLatest { value ->
+                flow { emit(fetch(value)) }
             }
 
-        @OptIn(ExperimentalCoroutinesApi::class)
+        private val modelPackRowsFlow =
+            retriggerOnDownloadInputs(
+                trigger =
+                    combine(
+                        localModelAssetsFlow,
+                        utilityModelsFlow,
+                        downloadTerminalEventsFlow,
+                        optionalPackDecisionsFlow,
+                        failedDownloadShasFlow,
+                    ) { _, _, _, _, failedShas ->
+                        failedShas
+                    },
+            ) { failedShas ->
+                localModelUseCases.getModelPacksForSettings(failedShas)
+            }
+
         private val localModelPresenceFlow =
-            combine(
-                localModelAssetsFlow,
-                downloadTerminalEventsFlow,
-                failedDownloadShasFlow,
-            ) { _, _, failedShas ->
-                failedShas
-            }.flatMapLatest { failedShas ->
-                flow { emit(localModelUseCases.getLocalModelPresenceForSettings(failedShas)) }
+            retriggerOnDownloadInputs(
+                trigger =
+                    combine(
+                        localModelAssetsFlow,
+                        downloadTerminalEventsFlow,
+                        failedDownloadShasFlow,
+                    ) { assets, _, failedShas ->
+                        assets to failedShas
+                    },
+            ) { (assets, failedShas) ->
+                localModelUseCases.getLocalModelPresenceForSettings(assets, failedShas)
             }
         private val memoriesFlow =
             memoriesUseCases.getAllMemoriesFlow().map { memories ->

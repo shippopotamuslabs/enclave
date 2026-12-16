@@ -177,7 +177,7 @@ class LocalModelAssetUiMapper
                 isMultimodal = asset.metadata.isMultimodal,
                 isImageGenerationCapable = isImageGenerationCapable,
                 imageGenerationPackId = imageGenerationPackId,
-                isSoftDeleted = asset.configurations.isEmpty(),
+                isSoftDeleted = asset.isSoftDeleted,
             )
         }
 

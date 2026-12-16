@@ -5,7 +5,14 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 data class LocalModelAsset(
     val metadata: LocalModelMetadata,
     val configurations: List<LocalModelConfiguration>,
-)
+) {
+    /**
+     * Invariant: an asset with no configurations left is soft-deleted (ENC-911).
+     * Derived here so every layer reads the same definition.
+     */
+    val isSoftDeleted: Boolean
+        get() = configurations.isEmpty()
+}
 
 /**
  * Resolves a list of LocalModelAsset into a slot-based map using defaultAssignments

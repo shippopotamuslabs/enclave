@@ -81,7 +81,6 @@ class ModelPackVerifierImplTest {
             ModelPackVerifierImpl(
                 ExternalFilesDirectoryPort { externalFilesDir },
                 hashingPort,
-                capabilityPort,
             )
     }
 
@@ -99,7 +98,7 @@ class ModelPackVerifierImplTest {
             hashingPort.sha256Result = "definitely-not-matching"
 
             val pack = testPack(fileName, expectedSize)
-            val result = verifier.verifyPack(pack, ModelPackVerificationDepth.SIZE_ON_DISK)
+            val result = verifier.verifyPack(pack, capabilityPort.getCapabilities(), ModelPackVerificationDepth.SIZE_ON_DISK)
 
             assertTrue(result.isComplete)
             assertEquals(0, hashingPort.sha256Calls.size)
@@ -118,7 +117,7 @@ class ModelPackVerifierImplTest {
             hashingPort.sha256Result = "wrong-hash"
 
             val pack = testPack(fileName, expectedSize, sha256 = "expected-hash")
-            val result = verifier.verifyPack(pack, ModelPackVerificationDepth.SHA256_INTEGRITY)
+            val result = verifier.verifyPack(pack, capabilityPort.getCapabilities(), ModelPackVerificationDepth.SHA256_INTEGRITY)
 
             assertFalse(result.isComplete)
             assertEquals(1, hashingPort.sha256Calls.size)
@@ -134,7 +133,7 @@ class ModelPackVerifierImplTest {
                 File(packDir, name).writeBytes(byteArrayOf(1))
             }
 
-            val result = verifier.verifyPack(sd15QnnPack(), ModelPackVerificationDepth.SHA256_INTEGRITY)
+            val result = verifier.verifyPack(sd15QnnPack(), capabilityPort.getCapabilities(), ModelPackVerificationDepth.SHA256_INTEGRITY)
 
             assertTrue(result.isComplete)
             assertEquals(0, hashingPort.sha256Calls.size)
@@ -159,7 +158,7 @@ class ModelPackVerifierImplTest {
                 File(packDir, name).writeBytes(byteArrayOf(1))
             }
 
-            val result = verifier.verifyPack(sdxlQnnPack(), ModelPackVerificationDepth.SHA256_INTEGRITY)
+            val result = verifier.verifyPack(sdxlQnnPack(), capabilityPort.getCapabilities(), ModelPackVerificationDepth.SHA256_INTEGRITY)
 
             assertTrue(result.isComplete)
             assertEquals(0, hashingPort.sha256Calls.size)
@@ -184,7 +183,7 @@ class ModelPackVerifierImplTest {
                 File(packDir, name).writeBytes(byteArrayOf(1))
             }
 
-            val result = verifier.verifyPack(sdxlQnnPack(), ModelPackVerificationDepth.SHA256_INTEGRITY)
+            val result = verifier.verifyPack(sdxlQnnPack(), capabilityPort.getCapabilities(), ModelPackVerificationDepth.SHA256_INTEGRITY)
 
             assertFalse(result.isComplete)
             assertFalse(LocalImageGenerationPaths.hasSdxlQnnArtifacts(packDir))
@@ -198,7 +197,7 @@ class ModelPackVerifierImplTest {
             val zipFile = File(modelsDir, ModelPackTestFixtures.SDXL_QNN_PACK_FILE)
             zipFile.writeBytes(ByteArray(1024))
 
-            val result = verifier.verifyPack(ModelPackTestFixtures.sdxlPack(), ModelPackVerificationDepth.SIZE_ON_DISK)
+            val result = verifier.verifyPack(ModelPackTestFixtures.sdxlPack(), capabilityPort.getCapabilities(), ModelPackVerificationDepth.SIZE_ON_DISK)
 
             assertFalse(result.isComplete)
             assertEquals(0, result.installedCount)
@@ -214,7 +213,7 @@ class ModelPackVerifierImplTest {
                 File(packDir, name).writeBytes(byteArrayOf(1))
             }
 
-            val result = verifier.verifyPack(ModelPackTestFixtures.sdxlPack(), ModelPackVerificationDepth.SHA256_INTEGRITY)
+            val result = verifier.verifyPack(ModelPackTestFixtures.sdxlPack(), capabilityPort.getCapabilities(), ModelPackVerificationDepth.SHA256_INTEGRITY)
 
             assertTrue(result.isComplete)
             assertEquals(2, result.installedCount)
@@ -311,9 +310,9 @@ class ModelPackVerifierImplTest {
             }
             File(juggernautDir, "vae_encoder.bin").writeBytes(byteArrayOf(1))
 
-            assertTrue(verifier.verifyPack(sd15QnnPack(), ModelPackVerificationDepth.SHA256_INTEGRITY).isComplete)
-            assertTrue(verifier.verifyPack(sdxlQnnPack(), ModelPackVerificationDepth.SHA256_INTEGRITY).isComplete)
-            assertTrue(verifier.verifyPack(juggernautQnnPack(), ModelPackVerificationDepth.SHA256_INTEGRITY).isComplete)
+            assertTrue(verifier.verifyPack(sd15QnnPack(), capabilityPort.getCapabilities(), ModelPackVerificationDepth.SHA256_INTEGRITY).isComplete)
+            assertTrue(verifier.verifyPack(sdxlQnnPack(), capabilityPort.getCapabilities(), ModelPackVerificationDepth.SHA256_INTEGRITY).isComplete)
+            assertTrue(verifier.verifyPack(juggernautQnnPack(), capabilityPort.getCapabilities(), ModelPackVerificationDepth.SHA256_INTEGRITY).isComplete)
         }
 
     @Test
@@ -326,7 +325,7 @@ class ModelPackVerifierImplTest {
                 File(juggernautDir, name).writeBytes(byteArrayOf(1))
             }
 
-            assertFalse(verifier.verifyPack(juggernautQnnPack(), ModelPackVerificationDepth.SHA256_INTEGRITY).isComplete)
+            assertFalse(verifier.verifyPack(juggernautQnnPack(), capabilityPort.getCapabilities(), ModelPackVerificationDepth.SHA256_INTEGRITY).isComplete)
         }
 
     @Test
@@ -345,7 +344,7 @@ class ModelPackVerifierImplTest {
             }
             File(nestedDir, "vae_encoder.bin").writeBytes(byteArrayOf(1))
 
-            assertTrue(verifier.verifyPack(juggernautQnnPack(), ModelPackVerificationDepth.SHA256_INTEGRITY).isComplete)
+            assertTrue(verifier.verifyPack(juggernautQnnPack(), capabilityPort.getCapabilities(), ModelPackVerificationDepth.SHA256_INTEGRITY).isComplete)
         }
 
     private fun juggernautQnnPack(): ModelPack {
@@ -419,7 +418,7 @@ class ModelPackVerifierImplTest {
             val cpuDir = File(modelsDir, LocalImageGenerationPaths.SD15_CPU_SUBDIR).apply { mkdirs() }
 
             // Initially empty, should be incomplete
-            val incompleteResult = verifier.verifyPack(sd15QnnPack(), ModelPackVerificationDepth.SIZE_ON_DISK)
+            val incompleteResult = verifier.verifyPack(sd15QnnPack(), capabilityPort.getCapabilities(), ModelPackVerificationDepth.SIZE_ON_DISK)
             assertFalse(incompleteResult.isComplete)
             assertEquals(0, incompleteResult.installedCount)
 
@@ -429,7 +428,7 @@ class ModelPackVerifierImplTest {
             File(cpuDir, "tokenizer.json").createNewFile()
             File(cpuDir, "clip.mnn").createNewFile()
 
-            val completeResult = verifier.verifyPack(sd15QnnPack(), ModelPackVerificationDepth.SIZE_ON_DISK)
+            val completeResult = verifier.verifyPack(sd15QnnPack(), capabilityPort.getCapabilities(), ModelPackVerificationDepth.SIZE_ON_DISK)
             assertTrue(completeResult.isComplete)
             assertEquals(completeResult.totalCount, completeResult.installedCount)
         }
@@ -444,7 +443,7 @@ class ModelPackVerifierImplTest {
             }
             val pack = resizedSdxlPack(sizeInBytes = 64L, sha256 = "rotated-sha-different-from-catalog")
 
-            val result = verifier.verifyPack(pack, ModelPackVerificationDepth.SIZE_ON_DISK)
+            val result = verifier.verifyPack(pack, capabilityPort.getCapabilities(), ModelPackVerificationDepth.SIZE_ON_DISK)
 
             assertTrue(result.isComplete)
             assertEquals(PackPresenceState.INSTALLED, result.presenceState)
@@ -458,7 +457,7 @@ class ModelPackVerifierImplTest {
             hashingPort.sha256Result = ModelPackTestFixtures.SDXL_QNN_PACK_SHA
             val pack = resizedSdxlPack(sizeInBytes = 64L)
 
-            val result = verifier.verifyPack(pack, ModelPackVerificationDepth.SIZE_ON_DISK)
+            val result = verifier.verifyPack(pack, capabilityPort.getCapabilities(), ModelPackVerificationDepth.SIZE_ON_DISK)
 
             assertFalse(result.isComplete)
             assertEquals(PackPresenceState.ZIP_READY_TO_INSTALL, result.presenceState)
@@ -473,7 +472,7 @@ class ModelPackVerifierImplTest {
             hashingPort.sha256Result = "mismatched-corrupted-sha"
             val pack = resizedSdxlPack(sizeInBytes = 64L)
 
-            val result = verifier.verifyPack(pack, ModelPackVerificationDepth.SIZE_ON_DISK)
+            val result = verifier.verifyPack(pack, capabilityPort.getCapabilities(), ModelPackVerificationDepth.SIZE_ON_DISK)
 
             assertFalse(result.isComplete)
             assertEquals(PackPresenceState.NEEDS_DOWNLOAD, result.presenceState)
@@ -486,7 +485,7 @@ class ModelPackVerifierImplTest {
             File(externalFilesDir, ModelConfig.MODELS_DIR).mkdirs()
             val pack = resizedSdxlPack(sizeInBytes = 64L)
 
-            val result = verifier.verifyPack(pack, ModelPackVerificationDepth.SIZE_ON_DISK)
+            val result = verifier.verifyPack(pack, capabilityPort.getCapabilities(), ModelPackVerificationDepth.SIZE_ON_DISK)
 
             assertFalse(result.isComplete)
             assertEquals(PackPresenceState.NEEDS_DOWNLOAD, result.presenceState)
@@ -510,7 +509,7 @@ class ModelPackVerifierImplTest {
                 }
             val pack = basePack.copy(members = listOf(smallZipMember))
 
-            val result = verifier.verifyPack(pack, ModelPackVerificationDepth.SIZE_ON_DISK)
+            val result = verifier.verifyPack(pack, capabilityPort.getCapabilities(), ModelPackVerificationDepth.SIZE_ON_DISK)
 
             assertFalse(result.isComplete)
             assertFalse(result.members.single().isVerifiedOnDisk)
@@ -530,7 +529,7 @@ class ModelPackVerifierImplTest {
                 }
             val pack = basePack.copy(members = listOf(smallZipMember))
 
-            val result = verifier.verifyPack(pack, ModelPackVerificationDepth.SIZE_ON_DISK)
+            val result = verifier.verifyPack(pack, capabilityPort.getCapabilities(), ModelPackVerificationDepth.SIZE_ON_DISK)
 
             assertFalse(result.isComplete)
             assertEquals(PackPresenceState.ZIP_READY_TO_INSTALL, result.presenceState)
@@ -542,7 +541,7 @@ class ModelPackVerifierImplTest {
             File(externalFilesDir, ModelConfig.MODELS_DIR).mkdirs()
             val pack = testPack("plain-model.gguf", 16L)
 
-            val result = verifier.verifyPack(pack, ModelPackVerificationDepth.SIZE_ON_DISK)
+            val result = verifier.verifyPack(pack, capabilityPort.getCapabilities(), ModelPackVerificationDepth.SIZE_ON_DISK)
 
             assertFalse(result.isComplete)
             assertEquals(PackPresenceState.NEEDS_DOWNLOAD, result.presenceState)
@@ -555,7 +554,7 @@ class ModelPackVerifierImplTest {
             File(externalFilesDir, ModelConfig.MODELS_DIR).mkdirs()
             val asset = testPack("standalone-missing.gguf", 16L).members.single().asset
 
-            val presence = verifier.verifyStandalonePresence(asset, ModelPackVerificationDepth.SIZE_ON_DISK)
+            val presence = verifier.verifyStandalonePresence(asset, capabilityPort.getCapabilities(), ModelPackVerificationDepth.SIZE_ON_DISK)
 
             assertEquals(PackPresenceState.NEEDS_DOWNLOAD, presence)
         }
@@ -567,7 +566,7 @@ class ModelPackVerifierImplTest {
             val asset = testPack("standalone-present.gguf", 16L).members.single().asset
             File(modelsDir, asset.metadata.localFileName).writeBytes(ByteArray(16) { 0xAB.toByte() })
 
-            val presence = verifier.verifyStandalonePresence(asset, ModelPackVerificationDepth.SIZE_ON_DISK)
+            val presence = verifier.verifyStandalonePresence(asset, capabilityPort.getCapabilities(), ModelPackVerificationDepth.SIZE_ON_DISK)
 
             assertEquals(PackPresenceState.INSTALLED, presence)
         }
@@ -579,7 +578,19 @@ class ModelPackVerifierImplTest {
             val asset = testPack("standalone-partial.gguf", 16L).members.single().asset
             File(modelsDir, asset.metadata.localFileName).writeBytes(ByteArray(4))
 
-            val presence = verifier.verifyStandalonePresence(asset, ModelPackVerificationDepth.SIZE_ON_DISK)
+            val presence = verifier.verifyStandalonePresence(asset, capabilityPort.getCapabilities(), ModelPackVerificationDepth.SIZE_ON_DISK)
+
+            assertEquals(PackPresenceState.NEEDS_DOWNLOAD, presence)
+        }
+
+    @Test
+    fun `standalone asset with blank local file name needs download instead of throwing`() =
+        runTest {
+            File(externalFilesDir, ModelConfig.MODELS_DIR).mkdirs()
+            val baseAsset = testPack("standalone-blank.gguf", 16L).members.single().asset
+            val asset = baseAsset.copy(metadata = baseAsset.metadata.copy(localFileName = ""))
+
+            val presence = verifier.verifyStandalonePresence(asset, capabilityPort.getCapabilities(), ModelPackVerificationDepth.SIZE_ON_DISK)
 
             assertEquals(PackPresenceState.NEEDS_DOWNLOAD, presence)
         }
@@ -608,7 +619,7 @@ class ModelPackVerifierImplTest {
             val reDownload =
                 ReDownloadModelPackUseCase(
                     downloadWorkScheduler = scheduler,
-                    verifyModelPackCompleteness = VerifyModelPackCompletenessUseCase(verifier, resolveCatalog),
+                    verifyModelPackCompleteness = VerifyModelPackCompletenessUseCase(verifier, resolveCatalog, capabilityPort),
                     resolveModelCatalog = resolveCatalog,
                     optionalPackDecisionPort = FakeOptionalPackDecisionPort(),
                 )

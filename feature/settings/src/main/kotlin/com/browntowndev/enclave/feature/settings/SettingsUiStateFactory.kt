@@ -213,12 +213,10 @@ class SettingsUiStateFactory
                 SettingsUiStateFlowCombiner.observeEditorSlice(sources),
                 SettingsUiStateFlowCombiner.observeSearchAndVaultSlice(sources),
                 sources.usageSpendSummary,
-                combine(
-                    sources.modelPackRows,
-                    sources.localModelPresence,
-                ) { packs, presence -> packs to presence },
-            ) { repository, editor, searchAndVault, usageSpendSummary, packsAndPresence ->
-                val (modelPackRows, localModelPresence) = packsAndPresence
+                SettingsUiStateFlowCombiner.observePresenceSlice(sources),
+            ) { repository, editor, searchAndVault, usageSpendSummary, presenceSlice ->
+                val modelPackRows = presenceSlice.modelPackRows
+                val localModelPresence = presenceSlice.localModelPresence
                 assembler.create(
                     persistedSettings = repository.persistedSettings,
                     localAssets = repository.localAssets,

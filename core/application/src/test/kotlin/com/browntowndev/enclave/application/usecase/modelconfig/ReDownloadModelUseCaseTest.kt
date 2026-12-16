@@ -11,7 +11,9 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
+import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
+import com.browntowndev.enclave.domain.model.download.LocalImagePackIds
 import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
@@ -317,6 +319,76 @@ class ReDownloadModelUseCaseTest {
             assertEquals(
                 OptionalPackDecision.CHOSEN,
                 optionalPackDecisionPort.getDecision("asset:test.gguf"),
+            )
+        }
+
+    /**
+     * Scenario (ENC-911 review): a decision-persistence failure after enqueue
+     * must not convert the already-enqueued download into a reported failure.
+     */
+    @Test
+    fun `decision write failure after enqueue still reports scheduled download`() =
+        runTest {
+            localModelRepository.registerSoftDeletedModel(modelId, softDeletedAsset)
+            optionalPackDecisionPort.setDecisionFailure = IllegalStateException("db gone")
+
+            val result = useCase(modelId)
+
+            assertTrue(result.isSuccess)
+            assertEquals(1, downloadWorkScheduler.enqueued.size)
+            assertEquals(sha256, downloadWorkScheduler.enqueued.single().files.single().sha256)
+        }
+
+    /**
+     * Scenario (ENC-911 review): a typeless Room-loaded QNN asset whose typed
+     * catalog entry carries the utility type resolves CHOSEN under the
+     * canonical pack id, not the asset: fallback.
+     */
+    @Test
+    fun `typeless QNN asset records chosen under canonical pack id via catalog lookup`() =
+        runTest {
+            val catalogAsset =
+                softDeletedAsset.copy(
+                    metadata =
+                        softDeletedAsset.metadata.copy(utilityType = UtilityType.SD15_QNN_PACK),
+                )
+            modelConfigFetcher.persistedCatalogResult =
+                Result.success(ParsedModelCatalog(assets = listOf(catalogAsset), packs = emptyList()))
+            localModelRepository.registerSoftDeletedModel(modelId, softDeletedAsset)
+
+            val result = useCase(modelId)
+
+            assertTrue(result.isSuccess)
+            assertEquals(
+                OptionalPackDecision.CHOSEN,
+                optionalPackDecisionPort.getDecision(LocalImagePackIds.SD15),
+            )
+            assertEquals(
+                OptionalPackDecision.NOT_CHOSEN,
+                optionalPackDecisionPort.getDecision("asset:test.gguf"),
+            )
+        }
+
+    /**
+     * Scenario (ENC-911 review): the canonical domain conversion populates
+     * utilityType on the enqueued spec (the hand-built copy omitted it).
+     */
+    @Test
+    fun `enqueued spec carries stored utility type`() =
+        runTest {
+            val typedAsset =
+                softDeletedAsset.copy(
+                    metadata =
+                        softDeletedAsset.metadata.copy(utilityType = UtilityType.SDXL_QNN_PACK),
+                )
+            localModelRepository.registerSoftDeletedModel(modelId, typedAsset)
+
+            val result = useCase(modelId)
+
+            assertTrue(result.isSuccess)
+            assertEquals(
+                UtilityType.SDXL_QNN_PACK.name,
+                downloadWorkScheduler.enqueued.single().files.single().utilityType,
             )
         }
 }

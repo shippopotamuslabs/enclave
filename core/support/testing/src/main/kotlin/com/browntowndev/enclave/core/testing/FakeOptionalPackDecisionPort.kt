@@ -13,6 +13,9 @@ class FakeOptionalPackDecisionPort(
 ) : OptionalPackDecisionPort {
     private val decisions = MutableStateFlow(initialDecisions.filterValues { it != OptionalPackDecision.NOT_CHOSEN })
 
+    /** When set, [setDecision] throws this (decision-write failure tests). */
+    var setDecisionFailure: Throwable? = null
+
     override fun observeDecisions(): Flow<Map<String, OptionalPackDecision>> = decisions.asStateFlow()
 
     override suspend fun getDecisions(): Map<String, OptionalPackDecision> = decisions.value
@@ -24,6 +27,7 @@ class FakeOptionalPackDecisionPort(
         packId: String,
         decision: OptionalPackDecision,
     ) {
+        setDecisionFailure?.let { throw it }
         setDecisions(mapOf(packId to decision))
     }
 

@@ -219,6 +219,9 @@ sealed interface ReDownloadProgressUi {
 
     data object Preparing : ReDownloadProgressUi
 
+    /** Work enqueued but not running (e.g. waiting on wifi): dedupe marker, never Downloading. */
+    data object Queued : ReDownloadProgressUi
+
     data class Downloading(
         val progress: Float,
     ) : ReDownloadProgressUi

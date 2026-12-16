@@ -75,7 +75,7 @@ open class GetModelPacksForSettingsUseCase
                     if (catalog != null) {
                         verifyModelPackCompleteness(pack.packId).getOrNull()
                     } else {
-                        modelPackVerifier.verifyPack(pack)
+                        modelPackVerifier.verifyPack(pack, capabilities)
                     } ?: incompleteCompleteness(pack)
                 val diffusionSoftDeleted =
                     pack.diffusionMemberSha256()?.let { it in softDeletedDiffusionShas } ?: false

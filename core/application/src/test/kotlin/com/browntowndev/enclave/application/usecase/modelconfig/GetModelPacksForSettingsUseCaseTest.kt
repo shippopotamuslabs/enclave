@@ -54,7 +54,7 @@ class GetModelPacksForSettingsUseCaseTest {
         useCase =
             GetModelPacksForSettingsUseCase(
                 resolveModelCatalog,
-                VerifyModelPackCompletenessUseCase(modelPackVerifier, resolveModelCatalog),
+                VerifyModelPackCompletenessUseCase(modelPackVerifier, resolveModelCatalog, capabilityPort),
                 modelPackVerifier,
                 localModelRepository,
                 utilityModelRepository,

@@ -315,13 +315,16 @@ internal fun LocalModelAssetListView(
                         asset = asset,
                         reDownloadProgress = reDownloadStates[asset.metadataId],
                         onSelectAsset = {
-                            if (asset.isSoftDeleted || !asset.isFilesPresent) {
+                            // Registered-but-absent models open their presets so they
+                            // stay editable/deletable; only soft-deleted rows download
+                            // on tap. The download icon remains the primary action.
+                            if (asset.isSoftDeleted) {
                                 onReDownloadModel(asset.metadataId)
                             } else {
                                 onSelectAsset(asset)
                             }
                         },
-                        onRequestDeleteAsset = if (asset.isFilesPresent) onRequestDeleteAsset else null,
+                        onRequestDeleteAsset = onRequestDeleteAsset,
                         onReDownloadClick = { onReDownloadModel(asset.metadataId) },
                     )
                 }
@@ -430,7 +433,7 @@ private fun LocalModelAssetCard(
                     color = EnclaveThemeAccessor.colors.textMuted,
                     modifier = Modifier.padding(top = 2.dp),
                 )
-                if (!asset.isFilesPresent && !asset.isSoftDeleted) {
+                if (asset.isDownloadOnly && !asset.isSoftDeleted) {
                     Text(
                         text =
                             if (asset.hasFailedDownload) {
@@ -448,7 +451,7 @@ private fun LocalModelAssetCard(
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
-                if (onRequestDeleteAsset != null && asset.isFilesPresent) {
+                if (onRequestDeleteAsset != null) {
                     Text(
                         text = "${asset.configurations.size} Preset(s)",
                         style = EnclaveThemeAccessor.spec.typography.labelSmall,
@@ -458,14 +461,14 @@ private fun LocalModelAssetCard(
                 }
             }
 
-            val isDownloadOnlyAsset = asset.isSoftDeleted || !asset.isFilesPresent
+            val isDownloadOnlyAsset = asset.isDownloadOnly
             if (onRequestDeleteAsset == null || reDownloadProgress != null || isDownloadOnlyAsset) {
                 Box(
                     modifier = Modifier.size(24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     when (reDownloadProgress) {
-                        null, ReDownloadProgressUi.Idle -> {
+                        null, ReDownloadProgressUi.Idle, ReDownloadProgressUi.Queued -> {
                             EnclaveIconButton(
                                 onClick = onReDownloadClick,
                                 icon = Icons.Default.Download,
@@ -514,7 +517,7 @@ private fun LocalModelAssetCard(
                 }
             }
 
-            val isInstalledAssetRow = !asset.isSoftDeleted && asset.isFilesPresent
+            val isInstalledAssetRow = !asset.isDownloadOnly
             if (reDownloadProgress == null && onRequestDeleteAsset != null && isInstalledAssetRow) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -782,7 +785,7 @@ private enum class PackProgressCategory {
 
 private fun classifyPackProgress(reDownloadProgress: ReDownloadProgressUi?): PackProgressCategory =
     when (reDownloadProgress) {
-        null, ReDownloadProgressUi.Idle -> PackProgressCategory.NONE
+        null, ReDownloadProgressUi.Idle, ReDownloadProgressUi.Queued -> PackProgressCategory.NONE
         ReDownloadProgressUi.Preparing,
         is ReDownloadProgressUi.Downloading,
         -> PackProgressCategory.PREPARING_OR_DOWNLOADING
@@ -851,7 +854,7 @@ private fun ModelPackActionIndicator(
         contentAlignment = Alignment.Center,
     ) {
         when (reDownloadProgress) {
-            null, ReDownloadProgressUi.Idle -> {
+            null, ReDownloadProgressUi.Idle, ReDownloadProgressUi.Queued -> {
                 PackDownloadIconButton(
                     displayName = pack.displayName,
                     onClick = downloadAction,

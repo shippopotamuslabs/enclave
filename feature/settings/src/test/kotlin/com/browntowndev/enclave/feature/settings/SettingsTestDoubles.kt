@@ -482,6 +482,7 @@ class FakeReDownloadModelPackUseCase :
         com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase(
             FakeModelPackVerifierPort(),
             com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
+            FakeLocalImageGenerationCapability(),
         ),
         com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
         com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort(),
@@ -514,6 +515,7 @@ class FakeGetModelPacksForSettingsUseCase :
         com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase(
             FakeModelPackVerifierPort(),
             com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
+            FakeLocalImageGenerationCapability(),
         ),
         FakeModelPackVerifierPort(),
         FakeLocalModelPort(),
@@ -534,13 +536,18 @@ class FakeGetModelPacksForSettingsUseCase :
 class FakeGetLocalModelPresenceForSettingsUseCase :
     com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelPresenceForSettingsUseCase(
         FakeModelPackVerifierPort(),
-        FakeLocalModelPort(),
+        FakeLocalImageGenerationCapability(),
     ) {
     var result: Map<LocalModelId, com.browntowndev.enclave.application.usecase.modelconfig.LocalModelPresenceRow> =
         emptyMap()
     var lastFailedDownloadShas: Set<String>? = null
+    var lastAssets: List<com.browntowndev.enclave.domain.model.config.LocalModelAsset>? = null
 
-    override suspend fun invoke(failedDownloadShas: Set<String>): Map<LocalModelId, com.browntowndev.enclave.application.usecase.modelconfig.LocalModelPresenceRow> {
+    override suspend fun invoke(
+        assets: List<com.browntowndev.enclave.domain.model.config.LocalModelAsset>,
+        failedDownloadShas: Set<String>,
+    ): Map<LocalModelId, com.browntowndev.enclave.application.usecase.modelconfig.LocalModelPresenceRow> {
+        lastAssets = assets
         lastFailedDownloadShas = failedDownloadShas
         return result
     }

@@ -127,7 +127,11 @@ data class LocalModelAssetUi(
     /** Files dual-checked on disk (ENC-911); false renders Not downloaded + download action. */
     val isFilesPresent: Boolean = true,
     val hasFailedDownload: Boolean = false,
-)
+) {
+    /** Single encoding of download-only rows: soft-deleted or files absent (ENC-911). */
+    val isDownloadOnly: Boolean
+        get() = isSoftDeleted || !isFilesPresent
+}
 
 @Immutable
 data class LocalModelConfigUi(

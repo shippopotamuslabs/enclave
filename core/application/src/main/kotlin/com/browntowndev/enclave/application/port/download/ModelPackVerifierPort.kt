@@ -6,16 +6,19 @@ import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
 import com.browntowndev.enclave.domain.model.download.ModelPackVerificationDepth
 import com.browntowndev.enclave.domain.model.download.PackPresenceState
 import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
+import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities
 
 interface ModelPackVerifierPort {
     suspend fun verifyPack(
         pack: ModelPack,
+        capabilities: LocalImageGenerationCapabilities,
         depth: ModelPackVerificationDepth = ModelPackVerificationDepth.SIZE_ON_DISK,
     ): ModelPackCompleteness
 
     suspend fun verifyPackById(
         catalog: ParsedModelCatalog,
         packId: String,
+        capabilities: LocalImageGenerationCapabilities,
         depth: ModelPackVerificationDepth = ModelPackVerificationDepth.SIZE_ON_DISK,
     ): ModelPackCompleteness?
 
@@ -26,6 +29,7 @@ interface ModelPackVerifierPort {
      */
     suspend fun verifyStandalonePresence(
         asset: LocalModelAsset,
+        capabilities: LocalImageGenerationCapabilities,
         depth: ModelPackVerificationDepth = ModelPackVerificationDepth.SIZE_ON_DISK,
     ): PackPresenceState
 }

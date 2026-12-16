@@ -35,7 +35,7 @@ open class SyncLocalModelRegistryUseCase
             transactionProvider.runInTransaction {
                 val assetId = localModelRepository.upsertLocalAsset(asset)
 
-                if (asset.configurations.isEmpty()) {
+                if (asset.isSoftDeleted) {
                     require(false) { "Asset must contain at least one configuration" }
                 }
 

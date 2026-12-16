@@ -227,17 +227,23 @@ class ModelReDownloadViewModelTest {
     }
 
     @Test
-    fun `reDownloadPack enqueued work is not Downloading`() =
+    fun `reDownloadPack enqueued work is Queued not Downloading`() =
         runTest {
             packSuccessResult()
             // Enqueued (e.g. waiting on the wifi constraint) is not running:
-            // stale aggregate progress must not render as Downloading (ENC-911).
-            workFlow = flowOf(snapshot(DownloadWorkLifecycle.ENQUEUED, aggregateProgress = 0.4f))
+            // stale aggregate progress must not render as Downloading (ENC-911),
+            // but the queued marker stays so re-taps dedupe.
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            workFlow =
+                kotlinx.coroutines.flow.flow {
+                    emit(snapshot(DownloadWorkLifecycle.ENQUEUED, aggregateProgress = 0.4f))
+                    gate.await()
+                }
 
             viewModel.reDownloadPack("juggernaut-t2i")
             runCurrent()
 
-            assertEquals(null, viewModel.uiState.value.packStates["juggernaut-t2i"])
+            assertEquals(ReDownloadProgressUi.Queued, viewModel.uiState.value.packStates["juggernaut-t2i"])
         }
 
     @Test
@@ -310,7 +316,7 @@ class ModelReDownloadViewModelTest {
         }
 
     @Test
-    fun `reDownloadModel enqueued work with stale totals is not Downloading`() =
+    fun `reDownloadModel enqueued work with stale totals is Queued not Downloading`() =
         runTest {
             reDownloadModelUseCase.result =
                 Result.success(
@@ -320,18 +326,69 @@ class ModelReDownloadViewModelTest {
                         targetModelId = null,
                     ),
                 )
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
             workFlow =
-                flowOf(
-                    snapshot(
-                        DownloadWorkLifecycle.ENQUEUED,
-                        downloadedBytes = 50L,
-                        totalBytes = 100L,
-                    ),
-                )
+                kotlinx.coroutines.flow.flow {
+                    emit(
+                        snapshot(
+                            DownloadWorkLifecycle.ENQUEUED,
+                            downloadedBytes = 50L,
+                            totalBytes = 100L,
+                        ),
+                    )
+                    gate.await()
+                }
 
             viewModel.reDownloadModel("test")
             runCurrent()
 
-            assertEquals(null, viewModel.uiState.value.modelStates["test"])
+            assertEquals(ReDownloadProgressUi.Queued, viewModel.uiState.value.modelStates["test"])
+        }
+
+    @Test
+    fun `reDownloadModel duplicate tap while queued does not enqueue twice`() =
+        runTest {
+            reDownloadModelUseCase.result =
+                Result.success(
+                    ScheduledDownload(
+                        sessionId = "test-session",
+                        requestKind = DownloadRequestKind.INITIALIZE_MODELS,
+                        targetModelId = null,
+                    ),
+                )
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            workFlow =
+                kotlinx.coroutines.flow.flow {
+                    emit(snapshot(DownloadWorkLifecycle.ENQUEUED))
+                    gate.await()
+                }
+
+            viewModel.reDownloadModel("test")
+            runCurrent()
+            viewModel.reDownloadModel("test")
+            runCurrent()
+
+            assertEquals(listOf(LocalModelId("test")), reDownloadModelUseCase.calls)
+            assertEquals(ReDownloadProgressUi.Queued, viewModel.uiState.value.modelStates["test"])
+        }
+
+    @Test
+    fun `reDownloadPack duplicate tap while queued does not enqueue twice`() =
+        runTest {
+            packSuccessResult()
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            workFlow =
+                kotlinx.coroutines.flow.flow {
+                    emit(snapshot(DownloadWorkLifecycle.BLOCKED, aggregateProgress = 0.4f))
+                    gate.await()
+                }
+
+            viewModel.reDownloadPack("juggernaut-t2i")
+            runCurrent()
+            viewModel.reDownloadPack("juggernaut-t2i")
+            runCurrent()
+
+            assertEquals(listOf("juggernaut-t2i"), reDownloadModelPackUseCase.calls)
+            assertEquals(ReDownloadProgressUi.Queued, viewModel.uiState.value.packStates["juggernaut-t2i"])
         }
 }

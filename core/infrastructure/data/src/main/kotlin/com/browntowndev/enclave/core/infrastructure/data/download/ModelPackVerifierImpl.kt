@@ -7,7 +7,6 @@ import com.browntowndev.enclave.domain.model.download.LocalImagePackIds
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.model.download.ModelPack
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
-import com.browntowndev.enclave.domain.model.download.ModelPackMember
 import com.browntowndev.enclave.domain.model.download.ModelPackMemberStatus
 import com.browntowndev.enclave.domain.model.download.ModelPackRole
 import com.browntowndev.enclave.domain.model.download.ModelPackVerificationDepth
@@ -17,10 +16,10 @@ import com.browntowndev.enclave.domain.model.download.QnnPackResolution
 import com.browntowndev.enclave.domain.model.download.QnnPackUtilityLookup
 import com.browntowndev.enclave.domain.model.download.Sd15QnnPackCatalog
 import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
+import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities
 import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.application.port.download.HashingPort
 import com.browntowndev.enclave.application.port.download.ModelPackVerifierPort
-import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapabilityPort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -33,15 +32,13 @@ class ModelPackVerifierImpl
     constructor(
         private val externalFilesDirectory: ExternalFilesDirectoryPort,
         private val hashingPort: HashingPort,
-        private val capabilityPort: LocalImageGenerationCapabilityPort,
     ) : ModelPackVerifierPort {
         override suspend fun verifyPack(
             pack: ModelPack,
+            capabilities: LocalImageGenerationCapabilities,
             depth: ModelPackVerificationDepth,
         ): ModelPackCompleteness =
             withContext(Dispatchers.IO) {
-                val modelsDir = File(externalFilesDirectory.externalFilesDir(), ModelConfig.MODELS_DIR)
-                val capabilities = capabilityPort.getCapabilities()
                 // The SD15 weights member is variant-substituted per device: CPU-routed tiers
                 // download the MNN zip, which installs under sd15-cpu instead of sd15-qnn.
                 val isSd15CpuFallback =
@@ -49,16 +46,15 @@ class ModelPackVerifierImpl
                         capabilities.sd15NpuSupported == LocalImageGenTriState.NO &&
                         capabilities.sd15CpuSupported == LocalImageGenTriState.YES
                 val context =
-                    PackVerificationContext(
-                        modelsDir = modelsDir,
+                    verificationContext(
                         depth = depth,
-                        isSd15CpuFallback = isSd15CpuFallback,
                         utilityLookup = QnnPackResolution.buildUtilityLookup(pack.members.map { it.asset }),
+                        isSd15CpuFallback = isSd15CpuFallback,
                     )
 
                 val memberStatuses =
                     pack.members.map { member ->
-                        verifyPackMember(context, member)
+                        verifyAsset(context, member.asset, member.role)
                     }
                 ModelPackCompleteness.fromMembers(
                     packId = pack.packId,
@@ -69,19 +65,19 @@ class ModelPackVerifierImpl
         override suspend fun verifyPackById(
             catalog: ParsedModelCatalog,
             packId: String,
+            capabilities: LocalImageGenerationCapabilities,
             depth: ModelPackVerificationDepth,
         ): ModelPackCompleteness? {
             val pack = catalog.packById(packId) ?: return null
-            return verifyPack(pack, depth)
+            return verifyPack(pack, capabilities, depth)
         }
 
         override suspend fun verifyStandalonePresence(
             asset: LocalModelAsset,
+            capabilities: LocalImageGenerationCapabilities,
             depth: ModelPackVerificationDepth,
         ): PackPresenceState =
             withContext(Dispatchers.IO) {
-                val modelsDir = File(externalFilesDirectory.externalFilesDir(), ModelConfig.MODELS_DIR)
-                val capabilities = capabilityPort.getCapabilities()
                 val utilityLookup = QnnPackResolution.buildUtilityLookup(listOf(asset))
                 val qnnType = QnnPackResolution.resolveUtilityType(asset, utilityLookup)
                 val isSd15CpuFallback =
@@ -89,24 +85,29 @@ class ModelPackVerifierImpl
                         capabilities.sd15NpuSupported == LocalImageGenTriState.NO &&
                         capabilities.sd15CpuSupported == LocalImageGenTriState.YES
                 val context =
-                    PackVerificationContext(
-                        modelsDir = modelsDir,
+                    verificationContext(
                         depth = depth,
-                        isSd15CpuFallback = isSd15CpuFallback,
                         utilityLookup = utilityLookup,
+                        isSd15CpuFallback = isSd15CpuFallback,
                     )
-                val member =
-                    ModelPackMember(
-                        role = ModelPackRole.DIFFUSION,
-                        asset = asset,
-                    )
-                val status = verifyPackMember(context, member)
-                when {
-                    status.isVerifiedOnDisk -> PackPresenceState.INSTALLED
-                    status.isSourceZipPresentOnDisk -> PackPresenceState.ZIP_READY_TO_INSTALL
-                    else -> PackPresenceState.NEEDS_DOWNLOAD
-                }
+                val status = verifyAsset(context, asset, ModelPackRole.DIFFUSION)
+                ModelPackCompleteness.fromMembers(
+                    packId = asset.metadata.id.value,
+                    members = listOf(status),
+                ).presenceState
             }
+
+        private fun verificationContext(
+            depth: ModelPackVerificationDepth,
+            utilityLookup: QnnPackUtilityLookup,
+            isSd15CpuFallback: Boolean,
+        ): PackVerificationContext =
+            PackVerificationContext(
+                modelsDir = File(externalFilesDirectory.externalFilesDir(), ModelConfig.MODELS_DIR),
+                depth = depth,
+                isSd15CpuFallback = isSd15CpuFallback,
+                utilityLookup = utilityLookup,
+            )
 
         private data class PackVerificationContext(
             val modelsDir: File,
@@ -115,16 +116,17 @@ class ModelPackVerifierImpl
             val utilityLookup: QnnPackUtilityLookup,
         )
 
-        private fun verifyPackMember(
+        private fun verifyAsset(
             context: PackVerificationContext,
-            member: ModelPackMember,
+            asset: LocalModelAsset,
+            role: ModelPackRole,
         ): ModelPackMemberStatus {
-            val qnnType = QnnPackResolution.resolveUtilityType(member.asset, context.utilityLookup)
+            val qnnType = QnnPackResolution.resolveUtilityType(asset, context.utilityLookup)
             if (qnnType == null) {
-                val verified = verifyPlainArtifacts(context.modelsDir, member, context.depth)
+                val verified = verifyPlainArtifacts(context.modelsDir, asset, context.depth)
                 return ModelPackMemberStatus(
-                    role = member.role,
-                    fileName = member.asset.metadata.localFileName,
+                    role = role,
+                    fileName = asset.metadata.localFileName,
                     isVerifiedOnDisk = verified,
                     isSourceZipPresentOnDisk = false,
                     sourceZipSha256 = null,
@@ -139,13 +141,13 @@ class ModelPackVerifierImpl
                 )
             val readyZipSha =
                 if (!artifactsVerified) {
-                    findReadySourceZipSha(context, member, qnnType)
+                    findReadySourceZipSha(context, asset, qnnType)
                 } else {
                     null
                 }
             return ModelPackMemberStatus(
-                role = member.role,
-                fileName = member.asset.metadata.localFileName,
+                role = role,
+                fileName = asset.metadata.localFileName,
                 isVerifiedOnDisk = artifactsVerified,
                 isSourceZipPresentOnDisk = readyZipSha != null,
                 sourceZipSha256 = readyZipSha,
@@ -160,7 +162,7 @@ class ModelPackVerifierImpl
 
         private fun findReadySourceZipSha(
             context: PackVerificationContext,
-            member: ModelPackMember,
+            asset: LocalModelAsset,
             qnnType: UtilityType,
         ): String? {
             val candidates =
@@ -171,9 +173,9 @@ class ModelPackVerifierImpl
                     }
                     add(
                         ZipCandidate(
-                            fileName = member.asset.metadata.localFileName,
-                            sizeInBytes = member.asset.metadata.sizeInBytes,
-                            sha256 = member.asset.metadata.sha256,
+                            fileName = asset.metadata.localFileName,
+                            sizeInBytes = asset.metadata.sizeInBytes,
+                            sha256 = asset.metadata.sha256,
                         ),
                     )
                 }.distinctBy { it.fileName.lowercase() }
@@ -194,10 +196,10 @@ class ModelPackVerifierImpl
 
         private fun verifyPlainArtifacts(
             modelsDir: File,
-            member: ModelPackMember,
+            asset: LocalModelAsset,
             depth: ModelPackVerificationDepth,
         ): Boolean =
-            member.asset.metadata.requiredArtifacts().all { artifact ->
+            asset.metadata.requiredArtifacts().all { artifact ->
                 verifyArtifact(
                     modelsDir = modelsDir,
                     localFileName = artifact.localFileName,
@@ -213,21 +215,21 @@ class ModelPackVerifierImpl
             expectedSizeInBytes: Long,
             expectedSha256: String,
             depth: ModelPackVerificationDepth,
-        ): Boolean {
-            val file = safeFile(modelsDir, localFileName)
-            return try {
+        ): Boolean =
+            try {
+                val file = safeFile(modelsDir, localFileName)
                 if (!file.exists() || file.length() != expectedSizeInBytes) {
-                    return false
-                }
-                when (depth) {
-                    ModelPackVerificationDepth.SIZE_ON_DISK -> true
-                    ModelPackVerificationDepth.SHA256_INTEGRITY ->
-                        hashingPort.calculateSha256(file.absolutePath).equals(expectedSha256, ignoreCase = true)
+                    false
+                } else {
+                    when (depth) {
+                        ModelPackVerificationDepth.SIZE_ON_DISK -> true
+                        ModelPackVerificationDepth.SHA256_INTEGRITY ->
+                            hashingPort.calculateSha256(file.absolutePath).equals(expectedSha256, ignoreCase = true)
+                    }
                 }
             } catch (_: Exception) {
                 false
             }
-        }
 
         private fun safeFile(
             parentDir: File,

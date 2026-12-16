@@ -79,7 +79,7 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
                 getDefaultModels = GetDefaultModelsUseCaseImpl(defaultModelPort),
                 localModelPort = localModelPort,
                 modelFileScanner = modelFileScanner,
-                verifyModelPackCompleteness = VerifyModelPackCompletenessUseCase(modelPackVerifier, resolveCatalog),
+                verifyModelPackCompleteness = VerifyModelPackCompletenessUseCase(modelPackVerifier, resolveCatalog, capabilityPort),
                 capabilityPort = capabilityPort,
                 optionalPackDecisionPort = decisionPort,
                 observeFailedDownloadShas = ObserveFailedDownloadShasUseCase(orchestrator),
