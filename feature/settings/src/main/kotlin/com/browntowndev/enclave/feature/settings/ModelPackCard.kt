@@ -1,0 +1,135 @@
+package com.browntowndev.enclave.feature.settings
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
+import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+
+@Composable
+internal fun ModelPackCard(
+    pack: ModelPackUi,
+    reDownloadProgress: ReDownloadProgressUi?,
+    onDownload: () -> Unit,
+    onRequestDelete: () -> Unit,
+) {
+    val showDownload = pack.showDownloadAction && pack.isEligible
+    SwipeToDeleteBox(
+        onDelete = onRequestDelete,
+        deleteContentDescription = "Delete pack",
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .enclaveSurface(
+                        backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
+                        borderColor = enclaveBorderColor(),
+                        withShadow = false,
+                    ).padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val (effectiveStatusLabel, statusColor) = resolvePackStatusDisplay(pack, reDownloadProgress)
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = pack.displayName,
+                    style = EnclaveThemeAccessor.spec.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = EnclaveThemeAccessor.colors.textPrimary,
+                )
+                Text(
+                    text = "Pack • ${pack.completenessLabel} files",
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+                effectiveStatusLabel?.takeIf { it.isNotBlank() }?.let { label ->
+                    Text(
+                        text = label,
+                        style = EnclaveThemeAccessor.spec.typography.labelSmall,
+                        color = statusColor,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                pack.disabledReason?.takeIf { it.isNotBlank() }?.let { reason ->
+                    Text(
+                        text = reason,
+                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                        color = EnclaveThemeAccessor.colors.error,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+            if (showDownload || reDownloadProgress != null) {
+                ReDownloadProgressIndicator(
+                    reDownloadProgress = reDownloadProgress,
+                    onDownloadClick = onDownload,
+                    downloadContentDescription = "Download ${pack.displayName}",
+                    completeContentDescription = "Download complete",
+                    failedContentDescription = "Download failed",
+                    reofferDownloadOnFailed = showDownload,
+                )
+            }
+        }
+    }
+}
+
+private enum class PackProgressCategory {
+    NONE,
+    PREPARING_OR_DOWNLOADING,
+    FINALIZING,
+    COMPLETE,
+    FAILED,
+}
+
+private fun classifyPackProgress(reDownloadProgress: ReDownloadProgressUi?): PackProgressCategory =
+    when (reDownloadProgress) {
+        null, ReDownloadProgressUi.Idle, ReDownloadProgressUi.Queued -> PackProgressCategory.NONE
+        ReDownloadProgressUi.Preparing,
+        is ReDownloadProgressUi.Downloading,
+        -> PackProgressCategory.PREPARING_OR_DOWNLOADING
+        is ReDownloadProgressUi.Finalizing -> PackProgressCategory.FINALIZING
+        ReDownloadProgressUi.Complete -> PackProgressCategory.COMPLETE
+        is ReDownloadProgressUi.Failed -> PackProgressCategory.FAILED
+    }
+
+@Composable
+private fun resolvePackStatusDisplay(
+    pack: ModelPackUi,
+    reDownloadProgress: ReDownloadProgressUi?,
+): Pair<String?, androidx.compose.ui.graphics.Color> {
+    val category = classifyPackProgress(reDownloadProgress)
+    val label =
+        when (category) {
+            PackProgressCategory.FAILED -> ModelPackUiMapper.LABEL_FAILED
+            PackProgressCategory.PREPARING_OR_DOWNLOADING -> ModelPackUiMapper.LABEL_DOWNLOADING
+            PackProgressCategory.FINALIZING -> ModelPackUiMapper.LABEL_FINALIZING
+            PackProgressCategory.COMPLETE -> ModelPackUiMapper.LABEL_DOWNLOADED
+            PackProgressCategory.NONE -> {
+                val suppressUnchosenDisabled =
+                    !pack.disabledReason.isNullOrBlank() && pack.status == OptionalPackStatusUi.NOT_CHOSEN
+                if (suppressUnchosenDisabled) null else pack.statusLabel
+            }
+        }
+    val color =
+        when {
+            category == PackProgressCategory.FAILED ||
+                (category == PackProgressCategory.NONE && pack.status == OptionalPackStatusUi.FAILED) ->
+                EnclaveThemeAccessor.colors.error
+            category == PackProgressCategory.COMPLETE ||
+                (category == PackProgressCategory.NONE && pack.status == OptionalPackStatusUi.DOWNLOADED) ->
+                EnclaveThemeAccessor.colors.success
+            else -> EnclaveThemeAccessor.colors.textMuted
+        }
+    return label to color
+}
+
