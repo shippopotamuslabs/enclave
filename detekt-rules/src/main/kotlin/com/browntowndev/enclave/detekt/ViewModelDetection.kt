@@ -1,8 +1,10 @@
 package com.browntowndev.enclave.detekt
 
 import org.jetbrains.kotlin.psi.KtClass
+import org.jetbrains.kotlin.psi.KtElement
 import org.jetbrains.kotlin.psi.KtTypeAlias
 import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
+import org.jetbrains.kotlin.psi.psiUtil.parents
 
 /**
  * Shared ViewModel recognition for the ViewModel detekt rules.
@@ -18,6 +20,28 @@ import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
  */
 internal object ViewModelDetection {
     private val DIRECT_VIEW_MODEL_TYPES = setOf("ViewModel", "AndroidViewModel")
+
+    /**
+     * A class, not an interface, enum, or annotation, whose supertype chain
+     * is a ViewModel. [isViewModelClass] stays the chain check alone.
+     */
+    fun isConcreteViewModelClass(klass: KtClass): Boolean {
+        if (klass.isInterface() || klass.isEnum() || klass.isAnnotation()) return false
+        return isViewModelClass(klass)
+    }
+
+    /**
+     * Nearest enclosing class for which [predicate] is true. [cache] stores
+     * the predicate result per class so a file walk does not recompute it.
+     */
+    fun nearestAncestorClass(
+        element: KtElement,
+        cache: MutableMap<KtClass, Boolean>,
+        predicate: (KtClass) -> Boolean,
+    ): KtClass? =
+        element.parents.filterIsInstance<KtClass>().firstOrNull { candidate ->
+            cache.getOrPut(candidate) { predicate(candidate) }
+        }
 
     fun isViewModelClass(klass: KtClass): Boolean {
         val fileSupertypes = collectFileSupertypes(klass)

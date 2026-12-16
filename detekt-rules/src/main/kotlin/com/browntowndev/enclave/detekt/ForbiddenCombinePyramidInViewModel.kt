@@ -9,10 +9,11 @@ import io.gitlab.arturbosch.detekt.api.Rule
 import io.gitlab.arturbosch.detekt.api.Severity
 import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtClass
+import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtNameReferenceExpression
+import org.jetbrains.kotlin.psi.KtSafeQualifiedExpression
 import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
-import org.jetbrains.kotlin.psi.psiUtil.parents
 
 /**
  * Enforces `android/presentation.md` (ENC-897): combine upstream flows in
@@ -44,8 +45,13 @@ class ForbiddenCombinePyramidInViewModel(config: Config) : Rule(config) {
         val viewModels = mutableMapOf<KtClass, Boolean>()
         val callsByOwner = linkedMapOf<KtClass, MutableList<KtCallExpression>>()
         file.collectDescendantsOfType<KtCallExpression>().forEach { call ->
-            if (!isCombineCall(call, combineNames)) return@forEach
-            val owner = nearestViewModel(call, viewModels) ?: return@forEach
+            if (!isFlowCombineCall(call, combineNames)) return@forEach
+            val owner =
+                ViewModelDetection.nearestAncestorClass(
+                    call,
+                    viewModels,
+                    ViewModelDetection::isConcreteViewModelClass,
+                ) ?: return@forEach
             callsByOwner.getOrPut(owner) { mutableListOf() }.add(call)
         }
         callsByOwner.forEach { (klass, calls) ->
@@ -63,40 +69,58 @@ class ForbiddenCombinePyramidInViewModel(config: Config) : Rule(config) {
         }
     }
 
-    private fun combineCalleeNames(file: KtFile): Set<String> {
-        val names = mutableSetOf("combine")
-        file.importDirectives.forEach { directive ->
-            val resolved = ImportDirectiveResolution.resolve(directive) ?: return@forEach
-            if (resolved.fqName != FLOW_COMBINE_FQ) return@forEach
-            names += resolved.localName
-        }
-        return names
-    }
+    private fun combineCalleeNames(file: KtFile): Set<String> =
+        ImportDirectiveResolution.localCalleeNames(
+            file = file,
+            fqNames = setOf(FLOW_COMBINE_FQ),
+            defaultNames = setOf("combine"),
+            includeDefaultsUnconditionally = false,
+        )
 
-    private fun isCombineCall(
+    private fun isFlowCombineCall(
         call: KtCallExpression,
         combineNames: Set<String>,
     ): Boolean {
+        if (isFullyQualifiedFlowCombine(call)) return true
         val callee = call.calleeExpression as? KtNameReferenceExpression ?: return false
         return callee.getReferencedName() in combineNames
     }
 
-    private fun nearestViewModel(
-        call: KtCallExpression,
-        viewModels: MutableMap<KtClass, Boolean>,
-    ): KtClass? =
-        call.parents.filterIsInstance<KtClass>().firstOrNull { candidate ->
-            viewModels.getOrPut(candidate) { isViewModel(candidate) }
+    private fun isFullyQualifiedFlowCombine(call: KtCallExpression): Boolean {
+        val callee = call.calleeExpression
+        if (callee is KtDotQualifiedExpression || callee is KtSafeQualifiedExpression) {
+            val selector =
+                when (callee) {
+                    is KtDotQualifiedExpression -> callee.selectorExpression
+                    is KtSafeQualifiedExpression -> callee.selectorExpression
+                    else -> null
+                }
+            val name = (selector as? KtNameReferenceExpression)?.getReferencedName()
+            val receiver =
+                when (callee) {
+                    is KtDotQualifiedExpression -> callee.receiverExpression
+                    is KtSafeQualifiedExpression -> callee.receiverExpression
+                    else -> null
+                }
+            if (name == "combine" && receiver?.text?.filterNot { it.isWhitespace() } == FLOW_PACKAGE_FQ) {
+                return true
+            }
         }
-
-    private fun isViewModel(klass: KtClass): Boolean {
-        if (klass.isInterface() || klass.isEnum() || klass.isAnnotation()) return false
-        return ViewModelDetection.isViewModelClass(klass)
+        val parent = call.parent
+        val receiver =
+            when {
+                parent is KtDotQualifiedExpression && parent.selectorExpression == call -> parent.receiverExpression
+                parent is KtSafeQualifiedExpression && parent.selectorExpression == call -> parent.receiverExpression
+                else -> null
+            } ?: return false
+        val calleeName = (call.calleeExpression as? KtNameReferenceExpression)?.getReferencedName()
+        return calleeName == "combine" && receiver.text.filterNot { it.isWhitespace() } == FLOW_PACKAGE_FQ
     }
 
     companion object {
         const val RULE_ID = "ForbiddenCombinePyramidInViewModel"
 
+        private const val FLOW_PACKAGE_FQ = "kotlinx.coroutines.flow"
         private const val FLOW_COMBINE_FQ = "kotlinx.coroutines.flow.combine"
         private const val MAX_COMBINE_CALLS = 3
 

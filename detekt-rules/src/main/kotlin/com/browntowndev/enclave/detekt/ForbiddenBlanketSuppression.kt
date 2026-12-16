@@ -91,7 +91,7 @@ class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
         val isTestSource = TestPathFilters.isTestSource(path)
 
         for (ruleId in ruleIds) {
-            val normalizedId = ruleId.substringAfterLast(':')
+            val normalizedId = normalizedRuleId(ruleId)
             if (normalizedId !in ENCLAVE_RULE_IDS) continue
             if (isTestSource && normalizedId in TEST_SOURCE_ALLOWLIST) continue
             // Path-scoped sanctioned exceptions (ENC-779): each entry exempts
@@ -119,17 +119,7 @@ class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
         val path = file.virtualFilePath
         if (!complexitySuppressionInScope(path)) return
         if (!file.collectDescendantsOfType<KtClass>().any { candidate -> isComplexityTarget(candidate) }) return
-        val complexityIds =
-            aggregatedIds.map { id -> id.substringAfterLast(':') }.filter { id -> id in VIEW_MODEL_COMPLEXITY_RULES }.distinct()
-        complexityIds.forEach { ruleId ->
-            report(
-                CodeSmell(
-                    issue = issue,
-                    entity = Entity.from(fileLevelEntries.first()),
-                    message = viewModelComplexityMessage(ruleId, "this file"),
-                ),
-            )
-        }
+        reportComplexitySuppressions(Entity.from(fileLevelEntries.first()), aggregatedIds, "this file")
     }
 
     private fun reportViewModelComplexitySuppression(
@@ -139,19 +129,30 @@ class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
     ) {
         if (!complexitySuppressionInScope(path)) return
         val klass = viewModelTarget(annotationEntry) ?: return
-        val complexityIds =
-            ruleIds.map { id -> id.substringAfterLast(':') }.filter { id -> id in VIEW_MODEL_COMPLEXITY_RULES }.distinct()
         val className = klass.name ?: "anonymous"
-        complexityIds.forEach { ruleId ->
+        reportComplexitySuppressions(Entity.from(annotationEntry), ruleIds, className)
+    }
+
+    private fun complexityRuleIds(ids: List<String>): List<String> =
+        ids.map { id -> normalizedRuleId(id) }.filter { id -> id in VIEW_MODEL_COMPLEXITY_RULES }.distinct()
+
+    private fun reportComplexitySuppressions(
+        entity: Entity,
+        ruleIds: List<String>,
+        target: String,
+    ) {
+        complexityRuleIds(ruleIds).forEach { ruleId ->
             report(
                 CodeSmell(
                     issue = issue,
-                    entity = Entity.from(annotationEntry),
-                    message = viewModelComplexityMessage(ruleId, className),
+                    entity = entity,
+                    message = viewModelComplexityMessage(ruleId, target),
                 ),
             )
         }
     }
+
+    private fun normalizedRuleId(ruleId: String): String = ruleId.substringAfterLast(':')
 
     private fun complexitySuppressionInScope(path: String): Boolean {
         if (!EnclavePathFilters.isEnforcedMain(path)) return false
@@ -160,14 +161,14 @@ class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
 
     private fun viewModelTarget(annotationEntry: KtAnnotationEntry): KtClass? {
         val owner = annotationEntry.parent?.parent
-        val klass =
-            when (owner) {
-                is KtClass -> owner
-                is KtPrimaryConstructor -> owner.parent as? KtClass
-                is KtSecondaryConstructor -> owner.parent as? KtClass
-                else -> null
-            } ?: return null
-        return klass.takeIf { candidate -> isComplexityTarget(candidate) }
+        return when (owner) {
+            is KtClass ->
+                owner.takeIf { candidate -> isComplexityTarget(candidate) }
+                    ?: owner.collectDescendantsOfType<KtClass>().firstOrNull { candidate -> isComplexityTarget(candidate) }
+            is KtPrimaryConstructor -> (owner.parent as? KtClass)?.takeIf { candidate -> isComplexityTarget(candidate) }
+            is KtSecondaryConstructor -> (owner.parent as? KtClass)?.takeIf { candidate -> isComplexityTarget(candidate) }
+            else -> null
+        }
     }
 
     private fun isComplexityTarget(klass: KtClass): Boolean {
