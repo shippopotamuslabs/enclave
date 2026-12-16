@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackActions
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveAppBarChrome
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
@@ -220,13 +219,7 @@ fun StudioScreen(
             isImageGenerationConfigured = uiState.isImageGenerationConfigured,
             onNavigateToSettings = onNavigateToSettings,
             optionalPackPrompt = uiState.optionalPackPrompt,
-            optionalPackActions =
-                InFeatureOptionalPackActions(
-                    onDownload = viewModel.optionalPackActions::onDownload,
-                    onDecline = viewModel.optionalPackActions::onDecline,
-                    onRepair = viewModel.optionalPackActions::onRepair,
-                    onUnassign = viewModel.optionalPackActions::onUnassign,
-                ),
+            optionalPackActions = viewModel.optionalPackActions,
             onMediaClick = { id ->
                 if (uiState.selectedMediaItemIds.isNotEmpty()) {
                     val asset = groupedGallery.flatMap { it.mediaItems }.find { it.id == id }

@@ -57,7 +57,7 @@ internal class OnboardingCompletionCoordinator(
 
         scope.launch {
             if (state.flowMode == OnboardingFlowModeUi.FULL) {
-                refreshOnboardingFlowMode(uiState, resolveOnboardingFlowModeUseCase)
+                refreshFlowMode()
             }
             val latestState = uiState.value
             uiState.update { it.copy(isSaving = true, saveError = null) }
@@ -94,18 +94,11 @@ internal class OnboardingCompletionCoordinator(
                                 ).toApiPresetDraft(),
                     )
                 if (result.isFailure) {
-                    val failure = result.exceptionOrNull()
-                    errorHandler.handleExpected(
+                    reportFailure(
                         operationName = "onboarding.provider.assign",
                         userMessage = "Failed to save provider",
-                        cause = failure,
+                        cause = result.exceptionOrNull(),
                     )
-                    uiState.update {
-                        it.copy(
-                            isSaving = false,
-                            saveError = "Failed to save provider",
-                        )
-                    }
                     return@launch
                 }
             }
@@ -138,18 +131,11 @@ internal class OnboardingCompletionCoordinator(
                     )
                 val result = saveTtsProviderUseCase(ttsDraft)
                 if (result.isFailure) {
-                    val failure = result.exceptionOrNull()
-                    errorHandler.handleExpected(
+                    reportFailure(
                         operationName = "onboarding.tts.save",
                         userMessage = "Failed to save TTS provider",
-                        cause = failure,
+                        cause = result.exceptionOrNull(),
                     )
-                    uiState.update {
-                        it.copy(
-                            isSaving = false,
-                            saveError = "Failed to save TTS provider",
-                        )
-                    }
                     return@launch
                 }
                 // Honor the form's Use as Default toggle, mirroring Settings.
@@ -163,17 +149,11 @@ internal class OnboardingCompletionCoordinator(
                         )
                     val failure = outcome.failureOrNull()
                     if (failure != null) {
-                        errorHandler.handleExpected(
+                        reportFailure(
                             operationName = "onboarding.tts.setDefault",
                             userMessage = "Failed to set default TTS provider",
                             cause = failure,
                         )
-                        uiState.update {
-                            it.copy(
-                                isSaving = false,
-                                saveError = "Failed to set default TTS provider",
-                            )
-                        }
                         return@launch
                     }
                 }
@@ -186,17 +166,11 @@ internal class OnboardingCompletionCoordinator(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                errorHandler.handleExpected(
+                reportFailure(
                     operationName = "onboarding.media.save",
                     userMessage = "Failed to save media provider",
                     cause = e,
                 )
-                uiState.update {
-                    it.copy(
-                        isSaving = false,
-                        saveError = "Failed to save media provider",
-                    )
-                }
                 return@launch
             }
 
@@ -219,6 +193,43 @@ internal class OnboardingCompletionCoordinator(
             completeOnboarding()
             uiState.update { it.copy(isSaving = false, saveError = null) }
             events.send(OnboardingEvent.NavigateToChat)
+        }
+    }
+
+    internal suspend fun refreshFlowMode() {
+        val flowMode = resolveOnboardingFlowModeUseCase().toUi()
+        uiState.update { state ->
+            state.copy(
+                flowMode = flowMode,
+                selectedModelChoice =
+                    when (flowMode) {
+                        OnboardingFlowModeUi.RESTORED -> ModelChoice.RESTORED
+                        OnboardingFlowModeUi.FULL ->
+                            if (state.selectedModelChoice == ModelChoice.RESTORED) {
+                                ModelChoice.UNDECIDED
+                            } else {
+                                state.selectedModelChoice
+                            }
+                    },
+            )
+        }
+    }
+
+    private fun reportFailure(
+        operationName: String,
+        userMessage: String,
+        cause: Throwable?,
+    ) {
+        errorHandler.handleExpected(
+            operationName = operationName,
+            userMessage = userMessage,
+            cause = cause,
+        )
+        uiState.update {
+            it.copy(
+                isSaving = false,
+                saveError = userMessage,
+            )
         }
     }
 }

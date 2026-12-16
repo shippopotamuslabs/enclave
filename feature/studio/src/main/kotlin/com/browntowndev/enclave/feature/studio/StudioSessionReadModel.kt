@@ -6,9 +6,6 @@ import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
 import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase
-import com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase
-import com.browntowndev.enclave.application.usecase.studio.GetMediaProvidersUseCase
-import com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase
 import com.browntowndev.enclave.feature.studio.coordinators.CapabilitiesPlaybackInputs
 import com.browntowndev.enclave.feature.studio.coordinators.GenerationInputs
 import com.browntowndev.enclave.feature.studio.coordinators.OptionalPackInputs
@@ -19,7 +16,9 @@ import com.browntowndev.enclave.feature.studio.coordinators.PromptInputs
 import com.browntowndev.enclave.feature.studio.coordinators.PromptMetaInputs
 import com.browntowndev.enclave.feature.studio.coordinators.SelectionInputs
 import com.browntowndev.enclave.feature.studio.coordinators.StudioAlbumSelectionCoordinator
+import com.browntowndev.enclave.feature.studio.coordinators.StudioCapabilitiesCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioGenerationCoordinator
+import com.browntowndev.enclave.feature.studio.coordinators.StudioMediaActionsCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioModelOverrideCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioPlaybackCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioPromptCoordinator
@@ -51,30 +50,28 @@ import kotlinx.coroutines.flow.stateIn
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class StudioSessionReadModel(
-    observeDefaultModelAssignments: ObserveDefaultModelAssignmentsUseCase,
-    getMediaProviders: GetMediaProvidersUseCase,
-    getImageGenerationCapabilitiesUseCase: GetImageGenerationCapabilitiesUseCase,
+    sessionInputs: StudioSessionInputs,
     generationCoordinator: StudioGenerationCoordinator,
     albumSelectionCoordinator: StudioAlbumSelectionCoordinator,
     speechCoordinator: StudioSpeechCoordinator,
     playbackCoordinator: StudioPlaybackCoordinator,
-    studioUiStateReducer: StudioUiStateReducer,
     remoteCapabilitiesCoordinator: StudioRemoteCapabilitiesCoordinator,
     promptCoordinator: StudioPromptCoordinator,
     overrideCoordinator: StudioModelOverrideCoordinator,
     resolvedModelCoordinator: StudioResolvedModelCoordinator,
-    getStudioCapablePresetsUseCase: GetStudioCapablePresetsUseCase,
     optionalPackCoordinator: InFeatureOptionalPackCoordinator,
+    capabilitiesCoordinator: StudioCapabilitiesCoordinator,
+    mediaActionsCoordinator: StudioMediaActionsCoordinator,
     scope: CoroutineScope,
 ) {
-    val sessionMedia = albumSelectionCoordinator.sessionMediaFlow(scope)
+    private val sessionMedia = albumSelectionCoordinator.sessionMediaFlow(scope)
 
     private val resolvedStudioModelFlow =
         resolvedModelCoordinator.observeResolvedModel(
             overrideState = overrideCoordinator.state,
             mediaType = promptCoordinator.mediaType,
             settings = promptCoordinator.settings,
-            defaults = observeDefaultModelAssignments(),
+            defaults = sessionInputs.observeDefaultModelAssignments(),
         )
 
     private val activeModelDisplayNameFlow =
@@ -82,11 +79,11 @@ internal class StudioSessionReadModel(
             .map { it.displayName }
             .distinctUntilChanged()
 
-    val activeProviderFlow =
+    private val activeProviderFlow =
         resolvedStudioModelFlow.flatMapLatest { resolved ->
             val providerId = resolved.mediaProviderId
             if (providerId != null) {
-                getMediaProviders().map { providers ->
+                sessionInputs.getMediaProviders().map { providers ->
                     providers.find { it.id == providerId }
                 }
             } else {
@@ -112,16 +109,16 @@ internal class StudioSessionReadModel(
                     flowOf<ProviderCapabilities?>(null)
                 } else {
                     flow {
-                        emit(getImageGenerationCapabilitiesUseCase.localCapabilities(localConfigId))
+                        emit(sessionInputs.getImageGenerationCapabilitiesUseCase.localCapabilities(localConfigId))
                     }
                 }
             }
 
-    val capabilities = MutableStateFlow<ProviderCapabilities?>(null)
-    val isCapabilitiesLoading = MutableStateFlow(false)
+    private val capabilities = MutableStateFlow<ProviderCapabilities?>(null)
+    private val isCapabilitiesLoading = MutableStateFlow(false)
 
     val hasTtsProviderAssignedFlow =
-        observeDefaultModelAssignments()
+        sessionInputs.observeDefaultModelAssignments()
             .map { assignments ->
                 assignments.any { assignment ->
                     assignment.modelType == ModelType.TTS && assignment.ttsProviderId != null
@@ -134,7 +131,7 @@ internal class StudioSessionReadModel(
             .distinctUntilChanged()
 
     private val hasImageEditModelFlow =
-        observeDefaultModelAssignments()
+        sessionInputs.observeDefaultModelAssignments()
             .map { assignments ->
                 assignments.any { assignment ->
                     assignment.modelType == ModelType.IMAGE_EDIT &&
@@ -142,8 +139,8 @@ internal class StudioSessionReadModel(
                 }
             }.distinctUntilChanged()
 
-    val hasImageToVideoModelFlow =
-        observeDefaultModelAssignments()
+    private val hasImageToVideoModelFlow =
+        sessionInputs.observeDefaultModelAssignments()
             .map { assignments ->
                 assignments.any { assignment ->
                     assignment.modelType == ModelType.IMAGE_TO_VIDEO && assignment.mediaProviderId != null
@@ -284,7 +281,7 @@ internal class StudioSessionReadModel(
             .distinctUntilChanged()
             .flatMapLatest { modelType ->
                 if (modelType != null) {
-                    getStudioCapablePresetsUseCase(modelType).map { it.toPickerUi() }
+                    sessionInputs.getStudioCapablePresetsUseCase(modelType).map { it.toPickerUi() }
                 } else {
                     flowOf(StudioCapablePresetsUi.EMPTY)
                 }
@@ -328,7 +325,7 @@ internal class StudioSessionReadModel(
                 overrideInputs,
                 optionalPackInputs,
             ->
-            studioUiStateReducer.reduce(
+            sessionInputs.studioUiStateReducer.reduce(
                 StudioUiStateReducer.ReduceParams(
                     prompt = promptInputs.prompt,
                     isGenerating = generationInputs.isGenerating,
@@ -382,6 +379,23 @@ internal class StudioSessionReadModel(
                 capabilities.value = localCapabilities
             }
         }.launchIn(scope)
+        capabilitiesCoordinator.observe(
+            scope = scope,
+            settings = promptCoordinator.settings,
+            capabilitiesFlow = capabilities,
+        )
+        remoteCapabilitiesCoordinator.attach(
+            scope = scope,
+            activeProviderFlow = activeProviderFlow,
+            mediaType = promptCoordinator.mediaType,
+            capabilities = capabilities,
+            isCapabilitiesLoading = isCapabilitiesLoading,
+        )
+        mediaActionsCoordinator.attach(
+            scope = scope,
+            sessionMedia = sessionMedia,
+            hasImageToVideoModel = hasImageToVideoModelFlow,
+        )
     }
 
     private companion object {

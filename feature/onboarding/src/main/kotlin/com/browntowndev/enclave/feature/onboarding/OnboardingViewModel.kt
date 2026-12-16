@@ -115,7 +115,7 @@ class OnboardingViewModel
 
         init {
             viewModelScope.launch {
-                refreshOnboardingFlowMode(_uiState, resolveOnboardingFlowModeUseCase)
+                completionCoordinator.refreshFlowMode()
             }
         }
 
@@ -526,33 +526,6 @@ internal fun isStaleDiscovery(
         state.apiModelAssetDraft.provider != providerUi ||
         state.apiKey != apiKeyAtLaunch ||
         state.apiModelAssetDraft.baseUrl != baseUrlAtLaunch
-
-/**
- * Private onboarding helpers kept top-level (like [isStaleDiscovery] below)
- * so the ViewModel stays under the detekt LargeClass / TooManyFunctions
- * thresholds without a class-level suppression.
- */
-internal suspend fun refreshOnboardingFlowMode(
-    uiState: MutableStateFlow<OnboardingUiState>,
-    resolveOnboardingFlowModeUseCase: ResolveOnboardingFlowModeUseCase,
-) {
-    val flowMode = resolveOnboardingFlowModeUseCase().toUi()
-    uiState.update { state ->
-        state.copy(
-            flowMode = flowMode,
-            selectedModelChoice =
-                when (flowMode) {
-                    OnboardingFlowModeUi.RESTORED -> ModelChoice.RESTORED
-                    OnboardingFlowModeUi.FULL ->
-                        if (state.selectedModelChoice == ModelChoice.RESTORED) {
-                            ModelChoice.UNDECIDED
-                        } else {
-                            state.selectedModelChoice
-                        }
-                },
-        )
-    }
-}
 
 /**
  * Shared reset for provider changes: fresh preset/discovery drafts, empty-model

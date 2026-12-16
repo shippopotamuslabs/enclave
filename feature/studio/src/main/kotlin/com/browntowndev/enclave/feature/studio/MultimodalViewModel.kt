@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.studio
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackActions
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackCoordinator
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.download.FeaturePackScope
@@ -58,25 +59,28 @@ class MultimodalViewModel
         private val generationAttemptInFlight = AtomicBoolean(false)
         private val session =
             StudioSessionReadModel(
-                observeDefaultModelAssignments = sessionInputs.observeDefaultModelAssignments,
-                getMediaProviders = sessionInputs.getMediaProviders,
-                getImageGenerationCapabilitiesUseCase = sessionInputs.getImageGenerationCapabilitiesUseCase,
+                sessionInputs = sessionInputs,
                 generationCoordinator = generationCoordinator,
                 albumSelectionCoordinator = albumSelectionCoordinator,
                 speechCoordinator = speechCoordinator,
                 playbackCoordinator = playbackCoordinator,
-                studioUiStateReducer = sessionInputs.studioUiStateReducer,
                 remoteCapabilitiesCoordinator = remoteCapabilitiesCoordinator,
                 promptCoordinator = promptCoordinator,
                 overrideCoordinator = overrideCoordinator,
                 resolvedModelCoordinator = resolvedModelCoordinator,
-                getStudioCapablePresetsUseCase = sessionInputs.getStudioCapablePresetsUseCase,
                 optionalPackCoordinator = optionalPackCoordinator,
+                capabilitiesCoordinator = capabilitiesCoordinator,
+                mediaActionsCoordinator = mediaActionsCoordinator,
                 scope = viewModelScope,
             )
         val uiState = session.uiState
         internal val optionalPackActions =
-            StudioOptionalPackActions(optionalPackCoordinator, viewModelScope)
+            InFeatureOptionalPackActions(
+                onDownload = { optionalPackCoordinator.onDownload(viewModelScope) },
+                onDecline = { optionalPackCoordinator.onDecline(viewModelScope) },
+                onRepair = { optionalPackCoordinator.onRepair(viewModelScope) },
+                onUnassign = { optionalPackCoordinator.onUnassign(viewModelScope) },
+            )
 
         private val _moderationEvents = Channel<ModerationEvent>(Channel.BUFFERED)
         val moderationEvents: Flow<ModerationEvent> = _moderationEvents.receiveAsFlow()
@@ -101,23 +105,6 @@ class MultimodalViewModel
             speechCoordinator.observeResults(viewModelScope) { text ->
                 promptCoordinator.prompt.value = text
             }
-            capabilitiesCoordinator.observe(
-                scope = viewModelScope,
-                settings = promptCoordinator.settings,
-                capabilitiesFlow = session.capabilities,
-            )
-            remoteCapabilitiesCoordinator.attach(
-                scope = viewModelScope,
-                activeProviderFlow = session.activeProviderFlow,
-                mediaType = promptCoordinator.mediaType,
-                capabilities = session.capabilities,
-                isCapabilitiesLoading = session.isCapabilitiesLoading,
-            )
-            mediaActionsCoordinator.attach(
-                scope = viewModelScope,
-                sessionMedia = session.sessionMedia,
-                hasImageToVideoModel = session.hasImageToVideoModelFlow,
-            )
             resolvedModelCoordinator.attachProviderCache(viewModelScope)
         }
 
