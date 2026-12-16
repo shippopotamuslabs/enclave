@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.domain.model.download
 
+import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
 /**
@@ -8,7 +9,8 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 object DownloadModelsResultFilter {
     /**
      * Excludes catalog pack members for [slot] from [result]'s download demand (`modelsToDownload`,
-     * `utilityAssets`, and `availableToRedownload`) while recording resolved SHA-256 sets on the result.
+     * `utilityAssets`, `availableToRedownload`, and `optionalModelsToDownload`) while recording
+     * resolved SHA-256 sets on the result.
      */
     fun excludePackMembersForSlot(
         slot: ModelType,
@@ -18,29 +20,21 @@ object DownloadModelsResultFilter {
             when (slot) {
                 ModelType.IMAGE_GENERATION ->
                     result.imageGenerationPackMemberSha256s.ifEmpty {
-                        LocalImagePackMemberFilter.sha256sFromAssets(result.modelsToDownload + result.utilityAssets)
+                        // Carried optionals participate too: on an already-retained result the
+                        // pack members may live only in `optionalModelsToDownload` (ENC-910).
+                        LocalImagePackMemberFilter.sha256sFromAssets(
+                            result.modelsToDownload + result.utilityAssets + result.optionalModelsToDownload,
+                        )
                     }
                 ModelType.IMAGE_EDIT -> result.imageEditPackMemberSha256s
                 else -> emptySet()
             }
         if (packMemberShas.isEmpty()) return result
         return result.copy(
-            modelsToDownload =
-                result.modelsToDownload.filter { asset ->
-                    asset.metadata.sha256 !in packMemberShas
-                },
-            utilityAssets =
-                result.utilityAssets.filter { asset ->
-                    asset.metadata.sha256 !in packMemberShas
-                },
-            availableToRedownload =
-                result.availableToRedownload.filter { asset ->
-                    asset.metadata.sha256 !in packMemberShas
-                },
-            optionalModelsToDownload =
-                result.optionalModelsToDownload.filter { asset ->
-                    asset.metadata.sha256 !in packMemberShas
-                },
+            modelsToDownload = result.modelsToDownload.excludingShas(packMemberShas),
+            utilityAssets = result.utilityAssets.excludingShas(packMemberShas),
+            availableToRedownload = result.availableToRedownload.excludingShas(packMemberShas),
+            optionalModelsToDownload = result.optionalModelsToDownload.excludingShas(packMemberShas),
             imageGenerationPackMemberSha256s =
                 when (slot) {
                     ModelType.IMAGE_GENERATION -> packMemberShas
@@ -93,9 +87,7 @@ object DownloadModelsResultFilter {
                         essentialPartial.isEmpty() &&
                         essentialLocalZips.isEmpty(),
             )
-        val carriedOptionals =
-            (result.optionalModelsToDownload + result.modelsToDownload.filterNot { it.metadata.requirement.isEssential })
-                .distinctBy { it.metadata.sha256.lowercase() }
+        val carriedOptionals = result.optionalAssetsToOffer
         return result.copy(
             allModels = essentialSlotModels,
             utilityAssets = essentialUtilities,
@@ -104,4 +96,8 @@ object DownloadModelsResultFilter {
             optionalModelsToDownload = carriedOptionals,
         )
     }
+
+    /** Single definition of pack-member exclusion, applied to every asset list on the result. */
+    private fun List<LocalModelAsset>.excludingShas(shas: Set<String>): List<LocalModelAsset> =
+        filter { asset -> asset.metadata.sha256 !in shas }
 }

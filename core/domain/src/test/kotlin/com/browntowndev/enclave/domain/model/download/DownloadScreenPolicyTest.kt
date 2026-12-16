@@ -329,4 +329,32 @@ class DownloadScreenPolicyTest {
         assertFalse(slice.scanResult.allValid)
         assertTrue(slice.optionalModelsToDownload.isEmpty())
     }
+
+    @Test
+    fun `sliceForAssets keeps scan verdict for a carried optional already judged invalid`() {
+        val whisper = ModelPackTestFixtures.whisperAsset()
+        val sdxlQnnUtility = ModelPackTestFixtures.sdxlQnnPackUtilityAsset()
+        val result =
+            DownloadModelsResult(
+                allModels = emptyMap(),
+                utilityAssets = listOf(whisper),
+                modelsToDownload = listOf(whisper),
+                scanResult =
+                    ModelScanResult(
+                        missingModels = listOf(whisper),
+                        partialDownloads = emptyMap(),
+                        allValid = false,
+                        invalidModels = listOf(sdxlQnnUtility),
+                    ),
+                optionalModelsToDownload = listOf(sdxlQnnUtility),
+            )
+
+        val slice = DownloadScreenPlanner.sliceForAssets(result, listOf(sdxlQnnUtility))
+
+        // The scan already judged this carried optional invalid, so it is not restored
+        // as missing; the scan verdict wins.
+        assertEquals(listOf(sdxlQnnUtility), slice.scanResult.invalidModels)
+        assertTrue(slice.scanResult.missingModels.isEmpty())
+        assertFalse(slice.scanResult.allValid)
+    }
 }

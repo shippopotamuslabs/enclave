@@ -121,7 +121,14 @@ data class DownloadModelsResultUi(
     val availableToRedownload: List<DownloadLocalModelAssetUi> = emptyList(),
     val imageGenerationPackMemberSha256s: Set<String> = emptySet(),
     val imageEditPackMemberSha256s: Set<String> = emptySet(),
-)
+) {
+    /**
+     * Stable identity for the screen's `hiltViewModel` key: combines the demand and
+     * carried-optional lists (ENC-910) so the ViewModel is recreated when either shape's
+     * download offer changes.
+     */
+    fun viewModelKey(): String = listOf(modelsToDownload, optionalModelsToDownload).hashCode().toString()
+}
 
 @Immutable
 data class ModelScanResultUi(
