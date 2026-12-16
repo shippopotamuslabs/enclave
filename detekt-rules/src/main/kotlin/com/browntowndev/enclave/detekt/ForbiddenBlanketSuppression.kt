@@ -118,7 +118,7 @@ class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
         if (fileLevelEntries.isEmpty()) return
         val path = file.virtualFilePath
         if (!complexitySuppressionInScope(path)) return
-        if (!file.collectDescendantsOfType<KtClass>().any { candidate -> isComplexityTarget(candidate) }) return
+        if (!file.collectDescendantsOfType<KtClass>().any { candidate -> ViewModelDetection.isConcreteViewModelClass(candidate) }) return
         reportComplexitySuppressions(Entity.from(fileLevelEntries.first()), aggregatedIds, "this file")
     }
 
@@ -163,17 +163,12 @@ class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
         val owner = annotationEntry.parent?.parent
         return when (owner) {
             is KtClass ->
-                owner.takeIf { candidate -> isComplexityTarget(candidate) }
-                    ?: owner.collectDescendantsOfType<KtClass>().firstOrNull { candidate -> isComplexityTarget(candidate) }
-            is KtPrimaryConstructor -> (owner.parent as? KtClass)?.takeIf { candidate -> isComplexityTarget(candidate) }
-            is KtSecondaryConstructor -> (owner.parent as? KtClass)?.takeIf { candidate -> isComplexityTarget(candidate) }
+                owner.takeIf { candidate -> ViewModelDetection.isConcreteViewModelClass(candidate) }
+                    ?: owner.collectDescendantsOfType<KtClass>().firstOrNull { candidate -> ViewModelDetection.isConcreteViewModelClass(candidate) }
+            is KtPrimaryConstructor -> (owner.parent as? KtClass)?.takeIf { candidate -> ViewModelDetection.isConcreteViewModelClass(candidate) }
+            is KtSecondaryConstructor -> (owner.parent as? KtClass)?.takeIf { candidate -> ViewModelDetection.isConcreteViewModelClass(candidate) }
             else -> null
         }
-    }
-
-    private fun isComplexityTarget(klass: KtClass): Boolean {
-        if (klass.isInterface() || klass.isEnum() || klass.isAnnotation()) return false
-        return ViewModelDetection.isViewModelClass(klass)
     }
 
     private fun viewModelComplexityMessage(
