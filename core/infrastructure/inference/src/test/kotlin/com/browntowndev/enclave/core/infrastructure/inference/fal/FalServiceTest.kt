@@ -1,3 +1,4 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @file:Suppress("ForbiddenMockKInTests")
 
 // MockK is retained only for the third-party okhttp3 Call/OkHttpClient boundary; FalService itself is the class under test.
@@ -5,7 +6,10 @@ package com.browntowndev.enclave.core.infrastructure.inference.fal
 
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import okhttp3.Call
@@ -19,6 +23,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import java.util.Base64
 
@@ -514,6 +519,174 @@ class FalServiceTest {
         assertEquals("https://queue.fal.run/fal-ai/video", requests.single().url.toString())
     }
 
+    @Test
+    @Tag("characterization")
+    fun status_retriesExhaustedOnRepeated429_throwsLastErrorAfterThreeAttempts() = runTest {
+        val requests = mutableListOf<Request>()
+        everyResponses(
+            requests = requests,
+            jsonResponse("""{"error":"rate limited"}""", code = 429),
+            jsonResponse("""{"error":"rate limited"}""", code = 429),
+            jsonResponse("""{"error":"rate limited"}""", code = 429),
+        )
+
+        val thrown = statusFailure()
+
+        assertEquals("fal queue status failed: 429 rate limited", thrown.message)
+        assertEquals(3, requests.size)
+        assertEquals(3_000L, testScheduler.currentTime)
+    }
+
+    @Test
+    @Tag("characterization")
+    fun status_nonRetryableError_doesNotRetry() = runTest {
+        val requests = mutableListOf<Request>()
+        everyResponses(
+            requests = requests,
+            jsonResponse("""{"error":"bad key"}""", code = 401),
+        )
+
+        val thrown = statusFailure()
+
+        assertEquals("fal queue status failed: 401 bad key", thrown.message)
+        assertEquals(1, requests.size)
+        assertEquals(0L, testScheduler.currentTime)
+    }
+
+    @Test
+    @Tag("characterization")
+    fun status_backoffSequence_waitsOneSecondThenTwoBeforeThirdAttempt() = runTest {
+        val requests = mutableListOf<Request>()
+        val callTimes = mutableListOf<Long>()
+        everyTimedResponses(
+            requests = requests,
+            callTimes = callTimes,
+            currentTimeMillis = { testScheduler.currentTime },
+            jsonResponse("""{"error":"rate limited"}""", code = 429),
+            jsonResponse("""{"error":"rate limited"}""", code = 429),
+            jsonResponse("""{"status":"COMPLETED"}"""),
+        )
+
+        val response = service.status("key", "https://queue.fal.run/status/request-1")
+
+        assertEquals("COMPLETED", service.statusValue(response))
+        assertEquals(3, requests.size)
+        assertEquals(listOf(0L, 1_000L, 3_000L), callTimes)
+    }
+
+    @Test
+    @Tag("characterization")
+    fun status_cancellationDuringBackoff_stopsFurtherAttempts() = runTest {
+        val requests = mutableListOf<Request>()
+        everyResponses(
+            requests = requests,
+            jsonResponse("""{"error":"rate limited"}""", code = 429),
+        )
+
+        val job =
+            launch {
+                service.status("key", "https://queue.fal.run/status/request-1")
+            }
+        runCurrent()
+        assertEquals(1, requests.size)
+
+        job.cancel()
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(1, requests.size)
+        assertTrue(job.isCancelled)
+    }
+
+    @Test
+    @Tag("characterization")
+    fun downloadBytes_retriesExhaustedOnRepeated429_throwsLastErrorAfterThreeAttempts() = runTest {
+        val requests = mutableListOf<Request>()
+        everyResponses(
+            requests = requests,
+            bytesResponse(byteArrayOf(1), code = 429),
+            bytesResponse(byteArrayOf(1), code = 429),
+            bytesResponse(byteArrayOf(1), code = 429),
+        )
+
+        val thrown = downloadFailure()
+
+        assertEquals("fal media download failed: 429", thrown.message)
+        assertEquals(3, requests.size)
+        assertEquals(3_000L, testScheduler.currentTime)
+    }
+
+    @Test
+    @Tag("characterization")
+    fun downloadBytes_nonRetryableError_doesNotRetry() = runTest {
+        val requests = mutableListOf<Request>()
+        everyResponses(requests = requests, bytesResponse(byteArrayOf(1), code = 404))
+
+        val thrown = downloadFailure()
+
+        assertEquals("fal media download failed: 404", thrown.message)
+        assertEquals(1, requests.size)
+        assertEquals(0L, testScheduler.currentTime)
+    }
+
+    @Test
+    @Tag("characterization")
+    fun downloadBytes_backoffSequence_waitsOneSecondThenTwoBeforeThirdAttempt() = runTest {
+        val requests = mutableListOf<Request>()
+        val callTimes = mutableListOf<Long>()
+        everyTimedResponses(
+            requests = requests,
+            callTimes = callTimes,
+            currentTimeMillis = { testScheduler.currentTime },
+            bytesResponse(byteArrayOf(1), code = 429),
+            bytesResponse(byteArrayOf(1), code = 503),
+            bytesResponse("ok".encodeToByteArray()),
+        )
+
+        val body = service.downloadBytes("https://cdn.test/media.mp3")
+
+        assertEquals("ok", body.decodeToString())
+        assertEquals(3, requests.size)
+        assertEquals(listOf(0L, 1_000L, 3_000L), callTimes)
+    }
+
+    @Test
+    @Tag("characterization")
+    fun downloadBytes_cancellationDuringBackoff_stopsFurtherAttempts() = runTest {
+        val requests = mutableListOf<Request>()
+        everyResponses(requests = requests, bytesResponse(byteArrayOf(1), code = 429))
+
+        val job =
+            launch {
+                service.downloadBytes("https://cdn.test/media.mp3")
+            }
+        runCurrent()
+        assertEquals(1, requests.size)
+
+        job.cancel()
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(1, requests.size)
+        assertTrue(job.isCancelled)
+    }
+
+    private suspend fun statusFailure(): IllegalStateException {
+        try {
+            service.status("key", "https://queue.fal.run/status/request-1")
+        } catch (thrown: IllegalStateException) {
+            return thrown
+        }
+        throw AssertionError("expected IllegalStateException")
+    }
+
+    private suspend fun downloadFailure(): IllegalStateException {
+        try {
+            service.downloadBytes("https://cdn.test/media.mp3")
+        } catch (thrown: IllegalStateException) {
+            return thrown
+        }
+        throw AssertionError("expected IllegalStateException")
+    }
+
     private fun everyResponses(
         requests: MutableList<Request>,
         vararg responses: Response,
@@ -521,6 +694,21 @@ class FalServiceTest {
         val call = mockk<Call>()
         every { okHttpClient.newCall(any()) } answers {
             requests += firstArg<Request>()
+            call
+        }
+        every { call.execute() } returnsMany responses.toList()
+    }
+
+    private fun everyTimedResponses(
+        requests: MutableList<Request>,
+        callTimes: MutableList<Long>,
+        currentTimeMillis: () -> Long,
+        vararg responses: Response,
+    ) {
+        val call = mockk<Call>()
+        every { okHttpClient.newCall(any()) } answers {
+            requests += firstArg<Request>()
+            callTimes += currentTimeMillis()
             call
         }
         every { call.execute() } returnsMany responses.toList()
@@ -539,12 +727,15 @@ class FalServiceTest {
             .body(body.toResponseBody("application/json".toMediaType()))
             .build()
 
-    private fun bytesResponse(body: ByteArray): Response =
+    private fun bytesResponse(
+        body: ByteArray,
+        code: Int = 200,
+    ): Response =
         Response
             .Builder()
             .request(Request.Builder().url("https://example.test").build())
             .protocol(Protocol.HTTP_1_1)
-            .code(200)
+            .code(code)
             .message("OK")
             .body(body.toResponseBody("application/octet-stream".toMediaType()))
             .build()
