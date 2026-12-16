@@ -1,13 +1,10 @@
 package com.browntowndev.enclave.feature.settings
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,27 +15,16 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
@@ -95,6 +81,8 @@ internal fun LocalModelAssetListView(
                     LocalModelAssetCard(
                         asset = asset,
                         reDownloadProgress = reDownloadStates[asset.metadataId],
+                        showPresets = true,
+                        isSwipeable = true,
                         onSelectAsset = {
                             // Registered-but-absent models open their presets so they
                             // stay editable/deletable; only soft-deleted rows download
@@ -120,6 +108,8 @@ internal fun LocalModelAssetListView(
                     LocalModelAssetCard(
                         asset = asset,
                         reDownloadProgress = reDownloadStates[asset.metadataId],
+                        showPresets = false,
+                        isSwipeable = false,
                         onSelectAsset = { onReDownloadModel(asset.metadataId) },
                         onRequestDeleteAsset = null,
                         onReDownloadClick = { onReDownloadModel(asset.metadataId) },
@@ -157,7 +147,6 @@ private fun LazyListScope.modelPacksSection(
             pack = pack,
             reDownloadProgress = packReDownloadStates[pack.packId],
             onDownload = { onDownloadModelPack(pack.packId) },
-            onReDownload = { onDownloadModelPack(pack.packId) },
             onRequestDelete = { onRequestDeleteModelPack(pack) },
         )
     }
@@ -167,6 +156,8 @@ private fun LazyListScope.modelPacksSection(
 private fun LocalModelAssetCard(
     asset: LocalModelAssetUi,
     reDownloadProgress: ReDownloadProgressUi?,
+    showPresets: Boolean,
+    isSwipeable: Boolean,
     onSelectAsset: (LocalModelAssetUi) -> Unit,
     onRequestDeleteAsset: ((LocalModelAssetUi) -> Unit)?,
     onReDownloadClick: () -> Unit,
@@ -232,7 +223,7 @@ private fun LocalModelAssetCard(
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
-                if (onRequestDeleteAsset != null) {
+                if (showPresets) {
                     Text(
                         text = "${asset.configurations.size} Preset(s)",
                         style = EnclaveThemeAccessor.spec.typography.labelSmall,
@@ -243,63 +234,24 @@ private fun LocalModelAssetCard(
             }
 
             val isDownloadOnlyAsset = asset.isDownloadOnly
-            if (onRequestDeleteAsset == null || reDownloadProgress != null || isDownloadOnlyAsset) {
-                Box(
-                    modifier = Modifier.size(24.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    when (reDownloadProgress) {
-                        null, ReDownloadProgressUi.Idle, ReDownloadProgressUi.Queued -> {
-                            EnclaveIconButton(
-                                onClick = onReDownloadClick,
-                                icon = Icons.Default.Download,
-                                contentDescription = "Download Model ${asset.friendlyName}",
-                                modifier = Modifier.size(24.dp),
-                                size = 24.dp,
-                                withShadow = false,
-                            )
-                        }
-                        is ReDownloadProgressUi.Preparing -> {
-                            EnclaveCircularProgressIndicator(modifier = Modifier.size(20.dp))
-                        }
-                        is ReDownloadProgressUi.Downloading -> {
-                            EnclaveCircularProgressIndicator(
-                                progress = { reDownloadProgress.progress },
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        is ReDownloadProgressUi.Finalizing -> {
-                            if (reDownloadProgress.progress != null) {
-                                EnclaveCircularProgressIndicator(
-                                    progress = { reDownloadProgress.progress },
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            } else {
-                                EnclaveCircularProgressIndicator(modifier = Modifier.size(20.dp))
-                            }
-                        }
-                        is ReDownloadProgressUi.Complete -> {
-                            Icon(
-                                imageVector = Icons.Default.CheckCircle,
-                                contentDescription = "Download Complete",
-                                tint = EnclaveThemeAccessor.colors.success,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        is ReDownloadProgressUi.Failed -> {
-                            Icon(
-                                imageVector = Icons.Default.Error,
-                                contentDescription = "Download Failed: ${reDownloadProgress.error}",
-                                tint = EnclaveThemeAccessor.colors.error,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                }
+            if (!showPresets || reDownloadProgress != null || isDownloadOnlyAsset) {
+                ReDownloadProgressIndicator(
+                    reDownloadProgress = reDownloadProgress,
+                    onDownloadClick = onReDownloadClick,
+                    downloadContentDescription = "Download Model ${asset.friendlyName}",
+                    completeContentDescription = "Download Complete",
+                    failedContentDescription =
+                        if (reDownloadProgress is ReDownloadProgressUi.Failed) {
+                            "Download Failed: ${reDownloadProgress.error}"
+                        } else {
+                            "Download Failed"
+                        },
+                    reofferDownloadOnFailed = false,
+                )
             }
 
             val isInstalledAssetRow = !asset.isDownloadOnly
-            if (reDownloadProgress == null && onRequestDeleteAsset != null && isInstalledAssetRow) {
+            if (reDownloadProgress == null && showPresets && isInstalledAssetRow) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = "View details",
@@ -309,46 +261,11 @@ private fun LocalModelAssetCard(
         }
     }
 
-    if (isLocalModelAssetSwipeable(onRequestDeleteAsset)) {
-        val dismissState =
-            rememberSwipeToDismissBoxState(
-                confirmValueChange = { value ->
-                    if (value == SwipeToDismissBoxValue.EndToStart) {
-                        // isLocalModelAssetSwipeable guards this block on a non-null callback.
-                        onRequestDeleteAsset?.invoke(asset)
-                        false
-                    } else {
-                        true
-                    }
-                },
-            )
-        SwipeToDismissBox(
-            state = dismissState,
-            modifier = Modifier.clip(EnclaveThemeAccessor.shapes.panel),
-            enableDismissFromStartToEnd = false,
-            backgroundContent = {
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.errorContainer),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Delete",
-                        tint = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(end = 16.dp),
-                    )
-                }
-            },
-        ) { card() }
+    if (isSwipeable) {
+        SwipeToDeleteBox(onDelete = { onRequestDeleteAsset?.invoke(asset) }) { card() }
     } else {
         card()
     }
 }
-
-
-private fun Double.format(digits: Int) = "%.${digits}f".format(this)
 
 internal fun isLocalModelAssetSwipeable(onRequestDeleteAsset: ((LocalModelAssetUi) -> Unit)?): Boolean = onRequestDeleteAsset != null

@@ -31,8 +31,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -456,8 +456,6 @@ private sealed interface ByokDeleteTarget {
         override val displayName: String,
     ) : ByokDeleteTarget
 }
-
-private fun Double.format(digits: Int) = "%.${digits}f".format(this)
 
 internal fun isPresetSwipeDeletionEnabled(configurationCount: Int): Boolean = configurationCount > 1
 
