@@ -189,6 +189,115 @@ class ApiCredentialsSyncHandlerTest {
             assertEquals("sk-healed-999", apiKeyManager.get("api-cred-newer"))
         }
 
+    @Test
+    fun `upsertLocal purges ApiKeyManager when remote credential is deleted`() =
+        runTest {
+            val apiCredentialsDao = FakeApiCredentialsDao()
+            val apiKeyManager = testApiKeyManager(scope = this)
+            apiKeyManager.saveFromRemote("api-cred-revoked", "sk-revoked-secret")
+            val handler =
+                ApiCredentialsSyncHandler(
+                    testSyncContext(
+                        daos = testFirestoreSyncDaos(apiCredentialsDao = apiCredentialsDao),
+                        apiKeyManager = apiKeyManager,
+                    ),
+                )
+            val deletedEntity =
+                ApiCredentialsEntity(
+                    id = ApiCredentialsId("cred-revoked"),
+                    displayName = "Revoked",
+                    provider = ApiProvider.OPENROUTER,
+                    credentialAlias = "api-cred-revoked",
+                    updatedAt = 300L,
+                    deleted = true,
+                )
+
+            handler.upsertLocal(
+                entity = deletedEntity,
+                doc = mockCredentialsDocument(entityId = "cred-revoked", data = emptyMap()),
+                overwrite = false,
+            )
+
+            assertNull(apiKeyManager.get("api-cred-revoked"))
+        }
+
+    @Test
+    fun `upsertLocal purges previous alias when remote credential renames alias`() =
+        runTest {
+            val apiCredentialsDao = FakeApiCredentialsDao()
+            apiCredentialsDao.upsert(
+                ApiCredentialsEntity(
+                    id = ApiCredentialsId("cred-rename"),
+                    displayName = "Renamed",
+                    provider = ApiProvider.OPENROUTER,
+                    credentialAlias = "alias-old",
+                    updatedAt = 100L,
+                ),
+            )
+            val apiKeyManager = testApiKeyManager(scope = this)
+            apiKeyManager.saveFromRemote("alias-old", "sk-old")
+            val cryptoManager =
+                FakeCryptoManagerPort().apply {
+                    hasCachedKeyValue = true
+                    decryptResult = Result.success("sk-new")
+                }
+            val handler =
+                ApiCredentialsSyncHandler(
+                    testSyncContext(
+                        daos = testFirestoreSyncDaos(apiCredentialsDao = apiCredentialsDao),
+                        cryptoManager = cryptoManager,
+                        apiKeyManager = apiKeyManager,
+                    ),
+                )
+
+            handler.upsertLocal(
+                entity =
+                    ApiCredentialsEntity(
+                        id = ApiCredentialsId("cred-rename"),
+                        displayName = "Renamed",
+                        provider = ApiProvider.OPENROUTER,
+                        credentialAlias = "alias-new",
+                        encryptedApiKey = "encrypted".toByteArray(),
+                        updatedAt = 200L,
+                    ),
+                doc = mockCredentialsDocument(entityId = "cred-rename", data = emptyMap()),
+                overwrite = false,
+            )
+
+            assertNull(apiKeyManager.get("alias-old"))
+            assertEquals("sk-new", apiKeyManager.get("alias-new"))
+        }
+
+    @Test
+    fun `deleteLocal purges ApiKeyManager before soft-deleting credential`() =
+        runTest {
+            val apiCredentialsDao = FakeApiCredentialsDao()
+            val credId = ApiCredentialsId("cred-delete-local")
+            apiCredentialsDao.upsert(
+                ApiCredentialsEntity(
+                    id = credId,
+                    displayName = "To Delete",
+                    provider = ApiProvider.OPENAI,
+                    credentialAlias = "alias-delete-local",
+                    updatedAt = 100L,
+                ),
+            )
+            val apiKeyManager = testApiKeyManager(scope = this)
+            apiKeyManager.saveFromRemote("alias-delete-local", "sk-to-delete")
+            val handler =
+                ApiCredentialsSyncHandler(
+                    testSyncContext(
+                        daos = testFirestoreSyncDaos(apiCredentialsDao = apiCredentialsDao),
+                        apiKeyManager = apiKeyManager,
+                    ),
+                )
+
+            handler.deleteLocal(credId.value)
+
+            assertNull(apiKeyManager.get("alias-delete-local"))
+            assertNull(apiCredentialsDao.getById(credId))
+        }
+
     private fun mockCredentialsDocument(
         entityId: String,
         data: Map<String, Any?>,

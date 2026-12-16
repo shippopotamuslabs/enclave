@@ -899,7 +899,7 @@ class InferenceFactoryImplTest {
         }
 
     @Test
-    fun `withInferenceService emits mismatch telemetry and falls back when both API and local configs exist`() =
+    fun `withInferenceService logs warning without terminal failure telemetry when falling back to local config`() =
         runTest {
             val credentials = apiCredentials(provider = ApiProvider.OPENROUTER, id = ApiCredentialsId("cred-both"))
             val apiConfig =
@@ -938,7 +938,50 @@ class InferenceFactoryImplTest {
             val service = factory.withInferenceService(ModelType.FAST) { it }
 
             assertTrue(service is RustLoopInferenceService)
-            assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, telemetryEventPort.emittedOperationOutcomes.single().errorType)
+            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(
+                loggingPort.warningCalls.any { (_, message) ->
+                    message.contains("Assignment mismatch: API key missing") &&
+                        message.contains("falling back to assigned local configuration")
+                },
+            )
+        }
+
+    @Test
+    fun `withInferenceService fails loudly with specific mismatch telemetry when VISION API key is missing`() =
+        runTest {
+            val credentials = apiCredentials(provider = ApiProvider.OPENROUTER, id = ApiCredentialsId("cred-vision"))
+            val apiConfig =
+                apiModelConfiguration(
+                    id = ApiModelConfigurationId("cfg-vision"),
+                    apiCredentialsId = credentials.id,
+                    modelId = "vision-model",
+                    displayName = "Vision API",
+                )
+            apiModelRepository.seedCredentials(listOf(credentials))
+            apiModelRepository.seedConfigurations(listOf(apiConfig))
+            defaultModelRepository.seed(
+                DefaultModelAssignment(
+                    modelType = ModelType.VISION,
+                    apiConfigId = apiConfig.id,
+                ),
+            )
+
+            val thrown =
+                runCatching {
+                    factory.withInferenceService(ModelType.VISION) { it }
+                }.exceptionOrNull()
+
+            assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
+            assertTrue(
+                thrown?.message?.contains("API key is missing for VISION") == true,
+                "Expected explicit missing-API-key message for VISION, got: ${thrown?.message}",
+            )
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("inference.assignment_resolve", outcome.operationName)
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
+            assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
         }
 
     @Test

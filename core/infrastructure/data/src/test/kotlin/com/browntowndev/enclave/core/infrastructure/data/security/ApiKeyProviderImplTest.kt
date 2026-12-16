@@ -133,4 +133,62 @@ class ApiKeyProviderImplTest {
             assertNull(failingProvider.getApiKey("locked-alias"))
             assertNull(apiKeyManager.get("locked-alias"))
         }
+
+    @Test
+    fun `refreshes stale cached key when unlocked Room credential holds a rotated key`() =
+        runTest {
+            val apiKeyManager = testApiKeyManager(scope = this)
+            apiKeyManager.saveFromRemote("openrouter-rotated", "sk-old-revoked")
+            val dao = FakeApiCredentialsDao()
+            dao.upsert(
+                ApiCredentialsEntity(
+                    id = ApiCredentialsId("cred-rotated"),
+                    displayName = "OpenRouter Rotated",
+                    provider = ApiProvider.OPENROUTER,
+                    credentialAlias = "openrouter-rotated",
+                    encryptedApiKey = "rotated-cipher".toByteArray(),
+                ),
+            )
+            val cryptoManager =
+                FakeCryptoManagerPort().apply {
+                    hasCachedKeyValue = true
+                    decryptResult = Result.success("sk-new-rotated-999")
+                }
+            val provider = ApiKeyProviderImpl(apiKeyManager, dao, cryptoManager)
+
+            val result = provider.getApiKey("openrouter-rotated")
+
+            assertEquals("sk-new-rotated-999", result)
+            assertEquals("sk-new-rotated-999", apiKeyManager.get("openrouter-rotated"))
+            apiKeyManager.claimPending()
+            assertTrue(apiKeyManager.getClaimedSyncAliases().isEmpty())
+        }
+
+    @Test
+    fun `returns cached key when vault is locked even if Room credential exists`() =
+        runTest {
+            val apiKeyManager = testApiKeyManager(scope = this)
+            apiKeyManager.saveFromRemote("openrouter-locked-cache", "sk-cached-while-locked")
+            val dao = FakeApiCredentialsDao()
+            dao.upsert(
+                ApiCredentialsEntity(
+                    id = ApiCredentialsId("cred-locked-cache"),
+                    displayName = "OpenRouter",
+                    provider = ApiProvider.OPENROUTER,
+                    credentialAlias = "openrouter-locked-cache",
+                    encryptedApiKey = "rotated-cipher".toByteArray(),
+                ),
+            )
+            val lockedCrypto =
+                FakeCryptoManagerPort().apply {
+                    hasCachedKeyValue = false
+                    decryptResult = Result.success("sk-should-not-decrypt")
+                }
+            val provider = ApiKeyProviderImpl(apiKeyManager, dao, lockedCrypto)
+
+            val result = provider.getApiKey("openrouter-locked-cache")
+
+            assertEquals("sk-cached-while-locked", result)
+            assertTrue(lockedCrypto.decryptCalls.isEmpty())
+        }
 }

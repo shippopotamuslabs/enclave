@@ -54,13 +54,8 @@ import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredEx
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
-import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
-import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import java.security.MessageDigest
-import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Provider
 import kotlinx.coroutines.CancellationException
@@ -122,6 +117,14 @@ class InferenceFactoryImpl
             private const val HTTP_HEADER_ASCII_MAX = 126
             private const val OPENROUTER_TITLE_MAX_LENGTH = 128
         }
+
+        private val apiAssignmentResolver =
+            ApiAssignmentResolver(
+                apiModelRepository = apiModelRepository,
+                apiKeyProvider = apiKeyProvider,
+                loggingPort = loggingPort,
+                telemetryEventPort = telemetryEventPort,
+            )
 
         private sealed interface ServiceIdentity {
             data class Api(
@@ -394,109 +397,30 @@ class InferenceFactoryImpl
                 val apiConfigId =
                     assignment.apiConfigId
                         ?: throw InferenceModelNotConfiguredException("Vision slot is API-only and requires an API configuration.")
-                val apiConfig = apiModelRepository.getConfigurationById(apiConfigId)
-                val apiCreds = apiConfig?.let { apiModelRepository.getCredentialsById(it.apiCredentialsId) }
-                val apiKey = apiCreds?.let { apiKeyProvider.getApiKey(it.credentialAlias) }
-
-                if (apiConfig == null || apiCreds == null || apiKey == null) {
-                    throw InferenceModelNotConfiguredException("Vision slot requires a configured API vision model and credentials.")
-                }
-
-                val requestHeaders = buildRequestHeaders(apiCreds.provider, apiConfig.customHeaders)
-                val resolvedBaseUrl = apiCreds.baseUrl?.takeIf { it.isNotBlank() } ?: apiCreds.provider.defaultBaseUrl()
-                val requestedIdentity =
-                    createApiIdentity(
-                        modelType = modelType,
-                        apiConfig = apiConfig,
-                        apiCredentials = apiCreds,
-                        apiKey = apiKey,
-                        requestHeaders = requestHeaders,
-                        resolvedBaseUrl = resolvedBaseUrl,
-                    )
-
-                return mutex.withLock {
-                    if (activeIdentities[modelType] == requestedIdentity) {
-                        return@withLock requireNotNull(activeServices[modelType]) {
-                            "Active service for $modelType was checked present above"
-                        }
+                when (val resolution = apiAssignmentResolver.resolve(modelType, apiConfigId)) {
+                    is ApiAssignmentResolution.Mismatch -> {
+                        apiAssignmentResolver.reportMismatch(resolution, isTerminalFailure = true)
+                        throw InferenceModelNotConfiguredException(resolution.userMessage)
                     }
-
-                    removeServiceFor(modelType)
-
-                    val newService =
-                        buildUncachedApiService(
-                            apiConfig = apiConfig,
-                            apiCreds = apiCreds,
-                            apiKey = apiKey,
-                            requestHeaders = requestHeaders,
-                            resolvedBaseUrl = resolvedBaseUrl,
-                            modelType = modelType,
-                        )
-
-                    val finalService = wrapWithRustLoop(newService, apiCreds.provider.name, modelType)
-                    activeServices[modelType] = finalService
-                    activeIdentities[modelType] = requestedIdentity
-                    return finalService
+                    is ApiAssignmentResolution.Resolved -> {
+                        return resolveOrCreateApiService(modelType, resolution)
+                    }
                 }
             }
 
             val apiConfigId = assignment.apiConfigId
             if (apiConfigId != null) {
-                val apiConfig = apiModelRepository.getConfigurationById(apiConfigId)
-                val apiCreds = apiConfig?.let { apiModelRepository.getCredentialsById(it.apiCredentialsId) }
-                val apiKey = apiCreds?.let { apiKeyProvider.getApiKey(it.credentialAlias) }
-
-                if (apiConfig == null || apiCreds == null || apiKey == null) {
-                    val mismatch =
-                        describeApiAssignmentMismatch(
-                            modelType = modelType,
-                            apiConfigId = apiConfigId,
-                            apiConfig = apiConfig,
-                            apiCreds = apiCreds,
-                            apiKey = apiKey,
-                        )
-                    loggingPort.error(TAG, mismatch.logMessage)
-                    emitAssignmentMismatchTelemetry(mismatch)
-                    if (assignment.localConfigId == null) {
-                        throw InferenceModelNotConfiguredException(mismatch.userMessage)
-                    }
-                    // Fallback to on-device logic below only when a local config is also assigned.
-                } else {
-                    val requestHeaders = buildRequestHeaders(apiCreds.provider, apiConfig.customHeaders)
-                    val resolvedBaseUrl = apiCreds.baseUrl?.takeIf { it.isNotBlank() } ?: apiCreds.provider.defaultBaseUrl()
-                    val requestedIdentity =
-                        createApiIdentity(
-                            modelType = modelType,
-                            apiConfig = apiConfig,
-                            apiCredentials = apiCreds,
-                            apiKey = apiKey,
-                            requestHeaders = requestHeaders,
-                            resolvedBaseUrl = resolvedBaseUrl,
-                        )
-
-                    return mutex.withLock {
-                        if (activeIdentities[modelType] == requestedIdentity) {
-                            return@withLock requireNotNull(activeServices[modelType]) {
-                                "Active service for $modelType was checked present above"
-                            }
+                when (val resolution = apiAssignmentResolver.resolve(modelType, apiConfigId)) {
+                    is ApiAssignmentResolution.Mismatch -> {
+                        val isTerminalFailure = assignment.localConfigId == null
+                        apiAssignmentResolver.reportMismatch(resolution, isTerminalFailure = isTerminalFailure)
+                        if (isTerminalFailure) {
+                            throw InferenceModelNotConfiguredException(resolution.userMessage)
                         }
-
-                        removeServiceFor(modelType)
-
-                        val newService =
-                            buildUncachedApiService(
-                                apiConfig = apiConfig,
-                                apiCreds = apiCreds,
-                                apiKey = apiKey,
-                                requestHeaders = requestHeaders,
-                                resolvedBaseUrl = resolvedBaseUrl,
-                                modelType = modelType,
-                            )
-
-                        val finalService = wrapWithRustLoop(newService, apiCreds.provider.name, modelType)
-                        activeServices[modelType] = finalService
-                        activeIdentities[modelType] = requestedIdentity
-                        return finalService
+                        // Fallback to on-device logic below only when a local config is also assigned.
+                    }
+                    is ApiAssignmentResolution.Resolved -> {
+                        return resolveOrCreateApiService(modelType, resolution)
                     }
                 }
             }
@@ -756,65 +680,48 @@ class InferenceFactoryImpl
                 service
             }
 
-        private data class ApiAssignmentMismatch(
-            val errorType: OperationErrorType,
-            val logMessage: String,
-            val userMessage: String,
-        )
-
-        private fun describeApiAssignmentMismatch(
+        private suspend fun resolveOrCreateApiService(
             modelType: ModelType,
-            apiConfigId: ApiModelConfigurationId,
-            apiConfig: ApiModelConfiguration?,
-            apiCreds: ApiCredentials?,
-            apiKey: String?,
-        ): ApiAssignmentMismatch {
-            val detail =
-                "modelType=$modelType apiConfigId=${apiConfigId.value} " +
-                    "configPresent=${apiConfig != null} credsPresent=${apiCreds != null} " +
-                    "provider=${apiCreds?.provider?.name ?: "none"} keyPresent=${apiKey != null}"
-            return when {
-                apiConfig == null ->
-                    ApiAssignmentMismatch(
-                        errorType = OperationErrorType.RESOURCE_NOT_FOUND,
-                        logMessage = "Assignment mismatch: API configuration missing ($detail)",
-                        userMessage = "Assigned API model configuration for $modelType could not be found.",
-                    )
-                apiCreds == null ->
-                    ApiAssignmentMismatch(
-                        errorType = OperationErrorType.RESOURCE_NOT_FOUND,
-                        logMessage = "Assignment mismatch: API credentials missing ($detail)",
-                        userMessage = "Assigned API credentials for $modelType could not be found.",
-                    )
-                else ->
-                    ApiAssignmentMismatch(
-                        errorType = OperationErrorType.AUTH_UNAUTHENTICATED,
-                        logMessage = "Assignment mismatch: API key missing ($detail)",
-                        userMessage =
-                            "API key is missing for $modelType (${apiCreds.provider.displayName}). " +
-                                "Re-enter your API key in Settings.",
-                    )
-            }
-        }
-
-        private suspend fun emitAssignmentMismatchTelemetry(mismatch: ApiAssignmentMismatch) {
-            try {
-                telemetryEventPort.emitOperationOutcome(
-                    OperationOutcome(
-                        eventId = UUID.randomUUID().toString(),
-                        timestampMs = System.currentTimeMillis(),
-                        operationName = "inference.assignment_resolve",
-                        outcome = OperationOutcomeKind.FAILURE,
-                        failureClass = FailureClassification.EXCEPTIONAL,
-                        errorType = mismatch.errorType,
-                        errorMessage = mismatch.logMessage,
-                        isTerminal = true,
-                    ),
+            resolved: ApiAssignmentResolution.Resolved,
+        ): LlmInferencePort {
+            val apiConfig = resolved.apiConfig
+            val apiCreds = resolved.apiCreds
+            val apiKey = resolved.apiKey
+            val requestHeaders = buildRequestHeaders(apiCreds.provider, apiConfig.customHeaders)
+            val resolvedBaseUrl = apiCreds.baseUrl?.takeIf { it.isNotBlank() } ?: apiCreds.provider.defaultBaseUrl()
+            val requestedIdentity =
+                createApiIdentity(
+                    modelType = modelType,
+                    apiConfig = apiConfig,
+                    apiCredentials = apiCreds,
+                    apiKey = apiKey,
+                    requestHeaders = requestHeaders,
+                    resolvedBaseUrl = resolvedBaseUrl,
                 )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (ignored: Exception) {
-                // Telemetry persistence failure must never mask the primary configuration error.
+
+            return mutex.withLock {
+                if (activeIdentities[modelType] == requestedIdentity) {
+                    return@withLock requireNotNull(activeServices[modelType]) {
+                        "Active service for $modelType was checked present above"
+                    }
+                }
+
+                removeServiceFor(modelType)
+
+                val newService =
+                    buildUncachedApiService(
+                        apiConfig = apiConfig,
+                        apiCreds = apiCreds,
+                        apiKey = apiKey,
+                        requestHeaders = requestHeaders,
+                        resolvedBaseUrl = resolvedBaseUrl,
+                        modelType = modelType,
+                    )
+
+                val finalService = wrapWithRustLoop(newService, apiCreds.provider.name, modelType)
+                activeServices[modelType] = finalService
+                activeIdentities[modelType] = requestedIdentity
+                return@withLock finalService
             }
         }
 
