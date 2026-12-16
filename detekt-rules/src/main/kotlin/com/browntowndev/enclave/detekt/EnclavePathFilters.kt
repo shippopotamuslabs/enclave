@@ -34,6 +34,22 @@ internal object EnclavePathFilters {
 
     fun isMainSource(path: String): Boolean = path.contains("/src/main/", ignoreCase = true)
 
+    /** Enforced feature/app sources under `src/main`. */
+    fun isEnforcedMain(path: String): Boolean = isEnforced(path) && isMainSource(path)
+
+    /**
+     * True when [path] ends with one of [suffixes] after backslash
+     * normalization. Matching is case-sensitive; callers that need
+     * ignore-case keep their own check.
+     */
+    fun isAllowlistedFile(
+        path: String,
+        suffixes: Set<String>,
+    ): Boolean {
+        val normalized = path.replace('\\', '/')
+        return suffixes.any { suffix -> normalized.endsWith(suffix) }
+    }
+
     fun isDomainMain(path: String): Boolean = path.contains("/core/domain/src/main/", ignoreCase = true)
 
     fun isApplicationMain(path: String): Boolean = path.contains("/core/application/src/main/", ignoreCase = true)
