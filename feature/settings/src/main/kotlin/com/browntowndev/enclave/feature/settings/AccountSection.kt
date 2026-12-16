@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -50,139 +51,170 @@ fun AccountSection(
             onOpenSubscription = onOpenSubscription,
         )
         when (authState) {
-            is AuthStateUi.Authenticated -> {
-                EnclavePanel {
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        if (authState.user.photoUrl != null) {
-                            AsyncImage(
-                                model = authState.user.photoUrl,
-                                contentDescription = "Profile picture",
-                                modifier =
-                                    Modifier
-                                        .size(40.dp)
-                                        .clip(EnclaveThemeAccessor.shapes.pillShape),
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.AccountCircle,
-                                contentDescription = null,
-                                modifier = Modifier.size(40.dp),
-                                tint = EnclaveThemeAccessor.colors.textMuted,
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = authState.user.displayName ?: "User",
-                                style = EnclaveThemeAccessor.spec.typography.bodyLarge,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            authState.user.email?.let { email ->
-                                Text(
-                                    text = email,
-                                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                                    color = EnclaveThemeAccessor.colors.textMuted,
-                                )
-                            }
-                        }
-                        EnclaveIconButton(
-                            onClick = onLogoutClick,
-                            icon = Icons.Default.Logout,
-                            contentDescription = "Logout",
-                        )
-                    }
-                    when (syncIndexingStatus) {
-                        SyncIndexingStatusUi.Idle -> Unit
-                        is SyncIndexingStatusUi.Running -> {
-                            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                                Text(
-                                    text = syncIndexingStatus.label,
-                                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                                    color = EnclaveThemeAccessor.colors.accent,
-                                    modifier = Modifier.padding(bottom = 8.dp),
-                                )
-                                val fraction = syncIndexingStatus.progressFraction
-                                if (fraction != null) {
-                                    LinearProgressIndicator(
-                                        progress = { fraction },
-                                        modifier = Modifier.fillMaxWidth().height(4.dp),
-                                        color = EnclaveThemeAccessor.colors.accent,
-                                        trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
-                                    )
-                                } else {
-                                    LinearProgressIndicator(
-                                        modifier = Modifier.fillMaxWidth().height(4.dp),
-                                        color = EnclaveThemeAccessor.colors.accent,
-                                        trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(8.dp))
-                            }
-                        }
-                        is SyncIndexingStatusUi.Failed -> {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = syncIndexingStatus.message,
-                                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                                    color = EnclaveThemeAccessor.colors.error,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                EnclaveTextButton(
-                                    text = "Retry",
-                                    onClick = onRetrySyncClick,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            is AuthStateUi.Authenticated ->
+                AuthenticatedAccountPanel(
+                    authState = authState,
+                    syncIndexingStatus = syncIndexingStatus,
+                    onLogoutClick = onLogoutClick,
+                    onRetrySyncClick = onRetrySyncClick,
+                )
             AuthStateUi.Unauthenticated -> {
                 GoogleSignInButton(onClick = onLoginClick)
             }
             AuthStateUi.Loading -> {
-                EnclavePanel {
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                    ) {
-                        Text(text = "Loading account...")
-                    }
+                SettingsAccountPanel {
+                    Text(text = "Loading account...")
                 }
             }
             is AuthStateUi.Error -> {
-                EnclavePanel {
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "Error: ${authState.message}",
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                        EnclaveIconButton(
-                            onClick = onLoginClick,
-                            icon = Icons.Default.AccountCircle,
-                            contentDescription = "Retry Login",
-                        )
-                    }
+                SettingsAccountPanel(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Error: ${authState.message}",
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                    EnclaveIconButton(
+                        onClick = onLoginClick,
+                        icon = Icons.Default.AccountCircle,
+                        contentDescription = "Retry Login",
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AuthenticatedAccountPanel(
+    authState: AuthStateUi.Authenticated,
+    syncIndexingStatus: SyncIndexingStatusUi,
+    onLogoutClick: () -> Unit,
+    onRetrySyncClick: () -> Unit,
+) {
+    SettingsAccountPanel(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        belowRow = {
+            AccountSyncStatus(
+                syncIndexingStatus = syncIndexingStatus,
+                onRetrySyncClick = onRetrySyncClick,
+            )
+        },
+    ) {
+        if (authState.user.photoUrl != null) {
+            AsyncImage(
+                model = authState.user.photoUrl,
+                contentDescription = "Profile picture",
+                modifier =
+                    Modifier
+                        .size(40.dp)
+                        .clip(EnclaveThemeAccessor.shapes.pillShape),
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Default.AccountCircle,
+                contentDescription = null,
+                modifier = Modifier.size(40.dp),
+                tint = EnclaveThemeAccessor.colors.textMuted,
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = authState.user.displayName ?: "User",
+                style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            authState.user.email?.let { email ->
+                Text(
+                    text = email,
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                )
+            }
+        }
+        EnclaveIconButton(
+            onClick = onLogoutClick,
+            icon = Icons.Default.Logout,
+            contentDescription = "Logout",
+        )
+    }
+}
+
+@Composable
+private fun AccountSyncStatus(
+    syncIndexingStatus: SyncIndexingStatusUi,
+    onRetrySyncClick: () -> Unit,
+) {
+    when (syncIndexingStatus) {
+        SyncIndexingStatusUi.Idle -> Unit
+        is SyncIndexingStatusUi.Running -> {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text(
+                    text = syncIndexingStatus.label,
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.accent,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                val fraction = syncIndexingStatus.progressFraction
+                if (fraction != null) {
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.fillMaxWidth().height(4.dp),
+                        color = EnclaveThemeAccessor.colors.accent,
+                        trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().height(4.dp),
+                        color = EnclaveThemeAccessor.colors.accent,
+                        trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+        }
+        is SyncIndexingStatusUi.Failed -> {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = syncIndexingStatus.message,
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.error,
+                    modifier = Modifier.weight(1f),
+                )
+                EnclaveTextButton(
+                    text = "Retry",
+                    onClick = onRetrySyncClick,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SettingsAccountPanel(
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
+    verticalAlignment: Alignment.Vertical = Alignment.Top,
+    belowRow: (@Composable () -> Unit)? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    EnclavePanel {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = verticalAlignment,
+            horizontalArrangement = horizontalArrangement,
+            content = content,
+        )
+        if (belowRow != null) {
+            belowRow()
         }
     }
 }

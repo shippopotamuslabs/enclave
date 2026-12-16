@@ -31,6 +31,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetTabRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveThemeChip
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
@@ -218,7 +219,7 @@ private fun WebSearchTabContent(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ThemeOption(
+                EnclaveThemeChip(
                     text = "Tavily",
                     selected = searchState.selectedProvider == SearchProviderUi.TAVILY,
                     onClick = {
@@ -228,7 +229,7 @@ private fun WebSearchTabContent(
                     },
                     modifier = Modifier.weight(1f),
                 )
-                ThemeOption(
+                EnclaveThemeChip(
                     text = "Exa",
                     selected = searchState.selectedProvider == SearchProviderUi.EXA,
                     onClick = {
