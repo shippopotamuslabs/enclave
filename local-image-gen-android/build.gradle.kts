@@ -58,6 +58,7 @@ android {
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
+                rootProject.file("config/proguard/dont-obfuscate.pro"),
             )
         }
     }

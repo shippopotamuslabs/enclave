@@ -111,13 +111,14 @@ android {
             }
             signingConfig = signingConfigs.getByName("release")
             // ENC-912: R8 shrink + optimize, including unused resources,
-            // but never rename. -dontobfuscate lives in proguard-rules.pro;
+            // but never rename (shared config/proguard/dont-obfuscate.pro);
             // res/raw/keep.xml keeps the one string looked up by name.
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
+                rootProject.file("config/proguard/dont-obfuscate.pro"),
             )
             installation {
                 // Disable for dev testing on Android 15+ to avoid INSTALL_BASELINE_PROFILE_FAILED

@@ -10,8 +10,6 @@ android {
 
     defaultConfig {
         minSdk = 34
-        // ENC-912: JniLlamaEngine keeps ship to the consuming app's R8 run.
-        consumerProguardFiles("consumer-rules.pro")
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -31,7 +29,8 @@ android {
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
+                "proguard-rules.pro",
+                rootProject.file("config/proguard/dont-obfuscate.pro")
             )
         }
     }

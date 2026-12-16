@@ -12,6 +12,8 @@ android {
 
     defaultConfig {
         minSdk = 34
+        // ENC-643: JniLlamaEngine keeps ship to the consuming app's R8 run.
+        consumerProguardFiles("consumer-rules.pro")
     }
 
     buildFeatures {
