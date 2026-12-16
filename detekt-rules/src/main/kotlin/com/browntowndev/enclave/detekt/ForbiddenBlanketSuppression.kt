@@ -203,14 +203,13 @@ class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
 
         /**
          * Pre-existing ViewModel complexity suppressions on `main`.
-         * ENC-797 and ENC-884 empty this set. Do not grow it.
+         * ENC-797, ENC-884, and ENC-898 empty this set. Do not grow it.
          */
         private val VIEW_MODEL_COMPLEXITY_ALLOWLIST =
             setOf(
                 "/feature/chat/ChatViewModel.kt",
                 "/feature/settings/SettingsViewModel.kt",
                 "/presentation/MainViewModel.kt",
-                "/feature/studio/MultimodalViewModel.kt",
             )
 
         /** One rule exempted in one file (matched by path suffix). */

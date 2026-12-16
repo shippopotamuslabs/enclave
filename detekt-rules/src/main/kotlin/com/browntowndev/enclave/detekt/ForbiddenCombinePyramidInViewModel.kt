@@ -126,13 +126,12 @@ class ForbiddenCombinePyramidInViewModel(config: Config) : Rule(config) {
 
         /**
          * Pre-existing combine pyramids on `main`.
-         * ChatViewModel has 10 calls; MultimodalViewModel has 15.
+         * ChatViewModel has 10 calls. Studio's pyramid moved out of the ViewModel (ENC-898).
          * Do not grow this set.
          */
         private val ALLOWED_FILE_SUFFIXES =
             setOf(
                 "/feature/chat/ChatViewModel.kt",
-                "/feature/studio/MultimodalViewModel.kt",
             )
     }
 }
