@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.mappers.*
 import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
+import com.browntowndev.enclave.core.infrastructure.data.security.decryptApiCredentialsKey
 import com.browntowndev.enclave.domain.model.chat.*
 import com.browntowndev.enclave.domain.model.config.*
 import com.browntowndev.enclave.domain.model.inference.*
@@ -102,15 +103,42 @@ internal class ApiCredentialsSyncHandler(
         val existing = ctx.daos.apiCredentialsDao.getById(entity.id)
         if (existing == null || entity.updatedAt >= existing.updatedAt) {
             ctx.daos.apiCredentialsDao.upsert(entity.copy(pendingSync = 0))
+            if (existing != null &&
+                existing.credentialAlias.isNotBlank() &&
+                existing.credentialAlias != entity.credentialAlias
+            ) {
+                ctx.apiKeyManager.deleteFromRemote(existing.credentialAlias)
+            }
+            syncApiKeyCache(entity)
         } else {
             ctx.loggingPort.debug(
                 FirestoreSyncContext.TAG,
                 "ApiCredentials ${entity.id.value} local is newer or same age, skipping remote update",
             )
+            if (existing.credentialAlias.isNotBlank() && !ctx.apiKeyManager.has(existing.credentialAlias)) {
+                syncApiKeyCache(existing)
+            }
         }
     }
 
+    private fun syncApiKeyCache(entity: ApiCredentialsEntity) {
+        if (entity.deleted) {
+            if (entity.credentialAlias.isNotBlank()) {
+                ctx.apiKeyManager.deleteFromRemote(entity.credentialAlias)
+            }
+            return
+        }
+        if (entity.credentialAlias.isBlank()) return
+        val plaintext = decryptApiCredentialsKey(entity, ctx.cryptoManager) ?: return
+        ctx.apiKeyManager.saveFromRemote(entity.credentialAlias, plaintext)
+    }
+
     override suspend fun deleteLocal(id: String) {
-        ctx.daos.apiCredentialsDao.softDeleteById(ApiCredentialsId(id))
+        val credentialId = ApiCredentialsId(id)
+        val existing = ctx.daos.apiCredentialsDao.getById(credentialId)
+        if (existing != null && existing.credentialAlias.isNotBlank()) {
+            ctx.apiKeyManager.deleteFromRemote(existing.credentialAlias)
+        }
+        ctx.daos.apiCredentialsDao.softDeleteById(credentialId)
     }
 }

@@ -118,6 +118,14 @@ class InferenceFactoryImpl
             private const val OPENROUTER_TITLE_MAX_LENGTH = 128
         }
 
+        private val apiAssignmentResolver =
+            ApiAssignmentResolver(
+                apiModelRepository = apiModelRepository,
+                apiKeyProvider = apiKeyProvider,
+                loggingPort = loggingPort,
+                telemetryEventPort = telemetryEventPort,
+            )
+
         private sealed interface ServiceIdentity {
             data class Api(
                 val modelType: ModelType,
@@ -389,101 +397,30 @@ class InferenceFactoryImpl
                 val apiConfigId =
                     assignment.apiConfigId
                         ?: throw InferenceModelNotConfiguredException("Vision slot is API-only and requires an API configuration.")
-                val apiConfig = apiModelRepository.getConfigurationById(apiConfigId)
-                val apiCreds = apiConfig?.let { apiModelRepository.getCredentialsById(it.apiCredentialsId) }
-                val apiKey = apiCreds?.let { apiKeyProvider.getApiKey(it.credentialAlias) }
-
-                if (apiConfig == null || apiCreds == null || apiKey == null) {
-                    throw InferenceModelNotConfiguredException("Vision slot requires a configured API vision model and credentials.")
-                }
-
-                val requestHeaders = buildRequestHeaders(apiCreds.provider, apiConfig.customHeaders)
-                val resolvedBaseUrl = apiCreds.baseUrl?.takeIf { it.isNotBlank() } ?: apiCreds.provider.defaultBaseUrl()
-                val requestedIdentity =
-                    createApiIdentity(
-                        modelType = modelType,
-                        apiConfig = apiConfig,
-                        apiCredentials = apiCreds,
-                        apiKey = apiKey,
-                        requestHeaders = requestHeaders,
-                        resolvedBaseUrl = resolvedBaseUrl,
-                    )
-
-                return mutex.withLock {
-                    if (activeIdentities[modelType] == requestedIdentity) {
-                        return@withLock requireNotNull(activeServices[modelType]) {
-                            "Active service for $modelType was checked present above"
-                        }
+                when (val resolution = apiAssignmentResolver.resolve(modelType, apiConfigId)) {
+                    is ApiAssignmentResolution.Mismatch -> {
+                        apiAssignmentResolver.reportMismatch(resolution, isTerminalFailure = true)
+                        throw InferenceModelNotConfiguredException(resolution.userMessage)
                     }
-
-                    removeServiceFor(modelType)
-
-                    val newService =
-                        buildUncachedApiService(
-                            apiConfig = apiConfig,
-                            apiCreds = apiCreds,
-                            apiKey = apiKey,
-                            requestHeaders = requestHeaders,
-                            resolvedBaseUrl = resolvedBaseUrl,
-                            modelType = modelType,
-                        )
-
-                    val finalService = wrapWithRustLoop(newService, apiCreds.provider.name, modelType)
-                    activeServices[modelType] = finalService
-                    activeIdentities[modelType] = requestedIdentity
-                    return finalService
+                    is ApiAssignmentResolution.Resolved -> {
+                        return resolveOrCreateApiService(modelType, resolution)
+                    }
                 }
             }
 
             val apiConfigId = assignment.apiConfigId
             if (apiConfigId != null) {
-                val apiConfig = apiModelRepository.getConfigurationById(apiConfigId)
-                val apiCreds = apiConfig?.let { apiModelRepository.getCredentialsById(it.apiCredentialsId) }
-                val apiKey = apiCreds?.let { apiKeyProvider.getApiKey(it.credentialAlias) }
-
-                if (apiConfig == null || apiCreds == null || apiKey == null) {
-                    @Suppress("MaxLineLength")
-                    loggingPort.error(
-                        TAG,
-                        "Missing API configuration or credentials for $modelType. Config: ${apiConfig?.id}, Creds: ${apiCreds?.id}, Key present: ${apiKey != null}",
-                    )
-                    // Fallback to on-device logic below if we somehow have both set, though UI shouldn't allow this
-                } else {
-                    val requestHeaders = buildRequestHeaders(apiCreds.provider, apiConfig.customHeaders)
-                    val resolvedBaseUrl = apiCreds.baseUrl?.takeIf { it.isNotBlank() } ?: apiCreds.provider.defaultBaseUrl()
-                    val requestedIdentity =
-                        createApiIdentity(
-                            modelType = modelType,
-                            apiConfig = apiConfig,
-                            apiCredentials = apiCreds,
-                            apiKey = apiKey,
-                            requestHeaders = requestHeaders,
-                            resolvedBaseUrl = resolvedBaseUrl,
-                        )
-
-                    return mutex.withLock {
-                        if (activeIdentities[modelType] == requestedIdentity) {
-                            return@withLock requireNotNull(activeServices[modelType]) {
-                                "Active service for $modelType was checked present above"
-                            }
+                when (val resolution = apiAssignmentResolver.resolve(modelType, apiConfigId)) {
+                    is ApiAssignmentResolution.Mismatch -> {
+                        val isTerminalFailure = assignment.localConfigId == null
+                        apiAssignmentResolver.reportMismatch(resolution, isTerminalFailure = isTerminalFailure)
+                        if (isTerminalFailure) {
+                            throw InferenceModelNotConfiguredException(resolution.userMessage)
                         }
-
-                        removeServiceFor(modelType)
-
-                        val newService =
-                            buildUncachedApiService(
-                                apiConfig = apiConfig,
-                                apiCreds = apiCreds,
-                                apiKey = apiKey,
-                                requestHeaders = requestHeaders,
-                                resolvedBaseUrl = resolvedBaseUrl,
-                                modelType = modelType,
-                            )
-
-                        val finalService = wrapWithRustLoop(newService, apiCreds.provider.name, modelType)
-                        activeServices[modelType] = finalService
-                        activeIdentities[modelType] = requestedIdentity
-                        return finalService
+                        // Fallback to on-device logic below only when a local config is also assigned.
+                    }
+                    is ApiAssignmentResolution.Resolved -> {
+                        return resolveOrCreateApiService(modelType, resolution)
                     }
                 }
             }
@@ -742,6 +679,51 @@ class InferenceFactoryImpl
             } else {
                 service
             }
+
+        private suspend fun resolveOrCreateApiService(
+            modelType: ModelType,
+            resolved: ApiAssignmentResolution.Resolved,
+        ): LlmInferencePort {
+            val apiConfig = resolved.apiConfig
+            val apiCreds = resolved.apiCreds
+            val apiKey = resolved.apiKey
+            val requestHeaders = buildRequestHeaders(apiCreds.provider, apiConfig.customHeaders)
+            val resolvedBaseUrl = apiCreds.baseUrl?.takeIf { it.isNotBlank() } ?: apiCreds.provider.defaultBaseUrl()
+            val requestedIdentity =
+                createApiIdentity(
+                    modelType = modelType,
+                    apiConfig = apiConfig,
+                    apiCredentials = apiCreds,
+                    apiKey = apiKey,
+                    requestHeaders = requestHeaders,
+                    resolvedBaseUrl = resolvedBaseUrl,
+                )
+
+            return mutex.withLock {
+                if (activeIdentities[modelType] == requestedIdentity) {
+                    return@withLock requireNotNull(activeServices[modelType]) {
+                        "Active service for $modelType was checked present above"
+                    }
+                }
+
+                removeServiceFor(modelType)
+
+                val newService =
+                    buildUncachedApiService(
+                        apiConfig = apiConfig,
+                        apiCreds = apiCreds,
+                        apiKey = apiKey,
+                        requestHeaders = requestHeaders,
+                        resolvedBaseUrl = resolvedBaseUrl,
+                        modelType = modelType,
+                    )
+
+                val finalService = wrapWithRustLoop(newService, apiCreds.provider.name, modelType)
+                activeServices[modelType] = finalService
+                activeIdentities[modelType] = requestedIdentity
+                return@withLock finalService
+            }
+        }
 
         private suspend fun removeServiceFor(modelType: ModelType) {
             val currentIdentity = activeIdentities[modelType] ?: return

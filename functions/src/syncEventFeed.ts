@@ -71,6 +71,7 @@ export const BACKFILL_COLLECTION_ORDER: ReadonlyArray<string> = Object.freeze([
     'chats',
     'memories',
     'api_credentials',
+    'api_keys',
     'local_models',
     'utility_models',
     'tts_providers',
@@ -88,7 +89,6 @@ export const BACKFILL_COLLECTION_ORDER: ReadonlyArray<string> = Object.freeze([
     'local_model_configs',
     'api_model_configs',
     'default_models',
-    'api_keys',
     'studio_gallery',
 ]);
 

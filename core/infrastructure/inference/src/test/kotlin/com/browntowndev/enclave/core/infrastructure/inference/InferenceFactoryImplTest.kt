@@ -34,6 +34,9 @@ import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.google.genai.Client
 import com.openai.client.OpenAIClient
 import io.mockk.mockk
@@ -67,6 +70,7 @@ class InferenceFactoryImplTest {
     private val anthropicClient = mockk<AnthropicClient>(relaxed = true)
     private val googleClient = mockk<Client>(relaxed = true)
     private val embeddingEnginePort: EmbeddingEnginePort = FakeEmbeddingEngine()
+    private val telemetryEventPort = FakeTelemetryEventPort()
 
     private lateinit var factory: InferenceFactoryImpl
 
@@ -99,7 +103,7 @@ class InferenceFactoryImplTest {
                 toolEnvelopeParserPort = FakeToolEnvelopeParserPort(),
                 toolStreamGatePort = FakeToolStreamGatePort(),
                 telemetrySupport = testInferenceTelemetrySupport(),
-                telemetryEventPort = FakeTelemetryEventPort(),
+                telemetryEventPort = telemetryEventPort,
                 embeddingEnginePort = embeddingEnginePort,
                 toolSearchResolverPort = FakeToolSearchResolverPort(),
                 monotonicToolActivation = InMemoryMonotonicToolActivationStore(),
@@ -830,6 +834,154 @@ class InferenceFactoryImplTest {
 
             assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
             assertEquals("No local or API config assigned for FAST", thrown?.message)
+        }
+
+    @Test
+    fun `withInferenceService fails loudly with auth telemetry instead of misleading no-config error when API key is missing`() =
+        runTest {
+            val credentials = apiCredentials(provider = ApiProvider.OPENROUTER, id = ApiCredentialsId("cred-fast"))
+            val apiConfig =
+                apiModelConfiguration(
+                    id = ApiModelConfigurationId("cfg-fast"),
+                    apiCredentialsId = credentials.id,
+                    modelId = "muse-ember-1.1",
+                    displayName = "Muse Ember 1.1",
+                )
+            apiModelRepository.seedCredentials(listOf(credentials))
+            apiModelRepository.seedConfigurations(listOf(apiConfig))
+            defaultModelRepository.seed(
+                DefaultModelAssignment(
+                    modelType = ModelType.FAST,
+                    apiConfigId = apiConfig.id,
+                ),
+            )
+
+            val thrown =
+                runCatching {
+                    factory.withInferenceService(ModelType.FAST) { it }
+                }.exceptionOrNull()
+
+            assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
+            assertTrue(
+                thrown?.message?.contains("API key is missing for FAST") == true,
+                "Expected explicit missing-API-key message, got: ${thrown?.message}",
+            )
+            assertTrue(
+                loggingPort.errorCalls.any { it.message.contains("Assignment mismatch: API key missing") },
+            )
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("inference.assignment_resolve", outcome.operationName)
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
+            assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
+        }
+
+    @Test
+    fun `withInferenceService fails loudly with resource-not-found telemetry when API config is missing`() =
+        runTest {
+            defaultModelRepository.seed(
+                DefaultModelAssignment(
+                    modelType = ModelType.FAST,
+                    apiConfigId = ApiModelConfigurationId("missing-api-config"),
+                ),
+            )
+
+            val thrown =
+                runCatching {
+                    factory.withInferenceService(ModelType.FAST) { it }
+                }.exceptionOrNull()
+
+            assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
+            assertEquals("Assigned API model configuration for FAST could not be found.", thrown?.message)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("inference.assignment_resolve", outcome.operationName)
+            assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, outcome.errorType)
+        }
+
+    @Test
+    fun `withInferenceService logs warning without terminal failure telemetry when falling back to local config`() =
+        runTest {
+            val credentials = apiCredentials(provider = ApiProvider.OPENROUTER, id = ApiCredentialsId("cred-both"))
+            val apiConfig =
+                apiModelConfiguration(
+                    id = ApiModelConfigurationId("cfg-both"),
+                    apiCredentialsId = credentials.id,
+                    modelId = "muse-ember-1.1",
+                )
+            apiModelRepository.seedCredentials(listOf(credentials))
+            apiModelRepository.seedConfigurations(listOf(apiConfig))
+            val localConfigId = LocalModelConfigurationId("local-fallback")
+            localModelRepository.seedAssetForConfig(
+                localConfigId,
+                com.browntowndev.enclave.domain.model.config.LocalModelAsset(
+                    metadata =
+                        com.browntowndev.enclave.domain.model.config.LocalModelMetadata(
+                            id = LocalModelId("1"),
+                            huggingFaceModelName = "test/model",
+                            remoteFileName = "model.gguf",
+                            localFileName = "model.gguf",
+                            sha256 = "12345",
+                            sizeInBytes = 1000L,
+                            modelFileFormat = com.browntowndev.enclave.domain.model.inference.ModelFileFormat.GGUF,
+                        ),
+                    configurations = emptyList(),
+                ),
+            )
+            defaultModelRepository.seed(
+                DefaultModelAssignment(
+                    modelType = ModelType.FAST,
+                    localConfigId = localConfigId,
+                    apiConfigId = apiConfig.id,
+                ),
+            )
+
+            val service = factory.withInferenceService(ModelType.FAST) { it }
+
+            assertTrue(service is RustLoopInferenceService)
+            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(
+                loggingPort.warningCalls.any { (_, message) ->
+                    message.contains("Assignment mismatch: API key missing") &&
+                        message.contains("falling back to assigned local configuration")
+                },
+            )
+        }
+
+    @Test
+    fun `withInferenceService fails loudly with specific mismatch telemetry when VISION API key is missing`() =
+        runTest {
+            val credentials = apiCredentials(provider = ApiProvider.OPENROUTER, id = ApiCredentialsId("cred-vision"))
+            val apiConfig =
+                apiModelConfiguration(
+                    id = ApiModelConfigurationId("cfg-vision"),
+                    apiCredentialsId = credentials.id,
+                    modelId = "vision-model",
+                    displayName = "Vision API",
+                )
+            apiModelRepository.seedCredentials(listOf(credentials))
+            apiModelRepository.seedConfigurations(listOf(apiConfig))
+            defaultModelRepository.seed(
+                DefaultModelAssignment(
+                    modelType = ModelType.VISION,
+                    apiConfigId = apiConfig.id,
+                ),
+            )
+
+            val thrown =
+                runCatching {
+                    factory.withInferenceService(ModelType.VISION) { it }
+                }.exceptionOrNull()
+
+            assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
+            assertTrue(
+                thrown?.message?.contains("API key is missing for VISION") == true,
+                "Expected explicit missing-API-key message for VISION, got: ${thrown?.message}",
+            )
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("inference.assignment_resolve", outcome.operationName)
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
+            assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
         }
 
     @Test

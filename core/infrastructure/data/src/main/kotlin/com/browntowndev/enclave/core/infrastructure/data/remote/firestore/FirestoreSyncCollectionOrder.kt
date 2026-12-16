@@ -10,6 +10,7 @@ internal object FirestoreSyncCollectionOrder {
             "chats",
             "memories",
             "api_credentials",
+            "api_keys",
             "local_models",
             "utility_models",
             "tts_providers",
@@ -27,7 +28,6 @@ internal object FirestoreSyncCollectionOrder {
             "local_model_configs",
             "api_model_configs",
             "default_models",
-            "api_keys",
             "studio_gallery",
         )
 }

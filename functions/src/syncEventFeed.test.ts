@@ -1,5 +1,7 @@
 import { expect } from 'chai';
 import 'mocha';
+import * as fs from 'fs';
+import * as path from 'path';
 import * as admin from 'firebase-admin';
 import * as functions from 'firebase-functions/v1';
 import {
@@ -235,6 +237,22 @@ describe('sync event feed (pure handlers)', () => {
         for (const collectionPath of BACKFILL_COLLECTION_ORDER) {
             expect(SYNC_FEED_ALLOWLIST).to.include(collectionPath);
         }
+    });
+
+    it('BACKFILL_COLLECTION_ORDER matches Kotlin FirestoreSyncCollectionOrder.reconciliationOrder', () => {
+        const kotlinOrderPath = path.resolve(
+            __dirname,
+            '../../core/infrastructure/data/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/data/remote/firestore/FirestoreSyncCollectionOrder.kt',
+        );
+        const kotlinSource = fs.readFileSync(kotlinOrderPath, 'utf8');
+        const listMatch = kotlinSource.match(/listOf\(([\s\S]*?)\)/);
+        expect(listMatch, 'Could not find listOf(...) in FirestoreSyncCollectionOrder.kt').to.not.equal(null);
+        const kotlinOrder = Array.from(listMatch![1].matchAll(/"([^"]+)"/g)).map((m) => m[1]);
+
+        expect(BACKFILL_COLLECTION_ORDER).to.deep.equal(kotlinOrder);
+        expect(BACKFILL_COLLECTION_ORDER.indexOf('api_keys')).to.equal(
+            BACKFILL_COLLECTION_ORDER.indexOf('api_credentials') + 1,
+        );
     });
 
     it('SCN-MUT-001 function without idempotency creates duplicate sequences and fails', async () => {

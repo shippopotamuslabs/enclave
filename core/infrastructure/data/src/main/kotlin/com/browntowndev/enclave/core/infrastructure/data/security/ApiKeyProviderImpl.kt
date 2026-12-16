@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.security
 
 import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -9,8 +11,24 @@ class ApiKeyProviderImpl
     @Inject
     constructor(
         private val apiKeyManager: ApiKeyManager,
+        private val apiCredentialsDao: ApiCredentialsDao,
+        private val cryptoManager: CryptoManagerPort,
     ) : ApiKeyProviderPort {
-        override suspend fun getApiKey(credentialAlias: String): String? = apiKeyManager.get(credentialAlias)
+        override suspend fun getApiKey(credentialAlias: String): String? {
+            val normalizedAlias = credentialAlias.trim().takeIf { it.isNotEmpty() } ?: return null
+            val cached = apiKeyManager.get(normalizedAlias)?.takeIf { it.isNotBlank() }
+            val entity = apiCredentialsDao.getByCredentialAlias(normalizedAlias)
+            if (entity != null) {
+                val decrypted = decryptApiCredentialsKey(entity, cryptoManager)
+                if (decrypted != null) {
+                    if (decrypted != cached) {
+                        apiKeyManager.saveFromRemote(normalizedAlias, decrypted)
+                    }
+                    return decrypted
+                }
+            }
+            return cached
+        }
 
         override fun saveApiKey(
             credentialAlias: String,
