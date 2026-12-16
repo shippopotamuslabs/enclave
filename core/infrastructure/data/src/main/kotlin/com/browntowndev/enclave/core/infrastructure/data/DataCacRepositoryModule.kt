@@ -1,0 +1,56 @@
+package com.browntowndev.enclave.core.infrastructure.data
+
+import com.browntowndev.enclave.application.port.cac.CacChatBindingStorePort
+import com.browntowndev.enclave.application.port.cac.CacConnectionTesterPort
+import com.browntowndev.enclave.application.port.cac.CacIdleSessionSchedulerPort
+import com.browntowndev.enclave.application.port.cac.CacPendingStopSchedulerPort
+import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
+import com.browntowndev.enclave.application.port.cac.CacSessionPort
+import com.browntowndev.enclave.application.port.security.CacCredentialPort
+import com.browntowndev.enclave.application.services.cac.CacSessionLifecycleService
+import com.browntowndev.enclave.core.infrastructure.data.cac.CacChatBindingStore
+import com.browntowndev.enclave.core.infrastructure.data.cac.CacConnectionTesterPortImpl
+import com.browntowndev.enclave.core.infrastructure.data.cac.CacSessionPortImpl
+import com.browntowndev.enclave.core.infrastructure.data.cac.WorkManagerCacIdleSessionScheduler
+import com.browntowndev.enclave.core.infrastructure.data.cac.WorkManagerCacPendingStopScheduler
+import com.browntowndev.enclave.core.infrastructure.data.security.CacCredentialPortImpl
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+/**
+ * Coding-assistant session bindings. Moved unchanged from DataModule (ENC-797).
+ */
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class DataCacRepositoryModule {
+    @Binds
+    @Singleton
+    abstract fun bindCacCredentialPort(impl: CacCredentialPortImpl): CacCredentialPort
+
+    @Binds
+    @Singleton
+    abstract fun bindCacSessionPort(impl: CacSessionPortImpl): CacSessionPort
+
+    @Binds
+    @Singleton
+    abstract fun bindCacConnectionTesterPort(impl: CacConnectionTesterPortImpl): CacConnectionTesterPort
+
+    @Binds
+    @Singleton
+    abstract fun bindCacSessionLifecyclePort(impl: CacSessionLifecycleService): CacSessionLifecyclePort
+
+    @Binds
+    @Singleton
+    abstract fun bindCacChatBindingStorePort(impl: CacChatBindingStore): CacChatBindingStorePort
+
+    @Binds
+    @Singleton
+    abstract fun bindCacPendingStopScheduler(impl: WorkManagerCacPendingStopScheduler): CacPendingStopSchedulerPort
+
+    @Binds
+    @Singleton
+    abstract fun bindCacIdleSessionScheduler(impl: WorkManagerCacIdleSessionScheduler): CacIdleSessionSchedulerPort
+}
