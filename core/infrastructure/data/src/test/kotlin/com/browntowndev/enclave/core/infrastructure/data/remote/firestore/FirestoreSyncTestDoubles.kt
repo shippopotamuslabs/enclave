@@ -314,12 +314,16 @@ internal class RecordingSyncLocalStore : FirestoreSyncLocalStore {
     val upsertCalls = mutableListOf<UpsertCall>()
     val deleteCalls = mutableListOf<Pair<String, String>>()
 
+    /** When set, upsert throws the produced failure for a (collectionPath, entityId) instead of recording it. */
+    var upsertFailure: ((collectionPath: String, entityId: String) -> Throwable?)? = null
+
     override suspend fun upsert(
         collectionPath: String,
         entityId: String,
         data: Map<String, Any?>,
         eventDeviceId: String?,
     ) {
+        upsertFailure?.invoke(collectionPath, entityId)?.let { throw it }
         upsertCalls += UpsertCall(collectionPath, entityId, data, eventDeviceId)
     }
 

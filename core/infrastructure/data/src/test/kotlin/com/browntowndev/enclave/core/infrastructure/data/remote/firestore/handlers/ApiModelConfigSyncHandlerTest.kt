@@ -136,6 +136,35 @@ class ApiModelConfigSyncHandlerTest {
             assertEquals(entity, configurationsDao.configurationsById[entity.id])
         }
 
+    @Test
+    fun `upsertLocal writes config when credentials parent is soft-deleted`() =
+        runTest {
+            val credentialsDao = FakeApiCredentialsDao()
+            credentialsDao.upsert(
+                ApiCredentialsEntity(
+                    id = ApiCredentialsId("cred-1"),
+                    displayName = "Cred",
+                    provider = ApiProvider.OPENAI,
+                    credentialAlias = "cred-alias",
+                ),
+            )
+            credentialsDao.softDeleteById(ApiCredentialsId("cred-1"), timestamp = 1L)
+            val configurationsDao = FakeApiModelConfigurationsDao()
+            val handler =
+                ApiModelConfigSyncHandler(
+                    createContext(
+                        apiCredentialsDao = credentialsDao,
+                        apiModelConfigurationsDao = configurationsDao,
+                        loggingPort = FakeLoggingPort(),
+                    ),
+                )
+            val entity = configurationEntity(modelId = "grok-4", isMultimodal = false)
+
+            handler.upsertLocal(entity, mockk(relaxed = true), overwrite = false)
+
+            assertEquals(entity, configurationsDao.configurationsById[entity.id])
+        }
+
     private fun createContext(
         apiCredentialsDao: FakeApiCredentialsDao,
         apiModelConfigurationsDao: FakeApiModelConfigurationsDao,

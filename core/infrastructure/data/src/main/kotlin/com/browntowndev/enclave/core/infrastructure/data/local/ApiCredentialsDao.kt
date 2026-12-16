@@ -19,6 +19,9 @@ interface ApiCredentialsDao {
     @Query("SELECT * FROM api_credentials WHERE id = :id AND deleted = 0")
     suspend fun getById(id: ApiCredentialsId): ApiCredentialsEntity?
 
+    @Query("SELECT * FROM api_credentials WHERE id = :id")
+    suspend fun getByIdIncludingDeleted(id: ApiCredentialsId): ApiCredentialsEntity?
+
     @Query("SELECT * FROM api_credentials WHERE credential_alias = :credentialAlias AND deleted = 0 LIMIT 1")
     suspend fun getByCredentialAlias(credentialAlias: String): ApiCredentialsEntity?
 

@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
+import android.database.sqlite.SQLiteConstraintException
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.google.firebase.firestore.DocumentSnapshot
@@ -76,11 +77,15 @@ internal open class FirestoreSyncEntityReconciler(
         var skipped = 0
         paginateCollection(userId, collectionPath) { document ->
             val data = document.data ?: return@paginateCollection
-            // Per-document containment (ENC-928): one unwritable cloud doc (e.g. a
-            // model config whose credentials parent is gone, failing the Room
-            // foreign key) is an expected outcome — record it and continue, so a
-            // single poison doc cannot abort the remaining collections or the
-            // tombstone sweep on every sync.
+            // Per-document containment, classified narrowly (ENC-928): the one
+            // expected poison-doc failure is a Room foreign-key constraint
+            // violation (e.g. a model config whose credentials parent is gone).
+            // Record it as a skipped outcome and continue, so a single poison doc
+            // cannot abort the remaining collections or the tombstone sweep on
+            // every sync. Every other failure — network re-fetch, repair
+            // write-back, decode, missing source document — is systemic or
+            // transient and must propagate, because the recovery caller advances
+            // the feed cursor once reconciliation returns normally.
             try {
                 localStore.withTransaction {
                     localStore.upsert(
@@ -93,7 +98,7 @@ internal open class FirestoreSyncEntityReconciler(
                 applied += 1
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (e: SQLiteConstraintException) {
                 skipped += 1
                 loggingPort.warning(
                     FirestoreSyncContext.TAG,
@@ -115,10 +120,23 @@ internal open class FirestoreSyncEntityReconciler(
                     localId !in cloudIds && pendingSyncLookup.pendingSync(collectionPath, localId) == 0
                 }
             for (localId in staleLocalIds) {
-                localStore.withTransaction {
-                    localStore.delete(collectionPath, localId)
+                // Same classified containment as the upsert pass (ENC-928): a
+                // constraint violation on one tombstone is an expected skip;
+                // anything else propagates.
+                try {
+                    localStore.withTransaction {
+                        localStore.delete(collectionPath, localId)
+                    }
+                    tombstones += 1
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: SQLiteConstraintException) {
+                    loggingPort.warning(
+                        FirestoreSyncContext.TAG,
+                        "Skipping tombstone delete of $collectionPath doc $localId: ${e.message}",
+                        e,
+                    )
                 }
-                tombstones += 1
             }
         }
         return tombstones

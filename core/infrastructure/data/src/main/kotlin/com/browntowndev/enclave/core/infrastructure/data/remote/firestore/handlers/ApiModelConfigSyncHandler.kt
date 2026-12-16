@@ -126,8 +126,10 @@ internal class ApiModelConfigSyncHandler(
         // The config's credentials parent is a Room foreign key: a cloud config whose
         // credentials doc no longer exists can never be written locally, and letting
         // Room throw would abort the surrounding sync (ENC-928). Skip it as an
-        // expected outcome instead.
-        if (ctx.daos.apiCredentialsDao.getById(entity.apiCredentialsId) == null) {
+        // expected outcome instead. The check includes soft-deleted rows: they still
+        // exist physically and satisfy the foreign key, so their configs stay
+        // writable (and survive a later credentials restore).
+        if (ctx.daos.apiCredentialsDao.getByIdIncludingDeleted(entity.apiCredentialsId) == null) {
             ctx.loggingPort.warning(
                 FirestoreSyncContext.TAG,
                 "ApiModelConfig ${entity.id.value} references missing ApiCredentials " +
