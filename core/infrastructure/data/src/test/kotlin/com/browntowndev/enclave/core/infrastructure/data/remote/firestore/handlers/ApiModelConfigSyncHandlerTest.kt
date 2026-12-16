@@ -4,11 +4,17 @@
 
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers
 
+import com.browntowndev.enclave.core.infrastructure.data.FakeApiCredentialsDao
+import com.browntowndev.enclave.core.infrastructure.data.FakeApiModelConfigurationsDao
+import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationEntity
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.testSyncContext
+import com.browntowndev.enclave.core.infrastructure.data.remote.testFirestoreSyncDaos
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
@@ -16,6 +22,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -71,6 +78,77 @@ class ApiModelConfigSyncHandlerTest {
         assertEquals("grok-4", entity.modelId)
         assertEquals(true, entity.isMultimodal)
     }
+
+    @Test
+    fun `upsertLocal skips config whose credentials parent is missing`() =
+        runTest {
+            val configurationsDao = FakeApiModelConfigurationsDao()
+            val loggingPort = FakeLoggingPort()
+            val handler =
+                ApiModelConfigSyncHandler(
+                    createContext(
+                        apiCredentialsDao = FakeApiCredentialsDao(),
+                        apiModelConfigurationsDao = configurationsDao,
+                        loggingPort = loggingPort,
+                    ),
+                )
+            val entity = configurationEntity(modelId = "grok-4", isMultimodal = false)
+
+            handler.upsertLocal(entity, mockk(relaxed = true), overwrite = false)
+
+            assertTrue(
+                configurationsDao.configurationsById.isEmpty(),
+                "orphaned config must not be written, was ${configurationsDao.configurationsById}",
+            )
+            assertTrue(
+                loggingPort.warningCalls.any { (_, message) ->
+                    message.contains(entity.id.value) && message.contains(entity.apiCredentialsId.value)
+                },
+                "expected a skip warning naming the config and its credentials, was ${loggingPort.warningCalls}",
+            )
+        }
+
+    @Test
+    fun `upsertLocal writes config when credentials parent exists`() =
+        runTest {
+            val credentialsDao = FakeApiCredentialsDao()
+            credentialsDao.upsert(
+                ApiCredentialsEntity(
+                    id = ApiCredentialsId("cred-1"),
+                    displayName = "Cred",
+                    provider = ApiProvider.OPENAI,
+                    credentialAlias = "cred-alias",
+                ),
+            )
+            val configurationsDao = FakeApiModelConfigurationsDao()
+            val handler =
+                ApiModelConfigSyncHandler(
+                    createContext(
+                        apiCredentialsDao = credentialsDao,
+                        apiModelConfigurationsDao = configurationsDao,
+                        loggingPort = FakeLoggingPort(),
+                    ),
+                )
+            val entity = configurationEntity(modelId = "grok-4", isMultimodal = false)
+
+            handler.upsertLocal(entity, mockk(relaxed = true), overwrite = false)
+
+            assertEquals(entity, configurationsDao.configurationsById[entity.id])
+        }
+
+    private fun createContext(
+        apiCredentialsDao: FakeApiCredentialsDao,
+        apiModelConfigurationsDao: FakeApiModelConfigurationsDao,
+        loggingPort: FakeLoggingPort,
+    ): FirestoreSyncContext =
+        testSyncContext(
+            daos =
+                testFirestoreSyncDaos(
+                    apiCredentialsDao = apiCredentialsDao,
+                    apiModelConfigurationsDao = apiModelConfigurationsDao,
+                ),
+            loggingPort = loggingPort,
+        )
 
     private fun configurationEntity(
         modelId: String,

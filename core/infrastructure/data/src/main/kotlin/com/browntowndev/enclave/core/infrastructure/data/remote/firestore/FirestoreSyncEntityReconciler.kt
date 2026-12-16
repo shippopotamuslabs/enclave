@@ -6,6 +6,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
 
@@ -38,39 +39,70 @@ internal open class FirestoreSyncEntityReconciler(
     data class ReconcileResult(
         val upsertsApplied: Int,
         val tombstonesApplied: Int,
+        val upsertsSkipped: Int = 0,
     )
 
     open suspend fun reconcileFromCloudEntitySources(userId: String): ReconcileResult {
         var upsertsApplied = 0
+        var upsertsSkipped = 0
         for (collectionPath in FirestoreSyncCollectionOrder.reconciliationOrder.filter { it in adapterLookup }) {
-            upsertsApplied += upsertCollection(userId, collectionPath)
+            val outcome = upsertCollection(userId, collectionPath)
+            upsertsApplied += outcome.applied
+            upsertsSkipped += outcome.skipped
         }
         val tombstonesApplied = tombstoneSweep(userId)
         loggingPort.warning(
             FirestoreSyncContext.TAG,
-            "Entity-source reconciliation for uid=$userId upserts=$upsertsApplied tombstones=$tombstonesApplied",
+            "Entity-source reconciliation for uid=$userId upserts=$upsertsApplied " +
+                "skipped=$upsertsSkipped tombstones=$tombstonesApplied",
         )
-        return ReconcileResult(upsertsApplied = upsertsApplied, tombstonesApplied = tombstonesApplied)
+        return ReconcileResult(
+            upsertsApplied = upsertsApplied,
+            tombstonesApplied = tombstonesApplied,
+            upsertsSkipped = upsertsSkipped,
+        )
     }
+
+    private data class UpsertPassOutcome(
+        val applied: Int,
+        val skipped: Int,
+    )
 
     private suspend fun upsertCollection(
         userId: String,
         collectionPath: String,
-    ): Int {
+    ): UpsertPassOutcome {
         var applied = 0
+        var skipped = 0
         paginateCollection(userId, collectionPath) { document ->
             val data = document.data ?: return@paginateCollection
-            localStore.withTransaction {
-                localStore.upsert(
-                    collectionPath = collectionPath,
-                    entityId = document.id,
-                    data = data,
-                    eventDeviceId = document.getString("_sync_device_id"),
+            // Per-document containment (ENC-928): one unwritable cloud doc (e.g. a
+            // model config whose credentials parent is gone, failing the Room
+            // foreign key) is an expected outcome — record it and continue, so a
+            // single poison doc cannot abort the remaining collections or the
+            // tombstone sweep on every sync.
+            try {
+                localStore.withTransaction {
+                    localStore.upsert(
+                        collectionPath = collectionPath,
+                        entityId = document.id,
+                        data = data,
+                        eventDeviceId = document.getString("_sync_device_id"),
+                    )
+                }
+                applied += 1
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                skipped += 1
+                loggingPort.warning(
+                    FirestoreSyncContext.TAG,
+                    "Skipping $collectionPath doc ${document.id} during reconciliation: ${e.message}",
+                    e,
                 )
             }
-            applied += 1
         }
-        return applied
+        return UpsertPassOutcome(applied = applied, skipped = skipped)
     }
 
     private suspend fun tombstoneSweep(userId: String): Int {

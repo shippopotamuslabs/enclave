@@ -123,6 +123,18 @@ internal class ApiModelConfigSyncHandler(
         doc: DocumentSnapshot,
         overwrite: Boolean,
     ) {
+        // The config's credentials parent is a Room foreign key: a cloud config whose
+        // credentials doc no longer exists can never be written locally, and letting
+        // Room throw would abort the surrounding sync (ENC-928). Skip it as an
+        // expected outcome instead.
+        if (ctx.daos.apiCredentialsDao.getById(entity.apiCredentialsId) == null) {
+            ctx.loggingPort.warning(
+                FirestoreSyncContext.TAG,
+                "ApiModelConfig ${entity.id.value} references missing ApiCredentials " +
+                    "${entity.apiCredentialsId.value}, skipping remote update",
+            )
+            return
+        }
         val existing = ctx.daos.apiModelConfigurationsDao.getById(entity.id)
         if (existing == null || entity.updatedAt >= existing.updatedAt) {
             ctx.daos.apiModelConfigurationsDao.upsert(entity.copy(pendingSync = 0))
