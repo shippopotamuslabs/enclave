@@ -144,13 +144,13 @@ open class FakeFalService : FalService(OkHttpClient()) {
     val cancelCalls = mutableListOf<String>()
     val downloadBytesCalls = mutableListOf<String>()
 
-    override fun runSync(apiKey: String, modelId: String, body: JsonObject, baseUrl: String?): JsonObject {
+    override suspend fun runSync(apiKey: String, modelId: String, body: JsonObject, baseUrl: String?): JsonObject {
         runSyncCalls += modelId
         failure?.let { throw it }
         return runSyncResult ?: error("FakeFalService.runSyncResult not set")
     }
 
-    override fun submitQueue(
+    override suspend fun submitQueue(
         apiKey: String,
         modelId: String,
         body: JsonObject,
@@ -166,29 +166,29 @@ open class FakeFalService : FalService(OkHttpClient()) {
         return awaitStatusStreamResult ?: error("FakeFalService.awaitStatusStreamResult not set")
     }
 
-    override fun status(apiKey: String, statusUrl: String): JsonObject {
+    override suspend fun status(apiKey: String, statusUrl: String): JsonObject {
         statusCalls += statusUrl
         failure?.let { throw it }
         return statusResult ?: error("FakeFalService.statusResult not set")
     }
 
-    override fun result(apiKey: String, responseUrl: String): JsonObject {
+    override suspend fun result(apiKey: String, responseUrl: String): JsonObject {
         resultCalls += responseUrl
         failure?.let { throw it }
         return resultResult ?: error("FakeFalService.resultResult not set")
     }
 
-    override fun cancel(apiKey: String, statusUrl: String) {
+    override suspend fun cancel(apiKey: String, statusUrl: String) {
         cancelCalls += statusUrl
     }
 
-    override fun downloadBytes(url: String, apiKey: String?): ByteArray {
+    override suspend fun downloadBytes(url: String, apiKey: String?): ByteArray {
         downloadBytesCalls += url
         failure?.let { throw it }
         return downloadBytesResult
     }
 
-    override fun resolveMediaBytes(url: String, apiKey: String?): ByteArray = resolveMediaBytesResult
+    override suspend fun resolveMediaBytes(url: String, apiKey: String?): ByteArray = resolveMediaBytesResult
 
     var mediaUrlsOverride: List<String>? = null
     var primaryMediaUrlsOverride: List<String>? = null
