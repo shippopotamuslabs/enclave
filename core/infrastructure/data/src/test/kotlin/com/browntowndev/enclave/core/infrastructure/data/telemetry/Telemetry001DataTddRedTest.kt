@@ -21,6 +21,7 @@ import com.browntowndev.enclave.application.usecase.media.ResolveAssignedMediaPr
 import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
 import com.browntowndev.enclave.application.usecase.media.SelectLocalImageGenerationBackendUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.UploadTelemetryUseCase
+import com.browntowndev.enclave.core.infrastructure.data.DataMessageDaoModule
 import com.browntowndev.enclave.core.infrastructure.data.DataModule
 import com.browntowndev.enclave.core.infrastructure.data.FakeTelemetryEventDao
 import com.browntowndev.enclave.core.infrastructure.data.artifact.ArtifactToolExecutor
@@ -392,8 +393,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `TEL-023 DataModule provides TelemetryEventDao`() {
         val provideMethod =
-            DataModule::class.memberFunctions.firstOrNull { it.name == "provideTelemetryEventDao" }
-        assertNotNull(provideMethod, "DataModule must provide TelemetryEventDao")
+            DataMessageDaoModule::class.memberFunctions.firstOrNull { it.name == "provideTelemetryEventDao" }
+        assertNotNull(provideMethod, "DataMessageDaoModule must provide TelemetryEventDao")
     }
 
     @Test
