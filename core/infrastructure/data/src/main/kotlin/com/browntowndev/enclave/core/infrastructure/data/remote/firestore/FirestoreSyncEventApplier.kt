@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
+import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
+
 /**
  * Narrow seam for the data source to dispatch ordered sync events to the applier. Tests stub
  * this interface so the production [FirestoreSyncEventApplier] stays final.
@@ -108,7 +110,11 @@ internal class FirestoreSyncEventApplier(
 
         // resolutionOrder is parents-first because the recursion appends the requested
         // document last. Apply inside a single transaction so a constraint failure rolls
-        // the whole event back.
+        // the whole event back. A handler-level Skipped outcome is a no-op on this
+        // path: required parents were resolved (and a missing parent rejected)
+        // before the transaction opened, so a skip only records that the handler
+        // chose not to write; the event still counts as applied and the sequence
+        // advances.
         localStore.withTransaction {
             for (doc in resolutionOrder) {
                 val originDeviceId =
@@ -178,19 +184,24 @@ internal interface FirestoreSyncSourceDocumentStore {
 private const val SYNC_DEVICE_ID_FIELD = "_sync_device_id"
 
 internal interface FirestoreSyncLocalStore {
+    /**
+     * Apply one remote doc locally and report the typed [UpsertLocalOutcome]:
+     * the adapter's own outcome, surfaced unchanged, so every caller (the
+     * entity reconciler, the event applier) counts a skipped doc the same way.
+     */
     suspend fun upsert(
         collectionPath: String,
         entityId: String,
         data: Map<String, Any?>,
         eventDeviceId: String? = null,
-    )
+    ): UpsertLocalOutcome
 
     suspend fun delete(
         collectionPath: String,
         entityId: String,
     )
 
-    suspend fun withTransaction(block: suspend () -> Unit)
+    suspend fun <T> withTransaction(block: suspend () -> T): T
 }
 
 private object ThrowingFirestoreSyncSourceDocumentStore : FirestoreSyncSourceDocumentStore {
@@ -204,13 +215,13 @@ private object ThrowingFirestoreSyncLocalStore : FirestoreSyncLocalStore {
         entityId: String,
         data: Map<String, Any?>,
         eventDeviceId: String?,
-    ): Unit = throw IllegalStateException("FirestoreSyncLocalStore not wired in this context")
+    ): UpsertLocalOutcome = throw IllegalStateException("FirestoreSyncLocalStore not wired in this context")
 
     override suspend fun delete(
         collectionPath: String,
         entityId: String,
     ): Unit = throw IllegalStateException("FirestoreSyncLocalStore not wired in this context")
 
-    override suspend fun withTransaction(block: suspend () -> Unit): Unit =
+    override suspend fun <T> withTransaction(block: suspend () -> T): T =
         throw IllegalStateException("FirestoreSyncLocalStore not wired in this context")
 }

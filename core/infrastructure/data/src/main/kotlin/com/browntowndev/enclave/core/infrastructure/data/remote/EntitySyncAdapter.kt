@@ -24,11 +24,17 @@ internal interface EntitySyncAdapter<RoomT> {
 
     fun fromFirestore(doc: DocumentSnapshot): RoomT?
 
+    /**
+     * Merge one remote doc into the local store and report the typed outcome.
+     * A doc the handler cannot write at all (e.g. its required parent row is
+     * absent) returns [UpsertLocalOutcome.Skipped] instead of returning
+     * silently or throwing, so callers count it as skipped — never applied.
+     */
     suspend fun upsertLocal(
         entity: RoomT,
         doc: DocumentSnapshot,
         overwrite: Boolean = false,
-    )
+    ): UpsertLocalOutcome
 
     suspend fun deleteLocal(id: String)
 
@@ -37,4 +43,20 @@ internal interface EntitySyncAdapter<RoomT> {
     fun shouldDelete(entity: RoomT): Boolean = false
 
     suspend fun repairForSync(entity: RoomT): RoomT = entity
+}
+
+/**
+ * Typed outcome of a single [EntitySyncAdapter.upsertLocal], surfaced unchanged
+ * through the local-store boundary so every caller counts a doc the same way:
+ * a handler-level skip and a store-level skip are one counted outcome with one
+ * log shape, never an applied upsert that silently wrote nothing.
+ */
+internal sealed interface UpsertLocalOutcome {
+    /** The doc was reconciled locally: written, or the merge rules kept the existing local row. */
+    data object Applied : UpsertLocalOutcome
+
+    /** The doc was not written and cannot be written as-is; [reason] names why it was skipped. */
+    data class Skipped(
+        val reason: String,
+    ) : UpsertLocalOutcome
 }

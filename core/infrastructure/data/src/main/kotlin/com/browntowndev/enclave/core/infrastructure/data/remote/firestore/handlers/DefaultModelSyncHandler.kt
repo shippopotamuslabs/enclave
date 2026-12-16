@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handl
 
 import com.browntowndev.enclave.core.infrastructure.data.local.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
+import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.mappers.*
 import com.browntowndev.enclave.domain.model.chat.*
@@ -54,7 +55,7 @@ internal class DefaultModelSyncHandler(
         entity: DefaultModelEntity,
         doc: DocumentSnapshot,
         overwrite: Boolean,
-    ) {
+    ): UpsertLocalOutcome {
         val existing = ctx.daos.defaultModelsDao.getDefault(entity.modelType)
         if (existing == null || entity.updatedAt >= existing.updatedAt) {
             ctx.daos.defaultModelsDao.upsert(entity.copy(pendingSync = 0))
@@ -64,6 +65,7 @@ internal class DefaultModelSyncHandler(
                 "DefaultModel ${entity.modelType.name} local is newer or same age, skipping remote update",
             )
         }
+        return UpsertLocalOutcome.Applied
     }
 
     override suspend fun deleteLocal(id: String) {

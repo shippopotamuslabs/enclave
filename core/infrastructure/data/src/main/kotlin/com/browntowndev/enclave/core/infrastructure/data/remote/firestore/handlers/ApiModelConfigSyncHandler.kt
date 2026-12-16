@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handl
 
 import com.browntowndev.enclave.core.infrastructure.data.local.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
+import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.mappers.*
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
@@ -122,20 +123,19 @@ internal class ApiModelConfigSyncHandler(
         entity: ApiModelConfigurationEntity,
         doc: DocumentSnapshot,
         overwrite: Boolean,
-    ) {
+    ): UpsertLocalOutcome {
         // The config's credentials parent is a Room foreign key: a cloud config whose
         // credentials doc no longer exists can never be written locally, and letting
-        // Room throw would abort the surrounding sync (ENC-928). Skip it as an
-        // expected outcome instead. The check includes soft-deleted rows: they still
+        // Room throw would abort the surrounding sync (ENC-928). Report it as a
+        // typed Skipped outcome instead; the caller counts and logs it in the one
+        // canonical skip shape. The check includes soft-deleted rows: they still
         // exist physically and satisfy the foreign key, so their configs stay
         // writable (and survive a later credentials restore).
         if (ctx.daos.apiCredentialsDao.getByIdIncludingDeleted(entity.apiCredentialsId) == null) {
-            ctx.loggingPort.warning(
-                FirestoreSyncContext.TAG,
+            return UpsertLocalOutcome.Skipped(
                 "ApiModelConfig ${entity.id.value} references missing ApiCredentials " +
-                    "${entity.apiCredentialsId.value}, skipping remote update",
+                    entity.apiCredentialsId.value,
             )
-            return
         }
         val existing = ctx.daos.apiModelConfigurationsDao.getById(entity.id)
         if (existing == null || entity.updatedAt >= existing.updatedAt) {
@@ -146,6 +146,7 @@ internal class ApiModelConfigSyncHandler(
                 "ApiModelConfig ${entity.id.value} local is newer or same age, skipping remote update",
             )
         }
+        return UpsertLocalOutcome.Applied
     }
 
     override suspend fun deleteLocal(id: String) {

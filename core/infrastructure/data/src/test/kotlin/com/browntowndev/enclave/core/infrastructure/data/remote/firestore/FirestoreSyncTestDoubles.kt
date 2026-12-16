@@ -43,6 +43,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.Messa
 import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageQueryDao
 import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageSyncCommandDao
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
+import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreSensitiveFieldRepairer
 import com.browntowndev.enclave.core.infrastructure.data.remote.testFirestoreSyncDaos
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
@@ -317,14 +318,25 @@ internal class RecordingSyncLocalStore : FirestoreSyncLocalStore {
     /** When set, upsert throws the produced failure for a (collectionPath, entityId) instead of recording it. */
     var upsertFailure: ((collectionPath: String, entityId: String) -> Throwable?)? = null
 
+    /**
+     * When set, upsert returns the produced outcome for a (collectionPath, entityId);
+     * a Skipped outcome is not recorded as an upsert call, mirroring a doc that was
+     * never written.
+     */
+    var upsertOutcome: ((collectionPath: String, entityId: String) -> UpsertLocalOutcome)? = null
+
     override suspend fun upsert(
         collectionPath: String,
         entityId: String,
         data: Map<String, Any?>,
         eventDeviceId: String?,
-    ) {
+    ): UpsertLocalOutcome {
         upsertFailure?.invoke(collectionPath, entityId)?.let { throw it }
-        upsertCalls += UpsertCall(collectionPath, entityId, data, eventDeviceId)
+        val outcome = upsertOutcome?.invoke(collectionPath, entityId) ?: UpsertLocalOutcome.Applied
+        if (outcome is UpsertLocalOutcome.Applied) {
+            upsertCalls += UpsertCall(collectionPath, entityId, data, eventDeviceId)
+        }
+        return outcome
     }
 
     override suspend fun delete(
@@ -334,9 +346,7 @@ internal class RecordingSyncLocalStore : FirestoreSyncLocalStore {
         deleteCalls += collectionPath to entityId
     }
 
-    override suspend fun withTransaction(block: suspend () -> Unit) {
-        block()
-    }
+    override suspend fun <T> withTransaction(block: suspend () -> T): T = block()
 }
 
 /** Recording [FirestoreSyncDocumentCache] subclass: records without touching Firestore. */
@@ -448,6 +458,9 @@ internal class FakeSyncAdapter<T>(
     var claimPendingCalls = 0
         private set
 
+    /** Outcome every [upsertLocal] call reports; set to a Skipped to script a handler-level skip. */
+    var upsertLocalOutcome: UpsertLocalOutcome = UpsertLocalOutcome.Applied
+
     override suspend fun claimPending() {
         claimPendingCalls++
     }
@@ -466,8 +479,9 @@ internal class FakeSyncAdapter<T>(
         entity: T,
         doc: DocumentSnapshot,
         overwrite: Boolean,
-    ) {
+    ): UpsertLocalOutcome {
         upsertLocalCalls += UpsertLocalCall(entity, overwrite)
+        return upsertLocalOutcome
     }
 
     override suspend fun deleteLocal(id: String) {

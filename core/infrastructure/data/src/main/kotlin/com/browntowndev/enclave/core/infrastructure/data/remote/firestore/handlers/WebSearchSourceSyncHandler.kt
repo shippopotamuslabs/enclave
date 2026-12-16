@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handl
 
 import com.browntowndev.enclave.core.infrastructure.data.local.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
+import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.mappers.*
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
@@ -77,7 +78,7 @@ internal class WebSearchSourceSyncHandler(
         entity: WebSearchSourceEntity,
         doc: DocumentSnapshot,
         overwrite: Boolean,
-    ) {
+    ): UpsertLocalOutcome {
         val existing = ctx.daos.webSearchSourceDao.getById(entity.id)
         if (existing == null || entity.updatedAt > existing.updatedAt) {
             ctx.daos.webSearchSourceDao.upsert(entity.copy(pendingSync = 0))
@@ -92,6 +93,7 @@ internal class WebSearchSourceSyncHandler(
                 "WebSearchSource ${entity.id} local is newer or same age, skipping remote update",
             )
         }
+        return UpsertLocalOutcome.Applied
     }
 
     override suspend fun deleteLocal(id: String) {

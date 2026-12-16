@@ -5,6 +5,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
+import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
@@ -92,7 +93,7 @@ private class EmptyPayloadAdapter : EntitySyncAdapter<String> {
         entity: String,
         doc: DocumentSnapshot,
         overwrite: Boolean,
-    ) = Unit
+    ): UpsertLocalOutcome = UpsertLocalOutcome.Applied
 
     override suspend fun deleteLocal(id: String) = Unit
 

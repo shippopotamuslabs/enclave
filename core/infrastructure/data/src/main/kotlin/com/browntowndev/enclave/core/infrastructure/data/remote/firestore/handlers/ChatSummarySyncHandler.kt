@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handl
 
 import com.browntowndev.enclave.core.infrastructure.data.local.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
+import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.mappers.*
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
@@ -62,7 +63,7 @@ internal class ChatSummarySyncHandler(
         entity: ChatSummaryEntity,
         doc: DocumentSnapshot,
         overwrite: Boolean,
-    ) {
+    ): UpsertLocalOutcome {
         val existing = ctx.daos.chatSummaryDao.getSummaryByChatIdIncludingDeletedSync(entity.chatId)
         if (existing == null || entity.updatedAt >= existing.updatedAt) {
             val merged =
@@ -78,6 +79,7 @@ internal class ChatSummarySyncHandler(
                 "ChatSummary ${entity.chatId.value} local is newer or same age, skipping remote update",
             )
         }
+        return UpsertLocalOutcome.Applied
     }
 
     override suspend fun deleteLocal(id: String) {

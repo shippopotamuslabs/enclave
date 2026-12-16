@@ -8,6 +8,7 @@ import com.browntowndev.enclave.core.infrastructure.data.FakeApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeApiModelConfigurationsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationEntity
+import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.testSyncContext
 import com.browntowndev.enclave.core.infrastructure.data.remote.testFirestoreSyncDaos
@@ -83,28 +84,27 @@ class ApiModelConfigSyncHandlerTest {
     fun `upsertLocal skips config whose credentials parent is missing`() =
         runTest {
             val configurationsDao = FakeApiModelConfigurationsDao()
-            val loggingPort = FakeLoggingPort()
             val handler =
                 ApiModelConfigSyncHandler(
                     createContext(
                         apiCredentialsDao = FakeApiCredentialsDao(),
                         apiModelConfigurationsDao = configurationsDao,
-                        loggingPort = loggingPort,
+                        loggingPort = FakeLoggingPort(),
                     ),
                 )
             val entity = configurationEntity(modelId = "grok-4", isMultimodal = false)
 
-            handler.upsertLocal(entity, mockk(relaxed = true), overwrite = false)
+            val outcome = handler.upsertLocal(entity, mockk(relaxed = true), overwrite = false)
 
             assertTrue(
                 configurationsDao.configurationsById.isEmpty(),
                 "orphaned config must not be written, was ${configurationsDao.configurationsById}",
             )
+            val skipped = outcome as? UpsertLocalOutcome.Skipped
+            assertTrue(skipped != null, "expected a typed Skipped outcome, was $outcome")
             assertTrue(
-                loggingPort.warningCalls.any { (_, message) ->
-                    message.contains(entity.id.value) && message.contains(entity.apiCredentialsId.value)
-                },
-                "expected a skip warning naming the config and its credentials, was ${loggingPort.warningCalls}",
+                skipped.reason.contains(entity.id.value) && skipped.reason.contains(entity.apiCredentialsId.value),
+                "expected the skip reason to name the config and its credentials, was ${skipped.reason}",
             )
         }
 
@@ -131,8 +131,9 @@ class ApiModelConfigSyncHandlerTest {
                 )
             val entity = configurationEntity(modelId = "grok-4", isMultimodal = false)
 
-            handler.upsertLocal(entity, mockk(relaxed = true), overwrite = false)
+            val outcome = handler.upsertLocal(entity, mockk(relaxed = true), overwrite = false)
 
+            assertEquals(UpsertLocalOutcome.Applied, outcome)
             assertEquals(entity, configurationsDao.configurationsById[entity.id])
         }
 
@@ -160,8 +161,9 @@ class ApiModelConfigSyncHandlerTest {
                 )
             val entity = configurationEntity(modelId = "grok-4", isMultimodal = false)
 
-            handler.upsertLocal(entity, mockk(relaxed = true), overwrite = false)
+            val outcome = handler.upsertLocal(entity, mockk(relaxed = true), overwrite = false)
 
+            assertEquals(UpsertLocalOutcome.Applied, outcome)
             assertEquals(entity, configurationsDao.configurationsById[entity.id])
         }
 

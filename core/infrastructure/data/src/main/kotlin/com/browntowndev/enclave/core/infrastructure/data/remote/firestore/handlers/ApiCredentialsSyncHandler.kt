@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handl
 
 import com.browntowndev.enclave.core.infrastructure.data.local.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
+import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.mappers.*
 import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
@@ -99,7 +100,7 @@ internal class ApiCredentialsSyncHandler(
         entity: ApiCredentialsEntity,
         doc: DocumentSnapshot,
         overwrite: Boolean,
-    ) {
+    ): UpsertLocalOutcome {
         val existing = ctx.daos.apiCredentialsDao.getById(entity.id)
         if (existing == null || entity.updatedAt >= existing.updatedAt) {
             ctx.daos.apiCredentialsDao.upsert(entity.copy(pendingSync = 0))
@@ -119,6 +120,7 @@ internal class ApiCredentialsSyncHandler(
                 syncApiKeyCache(existing)
             }
         }
+        return UpsertLocalOutcome.Applied
     }
 
     private fun syncApiKeyCache(entity: ApiCredentialsEntity) {

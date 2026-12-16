@@ -6,6 +6,7 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
 import android.database.sqlite.SQLiteConstraintException
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
+import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.firestore.CollectionReference
@@ -124,6 +125,57 @@ class FirestoreSyncEntityReconcilerSourceTest {
                     call.message.contains("api_model_configs") && call.message.contains("orphan-config")
                 },
                 "expected a skip warning naming the collection and doc, was ${loggingPort.warningWithThrowableCalls}",
+            )
+        }
+
+    @Test
+    fun `reconciliation counts a handler-reported skip as skipped, not applied`() =
+        runTest {
+            val localStore = RecordingSyncLocalStore()
+            localStore.upsertOutcome = { collectionPath, _ ->
+                if (collectionPath == "api_model_configs") {
+                    UpsertLocalOutcome.Skipped(
+                        "ApiModelConfig orphan-config references missing ApiCredentials missing-cred",
+                    )
+                } else {
+                    UpsertLocalOutcome.Applied
+                }
+            }
+            val loggingPort = FakeLoggingPort()
+            val reconciler =
+                reconcilerWithSnapshots(
+                    snapshotsByPath =
+                        mapOf(
+                            "users/user-1/api_credentials" to
+                                snapshotOf(listOf(document("cred-1", mapOf("provider" to "OPENAI")))),
+                            "users/user-1/api_model_configs" to
+                                snapshotOf(
+                                    listOf(
+                                        document("orphan-config", mapOf("api_credentials_id" to "missing-cred")),
+                                    ),
+                                ),
+                            "users/user-1/default_models" to
+                                snapshotOf(listOf(document("default-1", emptyMap()))),
+                        ),
+                    localStore = localStore,
+                    loggingPort = loggingPort,
+                )
+
+            val result = reconciler.reconcileFromCloudEntitySources("user-1")
+
+            assertEquals(2, result.upsertsApplied)
+            assertEquals(1, result.upsertsSkipped)
+            assertEquals(
+                listOf("api_credentials" to "cred-1", "default_models" to "default-1"),
+                localStore.upsertCalls.map { it.collectionPath to it.entityId },
+            )
+            assertTrue(
+                loggingPort.warningCalls.any { (_, message) ->
+                    message.contains("api_model_configs") &&
+                        message.contains("orphan-config") &&
+                        message.contains("missing ApiCredentials missing-cred")
+                },
+                "expected a skip warning naming the collection, doc, and reason, was ${loggingPort.warningCalls}",
             )
         }
 

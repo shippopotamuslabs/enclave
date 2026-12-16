@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handl
 
 import com.browntowndev.enclave.core.infrastructure.data.local.LiveVoiceProviderEntity
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
+import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.*
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -61,7 +62,7 @@ internal class LiveVoiceProviderSyncHandler(
         entity: LiveVoiceProviderEntity,
         doc: DocumentSnapshot,
         overwrite: Boolean,
-    ) {
+    ): UpsertLocalOutcome {
         val existing = ctx.daos.liveVoiceProviderDao.getLiveVoiceProvider(entity.id)
         if (existing == null || entity.updatedAt >= existing.updatedAt) {
             ctx.daos.liveVoiceProviderDao.upsertLiveVoiceProvider(entity.copy(pendingSync = 0))
@@ -71,6 +72,7 @@ internal class LiveVoiceProviderSyncHandler(
                 "LiveVoiceProvider ${entity.id} local is newer or same age, skipping remote update",
             )
         }
+        return UpsertLocalOutcome.Applied
     }
 
     override suspend fun deleteLocal(id: String) {
