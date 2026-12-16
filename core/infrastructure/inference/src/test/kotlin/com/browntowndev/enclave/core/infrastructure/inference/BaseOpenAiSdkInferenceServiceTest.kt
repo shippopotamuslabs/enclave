@@ -1085,6 +1085,47 @@ class BaseOpenAiSdkInferenceServiceTest {
             assertEquals("Existing system message", systemMessages[0].asSystem().contentOrThrow().asText())
         }
 
+    @Test
+    fun `completeSingleTurn does not double-prepend system message when existing system message uses cache-control parts`() =
+        runTest {
+            var capturedParams: ChatCompletionCreateParams? = null
+            val service =
+                createSingleTurnService(
+                    onParams = { capturedParams = it },
+                    response = emptyTextResponse("ok"),
+                    explicitCacheControl = true,
+                )
+
+            service.completeSingleTurn(
+                sessionMessages =
+                    listOf(
+                        AgentLoopMessage(
+                            id = "sys1",
+                            role = Role.SYSTEM,
+                            content = "Existing system message",
+                            metadataJson = "null",
+                        ),
+                        AgentLoopMessage(id = "u1", role = Role.USER, content = "hello", metadataJson = "null"),
+                    ),
+                systemPrompt = "You are a helpful assistant.",
+                availableTools = emptyList(),
+                allowToolCall = false,
+                onTextToken = {},
+                onThinkingToken = {},
+                options = GenerationOptions(reasoningBudget = 0),
+            )
+
+            val messages = requireNotNull(capturedParams).messagesOrThrow()
+            val systemMessages = messages.filter { it.isSystem() }
+            assertEquals(1, systemMessages.size, "Should not double-prepend system message")
+            val content = systemMessages[0].asSystem().contentOrThrow()
+            assertTrue(content.isArrayOfContentParts(), "Cache-controlled system message should use parts content")
+            assertEquals(
+                "Existing system message",
+                content.asArrayOfContentParts().joinToString("") { it.textOrThrow() },
+            )
+        }
+
     // ── Image attachment ─────────────────────────────────────────────────────────
 
     @Test
@@ -1320,6 +1361,7 @@ class BaseOpenAiSdkInferenceServiceTest {
         responseFailure: Throwable? = RuntimeException("force chat fallback"),
         toolStreamGatePort: ToolStreamGatePort = FakeToolStreamGatePort(),
         zaiSampling: Boolean = false,
+        explicitCacheControl: Boolean = false,
     ): BaseOpenAiSdkInferenceService =
         if (provider == "XAI") {
             TestableXaiSingleTurnService(
@@ -1344,6 +1386,7 @@ class BaseOpenAiSdkInferenceServiceTest {
                 responseFailure = responseFailure,
                 toolStreamGatePort = toolStreamGatePort,
                 zaiSampling = zaiSampling,
+                explicitCacheControl = explicitCacheControl,
             )
         }
 
@@ -1378,6 +1421,7 @@ class BaseOpenAiSdkInferenceServiceTest {
         private val responseFailure: Throwable?,
         toolStreamGatePort: ToolStreamGatePort,
         private val zaiSampling: Boolean,
+        private val explicitCacheControl: Boolean = false,
     ) : TestableBaseOpenAiSdkInferenceService(
             client = client,
             modelId = modelId,
@@ -1387,6 +1431,8 @@ class BaseOpenAiSdkInferenceServiceTest {
             loggingPort = loggingPort,
             toolStreamGatePort = toolStreamGatePort,
         ) {
+        override fun supportsExplicitCacheControl(requestModelId: String): Boolean = explicitCacheControl
+
         override fun toApiTemperature(value: Float): Double =
             if (zaiSampling) {
                 ZaiSamplingParams.toApiDouble(value)

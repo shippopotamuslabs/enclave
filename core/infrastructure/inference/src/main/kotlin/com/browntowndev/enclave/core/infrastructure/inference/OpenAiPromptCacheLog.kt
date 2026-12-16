@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.PromptCacheDiagnosticsContext
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.PromptCachePrefixDiagnostics
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.PromptCacheSidecarDiagnostics
@@ -9,11 +8,10 @@ import com.openai.models.chat.completions.ChatCompletionMessageParam
 
 /** Prompt-cache diagnostic log for one OpenAI-SDK service instance. */
 internal class OpenAiPromptCacheLog(
-    private val loggingPort: LoggingPort,
-    private val tag: String,
-    private val promptCacheDiagnosticsEnabled: () -> Boolean,
-    private val logProviderExtras: (PromptCacheDiagnosticsContext) -> Unit,
+    private val host: OpenAiPromptCacheHost,
 ) {
+    private val loggingPort get() = host.loggingPort
+    private val tag get() = host.tag
 
     /** Per-turn inputs for [logPromptCacheDiagnostics]; the scalars travel together from the single call site. */
     data class Turn(
@@ -56,7 +54,7 @@ internal class OpenAiPromptCacheLog(
         val diagnosticsContext = turn.diagnosticsContext
         val wireJsonBody = turn.wireJsonBody
         val sidecarCapture = turn.sidecarCapture
-        if (!promptCacheDiagnosticsEnabled()) {
+        if (!host.enablePromptCacheDiagnostics()) {
             return
         }
         val stateKey = openAiChatStateKey(diagnosticsContext.chatId)
@@ -190,6 +188,6 @@ internal class OpenAiPromptCacheLog(
                 "systemHash=${currentShape.systemHash} toolsHash=${currentShape.toolsHash} " +
                 "wireHead=[$wireHead]",
         )
-        logProviderExtras(diagnosticsContext)
+        host.logPromptCacheProviderExtras(diagnosticsContext)
     }
 }

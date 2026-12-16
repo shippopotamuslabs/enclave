@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.ProviderAppendOnlyContext
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.ProviderAppendOnlyContextFactory
@@ -16,9 +15,10 @@ internal fun openAiChatStateKey(chatId: ChatId?): String = openAiChatStateKeyOrN
 
 /** Per-chat append-only transcript context owned outside the inference service class. */
 internal class OpenAiAppendOnlySession(
-    private val loggingPort: LoggingPort,
-    private val tag: String,
+    private val host: OpenAiTurnLogging,
 ) {
+    private val loggingPort get() = host.loggingPort
+    private val tag get() = host.tag
 
     private val appendOnlyContexts = mutableMapOf<String, ProviderAppendOnlyContext>()
     private var activeAppendOnlyKey: String? = null
