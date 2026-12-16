@@ -35,8 +35,11 @@ classification). This file keeps Enclave examples and enforcement only.
   Test sources are out of scope.
 - `ForbiddenMutableUiState` and `ForbiddenAndroidTypesInUiState` (ENC-901):
   presentation `*UiState` / `*State` / `*Ui` data classes stay immutable
-  (`val`, read-only collections). Presentation model files must not
-  reference `android.*`, `Context`, `Drawable`, `Uri`, or `Bitmap`.
+  (`val`, read-only collections, including inferred `mutableListOf` /
+  `hashMapOf` and the other mutable collection types). Presentation
+  model files, and those state classes when they live in another
+  feature or app file, must not reference `android.*`, `Context`,
+  `Drawable`, `Uri`, or `Bitmap` (nullable and generic forms included).
   Zero allowlist; no site `@Suppress` and no
   `ForbiddenBlanketSuppression` exemption. Domain and infrastructure
   state are out of scope.

@@ -79,6 +79,61 @@ class ForbiddenAndroidTypesInUiStateTest {
     }
 
     @Test
+    fun flagsNullableAndGenericAndroidTypes() {
+        assertEquals(
+            3,
+            countFindings(
+                rule,
+                "feature/studio/src/main/kotlin/GalleryUiState.kt",
+                """
+                data class GalleryUiState(
+                    val preview: Bitmap?,
+                    val links: List<Uri>,
+                    val icon: android.graphics.drawable.Drawable?,
+                )
+                """.trimIndent(),
+            ),
+        )
+    }
+
+    @Test
+    fun flagsStateClassHostedInAScreenFile() {
+        assertEquals(
+            2,
+            countFindings(
+                rule,
+                "feature/chat/src/main/kotlin/ChatScreen.kt",
+                """
+                import android.graphics.Bitmap
+                import android.content.Context
+
+                data class ChatUiState(
+                    val preview: Bitmap,
+                )
+
+                fun label(context: Context): String = context.toString()
+                """.trimIndent(),
+            ),
+        )
+    }
+
+    @Test
+    fun flagsStateFileSuffix() {
+        assertEquals(
+            1,
+            countFindings(
+                rule,
+                "feature/studio/src/main/kotlin/GalleryState.kt",
+                """
+                data class GalleryState(
+                    val target: Uri?,
+                )
+                """.trimIndent(),
+            ),
+        )
+    }
+
+    @Test
     fun ignoresTestSources() {
         assertEquals(
             0,

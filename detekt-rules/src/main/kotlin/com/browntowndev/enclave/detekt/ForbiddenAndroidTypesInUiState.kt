@@ -7,10 +7,14 @@ import io.gitlab.arturbosch.detekt.api.Entity
 import io.gitlab.arturbosch.detekt.api.Issue
 import io.gitlab.arturbosch.detekt.api.Rule
 import io.gitlab.arturbosch.detekt.api.Severity
+import org.jetbrains.kotlin.psi.KtClass
 import org.jetbrains.kotlin.psi.KtElement
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtImportDirective
+import org.jetbrains.kotlin.psi.KtNullableType
 import org.jetbrains.kotlin.psi.KtTypeReference
+import org.jetbrains.kotlin.psi.KtUserType
+import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
 
 /**
  * Presentation models stay free of Android framework types (ENC-901).
@@ -28,29 +32,59 @@ class ForbiddenAndroidTypesInUiState(config: Config) : Rule(config) {
             debt = Debt.FIVE_MINS,
         )
 
-    private var inScope: Boolean = false
-
-    override fun visitKtFile(file: KtFile) {
-        val path = file.virtualFilePath ?: ""
-        inScope = PresentationStateTargets.isPresentationModelFile(path)
-        super.visitKtFile(file)
-    }
-
     override fun visitImportDirective(importDirective: KtImportDirective) {
         super.visitImportDirective(importDirective)
-        if (!inScope) return
-        val imported = ImportDirectiveResolution.resolve(importDirective)?.fqName ?: return
-        if (!imported.startsWith("android.")) return
-        report(importDirective, imported)
+        val file = importDirective.containingKtFile
+        val path = file.virtualFilePath ?: return
+        if (!PresentationStateTargets.isPresentationSource(path)) return
+        val resolved = ImportDirectiveResolution.resolve(importDirective) ?: return
+        if (!resolved.fqName.startsWith("android.")) return
+        val inModelFile = PresentationStateTargets.isPresentationModelFile(path)
+        if (!inModelFile && !importReachesStateClass(file, resolved)) return
+        report(importDirective, resolved.fqName)
     }
 
     override fun visitTypeReference(typeReference: KtTypeReference) {
         super.visitTypeReference(typeReference)
-        if (!inScope) return
-        val text = typeReference.text.filterNot { it.isWhitespace() }
-        val flagged = FLAGGED_SIMPLE_NAMES.firstOrNull { name -> text == name || text.endsWith(".$name") }
-        if (flagged == null && !text.startsWith("android.")) return
-        report(typeReference, flagged ?: text)
+        if (!PresentationStateTargets.isAndroidTypeScope(typeReference)) return
+        val userType = leafUserType(typeReference) ?: return
+        val referenced = userType.referencedName ?: return
+        val qualifier = userType.qualifier?.text?.filterNot { it.isWhitespace() }.orEmpty()
+        val qualified = if (qualifier.isEmpty()) referenced else "$qualifier.$referenced"
+        val matched = DomainTypeReference.firstMatchingSimpleName(referenced, FLAGGED_SIMPLE_NAMES)
+        val androidFramework = DomainTypeReference.referencesAndroidFramework(qualified)
+        if (matched == null && !androidFramework) return
+        report(typeReference, matched ?: qualified)
+    }
+
+    private fun leafUserType(typeReference: KtTypeReference): KtUserType? {
+        var current = typeReference.typeElement
+        while (current is KtNullableType) {
+            current = current.innerType
+        }
+        return current as? KtUserType
+    }
+
+    private fun importReachesStateClass(
+        file: KtFile,
+        resolved: ResolvedImport,
+    ): Boolean {
+        val stateClasses =
+            file.collectDescendantsOfType<KtClass>().filter { klass ->
+                PresentationStateTargets.isAndroidStateClass(klass.name.orEmpty())
+            }
+        if (stateClasses.isEmpty()) return false
+        return stateClasses.any { klass ->
+            klass.collectDescendantsOfType<KtTypeReference>().any { typeReference ->
+                val text = typeReference.text
+                if (resolved.isAllUnder) {
+                    DomainTypeReference.firstMatchingSimpleName(text, FLAGGED_SIMPLE_NAMES) != null ||
+                        DomainTypeReference.referencesAndroidFramework(text)
+                } else {
+                    DomainTypeReference.firstMatchingSimpleName(text, setOf(resolved.localName)) != null
+                }
+            }
+        }
     }
 
     private fun report(
@@ -70,6 +104,6 @@ class ForbiddenAndroidTypesInUiState(config: Config) : Rule(config) {
 
     companion object {
         const val RULE_ID = "ForbiddenAndroidTypesInUiState"
-        private val FLAGGED_SIMPLE_NAMES = listOf("Context", "Drawable", "Uri", "Bitmap")
+        private val FLAGGED_SIMPLE_NAMES = setOf("Context", "Drawable", "Uri", "Bitmap")
     }
 }

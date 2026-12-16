@@ -8,8 +8,10 @@ import io.gitlab.arturbosch.detekt.api.Issue
 import io.gitlab.arturbosch.detekt.api.Rule
 import io.gitlab.arturbosch.detekt.api.Severity
 import org.jetbrains.kotlin.lexer.KtTokens
+import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtClass
 import org.jetbrains.kotlin.psi.KtElement
+import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtProperty
 import org.jetbrains.kotlin.psi.KtTypeReference
 import org.jetbrains.kotlin.psi.KtValVarKeywordOwner
@@ -42,6 +44,7 @@ class ForbiddenMutableUiState(config: Config) : Rule(config) {
             reportIfMutable(
                 entity = parameter,
                 typeReference = parameter.typeReference,
+                initializer = parameter.defaultValue,
                 isVar = parameter.isVarDeclaration(),
             )
         }
@@ -49,6 +52,7 @@ class ForbiddenMutableUiState(config: Config) : Rule(config) {
             reportIfMutable(
                 entity = property,
                 typeReference = property.typeReference,
+                initializer = property.initializer,
                 isVar = property.isVarDeclaration(),
             )
         }
@@ -59,16 +63,19 @@ class ForbiddenMutableUiState(config: Config) : Rule(config) {
     private fun reportIfMutable(
         entity: KtElement,
         typeReference: KtTypeReference?,
+        initializer: KtExpression?,
         isVar: Boolean,
     ) {
-        val typeText = typeReference?.text?.filterNot { it.isWhitespace() }.orEmpty()
-        val mutableType = MUTABLE_TYPES.firstOrNull { typeName -> typeText.contains(typeName) }
-        if (!isVar && mutableType == null) return
+        val typeText = typeReference?.text.orEmpty()
+        val mutableType = DomainTypeReference.firstMatchingSimpleName(typeText, MUTABLE_TYPES)
+        val inferredFactory = if (typeReference == null) mutableFactoryName(initializer) else null
+        if (!isVar && mutableType == null && inferredFactory == null) return
+        val mutableName = mutableType ?: inferredFactory
         val reason =
             when {
-                isVar && mutableType != null -> "a var of mutable type `$mutableType`"
+                isVar && mutableName != null -> "a var of mutable type `$mutableName`"
                 isVar -> "a var"
-                else -> "mutable type `$mutableType`"
+                else -> "mutable type `$mutableName`"
             }
         report(
             CodeSmell(
@@ -81,8 +88,57 @@ class ForbiddenMutableUiState(config: Config) : Rule(config) {
         )
     }
 
+    private fun mutableFactoryName(expression: KtExpression?): String? {
+        val call = expression as? KtCallExpression ?: return null
+        val callee =
+            call.calleeExpression
+                ?.text
+                ?.substringBefore('<')
+                ?.trim()
+                ?.substringAfterLast('.')
+                ?: return null
+        return callee.takeIf { name -> name in MUTABLE_FACTORIES || name in MUTABLE_TYPES }
+    }
+
     companion object {
         const val RULE_ID = "ForbiddenMutableUiState"
-        private val MUTABLE_TYPES = listOf("MutableList", "MutableMap", "MutableSet", "ArrayList", "HashMap")
+        private val MUTABLE_TYPES =
+            setOf(
+                "MutableList",
+                "MutableMap",
+                "MutableSet",
+                "MutableCollection",
+                "MutableIterable",
+                "ArrayList",
+                "HashMap",
+                "HashSet",
+                "LinkedHashMap",
+                "LinkedHashSet",
+                "LinkedList",
+                "TreeMap",
+                "TreeSet",
+                "ArrayDeque",
+                "ConcurrentHashMap",
+                "Array",
+                "IntArray",
+                "LongArray",
+                "ShortArray",
+                "ByteArray",
+                "BooleanArray",
+                "CharArray",
+                "FloatArray",
+                "DoubleArray",
+            )
+        private val MUTABLE_FACTORIES =
+            setOf(
+                "mutableListOf",
+                "mutableMapOf",
+                "mutableSetOf",
+                "arrayListOf",
+                "hashMapOf",
+                "hashSetOf",
+                "linkedMapOf",
+                "linkedSetOf",
+            )
     }
 }

@@ -74,6 +74,74 @@ class ForbiddenMutableUiStateTest {
     }
 
     @Test
+    fun flagsInferredMutableFactories() {
+        assertEquals(
+            2,
+            countFindings(
+                rule,
+                "feature/chat/src/main/kotlin/ChatUiState.kt",
+                """
+                data class ChatUiState(
+                    val items = mutableListOf<String>(),
+                ) {
+                    val cache = hashMapOf<String, String>()
+                }
+                """.trimIndent(),
+            ),
+        )
+    }
+
+    @Test
+    fun flagsOtherMutableCollectionTypes() {
+        assertEquals(
+            2,
+            countFindings(
+                rule,
+                "feature/chat/src/main/kotlin/ChatUiState.kt",
+                """
+                data class ChatUiState(
+                    val ids: HashSet<String>,
+                    val pixels: IntArray,
+                )
+                """.trimIndent(),
+            ),
+        )
+    }
+
+    @Test
+    fun ignoresTypeNamesThatOnlyContainAMutableSubstring() {
+        assertEquals(
+            0,
+            countFindings(
+                rule,
+                "feature/chat/src/main/kotlin/ChatUiState.kt",
+                """
+                data class ChatUiState(
+                    val snapshot: MutableListSnapshot,
+                    val key: HashMapKey,
+                )
+                """.trimIndent(),
+            ),
+        )
+    }
+
+    @Test
+    fun ignoresReadOnlyTypeWithMutableInitializer() {
+        assertEquals(
+            0,
+            countFindings(
+                rule,
+                "feature/chat/src/main/kotlin/ChatUiState.kt",
+                """
+                data class ChatUiState(
+                    val items: List<String> = mutableListOf(),
+                )
+                """.trimIndent(),
+            ),
+        )
+    }
+
+    @Test
     fun ignoresTestSources() {
         assertEquals(
             0,
