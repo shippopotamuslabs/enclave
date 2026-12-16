@@ -58,7 +58,8 @@ data class DownloadScreenPlan(
  */
 object DownloadScreenPlanner {
     fun buildPlan(modelsResult: DownloadModelsResult): DownloadScreenPlan {
-        val optionalAssets = modelsResult.modelsToDownload.filterNot { it.metadata.requirement.isEssential }
+        // One derivation owns the two-shape union (demand vs carried, ENC-910).
+        val optionalAssets = modelsResult.optionalAssetsToOffer
         val essentialModelsResult = DownloadModelsResultFilter.retainEssentialsOnly(modelsResult)
         val qnnUtilityLookup =
             QnnPackResolution.buildUtilityLookup(modelsResult.utilityAssets + optionalAssets)
@@ -103,7 +104,8 @@ object DownloadScreenPlanner {
             targetAssets.size == modelsResult.modelsToDownload.size &&
                 modelsResult.modelsToDownload.all { it.metadata.sha256.lowercase() in targetShas } &&
                 modelsResult.allModels.values.all { it.metadata.sha256.lowercase() in targetShas } &&
-                modelsResult.utilityAssets.all { it.metadata.sha256.lowercase() in targetShas }
+                modelsResult.utilityAssets.all { it.metadata.sha256.lowercase() in targetShas } &&
+                modelsResult.optionalAssetsToOffer.all { it.metadata.sha256.lowercase() in targetShas }
         if (allAssetsMatch) {
             return modelsResult
         }
@@ -112,14 +114,35 @@ object DownloadScreenPlanner {
                 .flatMap { asset -> asset.metadata.requiredArtifacts().map { it.localFileName } }
                 .toSet()
         val scan = modelsResult.scanResult
-        val slicedMissing = scan.missingModels.filter { it.metadata.sha256.lowercase() in targetShas }
+        // Normalize the carried-optional restoration once, before generic slicing:
+        // startup results strip optionals from the scan (ENC-910), so offered targets the
+        // scan has not already judged are known-missing and restore as missing below.
+        val carriedMissing =
+            carriedMissingAssets(
+                targetAssets = targetAssets,
+                optionalAssetsToOffer = modelsResult.optionalAssetsToOffer,
+                scan = scan,
+            )
+        val slicedMissing =
+            (scan.missingModels.filter { it.metadata.sha256.lowercase() in targetShas } + carriedMissing)
+                .distinctBy { it.metadata.sha256.lowercase() }
         val slicedInvalid = scan.invalidModels.filter { it.metadata.sha256.lowercase() in targetShas }
         val slicedLocalZips = scan.localZipInstallModels.filter { it.metadata.sha256.lowercase() in targetShas }
         val slicedPartials = scan.partialDownloads.filterKeys { it in targetFileNames }
+        val slicedAllModels = modelsResult.allModels.filterValues { it.metadata.sha256.lowercase() in targetShas }
+        val slicedUtilityAssets =
+            slicedUtilityAssets(
+                utilityAssets = modelsResult.utilityAssets,
+                targetAssets = targetAssets,
+                targetShas = targetShas,
+                slicedAllModelShas =
+                    slicedAllModels.values.mapTo(mutableSetOf()) { it.metadata.sha256.lowercase() },
+            )
         return modelsResult.copy(
-            allModels = modelsResult.allModels.filterValues { it.metadata.sha256.lowercase() in targetShas },
-            utilityAssets = modelsResult.utilityAssets.filter { it.metadata.sha256.lowercase() in targetShas },
+            allModels = slicedAllModels,
+            utilityAssets = slicedUtilityAssets,
             modelsToDownload = targetAssets.distinctBy { it.metadata.sha256.lowercase() },
+            optionalModelsToDownload = emptyList(),
             scanResult =
                 ModelScanResult(
                     missingModels = slicedMissing,
@@ -151,6 +174,46 @@ object DownloadScreenPlanner {
         hasOptionalPacks: Boolean,
         canLeave: Boolean,
     ): Boolean = !hasOptionalPacks && canLeave
+
+    /**
+     * Targets restored as missing for progress init: offered optionals (per
+     * [DownloadModelsResult.optionalAssetsToOffer]) that the scan has not already judged.
+     * A target already present in a scan verdict list (missing, invalid, or local-zip)
+     * keeps that verdict untouched; the caller merges these after the scan-filtered
+     * missing models and dedupes by SHA-256.
+     */
+    private fun carriedMissingAssets(
+        targetAssets: List<LocalModelAsset>,
+        optionalAssetsToOffer: List<LocalModelAsset>,
+        scan: ModelScanResult,
+    ): List<LocalModelAsset> {
+        val offeredShas = optionalAssetsToOffer.mapTo(mutableSetOf()) { it.metadata.sha256.lowercase() }
+        val scannedShas =
+            (scan.missingModels + scan.invalidModels + scan.localZipInstallModels)
+                .mapTo(mutableSetOf()) { it.metadata.sha256.lowercase() }
+        return targetAssets.filter { asset ->
+            val sha = asset.metadata.sha256.lowercase()
+            sha in offeredShas && sha !in scannedShas
+        }
+    }
+
+    /**
+     * Utility assets for a slice: sliced [utilityAssets] plus any target not already known
+     * via [utilityAssets] or the sliced all-models set, distinct by SHA-256.
+     */
+    private fun slicedUtilityAssets(
+        utilityAssets: List<LocalModelAsset>,
+        targetAssets: List<LocalModelAsset>,
+        targetShas: Set<String>,
+        slicedAllModelShas: Set<String>,
+    ): List<LocalModelAsset> {
+        val knownShas =
+            utilityAssets.mapTo(mutableSetOf()) { it.metadata.sha256.lowercase() } + slicedAllModelShas
+        val supplemental =
+            targetAssets.filter { asset -> asset.metadata.sha256.lowercase() !in knownShas }
+        return (utilityAssets.filter { it.metadata.sha256.lowercase() in targetShas } + supplemental)
+            .distinctBy { it.metadata.sha256.lowercase() }
+    }
 
     private fun resolveDownloadOptionalPackId(
         asset: LocalModelAsset,

@@ -103,6 +103,106 @@ class DownloadModelsResultTest {
         assertEquals(listOf(chat), filtered.availableToRedownload)
         assertEquals(setOf("gen-sha"), filtered.imageGenerationPackMemberSha256s)
         assertEquals(setOf(juggernaut.metadata.sha256), filtered.imageEditPackMemberSha256s)
+        // Stripped optionals are carried, not discarded (ENC-910), and re-applying is idempotent.
+        // The juggernaut diffusion and QNN utility fixtures share a SHA-256, so they dedupe to one.
+        assertEquals(listOf(chat, juggernaut), filtered.optionalModelsToDownload)
+        assertEquals(
+            filtered.optionalModelsToDownload,
+            DownloadModelsResultFilter.retainEssentialsOnly(filtered).optionalModelsToDownload,
+        )
+    }
+
+    @Test
+    fun `excludePackMembersForSlot strips suppressed members from carried optionals`() {
+        val juggernaut = ModelPackTestFixtures.juggernautDiffusionAsset()
+        val chat = optionalChatAsset()
+        val result =
+            DownloadModelsResult(
+                allModels = emptyMap(),
+                modelsToDownload = emptyList(),
+                scanResult =
+                    ModelScanResult(
+                        missingModels = emptyList(),
+                        partialDownloads = emptyMap(),
+                        allValid = true,
+                    ),
+                optionalModelsToDownload = listOf(juggernaut, chat),
+                imageEditPackMemberSha256s = setOf(juggernaut.metadata.sha256),
+            )
+
+        val filtered = DownloadModelsResultFilter.excludePackMembersForSlot(ModelType.IMAGE_EDIT, result)
+
+        assertEquals(listOf(chat), filtered.optionalModelsToDownload)
+    }
+
+    @Test
+    fun `excludePackMembersForSlot strips IMAGE_GENERATION members carried only in optionalModelsToDownload`() {
+        val whisper = ModelPackTestFixtures.whisperAsset()
+        val sdxl = ModelPackTestFixtures.sdxlDiffusionAsset()
+        val chat = optionalChatAsset()
+        // Retained shape (ENC-910): demand is essentials-only and the IMAGE_GENERATION pack
+        // member lives only in the carried optionals, with no recorded pack-member SHAs, so
+        // suppression must derive them from the carried list (fallback path).
+        val unfiltered =
+            DownloadModelsResult(
+                allModels = emptyMap(),
+                utilityAssets = listOf(whisper),
+                modelsToDownload = listOf(whisper, sdxl, chat),
+                scanResult =
+                    ModelScanResult(
+                        missingModels = listOf(whisper, sdxl, chat),
+                        partialDownloads = emptyMap(),
+                        allValid = false,
+                    ),
+            )
+        val retained = DownloadModelsResultFilter.retainEssentialsOnly(unfiltered)
+        assertTrue(retained.imageGenerationPackMemberSha256s.isEmpty())
+        assertEquals(listOf(sdxl, chat), retained.optionalModelsToDownload)
+
+        val filtered = DownloadModelsResultFilter.excludePackMembersForSlot(ModelType.IMAGE_GENERATION, retained)
+
+        assertEquals(listOf(chat), filtered.optionalModelsToDownload)
+        assertTrue(sdxl.metadata.sha256 in filtered.imageGenerationPackMemberSha256s)
+    }
+
+    @Test
+    fun `optionalAssetsToOffer is empty when both lists carry no optionals`() {
+        val result =
+            DownloadModelsResult(
+                allModels = emptyMap(),
+                modelsToDownload = listOf(ModelPackTestFixtures.whisperAsset()),
+                scanResult =
+                    ModelScanResult(
+                        missingModels = emptyList(),
+                        partialDownloads = emptyMap(),
+                        allValid = true,
+                    ),
+            )
+
+        assertTrue(result.optionalAssetsToOffer.isEmpty())
+    }
+
+    @Test
+    fun `optionalAssetsToOffer unions both shapes distinct by SHA and excludes essentials in the carried list`() {
+        val whisper = ModelPackTestFixtures.whisperAsset()
+        val chat = optionalChatAsset()
+        val chatUppercaseSha = chat.copy(metadata = chat.metadata.copy(sha256 = "CHAT-SHA"))
+        val juggernaut = ModelPackTestFixtures.juggernautDiffusionAsset()
+        val result =
+            DownloadModelsResult(
+                allModels = emptyMap(),
+                modelsToDownload = listOf(whisper, chat),
+                scanResult =
+                    ModelScanResult(
+                        missingModels = emptyList(),
+                        partialDownloads = emptyMap(),
+                        allValid = true,
+                    ),
+                // Duplicate of the demand chat (case-variant SHA) plus a misplaced essential.
+                optionalModelsToDownload = listOf(chatUppercaseSha, whisper, juggernaut),
+            )
+
+        assertEquals(listOf(chat, juggernaut), result.optionalAssetsToOffer)
     }
 
     @Test
@@ -128,6 +228,8 @@ class DownloadModelsResultTest {
         assertTrue(filtered.scanResult.partialDownloads.isEmpty())
         assertTrue(filtered.scanResult.allValid)
         assertFalse(filtered.hasMissingEssentials)
+        // Optionals-only demand still carries the optional for the download-screen offer.
+        assertEquals(listOf(juggernaut), filtered.optionalModelsToDownload)
     }
 
     @Test

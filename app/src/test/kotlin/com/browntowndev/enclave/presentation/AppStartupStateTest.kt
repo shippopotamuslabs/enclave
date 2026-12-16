@@ -89,6 +89,27 @@ class AppStartupStateTest {
     }
 
     @Test
+    fun `initialRoute should be CHAT when only carried optionals are missing and MODEL_DOWNLOAD when essentials are missing`() {
+        val optionalOnlyReadyState =
+            AppStartupState.Ready(
+                authState = VaultAuthUiState.Unauthenticated,
+                modelsResult = modelsResult(modelsToDownload = emptyList(), optionalModelsToDownload = listOf(optionalAsset())),
+            )
+        assertEquals(Routes.CHAT, optionalOnlyReadyState.initialRoute)
+
+        val essentialMissingReadyState =
+            AppStartupState.Ready(
+                authState = VaultAuthUiState.Unauthenticated,
+                modelsResult =
+                    modelsResult(
+                        modelsToDownload = listOf(essentialAsset()),
+                        optionalModelsToDownload = listOf(optionalAsset()),
+                    ),
+            )
+        assertEquals(Routes.MODEL_DOWNLOAD, essentialMissingReadyState.initialRoute)
+    }
+
+    @Test
     fun `requiresDownloadScreen matches startup gate rules`() {
         val nullResult: DownloadModelsResult? = null
         assertTrue(nullResult.requiresDownloadScreen(initializationError = null))
@@ -98,10 +119,14 @@ class AppStartupStateTest {
         assertFalse(modelsResult(modelsToDownload = emptyList()).requiresDownloadScreen(null))
     }
 
-    private fun modelsResult(modelsToDownload: List<LocalModelAsset>): DownloadModelsResult =
+    private fun modelsResult(
+        modelsToDownload: List<LocalModelAsset>,
+        optionalModelsToDownload: List<LocalModelAsset> = emptyList(),
+    ): DownloadModelsResult =
         DownloadModelsResult(
             allModels = emptyMap(),
             modelsToDownload = modelsToDownload,
+            optionalModelsToDownload = optionalModelsToDownload,
             scanResult =
                 ModelScanResult(
                     missingModels = emptyList(),

@@ -253,4 +253,108 @@ class DownloadScreenPolicyTest {
         assertEquals(listOf(assetA), dupSlice.modelsToDownload)
         assertTrue(dupSlice.scanResult.allValid)
     }
+
+    @Test
+    fun `buildPlan offers optionals carried in optionalModelsToDownload when demand is essentials-only`() {
+        val whisper = ModelPackTestFixtures.whisperAsset()
+        val sdxlQnnUtility = ModelPackTestFixtures.sdxlQnnPackUtilityAsset()
+        val chat = optionalChatAsset()
+        // Returning sign-in production shape (ENC-910): startup demand is essentials-only.
+        val result =
+            DownloadModelsResult(
+                allModels = emptyMap(),
+                utilityAssets = listOf(whisper),
+                modelsToDownload = listOf(whisper),
+                scanResult =
+                    ModelScanResult(
+                        missingModels = listOf(whisper),
+                        partialDownloads = emptyMap(),
+                        allValid = false,
+                    ),
+                optionalModelsToDownload = listOf(sdxlQnnUtility, chat),
+            )
+
+        val plan = DownloadScreenPlanner.buildPlan(result)
+
+        assertTrue(plan.hasMissingEssentials)
+        assertEquals(listOf(whisper), plan.essentialModelsResult.modelsToDownload)
+        assertEquals(listOf(LocalImagePackIds.SDXL, "asset:chat.gguf"), plan.optionalPacks.map { it.packId })
+    }
+
+    @Test
+    fun `buildPlan does not offer installed optionals`() {
+        val whisper = ModelPackTestFixtures.whisperAsset()
+        val chat = optionalChatAsset()
+        val result =
+            DownloadModelsResult(
+                allModels = mapOf(ModelType.MAIN to chat),
+                utilityAssets = listOf(whisper),
+                modelsToDownload = listOf(whisper),
+                scanResult =
+                    ModelScanResult(
+                        missingModels = listOf(whisper),
+                        partialDownloads = emptyMap(),
+                        allValid = false,
+                    ),
+            )
+
+        val plan = DownloadScreenPlanner.buildPlan(result)
+
+        assertTrue(plan.optionalPacks.isEmpty())
+    }
+
+    @Test
+    fun `sliceForAssets restores carried optionals into missing and utility assets`() {
+        val whisper = ModelPackTestFixtures.whisperAsset()
+        val sdxlQnnUtility = ModelPackTestFixtures.sdxlQnnPackUtilityAsset()
+        val result =
+            DownloadModelsResult(
+                allModels = emptyMap(),
+                utilityAssets = listOf(whisper),
+                modelsToDownload = listOf(whisper),
+                scanResult =
+                    ModelScanResult(
+                        missingModels = listOf(whisper),
+                        partialDownloads = emptyMap(),
+                        allValid = false,
+                    ),
+                optionalModelsToDownload = listOf(sdxlQnnUtility),
+            )
+
+        val slice = DownloadScreenPlanner.sliceForAssets(result, listOf(sdxlQnnUtility))
+
+        assertEquals(listOf(sdxlQnnUtility), slice.modelsToDownload)
+        assertEquals(listOf(sdxlQnnUtility), slice.utilityAssets)
+        assertEquals(listOf(sdxlQnnUtility), slice.scanResult.missingModels)
+        assertFalse(slice.scanResult.allValid)
+        assertTrue(slice.optionalModelsToDownload.isEmpty())
+    }
+
+    @Test
+    fun `sliceForAssets keeps scan verdict for a carried optional already judged invalid`() {
+        val whisper = ModelPackTestFixtures.whisperAsset()
+        val sdxlQnnUtility = ModelPackTestFixtures.sdxlQnnPackUtilityAsset()
+        val result =
+            DownloadModelsResult(
+                allModels = emptyMap(),
+                utilityAssets = listOf(whisper),
+                modelsToDownload = listOf(whisper),
+                scanResult =
+                    ModelScanResult(
+                        missingModels = listOf(whisper),
+                        partialDownloads = emptyMap(),
+                        allValid = false,
+                        invalidModels = listOf(sdxlQnnUtility),
+                    ),
+                optionalModelsToDownload = listOf(sdxlQnnUtility),
+            )
+
+        val slice = DownloadScreenPlanner.sliceForAssets(result, listOf(sdxlQnnUtility))
+
+        // The scan already judged this carried optional invalid, so it is not restored
+        // as missing; the scan verdict wins.
+        assertEquals(listOf(sdxlQnnUtility), slice.scanResult.invalidModels)
+        assertTrue(slice.scanResult.missingModels.isEmpty())
+        assertFalse(slice.scanResult.allValid)
+    }
 }

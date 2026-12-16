@@ -15,6 +15,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 
@@ -276,5 +277,28 @@ class DownloadViewModelUiModelTest {
 
         // Then
         assertEquals(0f, uiModel.progress)
+    }
+
+    @Test
+    fun `viewModelKey is stable for equal results and changes when carried optionals change`() {
+        val carriedAsset =
+            LocalModelAsset(
+                metadata =
+                    LocalModelMetadata(
+                        id = LocalModelId("chat"),
+                        huggingFaceModelName = "hf/chat",
+                        remoteFileName = "chat.gguf",
+                        localFileName = "chat.gguf",
+                        sha256 = "chat-sha",
+                        sizeInBytes = 512L,
+                        modelFileFormat = ModelFileFormat.GGUF,
+                    ),
+                configurations = emptyList(),
+            )
+        val withoutCarried = emptyResult.copy()
+        val withCarried = emptyResult.copy(optionalModelsToDownload = listOf(carriedAsset))
+
+        assertEquals(withoutCarried.toUi().viewModelKey(), withoutCarried.copy().toUi().viewModelKey())
+        assertNotEquals(withoutCarried.toUi().viewModelKey(), withCarried.toUi().viewModelKey())
     }
 }

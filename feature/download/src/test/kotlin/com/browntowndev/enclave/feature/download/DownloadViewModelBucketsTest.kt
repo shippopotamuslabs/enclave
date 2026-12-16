@@ -308,10 +308,117 @@ class DownloadViewModelBucketsTest {
                         allValid = false,
                         localZipInstallModels = listOf(sdxl),
                     ),
+                optionalModelsToDownload = listOf(sdxl),
             )
 
         assertEquals(original, original.toUi().toDomain())
     }
+
+    @Test
+    fun `returning sign-in shape offers carried optionals, auto-starts only essentials, and optional failure never blocks entry`() =
+        runTest {
+            val whisper = essentialWhisperAsset()
+            val sdxl = optionalSdxlAsset()
+            val chat = optionalChatAsset()
+            // Chosen in a previous session, download failed: row stays offerable as IDLE.
+            decisionPort.setDecision("asset:chat.gguf", OptionalPackDecision.CHOSEN)
+            val result = returningSignInResult(whisper, sdxl, chat)
+            orchestrator.onStartDownloads = { _ ->
+                orchestrator.downloadStateFlow.value = DownloadState(status = DownloadStatus.DOWNLOADING)
+            }
+
+            val viewModel = createViewModel(result)
+            advanceUntilIdle()
+
+            // Essentials auto-start alone; optionals are offered, never auto-started.
+            assertEquals(1, orchestrator.startCalls.size)
+            assertEquals(listOf(whisper), orchestrator.startCalls.single().first.modelsToDownload)
+            assertEquals(
+                listOf(LocalImagePackIds.SDXL, "asset:chat.gguf"),
+                viewModel.uiState.value.optionalPacks.map { it.packId },
+            )
+            assertTrue(viewModel.uiState.value.optionalPacks.all { it.status == OptionalPackStatusUi.IDLE })
+            assertFalse(viewModel.uiState.value.canContinue)
+
+            // Essentials done: entry allowed with optionals untouched, no auto-navigation.
+            orchestrator.downloadStateFlow.value = DownloadState(status = DownloadStatus.READY, overallProgress = 1f)
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.canContinue)
+            assertFalse(viewModel.uiState.value.autoNavigateOnReady)
+
+            // Explicit Download tap enqueues only that pack and persists CHOSEN.
+            viewModel.downloadOptionalPack("asset:chat.gguf")
+            advanceUntilIdle()
+            assertEquals(OptionalPackDecision.CHOSEN, decisionPort.getDecision("asset:chat.gguf"))
+            assertEquals(2, orchestrator.startCalls.size)
+            val optionalSlice = orchestrator.startCalls[1].first
+            assertEquals(listOf(chat), optionalSlice.modelsToDownload)
+            assertEquals(listOf(chat), optionalSlice.utilityAssets)
+
+            // Optional failure is contained to its pack; entry stays available.
+            orchestrator.downloadStateFlow.value =
+                DownloadState(status = DownloadStatus.ERROR, errorMessage = "Hash verification failed")
+            advanceUntilIdle()
+            val chatUi = viewModel.uiState.value.optionalPacks.first { it.packId == "asset:chat.gguf" }
+            assertEquals(OptionalPackStatusUi.FAILED, chatUi.status)
+            assertTrue(viewModel.uiState.value.canContinue)
+        }
+
+    @Test
+    fun `returning sign-in shape hides declined pack and skip with remember on persists DECLINED`() =
+        runTest {
+            val sdxl = optionalSdxlAsset()
+            val chat = optionalChatAsset()
+            decisionPort.setDecision(LocalImagePackIds.SDXL, OptionalPackDecision.DECLINED)
+            val result =
+                DownloadModelsResult(
+                    allModels = emptyMap(),
+                    utilityAssets = emptyList(),
+                    modelsToDownload = emptyList(),
+                    scanResult =
+                        ModelScanResult(
+                            missingModels = emptyList(),
+                            partialDownloads = emptyMap(),
+                            allValid = true,
+                        ),
+                    optionalModelsToDownload = listOf(sdxl, chat),
+                )
+
+            val viewModel = createViewModel(result)
+            advanceUntilIdle()
+
+            // Declined pack produces no row; essentials satisfied so entry is allowed.
+            assertEquals(listOf("asset:chat.gguf"), viewModel.uiState.value.optionalPacks.map { it.packId })
+            assertTrue(orchestrator.startCalls.isEmpty())
+            assertTrue(viewModel.uiState.value.canContinue)
+
+            viewModel.requestSkipOptionalPack("asset:chat.gguf")
+            assertTrue(viewModel.uiState.value.skipSheet?.rememberDecision == true)
+            viewModel.confirmSkipOptionalPack()
+            advanceUntilIdle()
+
+            assertEquals(OptionalPackDecision.DECLINED, decisionPort.getDecision("asset:chat.gguf"))
+            assertTrue(viewModel.uiState.value.optionalPacks.isEmpty())
+            assertTrue(viewModel.uiState.value.canContinue)
+        }
+
+    private fun returningSignInResult(
+        whisper: LocalModelAsset,
+        sdxl: LocalModelAsset,
+        chat: LocalModelAsset,
+    ): DownloadModelsResult =
+        DownloadModelsResult(
+            allModels = emptyMap(),
+            utilityAssets = listOf(whisper),
+            modelsToDownload = listOf(whisper),
+            scanResult =
+                ModelScanResult(
+                    missingModels = listOf(whisper),
+                    partialDownloads = emptyMap(),
+                    allValid = false,
+                ),
+            optionalModelsToDownload = listOf(sdxl, chat),
+        )
 
     private fun essentialWhisperAsset(): LocalModelAsset =
         LocalModelAsset(

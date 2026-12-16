@@ -96,7 +96,7 @@ fun ModelDownloadScreen(
     refreshDownloadPlan: DownloadPlanRefresher? = null,
     viewModel: DownloadViewModel =
         hiltViewModel<DownloadViewModel, DownloadViewModel.Factory>(
-            key = (modelsResult?.modelsToDownload ?: emptyList()).hashCode().toString(),
+            key = modelsResult?.viewModelKey() ?: "no-models-result",
             creationCallback = { factory ->
                 val safeModelsResult = modelsResult?.toDomain() ?: fallbackDownloadModelsResult()
                 factory.create(

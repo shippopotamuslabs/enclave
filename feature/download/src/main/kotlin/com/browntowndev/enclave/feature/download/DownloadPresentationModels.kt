@@ -117,10 +117,18 @@ data class DownloadModelsResultUi(
     val utilityAssets: List<DownloadLocalModelAssetUi> = emptyList(),
     val modelsToDownload: List<DownloadLocalModelAssetUi>,
     val scanResult: ModelScanResultUi,
+    val optionalModelsToDownload: List<DownloadLocalModelAssetUi> = emptyList(),
     val availableToRedownload: List<DownloadLocalModelAssetUi> = emptyList(),
     val imageGenerationPackMemberSha256s: Set<String> = emptySet(),
     val imageEditPackMemberSha256s: Set<String> = emptySet(),
-)
+) {
+    /**
+     * Stable identity for the screen's `hiltViewModel` key: combines the demand and
+     * carried-optional lists (ENC-910) so the ViewModel is recreated when either shape's
+     * download offer changes.
+     */
+    fun viewModelKey(): String = listOf(modelsToDownload, optionalModelsToDownload).hashCode().toString()
+}
 
 @Immutable
 data class ModelScanResultUi(
@@ -184,6 +192,7 @@ fun DownloadModelsResult.toUi(): DownloadModelsResultUi =
         utilityAssets = utilityAssets.map { it.toUi() },
         modelsToDownload = modelsToDownload.map { it.toUi() },
         scanResult = scanResult.toUi(),
+        optionalModelsToDownload = optionalModelsToDownload.map { it.toUi() },
         availableToRedownload = availableToRedownload.map { it.toUi() },
         imageGenerationPackMemberSha256s = imageGenerationPackMemberSha256s,
         imageEditPackMemberSha256s = imageEditPackMemberSha256s,
@@ -197,6 +206,7 @@ fun DownloadModelsResultUi.toDomain(): DownloadModelsResult =
         utilityAssets = utilityAssets.map { it.toDomain() },
         modelsToDownload = modelsToDownload.map { it.toDomain() },
         scanResult = scanResult.toDomain(),
+        optionalModelsToDownload = optionalModelsToDownload.map { it.toDomain() },
         availableToRedownload = availableToRedownload.map { it.toDomain() },
         imageGenerationPackMemberSha256s = imageGenerationPackMemberSha256s,
         imageEditPackMemberSha256s = imageEditPackMemberSha256s,
