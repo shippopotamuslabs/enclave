@@ -112,11 +112,15 @@ fun EnclaveSecondaryIconButton(
  * elements (icon tiles, toggles, primary buttons); never pass
  * [androidx.compose.material3.ColorScheme.primary] as the resting tint here.
  *
- * A container is available only for the documented exceptions: pass an
- * explicit [backgroundColor] (and [withShadow] where the button floats over
+ * A container is available only for the documented exceptions: pass a
+ * non-null [backgroundColor] (and [withShadow] where the button floats over
  * scrolling content, e.g. the scroll-to-bottom FAB, or sits on a media
- * surface). Call sites must not restyle the default locally; a new resting
- * treatment belongs in this component as a documented variant.
+ * surface). [backgroundColor] is nullable precisely so naked is a stated
+ * contract, not a sentinel value: null means no surface is drawn, and
+ * [borderColor] / [withShadow] are container-only — they are ignored while
+ * [backgroundColor] is null. Call sites must not restyle the default
+ * locally; a new resting treatment belongs in this component as a
+ * documented variant.
  *
  * Not for: dense in-content actions (use [EnclaveSecondaryIconButton]),
  * filled composer trailing actions such as send/mic (use
@@ -131,7 +135,7 @@ fun EnclaveIconButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     size: Dp = EnclaveNeoTokens.iconButtonSize,
-    backgroundColor: Color = Color.Transparent,
+    backgroundColor: Color? = null,
     iconTint: Color = MaterialTheme.colorScheme.onSurface,
     borderColor: Color = enclaveBorderColor(),
     withShadow: Boolean = false,
@@ -164,7 +168,7 @@ fun EnclaveIconButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     size: Dp = EnclaveNeoTokens.iconButtonSize,
-    backgroundColor: Color = Color.Transparent,
+    backgroundColor: Color? = null,
     iconTint: Color = MaterialTheme.colorScheme.onSurface,
     borderColor: Color = enclaveBorderColor(),
     withShadow: Boolean = false,
@@ -188,13 +192,22 @@ fun EnclaveIconButton(
     )
 }
 
+/**
+ * Single rendering path for both icon-button treatments (ENC-976). A null
+ * [backgroundColor] is the naked treatment: no surface, border, or shadow is
+ * drawn — the caller's bar/row is the surface — and the chain falls back to
+ * a plain clip + clickable whose ripple stays bounded to the panel shape so
+ * press feedback matches the container path. A non-null [backgroundColor]
+ * draws the container via `enclaveSurfaceClipClickable`, and only then do
+ * [borderColor] and [withShadow] apply.
+ */
 @Composable
 private fun EnclaveIconButtonSurface(
     onClick: () -> Unit,
     modifier: Modifier,
     enabled: Boolean,
     size: Dp,
-    backgroundColor: Color,
+    backgroundColor: Color?,
     borderColor: Color,
     withShadow: Boolean,
     shadowOffset: Dp,
@@ -202,31 +215,8 @@ private fun EnclaveIconButtonSurface(
 ) {
     val shadowColor = enclaveShadowColor()
     val interactionSource = remember { MutableInteractionSource() }
-    val showShadow = withShadow && enabled
+    val showShadow = backgroundColor != null && withShadow && enabled
     val panelShape = EnclaveThemeAccessor.shapes.panel
-
-    if (backgroundColor == Color.Transparent) {
-        // Naked treatment (ENC-976): no surface, border, or shadow is drawn;
-        // the caller's bar/row is the surface. Ripple stays bounded to the
-        // panel shape so press feedback matches the boxed path.
-        Box(
-            modifier =
-                modifier
-                    .size(size)
-                    .clip(panelShape)
-                    .clickable(
-                        interactionSource = interactionSource,
-                        indication = ripple(bounded = true),
-                        enabled = enabled,
-                        onClick = onClick,
-                    )
-                    .semantics { role = Role.Button },
-            contentAlignment = Alignment.Center,
-        ) {
-            icon()
-        }
-        return
-    }
 
     Box(modifier = modifier) {
         Box(
@@ -240,17 +230,30 @@ private fun EnclaveIconButtonSurface(
                         },
                     ).size(size)
                     .semantics { role = Role.Button }
-                    .enclaveSurfaceClipClickable(
-                        shape = panelShape,
-                        indication = ripple(bounded = true),
-                        interactionSource = interactionSource,
-                        enabled = enabled,
-                        onClick = onClick,
-                        backgroundColor = backgroundColor,
-                        borderColor = borderColor,
-                        withShadow = showShadow,
-                        shadowColor = shadowColor,
-                        shadowOffset = shadowOffset,
+                    .then(
+                        if (backgroundColor != null) {
+                            Modifier.enclaveSurfaceClipClickable(
+                                shape = panelShape,
+                                indication = ripple(bounded = true),
+                                interactionSource = interactionSource,
+                                enabled = enabled,
+                                onClick = onClick,
+                                backgroundColor = backgroundColor,
+                                borderColor = borderColor,
+                                withShadow = showShadow,
+                                shadowColor = shadowColor,
+                                shadowOffset = shadowOffset,
+                            )
+                        } else {
+                            Modifier
+                                .clip(panelShape)
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = ripple(bounded = true),
+                                    enabled = enabled,
+                                    onClick = onClick,
+                                )
+                        },
                     ),
             contentAlignment = Alignment.Center,
         ) {
