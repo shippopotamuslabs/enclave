@@ -5,29 +5,12 @@ import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackCoordinator
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.download.FeaturePackScope
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
 
-import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase
-import com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase
-import com.browntowndev.enclave.application.usecase.studio.GetMediaProvidersUseCase
 import com.browntowndev.enclave.application.usecase.studio.GetSelectedStudioMediaTypeUseCase
-import com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase
 import com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMediaTypeUseCase
 
-import com.browntowndev.enclave.feature.studio.coordinators.CapabilitiesPlaybackInputs
-import com.browntowndev.enclave.feature.studio.coordinators.GenerationInputs
-import com.browntowndev.enclave.feature.studio.coordinators.OptionalPackInputs
-import com.browntowndev.enclave.feature.studio.coordinators.OverrideInputs
-import com.browntowndev.enclave.feature.studio.coordinators.PlaybackInputs
-import com.browntowndev.enclave.feature.studio.coordinators.PromptCoreInputs
-import com.browntowndev.enclave.feature.studio.coordinators.PromptInputs
-import com.browntowndev.enclave.feature.studio.coordinators.PromptMetaInputs
-import com.browntowndev.enclave.feature.studio.coordinators.SelectionInputs
 import com.browntowndev.enclave.feature.studio.coordinators.StudioAlbumSelectionCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioCapabilitiesCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioGenerationCoordinator
@@ -38,48 +21,28 @@ import com.browntowndev.enclave.feature.studio.coordinators.StudioPlaybackCoordi
 import com.browntowndev.enclave.feature.studio.coordinators.StudioPromptCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioRemoteCapabilitiesCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioSpeechCoordinator
-import com.browntowndev.enclave.feature.studio.coordinators.StudioUiStateReducer
-import com.browntowndev.enclave.feature.studio.StudioCapablePresetsUi
-import com.browntowndev.enclave.feature.studio.StudioModelOptionUi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 @HiltViewModel
-@OptIn(ExperimentalCoroutinesApi::class)
-@Suppress("TooManyFunctions")
 class MultimodalViewModel
-    @Suppress("LongParameterList")
     @Inject
     constructor(
-        private val observeDefaultModelAssignments: ObserveDefaultModelAssignmentsUseCase,
-        private val getMediaProviders: GetMediaProvidersUseCase,
-        private val getImageGenerationCapabilitiesUseCase: GetImageGenerationCapabilitiesUseCase,
+        private val sessionInputs: StudioSessionInputs,
         private val generationCoordinator: StudioGenerationCoordinator,
         private val albumSelectionCoordinator: StudioAlbumSelectionCoordinator,
         private val speechCoordinator: StudioSpeechCoordinator,
         private val playbackCoordinator: StudioPlaybackCoordinator,
-        private val studioUiStateReducer: StudioUiStateReducer,
         private val capabilitiesCoordinator: StudioCapabilitiesCoordinator,
         private val remoteCapabilitiesCoordinator: StudioRemoteCapabilitiesCoordinator,
         private val promptCoordinator: StudioPromptCoordinator,
@@ -88,261 +51,35 @@ class MultimodalViewModel
         private val setSelectedStudioMediaType: SetSelectedStudioMediaTypeUseCase,
         private val overrideCoordinator: StudioModelOverrideCoordinator,
         private val resolvedModelCoordinator: StudioResolvedModelCoordinator,
-        private val getStudioCapablePresetsUseCase: GetStudioCapablePresetsUseCase,
         private val optionalPackCoordinator: InFeatureOptionalPackCoordinator,
         private val errorHandler: ViewModelErrorHandler,
         private val loggingPort: LoggingPort,
     ) : ViewModel() {
         private val generationAttemptInFlight = AtomicBoolean(false)
-        private val sessionMedia = albumSelectionCoordinator.sessionMediaFlow(viewModelScope)
+        private val session =
+            StudioSessionReadModel(
+                observeDefaultModelAssignments = sessionInputs.observeDefaultModelAssignments,
+                getMediaProviders = sessionInputs.getMediaProviders,
+                getImageGenerationCapabilitiesUseCase = sessionInputs.getImageGenerationCapabilitiesUseCase,
+                generationCoordinator = generationCoordinator,
+                albumSelectionCoordinator = albumSelectionCoordinator,
+                speechCoordinator = speechCoordinator,
+                playbackCoordinator = playbackCoordinator,
+                studioUiStateReducer = sessionInputs.studioUiStateReducer,
+                remoteCapabilitiesCoordinator = remoteCapabilitiesCoordinator,
+                promptCoordinator = promptCoordinator,
+                overrideCoordinator = overrideCoordinator,
+                resolvedModelCoordinator = resolvedModelCoordinator,
+                getStudioCapablePresetsUseCase = sessionInputs.getStudioCapablePresetsUseCase,
+                optionalPackCoordinator = optionalPackCoordinator,
+                scope = viewModelScope,
+            )
+        val uiState = session.uiState
+        internal val optionalPackActions =
+            StudioOptionalPackActions(optionalPackCoordinator, viewModelScope)
 
         private val _moderationEvents = Channel<ModerationEvent>(Channel.BUFFERED)
         val moderationEvents: Flow<ModerationEvent> = _moderationEvents.receiveAsFlow()
-
-        private val resolvedStudioModelFlow =
-            resolvedModelCoordinator.observeResolvedModel(
-                overrideState = overrideCoordinator.state,
-                mediaType = promptCoordinator.mediaType,
-                settings = promptCoordinator.settings,
-                defaults = observeDefaultModelAssignments(),
-            )
-
-        private val activeModelDisplayNameFlow =
-            resolvedStudioModelFlow
-                .map { it.displayName }
-                .distinctUntilChanged()
-
-        private val activeProviderFlow =
-            resolvedStudioModelFlow.flatMapLatest { resolved ->
-                val providerId = resolved.mediaProviderId
-                if (providerId != null) {
-                    getMediaProviders().map { providers ->
-                        providers.find { it.id == providerId }
-                    }
-                } else {
-                    flowOf(null)
-                }
-            }
-
-        /**
-         * Emits the on-device backend capabilities while the active image-generation slot is a
-         * local stable-diffusion (Bonsai) assignment, or `null` for remote/other slots so the
-         * remote capabilities coordinator stays in charge of provider-backed schemas.
-         *
-         * Capabilities are sourced through [GetImageGenerationCapabilitiesUseCase] so Studio drives
-         * its pickers from the same capability shape as remote providers.
-         */
-        private val localImageCapabilitiesFlow =
-            resolvedStudioModelFlow
-                .map { resolved ->
-                    resolved.localConfigId?.takeIf { resolved.mediaProviderId == null }
-                }.distinctUntilChanged()
-                .flatMapLatest { localConfigId: LocalModelConfigurationId? ->
-                    if (localConfigId == null) {
-                        flowOf<ProviderCapabilities?>(null)
-                    } else {
-                        flow {
-                            emit(getImageGenerationCapabilitiesUseCase.localCapabilities(localConfigId))
-                        }
-                    }
-                }
-
-        private val _capabilities = MutableStateFlow<ProviderCapabilities?>(null)
-        private val _isCapabilitiesLoading = MutableStateFlow(false)
-
-        private val hasTtsProviderAssignedFlow =
-            observeDefaultModelAssignments()
-                .map { assignments ->
-                    assignments.any { assignment ->
-                        assignment.modelType == ModelType.TTS && assignment.ttsProviderId != null
-                    }
-                }.distinctUntilChanged()
-
-        private val isImageGenerationConfiguredFlow =
-            resolvedStudioModelFlow
-                .map { it.isImageGenerationConfigured() }
-                .distinctUntilChanged()
-
-        private val hasImageEditModelFlow =
-            observeDefaultModelAssignments()
-                .map { assignments ->
-                    assignments.any { assignment ->
-                        assignment.modelType == ModelType.IMAGE_EDIT &&
-                            (assignment.mediaProviderId != null || assignment.localConfigId != null)
-                    }
-                }.distinctUntilChanged()
-
-        private val hasImageToVideoModelFlow =
-            observeDefaultModelAssignments()
-                .map { assignments ->
-                    assignments.any { assignment ->
-                        assignment.modelType == ModelType.IMAGE_TO_VIDEO && assignment.mediaProviderId != null
-                    }
-                }.distinctUntilChanged()
-
-        private val promptCoreFlow =
-            combine(
-                promptCoordinator.prompt,
-                promptCoordinator.mediaType,
-                promptCoordinator.settings,
-            ) { prompt, mediaType, settings ->
-                PromptCoreInputs(
-                    prompt = prompt,
-                    mediaType = mediaType,
-                    settings = settings,
-                )
-            }
-
-        private val promptMetaFlow =
-            combine(
-                promptCoordinator.selectedTemplateId,
-                promptCoordinator.isSettingsOpen,
-                promptCoordinator.continualMode,
-                promptCoordinator.referenceMediaType,
-            ) { templateId, isSettingsOpen, continualMode, referenceMediaType ->
-                PromptMetaInputs(
-                    selectedTemplateId = templateId,
-                    isSettingsOpen = isSettingsOpen,
-                    continualMode = continualMode,
-                    referenceMediaType = referenceMediaType,
-                )
-            }
-
-        private val promptInputsFlow =
-            combine(promptCoreFlow, promptMetaFlow) { core, meta ->
-                PromptInputs(
-                    prompt = core.prompt,
-                    mediaType = core.mediaType,
-                    settings = core.settings,
-                    selectedTemplateId = meta.selectedTemplateId,
-                    isSettingsOpen = meta.isSettingsOpen,
-                    continualMode = meta.continualMode,
-                    referenceMediaType = meta.referenceMediaType,
-                )
-            }
-
-        private val generationInputsFlow =
-            combine(
-                combine(
-                    generationCoordinator.isGenerating,
-                    generationCoordinator.lastSubmittedPrompt,
-                    generationCoordinator.isContinualGenerationActive,
-                    generationCoordinator.error,
-                    generationCoordinator.generationProgressLabel,
-                ) { isGenerating, lastSubmittedPrompt, isContinualGenerationActive, error, generationProgressLabel ->
-                    GenerationInputs(
-                        isGenerating = isGenerating,
-                        lastSubmittedPrompt = lastSubmittedPrompt,
-                        isContinualGenerationActive = isContinualGenerationActive,
-                        error = error,
-                        generationProgressLabel = generationProgressLabel,
-                        activeGenerationExpectedCount = 1,
-                        activeGenerationBaselineMediaCount = 0,
-                        videoGenerationState = VideoGenerationState.Idle,
-                    )
-                },
-                combine(
-                    generationCoordinator.activeGenerationExpectedCount,
-                    generationCoordinator.activeGenerationBaselineMediaCount,
-                ) { activeGenerationExpectedCount, activeGenerationBaselineMediaCount ->
-                    activeGenerationExpectedCount to activeGenerationBaselineMediaCount
-                },
-            ) { generationInputs, generationTracking ->
-                generationInputs.copy(
-                    activeGenerationExpectedCount = generationTracking.first,
-                    activeGenerationBaselineMediaCount = generationTracking.second,
-                )
-            }.combine(generationCoordinator.videoGenerationState) { generationInputs, videoGenerationState ->
-                generationInputs.copy(videoGenerationState = videoGenerationState)
-            }
-
-        private val selectionInputsFlow =
-            combine(
-                sessionMedia,
-                albumSelectionCoordinator.sessionSavedAssetIds,
-                albumSelectionCoordinator.selectedMediaItemIds,
-                albumSelectionCoordinator.albumsFlow,
-                albumSelectionCoordinator.isSaveBottomSheetOpen,
-            ) { sessionMediaItems, sessionSavedAssetIds, selectedMediaItemIds, albums, isSaveBottomSheetOpen ->
-                SelectionInputs(
-                    sessionMedia = sessionMediaItems,
-                    sessionSavedAssetIds = sessionSavedAssetIds,
-                    selectedMediaItemIds = selectedMediaItemIds,
-                    albums = albums,
-                    isSaveBottomSheetOpen = isSaveBottomSheetOpen,
-                )
-            }
-
-        private val capabilitiesPlaybackFlow =
-            combine(
-                _capabilities,
-                _isCapabilitiesLoading,
-                activeProviderFlow,
-                activeModelDisplayNameFlow,
-            ) { capabilities, isCapabilitiesLoading, activeProvider, activeModelDisplayName ->
-                CapabilitiesPlaybackInputs(
-                    capabilities = capabilities,
-                    isCapabilitiesLoading =
-                        isCapabilitiesLoading &&
-                            remoteCapabilitiesCoordinator.requiresRemoteCapabilitiesLoading(activeProvider),
-                    activeModelDisplayName = activeModelDisplayName,
-                )
-            }
-
-        private val playbackInputsFlow =
-            combine(
-                capabilitiesPlaybackFlow,
-                speechCoordinator.speechState,
-                playbackCoordinator.isPlayingTts,
-                hasImageEditModelFlow,
-                hasImageToVideoModelFlow,
-            ) { capabilitiesPlayback, speechState, isPlayingTts, hasImageEdit, hasImageToVideo ->
-                PlaybackInputs(
-                    capabilities = capabilitiesPlayback.capabilities,
-                    isCapabilitiesLoading = capabilitiesPlayback.isCapabilitiesLoading,
-                    speechState = speechState,
-                    isPlayingTts = isPlayingTts,
-                    hasImageEditModel = hasImageEdit,
-                    hasImageToVideoModel = hasImageToVideo,
-                    activeModelDisplayName = capabilitiesPlayback.activeModelDisplayName,
-                )
-            }
-
-        private val modelPickerAssetsFlow: Flow<StudioCapablePresetsUi> =
-            overrideCoordinator.state
-                .map { it.picker.modelType }
-                .distinctUntilChanged()
-                .flatMapLatest { modelType ->
-                    if (modelType != null) {
-                        getStudioCapablePresetsUseCase(modelType).map { it.toPickerUi() }
-                    } else {
-                        flowOf(StudioCapablePresetsUi.EMPTY)
-                    }
-                }
-
-        private val overrideInputsFlow: Flow<OverrideInputs> =
-            combine(
-                overrideCoordinator.state,
-                modelPickerAssetsFlow,
-            ) { overrideState, pickerAssets ->
-                OverrideInputs(
-                    modelPickerAssets = pickerAssets,
-                    isModelPickerVisible = overrideState.picker.isVisible,
-                    selectedModelIdInPicker = overrideState.picker.pendingSelection?.optionId(),
-                    resolvedModelTypeLabel = overrideState.picker.modelType?.displayName(),
-                )
-            }
-
-        private val optionalPackInputsFlow: Flow<OptionalPackInputs> =
-            combine(
-                isImageGenerationConfiguredFlow,
-                optionalPackCoordinator.prompt,
-            ) { isImageGenerationConfigured, optionalPackPrompt ->
-                OptionalPackInputs(
-                    isImageGenerationConfigured = isImageGenerationConfigured,
-                    optionalPackPrompt = optionalPackPrompt,
-                )
-            }
 
         init {
             optionalPackCoordinator.start(
@@ -367,29 +104,19 @@ class MultimodalViewModel
             capabilitiesCoordinator.observe(
                 scope = viewModelScope,
                 settings = promptCoordinator.settings,
-                capabilitiesFlow = _capabilities,
+                capabilitiesFlow = session.capabilities,
             )
             remoteCapabilitiesCoordinator.attach(
                 scope = viewModelScope,
-                activeProviderFlow = activeProviderFlow,
+                activeProviderFlow = session.activeProviderFlow,
                 mediaType = promptCoordinator.mediaType,
-                capabilities = _capabilities,
-                isCapabilitiesLoading = _isCapabilitiesLoading,
+                capabilities = session.capabilities,
+                isCapabilitiesLoading = session.isCapabilitiesLoading,
             )
-            // The remote coordinator only resolves provider-backed schemas; feed the on-device
-            // stable-diffusion capabilities directly when the active image slot is local.
-            combine(localImageCapabilitiesFlow, promptCoordinator.mediaType) { localCapabilities, mediaType ->
-                localCapabilities to mediaType
-            }.onEach { (localCapabilities, mediaType) ->
-                if (localCapabilities != null && mediaType == MediaCapability.IMAGE) {
-                    _isCapabilitiesLoading.value = false
-                    _capabilities.value = localCapabilities
-                }
-            }.launchIn(viewModelScope)
             mediaActionsCoordinator.attach(
                 scope = viewModelScope,
-                sessionMedia = sessionMedia,
-                hasImageToVideoModel = hasImageToVideoModelFlow,
+                sessionMedia = session.sessionMedia,
+                hasImageToVideoModel = session.hasImageToVideoModelFlow,
             )
             resolvedModelCoordinator.attachProviderCache(viewModelScope)
         }
@@ -402,12 +129,8 @@ class MultimodalViewModel
             playbackCoordinator.onPlayTts(
                 text = text,
                 scope = viewModelScope,
-                hasTtsProviderAssigned = { hasTtsProviderAssignedFlow.first() },
+                hasTtsProviderAssigned = { session.hasTtsProviderAssignedFlow.first() },
             )
-        }
-
-        fun onStopTts() {
-            playbackCoordinator.onStopTts()
         }
 
         fun onPromptChange(newPrompt: String) {
@@ -415,7 +138,7 @@ class MultimodalViewModel
         }
 
         fun onUpdateReferenceImage(uri: String?) {
-            val previousModelType = currentResolvedModelType()
+            val previousModelType = studioResolvedModelType(resolvedModelCoordinator, promptCoordinator)
             promptCoordinator.onUpdateReferenceImage(uri)
             resolvedModelCoordinator.revalidateOverrideIfModelTypeChanged(
                 overrideCoordinator = overrideCoordinator,
@@ -431,7 +154,7 @@ class MultimodalViewModel
         }
 
         fun onUpdateSettings(newSettings: StudioGenerationSettingsUi) {
-            val previousModelType = currentResolvedModelType()
+            val previousModelType = studioResolvedModelType(resolvedModelCoordinator, promptCoordinator)
             promptCoordinator.onUpdateSettings(newSettings.toDomain())
             resolvedModelCoordinator.revalidateOverrideIfModelTypeChanged(
                 overrideCoordinator = overrideCoordinator,
@@ -460,7 +183,7 @@ class MultimodalViewModel
         }
 
         fun onOpenModelPicker() {
-            val modelType = currentResolvedModelType()
+            val modelType = studioResolvedModelType(resolvedModelCoordinator, promptCoordinator)
             overrideCoordinator.openPicker(
                 modelType = modelType,
                 current = overrideCoordinator.state.value.committedOverride,
@@ -523,63 +246,6 @@ class MultimodalViewModel
             mediaActionsCoordinator.deleteMedia(id)
         }
 
-        val uiState: StateFlow<StudioUiState> =
-            combine(
-                combine(promptInputsFlow, generationInputsFlow, ::Pair),
-                selectionInputsFlow,
-                playbackInputsFlow,
-                overrideInputsFlow,
-                optionalPackInputsFlow,
-            ) {
-                    (promptInputs, generationInputs),
-                    selectionInputs,
-                    playbackInputs,
-                    overrideInputs,
-                    optionalPackInputs,
-                ->
-                studioUiStateReducer.reduce(
-                    StudioUiStateReducer.ReduceParams(
-                        prompt = promptInputs.prompt,
-                        isGenerating = generationInputs.isGenerating,
-                        mediaType = promptInputs.mediaType,
-                        sessionMedia = selectionInputs.sessionMedia,
-                        sessionSavedAssetIds = selectionInputs.sessionSavedAssetIds,
-                        selectedMediaItemIds = selectionInputs.selectedMediaItemIds,
-                        albums = selectionInputs.albums,
-                        settings = promptInputs.settings,
-                        capabilities = playbackInputs.capabilities,
-                        isCapabilitiesLoading = playbackInputs.isCapabilitiesLoading,
-                        selectedTemplateId = promptInputs.selectedTemplateId,
-                        isSettingsOpen = promptInputs.isSettingsOpen,
-                        isSaveBottomSheetOpen = selectionInputs.isSaveBottomSheetOpen,
-                        continualMode = promptInputs.continualMode,
-                        isContinualGenerationActive = generationInputs.isContinualGenerationActive,
-                        error = generationInputs.error,
-                        generationProgressLabel = generationInputs.generationProgressLabel,
-                        lastSubmittedPrompt = generationInputs.lastSubmittedPrompt,
-                        activeGenerationExpectedCount = generationInputs.activeGenerationExpectedCount,
-                        activeGenerationBaselineMediaCount = generationInputs.activeGenerationBaselineMediaCount,
-                        videoGenerationState = generationInputs.videoGenerationState,
-                        speechState = playbackInputs.speechState,
-                        isPlayingTts = playbackInputs.isPlayingTts,
-                        referenceMediaType = promptInputs.referenceMediaType,
-                        isImageGenerationConfigured = optionalPackInputs.isImageGenerationConfigured,
-                        hasImageEditModel = playbackInputs.hasImageEditModel,
-                        hasImageToVideoModel = playbackInputs.hasImageToVideoModel,
-                        activeModelDisplayName = playbackInputs.activeModelDisplayName,
-                        modelPickerAssets = overrideInputs.modelPickerAssets,
-                        isModelPickerVisible = overrideInputs.isModelPickerVisible,
-                        selectedModelIdInPicker = overrideInputs.selectedModelIdInPicker,
-                        resolvedModelTypeLabel = overrideInputs.resolvedModelTypeLabel,
-                        optionalPackPrompt = optionalPackInputs.optionalPackPrompt,
-                    ),
-                )
-            }.stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
-                initialValue = StudioUiState(),
-            )
-
         fun onToggleSaveBottomSheet() {
             albumSelectionCoordinator.onToggleSaveBottomSheet()
         }
@@ -637,7 +303,7 @@ class MultimodalViewModel
 
             viewModelScope.launch {
                 try {
-                    if (!isImageGenerationConfiguredFlow.first()) {
+                    if (!session.isImageGenerationConfiguredFlow.first()) {
                         return@launch
                     }
                     val baselineMediaCountForPrompt =
@@ -678,28 +344,19 @@ class MultimodalViewModel
             )
         }
 
-        fun onDownloadOptionalPack() = optionalPackCoordinator.onDownload(viewModelScope)
-
-        fun onDeclineOptionalPack() = optionalPackCoordinator.onDecline(viewModelScope)
-
-        fun onRepairOptionalPack() = optionalPackCoordinator.onRepair(viewModelScope)
-
-        fun onUnassignBrokenOptionalPack() = optionalPackCoordinator.onUnassign(viewModelScope)
-
         override fun onCleared() {
             super.onCleared()
             overrideCoordinator.clearSession()
             speechCoordinator.onCleared()
             playbackCoordinator.onCleared()
         }
-
-        private fun currentResolvedModelType(): ModelType =
-            resolvedModelCoordinator.resolveModelType(
-                promptCoordinator.mediaType.value,
-                promptCoordinator.settings.value,
-            )
-
-        private companion object {
-            private const val SUBSCRIBE_TIMEOUT_MS = 5_000L
-        }
     }
+
+private fun studioResolvedModelType(
+    resolvedModelCoordinator: StudioResolvedModelCoordinator,
+    promptCoordinator: StudioPromptCoordinator,
+): ModelType =
+    resolvedModelCoordinator.resolveModelType(
+        promptCoordinator.mediaType.value,
+        promptCoordinator.settings.value,
+    )

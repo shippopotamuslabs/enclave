@@ -116,6 +116,13 @@ class ForbiddenCombinePyramidInViewModelTest {
             0,
             findings("feature/chat/src/main/kotlin/com/browntowndev/enclave/feature/chat/ChatViewModel.kt", many),
         )
+        assertEquals(
+            1,
+            findings(
+                "feature/studio/src/main/kotlin/com/browntowndev/enclave/feature/studio/MultimodalViewModel.kt",
+                many,
+            ),
+        )
         val service =
             """
             class ChatInferenceService {

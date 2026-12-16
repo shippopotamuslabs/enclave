@@ -45,8 +45,8 @@ class StudioOptionalPackOfferTest {
             assertEquals("sdxl", viewModel.uiState.value.optionalPackPrompt?.packId)
             assertEquals(InFeaturePackOfferKindUi.OFFER_DOWNLOAD, viewModel.uiState.value.optionalPackPrompt?.kind)
 
-            viewModel.onDownloadOptionalPack()
-            viewModel.onDeclineOptionalPack()
+            viewModel.optionalPackActions.onDownload()
+            viewModel.optionalPackActions.onDecline()
             advanceUntilIdle()
 
             assertEquals(listOf(offerPrompt), packUseCases.startDownloadCalls)
@@ -63,8 +63,8 @@ class StudioOptionalPackOfferTest {
 
             assertEquals(InFeaturePackOfferKindUi.REPAIR_PACK, viewModel.uiState.value.optionalPackPrompt?.kind)
 
-            viewModel.onRepairOptionalPack()
-            viewModel.onUnassignBrokenOptionalPack()
+            viewModel.optionalPackActions.onRepair()
+            viewModel.optionalPackActions.onUnassign()
             advanceUntilIdle()
 
             assertEquals(listOf(repairPrompt), packUseCases.repairCalls)

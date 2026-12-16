@@ -222,10 +222,10 @@ fun StudioScreen(
             optionalPackPrompt = uiState.optionalPackPrompt,
             optionalPackActions =
                 InFeatureOptionalPackActions(
-                    onDownload = viewModel::onDownloadOptionalPack,
-                    onDecline = viewModel::onDeclineOptionalPack,
-                    onRepair = viewModel::onRepairOptionalPack,
-                    onUnassign = viewModel::onUnassignBrokenOptionalPack,
+                    onDownload = viewModel.optionalPackActions::onDownload,
+                    onDecline = viewModel.optionalPackActions::onDecline,
+                    onRepair = viewModel.optionalPackActions::onRepair,
+                    onUnassign = viewModel.optionalPackActions::onUnassign,
                 ),
             onMediaClick = { id ->
                 if (uiState.selectedMediaItemIds.isNotEmpty()) {

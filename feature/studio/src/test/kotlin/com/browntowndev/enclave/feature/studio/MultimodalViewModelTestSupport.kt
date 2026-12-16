@@ -128,14 +128,18 @@ object MultimodalViewModelTestSupport {
             InFeatureOptionalPackCoordinator(optionalPackUseCases, errorHandler),
     ): MultimodalViewModel =
         MultimodalViewModel(
-            observeDefaultModelAssignments = observeDefaultModelAssignments,
-            getMediaProviders = getMediaProviders,
-            getImageGenerationCapabilitiesUseCase = getImageGenerationCapabilitiesUseCase,
+            sessionInputs =
+                StudioSessionInputs(
+                    observeDefaultModelAssignments = observeDefaultModelAssignments,
+                    getMediaProviders = getMediaProviders,
+                    getImageGenerationCapabilitiesUseCase = getImageGenerationCapabilitiesUseCase,
+                    studioUiStateReducer = studioUiStateReducer,
+                    getStudioCapablePresetsUseCase = getStudioCapablePresetsUseCase,
+                ),
             generationCoordinator = generationCoordinator,
             albumSelectionCoordinator = albumSelectionCoordinator,
             speechCoordinator = speechCoordinator,
             playbackCoordinator = playbackCoordinator,
-            studioUiStateReducer = studioUiStateReducer,
             capabilitiesCoordinator = capabilitiesCoordinator,
             remoteCapabilitiesCoordinator = remoteCapabilitiesCoordinator,
             promptCoordinator = promptCoordinator,
@@ -144,7 +148,6 @@ object MultimodalViewModelTestSupport {
             setSelectedStudioMediaType = setSelectedStudioMediaType,
             overrideCoordinator = overrideCoordinator,
             resolvedModelCoordinator = resolvedModelCoordinator,
-            getStudioCapablePresetsUseCase = getStudioCapablePresetsUseCase,
             optionalPackCoordinator = optionalPackCoordinator,
             errorHandler = errorHandler,
             loggingPort = loggingPort,
