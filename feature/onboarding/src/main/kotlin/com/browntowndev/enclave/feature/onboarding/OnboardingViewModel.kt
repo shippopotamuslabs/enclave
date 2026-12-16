@@ -2,22 +2,18 @@ package com.browntowndev.enclave.feature.onboarding
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.application.usecase.onboarding.CompleteOnboardingUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ConfirmAgeUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticErrorTrackingUseCase
-import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
-import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboardingFlowModeUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.SkipOnboardingOptionalSetupUseCase
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
-import com.browntowndev.enclave.application.usecase.settings.TtsProviderDraft
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -32,7 +28,6 @@ import javax.inject.Inject
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
-import com.browntowndev.enclave.core.ui.component.assignment.toApiPresetDraft
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
@@ -52,9 +47,7 @@ import com.browntowndev.enclave.application.usecase.settings.TestApiProviderConn
 import com.browntowndev.enclave.application.usecase.byok.FetchOpenRouterModelEndpointsUseCase
 import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
-import com.browntowndev.enclave.core.ui.component.byok.defaultTtsModelId
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 
 @HiltViewModel
@@ -99,6 +92,22 @@ class OnboardingViewModel
                 errorHandler = errorHandler,
             )
 
+        private val completionCoordinator =
+            OnboardingCompletionCoordinator(
+                uiState = _uiState,
+                events = _events,
+                scope = viewModelScope,
+                confirmAge = confirmAge,
+                setAutomaticErrorTracking = setAutomaticErrorTracking,
+                completeOnboarding = completeOnboarding,
+                bulkAssignApiProviderUseCase = bulkAssignApiProviderUseCase,
+                saveTtsProviderUseCase = saveTtsProviderUseCase,
+                setDefaultModelUseCase = setDefaultModelUseCase,
+                resolveOnboardingFlowModeUseCase = resolveOnboardingFlowModeUseCase,
+                skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
+                mediaCoordinator = mediaCoordinator,
+                errorHandler = errorHandler,
+            )
 
         // Bumped on every discovery launch and whenever provider/key/baseUrl inputs
         // change mid-flight, so stale discovery completions are discarded.
@@ -106,7 +115,7 @@ class OnboardingViewModel
 
         init {
             viewModelScope.launch {
-                refreshOnboardingFlowMode(_uiState, resolveOnboardingFlowModeUseCase)
+                completionCoordinator.refreshFlowMode()
             }
         }
 
@@ -490,182 +499,9 @@ class OnboardingViewModel
 
 
         fun onCompleteOnboarding() {
-            val state = _uiState.value
-            if (!state.ageConfirmed) {
-                _uiState.update { it.copy(saveError = "Age confirmation is required") }
-                return
-            }
-            if (!state.tosAccepted) {
-                _uiState.update { it.copy(saveError = "Terms of Service agreement is required") }
-                return
-            }
-
-            viewModelScope.launch {
-                if (state.flowMode == OnboardingFlowModeUi.FULL) {
-                    refreshOnboardingFlowMode(_uiState, resolveOnboardingFlowModeUseCase)
-                }
-                val latestState = _uiState.value
-                _uiState.update { it.copy(isSaving = true, saveError = null) }
-
-                confirmAge()
-                setAutomaticErrorTracking(latestState.automaticErrorTrackingEnabled)
-
-                if (latestState.selectedModelChoice == ModelChoice.API) {
-                    if (!latestState.hasSelectedProvider) {
-                        _uiState.update { it.copy(isSaving = false, saveError = "No provider selected") }
-                        return@launch
-                    }
-                    val provider = latestState.apiModelAssetDraft.provider.toDomain()
-                    val credentials =
-                        ApiCredentials(
-                            id =
-                                com.browntowndev.enclave.domain.model.config
-                                    .ApiCredentialsId(""),
-                            displayName = provider.name,
-                            provider = provider,
-                            baseUrl = latestState.apiModelAssetDraft.baseUrl?.takeIf { it.isNotBlank() },
-                            credentialAlias = provider.name.lowercase(),
-                        )
-                    val result =
-                        bulkAssignApiProviderUseCase(
-                            credentials = credentials,
-                            apiKey = latestState.apiKey,
-                            presetDraft =
-                                latestState.apiModelPresetDraft
-                                    .copy(
-                                        displayName =
-                                            latestState.apiModelPresetDraft.displayName
-                                                .ifBlank { latestState.apiModelPresetDraft.modelId },
-                                    ).toApiPresetDraft(),
-                        )
-                    if (result.isFailure) {
-                        val failure = result.exceptionOrNull()
-                        errorHandler.handleExpected(
-                            operationName = "onboarding.provider.assign",
-                            userMessage = "Failed to save provider",
-                            cause = failure,
-                        )
-                        _uiState.update {
-                            it.copy(
-                                isSaving = false,
-                                saveError = "Failed to save provider",
-                            )
-                        }
-                        return@launch
-                    }
-                }
-
-                // Save deferred TTS provider if configured
-                if (latestState.isTtsConfigured) {
-                    val draft = latestState.ttsProviderAssetDraft
-                    val ttsDraft =
-                        TtsProviderDraft(
-                            id = com.browntowndev.enclave.domain.model.config.TtsProviderId(draft.id),
-                            displayName = draft.displayName,
-                            provider = draft.provider.toDomain(),
-                            voiceName = draft.voiceName,
-                            modelName =
-                                draft.modelName?.takeIf { it.isNotBlank() }
-                                    ?: if (
-                                        draft.provider.toDomain() == ApiProvider.GOOGLE ||
-                                        draft.provider.toDomain() == ApiProvider.FAL
-                                    ) {
-                                        defaultTtsModelId(draft.provider.toDomain())
-                                    } else {
-                                        null
-                                    },
-                            baseUrl = draft.baseUrl,
-                            credentialAlias =
-                                draft.credentialAlias.takeIf { it.isNotBlank() }
-                                    ?: draft.provider.toDomain().name.lowercase(),
-                            apiKey = latestState.ttsApiKey,
-                            sourceCredentialAlias = null,
-                        )
-                    val result = saveTtsProviderUseCase(ttsDraft)
-                    if (result.isFailure) {
-                        val failure = result.exceptionOrNull()
-                        errorHandler.handleExpected(
-                            operationName = "onboarding.tts.save",
-                            userMessage = "Failed to save TTS provider",
-                            cause = failure,
-                        )
-                        _uiState.update {
-                            it.copy(
-                                isSaving = false,
-                                saveError = "Failed to save TTS provider",
-                            )
-                        }
-                        return@launch
-                    }
-                    // Honor the form's Use as Default toggle, mirroring Settings.
-                    if (draft.useAsDefault) {
-                        val outcome =
-                            setDefaultModelUseCase(
-                                modelType = ModelType.TTS,
-                                localConfigId = null,
-                                apiConfigId = null,
-                                ttsProviderId = result.getOrThrow(),
-                            )
-                        val failure = outcome.failureOrNull()
-                        if (failure != null) {
-                            errorHandler.handleExpected(
-                                operationName = "onboarding.tts.setDefault",
-                                userMessage = "Failed to set default TTS provider",
-                                cause = failure,
-                            )
-                            _uiState.update {
-                                it.copy(
-                                    isSaving = false,
-                                    saveError = "Failed to set default TTS provider",
-                                )
-                            }
-                            return@launch
-                        }
-                    }
-                }
-
-                // Save deferred Media provider if configured (assigns defaults
-                // when the draft asks to be used as default).
-                try {
-                    mediaCoordinator.saveConfiguredMediaProvider(latestState)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    errorHandler.handleExpected(
-                        operationName = "onboarding.media.save",
-                        userMessage = "Failed to save media provider",
-                        cause = e,
-                    )
-                    _uiState.update {
-                        it.copy(
-                            isSaving = false,
-                            saveError = "Failed to save media provider",
-                        )
-                    }
-                    return@launch
-                }
-
-                if (latestState.selectedModelChoice == ModelChoice.SET_UP_LATER) {
-                    // Skipping is best-effort and never blocks completion: a missing
-                    // catalog or decision-store failure leaves stored decisions untouched.
-                    try {
-                        skipOnboardingOptionalSetup()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        errorHandler.handleExpected(
-                            operationName = "onboarding.optionalSetup.skip",
-                            userMessage = "",
-                            cause = e,
-                        )
-                    }
-                }
-
-                completeOnboarding()
-                _uiState.update { it.copy(isSaving = false, saveError = null) }
-                _events.send(OnboardingEvent.NavigateToChat)
-            }
+            completionCoordinator.complete()
         }
+
 
     }
 
@@ -690,33 +526,6 @@ internal fun isStaleDiscovery(
         state.apiModelAssetDraft.provider != providerUi ||
         state.apiKey != apiKeyAtLaunch ||
         state.apiModelAssetDraft.baseUrl != baseUrlAtLaunch
-
-/**
- * Private onboarding helpers kept top-level (like [isStaleDiscovery] below)
- * so the ViewModel stays under the detekt LargeClass / TooManyFunctions
- * thresholds without a class-level suppression.
- */
-private suspend fun refreshOnboardingFlowMode(
-    uiState: MutableStateFlow<OnboardingUiState>,
-    resolveOnboardingFlowModeUseCase: ResolveOnboardingFlowModeUseCase,
-) {
-    val flowMode = resolveOnboardingFlowModeUseCase().toUi()
-    uiState.update { state ->
-        state.copy(
-            flowMode = flowMode,
-            selectedModelChoice =
-                when (flowMode) {
-                    OnboardingFlowModeUi.RESTORED -> ModelChoice.RESTORED
-                    OnboardingFlowModeUi.FULL ->
-                        if (state.selectedModelChoice == ModelChoice.RESTORED) {
-                            ModelChoice.UNDECIDED
-                        } else {
-                            state.selectedModelChoice
-                        }
-                },
-        )
-    }
-}
 
 /**
  * Shared reset for provider changes: fresh preset/discovery drafts, empty-model
