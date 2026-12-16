@@ -40,9 +40,8 @@ jobs:
     uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-review.yml@v2.7.9
     with:
       chomp_agent: "on"
-      # Overrides the CHOMP_MODEL Actions variable. That variable still
-      # names meta/muse-ember-1.1:free, which OpenRouter retired (HTTP 404).
-      # Sean approved the paid slug meta/muse-ember-1.1 (2026-12-16).
+      # Canonical Chomp model. Do not set the CHOMP_MODEL Actions
+      # variable; this input is the only definition and wins if both exist.
       model: meta/muse-ember-1.1
     secrets:
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
