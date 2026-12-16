@@ -162,8 +162,6 @@ data class SettingsHomeUiState(
     val isOssLicensesSheetOpen: Boolean = false,
     val isTosSheetOpen: Boolean = false,
     val searchSkillTabIndex: Int = 0,
-    val isReindexing: Boolean = false,
-    val reindexProgress: Float = 0f,
     val syncIndexingStatus: SyncIndexingStatusUi = SyncIndexingStatusUi.Idle,
 )
 

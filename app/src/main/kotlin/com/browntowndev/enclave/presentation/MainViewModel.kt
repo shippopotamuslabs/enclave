@@ -21,6 +21,7 @@ import com.browntowndev.enclave.application.usecase.security.DecryptBiometricDek
 import com.browntowndev.enclave.application.usecase.security.GetBiometricDecryptCipherUseCase
 import com.browntowndev.enclave.application.usecase.security.GetBiometricEncryptCipherUseCase
 import com.browntowndev.enclave.application.usecase.security.StoreBiometricDekUseCase
+import com.browntowndev.enclave.application.usecase.inference.ResumePendingIndexingUseCase
 import com.browntowndev.enclave.application.usecase.security.VaultSessionInteractor
 import com.browntowndev.enclave.application.usecase.security.DetectVaultReconciliationStateUseCase
 import com.browntowndev.enclave.application.usecase.security.UnlockVaultUseCase
@@ -89,6 +90,7 @@ class MainViewModel
         private val loginWithGoogleUseCase: LoginWithGoogleUseCase,
         private val initializeModelsUseCase: InitializeModelsUseCase,
         private val vaultSession: VaultSessionInteractor,
+        private val resumePendingIndexingUseCase: ResumePendingIndexingUseCase,
         private val getBiometricEncryptCipherUseCase: GetBiometricEncryptCipherUseCase,
         private val getBiometricDecryptCipherUseCase: GetBiometricDecryptCipherUseCase,
         private val storeBiometricDekUseCase: StoreBiometricDekUseCase,
@@ -675,46 +677,30 @@ class MainViewModel
                 val dek = vaultSession.getCachedDek()
                 if (dek == null) {
                     loggingPort.error(TAG, "finalizeBiometricEnrollment: vault is locked, cannot enroll")
-                    _startupState.update {
-                        if (it is AppStartupState.Ready) it.copy(isBiometricEnrollmentPending = false, isVaultLocked = false) else it
-                    }
+                    commitVaultUnlocked { it.copy(isBiometricEnrollmentPending = false) }
                     return@launch
                 }
                 val result = storeBiometricDekUseCase(dek, cipher)
-                _startupState.update {
-                    if (it is AppStartupState.Ready) {
-                        val bioPossibleNow =
-                            result.isSuccess && vaultSession.isBiometricAvailableWithSecureValue()
-                        if (!result.isSuccess) {
-                            loggingPort.error(
-                                TAG,
-                                "finalizeBiometricEnrollment: Failed to store wrapped DEK",
-                                result.exceptionOrNull(),
-                            )
-                        }
-                        it.copy(
-                            isBiometricEnrollmentPending = false,
-                            isBiometricUnlockPossible = bioPossibleNow || it.isBiometricUnlockPossible,
-                            isVaultLocked = false,
-                        )
-                    } else {
-                        it
-                    }
+                if (!result.isSuccess) {
+                    loggingPort.error(
+                        TAG,
+                        "finalizeBiometricEnrollment: Failed to store wrapped DEK",
+                        result.exceptionOrNull(),
+                    )
+                }
+                val bioPossibleNow =
+                    result.isSuccess && vaultSession.isBiometricAvailableWithSecureValue()
+                commitVaultUnlocked {
+                    it.copy(
+                        isBiometricEnrollmentPending = false,
+                        isBiometricUnlockPossible = bioPossibleNow || it.isBiometricUnlockPossible,
+                    )
                 }
             }
         }
 
         fun cancelBiometricEnrollment() {
-            _startupState.update {
-                if (it is AppStartupState.Ready) {
-                    it.copy(
-                        isBiometricEnrollmentPending = false,
-                        isVaultLocked = false,
-                    )
-                } else {
-                    it
-                }
-            }
+            commitVaultUnlocked { it.copy(isBiometricEnrollmentPending = false) }
         }
 
         fun getBiometricDecryptCipher(): Cipher? {
@@ -781,10 +767,7 @@ class MainViewModel
 
                     initializeModelsIfNeeded()
 
-                    _startupState.update {
-                        if (it is AppStartupState.Ready) it.copy(isVaultLocked = false, vaultErrorMessage = null) else it
-                    }
-                    resumePendingIndexingOnLaunch()
+                    commitVaultUnlocked()
 
                     startCloudListenerIfEligible()
                 } finally {
@@ -799,16 +782,18 @@ class MainViewModel
             initializeModelsUseCase()
         }
 
-        private fun commitVaultUnlocked() {
+        private fun commitVaultUnlocked(transform: (AppStartupState.Ready) -> AppStartupState.Ready = { it }) {
             resumePendingIndexingOnLaunch()
             _startupState.update {
                 if (it is AppStartupState.Ready) {
-                    it.copy(
-                        isVaultLocked = false,
-                        vaultErrorMessage = if (it.cloudSyncDeferred) it.vaultErrorMessage else null,
-                        isUnlocking = false,
-                        unlockSyncProgress = null,
-                        unlockSyncStatus = null,
+                    transform(
+                        it.copy(
+                            isVaultLocked = false,
+                            vaultErrorMessage = if (it.cloudSyncDeferred) it.vaultErrorMessage else null,
+                            isUnlocking = false,
+                            unlockSyncProgress = null,
+                            unlockSyncStatus = null,
+                        ),
                     )
                 } else {
                     it
@@ -818,7 +803,7 @@ class MainViewModel
 
         private fun resumePendingIndexingOnLaunch() {
             viewModelScope.launch {
-                suspendRunCatching { vaultSession.resumePendingIndexing() }
+                suspendRunCatching { resumePendingIndexingUseCase() }
             }
         }
 

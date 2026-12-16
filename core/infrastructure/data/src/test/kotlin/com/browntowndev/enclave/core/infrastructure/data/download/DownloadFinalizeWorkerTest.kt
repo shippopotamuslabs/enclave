@@ -241,6 +241,7 @@ class DownloadFinalizeWorkerTest {
             EmbeddingRegenerationCoordinator(
                 workManager = workManager,
                 externalScope = coordinatorScope,
+                dataStore = com.browntowndev.enclave.core.infrastructure.data.sync.InMemoryPreferencesDataStore(),
             )
 
         // Create the worker with all dependencies (empty input; tests set their own)

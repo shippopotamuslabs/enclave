@@ -235,7 +235,7 @@ class SettingsGeneralDelegateTest {
                     com.browntowndev.enclave.core.testing.FakeEntitlementPort(
                         com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
                     ),
-                    com.browntowndev.enclave.application.port.inference.NoopEmbeddingRegenerationEnqueuePort,
+                    com.browntowndev.enclave.core.testing.FakeEmbeddingRegenerationEnqueuePort(),
                 )
             val realDelegate =
                 SettingsGeneralDelegate(

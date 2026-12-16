@@ -216,8 +216,6 @@ fun SettingsScreen(
                 AccountSection(
                     authState = uiState.home.auth,
                     subscription = uiState.home.subscription,
-                    isReindexing = uiState.home.isReindexing,
-                    reindexProgress = uiState.home.reindexProgress,
                     syncIndexingStatus = uiState.home.syncIndexingStatus,
                     onLoginClick = onLoginClick,
                     onLogoutClick = onLogoutClick,
@@ -550,13 +548,10 @@ fun SectionHeader(text: String) {
     EnclaveSectionHeader(text = text)
 }
 
-@Suppress("UNUSED_PARAMETER")
 @Composable
 fun AccountSection(
     authState: AuthStateUi,
     subscription: SubscriptionUiState = SubscriptionUiState.Hidden,
-    isReindexing: Boolean,
-    reindexProgress: Float,
     syncIndexingStatus: SyncIndexingStatusUi = SyncIndexingStatusUi.Idle,
     onLoginClick: () -> Unit,
     onLogoutClick: () -> Unit,

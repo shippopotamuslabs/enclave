@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performScrollTo
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import org.junit.Rule
 import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Tag
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -205,7 +206,7 @@ class SettingsScreenTest {
         }
         composeTestRule.onNodeWithText("Sync failed: timeout").assertIsDisplayed()
         composeTestRule.onNodeWithText("Retry").performClick()
-        org.junit.Assert.assertEquals(1, retryClicks)
+        assertEquals(1, retryClicks)
     }
 
     @Test

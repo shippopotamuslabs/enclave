@@ -25,6 +25,11 @@ class SyncOrchestratorImpl
         companion object {
             private const val UNIQUE_WORK_NAME = CloudSyncTrigger.WORK_INITIAL_SYNC
             private const val WORK_TAG = "initial_sync"
+
+            // WorkInfo exposes no inputData, so origin/upload routing rides on tags
+            // (the same values also stored in inputData for the worker itself).
+            private const val TAG_ORIGIN_UID_PREFIX = "initial_sync_uid:"
+            private const val TAG_UPLOAD_LOCAL_FIRST_PREFIX = "initial_sync_upload:"
         }
 
         override val syncProgress: Flow<SyncProgress?> =
@@ -38,11 +43,11 @@ class SyncOrchestratorImpl
                     SyncProgress(fraction, status)
                 }
 
-        override fun enqueueInitialSync(uploadLocalFirst: Boolean) {
+        override suspend fun enqueueInitialSync(uploadLocalFirst: Boolean) {
             val originUid = userIdProvider()?.takeIf { it.isNotBlank() } ?: return
+            if (findMatchingActiveWork(originUid, uploadLocalFirst) != null) return
             val workRequest = buildWorkRequest(uploadLocalFirst = uploadLocalFirst, originUid = originUid)
-            val policy = if (uploadLocalFirst) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
-            workManager.enqueueUniqueWork(UNIQUE_WORK_NAME, policy, workRequest)
+            workManager.enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.REPLACE, workRequest)
         }
 
         override suspend fun startInitialSync(uploadLocalFirst: Boolean): Result<Unit> {
@@ -50,19 +55,10 @@ class SyncOrchestratorImpl
                 userIdProvider()?.takeIf { it.isNotBlank() }
                     ?: return Result.failure(IllegalStateException("Not signed in"))
 
-            val existingActive =
-                if (!uploadLocalFirst) {
-                    workManager
-                        .getWorkInfosForUniqueWorkFlow(UNIQUE_WORK_NAME)
-                        .first()
-                        .firstOrNull { !it.state.isFinished }
-                } else {
-                    null
-                }
-
+            val matchingActive = findMatchingActiveWork(originUid, uploadLocalFirst)
             val workId =
-                if (existingActive != null) {
-                    existingActive.id
+                if (matchingActive != null) {
+                    matchingActive.id
                 } else {
                     val workRequest = buildWorkRequest(uploadLocalFirst = uploadLocalFirst, originUid = originUid)
                     workManager.enqueueUniqueWork(
@@ -89,6 +85,22 @@ class SyncOrchestratorImpl
             }
         }
 
+        private suspend fun findMatchingActiveWork(
+            originUid: String,
+            uploadLocalFirst: Boolean,
+        ): WorkInfo? {
+            val expectedUidTag = "$TAG_ORIGIN_UID_PREFIX$originUid"
+            val expectedUploadTag = "$TAG_UPLOAD_LOCAL_FIRST_PREFIX$uploadLocalFirst"
+            return workManager
+                .getWorkInfosForUniqueWorkFlow(UNIQUE_WORK_NAME)
+                .first()
+                .firstOrNull { workInfo ->
+                    !workInfo.state.isFinished &&
+                        expectedUidTag in workInfo.tags &&
+                        expectedUploadTag in workInfo.tags
+                }
+        }
+
         private fun buildWorkRequest(
             uploadLocalFirst: Boolean,
             originUid: String,
@@ -101,5 +113,7 @@ class SyncOrchestratorImpl
                         CloudSyncTrigger.KEY_ORIGIN_UID to originUid,
                     ),
                 ).addTag(WORK_TAG)
+                .addTag("$TAG_ORIGIN_UID_PREFIX$originUid")
+                .addTag("$TAG_UPLOAD_LOCAL_FIRST_PREFIX$uploadLocalFirst")
                 .build()
     }

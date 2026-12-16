@@ -15,7 +15,7 @@ class FakeSyncOrchestrator : SyncOrchestrator {
     val startCalls = mutableListOf<Boolean>()
     val enqueueCalls = mutableListOf<Boolean>()
 
-    override fun enqueueInitialSync(uploadLocalFirst: Boolean) {
+    override suspend fun enqueueInitialSync(uploadLocalFirst: Boolean) {
         enqueueCalls += uploadLocalFirst
     }
 

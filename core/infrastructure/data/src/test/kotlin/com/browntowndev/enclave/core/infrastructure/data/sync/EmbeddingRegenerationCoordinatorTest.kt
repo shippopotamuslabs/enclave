@@ -53,7 +53,7 @@ class EmbeddingRegenerationCoordinatorTest {
                 ).build()
         WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
         workManager = WorkManager.getInstance(context)
-        coordinator = EmbeddingRegenerationCoordinator(workManager, testScope)
+        coordinator = EmbeddingRegenerationCoordinator(workManager, testScope, InMemoryPreferencesDataStore())
     }
 
     @AfterEach
@@ -111,7 +111,9 @@ class EmbeddingRegenerationCoordinatorTest {
             advancePastDebounce()
             coordinator.consumePending()
 
-            val pendingAfter = coordinator.consumePending()
+            // Drain passes includePersistedFallback=false after the first batch: the persisted
+            // flag stays set until markCompletedIfIdle, so a fallback consume would re-hand it out.
+            val pendingAfter = coordinator.consumePending(includePersistedFallback = false)
             assertTrue(pendingAfter.isEmpty())
         }
 
@@ -222,6 +224,28 @@ class EmbeddingRegenerationCoordinatorTest {
             freshCoordinator.markCompletedIfIdle()
             val afterComplete = EmbeddingRegenerationCoordinator(workManager, this, dataStore)
             assertTrue(afterComplete.consumePending().isEmpty())
+            prefsFile.delete()
+        }
+
+    @Test
+    fun `markTerminallyFailed clears persisted pending flag on a real DataStore so fresh coordinators do not resume`() =
+        runTest {
+            val prefsFile = File(ApplicationProvider.getApplicationContext<Context>().filesDir, "coord_terminal_${System.nanoTime()}.preferences_pb")
+            val dataStore = PreferenceDataStoreFactory.create(scope = backgroundScope) { prefsFile }
+            val coordinatorWithStore = EmbeddingRegenerationCoordinator(workManager, this, dataStore)
+
+            coordinatorWithStore.enqueueMessage("m-terminal")
+            testScheduler.advanceTimeBy(501)
+            assertTrue(coordinatorWithStore.hasPendingWork())
+
+            coordinatorWithStore.markTerminallyFailed()
+
+            assertEquals(false, coordinatorWithStore.hasPendingWork())
+            val freshCoordinator = EmbeddingRegenerationCoordinator(workManager, this, dataStore)
+            assertTrue(freshCoordinator.consumePending().isEmpty())
+            freshCoordinator.resumeIfPending()
+            testScheduler.advanceTimeBy(501)
+            assertTrue(freshCoordinator.consumePending().isEmpty())
             prefsFile.delete()
         }
 }

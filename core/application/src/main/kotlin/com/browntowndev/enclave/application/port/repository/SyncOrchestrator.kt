@@ -11,7 +11,7 @@ interface SyncOrchestrator {
     /**
      * Enqueues initial cloud sync in the background without suspending on completion.
      */
-    fun enqueueInitialSync(uploadLocalFirst: Boolean)
+    suspend fun enqueueInitialSync(uploadLocalFirst: Boolean)
 
     /**
      * Triggers the initial cloud sync. Suspends until complete.

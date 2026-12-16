@@ -81,7 +81,7 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
         workManager = WorkManager.getInstance(context)
         database =
             currentInMemoryEnclaveDatabase()
-        coordinator = EmbeddingRegenerationCoordinator(workManager, coordinatorScope)
+        coordinator = EmbeddingRegenerationCoordinator(workManager, coordinatorScope, InMemoryPreferencesDataStore())
         cryptoManager.hasCachedKeyValue = true
         embeddingEngine.uniformEmbedding = floatArrayOf(1.0f, 2.0f)
 

@@ -14,7 +14,7 @@ import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
-import com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationEnqueuePort
+import com.browntowndev.enclave.core.testing.FakeEmbeddingRegenerationEnqueuePort
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -38,15 +38,9 @@ class InitialSyncWorkerTest {
     private val cloudSyncPort = FakeCloudSyncPort()
     private val loggingPort = FakeLoggingPort()
     private val telemetryEventPort = FakeTelemetryEventPort()
-    private var resumePendingCalls = 0
-    private val enqueuePort =
-        object : EmbeddingRegenerationEnqueuePort {
-            override fun enqueueFullRegeneration() = Unit
-
-            override suspend fun resumePendingIfNeeded() {
-                resumePendingCalls++
-            }
-        }
+    private val enqueuePort = FakeEmbeddingRegenerationEnqueuePort()
+    private val resumePendingCalls: Int
+        get() = enqueuePort.resumeCount
     private lateinit var startCloudSyncListeningUseCase: StartCloudSyncListeningUseCase
     private lateinit var cloudSyncTrigger: CloudSyncTrigger
     private var currentUid: String? = "user-1"
@@ -272,6 +266,33 @@ class InitialSyncWorkerTest {
 
             assertEquals(ListenableWorker.Result.success(), result)
             assertTrue(foregroundUpdater.updates.isNotEmpty())
+            assertEquals(1, resumePendingCalls)
+        }
+
+    @Test
+    fun `doWork still succeeds when post-sync indexing resume fails`() =
+        runTest {
+            cloudSyncPort.syncAllResult = Result.success(Unit)
+            enqueuePort.resumeFailure = IllegalStateException("resume blew up")
+
+            val worker =
+                InitialSyncWorker(
+                    context,
+                    realWorkerParameters(
+                        inputData = workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "user-1"),
+                    ),
+                    startCloudSyncListeningUseCase,
+                    loggingPort,
+                    cloudSyncTrigger,
+                    { currentUid },
+                    telemetryEventPort,
+                    SystemClock(),
+                    enqueuePort,
+                )
+
+            val result = worker.doWork()
+
+            assertEquals(ListenableWorker.Result.success(), result)
             assertEquals(1, resumePendingCalls)
         }
 

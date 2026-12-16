@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.sync
 import androidx.work.Data
 import androidx.work.WorkInfo
 import androidx.work.workDataOf
+import com.browntowndev.enclave.domain.model.sync.SyncIndexingPhase
 import com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -55,6 +56,8 @@ class EmbeddingProgressManagerTest {
                                 workDataOf(
                                     InitialSyncWorker.KEY_PROGRESS_STATUS to "Syncing updates (4/10)...",
                                     InitialSyncWorker.KEY_PROGRESS_FRACTION to 0.4f,
+                                    InitialSyncWorker.KEY_APPLIED_COUNT to 4L,
+                                    InitialSyncWorker.KEY_TOTAL_ESTIMATE to 10L,
                                 ),
                         ),
                     ),
@@ -62,7 +65,12 @@ class EmbeddingProgressManagerTest {
             )
 
         assertEquals(
-            SyncIndexingStatus.Running(label = "Syncing updates (4/10)...", progressFraction = 0.4f),
+            SyncIndexingStatus.Running(
+                phase = SyncIndexingPhase.CLOUD_SYNC,
+                appliedCount = 4,
+                totalCount = 10,
+                progressFraction = 0.4f,
+            ),
             status,
         )
     }
@@ -86,7 +94,12 @@ class EmbeddingProgressManagerTest {
                     ),
             )
         assertEquals(
-            SyncIndexingStatus.Running(label = "Indexing data (5/20)...", progressFraction = 0.25f),
+            SyncIndexingStatus.Running(
+                phase = SyncIndexingPhase.EMBEDDING_INDEXING,
+                appliedCount = 5,
+                totalCount = 20,
+                progressFraction = 0.25f,
+            ),
             determinate,
         )
 
@@ -96,7 +109,12 @@ class EmbeddingProgressManagerTest {
                 regenInfos = listOf(workInfo(state = WorkInfo.State.RUNNING)),
             )
         assertEquals(
-            SyncIndexingStatus.Running(label = "Indexing models and data...", progressFraction = null),
+            SyncIndexingStatus.Running(
+                phase = SyncIndexingPhase.EMBEDDING_INDEXING,
+                appliedCount = 0,
+                totalCount = null,
+                progressFraction = null,
+            ),
             indeterminate,
         )
     }
@@ -114,7 +132,10 @@ class EmbeddingProgressManagerTest {
                     ),
                 regenInfos = emptyList(),
             )
-        assertEquals(SyncIndexingStatus.Failed("Network timeout"), initialFailed)
+        assertEquals(
+            SyncIndexingStatus.Failed(phase = SyncIndexingPhase.CLOUD_SYNC, reason = "Network timeout"),
+            initialFailed,
+        )
 
         val regenFailed =
             computeSyncIndexingStatus(
@@ -127,7 +148,10 @@ class EmbeddingProgressManagerTest {
                         ),
                     ),
             )
-        assertEquals(SyncIndexingStatus.Failed("Indexing error"), regenFailed)
+        assertEquals(
+            SyncIndexingStatus.Failed(phase = SyncIndexingPhase.EMBEDDING_INDEXING, reason = "Indexing error"),
+            regenFailed,
+        )
 
         val runningOverridesFailed =
             computeSyncIndexingStatus(
@@ -152,7 +176,12 @@ class EmbeddingProgressManagerTest {
                     ),
             )
         assertEquals(
-            SyncIndexingStatus.Running(label = "Indexing data (1/2)...", progressFraction = 0.5f),
+            SyncIndexingStatus.Running(
+                phase = SyncIndexingPhase.EMBEDDING_INDEXING,
+                appliedCount = 1,
+                totalCount = 2,
+                progressFraction = 0.5f,
+            ),
             runningOverridesFailed,
         )
     }

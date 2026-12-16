@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.security
 
-import com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationEnqueuePort
+import com.browntowndev.enclave.core.testing.FakeEmbeddingRegenerationEnqueuePort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeSyncOrchestrator
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
@@ -14,7 +14,7 @@ class StartInitialSyncUseCaseTest {
     fun `entitled user runs initial sync through orchestrator`() =
         runTest {
             val orchestrator = FakeSyncOrchestrator()
-            val enqueuePort = RecordingEnqueuePort()
+            val enqueuePort = FakeEmbeddingRegenerationEnqueuePort()
             val useCase = StartInitialSyncUseCase(orchestrator, FakeEntitlementPort(EntitlementState.Entitled()), enqueuePort)
 
             val result = useCase(uploadLocalFirst = true)
@@ -27,7 +27,7 @@ class StartInitialSyncUseCaseTest {
     fun `non entitled and signed out states do not start initial sync`() =
         runTest {
             val orchestrator = FakeSyncOrchestrator()
-            val enqueuePort = RecordingEnqueuePort()
+            val enqueuePort = FakeEmbeddingRegenerationEnqueuePort()
 
             val notEntitled = StartInitialSyncUseCase(orchestrator, FakeEntitlementPort(EntitlementState.NotEntitled), enqueuePort)
             assertEquals(StartCloudSyncResult.SubscriptionRequired, notEntitled())
@@ -42,7 +42,7 @@ class StartInitialSyncUseCaseTest {
     fun `retrySyncAndIndexing enqueues non-uploading sync for entitled user and full embedding regeneration`() =
         runTest {
             val orchestrator = FakeSyncOrchestrator()
-            val enqueuePort = RecordingEnqueuePort()
+            val enqueuePort = FakeEmbeddingRegenerationEnqueuePort()
             val useCase = StartInitialSyncUseCase(orchestrator, FakeEntitlementPort(EntitlementState.Entitled()), enqueuePort)
 
             useCase.retrySyncAndIndexing()
@@ -52,11 +52,11 @@ class StartInitialSyncUseCaseTest {
         }
 
     @Test
-    fun `retrySyncAndIndexing skips cloud enqueue when signed out but still re-enqueues indexing`() =
+    fun `retrySyncAndIndexing skips cloud enqueue when entitlement unknown but still re-enqueues indexing`() =
         runTest {
             val orchestrator = FakeSyncOrchestrator()
-            val enqueuePort = RecordingEnqueuePort()
-            val useCase = StartInitialSyncUseCase(orchestrator, FakeEntitlementPort(EntitlementState.SignedOut), enqueuePort)
+            val enqueuePort = FakeEmbeddingRegenerationEnqueuePort()
+            val useCase = StartInitialSyncUseCase(orchestrator, FakeEntitlementPort(EntitlementState.Unknown), enqueuePort)
 
             useCase.retrySyncAndIndexing()
 
@@ -64,11 +64,16 @@ class StartInitialSyncUseCaseTest {
             assertEquals(1, enqueuePort.enqueueCount)
         }
 
-    private class RecordingEnqueuePort : EmbeddingRegenerationEnqueuePort {
-        var enqueueCount = 0
+    @Test
+    fun `retrySyncAndIndexing skips cloud enqueue when signed out but still re-enqueues indexing`() =
+        runTest {
+            val orchestrator = FakeSyncOrchestrator()
+            val enqueuePort = FakeEmbeddingRegenerationEnqueuePort()
+            val useCase = StartInitialSyncUseCase(orchestrator, FakeEntitlementPort(EntitlementState.SignedOut), enqueuePort)
 
-        override fun enqueueFullRegeneration() {
-            enqueueCount++
+            useCase.retrySyncAndIndexing()
+
+            assertTrue(orchestrator.enqueueCalls.isEmpty())
+            assertEquals(1, enqueuePort.enqueueCount)
         }
-    }
 }

@@ -355,8 +355,6 @@ private fun SettingsUiStateFactory.createMinimal(sheetVisibility: SheetVisibilit
         currentExaApiKey = "",
         currentXApiKey = "",
         xSearchState = XSearchTransientState(),
-        isReindexing = false,
-        reindexProgress = 0f,
         vaultReauthSheet = VaultReauthSheetState.Hidden,
         usageSpendSummary =
             com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary(

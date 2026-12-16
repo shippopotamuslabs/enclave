@@ -184,8 +184,6 @@ internal class SettingsViewModel
                         currentExaApiKey = _currentExaApiKey,
                         currentXApiKey = _currentXApiKey,
                         xSearchState = _xSearchState,
-                        isReindexing = observeEmbeddingProgress.isReindexing,
-                        reindexProgress = observeEmbeddingProgress.progress,
                         syncIndexingStatus = observeEmbeddingProgress.syncIndexingStatus,
                         vaultReauthSheet = _vaultReauthSheet,
                         usageSpendSummary = usageSpendSummaryFlow,

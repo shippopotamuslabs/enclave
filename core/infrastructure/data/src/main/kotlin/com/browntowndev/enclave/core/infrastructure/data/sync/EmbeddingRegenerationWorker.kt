@@ -67,6 +67,7 @@ class EmbeddingRegenerationWorker
         override suspend fun runWork(recorder: WorkerFailureRecorder): WorkerRunResult {
             if (!cryptoManager.hasCachedKey()) {
                 loggingPort.info(TAG, "Deferring embedding indexing while vault is locked")
+                runGuardedCleanup { coordinator.deferPending() }
                 return WorkerRunResult.success()
             }
 
@@ -84,6 +85,7 @@ class EmbeddingRegenerationWorker
                 return if (runAttemptCount < MAX_RETRY_ATTEMPTS) {
                     WorkerRunResult.retry()
                 } else {
+                    runGuardedCleanup { coordinator.markTerminallyFailed() }
                     WorkerRunResult.failure(workDataOf(KEY_ERROR to (e.message ?: "Indexing failed")))
                 }
             }
@@ -178,6 +180,7 @@ class EmbeddingRegenerationWorker
                     coordinator.markFailed(pending)
                     WorkerRunResult.retry()
                 } else {
+                    runGuardedCleanup { coordinator.markTerminallyFailed() }
                     WorkerRunResult.failure(workDataOf(KEY_ERROR to (e.message ?: "Indexing failed")))
                 }
             }

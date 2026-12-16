@@ -101,7 +101,7 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
     private fun regenWorkCount(): Int = workManager.getWorkInfosForUniqueWork("enclave_embedding_regen").get().size
 
     private fun newWorkerCoordinator(): EmbeddingRegenerationCoordinator =
-        EmbeddingRegenerationCoordinator(workManager, workerCoordinatorScope)
+        EmbeddingRegenerationCoordinator(workManager, workerCoordinatorScope, InMemoryPreferencesDataStore())
 
     private fun settleCoordinator() = workerCoordinatorScope.testScheduler.advanceUntilIdle()
 
@@ -140,7 +140,7 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `SCENARIO-09 Embedding regeneration coordinator debounces worker scheduling`() =
         runTest {
-            val coordinator = EmbeddingRegenerationCoordinator(workManager, this)
+            val coordinator = EmbeddingRegenerationCoordinator(workManager, this, InMemoryPreferencesDataStore())
 
             coordinator.enqueueMessage("m1")
             testScheduler.advanceTimeBy(100)
@@ -166,7 +166,7 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `SCENARIO-10 Embedding coordinator retains failed pending work`() =
         runTest {
-            val coordinator = EmbeddingRegenerationCoordinator(workManager, this)
+            val coordinator = EmbeddingRegenerationCoordinator(workManager, this, InMemoryPreferencesDataStore())
 
             coordinator.enqueueMessage("m1")
             coordinator.enqueueDocument("d1")

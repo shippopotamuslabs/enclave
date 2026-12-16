@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.application.usecase.security
 
-import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.sync.CloudSyncReplayProgress
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
@@ -28,18 +27,7 @@ open class StartCloudSyncListeningUseCase
             uploadLocalFirst: Boolean = true,
             onProgress: (suspend (CloudSyncReplayProgress) -> Unit)? = null,
         ): StartCloudSyncResult {
-            when (entitlementPort.entitlementState.value) {
-                is EntitlementState.NotEntitled -> return StartCloudSyncResult.SubscriptionRequired
-                is EntitlementState.Unknown ->
-                    return StartCloudSyncResult.Failed(
-                        IllegalStateException("Entitlement state unknown"),
-                    )
-                is EntitlementState.SignedOut ->
-                    return StartCloudSyncResult.Failed(
-                        IllegalStateException("Signed out"),
-                    )
-                is EntitlementState.Entitled -> Unit
-            }
+            entitlementPort.entitlementState.value.cloudSyncGateFailureOrNull()?.let { return it }
 
             if (uploadLocalFirst) {
                 val uploadResult = cloudSyncPort.syncAllLocalDataToCloud()

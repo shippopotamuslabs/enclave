@@ -184,8 +184,6 @@ private fun SettingsAccountSample() {
                         ),
                     ),
                 subscription = SubscriptionUiState.NotSubscribed,
-                isReindexing = false,
-                reindexProgress = 0f,
                 onLoginClick = {},
                 onLogoutClick = {},
                 onOpenSubscription = {},

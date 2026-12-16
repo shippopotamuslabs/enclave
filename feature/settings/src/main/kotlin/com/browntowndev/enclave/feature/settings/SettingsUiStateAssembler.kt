@@ -29,6 +29,7 @@ import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendLabels
+import com.browntowndev.enclave.domain.model.sync.SyncIndexingPhase
 import com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
@@ -101,8 +102,6 @@ class SettingsUiStateAssembler
             currentExaApiKey: String,
             currentXApiKey: String,
             xSearchState: XSearchTransientState,
-            isReindexing: Boolean,
-            reindexProgress: Float,
             vaultReauthSheet: VaultReauthSheetState,
             usageSpendSummary: UsageSpendSummary,
             modelPackRows: List<ModelPackSettingsRow> = emptyList(),
@@ -338,18 +337,7 @@ class SettingsUiStateAssembler
                         isOssLicensesSheetOpen = sheetVisibility.ossLicenses,
                         isTosSheetOpen = sheetVisibility.tos,
                         searchSkillTabIndex = sheetVisibility.searchSkillTabIndex,
-                        isReindexing = isReindexing,
-                        reindexProgress = reindexProgress,
-                        syncIndexingStatus =
-                            when (syncIndexingStatus) {
-                                SyncIndexingStatus.Idle -> SyncIndexingStatusUi.Idle
-                                is SyncIndexingStatus.Running ->
-                                    SyncIndexingStatusUi.Running(
-                                        label = syncIndexingStatus.label,
-                                        progressFraction = syncIndexingStatus.progressFraction,
-                                    )
-                                is SyncIndexingStatus.Failed -> SyncIndexingStatusUi.Failed(syncIndexingStatus.message)
-                            },
+                        syncIndexingStatus = syncIndexingStatus.toUi(),
                     ),
                 customization =
                     CustomizationUiState(
@@ -682,6 +670,39 @@ internal fun formatSubscriptionExpiry(expiryTimeMillis: Long): String {
     val formatted = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.US).format(date)
     return "Active until $formatted"
 }
+
+/** Formats domain sync/indexing status into display copy; the domain model carries no presentation strings. */
+internal fun SyncIndexingStatus.toUi(): SyncIndexingStatusUi =
+    when (this) {
+        SyncIndexingStatus.Idle -> SyncIndexingStatusUi.Idle
+        is SyncIndexingStatus.Running ->
+            SyncIndexingStatusUi.Running(
+                label =
+                    when (phase) {
+                        SyncIndexingPhase.CLOUD_SYNC ->
+                            if (totalCount != null) {
+                                "Syncing updates ($appliedCount/$totalCount)..."
+                            } else {
+                                "Syncing updates..."
+                            }
+                        SyncIndexingPhase.EMBEDDING_INDEXING ->
+                            if (totalCount != null) {
+                                "Indexing data ($appliedCount/$totalCount)..."
+                            } else {
+                                "Indexing models and data..."
+                            }
+                    },
+                progressFraction = progressFraction,
+            )
+        is SyncIndexingStatus.Failed ->
+            SyncIndexingStatusUi.Failed(
+                reason
+                    ?: when (phase) {
+                        SyncIndexingPhase.CLOUD_SYNC -> "Cloud sync failed"
+                        SyncIndexingPhase.EMBEDDING_INDEXING -> "Data indexing failed"
+                    },
+            )
+    }
 
 internal fun localModelsExcludingPackUtilities(
     localAssets: List<LocalModelAsset>,

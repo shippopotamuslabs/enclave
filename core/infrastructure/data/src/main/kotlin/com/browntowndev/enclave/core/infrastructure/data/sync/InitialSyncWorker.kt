@@ -6,7 +6,6 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationEnqueuePort
-import com.browntowndev.enclave.application.port.inference.NoopEmbeddingRegenerationEnqueuePort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
@@ -34,7 +33,7 @@ class InitialSyncWorker
         private val userIdProvider: () -> String?,
         private val telemetryEventPort: TelemetryEventPort,
         private val clock: Clock,
-        private val embeddingRegenerationEnqueuePort: EmbeddingRegenerationEnqueuePort = NoopEmbeddingRegenerationEnqueuePort,
+        private val embeddingRegenerationEnqueuePort: EmbeddingRegenerationEnqueuePort,
     ) : TelemetryCoroutineWorker(context, params, telemetryEventPort, loggingPort, clock) {
         override val telemetryOperationName: String = OPERATION_NAME
         override val telemetryTag: String = TAG
@@ -86,7 +85,7 @@ class InitialSyncWorker
                     is StartCloudSyncResult.Started -> {
                         loggingPort.info(TAG, "Initial sync completed successfully")
                         cloudSyncTrigger.triggerMediaDownload()
-                        embeddingRegenerationEnqueuePort.resumePendingIfNeeded()
+                        runGuardedResume()
                         WorkerRunResult.success()
                     }
                     is StartCloudSyncResult.SubscriptionRequired -> {
@@ -116,6 +115,16 @@ class InitialSyncWorker
             } catch (e: Exception) {
                 val retryable = e.cause is IOException && runAttemptCount < MAX_RETRY_ATTEMPTS
                 handleExceptionResult(e, retryable = retryable, recorder = recorder)
+            }
+        }
+
+        private suspend fun runGuardedResume() {
+            try {
+                embeddingRegenerationEnqueuePort.resumePendingIfNeeded()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                loggingPort.warning(TAG, "Post-sync indexing resume failed: ${e.message}")
             }
         }
 

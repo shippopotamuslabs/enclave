@@ -1031,7 +1031,7 @@ class FakeStartInitialSyncUseCase(
 ) : com.browntowndev.enclave.application.usecase.security.StartInitialSyncUseCase(
         com.browntowndev.enclave.core.testing.FakeSyncOrchestrator(),
         com.browntowndev.enclave.core.testing.FakeEntitlementPort(),
-        com.browntowndev.enclave.application.port.inference.NoopEmbeddingRegenerationEnqueuePort,
+        com.browntowndev.enclave.core.testing.FakeEmbeddingRegenerationEnqueuePort(),
     ) {
     val calls = mutableListOf<Boolean>()
     var retryCount = 0

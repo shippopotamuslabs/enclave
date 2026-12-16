@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.sync
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -39,24 +40,48 @@ internal object SyncForegroundNotificationHelper {
         text: String,
         progressFraction: Float? = null,
     ): ForegroundInfo {
-        val builder =
-            NotificationCompat
-                .Builder(context, CHANNEL_ID)
-                .setContentTitle(title)
-                .setContentText(text)
-                .setSmallIcon(R.drawable.ic_notification)
-                .setOngoing(true)
-                .setSilent(true)
-                .setOnlyAlertOnce(true)
+        val notification =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+                val progressStyle =
+                    if (progressFraction != null) {
+                        val percent = (progressFraction.coerceIn(0f, 1f) * PROGRESS_PERCENT_SCALE).toInt()
+                        Notification
+                            .ProgressStyle()
+                            .setProgress(percent)
+                            .setStyledByProgress(true)
+                    } else {
+                        Notification
+                            .ProgressStyle()
+                            .setProgressIndeterminate(true)
+                    }
+                Notification
+                    .Builder(context, CHANNEL_ID)
+                    .setContentTitle(title)
+                    .setContentText(text)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setOngoing(true)
+                    .setOnlyAlertOnce(true)
+                    .setStyle(progressStyle)
+                    .build()
+            } else {
+                val builder =
+                    NotificationCompat
+                        .Builder(context, CHANNEL_ID)
+                        .setContentTitle(title)
+                        .setContentText(text)
+                        .setSmallIcon(R.drawable.ic_notification)
+                        .setOngoing(true)
+                        .setSilent(true)
+                        .setOnlyAlertOnce(true)
+                if (progressFraction != null) {
+                    val percent = (progressFraction.coerceIn(0f, 1f) * PROGRESS_PERCENT_SCALE).toInt()
+                    builder.setProgress(PROGRESS_PERCENT_SCALE, percent, false)
+                } else {
+                    builder.setProgress(0, 0, true)
+                }
+                builder.build()
+            }
 
-        if (progressFraction != null) {
-            val percent = (progressFraction.coerceIn(0f, 1f) * PROGRESS_PERCENT_SCALE).toInt()
-            builder.setProgress(PROGRESS_PERCENT_SCALE, percent, false)
-        } else {
-            builder.setProgress(0, 0, true)
-        }
-
-        val notification = builder.build()
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ForegroundInfo(notificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
