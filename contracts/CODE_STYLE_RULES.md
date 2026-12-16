@@ -50,6 +50,12 @@ classification). This file keeps Enclave examples and enforcement only.
   `SharedFlow`, `MutableSharedFlow`, or `asSharedFlow()`. One-shot events
   use `Channel(BUFFERED)` and `receiveAsFlow()`. `StateFlow` stays allowed.
   Zero allowlist.
+- `RequireStableKeysInLazyLists` (ENC-902): `items` and `itemsIndexed`
+  inside `LazyColumn`, `LazyRow`, `LazyVerticalGrid`, `LazyHorizontalGrid`,
+  `LazyVerticalStaggeredGrid`, and `LazyHorizontalStaggeredGrid`, and inside
+  `LazyListScope`, `LazyGridScope`, and `LazyStaggeredGridScope` receivers,
+  pass an explicit `key` (named, or the positional key lambda). `key = null`
+  does not count, including parenthesized and `as`-cast null. Zero allowlist.
 - Tests: JUnit 5 + Turbine + fakes from `:core:support:testing`
   (`UNIT_TESTING.md`). MockK only at third-party SDK boundaries with
   `@Suppress` + one-line justification; never `verify` in ViewModel tests.

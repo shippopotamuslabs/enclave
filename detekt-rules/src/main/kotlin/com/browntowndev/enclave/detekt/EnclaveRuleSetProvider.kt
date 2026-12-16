@@ -42,6 +42,7 @@ class EnclaveRuleSetProvider : RuleSetProvider {
                 ForbiddenAndroidTypesInUiState(config),
                 ForbiddenNonLifecycleCollectAsState(config),
                 ForbiddenSharedFlowForEvents(config),
+                RequireStableKeysInLazyLists(config),
             ),
         )
 

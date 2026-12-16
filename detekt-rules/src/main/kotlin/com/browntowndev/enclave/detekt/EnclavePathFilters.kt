@@ -38,8 +38,8 @@ internal object EnclavePathFilters {
     fun isEnforcedMain(path: String): Boolean = isEnforced(path) && isMainSource(path)
 
     /**
-     * Compose call sites that must collect with the lifecycle (ENC-899):
-     * feature and app `src/main`, plus `:core:presentation:ui` `src/main`.
+     * Presentation Compose production sources: feature and app `src/main`,
+     * plus `:core:presentation:ui` `src/main`.
      */
     fun isPresentationComposeMain(path: String): Boolean =
         isEnforcedMain(path) ||
