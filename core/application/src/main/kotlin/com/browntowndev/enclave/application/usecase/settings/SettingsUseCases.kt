@@ -14,6 +14,7 @@ import com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCa
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.DeleteModelPackUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelPresenceForSettingsUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.GetModelPacksForSettingsUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.ObserveActiveUtilityModelsUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelPackUseCase
@@ -51,6 +52,7 @@ interface SettingsLocalModelUseCases {
     val saveLocalModelPreset: SaveLocalModelPresetUseCase
     val reDownloadModel: ReDownloadModelUseCase
     val getModelPacksForSettings: GetModelPacksForSettingsUseCase
+    val getLocalModelPresenceForSettings: GetLocalModelPresenceForSettingsUseCase
     val observeActiveUtilityModels: ObserveActiveUtilityModelsUseCase
     val reDownloadModelPack: ReDownloadModelPackUseCase
     val deleteModelPack: DeleteModelPackUseCase

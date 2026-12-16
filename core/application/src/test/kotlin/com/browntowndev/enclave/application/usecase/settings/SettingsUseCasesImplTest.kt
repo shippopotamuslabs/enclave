@@ -15,6 +15,7 @@ import com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCa
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.DeleteModelPackUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelPresenceForSettingsUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.GetModelPacksForSettingsUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.ObserveActiveUtilityModelsUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelPackUseCase
@@ -62,6 +63,7 @@ private class StubSettingsLocalModelUseCases : SettingsLocalModelUseCases {
     override val saveLocalModelPreset: SaveLocalModelPresetUseCase get() = unused()
     override val reDownloadModel: ReDownloadModelUseCase get() = unused()
     override val getModelPacksForSettings: GetModelPacksForSettingsUseCase get() = unused()
+    override val getLocalModelPresenceForSettings: GetLocalModelPresenceForSettingsUseCase get() = unused()
     override val observeActiveUtilityModels: ObserveActiveUtilityModelsUseCase get() = unused()
     override val reDownloadModelPack: ReDownloadModelPackUseCase get() = unused()
     override val deleteModelPack: DeleteModelPackUseCase get() = unused()

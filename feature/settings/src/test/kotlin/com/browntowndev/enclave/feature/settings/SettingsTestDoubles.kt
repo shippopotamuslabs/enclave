@@ -463,6 +463,7 @@ class FakeReDownloadModelUseCase :
         com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase(
             FakeModelConfigFetcher(),
         ),
+        com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort(),
     ) {
     val calls = mutableListOf<LocalModelId>()
     var result: Result<ScheduledDownload> =
@@ -524,6 +525,22 @@ class FakeGetModelPacksForSettingsUseCase :
     var lastFailedDownloadShas: Set<String>? = null
 
     override suspend fun invoke(failedDownloadShas: Set<String>): List<ModelPackSettingsRow> {
+        lastFailedDownloadShas = failedDownloadShas
+        return result
+    }
+}
+
+/** Result-backed [GetLocalModelPresenceForSettingsUseCase] fake (ENC-911). */
+class FakeGetLocalModelPresenceForSettingsUseCase :
+    com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelPresenceForSettingsUseCase(
+        FakeModelPackVerifierPort(),
+        FakeLocalModelPort(),
+    ) {
+    var result: Map<LocalModelId, com.browntowndev.enclave.application.usecase.modelconfig.LocalModelPresenceRow> =
+        emptyMap()
+    var lastFailedDownloadShas: Set<String>? = null
+
+    override suspend fun invoke(failedDownloadShas: Set<String>): Map<LocalModelId, com.browntowndev.enclave.application.usecase.modelconfig.LocalModelPresenceRow> {
         lastFailedDownloadShas = failedDownloadShas
         return result
     }
@@ -1154,6 +1171,8 @@ class FakeSettingsLocalModelUseCases(
     override val saveLocalModelPreset: FakeSaveLocalModelPresetUseCase = FakeSaveLocalModelPresetUseCase(),
     override val reDownloadModel: FakeReDownloadModelUseCase = FakeReDownloadModelUseCase(),
     override val getModelPacksForSettings: FakeGetModelPacksForSettingsUseCase = FakeGetModelPacksForSettingsUseCase(),
+    override val getLocalModelPresenceForSettings: FakeGetLocalModelPresenceForSettingsUseCase =
+        FakeGetLocalModelPresenceForSettingsUseCase(),
     override val observeActiveUtilityModels: FakeObserveActiveUtilityModelsUseCase = FakeObserveActiveUtilityModelsUseCase(),
     override val reDownloadModelPack: FakeReDownloadModelPackUseCase = FakeReDownloadModelPackUseCase(),
     override val deleteModelPack: FakeDeleteModelPackUseCase = FakeDeleteModelPackUseCase(),

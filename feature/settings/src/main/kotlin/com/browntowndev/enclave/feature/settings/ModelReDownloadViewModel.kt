@@ -91,13 +91,17 @@ class ModelReDownloadViewModel
         private fun observePackDownloadProgress(packId: String) {
             viewModelScope.launch {
                 var awaitingFinalizer = false
+                var seenLiveWork = false
                 observeDownloadWorkUseCase()
                     .takeWhile { workInfo ->
                         if (workInfo == null) {
-                            if (awaitingFinalizer) {
-                                markPackComplete(packId)
-                            } else {
-                                _uiState.update { it.copy(packStates = it.packStates - packId) }
+                            // No live work: interrupted unless the finalizer
+                            // already landed. Before any live work was seen this
+                            // is the enqueue race, so keep waiting (ENC-911).
+                            when {
+                                awaitingFinalizer -> markPackComplete(packId)
+                                seenLiveWork -> markPackFailed(packId)
+                                else -> return@takeWhile true
                             }
                             return@takeWhile false
                         }
@@ -107,39 +111,55 @@ class ModelReDownloadViewModel
                                 markPackComplete(packId)
                                 return@takeWhile false
                             }
-                            workInfo.isTerminalFailure -> {
+                            workInfo.isTerminalFailure ||
+                                workInfo.lifecycle == DownloadWorkLifecycle.CANCELLED -> {
                                 markPackFailed(packId)
                                 return@takeWhile false
                             }
                             workInfo.isIntermediateDownloadSuccess -> {
                                 awaitingFinalizer = true
+                                seenLiveWork = true
                                 updatePackFinalizing(workInfo, packId)
                             }
                             workInfo.isFinalizing -> {
                                 awaitingFinalizer = true
+                                seenLiveWork = true
                                 updatePackFinalizing(workInfo, packId)
                             }
-                            workInfo.lifecycle == DownloadWorkLifecycle.RUNNING ||
-                                workInfo.lifecycle == DownloadWorkLifecycle.ENQUEUED ||
-                                workInfo.lifecycle == DownloadWorkLifecycle.BLOCKED -> {
+                            workInfo.lifecycle == DownloadWorkLifecycle.RUNNING -> {
+                                seenLiveWork = true
                                 updatePackDownloading(workInfo, packId)
+                            }
+                            workInfo.lifecycle == DownloadWorkLifecycle.ENQUEUED ||
+                                workInfo.lifecycle == DownloadWorkLifecycle.BLOCKED -> {
+                                // Enqueued/blocked (e.g. waiting on the wifi
+                                // constraint) is not a running download: drop
+                                // the progress entry so the row falls back to
+                                // its persisted status and download action.
+                                _uiState.update { it.copy(packStates = it.packStates - packId) }
                             }
                         }
                         true
                     }.collect()
+                // Flow ended without a terminal snapshot: the download was
+                // interrupted, never leave a stale Downloading entry (ENC-911).
+                if (_uiState.value.packStates.containsKey(packId)) {
+                    markPackFailed(packId)
+                }
             }
         }
 
         private fun observeDownloadProgress(modelId: String) {
             viewModelScope.launch {
                 var awaitingFinalizer = false
+                var seenLiveWork = false
                 observeDownloadWorkUseCase()
                     .takeWhile { workInfo ->
                         if (workInfo == null) {
-                            if (awaitingFinalizer) {
-                                markModelComplete(modelId)
-                            } else {
-                                _uiState.update { it.copy(modelStates = it.modelStates - modelId) }
+                            when {
+                                awaitingFinalizer -> markModelComplete(modelId)
+                                seenLiveWork -> markModelFailed(modelId)
+                                else -> return@takeWhile true
                             }
                             return@takeWhile false
                         }
@@ -149,27 +169,42 @@ class ModelReDownloadViewModel
                                 markModelComplete(modelId)
                                 return@takeWhile false
                             }
-                            workInfo.isTerminalFailure -> {
+                            workInfo.isTerminalFailure ||
+                                workInfo.lifecycle == DownloadWorkLifecycle.CANCELLED -> {
                                 markModelFailed(modelId)
                                 return@takeWhile false
                             }
                             workInfo.isIntermediateDownloadSuccess ||
                                 workInfo.isFinalizing -> {
                                 awaitingFinalizer = true
+                                seenLiveWork = true
                                 val extractProgress = workInfo.postProcessProgress
                                 _uiState.update {
                                     it.copy(modelStates = it.modelStates + (modelId to ReDownloadProgressUi.Finalizing(extractProgress)))
                                 }
                             }
-                            workInfo.totalBytes > 0 -> {
+                            workInfo.lifecycle == DownloadWorkLifecycle.ENQUEUED ||
+                                workInfo.lifecycle == DownloadWorkLifecycle.BLOCKED -> {
+                                // Not running yet (e.g. wifi constraint): never
+                                // render Downloading from stale totals (ENC-911).
+                                _uiState.update { it.copy(modelStates = it.modelStates - modelId) }
+                            }
+                            workInfo.lifecycle == DownloadWorkLifecycle.RUNNING && workInfo.totalBytes > 0 -> {
+                                seenLiveWork = true
                                 val progress = workInfo.downloadedBytes.toFloat() / workInfo.totalBytes.toFloat()
                                 _uiState.update {
                                     it.copy(modelStates = it.modelStates + (modelId to ReDownloadProgressUi.Downloading(progress)))
                                 }
                             }
+                            workInfo.lifecycle == DownloadWorkLifecycle.RUNNING -> {
+                                seenLiveWork = true
+                            }
                         }
                         true
                     }.collect()
+                if (_uiState.value.modelStates.containsKey(modelId)) {
+                    markModelFailed(modelId)
+                }
             }
         }
 

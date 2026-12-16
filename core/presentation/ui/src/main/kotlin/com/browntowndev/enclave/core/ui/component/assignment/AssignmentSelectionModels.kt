@@ -124,6 +124,9 @@ data class LocalModelAssetUi(
     val isImageGenerationCapable: Boolean = false,
     val imageGenerationPackId: String? = null,
     val isSoftDeleted: Boolean = false,
+    /** Files dual-checked on disk (ENC-911); false renders Not downloaded + download action. */
+    val isFilesPresent: Boolean = true,
+    val hasFailedDownload: Boolean = false,
 )
 
 @Immutable

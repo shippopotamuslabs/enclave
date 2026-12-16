@@ -5,11 +5,15 @@ import com.browntowndev.enclave.core.testing.FakeDownloadWorkSchedulerPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
+import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
+import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
+import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
 import com.browntowndev.enclave.domain.model.download.DownloadSource
+import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
 import com.browntowndev.enclave.domain.model.download.ScheduledDownload
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
@@ -32,6 +36,7 @@ class ReDownloadModelUseCaseTest {
     private lateinit var downloadWorkScheduler: FakeDownloadWorkSchedulerPort
     private lateinit var loggingPort: FakeLoggingPort
     private lateinit var modelConfigFetcher: FakeModelConfigFetcher
+    private lateinit var optionalPackDecisionPort: FakeOptionalPackDecisionPort
     private lateinit var useCase: ReDownloadModelUseCase
 
     private val modelId = LocalModelId("test-model-id")
@@ -60,12 +65,14 @@ class ReDownloadModelUseCaseTest {
         // Default: no persisted catalog (historical failure), so existing
         // tests exercise the stored-metadata fallback.
         modelConfigFetcher = FakeModelConfigFetcher()
+        optionalPackDecisionPort = FakeOptionalPackDecisionPort()
 
         useCase =
             ReDownloadModelUseCase(
                 localModelRepository = localModelRepository,
                 downloadWorkScheduler = downloadWorkScheduler,
                 resolveModelCatalog = ResolveModelCatalogUseCase(modelConfigFetcher),
+                optionalPackDecisionPort = optionalPackDecisionPort,
             )
     }
 
@@ -266,5 +273,50 @@ class ReDownloadModelUseCaseTest {
             val fileSpec = downloadWorkScheduler.enqueued.single().files[0]
             assertEquals(storedRevision, fileSpec.huggingFaceRevision)
             assertEquals(DownloadSource.HUGGING_FACE.name, fileSpec.source)
+        }
+
+    /**
+     * Scenario (ENC-911): a standalone model that is registered with presets
+     * but was never downloaded downloads through the initialize pipeline
+     * (the pack path), records the chosen decision, and does not go through
+     * restore (which would duplicate its presets).
+     */
+    @Test
+    fun `configured but never-downloaded model enqueues initialize download and records chosen`() =
+        runTest {
+            val configuredAsset =
+                softDeletedAsset.copy(
+                    configurations =
+                        listOf(
+                            LocalModelConfiguration(
+                                id = LocalModelConfigurationId("preset-1"),
+                                localModelId = modelId,
+                                displayName = "Default",
+                                maxTokens = 4096,
+                                contextWindow = 4096,
+                                temperature = 0.7,
+                                topP = 0.95,
+                                topK = 40,
+                                repetitionPenalty = 1.1,
+                                systemPrompt = "",
+                            ),
+                        ),
+                )
+            localModelRepository.registerSoftDeletedModel(modelId, configuredAsset)
+
+            val result = useCase(modelId)
+
+            assertTrue(result.isSuccess)
+            val scheduled = result.getOrNull()
+            assertEquals(DownloadRequestKind.INITIALIZE_MODELS, scheduled?.requestKind)
+            assertEquals(null, scheduled?.targetModelId)
+            val request = downloadWorkScheduler.enqueued.single()
+            assertEquals(DownloadRequestKind.INITIALIZE_MODELS, request.requestKind)
+            assertEquals(null, request.targetModelId)
+            assertEquals(sha256, request.files.single().sha256)
+            assertEquals(
+                OptionalPackDecision.CHOSEN,
+                optionalPackDecisionPort.getDecision("asset:test.gguf"),
+            )
         }
 }

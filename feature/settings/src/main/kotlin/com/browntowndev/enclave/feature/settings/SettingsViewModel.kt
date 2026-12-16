@@ -128,6 +128,18 @@ internal class SettingsViewModel
             }.flatMapLatest { failedShas ->
                 flow { emit(localModelUseCases.getModelPacksForSettings(failedShas)) }
             }
+
+        @OptIn(ExperimentalCoroutinesApi::class)
+        private val localModelPresenceFlow =
+            combine(
+                localModelAssetsFlow,
+                downloadTerminalEventsFlow,
+                failedDownloadShasFlow,
+            ) { _, _, failedShas ->
+                failedShas
+            }.flatMapLatest { failedShas ->
+                flow { emit(localModelUseCases.getLocalModelPresenceForSettings(failedShas)) }
+            }
         private val memoriesFlow =
             memoriesUseCases.getAllMemoriesFlow().map { memories ->
                 memories.map { StoredMemory(it.id, it.content, it.category.toUi()) }
@@ -188,6 +200,7 @@ internal class SettingsViewModel
                         vaultReauthSheet = _vaultReauthSheet,
                         usageSpendSummary = usageSpendSummaryFlow,
                         modelPackRows = modelPackRowsFlow,
+                        localModelPresence = localModelPresenceFlow,
                     ),
                 ),
                 themeFamilyFlow,

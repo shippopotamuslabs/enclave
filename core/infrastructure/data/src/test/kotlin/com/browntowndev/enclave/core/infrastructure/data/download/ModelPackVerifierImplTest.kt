@@ -550,6 +550,41 @@ class ModelPackVerifierImplTest {
         }
 
     @Test
+    fun `standalone plain asset absent on disk needs download`() =
+        runTest {
+            File(externalFilesDir, ModelConfig.MODELS_DIR).mkdirs()
+            val asset = testPack("standalone-missing.gguf", 16L).members.single().asset
+
+            val presence = verifier.verifyStandalonePresence(asset, ModelPackVerificationDepth.SIZE_ON_DISK)
+
+            assertEquals(PackPresenceState.NEEDS_DOWNLOAD, presence)
+        }
+
+    @Test
+    fun `standalone plain asset present on disk is installed`() =
+        runTest {
+            val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR).apply { mkdirs() }
+            val asset = testPack("standalone-present.gguf", 16L).members.single().asset
+            File(modelsDir, asset.metadata.localFileName).writeBytes(ByteArray(16) { 0xAB.toByte() })
+
+            val presence = verifier.verifyStandalonePresence(asset, ModelPackVerificationDepth.SIZE_ON_DISK)
+
+            assertEquals(PackPresenceState.INSTALLED, presence)
+        }
+
+    @Test
+    fun `standalone plain asset with wrong size on disk needs download`() =
+        runTest {
+            val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR).apply { mkdirs() }
+            val asset = testPack("standalone-partial.gguf", 16L).members.single().asset
+            File(modelsDir, asset.metadata.localFileName).writeBytes(ByteArray(4))
+
+            val presence = verifier.verifyStandalonePresence(asset, ModelPackVerificationDepth.SIZE_ON_DISK)
+
+            assertEquals(PackPresenceState.NEEDS_DOWNLOAD, presence)
+        }
+
+    @Test
     fun `juggernaut missing vae_encoder repairs via local install when zip present and download when absent`() =
         runTest {
             val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR).apply { mkdirs() }

@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
 import com.browntowndev.enclave.domain.model.download.ModelPack
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
+import com.browntowndev.enclave.domain.model.download.PackPresenceState
 import com.browntowndev.enclave.domain.model.telemetry.ChatTelemetrySummary
 import com.browntowndev.enclave.domain.model.telemetry.MessageTelemetrySummary
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
@@ -102,6 +103,16 @@ class FakeModelPackVerifierPort : ModelPackVerifierPort {
         packId: String,
         depth: com.browntowndev.enclave.domain.model.download.ModelPackVerificationDepth,
     ): ModelPackCompleteness? = completenessByPackId[packId] ?: completeness
+
+    /** Per-asset standalone presence overrides, keyed by asset id; falls back to [standalonePresence]. */
+    val standalonePresenceByAssetId = mutableMapOf<com.browntowndev.enclave.domain.model.config.LocalModelId, PackPresenceState>()
+
+    var standalonePresence: PackPresenceState = PackPresenceState.INSTALLED
+
+    override suspend fun verifyStandalonePresence(
+        asset: com.browntowndev.enclave.domain.model.config.LocalModelAsset,
+        depth: com.browntowndev.enclave.domain.model.download.ModelPackVerificationDepth,
+    ): PackPresenceState = standalonePresenceByAssetId[asset.metadata.id] ?: standalonePresence
 }
 
 /** Flow-backed [InferenceTelemetryPort] fake (ENC-28). */

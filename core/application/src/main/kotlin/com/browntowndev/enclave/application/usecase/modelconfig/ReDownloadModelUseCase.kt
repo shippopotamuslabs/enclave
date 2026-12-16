@@ -6,14 +6,19 @@ import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
 import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
 import com.browntowndev.enclave.domain.model.download.ScheduledDownload
 import com.browntowndev.enclave.application.port.download.DownloadWorkSchedulerPort
+import com.browntowndev.enclave.application.port.download.OptionalPackDecisionPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase
+import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
+import com.browntowndev.enclave.domain.model.download.resolveOptionalPackId
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import java.util.UUID
 import javax.inject.Inject
 
 /**
- * Use case to re-download a soft-deleted local model.
+ * Use case to download a local model whose files are not on disk: either a
+ * soft-deleted model (no configurations left) or a registered standalone model
+ * that was never downloaded (configurations present, files absent — ENC-911).
  *
  * This use case schedules the download pipeline and returns session metadata.
  * Repository restoration is handled by DownloadFinalizeWorker AFTER bytes land,
@@ -34,6 +39,7 @@ open class ReDownloadModelUseCase
         private val localModelRepository: LocalModelPort,
         private val downloadWorkScheduler: DownloadWorkSchedulerPort,
         private val resolveModelCatalog: ResolveModelCatalogUseCase,
+        private val optionalPackDecisionPort: OptionalPackDecisionPort,
     ) {
         /**
          * Schedules re-download for a soft-deleted model.
@@ -56,10 +62,12 @@ open class ReDownloadModelUseCase
             // Room omits revision/path/source (see class KDoc); resolve the
             // persisted catalog pin by sha256+repo+file when available. A
             // catalog failure or miss falls back to the stored metadata.
-            val catalogMetadata =
+            val catalog =
                 suspendRunCatching { resolveModelCatalog() }
                     .getOrNull()
                     ?.getOrNull()
+            val catalogMetadata =
+                catalog
                     ?.assets
                     ?.firstOrNull { candidate ->
                         candidate.metadata.sha256 == existingAsset.metadata.sha256 &&
@@ -96,23 +104,37 @@ open class ReDownloadModelUseCase
                 // 3. Create a new session ID for progress tracking
                 val sessionId = UUID.randomUUID().toString()
 
-                // 4. Build and enqueue the structured request
+                // 4. Build and enqueue the structured request. A soft-deleted
+                // asset (no configurations) restores through the restore
+                // pipeline; a registered-but-never-downloaded asset already has
+                // its configurations, so it downloads through the initialize
+                // pipeline packs use — restore would duplicate its presets.
+                val isSoftDeleted = existingAsset.configurations.isEmpty()
+                val requestKind =
+                    if (isSoftDeleted) {
+                        DownloadRequestKind.RESTORE_SOFT_DELETED_MODEL
+                    } else {
+                        DownloadRequestKind.INITIALIZE_MODELS
+                    }
                 val request =
                     DownloadWorkRequest(
                         files = listOf(fileSpec),
                         sessionId = sessionId,
-                        requestKind = DownloadRequestKind.RESTORE_SOFT_DELETED_MODEL,
-                        targetModelId = modelId,
+                        requestKind = requestKind,
+                        targetModelId = if (isSoftDeleted) modelId else null,
                         wifiOnly = true,
                     )
 
                 downloadWorkScheduler.enqueue(request)
+                resolveOptionalPackId(existingAsset, catalog)?.let { decisionId ->
+                    optionalPackDecisionPort.setDecision(decisionId, OptionalPackDecision.CHOSEN)
+                }
 
                 // 5. Return session metadata for UI progress tracking
                 ScheduledDownload(
                     sessionId = sessionId,
-                    requestKind = DownloadRequestKind.RESTORE_SOFT_DELETED_MODEL,
-                    targetModelId = modelId,
+                    requestKind = requestKind,
+                    targetModelId = if (isSoftDeleted) modelId else null,
                 )
             }
         }

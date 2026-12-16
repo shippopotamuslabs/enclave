@@ -49,6 +49,7 @@ class ModelReDownloadViewModelTest {
     private fun snapshot(
         lifecycle: DownloadWorkLifecycle,
         isTerminalSuccess: Boolean = false,
+        isTerminalFailure: Boolean = false,
         isIntermediateDownloadSuccess: Boolean = false,
         downloadedBytes: Long = -1L,
         totalBytes: Long = -1L,
@@ -58,7 +59,7 @@ class ModelReDownloadViewModelTest {
             id = "work-1",
             lifecycle = lifecycle,
             isTerminalSuccess = isTerminalSuccess,
-            isTerminalFailure = false,
+            isTerminalFailure = isTerminalFailure,
             isIntermediateDownloadSuccess = isIntermediateDownloadSuccess,
             isFinalizing = false,
             postProcessProgress = null,
@@ -211,5 +212,126 @@ class ModelReDownloadViewModelTest {
             gate.complete(Unit)
             runCurrent()
             assertEquals(ReDownloadProgressUi.Complete, viewModel.uiState.value.packStates["sdxl-t2i"])
+        }
+
+    private fun packSuccessResult() {
+        reDownloadModelPackUseCase.result =
+            Result.success(
+                listOf(
+                    ScheduledDownload(
+                        sessionId = "pack-session",
+                        requestKind = DownloadRequestKind.INITIALIZE_MODELS,
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    fun `reDownloadPack enqueued work is not Downloading`() =
+        runTest {
+            packSuccessResult()
+            // Enqueued (e.g. waiting on the wifi constraint) is not running:
+            // stale aggregate progress must not render as Downloading (ENC-911).
+            workFlow = flowOf(snapshot(DownloadWorkLifecycle.ENQUEUED, aggregateProgress = 0.4f))
+
+            viewModel.reDownloadPack("juggernaut-t2i")
+            runCurrent()
+
+            assertEquals(null, viewModel.uiState.value.packStates["juggernaut-t2i"])
+        }
+
+    @Test
+    fun `reDownloadPack running work is Downloading`() =
+        runTest {
+            packSuccessResult()
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            workFlow =
+                kotlinx.coroutines.flow.flow {
+                    emit(snapshot(DownloadWorkLifecycle.RUNNING, aggregateProgress = 0.4f))
+                    gate.await()
+                    emit(snapshot(DownloadWorkLifecycle.SUCCEEDED, isTerminalSuccess = true))
+                }
+
+            viewModel.reDownloadPack("juggernaut-t2i")
+            runCurrent()
+
+            assertEquals(ReDownloadProgressUi.Downloading(0.4f), viewModel.uiState.value.packStates["juggernaut-t2i"])
+        }
+
+    @Test
+    fun `reDownloadPack cancelled work is Failed not Downloading`() =
+        runTest {
+            packSuccessResult()
+            workFlow =
+                flowOf(
+                    snapshot(DownloadWorkLifecycle.RUNNING, aggregateProgress = 0.4f),
+                    snapshot(DownloadWorkLifecycle.CANCELLED, isTerminalFailure = true),
+                )
+
+            viewModel.reDownloadPack("juggernaut-t2i")
+            runCurrent()
+
+            assertEquals(
+                ReDownloadProgressUi.Failed("Download failed"),
+                viewModel.uiState.value.packStates["juggernaut-t2i"],
+            )
+        }
+
+    @Test
+    fun `reDownloadModel work disappearing mid-download is Failed not Downloading`() =
+        runTest {
+            val modelId = LocalModelId("test")
+            reDownloadModelUseCase.result =
+                Result.success(
+                    ScheduledDownload(
+                        sessionId = "test-session",
+                        requestKind = DownloadRequestKind.INITIALIZE_MODELS,
+                        targetModelId = null,
+                    ),
+                )
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            workFlow =
+                kotlinx.coroutines.flow.flow {
+                    emit(snapshot(DownloadWorkLifecycle.RUNNING, downloadedBytes = 50L, totalBytes = 100L))
+                    gate.await()
+                    emit(null)
+                }
+
+            viewModel.reDownloadModel(modelId.value)
+            runCurrent()
+            assertEquals(ReDownloadProgressUi.Downloading(0.5f), viewModel.uiState.value.modelStates[modelId.value])
+
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(
+                ReDownloadProgressUi.Failed("Download failed"),
+                viewModel.uiState.value.modelStates[modelId.value],
+            )
+        }
+
+    @Test
+    fun `reDownloadModel enqueued work with stale totals is not Downloading`() =
+        runTest {
+            reDownloadModelUseCase.result =
+                Result.success(
+                    ScheduledDownload(
+                        sessionId = "test-session",
+                        requestKind = DownloadRequestKind.INITIALIZE_MODELS,
+                        targetModelId = null,
+                    ),
+                )
+            workFlow =
+                flowOf(
+                    snapshot(
+                        DownloadWorkLifecycle.ENQUEUED,
+                        downloadedBytes = 50L,
+                        totalBytes = 100L,
+                    ),
+                )
+
+            viewModel.reDownloadModel("test")
+            runCurrent()
+
+            assertEquals(null, viewModel.uiState.value.modelStates["test"])
         }
 }

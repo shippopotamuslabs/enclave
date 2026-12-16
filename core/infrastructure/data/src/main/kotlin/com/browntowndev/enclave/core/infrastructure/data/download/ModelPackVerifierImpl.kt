@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
+import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.config.requiredArtifacts
 import com.browntowndev.enclave.domain.model.download.LocalImagePackIds
@@ -8,7 +9,9 @@ import com.browntowndev.enclave.domain.model.download.ModelPack
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
 import com.browntowndev.enclave.domain.model.download.ModelPackMember
 import com.browntowndev.enclave.domain.model.download.ModelPackMemberStatus
+import com.browntowndev.enclave.domain.model.download.ModelPackRole
 import com.browntowndev.enclave.domain.model.download.ModelPackVerificationDepth
+import com.browntowndev.enclave.domain.model.download.PackPresenceState
 import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
 import com.browntowndev.enclave.domain.model.download.QnnPackResolution
 import com.browntowndev.enclave.domain.model.download.QnnPackUtilityLookup
@@ -71,6 +74,39 @@ class ModelPackVerifierImpl
             val pack = catalog.packById(packId) ?: return null
             return verifyPack(pack, depth)
         }
+
+        override suspend fun verifyStandalonePresence(
+            asset: LocalModelAsset,
+            depth: ModelPackVerificationDepth,
+        ): PackPresenceState =
+            withContext(Dispatchers.IO) {
+                val modelsDir = File(externalFilesDirectory.externalFilesDir(), ModelConfig.MODELS_DIR)
+                val capabilities = capabilityPort.getCapabilities()
+                val utilityLookup = QnnPackResolution.buildUtilityLookup(listOf(asset))
+                val qnnType = QnnPackResolution.resolveUtilityType(asset, utilityLookup)
+                val isSd15CpuFallback =
+                    qnnType == UtilityType.SD15_QNN_PACK &&
+                        capabilities.sd15NpuSupported == LocalImageGenTriState.NO &&
+                        capabilities.sd15CpuSupported == LocalImageGenTriState.YES
+                val context =
+                    PackVerificationContext(
+                        modelsDir = modelsDir,
+                        depth = depth,
+                        isSd15CpuFallback = isSd15CpuFallback,
+                        utilityLookup = utilityLookup,
+                    )
+                val member =
+                    ModelPackMember(
+                        role = ModelPackRole.DIFFUSION,
+                        asset = asset,
+                    )
+                val status = verifyPackMember(context, member)
+                when {
+                    status.isVerifiedOnDisk -> PackPresenceState.INSTALLED
+                    status.isSourceZipPresentOnDisk -> PackPresenceState.ZIP_READY_TO_INSTALL
+                    else -> PackPresenceState.NEEDS_DOWNLOAD
+                }
+            }
 
         private data class PackVerificationContext(
             val modelsDir: File,

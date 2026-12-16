@@ -5,6 +5,7 @@ import com.browntowndev.enclave.core.testing.FakeDownloadWorkSchedulerPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
+import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
@@ -65,6 +66,7 @@ class ReDownloadModelUseCaseRefactorTest {
                 localModelRepository = localModelRepository,
                 downloadWorkScheduler = downloadWorkScheduler,
                 resolveModelCatalog = ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
+                optionalPackDecisionPort = FakeOptionalPackDecisionPort(),
             )
     }
 

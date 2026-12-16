@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.modelconfig.LocalModelPresenceRow
 import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryScope
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
@@ -197,6 +198,8 @@ internal data class SettingsUiStateSources(
     val vaultReauthSheet: StateFlow<VaultReauthSheetState>,
     val usageSpendSummary: Flow<UsageSpendSummary>,
     val modelPackRows: Flow<List<ModelPackSettingsRow>> = kotlinx.coroutines.flow.flowOf(emptyList()),
+    val localModelPresence: Flow<Map<com.browntowndev.enclave.domain.model.config.LocalModelId, LocalModelPresenceRow>> =
+        kotlinx.coroutines.flow.flowOf(emptyMap()),
 )
 
 class SettingsUiStateFactory
@@ -210,8 +213,12 @@ class SettingsUiStateFactory
                 SettingsUiStateFlowCombiner.observeEditorSlice(sources),
                 SettingsUiStateFlowCombiner.observeSearchAndVaultSlice(sources),
                 sources.usageSpendSummary,
-                sources.modelPackRows,
-            ) { repository, editor, searchAndVault, usageSpendSummary, modelPackRows ->
+                combine(
+                    sources.modelPackRows,
+                    sources.localModelPresence,
+                ) { packs, presence -> packs to presence },
+            ) { repository, editor, searchAndVault, usageSpendSummary, packsAndPresence ->
+                val (modelPackRows, localModelPresence) = packsAndPresence
                 assembler.create(
                     persistedSettings = repository.persistedSettings,
                     localAssets = repository.localAssets,
@@ -243,6 +250,7 @@ class SettingsUiStateFactory
                     usageSpendSummary = usageSpendSummary,
                     modelPackRows = modelPackRows,
                     syncIndexingStatus = searchAndVault.syncIndexingStatus,
+                    localModelPresence = localModelPresence,
                 )
             }
 
@@ -279,6 +287,8 @@ class SettingsUiStateFactory
             modelPackRows: List<ModelPackSettingsRow> = emptyList(),
             syncIndexingStatus: com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus =
                 com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus.Idle,
+            localModelPresence: Map<com.browntowndev.enclave.domain.model.config.LocalModelId, LocalModelPresenceRow> =
+                emptyMap(),
         ): SettingsUiState =
             assembler.create(
                 persistedSettings,
@@ -311,5 +321,6 @@ class SettingsUiStateFactory
                 usageSpendSummary,
                 modelPackRows,
                 syncIndexingStatus,
+                localModelPresence,
             )
     }

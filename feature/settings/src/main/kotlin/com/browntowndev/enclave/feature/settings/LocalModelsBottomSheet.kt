@@ -315,13 +315,13 @@ internal fun LocalModelAssetListView(
                         asset = asset,
                         reDownloadProgress = reDownloadStates[asset.metadataId],
                         onSelectAsset = {
-                            if (asset.isSoftDeleted) {
+                            if (asset.isSoftDeleted || !asset.isFilesPresent) {
                                 onReDownloadModel(asset.metadataId)
                             } else {
                                 onSelectAsset(asset)
                             }
                         },
-                        onRequestDeleteAsset = onRequestDeleteAsset,
+                        onRequestDeleteAsset = if (asset.isFilesPresent) onRequestDeleteAsset else null,
                         onReDownloadClick = { onReDownloadModel(asset.metadataId) },
                     )
                 }
@@ -430,7 +430,25 @@ private fun LocalModelAssetCard(
                     color = EnclaveThemeAccessor.colors.textMuted,
                     modifier = Modifier.padding(top = 2.dp),
                 )
-                if (onRequestDeleteAsset != null) {
+                if (!asset.isFilesPresent && !asset.isSoftDeleted) {
+                    Text(
+                        text =
+                            if (asset.hasFailedDownload) {
+                                ModelPackUiMapper.LABEL_FAILED
+                            } else {
+                                ModelPackUiMapper.LABEL_NOT_CHOSEN
+                            },
+                        style = EnclaveThemeAccessor.spec.typography.labelSmall,
+                        color =
+                            if (asset.hasFailedDownload) {
+                                EnclaveThemeAccessor.colors.error
+                            } else {
+                                EnclaveThemeAccessor.colors.textMuted
+                            },
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                if (onRequestDeleteAsset != null && asset.isFilesPresent) {
                     Text(
                         text = "${asset.configurations.size} Preset(s)",
                         style = EnclaveThemeAccessor.spec.typography.labelSmall,
@@ -440,7 +458,8 @@ private fun LocalModelAssetCard(
                 }
             }
 
-            if (onRequestDeleteAsset == null || reDownloadProgress != null || asset.isSoftDeleted) {
+            val isDownloadOnlyAsset = asset.isSoftDeleted || !asset.isFilesPresent
+            if (onRequestDeleteAsset == null || reDownloadProgress != null || isDownloadOnlyAsset) {
                 Box(
                     modifier = Modifier.size(24.dp),
                     contentAlignment = Alignment.Center,
@@ -495,7 +514,8 @@ private fun LocalModelAssetCard(
                 }
             }
 
-            if (reDownloadProgress == null && onRequestDeleteAsset != null && !asset.isSoftDeleted) {
+            val isInstalledAssetRow = !asset.isSoftDeleted && asset.isFilesPresent
+            if (reDownloadProgress == null && onRequestDeleteAsset != null && isInstalledAssetRow) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = "View details",
