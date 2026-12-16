@@ -10,17 +10,11 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.work.WorkManager
-import com.browntowndev.enclave.application.port.cloud.CloudStoragePort
 import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
 import com.browntowndev.enclave.application.port.download.FileDownloaderPort
 import com.browntowndev.enclave.application.port.download.HashingPort
 import com.browntowndev.enclave.application.port.download.ModelUrlProviderPort
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
-import com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationEnqueuePort
-import com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationStorePort
-import com.browntowndev.enclave.application.port.profile.ProfileAnalysisRunnerPort
-import com.browntowndev.enclave.application.port.repository.MessageFileCloudSyncPort
-import com.browntowndev.enclave.application.port.repository.StudioMediaCloudSyncPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadNotificationManager
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadProgressTracker
@@ -30,54 +24,12 @@ import com.browntowndev.enclave.core.infrastructure.data.download.remote.Dynamic
 import com.browntowndev.enclave.core.infrastructure.data.download.remote.FirebaseGemmaModelDownloadUrlResolver
 import com.browntowndev.enclave.core.infrastructure.data.download.remote.HttpFileDownloader
 import com.browntowndev.enclave.core.infrastructure.data.inference.MiniLMEmbeddingEngine
-import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
-import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationsDao
-import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingDao
-import com.browntowndev.enclave.core.infrastructure.data.local.ChatDao
-import com.browntowndev.enclave.core.infrastructure.data.local.ChatSummaryDao
-import com.browntowndev.enclave.core.infrastructure.data.local.CleanupDao
-import com.browntowndev.enclave.core.infrastructure.data.local.DefaultModelsDao
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
-import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabaseMigrations
-import com.browntowndev.enclave.core.infrastructure.data.local.FirestoreSyncPlaceholderDao
-import com.browntowndev.enclave.core.infrastructure.data.local.LiveVoiceProviderDao
-import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelConfigurationsDao
-import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelsDao
-import com.browntowndev.enclave.core.infrastructure.data.local.MediaProviderDao
-import com.browntowndev.enclave.core.infrastructure.data.local.MemoriesDao
-import com.browntowndev.enclave.core.infrastructure.data.local.MessageCommittedInferencePromptDao
-import com.browntowndev.enclave.core.infrastructure.data.local.MessageFileDao
-import com.browntowndev.enclave.core.infrastructure.data.local.MessageInferenceTelemetryDao
-import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscriptSegmentDao
-import com.browntowndev.enclave.core.infrastructure.data.local.MessageVisionAnalysisDao
-import com.browntowndev.enclave.core.infrastructure.data.local.ProfileAnalysisRunDao
-import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusDao
-import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.SQLiteVecInstaller
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioAlbumDao
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaDao
-import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventDao
-import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderDao
-import com.browntowndev.enclave.core.infrastructure.data.local.UtilityModelsDao
-import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceDao
-import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageCommandDao
-import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageQueryDao
-import com.browntowndev.enclave.core.infrastructure.data.profile.analysis.ProfileAnalysisOrchestrator
 import com.browntowndev.enclave.core.infrastructure.data.repository.TelemetryEventRepositoryImpl
-import com.browntowndev.enclave.core.infrastructure.data.security.EncryptingMessageCommittedInferencePromptDao
-import com.browntowndev.enclave.core.infrastructure.data.security.EncryptingProfileCorpusDao
-import com.browntowndev.enclave.core.infrastructure.data.security.EncryptingProfileFindingsDao
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveFieldCatalog
-import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
-import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomRepairSink
 import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiveFieldCatalog
-import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationEnqueueAdapter
-import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationStoreAdapter
-import com.browntowndev.enclave.core.infrastructure.data.sync.FirebaseCloudStorageAdapter
-import com.browntowndev.enclave.core.infrastructure.data.sync.MessageFileCloudSyncAdapter
-import com.browntowndev.enclave.core.infrastructure.data.sync.StudioMediaCloudSyncAdapter
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.core.logging.LoggingPort
@@ -100,7 +52,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
 import javax.inject.Singleton
-
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 private val Context.pipelineDataStore: DataStore<Preferences> by preferencesDataStore(name = "pipeline_state")
@@ -150,151 +101,6 @@ object DataModule {
                     }
                 },
             ).build()
-
-    @Provides
-    fun provideChatDao(database: EnclaveDatabase): ChatDao = database.chatDao()
-
-    @Provides
-    fun provideMessageQueryDao(database: EnclaveDatabase): MessageQueryDao = database.messageQueryDao()
-
-    @Provides
-    fun provideMessageCommandDao(database: EnclaveDatabase): MessageCommandDao = database.messageCommandDao()
-
-    @Provides
-    fun provideMessageSyncCommandDao(
-        database: EnclaveDatabase,
-    ): com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageSyncCommandDao = database.messageSyncCommandDao()
-
-    @Provides
-    fun provideMessageTranscriptSegmentDao(database: EnclaveDatabase): MessageTranscriptSegmentDao = database.messageTranscriptSegmentDao()
-
-    @Provides
-    fun provideMessageFileDao(database: EnclaveDatabase): MessageFileDao = database.messageFileDao()
-
-    @Provides
-    fun provideChatSummaryDao(database: EnclaveDatabase): ChatSummaryDao = database.chatSummaryDao()
-
-    @Provides
-    fun provideWebSearchSourceDao(database: EnclaveDatabase): WebSearchSourceDao = database.webSearchSourceDao()
-
-    @Provides
-    fun provideFirestoreSyncPlaceholderDao(database: EnclaveDatabase): FirestoreSyncPlaceholderDao = database.firestoreSyncPlaceholderDao()
-
-    @Provides
-    fun provideMessageVisionAnalysisDao(database: EnclaveDatabase): MessageVisionAnalysisDao = database.messageVisionAnalysisDao()
-
-    @Provides
-    fun provideMessageInferenceTelemetryDao(database: EnclaveDatabase): MessageInferenceTelemetryDao =
-        database.messageInferenceTelemetryDao()
-
-    @Provides
-    fun provideTelemetryEventDao(database: EnclaveDatabase): TelemetryEventDao = database.telemetryEventDao()
-
-    @Provides
-    @Singleton
-    fun provideCloudStoragePort(adapter: FirebaseCloudStorageAdapter): CloudStoragePort = adapter
-
-    @Provides
-    @Singleton
-    fun provideStudioMediaCloudSyncPort(adapter: StudioMediaCloudSyncAdapter): StudioMediaCloudSyncPort = adapter
-
-    @Provides
-    @Singleton
-    fun provideMessageFileCloudSyncPort(adapter: MessageFileCloudSyncAdapter): MessageFileCloudSyncPort = adapter
-
-    @Provides
-    @Singleton
-    fun provideEmbeddingRegenerationStorePort(adapter: EmbeddingRegenerationStoreAdapter): EmbeddingRegenerationStorePort = adapter
-
-    @Provides
-    @Singleton
-    fun provideEmbeddingRegenerationEnqueuePort(adapter: EmbeddingRegenerationEnqueueAdapter): EmbeddingRegenerationEnqueuePort = adapter
-
-    @Provides
-    @Singleton
-    fun provideProfileAnalysisRunnerPort(
-        orchestrator: com.browntowndev.enclave.core.infrastructure.data.profile.analysis.ProfileAnalysisOrchestrator,
-    ): ProfileAnalysisRunnerPort = orchestrator
-
-    // Reflection-only helper for TEL-036; Hilt binding lives in AppBindingModule (TEL-055).
-    fun provideTelemetryEventPort(impl: TelemetryEventRepositoryImpl): TelemetryEventPort = impl
-
-    @Provides
-    fun provideLocalModelsDao(database: EnclaveDatabase): LocalModelsDao = database.localModelsDao()
-
-    @Provides
-    fun provideUtilityModelsDao(database: EnclaveDatabase): UtilityModelsDao = database.utilityModelsDao()
-
-    @Provides
-    fun provideLocalModelConfigurationsDao(database: EnclaveDatabase): LocalModelConfigurationsDao = database.localModelConfigurationsDao()
-
-    @Provides
-    fun provideApiModelConfigurationsDao(database: EnclaveDatabase): ApiModelConfigurationsDao = database.apiModelConfigurationsDao()
-
-    @Provides
-    fun provideMemoriesDao(database: EnclaveDatabase): MemoriesDao = database.memoriesDao()
-
-    @Provides
-    fun provideApiCredentialsDao(database: EnclaveDatabase): ApiCredentialsDao = database.apiCredentialsDao()
-
-    @Provides
-    fun provideDefaultModelsDao(database: EnclaveDatabase): DefaultModelsDao = database.defaultModelsDao()
-
-    @Provides
-    fun provideEmbeddingDao(database: EnclaveDatabase): EmbeddingDao = database.embeddingDao()
-
-    @Provides
-    fun provideTtsProviderDao(database: EnclaveDatabase): TtsProviderDao = database.ttsProviderDao()
-
-    @Provides
-    fun provideLiveVoiceProviderDao(database: EnclaveDatabase): LiveVoiceProviderDao = database.liveVoiceProviderDao()
-
-    @Provides
-    fun provideMediaProviderDao(database: EnclaveDatabase): MediaProviderDao = database.mediaProviderDao()
-
-    @Provides
-    fun provideStudioMediaDao(database: EnclaveDatabase): StudioMediaDao = database.studioMediaDao()
-
-    @Provides
-    fun provideStudioAlbumDao(database: EnclaveDatabase): StudioAlbumDao = database.studioAlbumDao()
-
-    @Provides
-    fun provideDocumentDao(database: EnclaveDatabase): DocumentDao = database.documentDao()
-
-    @Provides
-    fun provideCleanupDao(database: EnclaveDatabase): CleanupDao = database.cleanupDao()
-
-    @Provides
-    fun provideCacChatBindingDao(database: EnclaveDatabase): CacChatBindingDao = database.cacChatBindingDao()
-
-    @Provides
-    fun provideMessageCommittedInferencePromptDao(
-        database: EnclaveDatabase,
-        healer: SensitivePersistenceSelfHealer,
-        readRepairApplier: SensitiveRoomRepairSink,
-    ): MessageCommittedInferencePromptDao =
-        EncryptingMessageCommittedInferencePromptDao(
-            database.messageCommittedInferencePromptDao(),
-            healer,
-            readRepairApplier,
-        )
-
-    @Provides
-    fun provideProfileCorpusDao(
-        database: EnclaveDatabase,
-        healer: SensitivePersistenceSelfHealer,
-        readRepairApplier: SensitiveRoomRepairSink,
-    ): ProfileCorpusDao = EncryptingProfileCorpusDao(database.profileCorpusDao(), healer, readRepairApplier)
-
-    @Provides
-    fun provideProfileFindingsDao(
-        database: EnclaveDatabase,
-        healer: SensitivePersistenceSelfHealer,
-        readRepairApplier: SensitiveRoomRepairSink,
-    ): ProfileFindingsDao = EncryptingProfileFindingsDao(database.profileFindingsDao(), healer, readRepairApplier)
-
-    @Provides
-    fun provideProfileAnalysisRunDao(database: EnclaveDatabase): ProfileAnalysisRunDao = database.profileAnalysisRunDao()
 
     @Provides
     @Singleton
@@ -449,4 +255,7 @@ object DataModule {
             syncScope = externalScope,
             userIdProvider = userIdProvider,
         )
+
+    // Reflection-only helper for TEL-036; Hilt binding lives in AppBindingModule (TEL-055).
+    fun provideTelemetryEventPort(impl: TelemetryEventRepositoryImpl): TelemetryEventPort = impl
 }
