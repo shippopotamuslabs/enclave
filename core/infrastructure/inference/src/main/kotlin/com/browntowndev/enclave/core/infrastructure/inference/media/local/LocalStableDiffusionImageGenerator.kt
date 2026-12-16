@@ -124,7 +124,11 @@ open class LocalStableDiffusionImageGenerator
                                 modelId = target.modelId,
                                 modelDir = target.modelDir,
                                 prompt = prompt,
-                                negativePrompt = null,
+                                // No user-supplied negative prompt exists in
+                                // the local path today; always send the
+                                // default so the Juggernaut-family priors
+                                // have their standard counterweight (ENC-946).
+                                negativePrompt = LocalImageGenerationModelPolicy.DEFAULT_NEGATIVE_PROMPT,
                                 width = normalized.width,
                                 height = normalized.height,
                                 steps = normalized.diffusionSteps,
@@ -141,6 +145,17 @@ open class LocalStableDiffusionImageGenerator
                                     ),
                                 memoryPolicy = memoryPolicy,
                             )
+                        // Diagnosability for conditioning failures (ENC-946):
+                        // the effective negative prompt and CFG are app-side
+                        // values and safe to log; the user's prompt text is
+                        // not logged in a zero-knowledge app, only its length.
+                        loggingPort.info(
+                            TAG,
+                            "Local generation request: model=${target.modelId} backend=${target.selectedBackend} " +
+                                "promptLength=${prompt.length} negative=\"${nativeRequest.negativePrompt}\" " +
+                                "cfg=${nativeRequest.cfgScale} steps=${nativeRequest.steps} " +
+                                "size=${nativeRequest.width}x${nativeRequest.height} scheduler=${nativeRequest.scheduler}",
+                        )
                         val output =
                             withContext(dispatcher) {
                                 val progressJob =
@@ -203,9 +218,23 @@ open class LocalStableDiffusionImageGenerator
                 when (cause) {
                     is kotlinx.coroutines.CancellationException,
                     is InferenceBusyException,
-                    is LocalImageGenerationError,
                     is IllegalArgumentException,
                     -> throw cause
+                    is LocalImageGenerationError -> {
+                        // The generator is the boundary that surfaces local
+                        // generation failures, so an engine-init failure is
+                        // recorded here, exactly once (ENC-946); the backend
+                        // that created the error only threw it.
+                        if (cause is LocalImageGenerationError.EngineUnavailable) {
+                            loggingPort.recordExceptionalFailure(
+                                TAG,
+                                "Local image engine failed to initialize for model ${cause.modelId} on " +
+                                    "${cause.backend} (Ref: ${cause.correlationId}): ${cause.detail}",
+                                cause,
+                            )
+                        }
+                        throw cause
+                    }
                     else -> throw LocalImageGenerationError.GenerationFailed(
                         target.selectedBackend,
                         GENERATION_FAILED,

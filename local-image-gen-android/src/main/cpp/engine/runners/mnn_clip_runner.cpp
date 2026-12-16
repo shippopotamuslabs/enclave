@@ -243,8 +243,17 @@ bool MnnClipRunner::encode(
         error = "CLIP MNN session was unloaded; retry generation.";
         return false;
     }
-    const std::vector<int32_t> positive = tokenizer.encode(prompt, kClipTokenCount);
-    const std::vector<int32_t> negative = tokenizer.encode(negative_prompt, kClipTokenCount);
+    // Tokenizer encoding carries its own failure channel (ENC-946): an
+    // unloaded tokenizer fails here instead of yielding a token stream the
+    // embedding builders would pad out with EOS into an unconditioned prompt.
+    std::vector<int32_t> positive;
+    if (!tokenizer.encode(prompt, kClipTokenCount, positive, error)) {
+        return false;
+    }
+    std::vector<int32_t> negative;
+    if (!tokenizer.encode(negative_prompt, kClipTokenCount, negative, error)) {
+        return false;
+    }
 
     auto encodeOne = [&](const std::vector<int32_t>& tokens,
                          MnnSession& session,

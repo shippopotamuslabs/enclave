@@ -97,7 +97,8 @@ extern "C" int qnn_generate_image(
 
     EnclaveDiffusionHandle* engine = ensureEngine(model_dir, error_out, error_out_len);
     if (engine == nullptr) {
-        return -1;
+        // Pack validation / engine creation is initialization (ENC-946).
+        return ENCLAVE_DIFFUSION_RESULT_INIT_FAILED;
     }
 
     EnclaveGenerateParams params {};

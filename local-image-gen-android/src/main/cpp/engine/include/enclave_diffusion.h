@@ -53,6 +53,16 @@ typedef struct {
 
 typedef void (*EnclaveProgressFn)(int step, int total_steps, void* user);
 
+// Result codes for enclave_diffusion_generate (ENC-946). INIT_FAILED means a
+// model component (tokenizer, CLIP, UNet, VAE) could not be loaded or
+// initialized for this pack, as opposed to a failure mid-generation. Callers
+// surface it as an exceptional engine-unavailable failure (logged with a
+// correlation id, user-facing error), never as a generic generation failure
+// and never by degrading to unconditioned output.
+#define ENCLAVE_DIFFUSION_RESULT_OK 0
+#define ENCLAVE_DIFFUSION_RESULT_FAILED (-1)
+#define ENCLAVE_DIFFUSION_RESULT_INIT_FAILED (-2)
+
 EnclaveDiffusionHandle* enclave_diffusion_create(
     const EnclaveDiffusionConfig* cfg,
     char* err,

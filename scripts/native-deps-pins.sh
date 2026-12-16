@@ -5,6 +5,12 @@
 # cache key from QAIRT_VERSION below -- there is no second copy to bump.
 STB_COMMIT="003501f6d7a8668ce8b6d875e34dd97ad0d5d5b5"
 
+# tokenizers-cpp (mlc-ai) for the diffusion engine's CLIP tokenizer
+# (ENC-946). Pinned like MNN: the release build links the real tokenizer,
+# so the exact upstream revision is part of the shipped artifact's
+# provenance.
+TOKENIZERS_CPP_COMMIT="c586c52f93f7b060753bd2388eb96a105cb7374d"
+
 # Qualcomm AI Runtime (QAIRT) SDK pin for release provisioning (ENC-824).
 # Bump VERSION and SHA256 together (SHA256 is the published Community zip
 # digest). The version matches the local pin used by the CMake

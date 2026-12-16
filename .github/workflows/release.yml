@@ -126,8 +126,14 @@ jobs:
       # release feature set; a clean checkout has no MNN sources, and CMake
       # otherwise degrades to the stub runner with only a warning. Provision
       # the pinned MNN checkout and fail the build below if it is missing.
-      - name: Fetch pinned diffusion deps (MNN CPU backend)
-        run: ./scripts/setup-enclave-diffusion-deps.sh --mnn-only
+      # ENC-946: the same holds for tokenizers-cpp. The deps script used to
+      # run here in a --mnn-only mode that skipped it, so release builds
+      # shipped with no real tokenizer and the engine silently conditioned
+      # on hash-fabricated token ids. The full script provisions every
+      # pinned dep, and the CMake REQUIRE guards fail the build below if
+      # either checkout is missing.
+      - name: Fetch pinned diffusion deps (MNN CPU backend + tokenizer)
+        run: ./scripts/setup-enclave-diffusion-deps.sh
       # ENC-766/ENC-824: release builds fail closed without QNN runtime
       # libraries (sync + verify steps below), but the .so files are
       # gitignored and GitHub-hosted runners ship no QAIRT SDK, so a
@@ -209,19 +215,30 @@ jobs:
         # finalizes), so the task must be named explicitly. It needs only the
         # committed google-services.json (app id); no extra secret.
         run: ./gradlew -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseG1GC -XX:G1PeriodicGCInterval=10000 -XX:+G1PeriodicGCInvokesConcurrent -XX:MaxHeapFreeRatio=20 -XX:MinHeapFreeRatio=10 -Dfile.encoding=UTF-8" :app:assembleRelease :app:uploadCrashlyticsSymbolFileRelease -PversionCode="$VERSION_CODE" -PversionName="$VERSION_NAME"
-      - name: Verify Studio CPU backend (MNN) linked into release APK (ENC-639)
+      - name: Verify diffusion native lib linked into release APK (ENC-639/ENC-946)
         run: |
           set -euo pipefail
           apk="$(ls app/build/outputs/apk/release/*.apk | head -n 1)"
           test -n "$apk"
           tmpdir="$(mktemp -d)"
           unzip -p "$apk" 'lib/arm64-v8a/liblocal_image_gen_jni.so' > "$tmpdir/liblocal_image_gen_jni.so"
+          # Studio CPU backend (MNN) is dynamically linked: check its symbols.
           nm -D "$tmpdir/liblocal_image_gen_jni.so" > "$tmpdir/syms.txt"
           if ! grep -q ' MNNMemoryCallocAlign$' "$tmpdir/syms.txt"; then
             echo "::error::Release APK native lib has no MNN symbols; Studio CPU backend is stubbed (ENC-639)" >&2
             exit 1
           fi
           echo "MNN symbols present in release APK native lib (ENC-639)." >> "$GITHUB_STEP_SUMMARY"
+          # tokenizers-cpp is statically linked, so there are no dynamic
+          # symbols to nm for; its sentencepiece half leaves distinctive
+          # strings in the binary. Absence means the build linked no real
+          # tokenizer and the engine would fail every generation at
+          # tokenizer load (ENC-946).
+          if ! strings "$tmpdir/liblocal_image_gen_jni.so" | grep -qi 'sentencepiece'; then
+            echo "::error::Release APK native lib has no sentencepiece/tokenizer content; the real tokenizer is not linked (ENC-946)" >&2
+            exit 1
+          fi
+          echo "Tokenizer (sentencepiece) content present in release APK native lib (ENC-946)." >> "$GITHUB_STEP_SUMMARY"
       - name: Verify QNN runtime libraries in release APK (ENC-766)
         run: |
           set -euo pipefail

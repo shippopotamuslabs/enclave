@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
 import com.browntowndev.enclave.core.infrastructure.inference.ShadowFakeNativeLocalImageGenRuntime
 import com.browntowndev.enclave.localimagegen.NativeLocalImageGenRuntime
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
@@ -57,6 +58,48 @@ class MnnCpuStableDiffusionBackendTest {
             val result = MnnCpuStableDiffusionBackend(nativeRuntime).generate(request())
 
             assertTrue(result.exceptionOrNull() is LocalImageGenerationError.RuntimeNotPackaged)
+        }
+
+    @Test
+    fun `MNN native init failure surfaces EngineUnavailable with correlation id`() =
+        runTest {
+            ShadowFakeNativeLocalImageGenRuntime.probeResults[LocalImageGenerationBackendKind.CPU_MNN] = 1
+            ShadowFakeNativeLocalImageGenRuntime.generateHandler = null
+            ShadowFakeNativeLocalImageGenRuntime.generateResult =
+                com.browntowndev.enclave.localimagegen.LocalImageGenConstants.RESULT_INIT_FAILED
+            ShadowFakeNativeLocalImageGenRuntime.lastError = "Tokenizer support is not linked into this build."
+
+            val result = MnnCpuStableDiffusionBackend(nativeRuntime).generate(request())
+
+            val error = result.exceptionOrNull()
+            assertTrue(error is LocalImageGenerationError.EngineUnavailable, "expected EngineUnavailable, got $error")
+            error as LocalImageGenerationError.EngineUnavailable
+            assertEquals(LocalImageGenerationBackendKind.CPU_MNN, error.backend)
+            assertEquals(LocalImageGenerationModelId.SD15_CPU, error.modelId)
+            assertEquals("Tokenizer support is not linked into this build.", error.detail)
+            assertTrue(
+                error.correlationId.matches(Regex("^[A-Z0-9]{4}-[A-Z0-9]{4}$")),
+                "correlation id not in XXXX-XXXX form: ${error.correlationId}",
+            )
+            // User copy carries the same correlation id and no native detail.
+            assertEquals(
+                "There's a problem with the app, so it can't use this model right now. (Ref: ${error.correlationId})",
+                error.message,
+            )
+        }
+
+    @Test
+    fun `MNN native mid-generation failure stays GenerationFailed`() =
+        runTest {
+            ShadowFakeNativeLocalImageGenRuntime.probeResults[LocalImageGenerationBackendKind.CPU_MNN] = 1
+            ShadowFakeNativeLocalImageGenRuntime.generateHandler = null
+            ShadowFakeNativeLocalImageGenRuntime.generateResult =
+                com.browntowndev.enclave.localimagegen.LocalImageGenConstants.RESULT_FAILED
+            ShadowFakeNativeLocalImageGenRuntime.lastError = "UNet session failed at step 3."
+
+            val result = MnnCpuStableDiffusionBackend(nativeRuntime).generate(request())
+
+            assertTrue(result.exceptionOrNull() is LocalImageGenerationError.GenerationFailed)
         }
 
     private fun request(): LocalImageGenerationNativeRequest =
