@@ -5,11 +5,17 @@ import com.browntowndev.enclave.core.testing.FakeDownloadWorkSchedulerPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
+import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
+import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
+import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
+import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
+import com.browntowndev.enclave.domain.model.download.LocalImagePackIds
 import com.browntowndev.enclave.domain.model.download.DownloadSource
+import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
 import com.browntowndev.enclave.domain.model.download.ScheduledDownload
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
@@ -32,6 +38,7 @@ class ReDownloadModelUseCaseTest {
     private lateinit var downloadWorkScheduler: FakeDownloadWorkSchedulerPort
     private lateinit var loggingPort: FakeLoggingPort
     private lateinit var modelConfigFetcher: FakeModelConfigFetcher
+    private lateinit var optionalPackDecisionPort: FakeOptionalPackDecisionPort
     private lateinit var useCase: ReDownloadModelUseCase
 
     private val modelId = LocalModelId("test-model-id")
@@ -60,12 +67,14 @@ class ReDownloadModelUseCaseTest {
         // Default: no persisted catalog (historical failure), so existing
         // tests exercise the stored-metadata fallback.
         modelConfigFetcher = FakeModelConfigFetcher()
+        optionalPackDecisionPort = FakeOptionalPackDecisionPort()
 
         useCase =
             ReDownloadModelUseCase(
                 localModelRepository = localModelRepository,
                 downloadWorkScheduler = downloadWorkScheduler,
                 resolveModelCatalog = ResolveModelCatalogUseCase(modelConfigFetcher),
+                optionalPackDecisionPort = optionalPackDecisionPort,
             )
     }
 
@@ -266,5 +275,120 @@ class ReDownloadModelUseCaseTest {
             val fileSpec = downloadWorkScheduler.enqueued.single().files[0]
             assertEquals(storedRevision, fileSpec.huggingFaceRevision)
             assertEquals(DownloadSource.HUGGING_FACE.name, fileSpec.source)
+        }
+
+    /**
+     * Scenario (ENC-911): a standalone model that is registered with presets
+     * but was never downloaded downloads through the initialize pipeline
+     * (the pack path), records the chosen decision, and does not go through
+     * restore (which would duplicate its presets).
+     */
+    @Test
+    fun `configured but never-downloaded model enqueues initialize download and records chosen`() =
+        runTest {
+            val configuredAsset =
+                softDeletedAsset.copy(
+                    configurations =
+                        listOf(
+                            LocalModelConfiguration(
+                                id = LocalModelConfigurationId("preset-1"),
+                                localModelId = modelId,
+                                displayName = "Default",
+                                maxTokens = 4096,
+                                contextWindow = 4096,
+                                temperature = 0.7,
+                                topP = 0.95,
+                                topK = 40,
+                                repetitionPenalty = 1.1,
+                                systemPrompt = "",
+                            ),
+                        ),
+                )
+            localModelRepository.registerSoftDeletedModel(modelId, configuredAsset)
+
+            val result = useCase(modelId)
+
+            assertTrue(result.isSuccess)
+            val scheduled = result.getOrNull()
+            assertEquals(DownloadRequestKind.INITIALIZE_MODELS, scheduled?.requestKind)
+            assertEquals(null, scheduled?.targetModelId)
+            val request = downloadWorkScheduler.enqueued.single()
+            assertEquals(DownloadRequestKind.INITIALIZE_MODELS, request.requestKind)
+            assertEquals(null, request.targetModelId)
+            assertEquals(sha256, request.files.single().sha256)
+            assertEquals(
+                OptionalPackDecision.CHOSEN,
+                optionalPackDecisionPort.getDecision("asset:test.gguf"),
+            )
+        }
+
+    /**
+     * Scenario (ENC-911 review): a decision-persistence failure after enqueue
+     * must not convert the already-enqueued download into a reported failure.
+     */
+    @Test
+    fun `decision write failure after enqueue still reports scheduled download`() =
+        runTest {
+            localModelRepository.registerSoftDeletedModel(modelId, softDeletedAsset)
+            optionalPackDecisionPort.setDecisionFailure = IllegalStateException("db gone")
+
+            val result = useCase(modelId)
+
+            assertTrue(result.isSuccess)
+            assertEquals(1, downloadWorkScheduler.enqueued.size)
+            assertEquals(sha256, downloadWorkScheduler.enqueued.single().files.single().sha256)
+        }
+
+    /**
+     * Scenario (ENC-911 review): a typeless Room-loaded QNN asset whose typed
+     * catalog entry carries the utility type resolves CHOSEN under the
+     * canonical pack id, not the asset: fallback.
+     */
+    @Test
+    fun `typeless QNN asset records chosen under canonical pack id via catalog lookup`() =
+        runTest {
+            val catalogAsset =
+                softDeletedAsset.copy(
+                    metadata =
+                        softDeletedAsset.metadata.copy(utilityType = UtilityType.SD15_QNN_PACK),
+                )
+            modelConfigFetcher.persistedCatalogResult =
+                Result.success(ParsedModelCatalog(assets = listOf(catalogAsset), packs = emptyList()))
+            localModelRepository.registerSoftDeletedModel(modelId, softDeletedAsset)
+
+            val result = useCase(modelId)
+
+            assertTrue(result.isSuccess)
+            assertEquals(
+                OptionalPackDecision.CHOSEN,
+                optionalPackDecisionPort.getDecision(LocalImagePackIds.SD15),
+            )
+            assertEquals(
+                OptionalPackDecision.NOT_CHOSEN,
+                optionalPackDecisionPort.getDecision("asset:test.gguf"),
+            )
+        }
+
+    /**
+     * Scenario (ENC-911 review): the canonical domain conversion populates
+     * utilityType on the enqueued spec (the hand-built copy omitted it).
+     */
+    @Test
+    fun `enqueued spec carries stored utility type`() =
+        runTest {
+            val typedAsset =
+                softDeletedAsset.copy(
+                    metadata =
+                        softDeletedAsset.metadata.copy(utilityType = UtilityType.SDXL_QNN_PACK),
+                )
+            localModelRepository.registerSoftDeletedModel(modelId, typedAsset)
+
+            val result = useCase(modelId)
+
+            assertTrue(result.isSuccess)
+            assertEquals(
+                UtilityType.SDXL_QNN_PACK.name,
+                downloadWorkScheduler.enqueued.single().files.single().utilityType,
+            )
         }
 }

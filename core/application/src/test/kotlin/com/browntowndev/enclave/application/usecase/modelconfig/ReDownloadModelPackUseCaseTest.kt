@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalog
 import com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase
 import com.browntowndev.enclave.core.testing.FakeDownloadWorkSchedulerPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
+import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeModelPackVerifierPort
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
@@ -38,7 +39,7 @@ class ReDownloadModelPackUseCaseTest {
         useCase =
             ReDownloadModelPackUseCase(
                 downloadWorkScheduler,
-                VerifyModelPackCompletenessUseCase(modelPackVerifier, resolveModelCatalog),
+                VerifyModelPackCompletenessUseCase(modelPackVerifier, resolveModelCatalog, FakeLocalImageGenerationCapability()),
                 resolveModelCatalog,
                 optionalPackDecisionPort,
             )

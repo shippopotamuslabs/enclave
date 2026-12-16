@@ -10,6 +10,8 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.download.DownloadWorkLifecycle
 import com.browntowndev.enclave.domain.model.download.DownloadWorkSnapshot
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,13 +39,37 @@ class ModelReDownloadViewModel
         private val _uiState = MutableStateFlow(ReDownloadUiState())
         val uiState: StateFlow<ReDownloadUiState> = _uiState.asStateFlow()
 
+        // Synchronous in-flight markers + observer jobs, keyed by model/pack id,
+        // so a re-tap or re-observation dedupes instead of enqueueing twice (ENC-911).
+        private val activeModelIds = mutableSetOf<String>()
+        private val activePackIds = mutableSetOf<String>()
+        private val modelObserverJobs = mutableMapOf<String, Job>()
+        private val packObserverJobs = mutableMapOf<String, Job>()
+
         fun reDownloadModel(modelId: String) {
+            if (modelId in activeModelIds || _uiState.value.modelStates.containsKey(modelId)) {
+                return
+            }
+            activeModelIds += modelId
             viewModelScope.launch {
                 _uiState.update { it.copy(modelStates = it.modelStates + (modelId to ReDownloadProgressUi.Preparing)) }
 
                 reDownloadModelUseCase(LocalModelId(modelId))
                     .onSuccess {
-                        observeDownloadProgress(modelId)
+                        observeDownloadProgress(
+                            key = modelId,
+                            observerJobs = modelObserverJobs,
+                            readStates = { it.modelStates },
+                            updateState = ::withModelState,
+                            progressOf = { workInfo ->
+                                if (workInfo.totalBytes > 0) {
+                                    workInfo.downloadedBytes.toFloat() / workInfo.totalBytes.toFloat()
+                                } else {
+                                    null
+                                }
+                            },
+                            onCleared = { activeModelIds -= it },
+                        )
                     }.onFailure { error ->
                         errorHandler.handleExpected(
                             operationName = "settings.redownload.model",
@@ -58,11 +84,16 @@ class ModelReDownloadViewModel
                         }
                         delay(FAILURE_DELAY_MS)
                         _uiState.update { it.copy(modelStates = it.modelStates - modelId) }
+                        activeModelIds -= modelId
                     }
             }
         }
 
         fun reDownloadPack(packId: String) {
+            if (packId in activePackIds || _uiState.value.packStates.containsKey(packId)) {
+                return
+            }
+            activePackIds += packId
             viewModelScope.launch {
                 _uiState.update { it.copy(packStates = it.packStates + (packId to ReDownloadProgressUi.Preparing)) }
 
@@ -70,8 +101,16 @@ class ModelReDownloadViewModel
                     .onSuccess { scheduled ->
                         if (scheduled.isEmpty()) {
                             _uiState.update { it.copy(packStates = it.packStates - packId) }
+                            activePackIds -= packId
                         } else {
-                            observePackDownloadProgress(packId)
+                            observeDownloadProgress(
+                                key = packId,
+                                observerJobs = packObserverJobs,
+                                readStates = { it.packStates },
+                                updateState = ::withPackState,
+                                progressOf = { workInfo -> workInfo.aggregateProgress },
+                                onCleared = { activePackIds -= it },
+                            )
                         }
                     }.onFailure { error ->
                         errorHandler.handleExpected(
@@ -84,134 +123,143 @@ class ModelReDownloadViewModel
                         }
                         delay(FAILURE_DELAY_MS)
                         _uiState.update { it.copy(packStates = it.packStates - packId) }
+                        activePackIds -= packId
                     }
             }
         }
 
-        private fun observePackDownloadProgress(packId: String) {
-            viewModelScope.launch {
-                var awaitingFinalizer = false
-                observeDownloadWorkUseCase()
-                    .takeWhile { workInfo ->
-                        if (workInfo == null) {
-                            if (awaitingFinalizer) {
-                                markPackComplete(packId)
-                            } else {
-                                _uiState.update { it.copy(packStates = it.packStates - packId) }
-                            }
-                            return@takeWhile false
-                        }
-
-                        when {
-                            workInfo.isTerminalSuccess -> {
-                                markPackComplete(packId)
-                                return@takeWhile false
-                            }
-                            workInfo.isTerminalFailure -> {
-                                markPackFailed(packId)
-                                return@takeWhile false
-                            }
-                            workInfo.isIntermediateDownloadSuccess -> {
-                                awaitingFinalizer = true
-                                updatePackFinalizing(workInfo, packId)
-                            }
-                            workInfo.isFinalizing -> {
-                                awaitingFinalizer = true
-                                updatePackFinalizing(workInfo, packId)
-                            }
-                            workInfo.lifecycle == DownloadWorkLifecycle.RUNNING ||
-                                workInfo.lifecycle == DownloadWorkLifecycle.ENQUEUED ||
-                                workInfo.lifecycle == DownloadWorkLifecycle.BLOCKED -> {
-                                updatePackDownloading(workInfo, packId)
-                            }
-                        }
-                        true
-                    }.collect()
-            }
-        }
-
-        private fun observeDownloadProgress(modelId: String) {
-            viewModelScope.launch {
-                var awaitingFinalizer = false
-                observeDownloadWorkUseCase()
-                    .takeWhile { workInfo ->
-                        if (workInfo == null) {
-                            if (awaitingFinalizer) {
-                                markModelComplete(modelId)
-                            } else {
-                                _uiState.update { it.copy(modelStates = it.modelStates - modelId) }
-                            }
-                            return@takeWhile false
-                        }
-
-                        when {
-                            workInfo.isTerminalSuccess -> {
-                                markModelComplete(modelId)
-                                return@takeWhile false
-                            }
-                            workInfo.isTerminalFailure -> {
-                                markModelFailed(modelId)
-                                return@takeWhile false
-                            }
-                            workInfo.isIntermediateDownloadSuccess ||
-                                workInfo.isFinalizing -> {
-                                awaitingFinalizer = true
-                                val extractProgress = workInfo.postProcessProgress
-                                _uiState.update {
-                                    it.copy(modelStates = it.modelStates + (modelId to ReDownloadProgressUi.Finalizing(extractProgress)))
-                                }
-                            }
-                            workInfo.totalBytes > 0 -> {
-                                val progress = workInfo.downloadedBytes.toFloat() / workInfo.totalBytes.toFloat()
-                                _uiState.update {
-                                    it.copy(modelStates = it.modelStates + (modelId to ReDownloadProgressUi.Downloading(progress)))
-                                }
-                            }
-                        }
-                        true
-                    }.collect()
-            }
-        }
-
-        private suspend fun markPackComplete(packId: String) {
-            _uiState.update { it.copy(packStates = it.packStates + (packId to ReDownloadProgressUi.Complete)) }
-            delay(SUCCESS_DELAY_MS)
-            _uiState.update { it.copy(packStates = it.packStates - packId) }
-        }
-
-        private suspend fun markPackFailed(packId: String) {
-            _uiState.update { it.copy(packStates = it.packStates + (packId to ReDownloadProgressUi.Failed("Download failed"))) }
-            delay(FAILURE_DELAY_MS)
-            _uiState.update { it.copy(packStates = it.packStates - packId) }
-        }
-
-        private suspend fun markModelComplete(modelId: String) {
-            _uiState.update { it.copy(modelStates = it.modelStates + (modelId to ReDownloadProgressUi.Complete)) }
-            delay(SUCCESS_DELAY_MS)
-            _uiState.update { it.copy(modelStates = it.modelStates - modelId) }
-        }
-
-        private suspend fun markModelFailed(modelId: String) {
-            _uiState.update {
-                it.copy(modelStates = it.modelStates + (modelId to ReDownloadProgressUi.Failed("Download failed")))
-            }
-            delay(FAILURE_DELAY_MS)
-            _uiState.update { it.copy(modelStates = it.modelStates - modelId) }
-        }
-
-        private fun updatePackDownloading(
-            workInfo: DownloadWorkSnapshot,
-            packId: String,
+        /**
+         * Single download-progress state machine for packs and standalone models
+         * (ENC-911). The only per-target difference is [progressOf] and which
+         * state map [updateState] writes. ENQUEUED/BLOCKED keeps a [ReDownloadProgressUi.Queued]
+         * marker — never Downloading without live RUNNING work — so re-taps dedupe
+         * while the row still offers its download action.
+         */
+        private fun observeDownloadProgress(
+            key: String,
+            observerJobs: MutableMap<String, Job>,
+            readStates: (ReDownloadUiState) -> Map<String, ReDownloadProgressUi>,
+            updateState: (ReDownloadUiState, String, ReDownloadProgressUi?) -> ReDownloadUiState,
+            progressOf: (DownloadWorkSnapshot) -> Float?,
+            onCleared: (String) -> Unit,
         ) {
-            val aggregate = workInfo.aggregateProgress ?: return
-            _uiState.update { it.copy(packStates = it.packStates + (packId to ReDownloadProgressUi.Downloading(aggregate))) }
+            observerJobs[key]?.cancel()
+            val job =
+                viewModelScope.launch {
+                    var awaitingFinalizer = false
+                    var seenLiveWork = false
+                    try {
+                        observeDownloadWorkUseCase()
+                            .takeWhile { workInfo ->
+                                if (workInfo == null) {
+                                    // No live work: interrupted unless the finalizer
+                                    // already landed. Before any live work was seen this
+                                    // is the enqueue race, so keep waiting (ENC-911).
+                                    when {
+                                        awaitingFinalizer ->
+                                            markTerminal(
+                                                key,
+                                                ReDownloadProgressUi.Complete,
+                                                SUCCESS_DELAY_MS,
+                                                updateState,
+                                                onCleared,
+                                            )
+                                        seenLiveWork ->
+                                            markTerminal(
+                                                key,
+                                                failedProgress(),
+                                                FAILURE_DELAY_MS,
+                                                updateState,
+                                                onCleared,
+                                            )
+                                        else -> return@takeWhile true
+                                    }
+                                    return@takeWhile false
+                                }
+
+                                when {
+                                    workInfo.isTerminalSuccess -> {
+                                        markTerminal(key, ReDownloadProgressUi.Complete, SUCCESS_DELAY_MS, updateState, onCleared)
+                                        return@takeWhile false
+                                    }
+                                    workInfo.isTerminalFailure ||
+                                        workInfo.lifecycle == DownloadWorkLifecycle.CANCELLED -> {
+                                        markTerminal(key, failedProgress(), FAILURE_DELAY_MS, updateState, onCleared)
+                                        return@takeWhile false
+                                    }
+                                    workInfo.isIntermediateDownloadSuccess ||
+                                        workInfo.isFinalizing -> {
+                                        awaitingFinalizer = true
+                                        seenLiveWork = true
+                                        _uiState.update {
+                                            updateState(it, key, ReDownloadProgressUi.Finalizing(workInfo.postProcessProgress))
+                                        }
+                                    }
+                                    workInfo.lifecycle == DownloadWorkLifecycle.ENQUEUED ||
+                                        workInfo.lifecycle == DownloadWorkLifecycle.BLOCKED -> {
+                                        // Not running yet (e.g. waiting on wifi): keep
+                                        // the queued marker, never render Downloading.
+                                        _uiState.update { updateState(it, key, ReDownloadProgressUi.Queued) }
+                                    }
+                                    workInfo.lifecycle == DownloadWorkLifecycle.RUNNING -> {
+                                        seenLiveWork = true
+                                        progressOf(workInfo)?.let { progress ->
+                                            _uiState.update {
+                                                updateState(it, key, ReDownloadProgressUi.Downloading(progress))
+                                            }
+                                        }
+                                    }
+                                }
+                                true
+                            }.collect()
+                        // Flow ended without a terminal snapshot: the download was
+                        // interrupted, never leave a stale Downloading entry (ENC-911).
+                        if (_uiState.value.let(readStates).containsKey(key)) {
+                            markTerminal(key, failedProgress(), FAILURE_DELAY_MS, updateState, onCleared)
+                        }
+                    } finally {
+                        if (observerJobs[key] === currentCoroutineContext()[Job]) {
+                            observerJobs.remove(key)
+                        }
+                    }
+                }
+            observerJobs[key] = job
         }
 
-        private fun updatePackFinalizing(
-            workInfo: DownloadWorkSnapshot,
-            packId: String,
+        private suspend fun markTerminal(
+            key: String,
+            terminal: ReDownloadProgressUi,
+            delayMs: Long,
+            updateState: (ReDownloadUiState, String, ReDownloadProgressUi?) -> ReDownloadUiState,
+            onCleared: (String) -> Unit,
         ) {
-            val extractProgress = workInfo.postProcessProgress
-            _uiState.update { it.copy(packStates = it.packStates + (packId to ReDownloadProgressUi.Finalizing(extractProgress))) }
+            _uiState.update { updateState(it, key, terminal) }
+            delay(delayMs)
+            _uiState.update { updateState(it, key, null) }
+            onCleared(key)
         }
+
+        private fun failedProgress(): ReDownloadProgressUi.Failed = ReDownloadProgressUi.Failed("Download failed")
+
+        private fun withModelState(
+            state: ReDownloadUiState,
+            modelId: String,
+            progress: ReDownloadProgressUi?,
+        ): ReDownloadUiState =
+            if (progress == null) {
+                state.copy(modelStates = state.modelStates - modelId)
+            } else {
+                state.copy(modelStates = state.modelStates + (modelId to progress))
+            }
+
+        private fun withPackState(
+            state: ReDownloadUiState,
+            packId: String,
+            progress: ReDownloadProgressUi?,
+        ): ReDownloadUiState =
+            if (progress == null) {
+                state.copy(packStates = state.packStates - packId)
+            } else {
+                state.copy(packStates = state.packStates + (packId to progress))
+            }
     }

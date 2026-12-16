@@ -315,6 +315,9 @@ internal fun LocalModelAssetListView(
                         asset = asset,
                         reDownloadProgress = reDownloadStates[asset.metadataId],
                         onSelectAsset = {
+                            // Registered-but-absent models open their presets so they
+                            // stay editable/deletable; only soft-deleted rows download
+                            // on tap. The download icon remains the primary action.
                             if (asset.isSoftDeleted) {
                                 onReDownloadModel(asset.metadataId)
                             } else {
@@ -430,6 +433,24 @@ private fun LocalModelAssetCard(
                     color = EnclaveThemeAccessor.colors.textMuted,
                     modifier = Modifier.padding(top = 2.dp),
                 )
+                if (asset.isDownloadOnly && !asset.isSoftDeleted) {
+                    Text(
+                        text =
+                            if (asset.hasFailedDownload) {
+                                ModelPackUiMapper.LABEL_FAILED
+                            } else {
+                                ModelPackUiMapper.LABEL_NOT_CHOSEN
+                            },
+                        style = EnclaveThemeAccessor.spec.typography.labelSmall,
+                        color =
+                            if (asset.hasFailedDownload) {
+                                EnclaveThemeAccessor.colors.error
+                            } else {
+                                EnclaveThemeAccessor.colors.textMuted
+                            },
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
                 if (onRequestDeleteAsset != null) {
                     Text(
                         text = "${asset.configurations.size} Preset(s)",
@@ -440,13 +461,14 @@ private fun LocalModelAssetCard(
                 }
             }
 
-            if (onRequestDeleteAsset == null || reDownloadProgress != null || asset.isSoftDeleted) {
+            val isDownloadOnlyAsset = asset.isDownloadOnly
+            if (onRequestDeleteAsset == null || reDownloadProgress != null || isDownloadOnlyAsset) {
                 Box(
                     modifier = Modifier.size(24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     when (reDownloadProgress) {
-                        null, ReDownloadProgressUi.Idle -> {
+                        null, ReDownloadProgressUi.Idle, ReDownloadProgressUi.Queued -> {
                             EnclaveIconButton(
                                 onClick = onReDownloadClick,
                                 icon = Icons.Default.Download,
@@ -495,7 +517,8 @@ private fun LocalModelAssetCard(
                 }
             }
 
-            if (reDownloadProgress == null && onRequestDeleteAsset != null && !asset.isSoftDeleted) {
+            val isInstalledAssetRow = !asset.isDownloadOnly
+            if (reDownloadProgress == null && onRequestDeleteAsset != null && isInstalledAssetRow) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = "View details",
@@ -762,7 +785,7 @@ private enum class PackProgressCategory {
 
 private fun classifyPackProgress(reDownloadProgress: ReDownloadProgressUi?): PackProgressCategory =
     when (reDownloadProgress) {
-        null, ReDownloadProgressUi.Idle -> PackProgressCategory.NONE
+        null, ReDownloadProgressUi.Idle, ReDownloadProgressUi.Queued -> PackProgressCategory.NONE
         ReDownloadProgressUi.Preparing,
         is ReDownloadProgressUi.Downloading,
         -> PackProgressCategory.PREPARING_OR_DOWNLOADING
@@ -831,7 +854,7 @@ private fun ModelPackActionIndicator(
         contentAlignment = Alignment.Center,
     ) {
         when (reDownloadProgress) {
-            null, ReDownloadProgressUi.Idle -> {
+            null, ReDownloadProgressUi.Idle, ReDownloadProgressUi.Queued -> {
                 PackDownloadIconButton(
                     displayName = pack.displayName,
                     onClick = downloadAction,

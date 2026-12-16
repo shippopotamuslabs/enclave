@@ -9,10 +9,23 @@ import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.modelconfig.LocalModelPresenceRow
+import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
+import com.browntowndev.enclave.domain.model.config.LocalModelId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 
 internal object SettingsUiStateFlowCombiner {
+    internal fun observePresenceSlice(sources: SettingsUiStateSources): Flow<SettingsPresenceSlice> =
+        with(sources) {
+            combine(modelPackRows, localModelPresence) { packs, presence ->
+                SettingsPresenceSlice(
+                    modelPackRows = packs,
+                    localModelPresence = presence,
+                )
+            }
+        }
+
     internal fun observeRepositorySlice(sources: SettingsUiStateSources): Flow<SettingsRepositorySlice> =
         with(sources) {
             combine(
@@ -152,6 +165,11 @@ internal object SettingsUiStateFlowCombiner {
             }
         }
 }
+
+internal data class SettingsPresenceSlice(
+    val modelPackRows: List<ModelPackSettingsRow>,
+    val localModelPresence: Map<LocalModelId, LocalModelPresenceRow>,
+)
 
 internal data class SettingsRepositoryAssetsSlice(
     val persistedSettings: SettingsData,

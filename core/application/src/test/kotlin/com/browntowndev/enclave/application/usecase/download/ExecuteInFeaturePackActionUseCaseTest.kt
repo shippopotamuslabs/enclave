@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeDownloadWorkSchedulerPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelFileScanner
+import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeModelPackVerifierPort
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
@@ -50,7 +51,7 @@ class ExecuteInFeaturePackActionUseCaseTest {
         val reDownloadModelPack =
             ReDownloadModelPackUseCase(
                 downloadWorkScheduler = workScheduler,
-                verifyModelPackCompleteness = VerifyModelPackCompletenessUseCase(modelPackVerifier, resolveCatalog),
+                verifyModelPackCompleteness = VerifyModelPackCompletenessUseCase(modelPackVerifier, resolveCatalog, FakeLocalImageGenerationCapability()),
                 resolveModelCatalog = resolveCatalog,
                 optionalPackDecisionPort = decisionPort,
             )

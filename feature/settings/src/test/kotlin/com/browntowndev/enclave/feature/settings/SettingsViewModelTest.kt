@@ -238,6 +238,7 @@ class SettingsViewModelTest {
                         saveLocalModelPreset = saveLocalModelPresetUseCase,
                         reDownloadModel = reDownloadModelUseCase,
                         getModelPacksForSettings = getModelPacksForSettingsUseCase,
+                        getLocalModelPresenceForSettings = FakeGetLocalModelPresenceForSettingsUseCase(),
                         observeActiveUtilityModels = observeActiveUtilityModelsUseCase,
                         reDownloadModelPack = FakeReDownloadModelPackUseCase(),
                         deleteModelPack = FakeDeleteModelPackUseCase(),

@@ -4,16 +4,15 @@ import com.browntowndev.enclave.application.port.download.DownloadWorkSchedulerP
 import com.browntowndev.enclave.application.port.download.OptionalPackDecisionPort
 import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase
 import com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase
-import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
 import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
 import com.browntowndev.enclave.domain.model.download.ModelPack
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
-import com.browntowndev.enclave.domain.model.download.ModelPackMember
 import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.download.PackPresenceState
 import com.browntowndev.enclave.domain.model.download.ScheduledDownload
+import com.browntowndev.enclave.domain.model.download.toDownloadFileSpec
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import java.util.UUID
 import javax.inject.Inject
@@ -79,7 +78,7 @@ open class ReDownloadModelPackUseCase
             val specsToEnqueue =
                 pack
                     .membersNeedingDownload(completeness.missingFileNames)
-                    .map { it.toDownloadFileSpec() }
+                    .map { it.asset.metadata.toDownloadFileSpec() }
 
             return if (specsToEnqueue.isEmpty()) {
                 emptyList()
@@ -106,23 +105,4 @@ open class ReDownloadModelPackUseCase
                 ),
             )
         }
-
-        private fun ModelPackMember.toDownloadFileSpec(): DownloadFileSpec {
-            val metadata = asset.metadata
-            return metadata.toDownloadFileSpec()
-        }
-
-        private fun LocalModelMetadata.toDownloadFileSpec(): DownloadFileSpec =
-            DownloadFileSpec(
-                remoteFileName = remoteFileName,
-                localFileName = localFileName,
-                sha256 = sha256,
-                sizeInBytes = sizeInBytes,
-                huggingFaceModelName = huggingFaceModelName,
-                huggingFacePath = huggingFacePath,
-                huggingFaceRevision = huggingFaceRevision,
-                source = source.name,
-                modelFileFormat = modelFileFormat.name,
-                utilityType = utilityType?.name,
-            )
     }

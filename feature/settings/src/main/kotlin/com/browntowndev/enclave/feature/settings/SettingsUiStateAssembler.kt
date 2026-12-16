@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.modelconfig.LocalModelPresenceRow
 import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
 import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
@@ -23,6 +24,7 @@ import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.download.ModelPackRole
+import com.browntowndev.enclave.domain.model.download.PackPresenceState
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.inference.ApiModelParameterSupport
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
@@ -106,6 +108,8 @@ class SettingsUiStateAssembler
             usageSpendSummary: UsageSpendSummary,
             modelPackRows: List<ModelPackSettingsRow> = emptyList(),
             syncIndexingStatus: SyncIndexingStatus = SyncIndexingStatus.Idle,
+            localModelPresence: Map<com.browntowndev.enclave.domain.model.config.LocalModelId, LocalModelPresenceRow> =
+                emptyMap(),
         ): SettingsUiState {
             val resolvedPackRows = modelPackRows
             val sd15CpuFallbackActive = resolvedPackRows.any { it.sd15CpuFallbackActive }
@@ -113,6 +117,7 @@ class SettingsUiStateAssembler
                 localModelsExcludingPackUtilities(localAssets, resolvedPackRows)
                     .map(localModelAssetUiMapper::map)
                     .map { asset -> asset.withSd15DeviceAwareLabels(sd15CpuFallbackActive) }
+                    .map { asset -> asset.withLocalModelPresence(localModelPresence) }
             val refreshedSelectedLocalAsset =
                 localModelsState.selectedAsset?.let { selected ->
                     if (selected.metadataId.isEmpty()) {
@@ -645,6 +650,22 @@ internal fun LocalModelAssetUi.withSd15DeviceAwareLabels(sd15CpuFallbackActive: 
                         ),
                 )
             },
+    )
+}
+
+/**
+ * Overlays the on-disk presence dual-check (ENC-911): a model whose files are
+ * not on disk renders as not downloaded even though its registry row and
+ * presets exist. No row (legacy/test states) keeps the installed default.
+ */
+internal fun LocalModelAssetUi.withLocalModelPresence(
+    presenceById: Map<com.browntowndev.enclave.domain.model.config.LocalModelId, LocalModelPresenceRow>,
+): LocalModelAssetUi {
+    val row =
+        presenceById[com.browntowndev.enclave.domain.model.config.LocalModelId(metadataId)] ?: return this
+    return copy(
+        isFilesPresent = row.presence != PackPresenceState.NEEDS_DOWNLOAD,
+        hasFailedDownload = row.hasFailedDownload,
     )
 }
 

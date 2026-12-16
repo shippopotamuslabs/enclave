@@ -61,6 +61,8 @@ class SettingsLocalModelUseCasesImpl
         override val saveLocalModelPreset: SaveLocalModelPresetUseCase,
         override val reDownloadModel: ReDownloadModelUseCase,
         override val getModelPacksForSettings: com.browntowndev.enclave.application.usecase.modelconfig.GetModelPacksForSettingsUseCase,
+        override val getLocalModelPresenceForSettings:
+            com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelPresenceForSettingsUseCase,
         override val observeActiveUtilityModels: com.browntowndev.enclave.application.usecase.modelconfig.ObserveActiveUtilityModelsUseCase,
         override val reDownloadModelPack: com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelPackUseCase,
         override val deleteModelPack: com.browntowndev.enclave.application.usecase.modelconfig.DeleteModelPackUseCase,

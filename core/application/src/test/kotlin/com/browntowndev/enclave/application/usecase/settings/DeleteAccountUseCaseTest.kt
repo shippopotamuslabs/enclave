@@ -45,6 +45,7 @@ private class FakeAutoAssignLocalModelsUseCase :
                 VerifyModelPackCompletenessUseCase(
                     FakeModelPackVerifierPort(),
                     ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
+                    FakeLocalImageGenerationCapability(),
                 ),
                 ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
                 FakeGpuCapability(),

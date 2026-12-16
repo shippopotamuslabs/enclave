@@ -427,6 +427,7 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                     saveLocalModelPreset = FakeSaveLocalModelPresetUseCase(),
                     reDownloadModel = FakeReDownloadModelUseCase(),
                     getModelPacksForSettings = FakeGetModelPacksForSettingsUseCase(),
+                    getLocalModelPresenceForSettings = FakeGetLocalModelPresenceForSettingsUseCase(),
                     observeActiveUtilityModels = observeActiveUtilityModelsUseCase,
                     reDownloadModelPack = FakeReDownloadModelPackUseCase(),
                     deleteModelPack = FakeDeleteModelPackUseCase(),

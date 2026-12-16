@@ -1338,7 +1338,6 @@ class DownloadFinalizeWorkerTest {
                 ModelPackVerifierImpl(
                     ExternalFilesDirectoryPort { context.getExternalFilesDir(null) },
                     FakeHashingPort(),
-                    FakeLocalImageGenerationCapability(),
                 )
             val completeness =
                 packVerifier.verifyPack(
@@ -1348,6 +1347,7 @@ class DownloadFinalizeWorkerTest {
                         slot = ModelType.IMAGE_GENERATION,
                         members = emptyList(),
                     ),
+                    FakeLocalImageGenerationCapability().getCapabilities(),
                     ModelPackVerificationDepth.SIZE_ON_DISK,
                 )
             assertFalse(completeness.isComplete)
