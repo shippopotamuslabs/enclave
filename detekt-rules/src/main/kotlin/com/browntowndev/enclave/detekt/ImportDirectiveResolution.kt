@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.detekt
 
+import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtImportDirective
 
 /**
@@ -29,4 +30,41 @@ internal object ImportDirectiveResolution {
             isAllUnder = directive.isAllUnder,
         )
     }
+
+    /**
+     * Local names a file can use for [fqNames].
+     *
+     * When [includeDefaultsUnconditionally] is true, [defaultNames] are always
+     * in the set and only aliases of [fqNames] are added (the collect rules).
+     * Otherwise a default name is included only when that member is imported
+     * directly, aliased, or brought in by `import kotlinx.coroutines.flow.*`.
+     */
+    fun localCalleeNames(
+        file: KtFile,
+        fqNames: Set<String>,
+        defaultNames: Set<String>,
+        includeDefaultsUnconditionally: Boolean,
+    ): Set<String> {
+        val names = if (includeDefaultsUnconditionally) defaultNames.toMutableSet() else mutableSetOf()
+        var importsFlowStar = false
+        file.importDirectives.forEach { directive ->
+            val resolved = resolve(directive) ?: return@forEach
+            if (resolved.isAllUnder && resolved.fqName == FLOW_PACKAGE_FQ) {
+                importsFlowStar = true
+            }
+            if (resolved.fqName !in fqNames) return@forEach
+            val isAlias = resolved.localName != resolved.fqName.substringAfterLast('.')
+            if (includeDefaultsUnconditionally) {
+                if (isAlias) names += resolved.localName
+            } else {
+                names += resolved.localName
+            }
+        }
+        if (!includeDefaultsUnconditionally && importsFlowStar) {
+            names += defaultNames
+        }
+        return names
+    }
+
+    private const val FLOW_PACKAGE_FQ = "kotlinx.coroutines.flow"
 }

@@ -58,8 +58,7 @@ class ForbiddenMultiplePublicStateFlowsInViewModel(config: Config) : Rule(config
     override fun visitClass(klass: KtClass) {
         super.visitClass(klass)
         if (!isEnforcedMain(klass)) return
-        if (klass.isInterface() || klass.isEnum()) return
-        if (!ViewModelDetection.isViewModelClass(klass)) return
+        if (!ViewModelDetection.isConcreteViewModelClass(klass)) return
 
         val properties = collectFlowProperties(klass)
         val byName = properties.filter { prop -> prop.name.isNotEmpty() }.associateBy { prop -> prop.name }

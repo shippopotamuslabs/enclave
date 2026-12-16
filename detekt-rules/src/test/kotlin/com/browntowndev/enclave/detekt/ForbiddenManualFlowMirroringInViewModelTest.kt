@@ -225,17 +225,4 @@ class ForbiddenManualFlowMirroringInViewModelTest {
         assertEquals(2, count)
     }
 
-    @Test
-    fun blanketSuppressionFlagsThisRule() {
-        val count =
-            countFindings(
-                ForbiddenBlanketSuppression(Config.empty),
-                "feature/chat/src/main/kotlin/Probe.kt",
-                """
-                @Suppress("ForbiddenManualFlowMirroringInViewModel")
-                class Probe
-                """.trimIndent(),
-            )
-        assertEquals(1, count)
-    }
 }

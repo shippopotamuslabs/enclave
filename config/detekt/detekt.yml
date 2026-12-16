@@ -97,6 +97,11 @@ enclave:
     # allowlist lives inside the rule (nine pre-existing files). No site
     # @Suppress and no ForbiddenBlanketSuppression exemption.
     active: true
+  ForbiddenCombinePyramidInViewModel:
+    # ENC-897: a ViewModel may call combine at most 3 times. The shrinking
+    # allowlist (ChatViewModel, MultimodalViewModel) lives inside the rule.
+    # No site @Suppress and no ForbiddenBlanketSuppression exemption.
+    active: true
 
 potential-bugs:
   active: true

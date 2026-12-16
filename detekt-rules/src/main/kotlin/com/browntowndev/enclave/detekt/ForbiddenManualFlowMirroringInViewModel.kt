@@ -10,12 +10,10 @@ import io.gitlab.arturbosch.detekt.api.Severity
 import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtClass
 import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
-import org.jetbrains.kotlin.psi.KtElement
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtNameReferenceExpression
 import org.jetbrains.kotlin.psi.KtSafeQualifiedExpression
 import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
-import org.jetbrains.kotlin.psi.psiUtil.parents
 
 /**
  * Enforces `android/presentation.md` (GLO-65, ENC-894): ViewModels and
@@ -57,7 +55,7 @@ class ForbiddenManualFlowMirroringInViewModel(config: Config) : Rule(config) {
         val collectNames = collectCalleeNames(file)
         val inScope = mutableMapOf<KtClass, Boolean>()
         file.collectDescendantsOfType<KtCallExpression>().forEach { call ->
-            val owner = nearestInScopeClass(call, inScope) ?: return@forEach
+            val owner = ViewModelDetection.nearestAncestorClass(call, inScope, ::isInScope) ?: return@forEach
             if (!isManualCollect(call, collectNames)) return@forEach
             val className = owner.name ?: "anonymous"
             report(
@@ -73,17 +71,13 @@ class ForbiddenManualFlowMirroringInViewModel(config: Config) : Rule(config) {
         }
     }
 
-    private fun collectCalleeNames(file: KtFile): Set<String> {
-        val names = mutableSetOf("collect", "collectLatest")
-        file.importDirectives.forEach { directive ->
-            val resolved = ImportDirectiveResolution.resolve(directive) ?: return@forEach
-            if (resolved.fqName != FLOW_COLLECT_FQ && resolved.fqName != FLOW_COLLECT_LATEST_FQ) return@forEach
-            if (resolved.localName != resolved.fqName.substringAfterLast('.')) {
-                names += resolved.localName
-            }
-        }
-        return names
-    }
+    private fun collectCalleeNames(file: KtFile): Set<String> =
+        ImportDirectiveResolution.localCalleeNames(
+            file = file,
+            fqNames = setOf(FLOW_COLLECT_FQ, FLOW_COLLECT_LATEST_FQ),
+            defaultNames = setOf("collect", "collectLatest"),
+            includeDefaultsUnconditionally = true,
+        )
 
     private fun isManualCollect(
         call: KtCallExpression,
@@ -105,19 +99,11 @@ class ForbiddenManualFlowMirroringInViewModel(config: Config) : Rule(config) {
     private fun hasCollectorArgument(call: KtCallExpression): Boolean =
         call.lambdaArguments.isNotEmpty() || call.valueArguments.isNotEmpty()
 
-    private fun nearestInScopeClass(
-        element: KtElement,
-        inScope: MutableMap<KtClass, Boolean>,
-    ): KtClass? =
-        element.parents.filterIsInstance<KtClass>().firstOrNull { candidate ->
-            inScope.getOrPut(candidate) { isInScope(candidate) }
-        }
-
     private fun isInScope(klass: KtClass): Boolean {
+        if (ViewModelDetection.isConcreteViewModelClass(klass)) return true
         if (klass.isInterface() || klass.isEnum() || klass.isAnnotation()) return false
-        val name = klass.name
-        if (name != null && (name.endsWith("Coordinator") || name.endsWith("Delegate"))) return true
-        return ViewModelDetection.isViewModelClass(klass)
+        val name = klass.name ?: return false
+        return name.endsWith("Coordinator") || name.endsWith("Delegate")
     }
 
     companion object {

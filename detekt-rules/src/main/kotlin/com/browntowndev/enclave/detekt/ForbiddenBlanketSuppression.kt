@@ -8,10 +8,14 @@ import io.gitlab.arturbosch.detekt.api.Issue
 import io.gitlab.arturbosch.detekt.api.Rule
 import io.gitlab.arturbosch.detekt.api.Severity
 import org.jetbrains.kotlin.psi.KtAnnotationEntry
+import org.jetbrains.kotlin.psi.KtClass
 import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtLiteralStringTemplateEntry
+import org.jetbrains.kotlin.psi.KtPrimaryConstructor
+import org.jetbrains.kotlin.psi.KtSecondaryConstructor
 import org.jetbrains.kotlin.psi.KtStringTemplateExpression
+import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
 
 /**
  * Enforces narrow suppressions (ENC-778): a blanket `@file:Suppress` header
@@ -25,7 +29,13 @@ import org.jetbrains.kotlin.psi.KtStringTemplateExpression
  * third-party SDK types with a justification comment (see
  * [ForbiddenMockKInTests]), and `ForbiddenRawColorLiteralInFeatures` in
  * `ShieldOverlay.kt` only, for the UI_DESIGN_SPEC.md §1 shield-red
- * exception (ENC-779). Matching is
+ * exception (ENC-779).
+ *
+ * ENC-897: `@Suppress("LargeClass")`, `@Suppress("TooManyFunctions")`, and
+ * `@Suppress("LongParameterList")` on a ViewModel class or its constructor
+ * are forbidden outside [VIEW_MODEL_COMPLEXITY_ALLOWLIST]. File-level
+ * suppressions of those ids are forbidden in a file that declares a
+ * ViewModel, for the same reason. Matching is
  * syntax-only (annotation entries and their string arguments),
  * mirroring the other rules in this set.
  */
@@ -38,6 +48,8 @@ class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
                 "Do not use blanket suppressions. A @file:Suppress may name at most " +
                     "$MAX_FILE_LEVEL_SUPPRESSIONS rules, and custom enclave rules may not be " +
                     "suppressed outside the test-source ForbiddenMockKInTests allowlist. " +
+                    "LargeClass, TooManyFunctions, and LongParameterList may not be suppressed " +
+                    "on a ViewModel outside the shrinking allowlist. " +
                     "Fix the finding or suppress it on the specific declaration instead.",
             debt = Debt.TWENTY_MINS,
         )
@@ -65,6 +77,7 @@ class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
                 ),
             )
         }
+        reportFileLevelViewModelComplexity(file, fileLevelEntries, aggregatedIds)
         super.visitKtFile(file)
     }
 
@@ -78,7 +91,7 @@ class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
         val isTestSource = TestPathFilters.isTestSource(path)
 
         for (ruleId in ruleIds) {
-            val normalizedId = ruleId.substringAfterLast(':')
+            val normalizedId = normalizedRuleId(ruleId)
             if (normalizedId !in ENCLAVE_RULE_IDS) continue
             if (isTestSource && normalizedId in TEST_SOURCE_ALLOWLIST) continue
             // Path-scoped sanctioned exceptions (ENC-779): each entry exempts
@@ -94,7 +107,76 @@ class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
                 ),
             )
         }
+        reportViewModelComplexitySuppression(annotationEntry, ruleIds, path)
     }
+
+    private fun reportFileLevelViewModelComplexity(
+        file: KtFile,
+        fileLevelEntries: List<KtAnnotationEntry>,
+        aggregatedIds: List<String>,
+    ) {
+        if (fileLevelEntries.isEmpty()) return
+        val path = file.virtualFilePath
+        if (!complexitySuppressionInScope(path)) return
+        if (!file.collectDescendantsOfType<KtClass>().any { candidate -> ViewModelDetection.isConcreteViewModelClass(candidate) }) return
+        reportComplexitySuppressions(Entity.from(fileLevelEntries.first()), aggregatedIds, "this file")
+    }
+
+    private fun reportViewModelComplexitySuppression(
+        annotationEntry: KtAnnotationEntry,
+        ruleIds: List<String>,
+        path: String,
+    ) {
+        if (!complexitySuppressionInScope(path)) return
+        val klass = viewModelTarget(annotationEntry) ?: return
+        val className = klass.name ?: "anonymous"
+        reportComplexitySuppressions(Entity.from(annotationEntry), ruleIds, className)
+    }
+
+    private fun complexityRuleIds(ids: List<String>): List<String> =
+        ids.map { id -> normalizedRuleId(id) }.filter { id -> id in VIEW_MODEL_COMPLEXITY_RULES }.distinct()
+
+    private fun reportComplexitySuppressions(
+        entity: Entity,
+        ruleIds: List<String>,
+        target: String,
+    ) {
+        complexityRuleIds(ruleIds).forEach { ruleId ->
+            report(
+                CodeSmell(
+                    issue = issue,
+                    entity = entity,
+                    message = viewModelComplexityMessage(ruleId, target),
+                ),
+            )
+        }
+    }
+
+    private fun normalizedRuleId(ruleId: String): String = ruleId.substringAfterLast(':')
+
+    private fun complexitySuppressionInScope(path: String): Boolean {
+        if (!EnclavePathFilters.isEnforcedMain(path)) return false
+        return !EnclavePathFilters.isAllowlistedFile(path, VIEW_MODEL_COMPLEXITY_ALLOWLIST)
+    }
+
+    private fun viewModelTarget(annotationEntry: KtAnnotationEntry): KtClass? {
+        val owner = annotationEntry.parent?.parent
+        return when (owner) {
+            is KtClass ->
+                owner.takeIf { candidate -> ViewModelDetection.isConcreteViewModelClass(candidate) }
+                    ?: owner.collectDescendantsOfType<KtClass>().firstOrNull { candidate -> ViewModelDetection.isConcreteViewModelClass(candidate) }
+            is KtPrimaryConstructor -> (owner.parent as? KtClass)?.takeIf { candidate -> ViewModelDetection.isConcreteViewModelClass(candidate) }
+            is KtSecondaryConstructor -> (owner.parent as? KtClass)?.takeIf { candidate -> ViewModelDetection.isConcreteViewModelClass(candidate) }
+            else -> null
+        }
+    }
+
+    private fun viewModelComplexityMessage(
+        ruleId: String,
+        target: String,
+    ): String =
+        "Forbidden suppression of `$ruleId` on ViewModel `$target`. " +
+            "Shrink the ViewModel instead of suppressing the complexity rule (ENC-897)."
 
     private fun stringValue(expression: KtExpression?): String? =
         when (expression) {
@@ -110,6 +192,26 @@ class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
         private const val MAX_FILE_LEVEL_SUPPRESSIONS = 3
 
         private val TEST_SOURCE_ALLOWLIST = setOf("ForbiddenMockKInTests")
+
+        /** Stock complexity rules that must not hide a God ViewModel (ENC-897). */
+        private val VIEW_MODEL_COMPLEXITY_RULES =
+            setOf(
+                "LargeClass",
+                "TooManyFunctions",
+                "LongParameterList",
+            )
+
+        /**
+         * Pre-existing ViewModel complexity suppressions on `main`.
+         * ENC-797 and ENC-884 empty this set. Do not grow it.
+         */
+        private val VIEW_MODEL_COMPLEXITY_ALLOWLIST =
+            setOf(
+                "/feature/chat/ChatViewModel.kt",
+                "/feature/settings/SettingsViewModel.kt",
+                "/presentation/MainViewModel.kt",
+                "/feature/studio/MultimodalViewModel.kt",
+            )
 
         /** One rule exempted in one file (matched by path suffix). */
         private data class PathScopedExemption(val ruleId: String, val pathSuffix: String)

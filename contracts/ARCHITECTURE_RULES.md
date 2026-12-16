@@ -81,8 +81,11 @@ cases only. Detekt `enclave` rules enforce this (`ForbiddenRepositoryInViewModel
 `ForbiddenPortInViewModel`, `ForbiddenDomainTypeInComposable`,
 `ForbiddenDomainTypeInUiState`, `ForbiddenUseCaseInFeatureMapper`,
 `ForbiddenSharedGraphViewModel`, `ForbiddenMultiplePublicStateFlowsInViewModel`,
-`ForbiddenEagerStateInInViewModel`, `ForbiddenManualFlowMirroringInViewModel`) at `maxIssues: 0` — fix debt, don't
-suppress it. Cross-module presentation ownership, route binding, and
+`ForbiddenEagerStateInInViewModel`, `ForbiddenManualFlowMirroringInViewModel`,
+`ForbiddenCombinePyramidInViewModel`) at `maxIssues: 0` — fix debt, don't
+suppress it. `ForbiddenBlanketSuppression` also rejects `LargeClass`,
+`TooManyFunctions`, and `LongParameterList` on a ViewModel outside its
+shrinking allowlist. Cross-module presentation ownership, route binding, and
 `NavController` boundaries are enforced over the full AST by Konsist
 (`./gradlew :detekt-rules:architectureTest`).
 

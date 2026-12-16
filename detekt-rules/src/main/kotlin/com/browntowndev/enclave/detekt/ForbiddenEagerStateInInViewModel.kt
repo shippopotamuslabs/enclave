@@ -55,9 +55,8 @@ class ForbiddenEagerStateInInViewModel(config: Config) : Rule(config) {
         super.visitClass(klass)
         val path = klass.containingKtFile.virtualFilePath
         if (!EnclavePathFilters.isEnforcedMain(path)) return
-        if (klass.isInterface() || klass.isEnum()) return
+        if (!ViewModelDetection.isConcreteViewModelClass(klass)) return
         if (EnclavePathFilters.isAllowlistedFile(path, ALLOWED_FILE_SUFFIXES)) return
-        if (!ViewModelDetection.isViewModelClass(klass)) return
 
         val imports = collectSharingImports(klass)
         val reported = mutableSetOf<KtElement>()
