@@ -40,6 +40,8 @@ class EnclaveRuleSetProvider : RuleSetProvider {
                 ForbiddenThreadSleepAndGlobalScope(config),
                 ForbiddenMutableUiState(config),
                 ForbiddenAndroidTypesInUiState(config),
+                ForbiddenNonLifecycleCollectAsState(config),
+                ForbiddenSharedFlowForEvents(config),
             ),
         )
 

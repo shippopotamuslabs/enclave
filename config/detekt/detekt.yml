@@ -115,6 +115,14 @@ enclave:
     # ENC-901: presentation model files must not reference android.* types,
     # Context, Drawable, Uri, or Bitmap. Zero allowlist.
     active: true
+  ForbiddenNonLifecycleCollectAsState:
+    # ENC-899: app, feature, and core presentation UI sources collect with
+    # collectAsStateWithLifecycle(). Zero allowlist.
+    active: true
+  ForbiddenSharedFlowForEvents:
+    # ENC-899: ViewModels emit one-shot events with Channel + receiveAsFlow.
+    # SharedFlow and MutableSharedFlow are forbidden. Zero allowlist.
+    active: true
 
 potential-bugs:
   active: true
