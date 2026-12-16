@@ -46,7 +46,7 @@ class RequireStableKeysInLazyListsTest {
     @Test
     fun flagsItemsWithoutKeyInEachLazyContainer() {
         assertEquals(
-            4,
+            5,
             countFindings(
                 rule,
                 "core/presentation/ui/src/main/kotlin/com/browntowndev/enclave/core/ui/component/sheet/Sheet.kt",
@@ -56,6 +56,7 @@ class RequireStableKeysInLazyListsTest {
                     LazyVerticalGrid { items(albums) { album -> AlbumCard(album) } }
                     LazyHorizontalGrid { items(albums) { album -> AlbumCard(album) } }
                     LazyVerticalStaggeredGrid { items(albums) { album -> AlbumCard(album) } }
+                    LazyHorizontalStaggeredGrid { items(albums) { album -> AlbumCard(album) } }
                 }
                 """.trimIndent(),
             ),
@@ -86,9 +87,78 @@ class RequireStableKeysInLazyListsTest {
     }
 
     @Test
-    fun flagsNullKey() {
+    fun allowsPositionalKeyLambda() {
+        assertEquals(
+            0,
+            countFindings(
+                rule,
+                "feature/chat/src/main/kotlin/MessageList.kt",
+                """
+                fun messages(messages: List<Message>) {
+                    LazyColumn {
+                        items(messages, { message -> message.id }) { message -> MessageRow(message) }
+                        itemsIndexed(messages, { _, message -> message.id }) { _, message -> MessageRow(message) }
+                    }
+                }
+                """.trimIndent(),
+            ),
+        )
+    }
+
+    @Test
+    fun flagsItemsInLazyListScopeExtension() {
         assertEquals(
             1,
+            countFindings(
+                rule,
+                "feature/settings/src/main/kotlin/LocalModelsBottomSheet.kt",
+                """
+                fun LazyListScope.modelPacksSection(modelPacks: List<Pack>) {
+                    items(modelPacks) { pack -> PackCard(pack) }
+                }
+                """.trimIndent(),
+            ),
+        )
+    }
+
+    @Test
+    fun flagsItemsInLazyListScopeLambda() {
+        assertEquals(
+            1,
+            countFindings(
+                rule,
+                "feature/settings/src/main/kotlin/LocalModelsBottomSheet.kt",
+                """
+                fun section(content: LazyListScope.() -> Unit = {
+                    items(modelPacks) { pack -> PackCard(pack) }
+                }) = Unit
+                """.trimIndent(),
+            ),
+        )
+    }
+
+    @Test
+    fun flagsAliasedLazyListScopeExtension() {
+        assertEquals(
+            1,
+            countFindings(
+                rule,
+                "feature/settings/src/main/kotlin/LocalModelsBottomSheet.kt",
+                """
+                import androidx.compose.foundation.lazy.LazyListScope as RowScope
+
+                fun RowScope.modelPacksSection(modelPacks: List<Pack>) {
+                    items(modelPacks) { pack -> PackCard(pack) }
+                }
+                """.trimIndent(),
+            ),
+        )
+    }
+
+    @Test
+    fun flagsNullKey() {
+        assertEquals(
+            3,
             countFindings(
                 rule,
                 "app/src/main/kotlin/Home.kt",
@@ -96,6 +166,8 @@ class RequireStableKeysInLazyListsTest {
                 fun home(rows: List<Row>) {
                     LazyColumn {
                         items(rows, key = null) { row -> RowCard(row) }
+                        items(rows, key = (null)) { row -> RowCard(row) }
+                        items(rows, key = null as ((Row) -> Any)?) { row -> RowCard(row) }
                     }
                 }
                 """.trimIndent(),

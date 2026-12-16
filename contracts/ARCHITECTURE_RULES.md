@@ -125,7 +125,9 @@ resumable (byte-offset resumption for IO; `Result.retry()` where quota applies).
 Progress reaches UI only via `WorkManager.setProgress`/`WorkInfo` — no
 singleton callbacks. Unique work uses `KEEP`/`REPLACE`. Notifications for
 active journeys use `Notification.ProgressStyle` (see `CODE_STYLE_RULES.md`).
-No blocking work in composables; stable keys on all lazy-list items.
+No blocking work in composables; stable keys on `items` and `itemsIndexed`
+inside `LazyColumn`, `LazyRow`, `LazyVerticalGrid`, `LazyHorizontalGrid`,
+`LazyVerticalStaggeredGrid`, and `LazyHorizontalStaggeredGrid`.
 
 ## Verification
 
