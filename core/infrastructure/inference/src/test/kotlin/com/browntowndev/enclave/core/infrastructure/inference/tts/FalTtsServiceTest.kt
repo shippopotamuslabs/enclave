@@ -1,7 +1,11 @@
 package com.browntowndev.enclave.core.infrastructure.inference.tts
 
 import com.browntowndev.enclave.core.infrastructure.inference.FakeFalService
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertArrayEquals
@@ -65,5 +69,31 @@ class FalTtsServiceTest {
 
             assertTrue(result.isFailure)
             assertEquals("No fal TTS audio URL returned", result.exceptionOrNull()?.message)
+        }
+
+    @Test
+    fun synthesizeSpeech_cancellationDuringBackoff_propagatesCancellation() =
+        runTest {
+            val entered = CompletableDeferred<Unit>()
+            val hanging =
+                object : FakeFalService() {
+                    override suspend fun runSync(
+                        apiKey: String,
+                        modelId: String,
+                        body: JsonObject,
+                        baseUrl: String?,
+                    ): JsonObject {
+                        entered.complete(Unit)
+                        delay(30_000)
+                        error("cancellation should have left the retry")
+                    }
+                }
+            val hangingService = FalTtsService(falService = hanging, apiKey = "key", baseUrl = null)
+            val job = launch { hangingService.synthesizeSpeech("hello", "Wise_Woman", null) }
+            entered.await()
+            job.cancel()
+            job.join()
+
+            assertTrue(job.isCancelled)
         }
 }

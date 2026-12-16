@@ -1,7 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.inference.fal
 
 import com.browntowndev.enclave.domain.model.media.ModelGenerationOutputSchema
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -76,13 +78,15 @@ open class FalService
             )
         }
 
-        /** Blocks until the queue reports a terminal status via Fal's SSE status stream. */
-        open fun awaitStatusStream(
+        /** Suspends until the queue reports a terminal status via Fal's SSE status stream. */
+        open suspend fun awaitStatusStream(
             apiKey: String,
             statusUrl: String,
         ): JsonObject {
             val validatedStatusUrl = FalUrlValidator.requireAllowedFalQueueUrl(statusUrl, "fal status_url")
-            return queueStatusStream.awaitTerminalStatus(apiKey = apiKey, statusUrl = validatedStatusUrl)
+            return withContext(Dispatchers.IO) {
+                queueStatusStream.awaitTerminalStatus(apiKey = apiKey, statusUrl = validatedStatusUrl)
+            }
         }
 
         open suspend fun status(

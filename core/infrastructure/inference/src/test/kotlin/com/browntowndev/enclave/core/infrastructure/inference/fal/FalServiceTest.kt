@@ -7,7 +7,6 @@ package com.browntowndev.enclave.core.infrastructure.inference.fal
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -21,7 +20,6 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -32,7 +30,7 @@ class FalServiceTest {
     private val service = FalService(okHttpClient)
 
     @Test
-    fun runSync_usesFalKeyAuthorizationAndSyncEndpoint() = runBlocking {
+    fun runSync_usesFalKeyAuthorizationAndSyncEndpoint() = runTest {
         val requests = mutableListOf<Request>()
         everyResponses(
             requests = requests,
@@ -47,7 +45,7 @@ class FalServiceTest {
     }
 
     @Test
-    fun submitQueue_parsesQueueUrlsAndUsesQueueEndpoint() = runBlocking {
+    fun submitQueue_parsesQueueUrlsAndUsesQueueEndpoint() = runTest {
         val requests = mutableListOf<Request>()
         everyResponses(
             requests = requests,
@@ -73,14 +71,14 @@ class FalServiceTest {
     }
 
     @Test
-    fun downloadBytes_returnsResponseBytes() = runBlocking {
+    fun downloadBytes_returnsResponseBytes() = runTest {
         everyResponses(requests = mutableListOf(), bytesResponse("media".toByteArray()))
 
         assertEquals("media", service.downloadBytes("https://cdn.test/media.mp3").decodeToString())
     }
 
     @Test
-    fun resolveMediaBytes_decodesDataUris() = runBlocking {
+    fun resolveMediaBytes_decodesDataUris() = runTest {
         val bytes = "media".toByteArray()
         val dataUri = "data:audio/mpeg;base64,${Base64.getEncoder().encodeToString(bytes)}"
 
@@ -88,7 +86,7 @@ class FalServiceTest {
     }
 
     @Test
-    fun status_usesFalKeyAuthorizationAndQueueStatusFallback() = runBlocking {
+    fun status_usesFalKeyAuthorizationAndQueueStatusFallback() = runTest {
         val requests = mutableListOf<Request>()
         everyResponses(requests = requests, jsonResponse("""{"queue_status":"IN_PROGRESS"}"""))
 
@@ -101,7 +99,7 @@ class FalServiceTest {
     }
 
     @Test
-    fun cancel_sendsDeleteToStatusUrl() = runBlocking {
+    fun cancel_sendsDeleteToStatusUrl() = runTest {
         val requests = mutableListOf<Request>()
         everyResponses(requests = requests, bytesResponse(ByteArray(0)))
 
@@ -113,24 +111,22 @@ class FalServiceTest {
     }
 
     @Test
-    fun runSync_httpErrorIncludesStatusAndBody() = runBlocking {
+    fun runSync_httpErrorIncludesStatusAndBody() = runTest {
         everyResponses(
             requests = mutableListOf(),
             jsonResponse("""{"error":"bad key"}""", code = 401),
         )
 
         val thrown =
-            assertThrows(IllegalStateException::class.java) {
-                runBlocking {
-                    service.runSync("key", "fal-ai/test-model", kotlinx.serialization.json.buildJsonObject {}, null)
-                }
+            assertSuspendThrows<IllegalStateException> {
+                service.runSync("key", "fal-ai/test-model", kotlinx.serialization.json.buildJsonObject {}, null)
             }
 
         assertEquals("fal sync request failed: 401 bad key", thrown.message)
     }
 
     @Test
-    fun result_httpErrorExtractsApiMessageWithoutHugeBase64Echo() = runBlocking {
+    fun result_httpErrorExtractsApiMessageWithoutHugeBase64Echo() = runTest {
         val hugeBase64 = "B".repeat(8_000)
         everyResponses(
             requests = mutableListOf(),
@@ -151,10 +147,8 @@ class FalServiceTest {
         )
 
         val thrown =
-            assertThrows(IllegalStateException::class.java) {
-                runBlocking {
-                    service.result("key", "https://queue.fal.run/bytedance/seedance-2.0/requests/test-id")
-                }
+            assertSuspendThrows<IllegalStateException> {
+                service.result("key", "https://queue.fal.run/bytedance/seedance-2.0/requests/test-id")
             }
 
         assertEquals(
@@ -327,28 +321,28 @@ class FalServiceTest {
     }
 
     @Test
-    fun resolveMediaBytes_invalidDataUri_throwsException() = runBlocking {
-        assertThrows(IllegalStateException::class.java) {
-            runBlocking { service.resolveMediaBytes("data:image/png;base64") } // missing comma
+    fun resolveMediaBytes_invalidDataUri_throwsException() = runTest {
+        assertSuspendThrows<IllegalStateException> {
+            service.resolveMediaBytes("data:image/png;base64") // missing comma
         }
-        assertThrows(IllegalStateException::class.java) {
-            runBlocking { service.resolveMediaBytes("data:image/png;base64,") } // empty payload
+        assertSuspendThrows<IllegalStateException> {
+            service.resolveMediaBytes("data:image/png;base64,") // empty payload
         }
-        assertThrows(IllegalStateException::class.java) {
-            runBlocking { service.resolveMediaBytes("data:image/png;base64,invalid@@base64!!") } // invalid base64
+        assertSuspendThrows<IllegalStateException> {
+            service.resolveMediaBytes("data:image/png;base64,invalid@@base64!!") // invalid base64
         }
     }
 
     @Test
-    fun resolveMediaBytes_emptyBase64Decode_throwsException() = runBlocking {
+    fun resolveMediaBytes_emptyBase64Decode_throwsException() = runTest {
         val emptyBase64 = Base64.getEncoder().encodeToString(ByteArray(0))
-        assertThrows(IllegalStateException::class.java) {
-            runBlocking { service.resolveMediaBytes("data:image/png;base64,$emptyBase64") }
+        assertSuspendThrows<IllegalStateException> {
+            service.resolveMediaBytes("data:image/png;base64,$emptyBase64")
         }
     }
 
     @Test
-    fun downloadBytes_withApiKey_omitsAuthorizationHeader() = runBlocking {
+    fun downloadBytes_withApiKey_omitsAuthorizationHeader() = runTest {
         val requests = mutableListOf<Request>()
         everyResponses(requests = requests, bytesResponse("media".toByteArray()))
 
@@ -359,7 +353,7 @@ class FalServiceTest {
     }
 
     @Test
-    fun resolveMediaBytes_withApiKey_omitsAuthorizationHeaderAndRejectsHttp() = runBlocking {
+    fun resolveMediaBytes_withApiKey_omitsAuthorizationHeaderAndRejectsHttp() = runTest {
         val requests = mutableListOf<Request>()
         everyResponses(requests = requests, bytesResponse("media".toByteArray()))
 
@@ -367,13 +361,13 @@ class FalServiceTest {
 
         assertEquals("https://cdn.test/media.png", requests.single().url.toString())
         assertNull(requests.single().header("Authorization"))
-        assertThrows(IllegalArgumentException::class.java) {
-            runBlocking { service.resolveMediaBytes("http://cdn.test/media.png", apiKey = "my-key") }
+        assertSuspendThrows<IllegalArgumentException> {
+            service.resolveMediaBytes("http://cdn.test/media.png", apiKey = "my-key")
         }
     }
 
     @Test
-    fun submitQueue_rejectsUntrustedControlUrls() = runBlocking {
+    fun submitQueue_rejectsUntrustedControlUrls() = runTest {
         everyResponses(
             requests = mutableListOf(),
             jsonResponse("""{"request_id":"req-1","status_url":"https://evil.example/status"}"""),
@@ -387,16 +381,14 @@ class FalServiceTest {
         )
 
         repeat(4) {
-            assertThrows(IllegalArgumentException::class.java) {
-                runBlocking {
-                    service.submitQueue("key", "fal-ai/video", kotlinx.serialization.json.buildJsonObject {}, null)
-                }
+            assertSuspendThrows<IllegalArgumentException> {
+                service.submitQueue("key", "fal-ai/video", kotlinx.serialization.json.buildJsonObject {}, null)
             }
         }
     }
 
     @Test
-    fun queueMethods_acceptFalSubdomainsAndRejectUntrustedOrInsecureUrls() = runBlocking {
+    fun queueMethods_acceptFalSubdomainsAndRejectUntrustedOrInsecureUrls() = runTest {
         val requests = mutableListOf<Request>()
         everyResponses(
             requests = requests,
@@ -416,16 +408,16 @@ class FalServiceTest {
             "http://queue.fal.run/status",
             "https://user:pass@queue.fal.run/status",
         ).forEach { badUrl ->
-            assertThrows(IllegalArgumentException::class.java) {
-                runBlocking { service.status("key", badUrl) }
+            assertSuspendThrows<IllegalArgumentException> {
+                service.status("key", badUrl)
             }
-            assertThrows(IllegalArgumentException::class.java) {
-                runBlocking { service.result("key", badUrl) }
+            assertSuspendThrows<IllegalArgumentException> {
+                service.result("key", badUrl)
             }
-            assertThrows(IllegalArgumentException::class.java) {
-                runBlocking { service.cancel("key", badUrl) }
+            assertSuspendThrows<IllegalArgumentException> {
+                service.cancel("key", badUrl)
             }
-            assertThrows(IllegalArgumentException::class.java) {
+            assertSuspendThrows<IllegalArgumentException> {
                 service.awaitStatusStream("key", badUrl)
             }
         }
@@ -433,38 +425,32 @@ class FalServiceTest {
     }
 
     @Test
-    fun runSyncAndSubmitQueue_rejectNonHttpsBaseUrl() = runBlocking {
-        assertThrows(IllegalArgumentException::class.java) {
-            runBlocking {
-                service.runSync("key", "fal-ai/test", kotlinx.serialization.json.buildJsonObject {}, "http://queue.fal.run")
-            }
+    fun runSyncAndSubmitQueue_rejectNonHttpsBaseUrl() = runTest {
+        assertSuspendThrows<IllegalArgumentException> {
+            service.runSync("key", "fal-ai/test", kotlinx.serialization.json.buildJsonObject {}, "http://queue.fal.run")
         }
-        assertThrows(IllegalArgumentException::class.java) {
-            runBlocking {
-                service.submitQueue("key", "fal-ai/test", kotlinx.serialization.json.buildJsonObject {}, "http://fal.run")
-            }
+        assertSuspendThrows<IllegalArgumentException> {
+            service.submitQueue("key", "fal-ai/test", kotlinx.serialization.json.buildJsonObject {}, "http://fal.run")
         }
     }
 
     @Test
-    fun runSync_malformedJsonResponse_includesFailurePrefixInException() = runBlocking {
+    fun runSync_malformedJsonResponse_includesFailurePrefixInException() = runTest {
         everyResponses(
             requests = mutableListOf(),
             jsonResponse("not-json-at-all"),
         )
 
         val thrown =
-            assertThrows(IllegalStateException::class.java) {
-                runBlocking {
-                    service.runSync("key", "fal-ai/test-model", kotlinx.serialization.json.buildJsonObject {}, null)
-                }
+            assertSuspendThrows<IllegalStateException> {
+                service.runSync("key", "fal-ai/test-model", kotlinx.serialization.json.buildJsonObject {}, null)
             }
 
         assertTrue(thrown.message?.contains("fal sync request failed") == true)
     }
 
     @Test
-    fun customBaseUrl_syncVsQueueMapping() = runBlocking {
+    fun customBaseUrl_syncVsQueueMapping() = runTest {
         val requests = mutableListOf<Request>()
         everyResponses(
             requests = requests,
@@ -482,7 +468,7 @@ class FalServiceTest {
     }
 
     @Test
-    fun syncBaseUrl_falRunInput_usedDirectlyForSync() = runBlocking {
+    fun syncBaseUrl_falRunInput_usedDirectlyForSync() = runTest {
         val requests = mutableListOf<Request>()
         everyResponses(requests = requests, jsonResponse("""{"images":[]}"""))
 
@@ -492,7 +478,7 @@ class FalServiceTest {
     }
 
     @Test
-    fun status_retriesTransient429BeforeSuccess() = runBlocking {
+    fun status_retriesTransient429BeforeSuccess() = runTest {
         val requests = mutableListOf<Request>()
         everyResponses(
             requests = requests,
@@ -507,7 +493,7 @@ class FalServiceTest {
     }
 
     @Test
-    fun queueBaseUrl_falRunInput_remapsToQueueHost() = runBlocking {
+    fun queueBaseUrl_falRunInput_remapsToQueueHost() = runTest {
         val requests = mutableListOf<Request>()
         everyResponses(
             requests = requests,
@@ -530,7 +516,7 @@ class FalServiceTest {
             jsonResponse("""{"error":"rate limited"}""", code = 429),
         )
 
-        val thrown = statusFailure()
+        val thrown = assertSuspendThrows<IllegalStateException> { service.status("key", "https://queue.fal.run/status/request-1") }
 
         assertEquals("fal queue status failed: 429 rate limited", thrown.message)
         assertEquals(3, requests.size)
@@ -546,7 +532,7 @@ class FalServiceTest {
             jsonResponse("""{"error":"bad key"}""", code = 401),
         )
 
-        val thrown = statusFailure()
+        val thrown = assertSuspendThrows<IllegalStateException> { service.status("key", "https://queue.fal.run/status/request-1") }
 
         assertEquals("fal queue status failed: 401 bad key", thrown.message)
         assertEquals(1, requests.size)
@@ -558,13 +544,13 @@ class FalServiceTest {
     fun status_backoffSequence_waitsOneSecondThenTwoBeforeThirdAttempt() = runTest {
         val requests = mutableListOf<Request>()
         val callTimes = mutableListOf<Long>()
-        everyTimedResponses(
-            requests = requests,
-            callTimes = callTimes,
-            currentTimeMillis = { testScheduler.currentTime },
+        everyResponses(
+            requests,
             jsonResponse("""{"error":"rate limited"}""", code = 429),
             jsonResponse("""{"error":"rate limited"}""", code = 429),
             jsonResponse("""{"status":"COMPLETED"}"""),
+            callTimes = callTimes,
+            currentTimeMillis = { testScheduler.currentTime },
         )
 
         val response = service.status("key", "https://queue.fal.run/status/request-1")
@@ -607,7 +593,7 @@ class FalServiceTest {
             bytesResponse(byteArrayOf(1), code = 429),
         )
 
-        val thrown = downloadFailure()
+        val thrown = assertSuspendThrows<IllegalStateException> { service.downloadBytes("https://cdn.test/media.mp3") }
 
         assertEquals("fal media download failed: 429", thrown.message)
         assertEquals(3, requests.size)
@@ -620,7 +606,7 @@ class FalServiceTest {
         val requests = mutableListOf<Request>()
         everyResponses(requests = requests, bytesResponse(byteArrayOf(1), code = 404))
 
-        val thrown = downloadFailure()
+        val thrown = assertSuspendThrows<IllegalStateException> { service.downloadBytes("https://cdn.test/media.mp3") }
 
         assertEquals("fal media download failed: 404", thrown.message)
         assertEquals(1, requests.size)
@@ -632,13 +618,13 @@ class FalServiceTest {
     fun downloadBytes_backoffSequence_waitsOneSecondThenTwoBeforeThirdAttempt() = runTest {
         val requests = mutableListOf<Request>()
         val callTimes = mutableListOf<Long>()
-        everyTimedResponses(
-            requests = requests,
-            callTimes = callTimes,
-            currentTimeMillis = { testScheduler.currentTime },
+        everyResponses(
+            requests,
             bytesResponse(byteArrayOf(1), code = 429),
             bytesResponse(byteArrayOf(1), code = 503),
             bytesResponse("ok".encodeToByteArray()),
+            callTimes = callTimes,
+            currentTimeMillis = { testScheduler.currentTime },
         )
 
         val body = service.downloadBytes("https://cdn.test/media.mp3")
@@ -667,46 +653,28 @@ class FalServiceTest {
         assertTrue(job.isCancelled)
     }
 
-    private suspend fun statusFailure(): IllegalStateException {
+    private suspend inline fun <reified T : Throwable> assertSuspendThrows(noinline block: suspend () -> Unit): T {
         try {
-            service.status("key", "https://queue.fal.run/status/request-1")
-        } catch (thrown: IllegalStateException) {
-            return thrown
+            block()
+        } catch (thrown: Throwable) {
+            if (thrown is T) return thrown
+            throw thrown
         }
-        throw AssertionError("expected IllegalStateException")
-    }
-
-    private suspend fun downloadFailure(): IllegalStateException {
-        try {
-            service.downloadBytes("https://cdn.test/media.mp3")
-        } catch (thrown: IllegalStateException) {
-            return thrown
-        }
-        throw AssertionError("expected IllegalStateException")
+        throw AssertionError("expected ${T::class.java.simpleName}")
     }
 
     private fun everyResponses(
         requests: MutableList<Request>,
         vararg responses: Response,
+        callTimes: MutableList<Long>? = null,
+        currentTimeMillis: (() -> Long)? = null,
     ) {
         val call = mockk<Call>()
         every { okHttpClient.newCall(any()) } answers {
             requests += firstArg<Request>()
-            call
-        }
-        every { call.execute() } returnsMany responses.toList()
-    }
-
-    private fun everyTimedResponses(
-        requests: MutableList<Request>,
-        callTimes: MutableList<Long>,
-        currentTimeMillis: () -> Long,
-        vararg responses: Response,
-    ) {
-        val call = mockk<Call>()
-        every { okHttpClient.newCall(any()) } answers {
-            requests += firstArg<Request>()
-            callTimes += currentTimeMillis()
+            if (callTimes != null && currentTimeMillis != null) {
+                callTimes += currentTimeMillis()
+            }
             call
         }
         every { call.execute() } returnsMany responses.toList()

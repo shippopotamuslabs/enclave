@@ -38,6 +38,13 @@ internal object EnclavePathFilters {
     fun isEnforcedMain(path: String): Boolean = isEnforced(path) && isMainSource(path)
 
     /**
+     * Handwritten production sources. Test trees and this rules module
+     * stay out of scope. Shared by the production concurrency rules.
+     */
+    fun isProductionMain(path: String): Boolean =
+        isMainSource(path) && !TestPathFilters.isTestSource(path) && !isDetektRulesSource(path)
+
+    /**
      * True when [path] ends with one of [suffixes] after backslash
      * normalization. Matching is case-sensitive; callers that need
      * ignore-case keep their own check.

@@ -161,7 +161,7 @@ open class FakeFalService : FalService(OkHttpClient()) {
         return submitQueueResult
     }
 
-    override fun awaitStatusStream(apiKey: String, statusUrl: String): JsonObject {
+    override suspend fun awaitStatusStream(apiKey: String, statusUrl: String): JsonObject {
         failure?.let { throw it }
         return awaitStatusStreamResult ?: error("FakeFalService.awaitStatusStreamResult not set")
     }

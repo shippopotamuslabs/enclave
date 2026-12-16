@@ -149,6 +149,83 @@ class ForbiddenThreadSleepAndGlobalScopeTest {
     }
 
     @Test
+    fun flagsAliasedThreadClassSleep() {
+        assertEquals(
+            1,
+            countFindings(
+                rule,
+                "core/infrastructure/inference/src/main/kotlin/Probe.kt",
+                """
+                import java.lang.Thread as T
+
+                class Probe {
+                    fun wait() {
+                        T.sleep(1_000)
+                    }
+                }
+                """.trimIndent(),
+            ),
+        )
+    }
+
+    @Test
+    fun flagsWildcardThreadMemberSleep() {
+        assertEquals(
+            2,
+            countFindings(
+                rule,
+                "core/infrastructure/inference/src/main/kotlin/Probe.kt",
+                """
+                import java.lang.Thread.*
+
+                class Probe {
+                    fun wait() {
+                        sleep(1_000)
+                    }
+                }
+                """.trimIndent(),
+            ),
+        )
+    }
+
+    @Test
+    fun ignoresLocalGlobalScopeUsage() {
+        assertEquals(
+            0,
+            countFindings(
+                rule,
+                "core/infrastructure/inference/src/main/kotlin/Probe.kt",
+                """
+                class Probe {
+                    fun start(GlobalScope: Int) {
+                        val local = GlobalScope
+                        println(local)
+                    }
+                }
+                """.trimIndent(),
+            ),
+        )
+    }
+
+    @Test
+    fun ignoresGlobalScopeSelectorOnAnotherReceiver() {
+        assertEquals(
+            0,
+            countFindings(
+                rule,
+                "core/infrastructure/inference/src/main/kotlin/Probe.kt",
+                """
+                class Probe {
+                    fun start(foo: Any) {
+                        foo.GlobalScope
+                    }
+                }
+                """.trimIndent(),
+            ),
+        )
+    }
+
+    @Test
     fun ignoresTestSources() {
         assertEquals(
             0,
