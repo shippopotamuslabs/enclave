@@ -24,8 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -34,7 +34,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveAppBarChrome
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import androidx.compose.ui.res.stringResource
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 @Composable
@@ -49,7 +48,6 @@ fun ChatTopBar(
     onViewChatStatsClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     var modeExpanded by remember { mutableStateOf(false) }
     var overflowExpanded by remember { mutableStateOf(false) }
 
@@ -76,7 +74,7 @@ fun ChatTopBar(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = selectedMode.getDisplayName(context),
+                        text = stringResource(selectedMode.displayNameRes),
                         style = EnclaveThemeAccessor.spec.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = EnclaveThemeAccessor.colors.textPrimary,
@@ -110,7 +108,7 @@ fun ChatTopBar(
                         text = {
                             Column {
                                 Text(
-                                    mode.getDisplayName(context),
+                                    stringResource(mode.displayNameRes),
                                     style = EnclaveThemeAccessor.spec.typography.bodyLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = EnclaveThemeAccessor.colors.textPrimary,

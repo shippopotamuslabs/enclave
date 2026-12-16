@@ -107,6 +107,14 @@ enclave:
     # GlobalScope. Zero allowlist. No site @Suppress and no
     # ForbiddenBlanketSuppression exemption.
     active: true
+  ForbiddenMutableUiState:
+    # ENC-901: presentation *UiState / *State / *Ui data classes stay immutable.
+    # Zero allowlist. No site @Suppress and no ForbiddenBlanketSuppression exemption.
+    active: true
+  ForbiddenAndroidTypesInUiState:
+    # ENC-901: presentation model files must not reference android.* types,
+    # Context, Drawable, Uri, or Bitmap. Zero allowlist.
+    active: true
 
 potential-bugs:
   active: true

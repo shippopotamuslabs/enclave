@@ -38,6 +38,8 @@ class EnclaveRuleSetProvider : RuleSetProvider {
                 ForbiddenManualFlowMirroringInViewModel(config),
                 ForbiddenCombinePyramidInViewModel(config),
                 ForbiddenThreadSleepAndGlobalScope(config),
+                ForbiddenMutableUiState(config),
+                ForbiddenAndroidTypesInUiState(config),
             ),
         )
 

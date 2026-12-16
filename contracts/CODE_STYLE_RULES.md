@@ -33,6 +33,13 @@ classification). This file keeps Enclave examples and enforcement only.
   suspending `delay` and launch in a caller-owned scope. Zero allowlist;
   no site `@Suppress` and no `ForbiddenBlanketSuppression` exemption.
   Test sources are out of scope.
+- `ForbiddenMutableUiState` and `ForbiddenAndroidTypesInUiState` (ENC-901):
+  presentation `*UiState` / `*State` / `*Ui` data classes stay immutable
+  (`val`, read-only collections). Presentation model files must not
+  reference `android.*`, `Context`, `Drawable`, `Uri`, or `Bitmap`.
+  Zero allowlist; no site `@Suppress` and no
+  `ForbiddenBlanketSuppression` exemption. Domain and infrastructure
+  state are out of scope.
 - Tests: JUnit 5 + Turbine + fakes from `:core:support:testing`
   (`UNIT_TESTING.md`). MockK only at third-party SDK boundaries with
   `@Suppress` + one-line justification; never `verify` in ViewModel tests.
