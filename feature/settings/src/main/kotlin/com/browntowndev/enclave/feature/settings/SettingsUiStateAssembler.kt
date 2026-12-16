@@ -29,6 +29,7 @@ import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendLabels
+import com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
 import java.time.Instant
@@ -105,6 +106,7 @@ class SettingsUiStateAssembler
             vaultReauthSheet: VaultReauthSheetState,
             usageSpendSummary: UsageSpendSummary,
             modelPackRows: List<ModelPackSettingsRow> = emptyList(),
+            syncIndexingStatus: SyncIndexingStatus = SyncIndexingStatus.Idle,
         ): SettingsUiState {
             val resolvedPackRows = modelPackRows
             val sd15CpuFallbackActive = resolvedPackRows.any { it.sd15CpuFallbackActive }
@@ -338,6 +340,16 @@ class SettingsUiStateAssembler
                         searchSkillTabIndex = sheetVisibility.searchSkillTabIndex,
                         isReindexing = isReindexing,
                         reindexProgress = reindexProgress,
+                        syncIndexingStatus =
+                            when (syncIndexingStatus) {
+                                SyncIndexingStatus.Idle -> SyncIndexingStatusUi.Idle
+                                is SyncIndexingStatus.Running ->
+                                    SyncIndexingStatusUi.Running(
+                                        label = syncIndexingStatus.label,
+                                        progressFraction = syncIndexingStatus.progressFraction,
+                                    )
+                                is SyncIndexingStatus.Failed -> SyncIndexingStatusUi.Failed(syncIndexingStatus.message)
+                            },
                     ),
                 customization =
                     CustomizationUiState(

@@ -2,16 +2,19 @@ package com.browntowndev.enclave.core.infrastructure.data.sync
 
 import android.content.Context
 import androidx.hilt.work.HiltWorker
+import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationEnqueuePort
+import com.browntowndev.enclave.application.port.inference.NoopEmbeddingRegenerationEnqueuePort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
+import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
-import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.Clock
 import dagger.assisted.Assisted
@@ -31,13 +34,13 @@ class InitialSyncWorker
         private val userIdProvider: () -> String?,
         private val telemetryEventPort: TelemetryEventPort,
         private val clock: Clock,
+        private val embeddingRegenerationEnqueuePort: EmbeddingRegenerationEnqueuePort = NoopEmbeddingRegenerationEnqueuePort,
     ) : TelemetryCoroutineWorker(context, params, telemetryEventPort, loggingPort, clock) {
         override val telemetryOperationName: String = OPERATION_NAME
         override val telemetryTag: String = TAG
-
         override val telemetryRetryFallbackMessage: String = "initial_sync_retry"
-
         override val telemetryFailureFallbackMessage: String = "initial_sync_failed"
+
         companion object {
             private const val TAG = "InitialSyncWorker"
             const val OPERATION_NAME = "cloud.sync.initial"
@@ -46,6 +49,17 @@ class InitialSyncWorker
             const val KEY_PROGRESS_STATUS = "progress_status"
             const val KEY_APPLIED_COUNT = "applied_count"
             const val KEY_TOTAL_ESTIMATE = "total_estimate"
+            private const val MAX_RETRY_ATTEMPTS = 3
+        }
+
+        override suspend fun getForegroundInfo(): ForegroundInfo {
+            SyncForegroundNotificationHelper.ensureChannel(applicationContext)
+            return SyncForegroundNotificationHelper.buildForegroundInfo(
+                context = applicationContext,
+                notificationId = SyncForegroundNotificationHelper.INITIAL_SYNC_NOTIFICATION_ID,
+                title = "Syncing Enclave account",
+                text = "Restoring cloud data...",
+            )
         }
 
         override suspend fun runWork(recorder: WorkerFailureRecorder): WorkerRunResult {
@@ -61,37 +75,22 @@ class InitialSyncWorker
                 return WorkerRunResult.failure()
             }
 
+            SyncForegroundNotificationHelper.ensureChannel(applicationContext)
+            trySetSyncForeground(getForegroundInfo(), loggingPort, TAG)
+
             return try {
                 val uploadLocalFirst = inputData.getBoolean(KEY_UPLOAD_LOCAL_FIRST, true)
                 loggingPort.debug(TAG, "Starting initial sync worker, uploadLocalFirst=$uploadLocalFirst")
 
-                when (val syncResult =
-                    startCloudSyncListeningUseCase(
-                        uploadLocalFirst = uploadLocalFirst,
-                        onProgress = { progress ->
-                            setProgress(
-                                workDataOf(
-                                    KEY_PROGRESS_FRACTION to (progress.progressFraction ?: -1f),
-                                    KEY_PROGRESS_STATUS to progress.status,
-                                    KEY_APPLIED_COUNT to progress.appliedCount,
-                                    KEY_TOTAL_ESTIMATE to (progress.totalEstimate ?: -1L),
-                                ),
-                            )
-                        },
-                    )
-                ) {
+                when (val syncResult = runCloudSync(uploadLocalFirst)) {
                     is StartCloudSyncResult.Started -> {
                         loggingPort.info(TAG, "Initial sync completed successfully")
-                        // Synced-down media only carries metadata + encrypted remote URL; pull the bytes
-                        // down and decrypt them so the gallery has local files to render.
                         cloudSyncTrigger.triggerMediaDownload()
+                        embeddingRegenerationEnqueuePort.resumePendingIfNeeded()
                         WorkerRunResult.success()
                     }
                     is StartCloudSyncResult.SubscriptionRequired -> {
                         loggingPort.info(TAG, "Initial sync skipped: subscription required")
-                        // Clean stop with no sync run: the WorkManager result
-                        // stays success, but the outcome records the expected
-                        // entitlement rejection (ENC-842).
                         recorder.recordFailure(OperationErrorType.AUTH_NOT_ENTITLED, "subscription_required")
                         WorkerRunResult.success()
                     }
@@ -100,32 +99,68 @@ class InitialSyncWorker
                         loggingPort.error(TAG, "Initial sync failed", error)
                         val errorType = error.syncOperationErrorType()
                         recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, error))
-                        WorkerRunResult.failure(
-                            workDataOf(KEY_PROGRESS_STATUS to (error.message ?: "Unknown sync error")),
-                        )
+                        if (error.isRetryableIoError() && runAttemptCount < MAX_RETRY_ATTEMPTS) {
+                            WorkerRunResult.retry()
+                        } else {
+                            WorkerRunResult.failure(
+                                workDataOf(KEY_PROGRESS_STATUS to (error.message ?: "Unknown sync error")),
+                            )
+                        }
                     }
                 }
             } catch (e: CancellationException) {
                 loggingPort.info(TAG, "Initial sync worker cancelled")
                 throw e
             } catch (e: IOException) {
-                loggingPort.error(TAG, "Initial sync worker threw IOException", e)
-                val errorType = e.syncOperationErrorType()
-                recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
-                WorkerRunResult.retry()
+                handleExceptionResult(e, retryable = runAttemptCount < MAX_RETRY_ATTEMPTS, recorder = recorder)
             } catch (e: Exception) {
-                loggingPort.error(TAG, "Initial sync worker threw exception", e)
-                val errorType = e.syncOperationErrorType()
-                recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
-                val cause = e.cause
-                if (cause is IOException) {
-                    WorkerRunResult.retry()
-                } else {
-                    WorkerRunResult.failure(
-                        workDataOf(KEY_PROGRESS_STATUS to (e.message ?: "Sync process threw exception")),
-                    )
-                }
+                val retryable = e.cause is IOException && runAttemptCount < MAX_RETRY_ATTEMPTS
+                handleExceptionResult(e, retryable = retryable, recorder = recorder)
             }
         }
 
+        private suspend fun runCloudSync(uploadLocalFirst: Boolean): StartCloudSyncResult =
+            startCloudSyncListeningUseCase(
+                uploadLocalFirst = uploadLocalFirst,
+                onProgress = { progress ->
+                    setProgress(
+                        workDataOf(
+                            KEY_PROGRESS_FRACTION to (progress.progressFraction ?: -1f),
+                            KEY_PROGRESS_STATUS to progress.status,
+                            KEY_APPLIED_COUNT to progress.appliedCount,
+                            KEY_TOTAL_ESTIMATE to (progress.totalEstimate ?: -1L),
+                        ),
+                    )
+                    trySetSyncForeground(
+                        SyncForegroundNotificationHelper.buildForegroundInfo(
+                            context = applicationContext,
+                            notificationId = SyncForegroundNotificationHelper.INITIAL_SYNC_NOTIFICATION_ID,
+                            title = "Syncing Enclave account",
+                            text = progress.status,
+                            progressFraction = progress.progressFraction,
+                        ),
+                        loggingPort,
+                        TAG,
+                    )
+                },
+            )
+
+        private fun handleExceptionResult(
+            error: Exception,
+            retryable: Boolean,
+            recorder: WorkerFailureRecorder,
+        ): WorkerRunResult {
+            loggingPort.error(TAG, "Initial sync worker threw exception", error)
+            val errorType = error.syncOperationErrorType()
+            recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, error))
+            return if (retryable) {
+                WorkerRunResult.retry()
+            } else {
+                WorkerRunResult.failure(
+                    workDataOf(KEY_PROGRESS_STATUS to (error.message ?: "Sync process threw exception")),
+                )
+            }
+        }
+
+        private fun Throwable.isRetryableIoError(): Boolean = this is IOException || cause is IOException
     }

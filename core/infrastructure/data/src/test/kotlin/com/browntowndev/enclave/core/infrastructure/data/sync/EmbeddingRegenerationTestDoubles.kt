@@ -183,6 +183,21 @@ class RecordingProgressUpdater : ProgressUpdater {
     }
 }
 
+/** [ForegroundUpdater] fake (ENC-28) that records every foreground promotion payload. */
+class RecordingForegroundUpdater : ForegroundUpdater {
+    val updates = mutableListOf<androidx.work.ForegroundInfo>()
+
+    @Suppress("UNCHECKED_CAST")
+    override fun setForegroundAsync(
+        context: Context,
+        id: UUID,
+        foregroundInfo: androidx.work.ForegroundInfo,
+    ): ListenableFuture<Void> {
+        updates += foregroundInfo
+        return Futures.immediateFuture(null) as ListenableFuture<Void>
+    }
+}
+
 /**
  * Builds real [WorkerParameters] (ENC-28) wired to the given [ProgressUpdater],
  * replacing MockK-relaxed parameters in worker tests. CoroutineWorker.setProgress
@@ -191,13 +206,15 @@ class RecordingProgressUpdater : ProgressUpdater {
 fun realWorkerParameters(
     progressUpdater: ProgressUpdater = RecordingProgressUpdater(),
     inputData: Data = Data.EMPTY,
+    runAttemptCount: Int = 0,
+    foregroundUpdater: ForegroundUpdater = RecordingForegroundUpdater(),
 ): WorkerParameters =
     WorkerParameters(
         UUID.randomUUID(),
         inputData,
         emptyList(),
         WorkerParameters.RuntimeExtras(),
-        0,
+        runAttemptCount,
         0,
         Executor { it.run() },
         Dispatchers.Unconfined,
@@ -212,5 +229,5 @@ fun realWorkerParameters(
             ): ListenableWorker? = null
         },
         progressUpdater,
-        ForegroundUpdater { _, _, _ -> Futures.immediateFuture(null) },
+        foregroundUpdater,
     )

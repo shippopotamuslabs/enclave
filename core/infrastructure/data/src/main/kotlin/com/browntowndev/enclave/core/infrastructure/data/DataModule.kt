@@ -200,6 +200,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveField
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomRepairSink
 import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiveFieldCatalog
+import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationEnqueueAdapter
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationStoreAdapter
 import com.browntowndev.enclave.core.infrastructure.data.sync.FirebaseCloudStorageAdapter
@@ -337,6 +338,14 @@ object DataModule {
     @Provides
     @Singleton
     fun provideEmbeddingRegenerationStorePort(adapter: EmbeddingRegenerationStoreAdapter): EmbeddingRegenerationStorePort = adapter
+
+    @Provides
+    @Singleton
+    fun provideEmbeddingRegenerationCoordinator(
+        workManager: WorkManager,
+        @ApplicationScope externalScope: CoroutineScope,
+        dataStore: DataStore<Preferences>,
+    ): EmbeddingRegenerationCoordinator = EmbeddingRegenerationCoordinator(workManager, externalScope, dataStore)
 
     @Provides
     @Singleton

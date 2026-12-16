@@ -138,4 +138,32 @@ class VaultSessionInteractorTest {
         assertEquals(1, cryptoManager.clearKeyCallCount)
         assertEquals(1, biometricPort.clearSecureValueCalls.size)
     }
+
+    @Test
+    fun `resumePendingIndexing delegates to embeddingRegenerationEnqueuePort`() =
+        runTest {
+            var resumeCount = 0
+            val enqueuePort =
+                object : com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationEnqueuePort {
+                    override fun enqueueFullRegeneration() = Unit
+
+                    override suspend fun resumePendingIfNeeded() {
+                        resumeCount++
+                    }
+                }
+            val customInteractor =
+                VaultSessionInteractor(
+                    cryptoManager = cryptoManager,
+                    cloudSyncPort = cloudSyncPort,
+                    vaultMetadataPort = vaultMetadataPort,
+                    biometricPort = biometricPort,
+                    settingsRepository = settingsRepository,
+                    syncOrchestrator = syncOrchestrator,
+                    embeddingRegenerationEnqueuePort = enqueuePort,
+                )
+
+            customInteractor.resumePendingIndexing()
+
+            assertEquals(1, resumeCount)
+        }
 }

@@ -1,12 +1,16 @@
 package com.browntowndev.enclave.core.infrastructure.data.sync
 
 import android.content.Context
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
+import androidx.work.NetworkType
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
+import java.io.File
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -34,11 +38,27 @@ class EmbeddingRegenerationCoordinatorTest {
             Configuration
                 .Builder()
                 .setTaskExecutor(androidx.work.impl.utils.SynchronousExecutor())
-                .setExecutor(androidx.work.impl.utils.SynchronousExecutor())
-                .build()
+                .setExecutor(java.util.concurrent.Executor { })
+                .setWorkerFactory(
+                    object : androidx.work.WorkerFactory() {
+                        override fun createWorker(
+                            appContext: Context,
+                            workerClassName: String,
+                            workerParameters: androidx.work.WorkerParameters,
+                        ): androidx.work.ListenableWorker =
+                            object : androidx.work.CoroutineWorker(appContext, workerParameters) {
+                                override suspend fun doWork(): Result = kotlinx.coroutines.CompletableDeferred<Result>().await()
+                            }
+                    },
+                ).build()
         WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
         workManager = WorkManager.getInstance(context)
         coordinator = EmbeddingRegenerationCoordinator(workManager, testScope)
+    }
+
+    @AfterEach
+    fun tearDown() {
+        workManager.cancelAllWork().result.get()
     }
 
     private fun advancePastDebounce() = testScope.testScheduler.advanceTimeBy(501)
@@ -148,7 +168,10 @@ class EmbeddingRegenerationCoordinatorTest {
             // the single remaining record is ENQUEUED with a different id.
             val work = regenWork()
             assertEquals(1, work.size)
-            assertEquals(WorkInfo.State.ENQUEUED, work.single().state)
+            assertTrue(
+                work.single().state == WorkInfo.State.ENQUEUED || work.single().state == WorkInfo.State.RUNNING,
+                "Expected active work state, was ${work.single().state}",
+            )
             assertTrue(work.single().id != firstWorkId)
         }
 
@@ -161,5 +184,44 @@ class EmbeddingRegenerationCoordinatorTest {
             assertEquals(true, coordinator.hasPendingWork())
             coordinator.consumePending()
             assertEquals(false, coordinator.hasPendingWork())
+        }
+
+    @Test
+    fun `scheduled worker has no network or battery constraints because embeddings run on device`() =
+        runTest {
+            coordinator.enqueueFullRegeneration()
+            advancePastDebounce()
+
+            val workInfo = regenWork().single()
+            assertEquals(NetworkType.NOT_REQUIRED, workInfo.constraints.requiredNetworkType)
+            assertEquals(false, workInfo.constraints.requiresBatteryNotLow())
+        }
+
+    @Test
+    fun `persisted pending flag survives process death and resumeIfPending re-schedules idle work`() =
+        runTest {
+            val prefsFile = File(ApplicationProvider.getApplicationContext<Context>().filesDir, "coord_durable_${System.nanoTime()}.preferences_pb")
+            val dataStore = PreferenceDataStoreFactory.create(scope = backgroundScope) { prefsFile }
+            val firstCoordinator = EmbeddingRegenerationCoordinator(workManager, this, dataStore)
+
+            firstCoordinator.enqueueMessage("m-sync")
+            testScheduler.advanceTimeBy(501)
+            workManager.cancelUniqueWork(CloudSyncTrigger.WORK_EMBEDDING_REGEN)
+
+            val freshCoordinator = EmbeddingRegenerationCoordinator(workManager, this, dataStore)
+            freshCoordinator.resumeIfPending()
+            testScheduler.advanceTimeBy(501)
+
+            val scheduled = regenWork().single()
+            assertTrue(
+                scheduled.state == WorkInfo.State.ENQUEUED || scheduled.state == WorkInfo.State.RUNNING,
+                "Expected active state after resumeIfPending, was ${scheduled.state}",
+            )
+            assertTrue(freshCoordinator.consumePending().fullScanPending)
+
+            freshCoordinator.markCompletedIfIdle()
+            val afterComplete = EmbeddingRegenerationCoordinator(workManager, this, dataStore)
+            assertTrue(afterComplete.consumePending().isEmpty())
+            prefsFile.delete()
         }
 }

@@ -317,7 +317,7 @@ class SettingsViewModelTest {
                 bootstrapCloudVaultFromLocalUseCase,
                 createVaultUseCase,
                 FakeUnlockVaultFromStoredMetadataUseCase(),
-                FakeStartCloudSyncListeningUseCase(),
+                FakeStartInitialSyncUseCase(),
                 com.browntowndev.enclave.application.usecase.security
                     .VaultCryptoUseCase(cryptoManager),
                 com.browntowndev.enclave.application.usecase.security

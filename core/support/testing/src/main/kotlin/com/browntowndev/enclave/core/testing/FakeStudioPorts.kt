@@ -180,4 +180,8 @@ class FakeVideoGenerationPort : VideoGenerationPort {
 class FakeEmbeddingProgressPort : com.browntowndev.enclave.application.port.repository.EmbeddingProgressPort {
     override val isReindexing = MutableStateFlow(false)
     override val progress = MutableStateFlow(0f)
+    override val syncIndexingStatus =
+        MutableStateFlow<com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus>(
+            com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus.Idle,
+        )
 }

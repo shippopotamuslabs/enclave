@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
+import com.browntowndev.enclave.application.usecase.security.StartInitialSyncUseCase
 import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
 import org.junit.jupiter.api.Assertions.assertTrue
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,7 +26,7 @@ class SettingsGeneralDelegateTest {
     private val bootstrapCloudVaultFromLocalUseCase = FakeBootstrapCloudVaultFromLocalUseCase()
     private val createVaultUseCase = FakeCreateVaultUseCase()
     private val unlockVaultFromStoredMetadataUseCase = FakeUnlockVaultFromStoredMetadataUseCase(vaultFlowEvents)
-    private val startCloudSyncListeningUseCase = FakeStartCloudSyncListeningUseCase(vaultFlowEvents)
+    private val startInitialSyncUseCase = FakeStartInitialSyncUseCase(vaultFlowEvents)
     private val cryptoManager = FakeCryptoManagerPort()
     private val vaultMetadataPort = FakeVaultMetadataPort()
     private val cloudSyncPort = FakeCloudSyncPort()
@@ -44,7 +45,7 @@ class SettingsGeneralDelegateTest {
                 bootstrapCloudVaultFromLocalUseCase = bootstrapCloudVaultFromLocalUseCase,
                 createVaultUseCase = createVaultUseCase,
                 unlockVaultFromStoredMetadataUseCase = unlockVaultFromStoredMetadataUseCase,
-                startCloudSyncListeningUseCase = startCloudSyncListeningUseCase,
+                startInitialSyncUseCase = startInitialSyncUseCase,
                 vaultCryptoUseCase = com.browntowndev.enclave.application.usecase.security.VaultCryptoUseCase(cryptoManager),
                 vaultMetadataUseCase = com.browntowndev.enclave.application.usecase.security.VaultMetadataUseCase(vaultMetadataPort),
                 cloudSyncControlUseCase = com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(cloudSyncPort),
@@ -82,7 +83,7 @@ class SettingsGeneralDelegateTest {
             assertEquals(VaultReauthSheetState.Hidden, sheet.value)
             assertEquals(1, bootstrapCloudVaultFromLocalUseCase.callCount)
             assertEquals(listOf("password"), unlockVaultFromStoredMetadataUseCase.calls)
-            assertEquals(listOf(true), startCloudSyncListeningUseCase.calls)
+            assertEquals(listOf(true), startInitialSyncUseCase.calls)
             assertTrue(createVaultUseCase.calls.isEmpty())
         }
 
@@ -99,7 +100,7 @@ class SettingsGeneralDelegateTest {
             cryptoManager.generatedSalt = salt
             cryptoManager.encryptResult = Result.success(verificationCiphertext)
             createVaultUseCase.result = Result.success(wrappedDek)
-            startCloudSyncListeningUseCase.result = StartCloudSyncResult.Started
+            startInitialSyncUseCase.result = StartCloudSyncResult.Started
 
             delegate.onSubmitVaultReauthPassword(this, sheet, "password")
             advanceUntilIdle()
@@ -119,7 +120,7 @@ class SettingsGeneralDelegateTest {
                 vaultMetadataPort.savedVerificationData,
             )
             assertEquals(1, cloudSyncPort.count("uploadVaultMetadata"))
-            assertEquals(listOf(false), startCloudSyncListeningUseCase.calls)
+            assertEquals(listOf(false), startInitialSyncUseCase.calls)
             assertEquals(0, cloudSyncPort.count("startListening"))
             assertEquals(0, bootstrapCloudVaultFromLocalUseCase.callCount)
         }
@@ -158,7 +159,7 @@ class SettingsGeneralDelegateTest {
                 sheet.value,
             )
             assertTrue(unlockVaultFromStoredMetadataUseCase.calls.isEmpty())
-            assertTrue(startCloudSyncListeningUseCase.calls.isEmpty())
+            assertTrue(startInitialSyncUseCase.calls.isEmpty())
         }
 
     @Test
@@ -167,7 +168,7 @@ class SettingsGeneralDelegateTest {
             val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
             detectVaultReconciliationStateUseCase.result =
                 Result.success(VaultReconciliationOutcome.AlreadyMatching)
-            startCloudSyncListeningUseCase.result = StartCloudSyncResult.Failed(IllegalStateException("replay failed"))
+            startInitialSyncUseCase.result = StartCloudSyncResult.Failed(IllegalStateException("replay failed"))
 
             delegate.onSubmitVaultReauthPassword(this, sheet, "password")
             advanceUntilIdle()
@@ -179,7 +180,7 @@ class SettingsGeneralDelegateTest {
                 ),
                 sheet.value,
             )
-            assertEquals(listOf(true), startCloudSyncListeningUseCase.calls)
+            assertEquals(listOf(true), startInitialSyncUseCase.calls)
         }
 
     @Test
@@ -188,7 +189,7 @@ class SettingsGeneralDelegateTest {
             val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
             detectVaultReconciliationStateUseCase.result =
                 Result.success(VaultReconciliationOutcome.AlreadyMatching)
-            startCloudSyncListeningUseCase.result = StartCloudSyncResult.SubscriptionRequired
+            startInitialSyncUseCase.result = StartCloudSyncResult.SubscriptionRequired
 
             delegate.onSubmitVaultReauthPassword(this, sheet, "password")
             advanceUntilIdle()
@@ -200,7 +201,7 @@ class SettingsGeneralDelegateTest {
                 ),
                 sheet.value,
             )
-            assertEquals(listOf(true), startCloudSyncListeningUseCase.calls)
+            assertEquals(listOf(true), startInitialSyncUseCase.calls)
         }
 
     @Test
@@ -227,14 +228,15 @@ class SettingsGeneralDelegateTest {
                         hasMore = false,
                     ),
                 )
+            val syncOrchestrator = com.browntowndev.enclave.core.testing.FakeSyncOrchestrator()
             val realStartUseCase =
-                com.browntowndev.enclave.application.usecase.security
-                    .StartCloudSyncListeningUseCase(
-                        cloudSyncPort,
-                        com.browntowndev.enclave.core.testing.FakeEntitlementPort(
-                            com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
-                        ),
-                    )
+                StartInitialSyncUseCase(
+                    syncOrchestrator,
+                    com.browntowndev.enclave.core.testing.FakeEntitlementPort(
+                        com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
+                    ),
+                    com.browntowndev.enclave.application.port.inference.NoopEmbeddingRegenerationEnqueuePort,
+                )
             val realDelegate =
                 SettingsGeneralDelegate(
                     preferencesUseCases = preferencesUseCases,
@@ -245,7 +247,7 @@ class SettingsGeneralDelegateTest {
                     bootstrapCloudVaultFromLocalUseCase = bootstrapCloudVaultFromLocalUseCase,
                     createVaultUseCase = createVaultUseCase,
                     unlockVaultFromStoredMetadataUseCase = unlockVaultFromStoredMetadataUseCase,
-                    startCloudSyncListeningUseCase = realStartUseCase,
+                    startInitialSyncUseCase = realStartUseCase,
                     vaultCryptoUseCase = com.browntowndev.enclave.application.usecase.security.VaultCryptoUseCase(cryptoManager),
                     vaultMetadataUseCase = com.browntowndev.enclave.application.usecase.security.VaultMetadataUseCase(vaultMetadataPort),
                     cloudSyncControlUseCase = com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(cloudSyncPort),
@@ -268,26 +270,7 @@ class SettingsGeneralDelegateTest {
 
             assertEquals(VaultReauthSheetState.Hidden, sheet.value)
             assertEquals(listOf("password"), unlockVaultFromStoredMetadataUseCase.calls)
-            // Reauth path must drive upload -> replay -> live listener in order.
-            assertEquals(
-                listOf(
-                    "syncAll",
-                    "getRemainingEventsCount",
-                    "syncRemote",
-                    "bootstrapFeatureSettings",
-                    "startListening",
-                ),
-                cloudSyncPort.calls.filter {
-                    it in
-                        setOf(
-                            "syncAll",
-                            "getRemainingEventsCount",
-                            "syncRemote",
-                            "bootstrapFeatureSettings",
-                            "startListening",
-                        )
-                },
-            )
+            assertEquals(listOf(true), syncOrchestrator.startCalls)
 
             detectVaultReconciliationStateUseCase.result = Result.success(payload)
 
@@ -296,9 +279,17 @@ class SettingsGeneralDelegateTest {
             realDelegate.onConfirmAdoptCloud(this, sheet)
             advanceUntilIdle()
 
-            // Adoption path must skip upload but still drive replay -> live listener.
+            // Adoption path must skip upload (uploadLocalFirst = false).
             assertEquals(listOf(payload), adoptCloudVaultUseCase.calls)
-            assertTrue(cloudSyncPort.count("syncRemote") >= 1)
-            assertTrue(cloudSyncPort.count("startListening") >= 1)
+            assertEquals(listOf(true, false), syncOrchestrator.startCalls)
+        }
+
+    @Test
+    fun `onRetrySyncAndIndexing delegates to startInitialSyncUseCase retrySyncAndIndexing`() =
+        runTest {
+            delegate.onRetrySyncAndIndexing(this)
+            advanceUntilIdle()
+
+            assertEquals(1, startInitialSyncUseCase.retryCount)
         }
 }

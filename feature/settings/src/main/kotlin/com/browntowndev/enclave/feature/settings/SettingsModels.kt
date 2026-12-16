@@ -127,6 +127,20 @@ enum class ThemeFamilyUi {
 }
 
 @Immutable
+sealed interface SyncIndexingStatusUi {
+    data object Idle : SyncIndexingStatusUi
+
+    data class Running(
+        val label: String,
+        val progressFraction: Float? = null,
+    ) : SyncIndexingStatusUi
+
+    data class Failed(
+        val message: String,
+    ) : SyncIndexingStatusUi
+}
+
+@Immutable
 data class SettingsHomeUiState(
     val theme: AppThemeUi = AppThemeUi.SYSTEM,
     val themeFamily: ThemeFamilyUi = ThemeFamilyUi.Tonal,
@@ -150,6 +164,7 @@ data class SettingsHomeUiState(
     val searchSkillTabIndex: Int = 0,
     val isReindexing: Boolean = false,
     val reindexProgress: Float = 0f,
+    val syncIndexingStatus: SyncIndexingStatusUi = SyncIndexingStatusUi.Idle,
 )
 
 @Immutable

@@ -156,6 +156,172 @@ class SettingsScreenTest {
         composeTestRule.onAllNodesWithText("Enclave subscription").assertCountEquals(0)
     }
 
+    @Test
+    fun accountSection_hidesSyncIndicatorWhenIdle_andShowsRunningOrRetryWhenActiveOrFailed() {
+        val signedInAuth =
+            AuthStateUi.Authenticated(
+                UserProfileUi(uid = "u1", displayName = "Sean", email = "sean@example.com", photoUrl = null),
+            )
+        var retryClicks = 0
+
+        val idleState =
+            MockSettingsData.baseUiState.copy(
+                home =
+                    MockSettingsData.baseUiState.home.copy(
+                        auth = signedInAuth,
+                        syncIndexingStatus = SyncIndexingStatusUi.Idle,
+                    ),
+            )
+        composeTestRule.setContent {
+            EnclaveTheme {
+                renderSyncTestScreen(uiState = idleState, onRetrySyncClick = { retryClicks++ })
+            }
+        }
+        composeTestRule.onAllNodesWithText("Retry", substring = false).assertCountEquals(0)
+        composeTestRule.onAllNodesWithText("Syncing", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun accountSection_showsRunningStatusAndFailedRetryButton() {
+        val signedInAuth =
+            AuthStateUi.Authenticated(
+                UserProfileUi(uid = "u1", displayName = "Sean", email = "sean@example.com", photoUrl = null),
+            )
+        var retryClicks = 0
+        composeTestRule.setContent {
+            EnclaveTheme {
+                renderSyncTestScreen(
+                    uiState =
+                        MockSettingsData.baseUiState.copy(
+                            home =
+                                MockSettingsData.baseUiState.home.copy(
+                                    auth = signedInAuth,
+                                    syncIndexingStatus = SyncIndexingStatusUi.Failed("Sync failed: timeout"),
+                                ),
+                        ),
+                    onRetrySyncClick = { retryClicks++ },
+                )
+            }
+        }
+        composeTestRule.onNodeWithText("Sync failed: timeout").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Retry").performClick()
+        org.junit.Assert.assertEquals(1, retryClicks)
+    }
+
+    @Test
+    fun accountSection_showsRunningSyncLabelWithoutRetry() {
+        val signedInAuth =
+            AuthStateUi.Authenticated(
+                UserProfileUi(uid = "u1", displayName = "Sean", email = "sean@example.com", photoUrl = null),
+            )
+        composeTestRule.setContent {
+            EnclaveTheme {
+                renderSyncTestScreen(
+                    uiState =
+                        MockSettingsData.baseUiState.copy(
+                            home =
+                                MockSettingsData.baseUiState.home.copy(
+                                    auth = signedInAuth,
+                                    syncIndexingStatus =
+                                        SyncIndexingStatusUi.Running(
+                                            label = "Indexing data (3/10)...",
+                                            progressFraction = 0.3f,
+                                        ),
+                                ),
+                        ),
+                    onRetrySyncClick = {},
+                )
+            }
+        }
+        composeTestRule.onNodeWithText("Indexing data (3/10)...").assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("Retry", substring = false).assertCountEquals(0)
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun renderSyncTestScreen(
+        uiState: SettingsUiState,
+        onRetrySyncClick: () -> Unit,
+    ) {
+        SettingsScreen(
+            uiState = uiState,
+            onCloseClick = {},
+            onLoginClick = {},
+            onLogoutClick = {},
+            onOpenSubscription = {},
+            onRetrySyncClick = onRetrySyncClick,
+            onThemeChange = {},
+            onHapticResponseChange = {},
+            onBackgroundInferenceChange = {},
+            onShowDataControlsSheet = {},
+            onAutomaticErrorTrackingChange = {},
+            onRequestDeleteAllChats = {},
+            onConfirmDeleteAllChats = {},
+            onRequestDeleteAllMedia = {},
+            onConfirmDeleteAllMedia = {},
+            onRequestDeleteAllMemories = {},
+            onConfirmDeleteAllMemories = {},
+            onRequestDeleteAllArtifacts = {},
+            onConfirmDeleteAllArtifacts = {},
+            onRequestDeleteAccount = {},
+            onConfirmDeleteAccount = {},
+            onDismissDataControlsConfirmation = {},
+            onShowMemoriesSheet = {},
+            onAddMemory = {},
+            onEditMemory = {},
+            onUpdateMemoryDraft = { _, _ -> },
+            onSaveMemory = {},
+            onCancelMemoryEdit = {},
+            onDeleteMemory = {},
+            onShowTosSheet = {},
+            onShowFeedbackSheet = {},
+            onShowUsageSpendSheet = {},
+            onUsageSpendPeriodChange = {},
+            onShowOssLicensesSheet = {},
+            onShowVisionSettingsSheet = {},
+            onNavigateToModelConfigure = {},
+            onSetDefaultModel = { _, _, _, _, _, _ -> },
+            onShowLocalModelsSheet = {},
+            onShowByokSheet = {},
+            onNavigateToByokConfigure = {},
+            onStartCreateApiModelAsset = {},
+            onShowSearchSkillSheet = {},
+            onSearchSkillTabChange = {},
+            onSearchEnabledChange = {},
+            onSearchProviderChange = {},
+            onTavilyApiKeyChange = {},
+            onClearTavilyApiKey = {},
+            onExaApiKeyChange = {},
+            onClearExaApiKey = {},
+            onUpdateShowSearchProviderSwitchAlert = {},
+            onSaveSearchSkillSettings = { onSuccess -> onSuccess() },
+            onXSearchEnabledChange = {},
+            onXApiKeyChange = {},
+            onClearXApiKey = {},
+            onSaveXSearchSettings = { onSuccess -> onSuccess() },
+            onSelectApiModelAsset = {},
+            onSelectApiModelConfig = {},
+            onDeleteApiModelAsset = { _, _ -> },
+            onDeleteApiModelConfig = { _, _ -> },
+            onShowTtsProvidersSheet = {},
+            onNavigateToTtsConfigure = {},
+            onStartCreateTtsProviderAsset = {},
+            onSelectTtsProviderAsset = {},
+            onDeleteTtsProviderAsset = {},
+            onShowMediaProvidersSheet = {},
+            onNavigateToMediaConfigure = {},
+            onStartCreateMediaProviderAsset = {},
+            onSelectMediaProviderAsset = {},
+            onDeleteMediaProviderAsset = {},
+            onNavigateToLocalModelConfigure = {},
+            onSelectLocalModelAsset = {},
+            onSelectLocalModelConfig = {},
+            onDeleteLocalModelAsset = {},
+            onDeleteLocalModelConfig = {},
+            onConfirmDeletionWithReassignment = { _, _, _ -> },
+            onDismissDeletionSafety = {},
+        )
+    }
+
     private fun renderWithSubscription(
         subscription: SubscriptionUiState,
         onOpenSubscription: () -> Unit,

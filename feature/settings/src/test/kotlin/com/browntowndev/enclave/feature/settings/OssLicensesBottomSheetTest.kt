@@ -46,7 +46,7 @@ class OssLicensesBottomSheetTest {
                     bootstrapCloudVaultFromLocalUseCase = FakeBootstrapCloudVaultFromLocalUseCase(),
                     createVaultUseCase = FakeCreateVaultUseCase(),
                     unlockVaultFromStoredMetadataUseCase = FakeUnlockVaultFromStoredMetadataUseCase(),
-                    startCloudSyncListeningUseCase = FakeStartCloudSyncListeningUseCase(),
+                    startInitialSyncUseCase = FakeStartInitialSyncUseCase(),
                     vaultCryptoUseCase =
                         com.browntowndev.enclave.application.usecase.security.VaultCryptoUseCase(
                             com.browntowndev.enclave.core.testing
@@ -520,7 +520,7 @@ private fun buildMinimalViewModel(): SettingsViewModel {
             bootstrapCloudVaultFromLocalUseCase,
             createVaultUseCase,
             FakeUnlockVaultFromStoredMetadataUseCase(),
-            FakeStartCloudSyncListeningUseCase(),
+            FakeStartInitialSyncUseCase(),
             com.browntowndev.enclave.application.usecase.security
                 .VaultCryptoUseCase(cryptoManager),
             com.browntowndev.enclave.application.usecase.security

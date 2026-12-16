@@ -174,6 +174,7 @@ fun SettingsScreen(
     onSubmitVaultReauthPassword: (String) -> Unit = {},
     onConfirmAdoptCloudFromSettings: () -> Unit = {},
     onCancelVaultReauth: () -> Unit = {},
+    onRetrySyncClick: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     // Glass-host route (ENC-430, ENC-421/425 seam): with an EnclaveGlassHost
@@ -217,8 +218,10 @@ fun SettingsScreen(
                     subscription = uiState.home.subscription,
                     isReindexing = uiState.home.isReindexing,
                     reindexProgress = uiState.home.reindexProgress,
+                    syncIndexingStatus = uiState.home.syncIndexingStatus,
                     onLoginClick = onLoginClick,
                     onLogoutClick = onLogoutClick,
+                    onRetrySyncClick = onRetrySyncClick,
                     onOpenSubscription = onOpenSubscription,
                 )
             }
@@ -547,14 +550,17 @@ fun SectionHeader(text: String) {
     EnclaveSectionHeader(text = text)
 }
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun AccountSection(
     authState: AuthStateUi,
     subscription: SubscriptionUiState = SubscriptionUiState.Hidden,
     isReindexing: Boolean,
     reindexProgress: Float,
+    syncIndexingStatus: SyncIndexingStatusUi = SyncIndexingStatusUi.Idle,
     onLoginClick: () -> Unit,
     onLogoutClick: () -> Unit,
+    onRetrySyncClick: () -> Unit = {},
     onOpenSubscription: () -> Unit = {},
 ) {
     EnclaveSectionHeader(text = "Account")
@@ -614,21 +620,51 @@ fun AccountSection(
                             contentDescription = "Logout",
                         )
                     }
-                    if (isReindexing) {
-                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                            Text(
-                                text = "Syncing and indexing models...",
-                                style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                                color = EnclaveThemeAccessor.colors.accent,
-                                modifier = Modifier.padding(bottom = 8.dp),
-                            )
-                            LinearProgressIndicator(
-                                progress = { reindexProgress },
-                                modifier = Modifier.fillMaxWidth().height(4.dp),
-                                color = EnclaveThemeAccessor.colors.accent,
-                                trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
+                    when (syncIndexingStatus) {
+                        SyncIndexingStatusUi.Idle -> Unit
+                        is SyncIndexingStatusUi.Running -> {
+                            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                Text(
+                                    text = syncIndexingStatus.label,
+                                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                                    color = EnclaveThemeAccessor.colors.accent,
+                                    modifier = Modifier.padding(bottom = 8.dp),
+                                )
+                                val fraction = syncIndexingStatus.progressFraction
+                                if (fraction != null) {
+                                    LinearProgressIndicator(
+                                        progress = { fraction },
+                                        modifier = Modifier.fillMaxWidth().height(4.dp),
+                                        color = EnclaveThemeAccessor.colors.accent,
+                                        trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
+                                    )
+                                } else {
+                                    LinearProgressIndicator(
+                                        modifier = Modifier.fillMaxWidth().height(4.dp),
+                                        color = EnclaveThemeAccessor.colors.accent,
+                                        trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                            }
+                        }
+                        is SyncIndexingStatusUi.Failed -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = syncIndexingStatus.message,
+                                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                                    color = EnclaveThemeAccessor.colors.error,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                EnclaveTextButton(
+                                    text = "Retry",
+                                    onClick = onRetrySyncClick,
+                                )
+                            }
                         }
                     }
                 }

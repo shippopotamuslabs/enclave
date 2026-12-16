@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.sync
 
 import android.content.Context
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.ListenableWorker
@@ -8,6 +9,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import androidx.work.workDataOf
 import com.browntowndev.enclave.application.usecase.inference.RegenerateEmbeddingsUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseExtension
@@ -15,14 +17,17 @@ import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDa
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageDao
 import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageDaoPersist
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
+import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.domain.model.error.EmbeddingModelNotReadyException
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.util.SystemClock
+import java.io.File
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -31,6 +36,7 @@ import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -49,7 +55,7 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
 
     private val coordinatorScope = TestScope()
     private lateinit var coordinator: EmbeddingRegenerationCoordinator
-    private lateinit var progressManager: EmbeddingProgressManager
+    private val cryptoManager = FakeCryptoManagerPort().apply { hasCachedKeyValue = true }
 
     private val embeddingEngine = FakeEmbeddingEngine()
     private val messageRepository = FakeMessagePort()
@@ -76,7 +82,7 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
         database =
             currentInMemoryEnclaveDatabase()
         coordinator = EmbeddingRegenerationCoordinator(workManager, coordinatorScope)
-        progressManager = EmbeddingProgressManager(workManager, TestScope())
+        cryptoManager.hasCachedKeyValue = true
         embeddingEngine.uniformEmbedding = floatArrayOf(1.0f, 2.0f)
 
         messageRepository.seed(
@@ -88,6 +94,11 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
         memoriesRepository.seed(
             listOf(Memory(id = "mem1", category = MemoryCategory.FACTS, content = "memory content", createdAt = 0L, updatedAt = 0L)),
         )
+    }
+
+    @AfterEach
+    fun tearDown() {
+        workManager.cancelAllWork().result.get()
     }
 
     private fun messageDao(): MessageDao =
@@ -183,21 +194,65 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
-    private fun createWorker(): EmbeddingRegenerationWorker =
-        TestListenableWorkerBuilder<EmbeddingRegenerationWorker>(context)
-            .setWorkerFactory(EmbeddingRegenerationWorkerFactory())
-            .build()
+    @Test
+    fun `defers indexing cleanly without clearing durable flag when vault is locked or embedding model not ready`() =
+        runTest {
+            val prefsFile = File(context.filesDir, "worker_defer_test_${System.nanoTime()}.preferences_pb")
+            val dataStore = PreferenceDataStoreFactory.create(scope = backgroundScope) { prefsFile }
+            val durableCoordinator = EmbeddingRegenerationCoordinator(workManager, this, dataStore)
 
-    private inner class EmbeddingRegenerationWorkerFactory : androidx.work.WorkerFactory() {
-        override fun createWorker(
-            appContext: Context,
-            workerClassName: String,
-            workerParameters: WorkerParameters,
-        ): ListenableWorker =
+            durableCoordinator.enqueueMessage("msg1")
+            testScheduler.advanceTimeBy(501)
+
+            cryptoManager.hasCachedKeyValue = false
+            val lockedWorker = createWorker(coordinatorOverride = durableCoordinator, params = realWorkerParameters())
+            assertEquals(ListenableWorker.Result.success(), lockedWorker.doWork())
+
+            cryptoManager.hasCachedKeyValue = true
+            embeddingEngine.failure = EmbeddingModelNotReadyException("ONNX model not installed")
+            val unreadyWorker = createWorker(coordinatorOverride = durableCoordinator, params = realWorkerParameters())
+            assertEquals(ListenableWorker.Result.success(), unreadyWorker.doWork())
+
+            // Durable flag remained true across both deferrals, so a fresh coordinator consumes fullScanPending.
+            val reloadedCoordinator = EmbeddingRegenerationCoordinator(workManager, this, dataStore)
+            assertTrue(reloadedCoordinator.consumePending().fullScanPending)
+            prefsFile.delete()
+        }
+
+    @Test
+    fun `promotes worker to foreground while indexing and fails terminally when retry limit reached`() =
+        runTest {
+            coordinator.enqueueMessage("msg1")
+            settleCoordinator()
+
+            val foregroundUpdater = RecordingForegroundUpdater()
+            val worker = createWorker(params = realWorkerParameters(foregroundUpdater = foregroundUpdater))
+            assertEquals(ListenableWorker.Result.success(), worker.doWork())
+            assertTrue(foregroundUpdater.updates.isNotEmpty())
+
+            embeddingEngine.failure = RuntimeException("Permanent embedding error")
+            coordinator.enqueueMessage("msg2")
+            settleCoordinator()
+
+            val failingWorker = createWorker(params = realWorkerParameters(runAttemptCount = 3))
+            val failResult = failingWorker.doWork()
+            assertEquals(
+                ListenableWorker.Result.failure(workDataOf(EmbeddingRegenerationWorker.KEY_ERROR to "Permanent embedding error")),
+                failResult,
+            )
+            // Must not requeue after terminal failure.
+            assertTrue(coordinator.consumePending().isEmpty())
+        }
+
+    private fun createWorker(
+        coordinatorOverride: EmbeddingRegenerationCoordinator = coordinator,
+        params: WorkerParameters? = null,
+    ): EmbeddingRegenerationWorker =
+        if (params != null) {
             EmbeddingRegenerationWorker(
-                appContext,
-                workerParameters,
-                coordinator,
+                context,
+                params,
+                coordinatorOverride,
                 RegenerateEmbeddingsUseCase(
                     EmbeddingRegenerationStoreAdapter(
                         messageDao(),
@@ -211,7 +266,43 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
                     memoriesRepository,
                     embeddingEngine,
                 ),
-                progressManager,
+                cryptoManager,
+                loggingPort,
+                telemetryEventPort,
+                SystemClock(),
+            )
+        } else {
+            TestListenableWorkerBuilder<EmbeddingRegenerationWorker>(context)
+                .setWorkerFactory(EmbeddingRegenerationWorkerFactory(coordinatorOverride))
+                .build()
+        }
+
+    private inner class EmbeddingRegenerationWorkerFactory(
+        private val coordinatorOverride: EmbeddingRegenerationCoordinator = coordinator,
+    ) : androidx.work.WorkerFactory() {
+        override fun createWorker(
+            appContext: Context,
+            workerClassName: String,
+            workerParameters: WorkerParameters,
+        ): ListenableWorker =
+            EmbeddingRegenerationWorker(
+                appContext,
+                workerParameters,
+                coordinatorOverride,
+                RegenerateEmbeddingsUseCase(
+                    EmbeddingRegenerationStoreAdapter(
+                        messageDao(),
+                        database.memoriesDao(),
+                        documentDao,
+                        embeddingDao,
+                        messageRepository,
+                        FakeLocalDataEncryptionService(),
+                    ),
+                    messageRepository,
+                    memoriesRepository,
+                    embeddingEngine,
+                ),
+                cryptoManager,
                 loggingPort,
                 telemetryEventPort,
                 SystemClock(),

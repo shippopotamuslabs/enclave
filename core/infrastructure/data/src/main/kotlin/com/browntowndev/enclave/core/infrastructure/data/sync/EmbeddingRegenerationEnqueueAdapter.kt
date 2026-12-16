@@ -14,4 +14,8 @@ class EmbeddingRegenerationEnqueueAdapter
         override fun enqueueFullRegeneration() {
             coordinator.enqueueFullRegeneration()
         }
+
+        override suspend fun resumePendingIfNeeded() {
+            coordinator.resumeIfPending()
+        }
     }

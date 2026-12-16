@@ -3,6 +3,8 @@ package com.browntowndev.enclave.application.usecase.security
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase.Companion.VAULT_VERIFICATION_MAGIC_STRING
 import com.browntowndev.enclave.domain.model.security.VaultAadContexts
 import com.browntowndev.enclave.domain.model.security.VaultMetadata
+import com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationEnqueuePort
+import com.browntowndev.enclave.application.port.inference.NoopEmbeddingRegenerationEnqueuePort
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.port.repository.SyncOrchestrator
@@ -36,6 +38,7 @@ class VaultSessionInteractor
         private val biometricPort: BiometricPort,
         private val settingsRepository: SettingsPort,
         private val syncOrchestrator: SyncOrchestrator,
+        private val embeddingRegenerationEnqueuePort: EmbeddingRegenerationEnqueuePort = NoopEmbeddingRegenerationEnqueuePort,
     ) {
         fun isVaultLocked(): Boolean = !cryptoManager.hasCachedKey()
 
@@ -83,6 +86,8 @@ class VaultSessionInteractor
             get() = syncOrchestrator.syncProgress
 
         suspend fun startInitialSync(initialUpload: Boolean): Result<Unit> = syncOrchestrator.startInitialSync(initialUpload)
+
+        suspend fun resumePendingIndexing() = embeddingRegenerationEnqueuePort.resumePendingIfNeeded()
 
         /** Local salt first, then cloud (persisting locally), else generate and persist everywhere. */
         suspend fun resolveOrCreateSalt(): Pair<String, ByteArray> {

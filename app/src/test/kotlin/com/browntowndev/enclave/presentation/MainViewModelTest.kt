@@ -928,4 +928,15 @@ class MainViewModelTest {
             assertTrue(events.indexOf("bootstrap") >= 0)
             assertTrue(events.indexOf("bootstrap") < events.indexOf("startSync"))
         }
+
+    @Test
+    fun `unlocked launch automatically resumes pending indexing`() =
+        runTest(testDispatcher) {
+            cryptoManager.hasCachedKeyValue = true
+
+            viewModel = createViewModel()
+            advanceUntilIdle()
+
+            assertEquals(1, fixture.resumePendingIndexingCalls)
+        }
 }

@@ -175,6 +175,7 @@ class MainViewModel
                         if (isLocked) {
                             null
                         } else {
+                            resumePendingIndexingOnLaunch()
                             // Suspends until network fetch, DB update, and cache init complete.
                             // Returns DownloadModelsResult with scan result to avoid duplicate scanning.
                             initializeModelsUseCase()
@@ -783,6 +784,7 @@ class MainViewModel
                     _startupState.update {
                         if (it is AppStartupState.Ready) it.copy(isVaultLocked = false, vaultErrorMessage = null) else it
                     }
+                    resumePendingIndexingOnLaunch()
 
                     startCloudListenerIfEligible()
                 } finally {
@@ -798,6 +800,7 @@ class MainViewModel
         }
 
         private fun commitVaultUnlocked() {
+            resumePendingIndexingOnLaunch()
             _startupState.update {
                 if (it is AppStartupState.Ready) {
                     it.copy(
@@ -810,6 +813,12 @@ class MainViewModel
                 } else {
                     it
                 }
+            }
+        }
+
+        private fun resumePendingIndexingOnLaunch() {
+            viewModelScope.launch {
+                suspendRunCatching { vaultSession.resumePendingIndexing() }
             }
         }
 

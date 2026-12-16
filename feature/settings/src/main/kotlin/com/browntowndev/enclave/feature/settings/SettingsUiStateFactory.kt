@@ -194,6 +194,8 @@ internal data class SettingsUiStateSources(
     val xSearchState: StateFlow<XSearchTransientState>,
     val isReindexing: Flow<Boolean>,
     val reindexProgress: Flow<Float>,
+    val syncIndexingStatus: Flow<com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus> =
+        kotlinx.coroutines.flow.flowOf(com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus.Idle),
     val vaultReauthSheet: StateFlow<VaultReauthSheetState>,
     val usageSpendSummary: Flow<UsageSpendSummary>,
     val modelPackRows: Flow<List<ModelPackSettingsRow>> = kotlinx.coroutines.flow.flowOf(emptyList()),
@@ -244,6 +246,7 @@ class SettingsUiStateFactory
                     vaultReauthSheet = searchAndVault.vaultReauthSheet,
                     usageSpendSummary = usageSpendSummary,
                     modelPackRows = modelPackRows,
+                    syncIndexingStatus = searchAndVault.syncIndexingStatus,
                 )
             }
 
@@ -280,6 +283,8 @@ class SettingsUiStateFactory
             vaultReauthSheet: VaultReauthSheetState,
             usageSpendSummary: UsageSpendSummary,
             modelPackRows: List<ModelPackSettingsRow> = emptyList(),
+            syncIndexingStatus: com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus =
+                com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus.Idle,
         ): SettingsUiState =
             assembler.create(
                 persistedSettings,
@@ -313,5 +318,6 @@ class SettingsUiStateFactory
                 vaultReauthSheet,
                 usageSpendSummary,
                 modelPackRows,
+                syncIndexingStatus,
             )
     }

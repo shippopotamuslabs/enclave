@@ -51,6 +51,16 @@ class MainViewModelTestFixture {
     val installedAppVersionPort = FakeInstalledAppVersionPort()
     val updateCheckPreferencesPort = FakeUpdateCheckPreferencesPort()
     var clock = TestClock()
+    var resumePendingIndexingCalls = 0
+
+    private val embeddingRegenerationEnqueuePort =
+        object : com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationEnqueuePort {
+            override fun enqueueFullRegeneration() = Unit
+
+            override suspend fun resumePendingIfNeeded() {
+                resumePendingIndexingCalls++
+            }
+        }
 
     fun createViewModel(): MainViewModel {
         val vaultSession =
@@ -61,6 +71,7 @@ class MainViewModelTestFixture {
                 biometricPort = biometricPort,
                 settingsRepository = settingsPort,
                 syncOrchestrator = syncOrchestrator,
+                embeddingRegenerationEnqueuePort = embeddingRegenerationEnqueuePort,
             )
         return MainViewModel(
             getAuthStateUseCase = GetAuthStateUseCase(authManager),

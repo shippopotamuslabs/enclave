@@ -11,8 +11,8 @@ import com.browntowndev.enclave.application.usecase.security.AdoptCloudVaultUseC
 import com.browntowndev.enclave.application.usecase.security.BootstrapCloudVaultFromLocalUseCase
 import com.browntowndev.enclave.application.usecase.security.CreateVaultUseCase
 import com.browntowndev.enclave.application.usecase.security.DetectVaultReconciliationStateUseCase
-import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
+import com.browntowndev.enclave.application.usecase.security.StartInitialSyncUseCase
 import com.browntowndev.enclave.application.usecase.security.UnlockVaultFromStoredMetadataUseCase
 import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
 import com.browntowndev.enclave.application.usecase.settings.SettingsAuthUseCases
@@ -48,7 +48,7 @@ internal class SettingsGeneralDelegate
         private val bootstrapCloudVaultFromLocalUseCase: BootstrapCloudVaultFromLocalUseCase,
         private val createVaultUseCase: CreateVaultUseCase,
         private val unlockVaultFromStoredMetadataUseCase: UnlockVaultFromStoredMetadataUseCase,
-        private val startCloudSyncListeningUseCase: StartCloudSyncListeningUseCase,
+        private val startInitialSyncUseCase: StartInitialSyncUseCase,
         private val vaultCryptoUseCase: VaultCryptoUseCase,
         private val vaultMetadataUseCase: VaultMetadataUseCase,
         private val cloudSyncControlUseCase: CloudSyncControlUseCase,
@@ -291,6 +291,19 @@ internal class SettingsGeneralDelegate
             vaultReauthSheet.value = VaultReauthSheetState.Hidden
         }
 
+        fun onRetrySyncAndIndexing(scope: CoroutineScope) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.sync.retry",
+                    "Failed to retry sync and indexing",
+                    "Failed to retry sync",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
+                startInitialSyncUseCase.retrySyncAndIndexing()
+            }
+        }
+
         private suspend fun initializeVaultFromScratch(password: String): Result<Unit> =
             suspendRunCatching {
                 val salt = vaultCryptoUseCase.generateSalt()
@@ -338,7 +351,7 @@ internal class SettingsGeneralDelegate
             uploadLocalFirst: Boolean,
             vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
         ): Boolean {
-            return when (startCloudSyncListeningUseCase(uploadLocalFirst = uploadLocalFirst)) {
+            return when (startInitialSyncUseCase(uploadLocalFirst = uploadLocalFirst)) {
                 is StartCloudSyncResult.Started -> true
                 is StartCloudSyncResult.SubscriptionRequired -> {
                     vaultReauthSheet.value =

@@ -7,4 +7,10 @@ package com.browntowndev.enclave.application.port.inference
  */
 interface EmbeddingRegenerationEnqueuePort {
     fun enqueueFullRegeneration()
+
+    suspend fun resumePendingIfNeeded() {}
+}
+
+object NoopEmbeddingRegenerationEnqueuePort : EmbeddingRegenerationEnqueuePort {
+    override fun enqueueFullRegeneration() = Unit
 }

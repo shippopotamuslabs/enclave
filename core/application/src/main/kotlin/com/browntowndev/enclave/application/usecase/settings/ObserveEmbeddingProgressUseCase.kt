@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.settings
 
 import com.browntowndev.enclave.application.port.repository.EmbeddingProgressPort
+import com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus
 import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 
@@ -13,4 +14,6 @@ class ObserveEmbeddingProgressUseCase
         val isReindexing: StateFlow<Boolean> get() = port.isReindexing
 
         val progress: StateFlow<Float> get() = port.progress
+
+        val syncIndexingStatus: StateFlow<SyncIndexingStatus> get() = port.syncIndexingStatus
     }
