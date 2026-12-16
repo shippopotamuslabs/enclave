@@ -87,7 +87,13 @@ open class FalImageGenerationAdapter(
                 if (urls.size < generationCount) {
                     throw IllegalStateException("Expected $generationCount images from fal, but received ${urls.size}")
                 }
-                Result.success(urls.take(generationCount).map { url -> falService.resolveMediaBytes(url, apiKey) })
+                Result.success(
+                    buildList {
+                        for (url in urls.take(generationCount)) {
+                            add(falService.resolveMediaBytes(url, apiKey))
+                        }
+                    },
+                )
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (throwable: Throwable) {

@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.tts
 
 import com.browntowndev.enclave.application.port.inference.TtsServicePort
 import com.browntowndev.enclave.core.infrastructure.inference.fal.FalService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
@@ -18,7 +19,7 @@ class FalTtsService(
         modelId: String?,
     ): Result<ByteArray> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            try {
                 val response =
                     falService.runSync(
                         apiKey = apiKey,
@@ -33,7 +34,11 @@ class FalTtsService(
                 val mediaUrl =
                     falService.mediaUrls(response).firstOrNull()
                         ?: throw IllegalStateException("No fal TTS audio URL returned")
-                falService.resolveMediaBytes(mediaUrl, apiKey)
+                Result.success(falService.resolveMediaBytes(mediaUrl, apiKey))
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (throwable: Throwable) {
+                Result.failure(throwable)
             }
         }
 

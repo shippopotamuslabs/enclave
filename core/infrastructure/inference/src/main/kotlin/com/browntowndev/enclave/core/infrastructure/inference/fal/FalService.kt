@@ -1,6 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.inference.fal
 
 import com.browntowndev.enclave.domain.model.media.ModelGenerationOutputSchema
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -27,7 +30,7 @@ open class FalService
     ) {
         private val queueStatusStream = FalQueueStatusStream(okHttpClient, json)
 
-        open fun runSync(
+        open suspend fun runSync(
             apiKey: String,
             modelId: String,
             body: JsonObject,
@@ -44,7 +47,7 @@ open class FalService
                 failurePrefix = "fal sync request failed",
             )
 
-        open fun submitQueue(
+        open suspend fun submitQueue(
             apiKey: String,
             modelId: String,
             body: JsonObject,
@@ -75,16 +78,18 @@ open class FalService
             )
         }
 
-        /** Blocks until the queue reports a terminal status via Fal's SSE status stream. */
-        open fun awaitStatusStream(
+        /** Suspends until the queue reports a terminal status via Fal's SSE status stream. */
+        open suspend fun awaitStatusStream(
             apiKey: String,
             statusUrl: String,
         ): JsonObject {
             val validatedStatusUrl = FalUrlValidator.requireAllowedFalQueueUrl(statusUrl, "fal status_url")
-            return queueStatusStream.awaitTerminalStatus(apiKey = apiKey, statusUrl = validatedStatusUrl)
+            return withContext(Dispatchers.IO) {
+                queueStatusStream.awaitTerminalStatus(apiKey = apiKey, statusUrl = validatedStatusUrl)
+            }
         }
 
-        open fun status(
+        open suspend fun status(
             apiKey: String,
             statusUrl: String,
         ): JsonObject {
@@ -102,7 +107,7 @@ open class FalService
             )
         }
 
-        open fun result(
+        open suspend fun result(
             apiKey: String,
             responseUrl: String,
         ): JsonObject {
@@ -120,7 +125,7 @@ open class FalService
             )
         }
 
-        open fun cancel(
+        open suspend fun cancel(
             apiKey: String,
             statusUrl: String,
         ) {
@@ -136,13 +141,13 @@ open class FalService
             )
         }
 
-        open fun downloadBytes(
+        open suspend fun downloadBytes(
             url: String,
             @Suppress("UNUSED_PARAMETER")
             apiKey: String? = null,
         ): ByteArray = downloadBytesWithRetry(url)
 
-        private fun downloadBytesWithRetry(url: String): ByteArray {
+        private suspend fun downloadBytesWithRetry(url: String): ByteArray {
             val validatedUrl = FalUrlValidator.requireHttpsUrl(url.normalizeMediaUrl(), "fal media URL")
             val request =
                 Request
@@ -157,7 +162,7 @@ open class FalService
             )
         }
 
-        open fun resolveMediaBytes(
+        open suspend fun resolveMediaBytes(
             url: String,
             @Suppress("UNUSED_PARAMETER")
             apiKey: String? = null,
@@ -204,7 +209,7 @@ open class FalService
         private fun JsonObject.requiredString(name: String): String =
             optionalString(name) ?: throw IllegalStateException("Missing fal $name")
 
-        private fun executeJson(
+        private suspend fun executeJson(
             request: Request,
             failurePrefix: String,
             retryOnTransient: Boolean = false,
@@ -212,7 +217,7 @@ open class FalService
             val maxAttempts = if (retryOnTransient) MAX_RETRY_ATTEMPTS else 1
             var lastRetryError: IllegalStateException? = null
             repeat(maxAttempts) { attempt ->
-                if (attempt > 0) Thread.sleep(RETRY_BACKOFF_MILLIS * attempt)
+                if (attempt > 0) delay(RETRY_BACKOFF_MILLIS * attempt)
                 when (val result = evaluateJsonResponse(request, failurePrefix, retryOnTransient)) {
                     is JsonCallResult.Success -> return result.body
                     is JsonCallResult.Retry -> lastRetryError = result.error
@@ -280,7 +285,7 @@ open class FalService
             ) : JsonCallResult()
         }
 
-        private fun executeBytes(
+        private suspend fun executeBytes(
             request: Request,
             failurePrefix: String,
             retryOnTransient: Boolean = false,
@@ -288,7 +293,7 @@ open class FalService
             val maxAttempts = if (retryOnTransient) MAX_RETRY_ATTEMPTS else 1
             var lastError: IllegalStateException? = null
             repeat(maxAttempts) { attempt ->
-                if (attempt > 0) Thread.sleep(RETRY_BACKOFF_MILLIS * attempt)
+                if (attempt > 0) delay(RETRY_BACKOFF_MILLIS * attempt)
                 when (val result = readBytesResponse(request, failurePrefix, retryOnTransient)) {
                     is BytesCallResult.Success -> return result.body
                     is BytesCallResult.Retry -> lastError = result.error

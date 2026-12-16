@@ -37,6 +37,7 @@ class EnclaveRuleSetProvider : RuleSetProvider {
                 ForbiddenEagerStateInInViewModel(config),
                 ForbiddenManualFlowMirroringInViewModel(config),
                 ForbiddenCombinePyramidInViewModel(config),
+                ForbiddenThreadSleepAndGlobalScope(config),
             ),
         )
 

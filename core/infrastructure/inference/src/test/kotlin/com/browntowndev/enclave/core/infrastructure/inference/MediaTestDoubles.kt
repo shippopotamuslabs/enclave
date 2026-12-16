@@ -57,7 +57,7 @@ class SequencedFalService : FakeFalService() {
     var resultFailure: Throwable? = null
     val resolvedMediaUrls = mutableListOf<String>()
 
-    override fun submitQueue(
+    override suspend fun submitQueue(
         apiKey: String,
         modelId: String,
         body: JsonObject,
@@ -69,7 +69,7 @@ class SequencedFalService : FakeFalService() {
         return if (requestQueue.isNotEmpty()) requestQueue.removeFirst() else submitQueueResult
     }
 
-    override fun status(apiKey: String, statusUrl: String): JsonObject {
+    override suspend fun status(apiKey: String, statusUrl: String): JsonObject {
         statusCalls += statusUrl
         failure?.let { throw it }
         onStatusPolled?.invoke()
@@ -80,14 +80,14 @@ class SequencedFalService : FakeFalService() {
         }
     }
 
-    override fun result(apiKey: String, responseUrl: String): JsonObject {
+    override suspend fun result(apiKey: String, responseUrl: String): JsonObject {
         resultCalls += responseUrl
         resultFailure?.let { throw it }
         failure?.let { throw it }
         return resultResult ?: error("SequencedFalService.resultResult not set")
     }
 
-    override fun resolveMediaBytes(url: String, apiKey: String?): ByteArray {
+    override suspend fun resolveMediaBytes(url: String, apiKey: String?): ByteArray {
         resolvedMediaUrls += url
         return resolveMediaBytesResult
     }

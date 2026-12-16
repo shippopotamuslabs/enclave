@@ -28,6 +28,11 @@ classification). This file keeps Enclave examples and enforcement only.
   lifecycle-owned scopes (Android Services and long-lived singletons
   whose scope is the lifecycle). Any new sanctioned file is added to
   the rule's list with its category, not by suppressing the rule.
+- `ForbiddenThreadSleepAndGlobalScope` (ENC-900): production `src/main`
+  must not call `Thread.sleep` or reference `GlobalScope`. Wait with
+  suspending `delay` and launch in a caller-owned scope. Zero allowlist;
+  no site `@Suppress` and no `ForbiddenBlanketSuppression` exemption.
+  Test sources are out of scope.
 - Tests: JUnit 5 + Turbine + fakes from `:core:support:testing`
   (`UNIT_TESTING.md`). MockK only at third-party SDK boundaries with
   `@Suppress` + one-line justification; never `verify` in ViewModel tests.

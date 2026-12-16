@@ -172,9 +172,7 @@ class ForbiddenProductionRunBlockingAndRawScope(config: Config) : Rule(config) {
         }
     }
 
-    private fun isProductionMain(path: String): Boolean =
-        EnclavePathFilters.isMainSource(path) && !TestPathFilters.isTestSource(path) &&
-            !EnclavePathFilters.isDetektRulesSource(path)
+    private fun isProductionMain(path: String): Boolean = EnclavePathFilters.isProductionMain(path)
 
     private companion object {
         const val RULE_ID = "ForbiddenProductionRunBlockingAndRawScope"

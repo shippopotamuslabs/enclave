@@ -80,7 +80,7 @@ class FalQueuePoller(
         failGenerationTimeout()
     }
 
-    private fun resolveCompletedPayload(
+    private suspend fun resolveCompletedPayload(
         apiKey: String,
         request: FalRequest,
         status: JsonObject,
@@ -103,7 +103,7 @@ class FalQueuePoller(
         }
     }
 
-    private fun fetchQueueResult(
+    private suspend fun fetchQueueResult(
         apiKey: String,
         fetchUrl: String,
         request: FalRequest,
@@ -155,14 +155,16 @@ class FalQueuePoller(
         return scaled.coerceAtMost(MAX_POLL_DELAY_MILLIS)
     }
 
-    private fun cancelQueue(
+    private suspend fun cancelQueue(
         apiKey: String,
         request: FalRequest,
     ) {
-        runCatching {
+        try {
             falService.cancel(apiKey = apiKey, statusUrl = request.cancelUrl ?: request.statusUrl)
-        }.onFailure { e ->
-            loggingPort.warning("FalQueuePoller", "Failed to cancel fal queue job: ${e.message}")
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            loggingPort.warning("FalQueuePoller", "Failed to cancel fal queue job: ${error.message}")
         }
     }
 

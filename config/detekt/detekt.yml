@@ -102,6 +102,11 @@ enclave:
     # allowlist (ChatViewModel, MultimodalViewModel) lives inside the rule.
     # No site @Suppress and no ForbiddenBlanketSuppression exemption.
     active: true
+  ForbiddenThreadSleepAndGlobalScope:
+    # ENC-900: production src/main must not call Thread.sleep or reference
+    # GlobalScope. Zero allowlist. No site @Suppress and no
+    # ForbiddenBlanketSuppression exemption.
+    active: true
 
 potential-bugs:
   active: true
