@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers
 
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
+import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
 import com.browntowndev.enclave.core.infrastructure.data.repository.SearchToolSettingsRecord
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
@@ -116,15 +117,18 @@ internal class SearchToolSettingsSyncHandler(
         entity: SearchToolSettingsRecord,
         doc: DocumentSnapshot,
         overwrite: Boolean,
-    ) {
+    ): UpsertLocalOutcome {
         // Local-pending-edit-wins: if the user has an in-flight upload (either
         // pending or already claimed) and the caller did not explicitly request
         // an overwrite, drop the remote snapshot. The `hasInFlightLocalEdit`
         // check covers both the pre-claim and the in-flight (claimed) states so
         // a stale remote echo arriving after `claimPending` still loses to the
         // newer local edit.
-        if (!overwrite && ctx.searchToolSettingsSyncQueue?.hasInFlightLocalEdit() == true) return
+        if (!overwrite && ctx.searchToolSettingsSyncQueue?.hasInFlightLocalEdit() == true) {
+            return UpsertLocalOutcome.Applied
+        }
         ctx.settingsRepository?.applyRemoteSearchToolSettings(entity, overwrite)
+        return UpsertLocalOutcome.Applied
     }
 
     override suspend fun deleteLocal(id: String) = Unit // never delete the singleton

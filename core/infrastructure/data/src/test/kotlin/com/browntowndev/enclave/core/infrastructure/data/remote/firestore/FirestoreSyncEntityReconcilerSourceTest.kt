@@ -4,10 +4,13 @@
 
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
+import android.database.sqlite.SQLiteConstraintException
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
+import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.firestore.CollectionReference
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
@@ -28,60 +31,193 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 @Config(sdk = [34])
 @Tag("slow")
 class FirestoreSyncEntityReconcilerSourceTest {
-    private object RecordingLocalStore : FirestoreSyncLocalStore {
-        val deletes = mutableListOf<String>()
-
-        override suspend fun upsert(
-            collectionPath: String,
-            entityId: String,
-            data: Map<String, Any?>,
-            eventDeviceId: String?,
-        ) = Unit
-
-        override suspend fun delete(
-            collectionPath: String,
-            entityId: String,
-        ) {
-            deletes += entityId
-        }
-
-        override suspend fun withTransaction(block: suspend () -> Unit) = block()
+    private fun snapshotOf(
+        documents: List<DocumentSnapshot>,
+        fromCache: Boolean = false,
+    ): QuerySnapshot {
+        val metadata = mockk<SnapshotMetadata>(relaxed = true)
+        every { metadata.isFromCache } returns fromCache
+        val snapshot = mockk<QuerySnapshot>(relaxed = true)
+        every { snapshot.metadata } returns metadata
+        every { snapshot.documents } returns documents
+        every { snapshot.size() } returns documents.size
+        return snapshot
     }
 
-    private fun reconcilerWithSnapshot(snapshot: QuerySnapshot): FirestoreSyncEntityReconciler {
+    private fun document(
+        id: String,
+        data: Map<String, Any?>,
+    ): DocumentSnapshot {
+        val doc = mockk<DocumentSnapshot>(relaxed = true)
+        every { doc.id } returns id
+        every { doc.data } returns data
+        every { doc.exists() } returns true
+        every { doc.getString("_sync_device_id") } returns null
+        return doc
+    }
+
+    private fun reconcilerWithSnapshots(
+        snapshotsByPath: Map<String, QuerySnapshot>,
+        localStore: FirestoreSyncLocalStore,
+        loggingPort: FakeLoggingPort = FakeLoggingPort(),
+    ): FirestoreSyncEntityReconciler {
         val firestore = mockk<FirebaseFirestore>(relaxed = true)
-        val query = mockk<Query>(relaxed = true)
-        val collection = mockk<CollectionReference>(relaxed = true)
-        every { firestore.collection(any<String>()) } returns collection
-        every { collection.limit(any()) } returns query
-        every { query.get(Source.SERVER) } returns Tasks.forResult(snapshot)
+        snapshotsByPath.forEach { (path, snapshot) ->
+            val query = mockk<Query>(relaxed = true)
+            val collection = mockk<CollectionReference>(relaxed = true)
+            every { collection.limit(any()) } returns query
+            every { query.get(Source.SERVER) } returns Tasks.forResult(snapshot)
+            every { firestore.collection(path) } returns collection
+        }
         val adapter = mockk<EntitySyncAdapter<*>>(relaxed = true)
         return FirestoreSyncEntityReconciler(
             firestore = firestore,
-            ctx = mockk(relaxed = true),
-            adapterLookup = mapOf("chats" to adapter),
-            localStore = RecordingLocalStore,
+            ctx = testSyncContext(),
+            adapterLookup =
+                snapshotsByPath.keys.associate { path -> path.substringAfterLast('/') to adapter },
+            localStore = localStore,
             pendingSyncLookup = mockk(relaxed = true),
-            loggingPort = FakeLoggingPort(),
+            loggingPort = loggingPort,
         )
     }
 
     @Test
+    fun `reconciliation skips a doc that fails its foreign key and completes the remaining collections`() =
+        runTest {
+            val localStore = RecordingSyncLocalStore()
+            localStore.upsertFailure = { collectionPath, _ ->
+                if (collectionPath == "api_model_configs") {
+                    SQLiteConstraintException("FOREIGN KEY constraint failed")
+                } else {
+                    null
+                }
+            }
+            val loggingPort = FakeLoggingPort()
+            val reconciler =
+                reconcilerWithSnapshots(
+                    snapshotsByPath =
+                        mapOf(
+                            "users/user-1/api_credentials" to
+                                snapshotOf(listOf(document("cred-1", mapOf("provider" to "OPENAI")))),
+                            "users/user-1/api_model_configs" to
+                                snapshotOf(
+                                    listOf(
+                                        document("orphan-config", mapOf("api_credentials_id" to "missing-cred")),
+                                    ),
+                                ),
+                            "users/user-1/default_models" to
+                                snapshotOf(listOf(document("default-1", emptyMap()))),
+                        ),
+                    localStore = localStore,
+                    loggingPort = loggingPort,
+                )
+
+            val result = reconciler.reconcileFromCloudEntitySources("user-1")
+
+            assertEquals(2, result.upsertsApplied)
+            assertEquals(1, result.upsertsSkipped)
+            assertEquals(
+                listOf("api_credentials" to "cred-1", "default_models" to "default-1"),
+                localStore.upsertCalls.map { it.collectionPath to it.entityId },
+            )
+            assertTrue(
+                loggingPort.warningWithThrowableCalls.any { call ->
+                    call.message.contains("api_model_configs") && call.message.contains("orphan-config")
+                },
+                "expected a skip warning naming the collection and doc, was ${loggingPort.warningWithThrowableCalls}",
+            )
+        }
+
+    @Test
+    fun `reconciliation counts a handler-reported skip as skipped, not applied`() =
+        runTest {
+            val localStore = RecordingSyncLocalStore()
+            localStore.upsertOutcome = { collectionPath, _ ->
+                if (collectionPath == "api_model_configs") {
+                    UpsertLocalOutcome.Skipped(
+                        "ApiModelConfig orphan-config references missing ApiCredentials missing-cred",
+                    )
+                } else {
+                    UpsertLocalOutcome.Applied
+                }
+            }
+            val loggingPort = FakeLoggingPort()
+            val reconciler =
+                reconcilerWithSnapshots(
+                    snapshotsByPath =
+                        mapOf(
+                            "users/user-1/api_credentials" to
+                                snapshotOf(listOf(document("cred-1", mapOf("provider" to "OPENAI")))),
+                            "users/user-1/api_model_configs" to
+                                snapshotOf(
+                                    listOf(
+                                        document("orphan-config", mapOf("api_credentials_id" to "missing-cred")),
+                                    ),
+                                ),
+                            "users/user-1/default_models" to
+                                snapshotOf(listOf(document("default-1", emptyMap()))),
+                        ),
+                    localStore = localStore,
+                    loggingPort = loggingPort,
+                )
+
+            val result = reconciler.reconcileFromCloudEntitySources("user-1")
+
+            assertEquals(2, result.upsertsApplied)
+            assertEquals(1, result.upsertsSkipped)
+            assertEquals(
+                listOf("api_credentials" to "cred-1", "default_models" to "default-1"),
+                localStore.upsertCalls.map { it.collectionPath to it.entityId },
+            )
+            assertTrue(
+                loggingPort.warningCalls.any { (_, message) ->
+                    message.contains("api_model_configs") &&
+                        message.contains("orphan-config") &&
+                        message.contains("missing ApiCredentials missing-cred")
+                },
+                "expected a skip warning naming the collection, doc, and reason, was ${loggingPort.warningCalls}",
+            )
+        }
+
+    @Test
+    fun `reconciliation propagates a non-constraint doc failure instead of skipping it`() =
+        runTest {
+            val localStore = RecordingSyncLocalStore()
+            localStore.upsertFailure = { _, _ ->
+                IllegalStateException("source document missing at apply")
+            }
+            val reconciler =
+                reconcilerWithSnapshots(
+                    snapshotsByPath =
+                        mapOf(
+                            "users/user-1/api_credentials" to
+                                snapshotOf(listOf(document("cred-1", mapOf("provider" to "OPENAI")))),
+                        ),
+                    localStore = localStore,
+                )
+
+            val failure =
+                runCatching { reconciler.reconcileFromCloudEntitySources("user-1") }.exceptionOrNull()
+
+            assertTrue(failure is IllegalStateException, "expected propagation, was $failure")
+            assertEquals("source document missing at apply", failure?.message)
+        }
+
+    @Test
     fun `cached reconciliation page aborts instead of inferring remote deletions`() =
         runTest {
-            RecordingLocalStore.deletes.clear()
-            val metadata = mockk<SnapshotMetadata>(relaxed = true)
-            every { metadata.isFromCache } returns true
-            val snapshot = mockk<QuerySnapshot>(relaxed = true)
-            every { snapshot.metadata } returns metadata
-            every { snapshot.documents } returns emptyList()
-            every { snapshot.size() } returns 0
-            val reconciler = reconcilerWithSnapshot(snapshot)
+            val localStore = RecordingSyncLocalStore()
+            val reconciler =
+                reconcilerWithSnapshots(
+                    snapshotsByPath =
+                        mapOf("users/user-1/chats" to snapshotOf(emptyList(), fromCache = true)),
+                    localStore = localStore,
+                )
 
             val failure =
                 runCatching { reconciler.reconcileFromCloudEntitySources("user-1") }.exceptionOrNull()
 
             assertTrue(failure is IllegalStateException, "expected abort, was $failure")
-            assertEquals(emptyList<String>(), RecordingLocalStore.deletes.toList())
+            assertEquals(emptyList<Pair<String, String>>(), localStore.deleteCalls.toList())
         }
 }

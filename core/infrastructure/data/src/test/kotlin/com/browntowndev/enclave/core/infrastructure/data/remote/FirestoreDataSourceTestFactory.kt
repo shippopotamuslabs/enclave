@@ -52,6 +52,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.UtilityModelsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceDao
+import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.BackfillSyncFeedResult
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.ChatSyncDaos
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.ConfigSyncDaos
@@ -149,14 +150,14 @@ private object NoOpFirestoreSyncLocalStore : FirestoreSyncLocalStore {
         entityId: String,
         data: Map<String, Any?>,
         eventDeviceId: String?,
-    ) = Unit
+    ): UpsertLocalOutcome = UpsertLocalOutcome.Applied
 
     override suspend fun delete(
         collectionPath: String,
         entityId: String,
     ) = Unit
 
-    override suspend fun withTransaction(block: suspend () -> Unit) = block()
+    override suspend fun <T> withTransaction(block: suspend () -> T): T = block()
 }
 
 /**

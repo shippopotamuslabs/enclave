@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
 import android.database.sqlite.SQLiteConstraintException
+import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -390,13 +391,14 @@ private class FakeSyncLocalStore(
         entityId: String,
         data: Map<String, Any?>,
         eventDeviceId: String?,
-    ) {
+    ): UpsertLocalOutcome {
         upsertOrder.add("$collectionPath/$entityId")
         when (collectionPath) {
             "chats" -> decryptedChatNames[entityId] = data["name"].toString()
             "messages" -> decryptedMessageContents[entityId] = data["content"].toString()
             "default_models" -> defaultModelUpserts[entityId] = data
         }
+        return UpsertLocalOutcome.Applied
     }
 
     override suspend fun delete(
@@ -408,11 +410,11 @@ private class FakeSyncLocalStore(
         }
     }
 
-    override suspend fun withTransaction(block: suspend () -> Unit) {
+    override suspend fun <T> withTransaction(block: suspend () -> T): T {
         if (failTransaction) {
             throw SQLiteConstraintException("constraint failed")
         }
-        block()
+        return block()
     }
 }
 

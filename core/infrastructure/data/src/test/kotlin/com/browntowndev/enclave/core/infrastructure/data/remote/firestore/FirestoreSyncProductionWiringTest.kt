@@ -7,6 +7,7 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaEntity
+import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.firestore.DocumentReference
@@ -135,14 +136,64 @@ class FirestoreSyncProductionWiringTest {
 
             // upsert() runs applyAdapterUpsert directly (no transaction wrapper), exercising the
             // post-apply collectionPath dispatch.
-            localStore.upsert(
-                collectionPath = "studio_gallery",
-                entityId = "m1",
-                data = mapOf("media_type" to "IMAGE"),
-                eventDeviceId = null,
-            )
+            val outcome =
+                localStore.upsert(
+                    collectionPath = "studio_gallery",
+                    entityId = "m1",
+                    data = mapOf("media_type" to "IMAGE"),
+                    eventDeviceId = null,
+                )
 
+            assertEquals(UpsertLocalOutcome.Applied, outcome)
             assertEquals(true, triggered)
+        }
+
+    @Test
+    fun `a handler-skipped upsert surfaces as Skipped and fires no post-apply side effects`() =
+        runTest {
+            val entity = StudioMediaEntity(id = "m1", prompt = "p", mediaUri = "u", mediaType = "IMAGE")
+            val adapter =
+                FakeSyncAdapter<StudioMediaEntity>(
+                    collectionPath = "studio_gallery",
+                    fromFirestoreResult = entity,
+                )
+            adapter.upsertLocalOutcome = UpsertLocalOutcome.Skipped("parent row missing")
+
+            val snapshot = mockk<DocumentSnapshot>()
+            every { snapshot.exists() } returns true
+            every { snapshot.data } returns mapOf("media_type" to "IMAGE")
+            every { snapshot.getString("_sync_device_id") } returns null
+
+            val docRef = mockk<DocumentReference>()
+            val firestore = mockk<FirebaseFirestore>()
+            every { firestore.document("users/alice/studio_gallery/m1") } returns docRef
+            every { docRef.get() } returns Tasks.forResult(snapshot)
+
+            var triggered = false
+            val localStore =
+                RoomFirestoreSyncLocalStore(
+                    database = database,
+                    firestore = firestore,
+                    userIdProvider = { "alice" },
+                    adapterLookup = mapOf("studio_gallery" to adapter),
+                    repairer = FakeFirestoreSensitiveFieldRepairer(),
+                    embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
+                    loggingPort = FakeLoggingPort(),
+                    syncStateStore = TrackingSyncStateStore(initialSequence = 4),
+                    pendingSyncLookup = FirestoreSyncPendingSyncLookup(database),
+                    mediaDownloadTrigger = { triggered = true },
+                )
+
+            val outcome =
+                localStore.upsert(
+                    collectionPath = "studio_gallery",
+                    entityId = "m1",
+                    data = mapOf("media_type" to "IMAGE"),
+                    eventDeviceId = null,
+                )
+
+            assertEquals(UpsertLocalOutcome.Skipped("parent row missing"), outcome)
+            assertEquals(false, triggered)
         }
 }
 

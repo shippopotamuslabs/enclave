@@ -1884,6 +1884,10 @@ class FakeApiCredentialsDao : ApiCredentialsDao {
     override suspend fun getById(id: ApiCredentialsId): com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEntity? =
         credentialsById[id]?.takeUnless { it.deleted }
 
+    override suspend fun getByIdIncludingDeleted(
+        id: ApiCredentialsId,
+    ): com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEntity? = credentialsById[id]
+
     override suspend fun getByCredentialAlias(credentialAlias: String): com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEntity? =
         credentialsById.values.firstOrNull { it.credentialAlias == credentialAlias && !it.deleted }
 

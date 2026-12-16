@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
+import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.ChatSyncHandler
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
@@ -255,9 +256,7 @@ private class PolicyEnforcingSyncLocalStore(
         entityId: String,
         data: Map<String, Any?>,
         eventDeviceId: String?,
-    ) {
-        delegate.upsert(collectionPath, entityId, data, eventDeviceId)
-    }
+    ): UpsertLocalOutcome = delegate.upsert(collectionPath, entityId, data, eventDeviceId)
 
     override suspend fun delete(
         collectionPath: String,
@@ -266,7 +265,5 @@ private class PolicyEnforcingSyncLocalStore(
         delegate.delete(collectionPath, entityId)
     }
 
-    override suspend fun withTransaction(block: suspend () -> Unit) {
-        delegate.withTransaction(block)
-    }
+    override suspend fun <T> withTransaction(block: suspend () -> T): T = delegate.withTransaction(block)
 }

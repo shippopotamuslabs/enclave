@@ -23,6 +23,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.UtilityModelsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceDao
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreSensitiveFieldRepairer
+import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.ChatSyncHandler
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.StudioMediaSyncHandler
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
@@ -190,18 +191,18 @@ internal class HandlerBackedSyncLocalStore(
         entityId: String,
         data: Map<String, Any?>,
         eventDeviceId: String?,
-    ) {
+    ): UpsertLocalOutcome {
         val snapshot = mockDocumentSnapshot(collectionPath, entityId, data)
-        when (collectionPath) {
+        return when (collectionPath) {
             "chats" ->
                 chatHandler?.fromFirestore(snapshot)?.let { entity ->
                     chatHandler.upsertLocal(entity, snapshot, overwrite = false)
-                }
+                } ?: UpsertLocalOutcome.Applied
             "studio_gallery" ->
                 studioMediaHandler?.let { handler ->
                     handler.upsertLocal(handler.fromFirestore(snapshot), snapshot, overwrite = true)
-                }
-            else -> Unit
+                } ?: UpsertLocalOutcome.Applied
+            else -> UpsertLocalOutcome.Applied
         }
     }
 
@@ -210,9 +211,7 @@ internal class HandlerBackedSyncLocalStore(
         entityId: String,
     ) = Unit
 
-    override suspend fun withTransaction(block: suspend () -> Unit) {
-        block()
-    }
+    override suspend fun <T> withTransaction(block: suspend () -> T): T = block()
 }
 
 private fun mockDocumentSnapshot(

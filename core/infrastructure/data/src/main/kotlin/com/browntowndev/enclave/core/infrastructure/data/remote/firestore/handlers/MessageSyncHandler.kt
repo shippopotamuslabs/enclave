@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handl
 
 import com.browntowndev.enclave.core.infrastructure.data.local.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
+import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.mappers.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.sha256
@@ -83,7 +84,7 @@ internal class MessageSyncHandler(
         entity: MessageWithFiles,
         doc: DocumentSnapshot,
         overwrite: Boolean,
-    ) {
+    ): UpsertLocalOutcome {
         val existing = ctx.daos.messageDao.getMessageById(entity.message.id)
         // Stale same-device echo guard: an overwrite request whose updatedAt is strictly older
         // than the local row would clobber a newer in-flight write (e.g. COMPLETE) and reset
@@ -95,7 +96,7 @@ internal class MessageSyncHandler(
                     "(incoming ${entity.message.updatedAt} < local ${existing.message.updatedAt}), " +
                     "skipping overwrite",
             )
-            return
+            return UpsertLocalOutcome.Applied
         }
         // Live-generation guard: when the local row is mid-generation (transient state) the
         // listener echo of our own upload arrives with the same updatedAt but a mapper-clamped
@@ -109,7 +110,7 @@ internal class MessageSyncHandler(
                 "Message ${entity.message.id.value} local in transient state " +
                     "${existing.message.messageState}, skipping live echo overwrite",
             )
-            return
+            return UpsertLocalOutcome.Applied
         }
         if (overwrite || existing == null || entity.message.updatedAt > existing.message.updatedAt) {
             // Preserve local artifacts_json until Task 4 migration is complete
@@ -150,6 +151,7 @@ internal class MessageSyncHandler(
                 "Message ${entity.message.id.value} local is newer or same age, skipping remote update",
             )
         }
+        return UpsertLocalOutcome.Applied
     }
 
     override suspend fun deleteLocal(id: String) {

@@ -5,6 +5,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.SearchToolSettingsSyncHandler
 import com.browntowndev.enclave.core.infrastructure.data.repository.SettingsRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
@@ -269,11 +270,11 @@ class SearchToolSettingsPipelineTest {
             entityId: String,
             data: Map<String, Any?>,
             eventDeviceId: String?,
-        ) {
-            if (collectionPath != "search_tool_settings") return
+        ): UpsertLocalOutcome {
+            if (collectionPath != "search_tool_settings") return UpsertLocalOutcome.Applied
             val snapshot = buildSearchToolSettingsSnapshot(collectionPath, entityId, data)
-            val record = handler.fromFirestore(snapshot) ?: return
-            handler.upsertLocal(record, snapshot, overwrite = false)
+            val record = handler.fromFirestore(snapshot) ?: return UpsertLocalOutcome.Applied
+            return handler.upsertLocal(record, snapshot, overwrite = false)
         }
 
         override suspend fun delete(
@@ -281,9 +282,7 @@ class SearchToolSettingsPipelineTest {
             entityId: String,
         ) = Unit
 
-        override suspend fun withTransaction(block: suspend () -> Unit) {
-            block()
-        }
+        override suspend fun <T> withTransaction(block: suspend () -> T): T = block()
     }
 
     private class RecordingSourceDocumentStore : FirestoreSyncSourceDocumentStore {

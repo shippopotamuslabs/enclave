@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreSensitiveFieldRepairer
+import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.util.suspendRunCatching
@@ -192,11 +193,11 @@ internal class RoomFirestoreSyncLocalStore(
         entityId: String,
         data: Map<String, Any?>,
         eventDeviceId: String?,
-    ) {
+    ): UpsertLocalOutcome {
         val adapter =
             adapterLookup[collectionPath]
                 ?: throw IllegalStateException("missing adapter for $collectionPath")
-        val userId = userIdProvider() ?: return
+        val userId = userIdProvider() ?: return UpsertLocalOutcome.Skipped("no signed-in user")
         val docRef = firestore.document("users/$userId/$collectionPath/$entityId")
         val path = "users/$userId/$collectionPath/$entityId"
         val snapshot = cache?.getCachedSnapshot(path) ?: docRef.get().await()
@@ -228,7 +229,7 @@ internal class RoomFirestoreSyncLocalStore(
                 "source document missing at apply for $collectionPath/$entityId",
             )
         }
-        applyAdapterUpsert(
+        return applyAdapterUpsert(
             adapter = adapter,
             snapshot = decodeSnapshot,
             collectionPath = collectionPath,
@@ -247,9 +248,7 @@ internal class RoomFirestoreSyncLocalStore(
         adapter.deleteLocal(entityId)
     }
 
-    override suspend fun withTransaction(block: suspend () -> Unit) {
-        database.withTransaction { block() }
-    }
+    override suspend fun <T> withTransaction(block: suspend () -> T): T = database.withTransaction { block() }
 
     private suspend fun <RoomT> applyAdapterUpsert(
         adapter: EntitySyncAdapter<RoomT>,
@@ -257,7 +256,7 @@ internal class RoomFirestoreSyncLocalStore(
         collectionPath: String,
         entityId: String,
         eventDeviceId: String?,
-    ) {
+    ): UpsertLocalOutcome {
         val localDeviceId = syncStateStore.deviceId()
         val pendingSync = pendingSyncLookup.pendingSync(collectionPath, entityId)
         val entity =
@@ -271,12 +270,18 @@ internal class RoomFirestoreSyncLocalStore(
                 eventDeviceId = eventDeviceId,
                 localDeviceId = localDeviceId,
             )
-        adapter.upsertLocal(entity, snapshot, overwrite = overwrite)
-        when (collectionPath) {
-            "messages" -> embeddingCoordinator.enqueueMessage(entityId)
-            "documents" -> embeddingCoordinator.enqueueDocument(entityId)
-            "studio_gallery" -> mediaDownloadTrigger()
-            else -> Unit
+        val outcome = adapter.upsertLocal(entity, snapshot, overwrite = overwrite)
+        // Post-apply side effects only fire for a doc that actually landed; a
+        // handler-skipped doc changed nothing locally, so there is nothing to
+        // re-embed or download.
+        if (outcome is UpsertLocalOutcome.Applied) {
+            when (collectionPath) {
+                "messages" -> embeddingCoordinator.enqueueMessage(entityId)
+                "documents" -> embeddingCoordinator.enqueueDocument(entityId)
+                "studio_gallery" -> mediaDownloadTrigger()
+                else -> Unit
+            }
         }
+        return outcome
     }
 }
