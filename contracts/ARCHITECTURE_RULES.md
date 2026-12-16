@@ -82,7 +82,8 @@ cases only. Detekt `enclave` rules enforce this (`ForbiddenRepositoryInViewModel
 `ForbiddenDomainTypeInUiState`, `ForbiddenUseCaseInFeatureMapper`,
 `ForbiddenSharedGraphViewModel`, `ForbiddenMultiplePublicStateFlowsInViewModel`,
 `ForbiddenEagerStateInInViewModel`, `ForbiddenManualFlowMirroringInViewModel`,
-`ForbiddenCombinePyramidInViewModel`) at `maxIssues: 0` — fix debt, don't
+`ForbiddenCombinePyramidInViewModel`, `ForbiddenMutableUiState`,
+`ForbiddenAndroidTypesInUiState`) at `maxIssues: 0` — fix debt, don't
 suppress it. `ForbiddenBlanketSuppression` also rejects `LargeClass`,
 `TooManyFunctions`, and `LongParameterList` on a ViewModel outside its
 shrinking allowlist. Cross-module presentation ownership, route binding, and

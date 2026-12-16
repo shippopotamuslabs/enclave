@@ -1,10 +1,8 @@
 package com.browntowndev.enclave.feature.chat
 
-import android.content.Context
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
-import androidx.core.content.ContextCompat
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackPromptUi
 import com.browntowndev.enclave.feature.chat.stats.ChatStatsSheetUiState
 import com.browntowndev.enclave.feature.chat.stats.ResponseStatsSheetUiState
@@ -17,11 +15,6 @@ enum class ChatModeUi(
     THINKING(R.string.mode_thinking, R.drawable.lightbulb),
     COUNCIL(R.string.mode_council, R.drawable.merge),
     OTHER(R.string.mode_other, R.drawable.robot),
-    ;
-
-    fun getDisplayName(context: Context): String = context.getString(displayNameRes)
-
-    fun getIcon(context: Context) = ContextCompat.getDrawable(context, iconRes)
 }
 
 enum class MessageRole {

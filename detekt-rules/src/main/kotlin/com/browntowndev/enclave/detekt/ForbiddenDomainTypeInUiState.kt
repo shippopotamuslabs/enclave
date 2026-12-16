@@ -87,22 +87,13 @@ class ForbiddenDomainTypeInUiState(config: Config) : Rule(config) {
         }
     }
 
-    private fun isPresentationStateFileOrClass(className: String): Boolean {
-        // ENC-231/ENC-524: :core:presentation:ui model classes are presentation state too,
-        // including the assignment-selection component models (mirrors + String IDs).
-        // Real paths: …/enclave/core/ui/model/, …/enclave/core/ui/component/assignment/.
-        if (filePath.contains("/core/ui/model/") || filePath.contains("/core/ui/component/assignment/")) {
-            return true
-        }
-        if (!EnclavePathFilters.isFeatureModule(filePath)) {
-            return false
-        }
-        val fileMatches =
-            PRESENTATION_FILE_SUFFIXES.any { suffix -> filePath.endsWith(suffix) }
-        val classMatches =
-            PRESENTATION_CLASS_SUFFIXES.any { suffix -> className.endsWith(suffix) }
-        return fileMatches || classMatches
-    }
+    private fun isPresentationStateFileOrClass(className: String): Boolean =
+        PresentationStateTargets.isDomainRuleTarget(
+            filePath,
+            className,
+            PRESENTATION_FILE_SUFFIXES,
+            PRESENTATION_CLASS_SUFFIXES,
+        )
 
     companion object {
         private val PRESENTATION_FILE_SUFFIXES =
