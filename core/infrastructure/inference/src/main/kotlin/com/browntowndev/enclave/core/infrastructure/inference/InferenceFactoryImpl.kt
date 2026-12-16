@@ -54,8 +54,13 @@ import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredEx
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import java.security.MessageDigest
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Provider
 import kotlinx.coroutines.CancellationException
@@ -442,12 +447,20 @@ class InferenceFactoryImpl
                 val apiKey = apiCreds?.let { apiKeyProvider.getApiKey(it.credentialAlias) }
 
                 if (apiConfig == null || apiCreds == null || apiKey == null) {
-                    @Suppress("MaxLineLength")
-                    loggingPort.error(
-                        TAG,
-                        "Missing API configuration or credentials for $modelType. Config: ${apiConfig?.id}, Creds: ${apiCreds?.id}, Key present: ${apiKey != null}",
-                    )
-                    // Fallback to on-device logic below if we somehow have both set, though UI shouldn't allow this
+                    val mismatch =
+                        describeApiAssignmentMismatch(
+                            modelType = modelType,
+                            apiConfigId = apiConfigId,
+                            apiConfig = apiConfig,
+                            apiCreds = apiCreds,
+                            apiKey = apiKey,
+                        )
+                    loggingPort.error(TAG, mismatch.logMessage)
+                    emitAssignmentMismatchTelemetry(mismatch)
+                    if (assignment.localConfigId == null) {
+                        throw InferenceModelNotConfiguredException(mismatch.userMessage)
+                    }
+                    // Fallback to on-device logic below only when a local config is also assigned.
                 } else {
                     val requestHeaders = buildRequestHeaders(apiCreds.provider, apiConfig.customHeaders)
                     val resolvedBaseUrl = apiCreds.baseUrl?.takeIf { it.isNotBlank() } ?: apiCreds.provider.defaultBaseUrl()
@@ -742,6 +755,68 @@ class InferenceFactoryImpl
             } else {
                 service
             }
+
+        private data class ApiAssignmentMismatch(
+            val errorType: OperationErrorType,
+            val logMessage: String,
+            val userMessage: String,
+        )
+
+        private fun describeApiAssignmentMismatch(
+            modelType: ModelType,
+            apiConfigId: ApiModelConfigurationId,
+            apiConfig: ApiModelConfiguration?,
+            apiCreds: ApiCredentials?,
+            apiKey: String?,
+        ): ApiAssignmentMismatch {
+            val detail =
+                "modelType=$modelType apiConfigId=${apiConfigId.value} " +
+                    "configPresent=${apiConfig != null} credsPresent=${apiCreds != null} " +
+                    "provider=${apiCreds?.provider?.name ?: "none"} keyPresent=${apiKey != null}"
+            return when {
+                apiConfig == null ->
+                    ApiAssignmentMismatch(
+                        errorType = OperationErrorType.RESOURCE_NOT_FOUND,
+                        logMessage = "Assignment mismatch: API configuration missing ($detail)",
+                        userMessage = "Assigned API model configuration for $modelType could not be found.",
+                    )
+                apiCreds == null ->
+                    ApiAssignmentMismatch(
+                        errorType = OperationErrorType.RESOURCE_NOT_FOUND,
+                        logMessage = "Assignment mismatch: API credentials missing ($detail)",
+                        userMessage = "Assigned API credentials for $modelType could not be found.",
+                    )
+                else ->
+                    ApiAssignmentMismatch(
+                        errorType = OperationErrorType.AUTH_UNAUTHENTICATED,
+                        logMessage = "Assignment mismatch: API key missing ($detail)",
+                        userMessage =
+                            "API key is missing for $modelType (${apiCreds.provider.displayName}). " +
+                                "Re-enter your API key in Settings.",
+                    )
+            }
+        }
+
+        private suspend fun emitAssignmentMismatchTelemetry(mismatch: ApiAssignmentMismatch) {
+            try {
+                telemetryEventPort.emitOperationOutcome(
+                    OperationOutcome(
+                        eventId = UUID.randomUUID().toString(),
+                        timestampMs = System.currentTimeMillis(),
+                        operationName = "inference.assignment_resolve",
+                        outcome = OperationOutcomeKind.FAILURE,
+                        failureClass = FailureClassification.EXCEPTIONAL,
+                        errorType = mismatch.errorType,
+                        errorMessage = mismatch.logMessage,
+                        isTerminal = true,
+                    ),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (ignored: Exception) {
+                // Telemetry persistence failure must never mask the primary configuration error.
+            }
+        }
 
         private suspend fun removeServiceFor(modelType: ModelType) {
             val currentIdentity = activeIdentities[modelType] ?: return

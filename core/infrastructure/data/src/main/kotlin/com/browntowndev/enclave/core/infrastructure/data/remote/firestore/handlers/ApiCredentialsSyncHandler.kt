@@ -102,12 +102,32 @@ internal class ApiCredentialsSyncHandler(
         val existing = ctx.daos.apiCredentialsDao.getById(entity.id)
         if (existing == null || entity.updatedAt >= existing.updatedAt) {
             ctx.daos.apiCredentialsDao.upsert(entity.copy(pendingSync = 0))
+            hydrateApiKey(entity)
         } else {
             ctx.loggingPort.debug(
                 FirestoreSyncContext.TAG,
                 "ApiCredentials ${entity.id.value} local is newer or same age, skipping remote update",
             )
+            if (existing.credentialAlias.isNotBlank() && !ctx.apiKeyManager.has(existing.credentialAlias)) {
+                hydrateApiKey(existing)
+            }
         }
+    }
+
+    private fun hydrateApiKey(entity: ApiCredentialsEntity) {
+        if (entity.deleted || entity.credentialAlias.isBlank()) return
+        val encryptedKey = entity.encryptedApiKey ?: return
+        if (!ctx.cryptoManager.hasCachedKey()) return
+        val plaintext =
+            ctx.cryptoManager
+                .decryptLegacyFallback(
+                    encryptedKey,
+                    AadContext("ApiCredentialsEntity", "encryptedApiKey", entity.id.value).toBytes(),
+                ).getOrNull()
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: return
+        ctx.apiKeyManager.saveFromRemote(entity.credentialAlias, plaintext)
     }
 
     override suspend fun deleteLocal(id: String) {

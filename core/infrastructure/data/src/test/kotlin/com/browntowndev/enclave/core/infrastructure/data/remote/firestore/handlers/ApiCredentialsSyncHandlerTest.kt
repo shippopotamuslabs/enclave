@@ -4,9 +4,13 @@
 
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers
 
+import com.browntowndev.enclave.core.infrastructure.data.FakeApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEntity
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
+import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.testApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.testSyncContext
+import com.browntowndev.enclave.core.infrastructure.data.remote.testFirestoreSyncDaos
+import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.google.firebase.firestore.CollectionReference
@@ -17,6 +21,8 @@ import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -68,6 +74,120 @@ class ApiCredentialsSyncHandlerTest {
         assertEquals("openai-main", entity.credentialAlias)
         assertEquals(ApiProvider.OPENAI, entity.provider)
     }
+
+    @Test
+    fun `upsertLocal hydrates ApiKeyManager from encryptedApiKey when vault is unlocked`() =
+        runTest {
+            val apiCredentialsDao = FakeApiCredentialsDao()
+            val apiKeyManager = testApiKeyManager(scope = this)
+            val cryptoManager =
+                FakeCryptoManagerPort().apply {
+                    hasCachedKeyValue = true
+                    decryptResult = Result.success("sk-synced-123")
+                }
+            val handler =
+                ApiCredentialsSyncHandler(
+                    testSyncContext(
+                        daos = testFirestoreSyncDaos(apiCredentialsDao = apiCredentialsDao),
+                        cryptoManager = cryptoManager,
+                        apiKeyManager = apiKeyManager,
+                    ),
+                )
+            val entity =
+                ApiCredentialsEntity(
+                    id = ApiCredentialsId("cred-fast"),
+                    displayName = "Muse Ember",
+                    provider = ApiProvider.OPENROUTER,
+                    credentialAlias = "api-cred-fast",
+                    encryptedApiKey = "encrypted".toByteArray(),
+                    updatedAt = 200L,
+                )
+
+            handler.upsertLocal(
+                entity = entity,
+                doc = mockCredentialsDocument(entityId = "cred-fast", data = emptyMap()),
+                overwrite = false,
+            )
+
+            assertEquals("sk-synced-123", apiKeyManager.get("api-cred-fast"))
+            apiKeyManager.claimPending()
+            assertTrue(apiKeyManager.getClaimedSyncAliases().isEmpty())
+        }
+
+    @Test
+    fun `upsertLocal leaves ApiKeyManager untouched when vault is locked`() =
+        runTest {
+            val apiCredentialsDao = FakeApiCredentialsDao()
+            val apiKeyManager = testApiKeyManager(scope = this)
+            val cryptoManager =
+                FakeCryptoManagerPort().apply {
+                    hasCachedKeyValue = false
+                    decryptResult = Result.success("sk-should-not-hydrate")
+                }
+            val handler =
+                ApiCredentialsSyncHandler(
+                    testSyncContext(
+                        daos = testFirestoreSyncDaos(apiCredentialsDao = apiCredentialsDao),
+                        cryptoManager = cryptoManager,
+                        apiKeyManager = apiKeyManager,
+                    ),
+                )
+            val entity =
+                ApiCredentialsEntity(
+                    id = ApiCredentialsId("cred-locked"),
+                    displayName = "Muse Ember",
+                    provider = ApiProvider.OPENROUTER,
+                    credentialAlias = "api-cred-locked",
+                    encryptedApiKey = "encrypted".toByteArray(),
+                    updatedAt = 200L,
+                )
+
+            handler.upsertLocal(
+                entity = entity,
+                doc = mockCredentialsDocument(entityId = "cred-locked", data = emptyMap()),
+                overwrite = false,
+            )
+
+            assertNull(apiKeyManager.get("api-cred-locked"))
+        }
+
+    @Test
+    fun `upsertLocal self-heals missing ApiKeyManager key when local row is newer`() =
+        runTest {
+            val apiCredentialsDao = FakeApiCredentialsDao()
+            val localEntity =
+                ApiCredentialsEntity(
+                    id = ApiCredentialsId("cred-newer"),
+                    displayName = "Muse Ember",
+                    provider = ApiProvider.OPENROUTER,
+                    credentialAlias = "api-cred-newer",
+                    encryptedApiKey = "encrypted".toByteArray(),
+                    updatedAt = 500L,
+                )
+            apiCredentialsDao.upsert(localEntity)
+            val apiKeyManager = testApiKeyManager(scope = this)
+            val cryptoManager =
+                FakeCryptoManagerPort().apply {
+                    hasCachedKeyValue = true
+                    decryptResult = Result.success("sk-healed-999")
+                }
+            val handler =
+                ApiCredentialsSyncHandler(
+                    testSyncContext(
+                        daos = testFirestoreSyncDaos(apiCredentialsDao = apiCredentialsDao),
+                        cryptoManager = cryptoManager,
+                        apiKeyManager = apiKeyManager,
+                    ),
+                )
+
+            handler.upsertLocal(
+                entity = localEntity.copy(updatedAt = 100L),
+                doc = mockCredentialsDocument(entityId = "cred-newer", data = emptyMap()),
+                overwrite = false,
+            )
+
+            assertEquals("sk-healed-999", apiKeyManager.get("api-cred-newer"))
+        }
 
     private fun mockCredentialsDocument(
         entityId: String,
