@@ -325,7 +325,7 @@ class MainViewModel
             ) {
                 loggingPort.debug(TAG, "unlockVault: Attempting unlock")
                 _startupState.update {
-                    if (it is AppStartupState.Ready) it.copy(isUnlocking = true) else it
+                    if (it is AppStartupState.Ready) it.copy(isUnlocking = true, vaultErrorMessage = null) else it
                 }
 
                 try {
@@ -746,7 +746,7 @@ class MainViewModel
                 ),
             ) {
                 _startupState.update {
-                    if (it is AppStartupState.Ready) it.copy(isUnlocking = true) else it
+                    if (it is AppStartupState.Ready) it.copy(isUnlocking = true, vaultErrorMessage = null) else it
                 }
 
                 try {

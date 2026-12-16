@@ -721,6 +721,45 @@ class MainViewModelTest {
             assertNull(state.unlockSyncStatus, "unlockSyncStatus must be null after sync completion")
         }
 
+    @Test
+    fun `unlockVault clears previous incorrect-password error on retry`() =
+        runTest(testDispatcher) {
+            stubAuthenticatedExistingVaultUnlock()
+            detectVaultReconciliationStateUseCase.result =
+                Result.success(VaultReconciliationOutcome.AlreadyMatching)
+            unlockVaultUseCase.result = Result.failure(IllegalStateException("unwrap failed"))
+
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.unlockVault("wrong-password")
+            advanceUntilIdle()
+
+            val afterWrong = viewModel.startupState.value as AppStartupState.Ready
+            assertEquals("Incorrect Vault Password", afterWrong.vaultErrorMessage)
+
+            var syncStarted = false
+            var errorDuringSync: String? = null
+            unlockVaultUseCase.result = Result.success(Unit)
+            syncOrchestrator.startHandler = {
+                syncStarted = true
+                errorDuringSync =
+                    (viewModel.startupState.value as AppStartupState.Ready).vaultErrorMessage
+                Result.success(Unit)
+            }
+
+            viewModel.unlockVault("password")
+            advanceUntilIdle()
+
+            assertTrue(syncStarted)
+            assertNull(
+                errorDuringSync,
+                "previous vault error must be cleared before cloud sync progress is shown",
+            )
+            val state = viewModel.startupState.value as AppStartupState.Ready
+            assertFalse(state.isVaultLocked)
+            assertNull(state.vaultErrorMessage)
+        }
+
     /**
      * Stubs the unlock-existing-vault happy path so a unit test can drive the post-unlock
      * reconciliation branch. Authenticates the user so reconcileWithCloudIfNeeded runs.
