@@ -8,6 +8,8 @@ import io.gitlab.arturbosch.detekt.api.Issue
 import io.gitlab.arturbosch.detekt.api.Rule
 import io.gitlab.arturbosch.detekt.api.Severity
 import org.jetbrains.kotlin.psi.KtCallExpression
+import org.jetbrains.kotlin.psi.KtFile
+import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
 
 /**
  * Compose must collect with the lifecycle (ENC-899). `collectAsState()`
@@ -25,36 +27,36 @@ class ForbiddenNonLifecycleCollectAsState(config: Config) : Rule(config) {
             debt = Debt.FIVE_MINS,
         )
 
-    override fun visitCallExpression(expression: KtCallExpression) {
-        super.visitCallExpression(expression)
-        val path = expression.containingKtFile.virtualFilePath ?: return
-        if (!isCollectScope(path)) return
-        if (simpleCallee(expression) != "collectAsState") return
-        report(
-            CodeSmell(
-                issue = issue,
-                entity = Entity.from(expression),
-                message =
-                    "Use collectAsStateWithLifecycle() instead of collectAsState(). " +
-                        "Collection must stop when the lifecycle stops (ENC-899).",
-            ),
+    override fun visitKtFile(file: KtFile) {
+        super.visitKtFile(file)
+        val path = file.virtualFilePath ?: return
+        if (!EnclavePathFilters.isPresentationComposeMain(path)) return
+        val banned = collectAsStateNames(file)
+        file.collectDescendantsOfType<KtCallExpression>().forEach { call ->
+            val name = call.referencedCalleeName() ?: return@forEach
+            if (name !in banned) return@forEach
+            report(
+                CodeSmell(
+                    issue = issue,
+                    entity = Entity.from(call),
+                    message =
+                        "Use collectAsStateWithLifecycle() instead of collectAsState(). " +
+                            "Collection must stop when the lifecycle stops (ENC-899).",
+                ),
+            )
+        }
+    }
+
+    private fun collectAsStateNames(file: KtFile): Set<String> =
+        ImportDirectiveResolution.localCalleeNames(
+            file = file,
+            fqNames = setOf(COLLECT_AS_STATE_FQ),
+            defaultNames = setOf("collectAsState"),
+            includeDefaultsUnconditionally = true,
         )
-    }
-
-    private fun simpleCallee(expression: KtCallExpression): String? {
-        val callee = expression.calleeExpression?.text ?: return null
-        return callee.substringBefore('<').trim().substringAfterLast('.')
-    }
-
-    private fun isCollectScope(path: String): Boolean {
-        if (!EnclavePathFilters.isMainSource(path) || TestPathFilters.isTestSource(path)) return false
-        val normalized = path.replace('\\', '/')
-        return normalized.contains("/app/src/main/") ||
-            (normalized.contains("/feature/") && normalized.contains("/src/main/")) ||
-            normalized.contains("/core/presentation/ui/src/main/")
-    }
 
     companion object {
         const val RULE_ID = "ForbiddenNonLifecycleCollectAsState"
+        private const val COLLECT_AS_STATE_FQ = "androidx.compose.runtime.collectAsState"
     }
 }

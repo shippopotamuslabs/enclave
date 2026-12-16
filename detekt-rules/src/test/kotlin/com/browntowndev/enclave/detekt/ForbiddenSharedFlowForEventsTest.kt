@@ -10,7 +10,7 @@ class ForbiddenSharedFlowForEventsTest {
     @Test
     fun flagsSharedFlowImportAndTypeInViewModel() {
         assertEquals(
-            2,
+            3,
             countFindings(
                 rule,
                 "feature/chat/src/main/kotlin/ChatViewModel.kt",
@@ -19,6 +19,24 @@ class ForbiddenSharedFlowForEventsTest {
 
                 class ChatViewModel : ViewModel() {
                     val events: MutableSharedFlow<String> = MutableSharedFlow()
+                }
+                """.trimIndent(),
+            ),
+        )
+    }
+
+    @Test
+    fun flagsSharedFlowParameterWithoutDirectImport() {
+        assertEquals(
+            1,
+            countFindings(
+                rule,
+                "feature/chat/src/main/kotlin/ChatViewModel.kt",
+                """
+                import kotlinx.coroutines.flow.*
+
+                class ChatViewModel : ViewModel() {
+                    fun on(events: SharedFlow<String>) = Unit
                 }
                 """.trimIndent(),
             ),

@@ -24,6 +24,24 @@ class ForbiddenNonLifecycleCollectAsStateTest {
     }
 
     @Test
+    fun flagsAliasedCollectAsState() {
+        assertEquals(
+            1,
+            countFindings(
+                rule,
+                "app/src/main/kotlin/EnclaveApp.kt",
+                """
+                import androidx.compose.runtime.collectAsState as grab
+
+                fun screen(viewModel: Vm) {
+                    val state = viewModel.themeUiState.grab()
+                }
+                """.trimIndent(),
+            ),
+        )
+    }
+
+    @Test
     fun allowsCollectAsStateWithLifecycle() {
         assertEquals(
             0,

@@ -9,16 +9,17 @@ import io.gitlab.arturbosch.detekt.api.Rule
 import io.gitlab.arturbosch.detekt.api.Severity
 import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtClass
+import org.jetbrains.kotlin.psi.KtConstructorCalleeExpression
 import org.jetbrains.kotlin.psi.KtElement
-import org.jetbrains.kotlin.psi.KtImportDirective
+import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtTypeReference
 import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
-import org.jetbrains.kotlin.psi.psiUtil.parents
 
 /**
  * One-shot events stay on `Channel` + `receiveAsFlow` (ENC-899).
  * `SharedFlow` and `MutableSharedFlow` drop or replay events and are
- * forbidden in ViewModels. Zero allowlist. `StateFlow` is not a SharedFlow.
+ * forbidden in ViewModels, using the same ViewModel definition as the
+ * other ViewModel rules. Zero allowlist. `StateFlow` is not a SharedFlow.
  */
 class ForbiddenSharedFlowForEvents(config: Config) : Rule(config) {
     override val issue =
@@ -31,53 +32,51 @@ class ForbiddenSharedFlowForEvents(config: Config) : Rule(config) {
             debt = Debt.FIVE_MINS,
         )
 
-    override fun visitImportDirective(importDirective: KtImportDirective) {
-        super.visitImportDirective(importDirective)
-        val file = importDirective.containingKtFile
+    override fun visitKtFile(file: KtFile) {
+        super.visitKtFile(file)
         val path = file.virtualFilePath ?: return
-        if (!EnclavePathFilters.isProductionMain(path)) return
-        if (file.collectDescendantsOfType<KtClass>().none { isEventViewModel(it) }) return
-        val resolved = ImportDirectiveResolution.resolve(importDirective) ?: return
-        if (resolved.isAllUnder) return
-        val simple = resolved.fqName.substringAfterLast('.')
-        if (simple !in BANNED_TYPES && resolved.fqName != AS_SHARED_FLOW) return
-        report(importDirective, simple)
-    }
-
-    override fun visitTypeReference(typeReference: KtTypeReference) {
-        super.visitTypeReference(typeReference)
-        if (!insideEventViewModel(typeReference)) return
-        val matched = DomainTypeReference.firstMatchingSimpleName(typeReference.text, BANNED_TYPES) ?: return
-        val coveredByChild =
-            typeReference.collectDescendantsOfType<KtTypeReference>().any { child ->
-                DomainTypeReference.firstMatchingSimpleName(child.text, BANNED_TYPES) != null
+        if (!EnclavePathFilters.isEnforcedMain(path)) return
+        val inScope = mutableMapOf<KtClass, Boolean>()
+        if (file.collectDescendantsOfType<KtClass>().none(ViewModelDetection::isConcreteViewModelClass)) return
+        val callNames = sharedFlowCallNames(file)
+        file.importDirectives.forEach { directive ->
+            val resolved = ImportDirectiveResolution.resolve(directive) ?: return@forEach
+            if (resolved.isAllUnder) return@forEach
+            val simple = resolved.fqName.substringAfterLast('.')
+            if (simple !in BANNED_TYPES && resolved.fqName != AS_SHARED_FLOW) return@forEach
+            report(directive, simple)
+        }
+        file.collectDescendantsOfType<KtTypeReference>().forEach { typeReference ->
+            if (typeReference.parent is KtConstructorCalleeExpression) return@forEach
+            if (ViewModelDetection.nearestAncestorClass(typeReference, inScope, ViewModelDetection::isConcreteViewModelClass) == null) {
+                return@forEach
             }
-        if (coveredByChild) return
-        report(typeReference, matched)
+            val matched = DomainTypeReference.firstMatchingSimpleName(typeReference.text, BANNED_TYPES) ?: return@forEach
+            val coveredByChild =
+                typeReference.collectDescendantsOfType<KtTypeReference>().any { child ->
+                    child != typeReference &&
+                        DomainTypeReference.firstMatchingSimpleName(child.text, BANNED_TYPES) != null
+                }
+            if (coveredByChild) return@forEach
+            report(typeReference, matched)
+        }
+        file.collectDescendantsOfType<KtCallExpression>().forEach { call ->
+            if (ViewModelDetection.nearestAncestorClass(call, inScope, ViewModelDetection::isConcreteViewModelClass) == null) {
+                return@forEach
+            }
+            val name = call.referencedCalleeName() ?: return@forEach
+            if (name !in callNames) return@forEach
+            report(call, name)
+        }
     }
 
-    override fun visitCallExpression(expression: KtCallExpression) {
-        super.visitCallExpression(expression)
-        if (!insideEventViewModel(expression)) return
-        val name = expression.calleeExpression?.text?.substringBefore('<')?.trim()?.substringAfterLast('.') ?: return
-        if (name != "MutableSharedFlow" && name != "asSharedFlow") return
-        report(expression, name)
-    }
-
-    private fun insideEventViewModel(element: KtElement): Boolean {
-        val path = element.containingKtFile.virtualFilePath ?: return false
-        if (!EnclavePathFilters.isProductionMain(path)) return false
-        return element.parentsViewModel()
-    }
-
-    private fun KtElement.parentsViewModel(): Boolean =
-        parents.filterIsInstance<KtClass>().any { isEventViewModel(it) }
-
-    private fun isEventViewModel(klass: KtClass): Boolean {
-        if (klass.isInterface() || klass.isEnum() || klass.isAnnotation()) return false
-        if (klass.name?.endsWith("ViewModel") == true) return true
-        return ViewModelDetection.isConcreteViewModelClass(klass)
-    }
+    private fun sharedFlowCallNames(file: KtFile): Set<String> =
+        ImportDirectiveResolution.localCalleeNames(
+            file = file,
+            fqNames = setOf(MUTABLE_SHARED_FLOW_FQ, AS_SHARED_FLOW),
+            defaultNames = setOf("MutableSharedFlow", "asSharedFlow"),
+            includeDefaultsUnconditionally = true,
+        )
 
     private fun report(
         element: KtElement,
@@ -97,6 +96,7 @@ class ForbiddenSharedFlowForEvents(config: Config) : Rule(config) {
     companion object {
         const val RULE_ID = "ForbiddenSharedFlowForEvents"
         private val BANNED_TYPES = setOf("SharedFlow", "MutableSharedFlow")
+        private const val MUTABLE_SHARED_FLOW_FQ = "kotlinx.coroutines.flow.MutableSharedFlow"
         private const val AS_SHARED_FLOW = "kotlinx.coroutines.flow.asSharedFlow"
     }
 }
