@@ -35,6 +35,7 @@ class EnclaveRuleSetProvider : RuleSetProvider {
                 ForbiddenSharedGraphViewModel(config),
                 ForbiddenMultiplePublicStateFlowsInViewModel(config),
                 ForbiddenEagerStateInInViewModel(config),
+                ForbiddenManualFlowMirroringInViewModel(config),
             ),
         )
 

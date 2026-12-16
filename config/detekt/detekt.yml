@@ -91,6 +91,12 @@ enclave:
     # ENC-890: require SharingStarted.WhileSubscribed(5_000) in ViewModels
     # instead of SharingStarted.Eagerly (shrinking allowlist inside the rule).
     active: true
+  ForbiddenManualFlowMirroringInViewModel:
+    # ENC-894: forbid launch { flow.collect { ... } } state mirroring in
+    # ViewModels and presentation coordinators/delegates. The shrinking
+    # allowlist lives inside the rule (nine pre-existing files). No site
+    # @Suppress and no ForbiddenBlanketSuppression exemption.
+    active: true
 
 potential-bugs:
   active: true

@@ -81,7 +81,7 @@ cases only. Detekt `enclave` rules enforce this (`ForbiddenRepositoryInViewModel
 `ForbiddenPortInViewModel`, `ForbiddenDomainTypeInComposable`,
 `ForbiddenDomainTypeInUiState`, `ForbiddenUseCaseInFeatureMapper`,
 `ForbiddenSharedGraphViewModel`, `ForbiddenMultiplePublicStateFlowsInViewModel`,
-`ForbiddenEagerStateInInViewModel`) at `maxIssues: 0` — fix debt, don't
+`ForbiddenEagerStateInInViewModel`, `ForbiddenManualFlowMirroringInViewModel`) at `maxIssues: 0` — fix debt, don't
 suppress it. Cross-module presentation ownership, route binding, and
 `NavController` boundaries are enforced over the full AST by Konsist
 (`./gradlew :detekt-rules:architectureTest`).
