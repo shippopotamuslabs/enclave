@@ -53,9 +53,10 @@ class ForbiddenEagerStateInInViewModel(config: Config) : Rule(config) {
 
     override fun visitClass(klass: KtClass) {
         super.visitClass(klass)
-        if (!isEnforcedMain(klass)) return
+        val path = klass.containingKtFile.virtualFilePath
+        if (!EnclavePathFilters.isEnforcedMain(path)) return
         if (klass.isInterface() || klass.isEnum()) return
-        if (isAllowlistedFile(klass)) return
+        if (EnclavePathFilters.isAllowlistedFile(path, ALLOWED_FILE_SUFFIXES)) return
         if (!ViewModelDetection.isViewModelClass(klass)) return
 
         val imports = collectSharingImports(klass)
@@ -131,11 +132,9 @@ class ForbiddenEagerStateInInViewModel(config: Config) : Rule(config) {
         val sharingStartedAliases = mutableSetOf<String>()
         var importsFlowWildcard = false
         klass.containingKtFile.importDirectives.forEach { directive ->
-            val pathStr = directive.importPath?.pathStr ?: return@forEach
-            val importedFqName = directive.importedFqName?.asString()
-            val alias = directive.aliasName?.takeIf { it.isNotBlank() } ?: pathStr.substringAfter(" as ", "").takeIf { it.isNotBlank() }
-            val fqName = importedFqName ?: pathStr.substringBefore(" as ").trim()
-            val localName = alias ?: fqName.substringAfterLast('.')
+            val resolved = ImportDirectiveResolution.resolve(directive) ?: return@forEach
+            val fqName = resolved.fqName
+            val localName = resolved.localName
             when (fqName) {
                 "kotlinx.coroutines.flow.SharingStarted.Eagerly",
                 "kotlinx.coroutines.flow.SharingStarted.Companion.Eagerly",
@@ -150,7 +149,7 @@ class ForbiddenEagerStateInInViewModel(config: Config) : Rule(config) {
                 "kotlinx.coroutines.flow.SharingStarted.Companion",
                 -> sharingStartedAliases += localName
             }
-            if (directive.isAllUnder && fqName == "kotlinx.coroutines.flow") {
+            if (resolved.isAllUnder && fqName == "kotlinx.coroutines.flow") {
                 importsFlowWildcard = true
             }
         }
@@ -256,16 +255,6 @@ class ForbiddenEagerStateInInViewModel(config: Config) : Rule(config) {
             current = current.expression ?: break
         }
         return current
-    }
-
-    private fun isEnforcedMain(element: KtElement): Boolean {
-        val path = element.containingKtFile.virtualFilePath
-        return EnclavePathFilters.isEnforced(path) && EnclavePathFilters.isMainSource(path)
-    }
-
-    private fun isAllowlistedFile(element: KtElement): Boolean {
-        val normalized = element.containingKtFile.virtualFilePath.replace('\\', '/')
-        return ALLOWED_FILE_SUFFIXES.any { suffix -> normalized.endsWith(suffix) }
     }
 
     companion object {

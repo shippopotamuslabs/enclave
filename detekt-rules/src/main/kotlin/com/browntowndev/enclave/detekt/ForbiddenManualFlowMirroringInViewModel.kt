@@ -11,6 +11,7 @@ import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtClass
 import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
 import org.jetbrains.kotlin.psi.KtElement
+import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtNameReferenceExpression
 import org.jetbrains.kotlin.psi.KtSafeQualifiedExpression
 import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
@@ -47,17 +48,18 @@ class ForbiddenManualFlowMirroringInViewModel(config: Config) : Rule(config) {
             debt = Debt.TWENTY_MINS,
         )
 
-    override fun visitClass(klass: KtClass) {
-        super.visitClass(klass)
-        if (!isEnforcedMain(klass)) return
-        if (!isInScope(klass)) return
-        if (isAllowlistedFile(klass)) return
+    override fun visitKtFile(file: KtFile) {
+        super.visitKtFile(file)
+        val path = file.virtualFilePath
+        if (!EnclavePathFilters.isEnforcedMain(path)) return
+        if (EnclavePathFilters.isAllowlistedFile(path, ALLOWED_FILE_SUFFIXES)) return
 
-        val collectNames = collectCalleeNames(klass)
-        klass.collectDescendantsOfType<KtCallExpression>().forEach { call ->
-            if (nearestInScopeClass(call) != klass) return@forEach
+        val collectNames = collectCalleeNames(file)
+        val inScope = mutableMapOf<KtClass, Boolean>()
+        file.collectDescendantsOfType<KtCallExpression>().forEach { call ->
+            val owner = nearestInScopeClass(call, inScope) ?: return@forEach
             if (!isManualCollect(call, collectNames)) return@forEach
-            val className = klass.name ?: "anonymous"
+            val className = owner.name ?: "anonymous"
             report(
                 CodeSmell(
                     issue = issue,
@@ -71,17 +73,14 @@ class ForbiddenManualFlowMirroringInViewModel(config: Config) : Rule(config) {
         }
     }
 
-    private fun collectCalleeNames(klass: KtClass): Set<String> {
+    private fun collectCalleeNames(file: KtFile): Set<String> {
         val names = mutableSetOf("collect", "collectLatest")
-        klass.containingKtFile.importDirectives.forEach { directive ->
-            val pathStr = directive.importPath?.pathStr ?: return@forEach
-            val importedFqName = directive.importedFqName?.asString()
-            val alias =
-                directive.aliasName?.takeIf { it.isNotBlank() }
-                    ?: pathStr.substringAfter(" as ", "").takeIf { it.isNotBlank() }
-            val fqName = (importedFqName ?: pathStr.substringBefore(" as ").trim())
-            if (fqName != FLOW_COLLECT_FQ && fqName != FLOW_COLLECT_LATEST_FQ) return@forEach
-            if (alias != null) names += alias
+        file.importDirectives.forEach { directive ->
+            val resolved = ImportDirectiveResolution.resolve(directive) ?: return@forEach
+            if (resolved.fqName != FLOW_COLLECT_FQ && resolved.fqName != FLOW_COLLECT_LATEST_FQ) return@forEach
+            if (resolved.localName != resolved.fqName.substringAfterLast('.')) {
+                names += resolved.localName
+            }
         }
         return names
     }
@@ -106,24 +105,19 @@ class ForbiddenManualFlowMirroringInViewModel(config: Config) : Rule(config) {
     private fun hasCollectorArgument(call: KtCallExpression): Boolean =
         call.lambdaArguments.isNotEmpty() || call.valueArguments.isNotEmpty()
 
-    private fun nearestInScopeClass(element: KtElement): KtClass? =
-        element.parents.filterIsInstance<KtClass>().firstOrNull { candidate -> isInScope(candidate) }
+    private fun nearestInScopeClass(
+        element: KtElement,
+        inScope: MutableMap<KtClass, Boolean>,
+    ): KtClass? =
+        element.parents.filterIsInstance<KtClass>().firstOrNull { candidate ->
+            inScope.getOrPut(candidate) { isInScope(candidate) }
+        }
 
     private fun isInScope(klass: KtClass): Boolean {
         if (klass.isInterface() || klass.isEnum() || klass.isAnnotation()) return false
         val name = klass.name
         if (name != null && (name.endsWith("Coordinator") || name.endsWith("Delegate"))) return true
         return ViewModelDetection.isViewModelClass(klass)
-    }
-
-    private fun isEnforcedMain(element: KtElement): Boolean {
-        val path = element.containingKtFile.virtualFilePath
-        return EnclavePathFilters.isEnforced(path) && EnclavePathFilters.isMainSource(path)
-    }
-
-    private fun isAllowlistedFile(element: KtElement): Boolean {
-        val normalized = element.containingKtFile.virtualFilePath.replace('\\', '/')
-        return ALLOWED_FILE_SUFFIXES.any { suffix -> normalized.endsWith(suffix) }
     }
 
     companion object {
