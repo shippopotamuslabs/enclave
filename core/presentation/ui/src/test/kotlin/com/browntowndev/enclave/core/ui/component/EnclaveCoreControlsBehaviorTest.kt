@@ -28,8 +28,9 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 
 /**
  * ENC-40 core-controls behavior pin: [EnclaveIconButton] keeps its custom
- * surface with the default bounded ripple (Material delegation rejected on
- * Neo goldens), and [EnclaveTextButton] keeps its custom clickable (Material
+ * clickable with the default bounded ripple (Material delegation rejected on
+ * Neo goldens; the button renders naked by default since ENC-976), and
+ * [EnclaveTextButton] keeps its custom clickable (Material
  * `TextButton` rejected on the 48.dp minimum-size height change). Enabled
  * controls fire once per click; disabled controls report disabled and never
  * fire. ONE `@Test` with a single `runComposeUiTest` block: `enabled` is held

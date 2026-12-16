@@ -76,6 +76,21 @@ ripple/state-layer/content-color details to Material primitives fed by the
   body/content surfaces stay opaque tonal. Shipped glass already
   runs on the Haze 2.x API (`EnclaveGlassHost`/`GlassStyleResolver` in
   `:core:presentation:ui`); Tonal translucent / Neo opaque per spec.
+- **Bar icon buttons (ENC-976, Sean-directed; Stratum parity):** icon buttons
+  on bars, screen/sheet headers, and list rows are NAKED — no container
+  background, border, or shadow; the bar/row is the surface — and tinted the
+  whitish onSurface role. `EnclaveIconButton` is the one canonical component
+  for this job; its KDoc carries the when-to-use rule and the documented
+  container exceptions (floating-over-content and media-surface buttons pass
+  an explicit background). Filled/primary color is reserved for emphasis and
+  active/selected states: filled icon tiles, toggles, segmented controls,
+  and primary buttons keep their fill and are not bar icon buttons.
+  `EnclaveSecondaryIconButton` is the separate dense in-content action
+  (message/bubble rows), never a bar button. Composer trailing actions
+  (`StandardTrailingAction`: send/mic/stop) are filled state-colored buttons
+  and keep their containers; the composer attach action follows the naked
+  rule. This supersedes the §4 input-bar lock for the attach icon's chrome
+  only; the rest of §4 stands.
 - **Spec-carried exceptions** (rendering-unchanged, read from spec, not tokens):
   `screenHorizontalPadding` 20dp both families; `userBubbleShadowOffset` 6dp;
   `thumbnailCorner` 6dp; `pillShape` 50%; `iconTileSize` 40dp; family-shaped

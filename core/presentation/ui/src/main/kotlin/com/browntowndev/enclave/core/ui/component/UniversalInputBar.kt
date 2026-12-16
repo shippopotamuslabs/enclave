@@ -300,7 +300,14 @@ fun UniversalInputBar(
 }
 
 /**
- * A standardized circular action button for use in [UniversalInputBar]'s trailingAction slot.
+ * Filled trailing action for [UniversalInputBar]'s trailingAction slot
+ * (send / mic / stop / live-voice). This is the documented bottom-bar
+ * exception to the naked bar-icon rule (ENC-976): composer trailing actions
+ * are state-colored filled buttons (primary when sending, error container
+ * while recording, surfaceVariant when idle) and keep their containers.
+ *
+ * Not a bar icon button: for top bars, headers, and row overflow icons use
+ * `EnclaveIconButton`, which is naked and whitish by default.
  */
 @Composable
 fun StandardTrailingAction(
@@ -330,7 +337,14 @@ fun StandardTrailingAction(
 }
 
 /**
- * A standardized circular action button for use in [UniversalInputBar]'s trailingAction slot.
+ * Painter overload of the filled trailing action for [UniversalInputBar]'s trailingAction slot
+ * (send / mic / stop / live-voice). This is the documented bottom-bar
+ * exception to the naked bar-icon rule (ENC-976): composer trailing actions
+ * are state-colored filled buttons (primary when sending, error container
+ * while recording, surfaceVariant when idle) and keep their containers.
+ *
+ * Not a bar icon button: for top bars, headers, and row overflow icons use
+ * `EnclaveIconButton`, which is naked and whitish by default.
  */
 @Composable
 fun StandardTrailingAction(

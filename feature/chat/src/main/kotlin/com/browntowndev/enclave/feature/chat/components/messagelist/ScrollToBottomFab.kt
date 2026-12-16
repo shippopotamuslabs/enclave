@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 /**
  * Neo-brutalist scroll-to-bottom control that fades in when the user has scrolled
@@ -32,6 +33,12 @@ internal fun ScrollToBottomFab(
             icon = Icons.Default.KeyboardArrowDown,
             contentDescription = "Scroll to bottom",
             modifier = modifier.graphicsLayer { this.alpha = alpha },
+            // Documented container exception (ENC-976): this button floats
+            // over scrolling content instead of sitting on a bar, so it keeps
+            // its surface container and shadow; the icon tint stays the
+            // canonical whitish onSurface default.
+            backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
+            withShadow = true,
         )
     }
 }
