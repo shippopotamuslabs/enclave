@@ -1,0 +1,297 @@
+package com.browntowndev.enclave.core.infrastructure.inference
+
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
+import com.browntowndev.enclave.core.infrastructure.inference.openai.OpenAiWireJsonSerializer
+import com.browntowndev.enclave.core.infrastructure.inference.openai.StreamedOpenAiResponse
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTurnTiming
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.PromptCacheDiagnosticsContext
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.emitInferenceExecutionOutcome
+import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
+import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
+import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
+import com.browntowndev.enclave.domain.model.inference.AgentRawToolCall
+import com.browntowndev.enclave.domain.model.inference.GenerationOptions
+import com.browntowndev.enclave.domain.model.inference.InferenceNetworkException
+import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
+import com.openai.models.chat.completions.ChatCompletionCreateParams
+import com.openai.models.chat.completions.ChatCompletionMessageParam
+import kotlinx.coroutines.CancellationException
+
+/** One OpenAI-SDK model turn: assemble the request, stream it, and record telemetry. */
+internal class OpenAiSdkSingleTurn(
+    private val host: OpenAiSdkTurnHost,
+    private val promptCache: OpenAiPromptCacheLog,
+    private val assembler: OpenAiChatRequestAssembler,
+) {
+    private val modelId get() = host.modelId
+    private val provider get() = host.provider
+    private val baseUrl get() = host.baseUrl
+    private val loggingPort get() = host.loggingPort
+    private val tag get() = host.tag
+    private val telemetrySupport get() = host.telemetrySupport
+    private val telemetryEventPort get() = host.telemetryEventPort
+
+    suspend fun completeSingleTurn(
+        sessionMessages: List<AgentLoopMessage>,
+        systemPrompt: String,
+        contextSidecars: String?,
+        availableTools: List<ToolDefinition>,
+        allowToolCall: Boolean,
+        onTextToken: suspend (String) -> Unit,
+        onThinkingToken: suspend (String) -> Unit,
+        options: GenerationOptions,
+        // OpenAI SDK turns do not emit engine lifecycle events. The parameter stays
+        // so the signature matches RustCompatibleInferenceService.completeSingleTurn.
+        @Suppress("UnusedParameter") onLifecycleEvent: suspend (InferenceEvent) -> Unit,
+    ): AgentModelTurnResult {
+        val startedAtMs = System.currentTimeMillis()
+        val resolvedModelId = options.modelId ?: modelId
+        try {
+            val timing = telemetrySupport?.let { InferenceTurnTiming() }
+            val captureContext = telemetrySupport?.captureContext(options)
+            val prepared =
+                assembler.prepare(
+                    sessionMessages = sessionMessages,
+                    systemPrompt = systemPrompt,
+                    contextSidecars = contextSidecars,
+                    availableTools = availableTools,
+                    allowToolCall = allowToolCall,
+                    options = options,
+                )
+            val emitProviderEvent: suspend (InferenceEvent) -> Unit = { event ->
+                when (event) {
+                    is InferenceEvent.PartialResponse -> {
+                        timing?.markFirstOutput()
+                        onTextToken(event.chunk)
+                    }
+                    is InferenceEvent.Thinking -> {
+                        timing?.markFirstOutput()
+                        onThinkingToken(event.chunk)
+                    }
+                    else -> {}
+                }
+            }
+            val response =
+                streamResponsesFirst(
+                    responseWireSegments = prepared.responseWireSegments,
+                    requestModelId = prepared.requestModelId,
+                    availableTools = availableTools,
+                    options = options,
+                    chatParams = prepared.chatParams,
+                    emitEvent = emitProviderEvent,
+                )
+
+            val toolCalls =
+                response.functionCalls.mapIndexed { index, call ->
+                    AgentRawToolCall(
+                        id = response.providerToolCallIds.getOrElse(index) { "" },
+                        name = call.toolName,
+                        argumentsJson = call.argumentsJson,
+                    )
+                }
+            val bufferedText = response.assistantMessageText
+
+            val diagnosticsContext =
+                PromptCacheDiagnosticsContext(
+                    requestModelId = prepared.requestModelId,
+                    chatId = options.chatId,
+                    systemPrompt = systemPrompt,
+                    toolNames = availableTools.map { it.name },
+                    frozenSidecarCount = prepared.sidecarCaptureForDiagnostics.frozenOnWire.size,
+                    liveSidecarPresent = !contextSidecars.isNullOrBlank(),
+                    sessionMessageCount = sessionMessages.size,
+                )
+            promptCache.logPromptCacheDiagnostics(
+                OpenAiPromptCacheLog.Turn(
+                    sequenceIndex = options.telemetrySequenceIndex,
+                    inputTokens = response.inputTokens,
+                    cacheReadInputTokens = response.cacheReadInputTokens,
+                    messages = prepared.messages,
+                    allowToolCall = allowToolCall,
+                    toolCalls = toolCalls,
+                    appendOnlyClears = prepared.appendOnly.clearCount,
+                    appendOnlyLastClearReason = prepared.appendOnly.lastClearReason,
+                    diagnosticsContext = diagnosticsContext,
+                    wireJsonBody = OpenAiWireJsonSerializer.serializeBody(prepared.chatParams._body()),
+                    sidecarCapture = prepared.sidecarCaptureForDiagnostics,
+                ),
+            )
+
+            val telemetrySupportForTurn = telemetrySupport
+            val telemetry =
+                if (telemetrySupportForTurn != null && timing != null && captureContext != null) {
+                    telemetrySupportForTurn
+                        .openAiTurnTelemetry(
+                            context = captureContext,
+                            providerLabel = telemetrySupportForTurn.providerLabel(provider),
+                            modelId = resolvedModelId,
+                            modelLabel = resolvedModelId,
+                            timing = timing,
+                            inputTokens = response.inputTokens,
+                            outputTokens = response.outputTokens,
+                            reasoningTokens = response.reasoningTokens,
+                            cacheReadInputTokens = response.cacheReadInputTokens,
+                            cacheWriteInputTokens = response.cacheWriteInputTokens,
+                            costUsd = response.costUsd,
+                            savedPricing = options.apiModelPricing,
+                        ).also { row ->
+                            host.logTurnTelemetry(
+                                row = row,
+                                messages = prepared.messages,
+                                allowToolCall = allowToolCall,
+                                toolCalls = toolCalls,
+                                appendOnlyClears = prepared.appendOnly.clearCount,
+                            )
+                        }
+                } else {
+                    null
+                }
+
+            return AgentModelTurnResult(
+                assistantText = bufferedText.takeIf { it.isNotBlank() },
+                toolCalls = toolCalls,
+                finishReason =
+                    if (toolCalls.isNotEmpty()) {
+                        AgentFinishReason.ToolUse
+                    } else {
+                        response.finishReason
+                            ?.let { ProviderFinishReasonMapper.fromOpenAiChatStream(it, bufferedText).finishReason }
+                            ?: AgentFinishReason.Stop
+                    },
+                providerReasoningContent = response.providerReasoningContent,
+                telemetry = telemetry,
+            ).also {
+                telemetryEventPort.emitInferenceExecutionOutcome(
+                    startedAtMs = startedAtMs,
+                    provider = provider,
+                    modelId = resolvedModelId,
+                    success = true,
+                    tokenCount = response.outputTokens,
+                    costUsd = response.costUsd,
+                    inputTokens = response.inputTokens,
+                    cacheReadInputTokens = response.cacheReadInputTokens,
+                    baseUrl = baseUrl,
+                    loggingPort = loggingPort,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            reportFailedTurn(e, startedAtMs, resolvedModelId)
+        }
+    }
+
+    private suspend fun reportFailedTurn(
+        error: Exception,
+        startedAtMs: Long,
+        resolvedModelId: String,
+    ): Nothing =
+        when (error) {
+            is InferenceNetworkException ->
+                reportNetworkFailure(error, startedAtMs, resolvedModelId)
+            is java.io.IOException ->
+                reportIoFailure(error, startedAtMs, resolvedModelId)
+            else ->
+                reportUnexpectedFailure(error, startedAtMs, resolvedModelId)
+        }
+
+    private suspend fun reportNetworkFailure(
+        error: InferenceNetworkException,
+        startedAtMs: Long,
+        resolvedModelId: String,
+    ): Nothing {
+        telemetryEventPort.emitInferenceExecutionOutcome(
+            startedAtMs = startedAtMs,
+            provider = provider,
+            modelId = resolvedModelId,
+            success = false,
+            severity = TelemetrySeverity.WARNING,
+            errorType = OperationErrorType.NETWORK_OFFLINE,
+            errorMessage = error.message,
+            baseUrl = baseUrl,
+            loggingPort = loggingPort,
+        )
+        throw error
+    }
+
+    private suspend fun reportIoFailure(
+        error: java.io.IOException,
+        startedAtMs: Long,
+        resolvedModelId: String,
+    ): Nothing {
+        telemetryEventPort.emitInferenceExecutionOutcome(
+            startedAtMs = startedAtMs,
+            provider = provider,
+            modelId = resolvedModelId,
+            success = false,
+            severity = TelemetrySeverity.WARNING,
+            errorMessage = error.message,
+            baseUrl = baseUrl,
+            loggingPort = loggingPort,
+        )
+        throw InferenceNetworkException(
+            provider = provider,
+            message = error.message ?: "Connection error",
+            cause = error,
+        )
+    }
+
+    private suspend fun reportUnexpectedFailure(
+        error: Exception,
+        startedAtMs: Long,
+        resolvedModelId: String,
+    ): Nothing {
+        telemetryEventPort.emitInferenceExecutionOutcome(
+            startedAtMs = startedAtMs,
+            provider = provider,
+            modelId = resolvedModelId,
+            success = false,
+            severity = TelemetrySeverity.ERROR,
+            errorMessage = error.message,
+            baseUrl = baseUrl,
+            loggingPort = loggingPort,
+        )
+        throw error
+    }
+
+    private suspend fun streamResponsesFirst(
+        responseWireSegments: List<ResponseWireSegment>,
+        requestModelId: String,
+        availableTools: List<ToolDefinition>,
+        options: GenerationOptions,
+        chatParams: ChatCompletionCreateParams,
+        emitEvent: suspend (InferenceEvent) -> Unit,
+    ): StreamedOpenAiResponse {
+        val responseParams =
+            host.buildResponseParams(
+                responseWireSegments = responseWireSegments,
+                requestModelId = requestModelId,
+                availableTools = availableTools,
+                options = options,
+            ) ?: return host.streamChatCompletions(params = chatParams, emitEvent = emitEvent)
+
+        return try {
+            host.streamResponses(
+                params = responseParams,
+                chatId = options.chatId,
+                userMessageId = options.userMessageId,
+                assistantMessageId = options.assistantMessageId,
+                emitEvent = emitEvent,
+            )
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            if (!host.shouldAllowChatCompletionsFallback(requestModelId)) {
+                throw error
+            }
+            loggingPort.warning(
+                tag,
+                "Responses API failed; falling back to Chat Completions provider=$provider model=$requestModelId " +
+                    "error=${error.message ?: error::class.java.simpleName}",
+            )
+            host.streamChatCompletions(params = chatParams, emitEvent = emitEvent)
+        }
+    }
+}

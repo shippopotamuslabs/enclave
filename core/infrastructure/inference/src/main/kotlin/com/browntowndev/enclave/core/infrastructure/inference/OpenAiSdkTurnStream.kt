@@ -10,10 +10,7 @@ import com.browntowndev.enclave.core.infrastructure.inference.openai.accumulateO
 import com.browntowndev.enclave.core.infrastructure.inference.wire.truncateForLogs as sharedTruncateForLogs
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
-import com.openai.client.OpenAIClient
 import com.openai.errors.OpenAIServiceException
 import com.openai.models.chat.completions.ChatCompletionCreateParams
 import com.openai.models.responses.ResponseCreateParams
@@ -25,14 +22,15 @@ import java.util.Optional
 
 /** Chat Completions and Responses streaming, including tool-call delta assembly. */
 internal class OpenAiSdkTurnStream(
-    private val client: OpenAIClient,
-    private val modelId: String,
-    private val provider: String,
-    private val modelType: ModelType,
-    private val baseUrl: String?,
-    private val loggingPort: LoggingPort,
-    private val tag: String,
+    private val host: OpenAiSdkTurnHost,
 ) {
+    private val client get() = host.client
+    private val modelId get() = host.modelId
+    private val provider get() = host.provider
+    private val modelType get() = host.modelType
+    private val baseUrl get() = host.baseUrl
+    private val loggingPort get() = host.loggingPort
+    private val tag get() = host.tag
 
     suspend fun streamChatCompletions(
         params: ChatCompletionCreateParams,
