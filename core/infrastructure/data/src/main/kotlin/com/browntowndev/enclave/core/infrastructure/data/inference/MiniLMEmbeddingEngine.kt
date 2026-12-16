@@ -7,6 +7,7 @@ import com.browntowndev.enclave.core.infrastructure.data.tokenizer.KotlinWordPie
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
+import com.browntowndev.enclave.domain.model.error.EmbeddingModelNotReadyException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -38,16 +39,16 @@ class MiniLMEmbeddingEngine
 
                 val modelPath =
                     utilityModelFilePort.resolveUtilityModelPath(UtilityType.ONNX_MODEL)
-                        ?: throw IllegalStateException("ONNX model path not resolved")
+                        ?: throw EmbeddingModelNotReadyException("ONNX model path not resolved")
                 val vocabPath =
                     utilityModelFilePort.resolveUtilityModelPath(UtilityType.ONNX_VOCAB)
-                        ?: throw IllegalStateException("ONNX vocab path not resolved")
+                        ?: throw EmbeddingModelNotReadyException("ONNX vocab path not resolved")
 
                 val modelFile = File(modelPath)
                 val vocabFile = File(vocabPath)
 
                 if (!modelFile.exists() || !vocabFile.exists()) {
-                    throw IllegalStateException(
+                    throw EmbeddingModelNotReadyException(
                         "ONNX model or vocab file missing: model=${modelFile.exists()}, vocab=${vocabFile.exists()}",
                     )
                 }

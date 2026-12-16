@@ -112,6 +112,7 @@ class FirestoreSensitiveFieldRefMappingContractTest {
                 EmbeddingRegenerationCoordinator(
                     testWorkManager(ApplicationProvider.getApplicationContext()),
                     CoroutineScope(SupervisorJob() + Dispatchers.Default),
+                    com.browntowndev.enclave.core.infrastructure.data.sync.InMemoryPreferencesDataStore(),
                 ),
             userIdProvider = { "alice" },
             purgeInProgress = AtomicBoolean(false),

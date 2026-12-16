@@ -143,6 +143,7 @@ internal fun testEmbeddingRegenerationCoordinator(
     EmbeddingRegenerationCoordinator(
         workManager,
         CoroutineScope(SupervisorJob() + NeverDispatchingDispatcher),
+        com.browntowndev.enclave.core.infrastructure.data.sync.InMemoryPreferencesDataStore(),
     )
 
 // ---------------------------------------------------------------------------

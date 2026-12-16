@@ -9,6 +9,11 @@ interface SyncOrchestrator {
     val syncProgress: Flow<SyncProgress?>
 
     /**
+     * Enqueues initial cloud sync in the background without suspending on completion.
+     */
+    suspend fun enqueueInitialSync(uploadLocalFirst: Boolean)
+
+    /**
      * Triggers the initial cloud sync. Suspends until complete.
      * Returns success when the sync completes successfully.
      */

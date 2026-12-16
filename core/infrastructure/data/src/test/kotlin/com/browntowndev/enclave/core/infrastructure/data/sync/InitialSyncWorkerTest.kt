@@ -14,6 +14,7 @@ import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import com.browntowndev.enclave.core.testing.FakeEmbeddingRegenerationEnqueuePort
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -37,6 +38,9 @@ class InitialSyncWorkerTest {
     private val cloudSyncPort = FakeCloudSyncPort()
     private val loggingPort = FakeLoggingPort()
     private val telemetryEventPort = FakeTelemetryEventPort()
+    private val enqueuePort = FakeEmbeddingRegenerationEnqueuePort()
+    private val resumePendingCalls: Int
+        get() = enqueuePort.resumeCount
     private lateinit var startCloudSyncListeningUseCase: StartCloudSyncListeningUseCase
     private lateinit var cloudSyncTrigger: CloudSyncTrigger
     private var currentUid: String? = "user-1"
@@ -236,6 +240,106 @@ class InitialSyncWorkerTest {
             assertEquals("InitialSyncWorker", loggingPort.exceptionalCalls.single().tag)
         }
 
+    @Test
+    fun `doWork promotes worker to foreground and resumes pending indexing on success`() =
+        runTest {
+            cloudSyncPort.syncAllResult = Result.success(Unit)
+            val foregroundUpdater = RecordingForegroundUpdater()
+
+            val worker =
+                InitialSyncWorker(
+                    context,
+                    realWorkerParameters(
+                        inputData = workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "user-1"),
+                        foregroundUpdater = foregroundUpdater,
+                    ),
+                    startCloudSyncListeningUseCase,
+                    loggingPort,
+                    cloudSyncTrigger,
+                    { currentUid },
+                    telemetryEventPort,
+                    SystemClock(),
+                    enqueuePort,
+                )
+
+            val result = worker.doWork()
+
+            assertEquals(ListenableWorker.Result.success(), result)
+            assertTrue(foregroundUpdater.updates.isNotEmpty())
+            assertEquals(1, resumePendingCalls)
+        }
+
+    @Test
+    fun `doWork still succeeds when post-sync indexing resume fails`() =
+        runTest {
+            cloudSyncPort.syncAllResult = Result.success(Unit)
+            enqueuePort.resumeFailure = IllegalStateException("resume blew up")
+
+            val worker =
+                InitialSyncWorker(
+                    context,
+                    realWorkerParameters(
+                        inputData = workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "user-1"),
+                    ),
+                    startCloudSyncListeningUseCase,
+                    loggingPort,
+                    cloudSyncTrigger,
+                    { currentUid },
+                    telemetryEventPort,
+                    SystemClock(),
+                    enqueuePort,
+                )
+
+            val result = worker.doWork()
+
+            assertEquals(ListenableWorker.Result.success(), result)
+            assertEquals(1, resumePendingCalls)
+        }
+
+    @Test
+    fun `IOException retries before max attempts and fails once attempt limit reached`() =
+        runTest {
+            cloudSyncPort.syncAllResult = Result.failure(java.io.IOException("network dropped"))
+
+            val retryingWorker =
+                InitialSyncWorker(
+                    context,
+                    realWorkerParameters(
+                        inputData = workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "user-1"),
+                        runAttemptCount = 2,
+                    ),
+                    startCloudSyncListeningUseCase,
+                    loggingPort,
+                    cloudSyncTrigger,
+                    { currentUid },
+                    telemetryEventPort,
+                    SystemClock(),
+                    enqueuePort,
+                )
+            assertEquals(ListenableWorker.Result.retry(), retryingWorker.doWork())
+
+            val terminalWorker =
+                InitialSyncWorker(
+                    context,
+                    realWorkerParameters(
+                        inputData = workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "user-1"),
+                        runAttemptCount = 3,
+                    ),
+                    startCloudSyncListeningUseCase,
+                    loggingPort,
+                    cloudSyncTrigger,
+                    { currentUid },
+                    telemetryEventPort,
+                    SystemClock(),
+                    enqueuePort,
+                )
+            val terminalResult = terminalWorker.doWork()
+            assertEquals(
+                ListenableWorker.Result.failure(workDataOf(InitialSyncWorker.KEY_PROGRESS_STATUS to "network dropped")),
+                terminalResult,
+            )
+        }
+
     private inner class InitialSyncWorkerFactory : androidx.work.WorkerFactory() {
         override fun createWorker(
             appContext: Context,
@@ -251,6 +355,7 @@ class InitialSyncWorkerTest {
                 { currentUid },
                 telemetryEventPort,
                 SystemClock(),
+                enqueuePort,
             )
     }
 }

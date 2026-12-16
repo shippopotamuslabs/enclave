@@ -184,8 +184,7 @@ internal class SettingsViewModel
                         currentExaApiKey = _currentExaApiKey,
                         currentXApiKey = _currentXApiKey,
                         xSearchState = _xSearchState,
-                        isReindexing = observeEmbeddingProgress.isReindexing,
-                        reindexProgress = observeEmbeddingProgress.progress,
+                        syncIndexingStatus = observeEmbeddingProgress.syncIndexingStatus,
                         vaultReauthSheet = _vaultReauthSheet,
                         usageSpendSummary = usageSpendSummaryFlow,
                         modelPackRows = modelPackRowsFlow,
@@ -233,6 +232,8 @@ internal class SettingsViewModel
         fun onConfirmAdoptCloudFromSettings() = generalDelegate.onConfirmAdoptCloud(viewModelScope, _vaultReauthSheet)
 
         fun onCancelVaultReauth() = generalDelegate.onCancelVaultReauth(_vaultReauthSheet)
+
+        fun onRetrySyncAndIndexing() = generalDelegate.onRetrySyncAndIndexing(viewModelScope)
 
         fun onShowCustomizationSheet(show: Boolean) = generalDelegate.onShowCustomizationSheet(_sheetVisibility, show)
 

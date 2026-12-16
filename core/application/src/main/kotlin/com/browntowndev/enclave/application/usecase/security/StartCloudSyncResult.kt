@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.security
 
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+
 /**
  * Outcome of [StartCloudSyncListeningUseCase]. Only [Started] begins the live listener;
  * [SubscriptionRequired] stops cleanly without retry churn, and [Failed] preserves the
@@ -14,3 +16,11 @@ sealed interface StartCloudSyncResult {
         val cause: Throwable,
     ) : StartCloudSyncResult
 }
+
+internal fun EntitlementState.cloudSyncGateFailureOrNull(): StartCloudSyncResult? =
+    when (this) {
+        is EntitlementState.NotEntitled -> StartCloudSyncResult.SubscriptionRequired
+        is EntitlementState.Unknown -> StartCloudSyncResult.Failed(IllegalStateException("Entitlement state unknown"))
+        is EntitlementState.SignedOut -> StartCloudSyncResult.Failed(IllegalStateException("Signed out"))
+        is EntitlementState.Entitled -> null
+    }

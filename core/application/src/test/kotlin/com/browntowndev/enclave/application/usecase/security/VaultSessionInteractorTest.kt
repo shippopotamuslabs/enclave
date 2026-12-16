@@ -138,4 +138,5 @@ class VaultSessionInteractorTest {
         assertEquals(1, cryptoManager.clearKeyCallCount)
         assertEquals(1, biometricPort.clearSecureValueCalls.size)
     }
+
 }

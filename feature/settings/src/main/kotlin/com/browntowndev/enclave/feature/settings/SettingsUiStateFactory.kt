@@ -192,8 +192,8 @@ internal data class SettingsUiStateSources(
     val currentExaApiKey: StateFlow<String>,
     val currentXApiKey: StateFlow<String>,
     val xSearchState: StateFlow<XSearchTransientState>,
-    val isReindexing: Flow<Boolean>,
-    val reindexProgress: Flow<Float>,
+    val syncIndexingStatus: Flow<com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus> =
+        kotlinx.coroutines.flow.flowOf(com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus.Idle),
     val vaultReauthSheet: StateFlow<VaultReauthSheetState>,
     val usageSpendSummary: Flow<UsageSpendSummary>,
     val modelPackRows: Flow<List<ModelPackSettingsRow>> = kotlinx.coroutines.flow.flowOf(emptyList()),
@@ -239,11 +239,10 @@ class SettingsUiStateFactory
                     currentExaApiKey = searchAndVault.currentExaApiKey,
                     currentXApiKey = searchAndVault.currentXApiKey,
                     xSearchState = searchAndVault.xSearchState,
-                    isReindexing = searchAndVault.isReindexing,
-                    reindexProgress = searchAndVault.reindexProgress,
                     vaultReauthSheet = searchAndVault.vaultReauthSheet,
                     usageSpendSummary = usageSpendSummary,
                     modelPackRows = modelPackRows,
+                    syncIndexingStatus = searchAndVault.syncIndexingStatus,
                 )
             }
 
@@ -275,11 +274,11 @@ class SettingsUiStateFactory
             currentExaApiKey: String,
             currentXApiKey: String,
             xSearchState: XSearchTransientState,
-            isReindexing: Boolean,
-            reindexProgress: Float,
             vaultReauthSheet: VaultReauthSheetState,
             usageSpendSummary: UsageSpendSummary,
             modelPackRows: List<ModelPackSettingsRow> = emptyList(),
+            syncIndexingStatus: com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus =
+                com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus.Idle,
         ): SettingsUiState =
             assembler.create(
                 persistedSettings,
@@ -308,10 +307,9 @@ class SettingsUiStateFactory
                 currentExaApiKey,
                 currentXApiKey,
                 xSearchState,
-                isReindexing,
-                reindexProgress,
                 vaultReauthSheet,
                 usageSpendSummary,
                 modelPackRows,
+                syncIndexingStatus,
             )
     }

@@ -131,10 +131,12 @@ internal object SettingsUiStateFlowCombiner {
                         xSearchState = xSearchState,
                     )
                 },
-                combine(isReindexing, reindexProgress, vaultReauthSheet) { isReindexing, reindexProgress, vaultReauthSheet ->
+                combine(
+                    syncIndexingStatus,
+                    vaultReauthSheet,
+                ) { syncIndexingStatus, vaultReauthSheet ->
                     SettingsVaultSlice(
-                        isReindexing = isReindexing,
-                        reindexProgress = reindexProgress,
+                        syncIndexingStatus = syncIndexingStatus,
                         vaultReauthSheet = vaultReauthSheet,
                     )
                 },
@@ -144,8 +146,7 @@ internal object SettingsUiStateFlowCombiner {
                     currentExaApiKey = searchKeys.currentExaApiKey,
                     currentXApiKey = searchKeys.currentXApiKey,
                     xSearchState = searchKeys.xSearchState,
-                    isReindexing = vault.isReindexing,
-                    reindexProgress = vault.reindexProgress,
+                    syncIndexingStatus = vault.syncIndexingStatus,
                     vaultReauthSheet = vault.vaultReauthSheet,
                 )
             }
@@ -225,8 +226,7 @@ internal data class SettingsSearchKeysSlice(
 )
 
 internal data class SettingsVaultSlice(
-    val isReindexing: Boolean,
-    val reindexProgress: Float,
+    val syncIndexingStatus: com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus,
     val vaultReauthSheet: VaultReauthSheetState,
 )
 
@@ -235,7 +235,6 @@ internal data class SettingsSearchAndVaultSlice(
     val currentExaApiKey: String,
     val currentXApiKey: String,
     val xSearchState: XSearchTransientState,
-    val isReindexing: Boolean,
-    val reindexProgress: Float,
+    val syncIndexingStatus: com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus,
     val vaultReauthSheet: VaultReauthSheetState,
 )

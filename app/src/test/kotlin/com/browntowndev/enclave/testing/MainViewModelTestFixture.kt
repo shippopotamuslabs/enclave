@@ -8,7 +8,9 @@ import com.browntowndev.enclave.application.usecase.security.DecryptBiometricDek
 import com.browntowndev.enclave.application.usecase.security.GetBiometricDecryptCipherUseCase
 import com.browntowndev.enclave.application.usecase.security.GetBiometricEncryptCipherUseCase
 import com.browntowndev.enclave.application.usecase.security.StoreBiometricDekUseCase
+import com.browntowndev.enclave.application.usecase.inference.ResumePendingIndexingUseCase
 import com.browntowndev.enclave.application.usecase.security.VaultSessionInteractor
+import com.browntowndev.enclave.core.testing.FakeEmbeddingRegenerationEnqueuePort
 import com.browntowndev.enclave.application.usecase.update.CheckForAppUpdateUseCase
 import com.browntowndev.enclave.application.usecase.update.DismissAppUpdateUseCase
 import com.browntowndev.enclave.core.testing.FakeAuthManager
@@ -51,6 +53,9 @@ class MainViewModelTestFixture {
     val installedAppVersionPort = FakeInstalledAppVersionPort()
     val updateCheckPreferencesPort = FakeUpdateCheckPreferencesPort()
     var clock = TestClock()
+    val embeddingRegenerationEnqueuePort = FakeEmbeddingRegenerationEnqueuePort()
+    val resumePendingIndexingCalls: Int
+        get() = embeddingRegenerationEnqueuePort.resumeCount
 
     fun createViewModel(): MainViewModel {
         val vaultSession =
@@ -67,6 +72,7 @@ class MainViewModelTestFixture {
             loginWithGoogleUseCase = LoginWithGoogleUseCase(authManager),
             initializeModelsUseCase = initializeModelsUseCase,
             vaultSession = vaultSession,
+            resumePendingIndexingUseCase = ResumePendingIndexingUseCase(embeddingRegenerationEnqueuePort),
             getBiometricEncryptCipherUseCase = GetBiometricEncryptCipherUseCase(cipherPort),
             getBiometricDecryptCipherUseCase = GetBiometricDecryptCipherUseCase(cipherPort),
             storeBiometricDekUseCase = StoreBiometricDekUseCase(cipherPort),

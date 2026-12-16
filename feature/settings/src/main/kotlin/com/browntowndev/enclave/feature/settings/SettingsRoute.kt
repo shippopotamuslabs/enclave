@@ -150,6 +150,7 @@ internal fun SettingsRoute(
         onSubmitVaultReauthPassword = viewModel::onSubmitVaultReauthPassword,
         onConfirmAdoptCloudFromSettings = viewModel::onConfirmAdoptCloudFromSettings,
         onCancelVaultReauth = viewModel::onCancelVaultReauth,
+        onRetrySyncClick = viewModel::onRetrySyncAndIndexing,
         onOpenSubscription = openSubscription,
         snackbarHostState = snackbarHostState,
     )

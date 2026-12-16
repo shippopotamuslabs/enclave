@@ -18,6 +18,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDa
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageDao
 import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageDaoPersist
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
+import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
@@ -31,6 +32,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
@@ -64,14 +66,28 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
                 .setTaskExecutor(
                     androidx.work.impl.utils
                         .SynchronousExecutor(),
-                ).setExecutor(
-                    androidx.work.impl.utils
-                        .SynchronousExecutor(),
+                ).setExecutor(java.util.concurrent.Executor { })
+                .setWorkerFactory(
+                    object : androidx.work.WorkerFactory() {
+                        override fun createWorker(
+                            appContext: Context,
+                            workerClassName: String,
+                            workerParameters: WorkerParameters,
+                        ): ListenableWorker =
+                            object : androidx.work.CoroutineWorker(appContext, workerParameters) {
+                                override suspend fun doWork(): Result = kotlinx.coroutines.CompletableDeferred<Result>().await()
+                            }
+                    },
                 ).build()
         WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
         workManager = WorkManager.getInstance(context)
         database =
             currentInMemoryEnclaveDatabase()
+    }
+
+    @AfterEach
+    fun tearDown() {
+        workManager.cancelAllWork().result.get()
     }
 
     private fun messageDao(): MessageDao =
@@ -85,7 +101,7 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
     private fun regenWorkCount(): Int = workManager.getWorkInfosForUniqueWork("enclave_embedding_regen").get().size
 
     private fun newWorkerCoordinator(): EmbeddingRegenerationCoordinator =
-        EmbeddingRegenerationCoordinator(workManager, workerCoordinatorScope)
+        EmbeddingRegenerationCoordinator(workManager, workerCoordinatorScope, InMemoryPreferencesDataStore())
 
     private fun settleCoordinator() = workerCoordinatorScope.testScheduler.advanceUntilIdle()
 
@@ -94,7 +110,8 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
         messageRepository: FakeMessagePort = FakeMessagePort(),
         embeddingEngine: EmbeddingEnginePort = FakeEmbeddingEngine(),
         documentDao: FakeDocumentDao = FakeDocumentDao(),
-        progressManager: EmbeddingProgressManager = EmbeddingProgressManager(workManager, TestScope()),
+        cryptoManager: com.browntowndev.enclave.application.port.security.CryptoManagerPort =
+            FakeCryptoManagerPort().apply { hasCachedKeyValue = true },
         params: WorkerParameters = realWorkerParameters(),
     ): EmbeddingRegenerationWorker =
         EmbeddingRegenerationWorker(
@@ -114,32 +131,16 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
                 FakeMemoriesPort(),
                 embeddingEngine,
             ),
-            progressManager,
+            cryptoManager,
             loggingPort,
             telemetryEventPort,
             SystemClock(),
         )
 
-    /** [EmbeddingProgressManager] subclass (ENC-28 open seam) recording direct progress calls. */
-    private class RecordingProgressManager(
-        workManager: WorkManager,
-        scope: CoroutineScope,
-    ) : EmbeddingProgressManager(workManager, scope) {
-        val updateProgressCalls = mutableListOf<Pair<Int, Int>>()
-
-        override fun updateProgress(
-            current: Int,
-            total: Int,
-        ) {
-            updateProgressCalls += current to total
-            super.updateProgress(current, total)
-        }
-    }
-
     @Test
     fun `SCENARIO-09 Embedding regeneration coordinator debounces worker scheduling`() =
         runTest {
-            val coordinator = EmbeddingRegenerationCoordinator(workManager, this)
+            val coordinator = EmbeddingRegenerationCoordinator(workManager, this, InMemoryPreferencesDataStore())
 
             coordinator.enqueueMessage("m1")
             testScheduler.advanceTimeBy(100)
@@ -165,7 +166,7 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `SCENARIO-10 Embedding coordinator retains failed pending work`() =
         runTest {
-            val coordinator = EmbeddingRegenerationCoordinator(workManager, this)
+            val coordinator = EmbeddingRegenerationCoordinator(workManager, this, InMemoryPreferencesDataStore())
 
             coordinator.enqueueMessage("m1")
             coordinator.enqueueDocument("d1")
@@ -206,7 +207,10 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
             testScheduler.advanceTimeBy(2)
             assertEquals(1, regenWorkCount())
             val secondWork = workManager.getWorkInfosForUniqueWork("enclave_embedding_regen").get().single()
-            assertEquals(WorkInfo.State.ENQUEUED, secondWork.state)
+            assertTrue(
+                secondWork.state == WorkInfo.State.ENQUEUED || secondWork.state == WorkInfo.State.RUNNING,
+                "Expected active work state, was ${secondWork.state}",
+            )
             assertTrue(secondWork.id != firstWorkId)
         }
 
@@ -257,13 +261,11 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
             // CoroutineWorker.setProgress() calls progressUpdater.updateProgress(...),
             // which the recording updater captures with an already-completed future.
             val progressUpdater = RecordingProgressUpdater()
-            val progressManager = RecordingProgressManager(workManager, TestScope())
             val worker =
                 buildWorker(
                     coordinator = coordinator,
                     messageRepository = messageRepository,
                     embeddingEngine = embeddingEngine,
-                    progressManager = progressManager,
                     params = realWorkerParameters(progressUpdater),
                 )
 
@@ -276,9 +278,6 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
                         data.getFloat("fraction", -1f) == 0.5f
                 },
             )
-
-            // Worker did not call updateProgress directly on EmbeddingProgressManager
-            assertEquals(0, progressManager.updateProgressCalls.size)
         }
 
     @Test

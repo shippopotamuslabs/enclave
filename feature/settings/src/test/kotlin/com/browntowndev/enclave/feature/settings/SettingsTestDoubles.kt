@@ -1026,6 +1026,28 @@ class FakeStartCloudSyncListeningUseCase(
     }
 }
 
+class FakeStartInitialSyncUseCase(
+    private val events: MutableList<String>? = null,
+) : com.browntowndev.enclave.application.usecase.security.StartInitialSyncUseCase(
+        com.browntowndev.enclave.core.testing.FakeSyncOrchestrator(),
+        com.browntowndev.enclave.core.testing.FakeEntitlementPort(),
+        com.browntowndev.enclave.core.testing.FakeEmbeddingRegenerationEnqueuePort(),
+    ) {
+    val calls = mutableListOf<Boolean>()
+    var retryCount = 0
+    var result: StartCloudSyncResult = StartCloudSyncResult.Started
+
+    override suspend fun invoke(uploadLocalFirst: Boolean): StartCloudSyncResult {
+        calls += uploadLocalFirst
+        events?.add("startSync")
+        return result
+    }
+
+    override suspend fun retrySyncAndIndexing() {
+        retryCount++
+    }
+}
+
 /** Recording [DeleteAllChatsUseCase] fake (ENC-28). */
 class FakeDeleteAllChatsUseCase : DeleteAllChatsUseCase(FakeChatPort()) {
     var callCount = 0

@@ -46,7 +46,7 @@ class TosSheetTest {
                 bootstrapCloudVaultFromLocalUseCase = bootstrapCloudVaultFromLocalUseCase,
                 createVaultUseCase = createVaultUseCase,
                 unlockVaultFromStoredMetadataUseCase = FakeUnlockVaultFromStoredMetadataUseCase(),
-                startCloudSyncListeningUseCase = FakeStartCloudSyncListeningUseCase(),
+                startInitialSyncUseCase = FakeStartInitialSyncUseCase(),
                 vaultCryptoUseCase = com.browntowndev.enclave.application.usecase.security.VaultCryptoUseCase(cryptoManager),
                 vaultMetadataUseCase = com.browntowndev.enclave.application.usecase.security.VaultMetadataUseCase(vaultMetadataPort),
                 cloudSyncControlUseCase = com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(cloudSyncPort),

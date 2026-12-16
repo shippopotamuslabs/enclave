@@ -46,7 +46,7 @@ class OssLicensesBottomSheetTest {
                     bootstrapCloudVaultFromLocalUseCase = FakeBootstrapCloudVaultFromLocalUseCase(),
                     createVaultUseCase = FakeCreateVaultUseCase(),
                     unlockVaultFromStoredMetadataUseCase = FakeUnlockVaultFromStoredMetadataUseCase(),
-                    startCloudSyncListeningUseCase = FakeStartCloudSyncListeningUseCase(),
+                    startInitialSyncUseCase = FakeStartInitialSyncUseCase(),
                     vaultCryptoUseCase =
                         com.browntowndev.enclave.application.usecase.security.VaultCryptoUseCase(
                             com.browntowndev.enclave.core.testing
@@ -355,8 +355,6 @@ private fun SettingsUiStateFactory.createMinimal(sheetVisibility: SheetVisibilit
         currentExaApiKey = "",
         currentXApiKey = "",
         xSearchState = XSearchTransientState(),
-        isReindexing = false,
-        reindexProgress = 0f,
         vaultReauthSheet = VaultReauthSheetState.Hidden,
         usageSpendSummary =
             com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary(
@@ -520,7 +518,7 @@ private fun buildMinimalViewModel(): SettingsViewModel {
             bootstrapCloudVaultFromLocalUseCase,
             createVaultUseCase,
             FakeUnlockVaultFromStoredMetadataUseCase(),
-            FakeStartCloudSyncListeningUseCase(),
+            FakeStartInitialSyncUseCase(),
             com.browntowndev.enclave.application.usecase.security
                 .VaultCryptoUseCase(cryptoManager),
             com.browntowndev.enclave.application.usecase.security

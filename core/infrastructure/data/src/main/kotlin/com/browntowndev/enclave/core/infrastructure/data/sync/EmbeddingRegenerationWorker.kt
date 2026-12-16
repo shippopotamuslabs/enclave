@@ -2,8 +2,10 @@ package com.browntowndev.enclave.core.infrastructure.data.sync
 
 import android.content.Context
 import androidx.hilt.work.HiltWorker
+import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.inference.RegenerateEmbeddingsUseCase
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
@@ -12,7 +14,7 @@ import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailure
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.genericOperationErrorType
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.error.EmbeddingModelNotReadyException
 import com.browntowndev.enclave.domain.util.Clock
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -20,11 +22,8 @@ import kotlinx.coroutines.CancellationException
 
 /**
  * Thin driving adapter (ENC-522): drains pending embedding batches via
- * [RegenerateEmbeddingsUseCase], forwarding progress to WorkManager.
- * Batch queue mechanics stay with [EmbeddingRegenerationCoordinator]
- * (same-module scheduling state, not a port).
- * Operation-outcome emission (ENC-842) follows the ENC-834 wrapper
- * pattern: exactly one outcome per invocation.
+ * [RegenerateEmbeddingsUseCase], forwarding progress to WorkManager and a persistent
+ * foreground notification. Batch queue mechanics stay with [EmbeddingRegenerationCoordinator].
  */
 @HiltWorker
 class EmbeddingRegenerationWorker
@@ -34,35 +33,48 @@ class EmbeddingRegenerationWorker
         @Assisted params: WorkerParameters,
         private val coordinator: EmbeddingRegenerationCoordinator,
         private val regenerateEmbeddingsUseCase: RegenerateEmbeddingsUseCase,
-        private val progressManager: EmbeddingProgressManager,
+        private val cryptoManager: CryptoManagerPort,
         private val loggingPort: LoggingPort,
         private val telemetryEventPort: TelemetryEventPort,
         private val clock: Clock,
     ) : TelemetryCoroutineWorker(context, params, telemetryEventPort, loggingPort, clock) {
         override val telemetryOperationName: String = OPERATION_NAME
         override val telemetryTag: String = TAG
-
         override val telemetryRetryFallbackMessage: String = "embedding_retry"
-
         override val telemetryFailureFallbackMessage: String = "embedding_failed"
 
         companion object {
             private const val TAG = "EmbeddingRegenerationWorker"
             const val OPERATION_NAME = "embedding.regeneration"
+            const val KEY_CURRENT = "current"
+            const val KEY_TOTAL = "total"
+            const val KEY_FRACTION = "fraction"
+            const val KEY_ERROR = "error"
+            private const val MAX_RETRY_ATTEMPTS = 3
+            private const val NOTIFICATION_UPDATE_INTERVAL_MS = 500L
+        }
+
+        override suspend fun getForegroundInfo(): ForegroundInfo {
+            SyncForegroundNotificationHelper.ensureChannel(applicationContext)
+            return SyncForegroundNotificationHelper.buildForegroundInfo(
+                context = applicationContext,
+                notificationId = SyncForegroundNotificationHelper.EMBEDDING_INDEXING_NOTIFICATION_ID,
+                title = "Indexing Enclave data",
+                text = "Indexing messages and memories...",
+            )
         }
 
         override suspend fun runWork(recorder: WorkerFailureRecorder): WorkerRunResult {
-            // Coordinator/progress calls sit outside runPendingBatch's
-            // guard: wrap the whole body so their failures record a
-            // bounded failure and retry instead of escaping doWork,
-            // and guard the finally calls so they cannot mask an
-            // in-flight cancellation or replace the batch result (ENC-842).
+            if (!cryptoManager.hasCachedKey()) {
+                loggingPort.info(TAG, "Deferring embedding indexing while vault is locked")
+                runGuardedCleanup { coordinator.deferPending() }
+                return WorkerRunResult.success()
+            }
+
             try {
-                progressManager.setReindexing(true)
                 return try {
                     drainPendingBatches(recorder)
                 } finally {
-                    runGuardedCleanup { progressManager.setReindexing(coordinator.hasPendingWork()) }
                     runGuardedCleanup { coordinator.onWorkerFinished() }
                 }
             } catch (e: CancellationException) {
@@ -70,18 +82,31 @@ class EmbeddingRegenerationWorker
             } catch (e: Exception) {
                 val errorType = e.genericOperationErrorType()
                 recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
-                return WorkerRunResult.retry()
+                return if (runAttemptCount < MAX_RETRY_ATTEMPTS) {
+                    WorkerRunResult.retry()
+                } else {
+                    runGuardedCleanup { coordinator.markTerminallyFailed() }
+                    WorkerRunResult.failure(workDataOf(KEY_ERROR to (e.message ?: "Indexing failed")))
+                }
             }
         }
 
         private suspend fun drainPendingBatches(recorder: WorkerFailureRecorder): WorkerRunResult {
-            var pending = coordinator.consumePending()
-            while (!pending.isEmpty()) {
-                if (!runPendingBatch(recorder, pending)) {
-                    return WorkerRunResult.retry()
-                }
-                pending = coordinator.consumePending()
+            var pending = coordinator.consumePending(includePersistedFallback = true)
+            if (pending.isEmpty()) {
+                coordinator.markCompletedIfIdle()
+                return WorkerRunResult.success()
             }
+
+            SyncForegroundNotificationHelper.ensureChannel(applicationContext)
+            trySetSyncForeground(getForegroundInfo(), loggingPort, TAG)
+
+            while (!pending.isEmpty()) {
+                val batchResult = runPendingBatch(recorder, pending)
+                if (batchResult != null) return batchResult
+                pending = coordinator.consumePending(includePersistedFallback = false)
+            }
+            coordinator.markCompletedIfIdle()
             return WorkerRunResult.success()
         }
 
@@ -95,11 +120,13 @@ class EmbeddingRegenerationWorker
             }
         }
 
+        @Suppress("ReturnCount")
         private suspend fun runPendingBatch(
             recorder: WorkerFailureRecorder,
             pending: PendingWork,
-        ): Boolean =
+        ): WorkerRunResult? =
             try {
+                var lastNotificationUpdateMs = 0L
                 regenerateEmbeddingsUseCase(
                     fullScanPending = pending.fullScanPending,
                     messageIds = pending.messageIds,
@@ -111,21 +138,50 @@ class EmbeddingRegenerationWorker
                     onProgress = { current, total, fraction ->
                         setProgress(
                             workDataOf(
-                                "current" to current,
-                                "total" to total,
-                                "fraction" to fraction,
+                                KEY_CURRENT to current,
+                                KEY_TOTAL to total,
+                                KEY_FRACTION to fraction,
                             ),
                         )
+                        val now = clock.currentTimeMillis()
+                        if (current == 0 || current == total || now - lastNotificationUpdateMs >= NOTIFICATION_UPDATE_INTERVAL_MS) {
+                            lastNotificationUpdateMs = now
+                            val text =
+                                if (total > 0) {
+                                    "Indexing items ($current/$total)..."
+                                } else {
+                                    "Indexing messages and memories..."
+                                }
+                            trySetSyncForeground(
+                                SyncForegroundNotificationHelper.buildForegroundInfo(
+                                    context = applicationContext,
+                                    notificationId = SyncForegroundNotificationHelper.EMBEDDING_INDEXING_NOTIFICATION_ID,
+                                    title = "Indexing Enclave data",
+                                    text = text,
+                                    progressFraction = if (total > 0) fraction else null,
+                                ),
+                                loggingPort,
+                                TAG,
+                            )
+                        }
                     },
                 )
-                true
+                null
             } catch (c: CancellationException) {
                 throw c
+            } catch (e: EmbeddingModelNotReadyException) {
+                loggingPort.info(TAG, "Deferring embedding indexing until embedding model is installed: ${e.message}")
+                WorkerRunResult.success()
             } catch (e: Exception) {
                 loggingPort.error(TAG, "Embedding regeneration failed", e)
-                coordinator.markFailed(pending)
                 val errorType = e.genericOperationErrorType()
                 recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
-                false
+                if (runAttemptCount < MAX_RETRY_ATTEMPTS) {
+                    coordinator.markFailed(pending)
+                    WorkerRunResult.retry()
+                } else {
+                    runGuardedCleanup { coordinator.markTerminallyFailed() }
+                    WorkerRunResult.failure(workDataOf(KEY_ERROR to (e.message ?: "Indexing failed")))
+                }
             }
     }
