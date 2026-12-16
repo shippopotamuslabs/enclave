@@ -5,9 +5,11 @@
 # For more details, see
 #   http://developer.android.com/guide/developing/tools/proguard.html
 
-# Retain line numbers for Crashlytics stack traces while hiding original source file names.
+# ENC-912: the never-rename policy (-dontobfuscate) lives in
+# config/proguard/dont-obfuscate.pro, referenced from app/build.gradle.kts.
+
+# Retain source file names and line numbers for stack traces.
 -keepattributes SourceFile,LineNumberTable
--renamesourcefileattribute SourceFile
 
 # Strip verbose, debug, and info Android log calls from release bytecode.
 -assumenosideeffects class android.util.Log {
@@ -29,15 +31,12 @@
 -keep class com.browntowndev.enclave.core.agent.** { *; }
 -keep class com.browntowndev.enclave.core.docgen.** { *; }
 
-# JNI native library wrappers (llama-android, local-image-gen-android, whisper-android).
-# JniLlamaEngine lives in core.infrastructure.inference.llama (ENC-276); its
-# 11 private external fun native* bind to Java_..._JniLlamaEngine_* exports in
-# llama-jni.cpp, and NativeTokenCallback methods are looked up by name from
-# native code (GetMethodID), so neither class nor members may be renamed (ENC-643).
--keep class com.browntowndev.enclave.core.infrastructure.inference.llama.** { *; }
--keep class com.browntowndev.enclave.core.infrastructure.inference.llama.JniLlamaEngine { *; }
--keep class com.browntowndev.enclave.core.infrastructure.inference.llama.NativeTokenCallback { *; }
--keep class com.browntowndev.enclave.localimagegen.** { *; }
+# JNI native library wrappers.
+# The llama keeps ship via :core:infrastructure:inference consumer rules and
+# the localimagegen keep via :local-image-gen-android consumer rules; both
+# owning modules carry their keep contract (ENC-643). whisper-android is a
+# vendored composite build with no consumer rules of its own to ship, so its
+# keep stays here.
 -keep class com.whispercpp.** { *; }
 
 # ONNX Runtime JNI callbacks (ENC-870).

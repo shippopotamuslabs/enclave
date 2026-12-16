@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ENC-912: resource shrinking is on for release. FirebaseGoogleAuthManager
+     looks this generated string up by name via getIdentifier, which the
+     shrinker cannot see, so keep it explicitly. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@string/default_web_client_id" />
