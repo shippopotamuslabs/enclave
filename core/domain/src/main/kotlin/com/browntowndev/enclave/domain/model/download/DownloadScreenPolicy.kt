@@ -58,7 +58,13 @@ data class DownloadScreenPlan(
  */
 object DownloadScreenPlanner {
     fun buildPlan(modelsResult: DownloadModelsResult): DownloadScreenPlan {
-        val optionalAssets = modelsResult.modelsToDownload.filterNot { it.metadata.requirement.isEssential }
+        // Startup results carry optionals in `optionalModelsToDownload` (demand is
+        // essentials-only, ENC-910); unfiltered results carry them in
+        // `modelsToDownload`. Union both sources so either shape offers them.
+        val optionalAssets =
+            (modelsResult.modelsToDownload + modelsResult.optionalModelsToDownload)
+                .filterNot { it.metadata.requirement.isEssential }
+                .distinctBy { it.metadata.sha256.lowercase() }
         val essentialModelsResult = DownloadModelsResultFilter.retainEssentialsOnly(modelsResult)
         val qnnUtilityLookup =
             QnnPackResolution.buildUtilityLookup(modelsResult.utilityAssets + optionalAssets)
@@ -103,7 +109,8 @@ object DownloadScreenPlanner {
             targetAssets.size == modelsResult.modelsToDownload.size &&
                 modelsResult.modelsToDownload.all { it.metadata.sha256.lowercase() in targetShas } &&
                 modelsResult.allModels.values.all { it.metadata.sha256.lowercase() in targetShas } &&
-                modelsResult.utilityAssets.all { it.metadata.sha256.lowercase() in targetShas }
+                modelsResult.utilityAssets.all { it.metadata.sha256.lowercase() in targetShas } &&
+                modelsResult.optionalModelsToDownload.all { it.metadata.sha256.lowercase() in targetShas }
         if (allAssetsMatch) {
             return modelsResult
         }
@@ -112,14 +119,35 @@ object DownloadScreenPlanner {
                 .flatMap { asset -> asset.metadata.requiredArtifacts().map { it.localFileName } }
                 .toSet()
         val scan = modelsResult.scanResult
-        val slicedMissing = scan.missingModels.filter { it.metadata.sha256.lowercase() in targetShas }
+        // Startup results strip optionals from the scan (ENC-910): carried optionals are
+        // known-missing, so restore them as missing for progress init. Targets already
+        // reflected in the scan keep the scan's verdict untouched.
+        val carriedMissing =
+            targetAssets.filter { target ->
+                modelsResult.optionalModelsToDownload.any {
+                    it.metadata.sha256.equals(target.metadata.sha256, ignoreCase = true)
+                }
+            }
+        val slicedMissing =
+            (scan.missingModels.filter { it.metadata.sha256.lowercase() in targetShas } + carriedMissing)
+                .distinctBy { it.metadata.sha256.lowercase() }
         val slicedInvalid = scan.invalidModels.filter { it.metadata.sha256.lowercase() in targetShas }
         val slicedLocalZips = scan.localZipInstallModels.filter { it.metadata.sha256.lowercase() in targetShas }
         val slicedPartials = scan.partialDownloads.filterKeys { it in targetFileNames }
+        val slicedAllModels = modelsResult.allModels.filterValues { it.metadata.sha256.lowercase() in targetShas }
+        val slicedUtilityAssets =
+            (modelsResult.utilityAssets.filter { it.metadata.sha256.lowercase() in targetShas } +
+                targetAssets.filter { asset ->
+                    val sha = asset.metadata.sha256.lowercase()
+                    slicedAllModels.values.none { it.metadata.sha256.lowercase() == sha } &&
+                        modelsResult.utilityAssets.none { it.metadata.sha256.lowercase() == sha }
+                })
+                .distinctBy { it.metadata.sha256.lowercase() }
         return modelsResult.copy(
-            allModels = modelsResult.allModels.filterValues { it.metadata.sha256.lowercase() in targetShas },
-            utilityAssets = modelsResult.utilityAssets.filter { it.metadata.sha256.lowercase() in targetShas },
+            allModels = slicedAllModels,
+            utilityAssets = slicedUtilityAssets,
             modelsToDownload = targetAssets.distinctBy { it.metadata.sha256.lowercase() },
+            optionalModelsToDownload = emptyList(),
             scanResult =
                 ModelScanResult(
                     missingModels = slicedMissing,

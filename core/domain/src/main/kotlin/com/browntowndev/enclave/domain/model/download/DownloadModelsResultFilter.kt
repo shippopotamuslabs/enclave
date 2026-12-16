@@ -37,6 +37,10 @@ object DownloadModelsResultFilter {
                 result.availableToRedownload.filter { asset ->
                     asset.metadata.sha256 !in packMemberShas
                 },
+            optionalModelsToDownload =
+                result.optionalModelsToDownload.filter { asset ->
+                    asset.metadata.sha256 !in packMemberShas
+                },
             imageGenerationPackMemberSha256s =
                 when (slot) {
                     ModelType.IMAGE_GENERATION -> packMemberShas
@@ -55,6 +59,12 @@ object DownloadModelsResultFilter {
      * `utilityAssets`, `modelsToDownload`, and `scanResult`). Optional assets
      * (local chat models, local image packs/QNN weights) never gate startup or
      * auto-start downloads in any state (ENC-855 rules 1 & 2).
+     *
+     * The stripped non-essential `modelsToDownload` assets are carried over in
+     * `optionalModelsToDownload` (ENC-910) so the download screen can still offer
+     * them per pack on an explicit Download tap; they stay out of every demand
+     * field above. Idempotent: re-applying unions the already-carried optionals
+     * with any still-present non-essential demand, distinct by SHA-256.
      *
      * Deliberately preserves `availableToRedownload` and pack-member SHA sets for
      * downstream Settings / catalog consumers, and preserves `scanResult.directoryError`.
@@ -83,11 +93,15 @@ object DownloadModelsResultFilter {
                         essentialPartial.isEmpty() &&
                         essentialLocalZips.isEmpty(),
             )
+        val carriedOptionals =
+            (result.optionalModelsToDownload + result.modelsToDownload.filterNot { it.metadata.requirement.isEssential })
+                .distinctBy { it.metadata.sha256.lowercase() }
         return result.copy(
             allModels = essentialSlotModels,
             utilityAssets = essentialUtilities,
             modelsToDownload = essentialDownloadAssets,
             scanResult = essentialScan,
+            optionalModelsToDownload = carriedOptionals,
         )
     }
 }

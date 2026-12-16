@@ -103,6 +103,36 @@ class DownloadModelsResultTest {
         assertEquals(listOf(chat), filtered.availableToRedownload)
         assertEquals(setOf("gen-sha"), filtered.imageGenerationPackMemberSha256s)
         assertEquals(setOf(juggernaut.metadata.sha256), filtered.imageEditPackMemberSha256s)
+        // Stripped optionals are carried, not discarded (ENC-910), and re-applying is idempotent.
+        // The juggernaut diffusion and QNN utility fixtures share a SHA-256, so they dedupe to one.
+        assertEquals(listOf(chat, juggernaut), filtered.optionalModelsToDownload)
+        assertEquals(
+            filtered.optionalModelsToDownload,
+            DownloadModelsResultFilter.retainEssentialsOnly(filtered).optionalModelsToDownload,
+        )
+    }
+
+    @Test
+    fun `excludePackMembersForSlot strips suppressed members from carried optionals`() {
+        val juggernaut = ModelPackTestFixtures.juggernautDiffusionAsset()
+        val chat = optionalChatAsset()
+        val result =
+            DownloadModelsResult(
+                allModels = emptyMap(),
+                modelsToDownload = emptyList(),
+                scanResult =
+                    ModelScanResult(
+                        missingModels = emptyList(),
+                        partialDownloads = emptyMap(),
+                        allValid = true,
+                    ),
+                optionalModelsToDownload = listOf(juggernaut, chat),
+                imageEditPackMemberSha256s = setOf(juggernaut.metadata.sha256),
+            )
+
+        val filtered = DownloadModelsResultFilter.excludePackMembersForSlot(ModelType.IMAGE_EDIT, result)
+
+        assertEquals(listOf(chat), filtered.optionalModelsToDownload)
     }
 
     @Test
@@ -128,6 +158,8 @@ class DownloadModelsResultTest {
         assertTrue(filtered.scanResult.partialDownloads.isEmpty())
         assertTrue(filtered.scanResult.allValid)
         assertFalse(filtered.hasMissingEssentials)
+        // Optionals-only demand still carries the optional for the download-screen offer.
+        assertEquals(listOf(juggernaut), filtered.optionalModelsToDownload)
     }
 
     @Test

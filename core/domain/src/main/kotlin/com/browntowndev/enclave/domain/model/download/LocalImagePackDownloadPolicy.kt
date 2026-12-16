@@ -44,6 +44,8 @@ object LocalImagePackDownloadPolicy {
     /**
      * Applies slot download suppression (when directory creation succeeded) followed by
      * essentials-only filtering so startup demand never includes optional packs or models.
+     * Stripped optionals are carried in `optionalModelsToDownload` for the download
+     * screen's per-pack offer (ENC-910); they remain outside startup demand.
      */
     fun applyStartupDownloadPolicy(
         result: DownloadModelsResult,

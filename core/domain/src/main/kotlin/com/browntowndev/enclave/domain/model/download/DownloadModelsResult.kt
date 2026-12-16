@@ -13,6 +13,14 @@ data class DownloadModelsResult(
     val modelsToDownload: List<LocalModelAsset>,
     val scanResult: ModelScanResult,
     /**
+     * Missing non-essential assets carried for the download screen's optional-pack offer
+     * (ENC-910). Startup demand ([modelsToDownload], [allModels], [utilityAssets]) stays
+     * essentials-only via `DownloadModelsResultFilter.retainEssentialsOnly`, which moves
+     * the stripped optionals here instead of discarding them. These assets never gate
+     * entry, never auto-start, and are downloaded only on an explicit per-pack Download tap.
+     */
+    val optionalModelsToDownload: List<LocalModelAsset> = emptyList(),
+    /**
      * Models that were previously downloaded but soft-deleted by the user.
      * These are available for re-download and should be shown in the UI
      * as "Available for Download" (separate from "Needs Download").
