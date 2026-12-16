@@ -43,6 +43,13 @@ classification). This file keeps Enclave examples and enforcement only.
   Zero allowlist; no site `@Suppress` and no
   `ForbiddenBlanketSuppression` exemption. Domain and infrastructure
   state are out of scope.
+- `ForbiddenNonLifecycleCollectAsState` (ENC-899): `app`, `feature`, and
+  `:core:presentation:ui` `src/main` call `collectAsStateWithLifecycle()`,
+  not `collectAsState()`. Zero allowlist.
+- `ForbiddenSharedFlowForEvents` (ENC-899): ViewModels do not use
+  `SharedFlow`, `MutableSharedFlow`, or `asSharedFlow()`. One-shot events
+  use `Channel(BUFFERED)` and `receiveAsFlow()`. `StateFlow` stays allowed.
+  Zero allowlist.
 - Tests: JUnit 5 + Turbine + fakes from `:core:support:testing`
   (`UNIT_TESTING.md`). MockK only at third-party SDK boundaries with
   `@Suppress` + one-line justification; never `verify` in ViewModel tests.

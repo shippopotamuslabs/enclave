@@ -1,7 +1,13 @@
 package com.browntowndev.enclave.detekt
 
+import org.jetbrains.kotlin.psi.KtCallExpression
+import org.jetbrains.kotlin.psi.KtConstructorCalleeExpression
+import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtImportDirective
+import org.jetbrains.kotlin.psi.KtNameReferenceExpression
+import org.jetbrains.kotlin.psi.KtNullableType
+import org.jetbrains.kotlin.psi.KtUserType
 
 /**
  * Shared import-directive resolution (ENC-894). Each rule keeps its own
@@ -67,4 +73,27 @@ internal object ImportDirectiveResolution {
     }
 
     private const val FLOW_PACKAGE_FQ = "kotlinx.coroutines.flow"
+}
+
+/**
+ * Simple name of a call, including an import alias and a constructor callee.
+ * Pair with [ImportDirectiveResolution.localCalleeNames] for the names in scope.
+ */
+internal fun KtCallExpression.referencedCalleeName(): String? {
+    val callee = calleeExpression ?: return null
+    return when (callee) {
+        is KtNameReferenceExpression -> callee.getReferencedName()
+        is KtDotQualifiedExpression ->
+            (callee.selectorExpression as? KtNameReferenceExpression)?.getReferencedName()
+        is KtConstructorCalleeExpression -> constructorTypeName(callee)
+        else -> null
+    }
+}
+
+private fun constructorTypeName(callee: KtConstructorCalleeExpression): String? {
+    var type = callee.typeReference?.typeElement
+    while (type is KtNullableType) {
+        type = type.innerType
+    }
+    return (type as? KtUserType)?.referencedName
 }

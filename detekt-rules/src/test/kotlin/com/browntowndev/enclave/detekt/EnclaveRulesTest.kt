@@ -9,9 +9,9 @@ import java.nio.file.Files
 
 class EnclaveRulesTest {
     @Test
-    fun provider_registersAllTwentyNineRules() {
+    fun provider_registersAllThirtyOneRules() {
         val ruleSet = EnclaveRuleSetProvider().instance(Config.empty)
-        assertEquals(29, ruleSet.rules.size)
+        assertEquals(31, ruleSet.rules.size)
         assertEquals("enclave", ruleSet.id)
         val ruleIds = ruleSet.rules.map { it.ruleId }.toSet()
         assertTrue(ForbiddenSharedGraphViewModel.RULE_ID in ruleIds)
@@ -22,6 +22,8 @@ class EnclaveRulesTest {
         assertTrue(ForbiddenThreadSleepAndGlobalScope.RULE_ID in ruleIds)
         assertTrue(ForbiddenMutableUiState.RULE_ID in ruleIds)
         assertTrue(ForbiddenAndroidTypesInUiState.RULE_ID in ruleIds)
+        assertTrue(ForbiddenNonLifecycleCollectAsState.RULE_ID in ruleIds)
+        assertTrue(ForbiddenSharedFlowForEvents.RULE_ID in ruleIds)
     }
 
     @Test
