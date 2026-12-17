@@ -432,7 +432,10 @@ class ChatInferenceRequestPreparerTest {
             assertTrue(catalogNames.contains(ToolDefinition.GET_MESSAGE_CONTEXT.name))
             assertTrue(request.options.toolingEnabled)
             assertFalse(request.options.activeTools.any { it.name == ToolDefinition.WEB_SEARCH.name })
-            assertFalse(request.options.systemPrompt?.contains("# CONVERSATION MEMORY TOOLS") == true)
+            // ENC-975: the memory family hint is catalog-gated (search_chat_history is
+            // always eligible) and compact-surviving, unlike the pre-975 deferred note.
+            assertTrue(request.options.systemPrompt?.contains("# CONVERSATION MEMORY TOOLS") == true)
+            assertFalse(request.options.systemPrompt?.contains("The current chat ID is") == true)
         }
 
     @Test
@@ -573,7 +576,10 @@ class ChatInferenceRequestPreparerTest {
             assertFalse(request.options.systemPrompt?.contains("PSYCHOLOGICAL PROFILE") == true)
             assertFalse(request.options.systemPrompt?.contains("Avoids vulnerability.") == true)
             assertFalse(request.options.systemPrompt?.contains("# ACTIVE TOOL EXAMPLES:") == true)
-            assertFalse(request.options.systemPrompt?.contains("# CONVERSATION MEMORY TOOLS") == true)
+            // ENC-975: family hints survive compaction; only the volatile chat-id line
+            // (pre-975 deferred-note behavior) is dropped from the compact prompt.
+            assertTrue(request.options.systemPrompt?.contains("# CONVERSATION MEMORY TOOLS") == true)
+            assertFalse(request.options.systemPrompt?.contains("The current chat ID is") == true)
             assertTrue(request.options.systemPrompt?.contains("# TOOL DISCOVERY:") == true)
         }
 

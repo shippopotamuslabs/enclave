@@ -441,6 +441,9 @@ data class ToolDefinition(
                         "A null next_token means no further pages. search_text filters by keyword (search API).",
                 parametersClass = XUserTweetsParams::class,
                 displayName = "Searching X User's Tweets...",
+                // ENC-975: pins the hint's "list a user's recent tweets" activation term
+                // to this tool over search_x_recent at shipped BM25 thresholds.
+                catalogAliases = listOf("list_user_tweets"),
                 disclosureMode = ToolDisclosureMode.DISCLOSE_ON_DEMAND,
             )
 

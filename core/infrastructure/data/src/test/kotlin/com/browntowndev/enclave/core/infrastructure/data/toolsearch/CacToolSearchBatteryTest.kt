@@ -1,23 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.toolsearch
 
-import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
-import com.browntowndev.enclave.domain.model.inference.ToolSearchThresholds
 import com.browntowndev.enclave.domain.util.ToolDiscoveryInstruction
-import com.browntowndev.enclave.domain.search.ToolBm25Index
-import com.browntowndev.enclave.domain.search.ToolCosineSimilarity
-import com.browntowndev.enclave.domain.search.toSearchDocument
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import org.junit.jupiter.api.Assertions.assertAll
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
@@ -26,107 +11,25 @@ import org.junit.jupiter.api.Test
  * ToolDefinition descriptions (the same entries the preparer ships). Every
  * query must activate its expected tool at the shipped thresholds
  * (TAU_BM25 1.5 / TAU_EMBED 0.55, domain ToolSearchThresholds) — a threshold
- * change requires before/after scores recorded on ENC-396.
+ * change requires before/after scores recorded on ENC-396. Resolution and
+ * assertion plumbing live in [ToolSearchBatteryHarness].
  */
 class CacToolSearchBatteryTest {
-    private val resolver = ToolSearchResolverImpl()
-
-    private val codingDefinitions = ToolDefinition.ALL_TOOLS.filter { it.name in CODING_NAMES }
-    private val catalog = codingDefinitions.map { it.catalogEntry() }
-    private val documents = catalog.map { it.toSearchDocument() }
-    private val embeddingsByToolName =
-        codingDefinitions.mapIndexed { index, definition -> definition.name to unitVector(index) }.toMap()
-
-    private fun snapshot(): ToolSearchIndexSnapshot =
-        ToolSearchIndexSnapshot(
-            documents = documents,
-            bm25 = ToolBm25Index.build(documents),
-            embeddingsByToolName = embeddingsByToolName,
+    private val harness =
+        ToolSearchBatteryHarness(
+            ToolDefinition.ALL_TOOLS.filter { it.name in CODING_NAMES },
         )
-
-    private fun unitVector(dim: Int): FloatArray {
-        val vector = FloatArray(ToolSearchThresholds.EMBEDDING_DIMENSION)
-        vector[dim] = 1.0f
-        return ToolCosineSimilarity.l2Normalize(vector)
-    }
-
-    private suspend fun resolve(
-        query: String,
-        embeddingEngine: FakeEmbeddingEngine,
-    ): JsonObject =
-        Json
-            .parseToJsonElement(
-                resolver
-                    .resolve(
-                        query = query,
-                        limit = 5,
-                        toolCatalog = catalog,
-                        activeTools = listOf(ToolDefinition.SEARCH_TOOLS),
-                        searchIndex = snapshot(),
-                        embeddingEngine = embeddingEngine,
-                        strategy = ToolCallStrategy.JSON_XML_ENVELOPE,
-                    ).resultJson,
-            ).jsonObject
-
-    private fun firstMatchName(json: JsonObject): String? =
-        json["matches"]
-            ?.jsonArray
-            ?.firstOrNull()
-            ?.jsonObject
-            ?.get("name")
-            ?.jsonPrimitive
-            ?.content
-
-    private fun activatedNames(json: JsonObject): List<String> =
-        json["activated_tools"]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }
 
     @Test
     fun `bm25 battery queries activate the expected coding tool`() =
         runTest {
-            BM25_CASES.forEach { (query, expected) ->
-                val embeddingEngine = FakeEmbeddingEngine()
-                val json = resolve(query, embeddingEngine)
-                assertAll(
-                    {
-                        assertEquals(expected, firstMatchName(json), "query: " + query + " result: " + json)
-                    },
-                    {
-                        assertTrue(
-                            activatedNames(json).contains(expected),
-                            "query: " + query + " activated: " + activatedNames(json),
-                        )
-                    },
-                    {
-                        assertTrue(
-                            embeddingEngine.queries.isEmpty(),
-                            "BM25 case fell back to embedding for query: " + query,
-                        )
-                    },
-                )
-            }
+            harness.assertBm25Cases(BM25_CASES)
         }
 
     @Test
     fun `embedding battery queries activate the expected coding tool via fallback`() =
         runTest {
-            EMBEDDING_CASES.forEach { (query, expected) ->
-                val embeddingEngine = FakeEmbeddingEngine()
-                val expectedIndex = codingDefinitions.indexOfFirst { it.name == expected }
-                embeddingEngine.embeddingsByText[query] = unitVector(expectedIndex)
-                val json = resolve(query, embeddingEngine)
-                assertAll(
-                    {
-                        assertEquals(expected, firstMatchName(json), "query: " + query + " result: " + json)
-                    },
-                    {
-                        assertTrue(
-                            activatedNames(json).contains(expected),
-                            "query: " + query + " activated: " + activatedNames(json),
-                        )
-                    },
-                    { assertEquals(listOf(query), embeddingEngine.queries) },
-                )
-            }
+            harness.assertEmbeddingCases(EMBEDDING_CASES)
         }
 
     private companion object {
