@@ -118,7 +118,7 @@ class RustLoopInferenceService(
     private var hasBeenOfflineInSession = false
 
     private val transcriptBuilder =
-        RustLoopTranscriptBuilder(committedInferenceTranscripts, conversationHistory)
+        RustLoopTranscriptBuilder(committedInferenceTranscripts)
     private val compactionSummarizerDelegate =
         RustLoopCompactionSummarizer(
             provider = provider,
@@ -164,7 +164,7 @@ class RustLoopInferenceService(
                 if (options.hasUntrustedContext || options.includedFiles.isNotEmpty() || prompt.contains("File attached:")) {
                     taintTracker.markUntrustedExternalContent()
                 }
-                val history = transcriptBuilder.buildHistory(options.chatId)
+                val history = transcriptBuilder.buildHistory(options.chatId, conversationHistory.toList())
                 val userContent = buildUserContent(prompt, options)
                 val initialMessages = history + listOf(ChatMessage(Role.USER, userContent))
                 val config = buildAgentLoopConfig(options, compactionSummarizerDelegate.resolveUtilitySummarizerCapability())

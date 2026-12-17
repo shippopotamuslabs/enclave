@@ -15,17 +15,19 @@ import kotlinx.serialization.json.put
  * the history read-back, the per-turn provider transcript, and the fallback
  * transcript used when a turn produced no provider transcript. Extracted
  * verbatim from RustLoopInferenceService (ENC-795); the service owns the
- * conversation-history state and passes the shared list in.
+ * conversation-history state and passes a snapshot of it in.
  */
 internal class RustLoopTranscriptBuilder(
     private val committedInferenceTranscripts: CommittedInferenceTranscriptPort,
-    private val conversationHistory: MutableList<ChatMessage>,
 ) {
-    fun buildHistory(chatId: ChatId?): List<ChatMessage> =
+    fun buildHistory(
+        chatId: ChatId?,
+        fallbackHistory: List<ChatMessage>,
+    ): List<ChatMessage> =
         chatId
             ?.let(committedInferenceTranscripts::get)
             ?.takeIf { it.isNotEmpty() }
-            ?: conversationHistory.toList()
+            ?: fallbackHistory
 
     fun buildProviderTranscript(
         sessionMessages: List<AgentLoopMessage>,
