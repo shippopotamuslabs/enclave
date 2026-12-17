@@ -9,6 +9,7 @@ import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ExtractDepth
+import com.browntowndev.enclave.domain.model.inference.LiteRtNativeToolNames
 import com.browntowndev.enclave.domain.model.inference.ExtractFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.SearchChatHistoryParams
@@ -134,6 +135,26 @@ class ConversationManagerImplToolsTest {
                     },
             )
         }
+
+    @Test
+    fun `buildToolList builds exactly one toolset for each CALLABLE name and none for any other tool`() {
+        // ENC-985: LiteRtNativeToolNames.CALLABLE (domain) and the toolset
+        // branches in LiteRtNativeToolsets must never drift apart.
+        val toolContext = createToolContext()
+
+        LiteRtNativeToolNames.CALLABLE.forEach { name ->
+            val toolsets = LiteRtNativeToolsets.buildToolList(listOf(name), toolContext)
+            assertEquals(1, toolsets.size, "$name should build exactly one native toolset")
+        }
+
+        val allAtOnce = LiteRtNativeToolsets.buildToolList(LiteRtNativeToolNames.CALLABLE.toList(), toolContext)
+        assertEquals(LiteRtNativeToolNames.CALLABLE.size, allAtOnce.size)
+
+        ToolDefinition.ALL_TOOLS.map { it.name }.filter { it !in LiteRtNativeToolNames.CALLABLE }.forEach { name ->
+            val toolsets = LiteRtNativeToolsets.buildToolList(listOf(name), toolContext)
+            assertTrue(toolsets.isEmpty(), "$name is not LiteRT-native callable and must build no toolset")
+        }
+    }
 
     @Test
     fun `buildToolList order is deterministic across activation orderings for cache stability`() {

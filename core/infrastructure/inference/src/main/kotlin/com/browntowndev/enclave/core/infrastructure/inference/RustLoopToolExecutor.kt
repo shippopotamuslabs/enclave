@@ -44,16 +44,11 @@ private const val CONTEXT_REFERENCE_NOT_FOUND_JSON =
 private const val OUTBOUND_TOOL_BLOCKED_JSON =
     """{"error":"outbound_tool_blocked","reason":"User declined outbound network request after private vault access."}"""
 
+// Composed from the named family groupings on ToolDefinition (ENC-985).
 private val INTERNET_DEPENDENT_TOOL_NAMES =
-    setOf(
-        ToolDefinition.WEB_SEARCH.name,
-        ToolDefinition.WEB_EXTRACT.name,
-        ToolDefinition.X_SEARCH.name,
-        ToolDefinition.X_GET_THREAD.name,
-        ToolDefinition.X_TRENDING.name,
-        ToolDefinition.X_USER_TWEETS.name,
-        ToolDefinition.X_MENTION_SEARCH.name,
-    ) + ToolDefinition.CODING_TOOL_NAME_SET
+    ToolDefinition.WEB_TOOL_NAME_SET +
+        ToolDefinition.X_TOOL_NAME_SET +
+        ToolDefinition.CODING_TOOL_NAME_SET
 
 
 /** Full eligible tool set for mapping Rust-emitted active names back to [ToolDefinition]. */

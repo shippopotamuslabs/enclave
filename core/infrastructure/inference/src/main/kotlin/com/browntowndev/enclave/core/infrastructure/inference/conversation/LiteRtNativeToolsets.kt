@@ -49,16 +49,16 @@ internal object LiteRtNativeToolsets {
             activeToolNames.sorted().forEach { name ->
                 val set: ToolSet? =
                     when (name) {
-                        "tool_discovery_tool" -> LocalSearchToolsToolset(context)
-                        "web_search" -> LocalSearchToolset(context)
-                        "web_extract" -> LocalExtractToolset(context)
-                        "attached_image_inspect" -> LocalImageInspectToolset(context)
-                        "search_chat_history" -> LocalSearchChatHistoryToolset(context)
-                        "search_chat" -> LocalSearchChatToolset(context)
-                        "get_message_context" -> LocalGetMessageContextToolset(context)
-                        "start_artifact" -> LocalStartArtifactToolset(context)
-                        "append_blocks" -> LocalAppendBlocksToolset(context)
-                        "search_current_artifact" -> LocalSearchArtifactToolset(context)
+                        ToolDefinition.SEARCH_TOOLS.name -> LocalSearchToolsToolset(context)
+                        ToolDefinition.WEB_SEARCH.name -> LocalSearchToolset(context)
+                        ToolDefinition.WEB_EXTRACT.name -> LocalExtractToolset(context)
+                        ToolDefinition.ATTACHED_IMAGE_INSPECT.name -> LocalImageInspectToolset(context)
+                        ToolDefinition.SEARCH_CHAT_HISTORY.name -> LocalSearchChatHistoryToolset(context)
+                        ToolDefinition.SEARCH_CHAT.name -> LocalSearchChatToolset(context)
+                        ToolDefinition.GET_MESSAGE_CONTEXT.name -> LocalGetMessageContextToolset(context)
+                        ToolDefinition.START_ARTIFACT.name -> LocalStartArtifactToolset(context)
+                        ToolDefinition.APPEND_BLOCKS.name -> LocalAppendBlocksToolset(context)
+                        ToolDefinition.SEARCH_CURRENT_ARTIFACT.name -> LocalSearchArtifactToolset(context)
                         else -> null
                     }
                 if (set != null) add(set)
