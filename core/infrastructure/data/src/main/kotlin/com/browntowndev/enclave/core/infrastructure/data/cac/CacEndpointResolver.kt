@@ -61,13 +61,18 @@ internal class CacEndpointResolver
                 }
                 return CacEndpoint(mcpUrl = normalizeCacMcpUrl(daemonUrl), bearerToken = password)
             }
+            return gatewayEndpoint()
+        }
+
+        /** Gateway-mode endpoint: the ID token is the credential; see [resolveEndpoint]. */
+        private suspend fun gatewayEndpoint(): CacEndpoint {
             val idToken =
                 suspendRunCatching { idTokenProvider.idToken() }
                     .getOrElse { failure -> throw CacRemoteException.TransportIo(failure) }
-            if (idToken.isNullOrBlank()) {
+            val gatewayUrl = gatewayUrlProvider.gatewayUrl()
+            if (idToken.isNullOrBlank() || gatewayUrl == null) {
                 throw CacRemoteException.NotConfigured
             }
-            val gatewayUrl = gatewayUrlProvider.gatewayUrl() ?: throw CacRemoteException.NotConfigured
             return CacEndpoint(mcpUrl = gatewayUrl, bearerToken = idToken)
         }
 
