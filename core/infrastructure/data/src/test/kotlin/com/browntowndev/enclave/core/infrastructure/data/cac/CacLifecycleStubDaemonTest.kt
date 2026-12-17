@@ -9,6 +9,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
 import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
+import com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort
 import com.browntowndev.enclave.application.services.cac.CacSessionLifecycleService
 import com.browntowndev.enclave.core.testing.FakeCacPendingStopSchedulerPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
@@ -60,13 +61,22 @@ class CacLifecycleStubDaemonTest {
         val sessionPort =
             CacSessionPortImpl(
                 CacMcpClient(server.okHttpClient),
-                settingsPort,
-                credentialPort,
-                FirebaseIdTokenProvider { null },
-                CacGatewayUrlProvider { null },
+                CacEndpointResolver(
+                    settingsPort,
+                    credentialPort,
+                    FirebaseIdTokenProvider { null },
+                    CacGatewayUrlProvider { null },
+                ),
             )
         store = CacChatBindingStore(dao)
-        manager = CacSessionLifecycleService(sessionPort, store, settingsPort, FakeCacPendingStopSchedulerPort(), clock = SystemClock())
+        manager =
+            CacSessionLifecycleService(
+                sessionPort,
+                store,
+                FakeCacEffectiveEndpointPort(endpointUrl = "https://daemon.example.com/mcp"),
+                FakeCacPendingStopSchedulerPort(),
+                clock = SystemClock(),
+            )
     }
 
     @AfterEach

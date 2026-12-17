@@ -23,6 +23,7 @@ class CacSessionPortImplTest {
     private lateinit var credentialPort: FakeCacCredentialPort
     private lateinit var port: CacSessionPortImpl
     private var idToken: String? = null
+    private var idTokenFailure: Throwable? = null
     private var gatewayUrl: String? = null
 
     @BeforeEach
@@ -31,14 +32,20 @@ class CacSessionPortImplTest {
         settingsPort = FakeSettingsPort()
         credentialPort = FakeCacCredentialPort()
         idToken = null
+        idTokenFailure = null
         gatewayUrl = null
         port =
             CacSessionPortImpl(
                 CacMcpClient(server.okHttpClient),
-                settingsPort,
-                credentialPort,
-                FirebaseIdTokenProvider { idToken },
-                CacGatewayUrlProvider { gatewayUrl },
+                CacEndpointResolver(
+                    settingsPort,
+                    credentialPort,
+                    FirebaseIdTokenProvider {
+                        idTokenFailure?.let { failure -> throw failure }
+                        idToken
+                    },
+                    CacGatewayUrlProvider { gatewayUrl },
+                ),
             )
     }
 
@@ -135,6 +142,18 @@ class CacSessionPortImplTest {
             assertTrue(server.requests.isNotEmpty())
             assertTrue(server.requests.all { it.url == TEST_GATEWAY_URL })
             assertTrue(server.requests.all { it.authorization == "Bearer $TEST_ID_TOKEN" })
+        }
+
+    @Test
+    fun `token fetch failure maps to TransportIo without any HTTP`() =
+        runTest {
+            gatewayUrl = TEST_GATEWAY_URL
+            idTokenFailure = IllegalStateException("token refresh exploded")
+
+            val error = assertThrows<CacRemoteException.TransportIo> { port.listSessions() }
+
+            assertTrue(error.cause is IllegalStateException)
+            assertTrue(server.requests.isEmpty())
         }
 
     @Test
