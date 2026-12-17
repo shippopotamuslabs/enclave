@@ -142,7 +142,6 @@ class RustLoopInferenceService(
             agentLoopPort = agentLoopPort,
             cacCodingToolGate = cacCodingToolGate,
             outboundToolConfirmationPort = outboundToolConfirmationPort,
-            toolDefinitionLookupPool = { options -> toolDefinitionLookupPool(options) },
         )
 
     override fun sendPrompt(
@@ -533,16 +532,6 @@ class RustLoopInferenceService(
                     systemPrompt = options.systemPrompt ?: "",
                 ),
         )
-
-    /** Full eligible tool set for mapping Rust-emitted active names back to [ToolDefinition]. */
-    private fun toolDefinitionLookupPool(options: GenerationOptions): List<ToolDefinition> {
-        val byName = LinkedHashMap<String, ToolDefinition>()
-        options.toolCatalog.forEach { entry ->
-            ToolDefinition.fromName(entry.name)?.let { byName[it.name] = it }
-        }
-        options.activeTools.forEach { byName[it.name] = it }
-        return byName.values.toList()
-    }
 
     /**
      * Session append-only wire registry: preload ∪ tools activated via [tool_discovery_tool] this prompt.

@@ -56,6 +56,16 @@ private val INTERNET_DEPENDENT_TOOL_NAMES =
     ) + ToolDefinition.CODING_TOOL_NAME_SET
 
 
+/** Full eligible tool set for mapping Rust-emitted active names back to [ToolDefinition]. */
+internal fun toolDefinitionLookupPool(options: GenerationOptions): List<ToolDefinition> {
+    val byName = LinkedHashMap<String, ToolDefinition>()
+    options.toolCatalog.forEach { entry ->
+        ToolDefinition.fromName(entry.name)?.let { byName[it.name] = it }
+    }
+    options.activeTools.forEach { byName[it.name] = it }
+    return byName.values.toList()
+}
+
 /**
  * Tool execution for [RustLoopInferenceService]: the taint-guarded batch
  * runner, the CAC coding gate seam, single-tool dispatch, tool search and
@@ -74,7 +84,6 @@ internal class RustLoopToolExecutor(
     private val agentLoopPort: AgentLoopPort,
     private val cacCodingToolGate: CacCodingToolGate,
     private val outboundToolConfirmationPort: OutboundToolConfirmationPort,
-    private val toolDefinitionLookupPool: (GenerationOptions) -> List<ToolDefinition>,
 ) {
     suspend fun executeToolsWithTaintGuard(
         calls: List<AgentToolCall>,
