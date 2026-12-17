@@ -7,7 +7,7 @@ import {
     enforceCallableRateLimit,
     INFERENCE_PROXY_RATE_LIMIT,
 } from '../security/callableGuard';
-import { httpErrorCode, rawBodyFromRequest, runHttpProxyGate } from '../security/httpProxyGuard';
+import { httpErrorCode, rawBodyFromRequest, runHttpProxyGate, verifyIdTokenRevocationChecked } from '../security/httpProxyGuard';
 import { CatalogModel, resolveCatalogModel } from './catalog';
 import {
     InferenceProxyErrorCode,
@@ -651,12 +651,7 @@ function getDefaultUpstreamKeyResolver(): UpstreamKeyResolver {
 
 function defaultInferenceProxyDeps(): InferenceProxyDeps {
     return {
-        // Revocation-checked (the `true` argument), aligned with cacGateway
-        // (ENC-1041): a revoked token must not spend against the ledger.
-        verifyIdToken: async (idToken) => {
-            const decoded = await admin.auth().verifyIdToken(idToken, true);
-            return { uid: decoded.uid };
-        },
+        verifyIdToken: verifyIdTokenRevocationChecked,
         assertEntitled: assertUserEntitled,
         rateLimiter: {
             assertAndRecord: (uid, policy, nowMs) =>
