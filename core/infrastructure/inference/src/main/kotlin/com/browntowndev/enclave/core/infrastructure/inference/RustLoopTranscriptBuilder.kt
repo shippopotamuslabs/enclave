@@ -99,10 +99,11 @@ internal class RustLoopTranscriptBuilder(
         }.toString()
     }
 
-    private fun AgentLoopMessage.toChatMessage(): ChatMessage =
-        ChatMessage(
-            role = role,
-            content = content,
-            metadataJson = metadataJson,
-        )
 }
+
+internal fun AgentLoopMessage.toChatMessage(): ChatMessage =
+    ChatMessage(
+        role = role,
+        content = content,
+        metadataJson = metadataJson,
+    )

@@ -637,11 +637,4 @@ class RustLoopInferenceService(
             else -> false
         }
 
-    private fun AgentLoopMessage.toChatMessage(): ChatMessage =
-        ChatMessage(
-            role = role,
-            content = content,
-            metadataJson = metadataJson,
-        )
-
 }
