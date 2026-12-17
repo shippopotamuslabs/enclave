@@ -52,7 +52,7 @@ class CacEndpointResolver
          * [CacRemoteException.TransportIo] so no Firebase or coroutines
          * exception escapes the port boundary.
          */
-        suspend fun resolveEndpoint(): CacEndpoint {
+        internal suspend fun resolveEndpoint(): CacEndpoint {
             val daemonUrl = configuredDaemonUrl()
             if (daemonUrl.isNotBlank()) {
                 val password = credentialPort.getCacMcpPassword()
@@ -83,7 +83,7 @@ class CacEndpointResolver
          * here; the tester proves a daemon configuration, not the
          * zero-configuration gateway path.
          */
-        suspend fun resolveDaemonEndpoint(
+        internal suspend fun resolveDaemonEndpoint(
             urlOverride: String?,
             passwordOverride: String?,
         ): CacEndpoint {
