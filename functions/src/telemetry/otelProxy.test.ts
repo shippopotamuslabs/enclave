@@ -11,6 +11,7 @@ import {
     InMemoryOtlpProxyRateLimiter,
     MAX_OTLP_PROXY_BODY_BYTES,
     MAX_OTLP_PROXY_REQUESTS_PER_WINDOW,
+    OTEL_PROXY_SERVICE_ACCOUNT,
     OtlpProxyDeps,
     OtlpProxyRequest,
     OtlpRawForwarder,
@@ -87,6 +88,14 @@ function makeRequest(overrides: Partial<OtlpProxyRequest> = {}): OtlpProxyReques
 describe('otelProxy (ENC-482)', () => {
     afterEach(() => {
         resetEntitlementFirestoreGetter();
+    });
+
+    it('pins the dedicated least-privilege service account (ENC-1037)', () => {
+        // Without this pin the function runs as the Compute default SA,
+        // which holds roles/editor on the project.
+        expect(OTEL_PROXY_SERVICE_ACCOUNT).to.equal(
+            'enclave-otel-proxy@enclave-497101.iam.gserviceaccount.com',
+        );
     });
 
     describe('auth and entitlement gate', () => {
