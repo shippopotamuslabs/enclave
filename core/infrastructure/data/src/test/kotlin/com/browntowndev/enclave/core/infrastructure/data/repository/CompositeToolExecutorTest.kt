@@ -384,6 +384,7 @@ class CompositeToolExecutorTest {
                     ToolDefinition.KILL_PROCESS.name to "{\"process_id\": \"fake-process-1\"}",
                     ToolDefinition.CODING_SESSION_STATUS.name to "{}",
                     ToolDefinition.SET_CODING_TODOS.name to "{\"todos\":[\"a\"]}",
+                    ToolDefinition.LIST_CODING_ENVIRONMENTS.name to "{}",
                 )
 
             ToolDefinition.ALL_TOOLS.forEach { tool ->
@@ -618,6 +619,37 @@ class CompositeToolExecutorTest {
             assertEquals(TelemetrySeverity.WARNING, outcome.severity)
             // Telemetry carries the failure code, never credential/session data.
             assertEquals("cac_unauthorized", outcome.errorMessage)
+        }
+
+    @Test
+    fun `list_coding_environments routes through codec to cac use case without a binding`() =
+        runTest {
+            cacSettingsPort.seed(
+                SettingsData(
+                    cacConfig =
+                        CacConfig(
+                            daemonUrl = "https://daemon.example.com",
+                            defaultEnvironment = "stratum",
+                            defaultProject = "enclave",
+                        ),
+                    cacPasswordPresent = true,
+                ),
+            )
+            val request =
+                ToolCallRequest(
+                    toolName = ToolDefinition.LIST_CODING_ENVIRONMENTS.name,
+                    argumentsJson = "{}",
+                    provider = "test",
+                    modelType = ModelType.FAST,
+                    chatId = ChatId("chat-1"),
+                )
+            val result = compositeToolExecutor.execute(request)
+            assertTrue(result.resultJson.contains("\"environments\""), result.resultJson)
+            assertTrue(result.resultJson.contains("\"default_environment\":\"stratum\""), result.resultJson)
+            assertTrue(result.resultJson.contains("\"default_project\":\"enclave\""), result.resultJson)
+            assertTrue(result.resultJson.contains("\"known_projects\":[\"enclave\"]"), result.resultJson)
+            assertTrue(result.resultJson.contains("\"project_note\""), result.resultJson)
+            assertEquals(listOf("listEnvironments"), cacSessionPort.toolCalls)
         }
 
     @Test

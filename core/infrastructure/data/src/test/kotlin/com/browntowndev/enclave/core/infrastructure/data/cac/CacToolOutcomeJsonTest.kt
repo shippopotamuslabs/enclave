@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 
+import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
+import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacProcessInfo
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.CacTodoItem
@@ -197,6 +199,39 @@ class CacToolOutcomeJsonTest {
         )
         assertTrue(withoutTimestamps["processes"] == null)
         assertNull(withoutTimestamps["error"])
+    }
+
+    @Test
+    fun `environment list encodes environments defaults known projects and note`() {
+        val json =
+            encoded(
+                CacToolOutcome.EnvironmentList(
+                    environments =
+                        listOf(
+                            CacEnvironmentInfo(name = "stratum", status = CacEnvironmentStatus.PUBLISHED, version = 3),
+                            CacEnvironmentInfo(name = "drafty", status = CacEnvironmentStatus.DRAFT, version = 1),
+                        ),
+                    defaultEnvironment = "stratum",
+                    defaultProject = "enclave",
+                    knownProjects = listOf("enclave"),
+                ),
+            )
+        val environments = json["environments"]?.jsonArray
+        assertEquals(2, environments?.size)
+        assertEquals("stratum", environments?.first()?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull)
+        assertEquals("published", environments?.first()?.jsonObject?.get("status")?.jsonPrimitive?.contentOrNull)
+        assertEquals(3, environments?.first()?.jsonObject?.get("version")?.jsonPrimitive?.intOrNull)
+        assertEquals("draft", environments?.last()?.jsonObject?.get("status")?.jsonPrimitive?.contentOrNull)
+        assertEquals("stratum", json["default_environment"]?.jsonPrimitive?.contentOrNull)
+        assertEquals("enclave", json["default_project"]?.jsonPrimitive?.contentOrNull)
+        assertEquals(
+            "enclave",
+            json["known_projects"]?.jsonArray?.first()?.jsonPrimitive?.contentOrNull,
+        )
+        assertTrue(
+            json["project_note"]?.jsonPrimitive?.contentOrNull.orEmpty().contains("owner/repo slug"),
+            json.toString(),
+        )
     }
 
     @Test

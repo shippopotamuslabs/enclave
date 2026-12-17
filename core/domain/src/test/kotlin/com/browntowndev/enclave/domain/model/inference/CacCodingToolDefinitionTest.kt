@@ -14,12 +14,12 @@ class CacCodingToolDefinitionTest {
     private val codingTools = ToolDefinition.CODING_TOOLS
 
     @Test
-    fun `all eleven coding tools are registered in ALL_TOOLS`() {
+    fun `all twelve coding tools are registered in ALL_TOOLS`() {
         codingTools.forEach { tool ->
             assertEquals(tool, ToolDefinition.ALL_TOOLS.find { it.name == tool.name }, "${tool.name} should be in ALL_TOOLS")
             assertEquals(tool, ToolDefinition.fromName(tool.name), "${tool.name} should resolve by name")
         }
-        assertEquals(11, codingTools.distinctBy { it.name }.size)
+        assertEquals(12, codingTools.distinctBy { it.name }.size)
     }
 
     @Test
@@ -76,6 +76,10 @@ class CacCodingToolDefinitionTest {
         val listProperties =
             Json.parseToJsonElement(ToolDefinition.LIST_PROCESSES.parametersJson).jsonObject["properties"]!!.jsonObject
         assertTrue(listProperties.isEmpty(), "list_processes takes no arguments")
+
+        val environmentsProperties =
+            Json.parseToJsonElement(ToolDefinition.LIST_CODING_ENVIRONMENTS.parametersJson).jsonObject["properties"]!!.jsonObject
+        assertTrue(environmentsProperties.isEmpty(), "list_coding_environments takes no arguments")
     }
 
     @Test
@@ -134,7 +138,7 @@ class CacCodingToolDefinitionTest {
     fun `coding tool name set mirrors the ordered family names`() {
         assertEquals(ToolDefinition.CODING_TOOL_NAMES.toSet(), ToolDefinition.CODING_TOOL_NAME_SET)
         assertEquals(ToolDefinition.CODING_TOOL_NAMES, ToolDefinition.CODING_TOOL_NAME_SET.toList())
-        assertEquals(11, ToolDefinition.CODING_TOOL_NAME_SET.size)
+        assertEquals(12, ToolDefinition.CODING_TOOL_NAME_SET.size)
     }
 
     @Test

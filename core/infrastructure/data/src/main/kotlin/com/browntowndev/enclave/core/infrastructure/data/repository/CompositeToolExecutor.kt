@@ -179,6 +179,7 @@ class CompositeToolExecutor
                 ToolDefinition.GENERATE_MUSIC.name -> mediaToolExecutor.execute(request)
                 // Coding command/file/process/status tools: arguments decode at this
                 // infrastructure boundary; orchestration lives in the application use case (ENC-393/394).
+                ToolDefinition.LIST_CODING_ENVIRONMENTS.name,
                 ToolDefinition.RUN_COMMAND.name,
                 ToolDefinition.READ_FILE.name,
                 ToolDefinition.WRITE_FILE.name,

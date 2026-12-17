@@ -5,6 +5,7 @@ import com.browntowndev.enclave.domain.model.inference.AppendBlocksParams
 import com.browntowndev.enclave.domain.model.inference.CodingSessionStatusParams
 import com.browntowndev.enclave.domain.model.inference.EditFileParams
 import com.browntowndev.enclave.domain.model.inference.KillProcessParams
+import com.browntowndev.enclave.domain.model.inference.ListCodingEnvironmentsParams
 import com.browntowndev.enclave.domain.model.inference.ListProcessesParams
 import com.browntowndev.enclave.domain.model.inference.AttachedImageInspectParams
 import com.browntowndev.enclave.domain.model.inference.ExtractDepth
@@ -557,6 +558,15 @@ internal data class EditFileParamsDto(
     companion object {
         fun fromDomain(params: EditFileParams): EditFileParamsDto =
             EditFileParamsDto(path = params.path, old_text = params.old_text, new_text = params.new_text)
+    }
+}
+
+@Serializable
+internal class ListCodingEnvironmentsParamsDto {
+    fun toDomain(): ListCodingEnvironmentsParams = ListCodingEnvironmentsParams()
+
+    companion object {
+        fun fromDomain(): ListCodingEnvironmentsParamsDto = ListCodingEnvironmentsParamsDto()
     }
 }
 

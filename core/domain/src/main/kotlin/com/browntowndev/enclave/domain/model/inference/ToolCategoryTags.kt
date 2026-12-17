@@ -24,6 +24,7 @@ object ToolCategoryTags {
             "generate_video" to listOf(ToolCategory.MEDIA),
             "generate_music" to listOf(ToolCategory.MEDIA),
             "start_coding_session" to listOf(ToolCategory.CODING),
+            "list_coding_environments" to listOf(ToolCategory.CODING),
             "run_command" to listOf(ToolCategory.CODING),
             "read_file" to listOf(ToolCategory.CODING),
             "write_file" to listOf(ToolCategory.CODING),

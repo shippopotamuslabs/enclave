@@ -62,6 +62,7 @@ class FakeCacSessionPort : CacSessionPort {
     var readProcessLogFailure: CacRemoteException? = null
     var killProcessFailure: CacRemoteException? = null
     var setTodosFailure: CacRemoteException? = null
+    var listEnvironmentsFailure: CacRemoteException? = null
 
     private val processLogs = mutableMapOf<String, String>()
 
@@ -311,7 +312,11 @@ class FakeCacSessionPort : CacSessionPort {
         }
     }
 
-    override suspend fun listEnvironments(): List<CacEnvironmentInfo> = environments
+    override suspend fun listEnvironments(): List<CacEnvironmentInfo> = synchronized(lock) {
+        toolCalls += "listEnvironments"
+        listEnvironmentsFailure?.let { throw it }
+        environments
+    }
 
     // Terminal transitions exit every still-running process so
     // hasRunningProcess goes false, matching the real daemon (ENC-688).

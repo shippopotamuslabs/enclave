@@ -215,6 +215,37 @@ class CacCodingToolGateTest {
         }
 
     @Test
+    fun `list_coding_environments passes through with no binding and never asks confirmation`() =
+        runTest {
+            val decision = gate.intercept(call("list_coding_environments"), ChatId("chat-1"))
+
+            assertEquals(CacCodingToolGate.Decision.PassThrough, decision)
+            assertEquals(0, confirmation.requestCount)
+        }
+
+    @Test
+    fun `list_coding_environments passes through while provisioning`() =
+        runTest {
+            seedBinding(status = CacSessionStatus.PROVISIONING)
+
+            val decision = gate.intercept(call("list_coding_environments"), ChatId("chat-1"))
+
+            assertEquals(CacCodingToolGate.Decision.PassThrough, decision)
+            assertEquals(0, confirmation.requestCount)
+        }
+
+    @Test
+    fun `list_coding_environments passes through with a terminal binding`() =
+        runTest {
+            seedBinding(status = CacSessionStatus.DONE)
+
+            val decision = gate.intercept(call("list_coding_environments"), ChatId("chat-1"))
+
+            assertEquals(CacCodingToolGate.Decision.PassThrough, decision)
+            assertEquals(0, confirmation.requestCount)
+        }
+
+    @Test
     fun `stop during provisioning is handled and records completeAndStop`() =
         runTest {
             seedBinding(status = CacSessionStatus.PROVISIONING)

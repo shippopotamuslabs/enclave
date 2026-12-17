@@ -19,6 +19,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.inference.CodingSessionStatusParams
 import com.browntowndev.enclave.domain.model.inference.EditFileParams
 import com.browntowndev.enclave.domain.model.inference.KillProcessParams
+import com.browntowndev.enclave.domain.model.inference.ListCodingEnvironmentsParams
 import com.browntowndev.enclave.domain.model.inference.ListProcessesParams
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ReadFileParams
@@ -58,6 +59,23 @@ class CacCodingToolExecutorTest {
         settingsPort.seed(
             SettingsData(
                 cacConfig = CacConfig(daemonUrl = "https://daemon.example.com"),
+                cacPasswordPresent = true,
+            ),
+        )
+    }
+
+    private fun configureWithDefaults(
+        defaultEnvironment: String = "stratum",
+        defaultProject: String = "enclave",
+    ) {
+        settingsPort.seed(
+            SettingsData(
+                cacConfig =
+                    CacConfig(
+                        daemonUrl = "https://daemon.example.com",
+                        defaultEnvironment = defaultEnvironment,
+                        defaultProject = defaultProject,
+                    ),
                 cacPasswordPresent = true,
             ),
         )
@@ -111,6 +129,8 @@ class CacCodingToolExecutorTest {
     private fun CacToolOutcome.processList(): List<CacProcessInfo> = (this as CacToolOutcome.ProcessList).processes
 
     private fun CacToolOutcome.todosUpdated(): CacToolOutcome.TodosUpdated = this as CacToolOutcome.TodosUpdated
+
+    private fun CacToolOutcome.environmentList(): CacToolOutcome.EnvironmentList = this as CacToolOutcome.EnvironmentList
 
     @Test
     fun `run_command completed shapes exit code and streams`() =
@@ -696,6 +716,98 @@ class CacCodingToolExecutorTest {
             assertEquals("no_active_coding_session", result.failureCode())
             assertEquals(CacSessionStatus.DONE, bindingStore.stored(CHAT_ID)!!.status)
             assertEquals(0L, bindingStore.stored(CHAT_ID)!!.updatedAtEpochMs)
+        }
+
+    @Test
+    fun `list_coding_environments succeeds with no binding and reports defaults verbatim`() =
+        runTest {
+            configureWithDefaults()
+            val result =
+                executor.execute(
+                    request(ToolDefinition.LIST_CODING_ENVIRONMENTS.name, ListCodingEnvironmentsParams()),
+                )
+            val list = result.environmentList()
+            assertEquals(sessionPort.environments, list.environments)
+            assertEquals("stratum", list.defaultEnvironment)
+            assertEquals("enclave", list.defaultProject)
+            assertEquals(listOf("enclave"), list.knownProjects)
+            assertEquals(listOf("listEnvironments"), sessionPort.toolCalls)
+        }
+
+    @Test
+    fun `list_coding_environments succeeds while binding is provisioning`() =
+        runTest {
+            configureWithDefaults()
+            bindActive(CacSessionStatus.PROVISIONING)
+            val result =
+                executor.execute(
+                    request(ToolDefinition.LIST_CODING_ENVIRONMENTS.name, ListCodingEnvironmentsParams()),
+                )
+            assertEquals(sessionPort.environments, result.environmentList().environments)
+            assertEquals(listOf("listEnvironments"), sessionPort.toolCalls)
+        }
+
+    @Test
+    fun `list_coding_environments succeeds with a terminal binding`() =
+        runTest {
+            configureWithDefaults()
+            bindActive(CacSessionStatus.DONE)
+            val result =
+                executor.execute(
+                    request(ToolDefinition.LIST_CODING_ENVIRONMENTS.name, ListCodingEnvironmentsParams()),
+                )
+            assertEquals(sessionPort.environments, result.environmentList().environments)
+            assertEquals(listOf("listEnvironments"), sessionPort.toolCalls)
+        }
+
+    @Test
+    fun `list_coding_environments succeeds with a pending stop binding`() =
+        runTest {
+            configureWithDefaults()
+            bindActive()
+            bindingStore.upsert(bindingStore.get(CHAT_ID)!!.copy(pendingStop = true))
+            val result =
+                executor.execute(
+                    request(ToolDefinition.LIST_CODING_ENVIRONMENTS.name, ListCodingEnvironmentsParams()),
+                )
+            assertEquals(sessionPort.environments, result.environmentList().environments)
+        }
+
+    @Test
+    fun `list_coding_environments with blank default project knows no projects`() =
+        runTest {
+            configureWithDefaults(defaultProject = "")
+            val result =
+                executor.execute(
+                    request(ToolDefinition.LIST_CODING_ENVIRONMENTS.name, ListCodingEnvironmentsParams()),
+                )
+            val list = result.environmentList()
+            assertEquals("", list.defaultProject)
+            assertEquals(emptyList<String>(), list.knownProjects)
+        }
+
+    @Test
+    fun `list_coding_environments unconfigured soft-fails without calling the port`() =
+        runTest {
+            val result =
+                executor.execute(
+                    request(ToolDefinition.LIST_CODING_ENVIRONMENTS.name, ListCodingEnvironmentsParams()),
+                )
+            assertEquals("cac_not_configured", result.failureCode())
+            assertEquals(emptyList<String>(), sessionPort.toolCalls)
+        }
+
+    @Test
+    fun `list_coding_environments daemon failure maps to the typed soft failure`() =
+        runTest {
+            configureWithDefaults()
+            sessionPort.listEnvironmentsFailure = CacRemoteException.Unauthorized
+            val result =
+                executor.execute(
+                    request(ToolDefinition.LIST_CODING_ENVIRONMENTS.name, ListCodingEnvironmentsParams()),
+                )
+            assertEquals("cac_unauthorized", result.failureCode())
+            assertTrue(result.failure().message.contains("Settings"), result.toString())
         }
 
     @Test

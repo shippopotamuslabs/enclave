@@ -484,6 +484,26 @@ data class ToolDefinition(
                     ),
             )
 
+        val LIST_CODING_ENVIRONMENTS =
+            ToolDefinition(
+                name = "list_coding_environments",
+                description =
+                    "List the available coding environments on the user's configured coding daemon, with each " +
+                        "environment's published status and version, plus the configured default environment and " +
+                        "default project. Use to answer which coding environments or projects are available, and " +
+                        "where a coding session would run, before starting one. A project may be an owner/repo " +
+                        "slug passed directly to start_coding_session. Read-only: works before any coding " +
+                        "session exists; no session is required or created.",
+                parametersClass = ListCodingEnvironmentsParams::class,
+                displayName = "Listing coding environments...",
+                catalogAliases =
+                    listOf(
+                        "list_coding_projects",
+                        "available_coding_environments",
+                        "which_coding_environments",
+                    ),
+            )
+
         val RUN_COMMAND =
             ToolDefinition(
                 name = "run_command",
@@ -701,10 +721,11 @@ data class ToolDefinition(
                     ),
             )
 
-        /** The eleven CAC coding tools, in family order (ENC-971 single source). */
+        /** The twelve CAC coding tools, in family order (ENC-971 single source). */
         val CODING_TOOLS =
             listOf(
                 START_CODING_SESSION,
+                LIST_CODING_ENVIRONMENTS,
                 RUN_COMMAND,
                 READ_FILE,
                 WRITE_FILE,

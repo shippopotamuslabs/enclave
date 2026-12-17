@@ -96,6 +96,7 @@ class CacArgumentRepairFixturesTest {
     /** Tools whose params class is field-less: decode must still succeed by type. */
     private val emptyParamTools =
         listOf(
+            ToolDefinition.LIST_CODING_ENVIRONMENTS.name to "{}",
             ToolDefinition.LIST_PROCESSES.name to "{}",
             ToolDefinition.CODING_SESSION_STATUS.name to "{}",
             ToolDefinition.STOP_CODING_SESSION.name to "{}",

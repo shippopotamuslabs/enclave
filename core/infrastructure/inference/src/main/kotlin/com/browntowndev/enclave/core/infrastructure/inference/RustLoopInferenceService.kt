@@ -119,6 +119,7 @@ private val INTERNET_DEPENDENT_TOOL_NAMES =
         ToolDefinition.X_USER_TWEETS.name,
         ToolDefinition.X_MENTION_SEARCH.name,
         ToolDefinition.START_CODING_SESSION.name,
+        ToolDefinition.LIST_CODING_ENVIRONMENTS.name,
         ToolDefinition.RUN_COMMAND.name,
         ToolDefinition.READ_FILE.name,
         ToolDefinition.WRITE_FILE.name,

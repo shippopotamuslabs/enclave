@@ -43,6 +43,19 @@ sealed interface CacToolOutcome {
         val path: String,
     ) : CacToolOutcome
 
+    /**
+     * Available daemon environments plus the configured defaults, for
+     * list_coding_environments (ENC-972). [knownProjects] carries only
+     * client-known project data (the configured default project, when
+     * set); the daemon publishes no project list.
+     */
+    data class EnvironmentList(
+        val environments: List<CacEnvironmentInfo>,
+        val defaultEnvironment: String,
+        val defaultProject: String,
+        val knownProjects: List<String>,
+    ) : CacToolOutcome
+
     data class ProcessList(
         val processes: List<CacProcessInfo>,
     ) : CacToolOutcome
