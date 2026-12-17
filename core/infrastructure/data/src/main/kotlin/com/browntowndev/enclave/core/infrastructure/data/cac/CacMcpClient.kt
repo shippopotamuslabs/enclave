@@ -26,7 +26,11 @@ import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Resolved CAC daemon endpoint: normalized MCP URL plus the bearer password. */
+/**
+ * Resolved CAC endpoint: MCP URL plus the bearer credential. The
+ * credential is the daemon MCP password in direct-daemon mode, or the
+ * Firebase ID token when the endpoint is the ENC-1030 gateway.
+ */
 internal data class CacEndpoint(
     val mcpUrl: String,
     val password: String,

@@ -10,6 +10,8 @@ import com.browntowndev.enclave.application.port.security.CacCredentialPort
 import com.browntowndev.enclave.application.services.cac.CacSessionLifecycleService
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacChatBindingStore
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacConnectionTesterPortImpl
+import com.browntowndev.enclave.core.infrastructure.data.cac.CacGatewayUrlProvider
+import com.browntowndev.enclave.core.infrastructure.data.cac.FirebaseCacGatewayUrlProvider
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacSessionPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.WorkManagerCacIdleSessionScheduler
 import com.browntowndev.enclave.core.infrastructure.data.cac.WorkManagerCacPendingStopScheduler
@@ -33,6 +35,10 @@ abstract class DataCacRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindCacSessionPort(impl: CacSessionPortImpl): CacSessionPort
+
+    @Binds
+    @Singleton
+    abstract fun bindCacGatewayUrlProvider(impl: FirebaseCacGatewayUrlProvider): CacGatewayUrlProvider
 
     @Binds
     @Singleton

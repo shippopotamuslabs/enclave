@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.cac
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.port.security.CacCredentialPort
+import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
 import com.browntowndev.enclave.domain.model.cac.CacCreatedSession
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
 import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
@@ -23,10 +24,19 @@ import javax.inject.Singleton
 /**
  * [CacSessionPort] implementation over [CacMcpClient] (ENC-386).
  *
- * Configuration is resolved per call: the daemon URL comes from the
- * persisted CAC settings and the bearer password from [CacCredentialPort],
- * so edits in the configure screen (or a cleared credential) take effect
- * immediately without restarting the client.
+ * Configuration is resolved per call, so edits in the configure screen
+ * (or a cleared credential) take effect immediately without restarting
+ * the client. Two endpoint modes (ENC-1030):
+ *
+ * - A user-configured daemon URL in the persisted CAC settings wins:
+ *   the daemon URL comes from the settings and the bearer credential is
+ *   the stored MCP password from [CacCredentialPort].
+ * - With no configured URL, the ENC-1030 `cacGateway` Firebase Function
+ *   is the endpoint and the bearer credential is the signed-in user's
+ *   Firebase ID token from [FirebaseIdTokenProvider]. The gateway
+ *   resolves the tenant from that token alone; the stored MCP password
+ *   is never consulted in this mode. Signed-out (no token) resolves to
+ *   [CacRemoteException.NotConfigured], never to a configuration prompt.
  */
 @Singleton
 @Suppress("TooManyFunctions")
@@ -36,6 +46,8 @@ class CacSessionPortImpl
         private val client: CacMcpClient,
         private val settingsPort: SettingsPort,
         private val credentialPort: CacCredentialPort,
+        private val idTokenProvider: FirebaseIdTokenProvider,
+        private val gatewayUrlProvider: CacGatewayUrlProvider,
     ) : CacSessionPort {
         override suspend fun createSession(
             environment: String?,
@@ -221,14 +233,27 @@ class CacSessionPortImpl
                 client.callTool(endpoint(), "env.list", buildJsonObject {}),
             ).map { it.toDomain() }
 
-        /** Resolves the current daemon endpoint, or throws [CacRemoteException.NotConfigured]. */
+        /**
+         * Resolves the current endpoint, or throws
+         * [CacRemoteException.NotConfigured]. A configured daemon URL
+         * selects the direct-daemon mode; otherwise the ENC-1030
+         * gateway is the default and the ID token is the credential.
+         */
         private suspend fun endpoint(): CacEndpoint {
             val config = settingsPort.settingsFlow.first().cacConfig
-            val password = credentialPort.getCacMcpPassword()
-            if (config.daemonUrl.isBlank() || password.isNullOrBlank()) {
+            if (config.daemonUrl.isNotBlank()) {
+                val password = credentialPort.getCacMcpPassword()
+                if (password.isNullOrBlank()) {
+                    throw CacRemoteException.NotConfigured
+                }
+                return CacEndpoint(mcpUrl = normalizeCacMcpUrl(config.daemonUrl), password = password)
+            }
+            val idToken = idTokenProvider.idToken()
+            if (idToken.isNullOrBlank()) {
                 throw CacRemoteException.NotConfigured
             }
-            return CacEndpoint(mcpUrl = normalizeCacMcpUrl(config.daemonUrl), password = password)
+            val gatewayUrl = gatewayUrlProvider.gatewayUrl() ?: throw CacRemoteException.NotConfigured
+            return CacEndpoint(mcpUrl = gatewayUrl, password = idToken)
         }
 
         /**
