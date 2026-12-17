@@ -290,20 +290,29 @@ jobs:
             echo "$fingerprint"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Collect release notes (merged PR titles since previous v* tag)
+      - name: Collect release notes (merged PR titles since previous published release)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          prev_tag="$(git tag --list 'v*' --sort=-v:refname | grep -v "^v${VERSION_NAME}$" | head -n 1 || true)"
+          # ENC-984: the previous release is the one published most recently
+          # before this one (publish order from the GitHub Releases API, the
+          # same source of truth as scripts/resolve-version-code.sh), NOT the
+          # highest version-sorted tag. A higher-versioned release can ship
+          # before a lower line (v1.1.0 went out Dec 13, 2026, then releases
+          # returned to 1.0.x), and version sort kept naming v1.1.0 as the
+          # predecessor of every 1.0.x release, re-harvesting every PR since
+          # Dec 13 into each new release's notes.
+          prev_tag="$(gh api "repos/${{ github.repository }}/releases?per_page=100" \
+            --jq "[.[] | select(.draft == false) | select(.tag_name != \"v${VERSION_NAME}\")] | sort_by(.published_at) | last | .tag_name // empty")"
           if [ -n "$prev_tag" ]; then
-            prev_date="$(git log -1 --format=%cs "$prev_tag")"
-            gh pr list --repo "${{ github.repository }}" --state merged --limit 100 \
+            prev_date="$(gh api "repos/${{ github.repository }}/releases/tags/${prev_tag}" --jq '.published_at[0:10]')"
+            gh pr list --repo "${{ github.repository }}" --state merged --limit 500 \
               --search "merged:>=${prev_date}" --json title,number \
               --jq '.[] | "- #\(.number) \(.title)"' > pr-titles.txt || true
             header="Merged since ${prev_tag}:"
           else
-            gh pr list --repo "${{ github.repository }}" --state merged --limit 100 \
+            gh pr list --repo "${{ github.repository }}" --state merged --limit 500 \
               --json title,number \
               --jq '.[] | "- #\(.number) \(.title)"' > pr-titles.txt || true
             header="Merged PRs:"
