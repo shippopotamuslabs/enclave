@@ -43,6 +43,70 @@ class CodingIntentPolicyTest {
     }
 
     @Test
+    fun `environment near-misses do not need coding tools`() {
+        val prompts =
+            listOf(
+                "remote work environment policy",
+                "explain cloud environment security",
+                "therapy session and the office environment",
+                "what is a sandbox in Kubernetes",
+                "the sandbox at the playground",
+            )
+        prompts.forEach { prompt ->
+            assertFalse(
+                CodingIntentPolicy.needsCodingTools(prompt),
+                "Expected no coding intent for: $prompt",
+            )
+        }
+    }
+
+    @Test
+    fun `project business talk does not need coding tools`() {
+        val prompts =
+            listOf(
+                "build a project plan for next quarter",
+                "run a project status meeting",
+            )
+        prompts.forEach { prompt ->
+            assertFalse(
+                CodingIntentPolicy.needsCodingTools(prompt),
+                "Expected no coding intent for: $prompt",
+            )
+        }
+        assertTrue(
+            CodingIntentPolicy.needsCodingTools("can you test this change in my project"),
+            "Expected coding intent for project test phrasing",
+        )
+    }
+
+    @Test
+    fun `code of conduct and dress code do not need coding tools`() {
+        val prompts =
+            listOf(
+                "develop a code of conduct for our team",
+                "fix the dress code for Friday",
+            )
+        prompts.forEach { prompt ->
+            assertFalse(
+                CodingIntentPolicy.needsCodingTools(prompt),
+                "Expected no coding intent for: $prompt",
+            )
+        }
+        val positives =
+            listOf(
+                "working on a code project",
+                "fix the code in my repository",
+                "debug the code",
+            )
+        positives.forEach { prompt ->
+            assertTrue(
+                CodingIntentPolicy.needsCodingTools(prompt),
+                "Expected coding intent for: $prompt",
+            )
+        }
+    }
+
+    @Test
     fun `everyday near-misses do not need coding tools`() {
         val prompts =
             listOf(

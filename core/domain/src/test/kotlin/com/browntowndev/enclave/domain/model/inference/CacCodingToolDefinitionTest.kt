@@ -11,20 +11,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class CacCodingToolDefinitionTest {
-    private val codingTools =
-        listOf(
-            ToolDefinition.START_CODING_SESSION,
-            ToolDefinition.RUN_COMMAND,
-            ToolDefinition.READ_FILE,
-            ToolDefinition.WRITE_FILE,
-            ToolDefinition.EDIT_FILE,
-            ToolDefinition.LIST_PROCESSES,
-            ToolDefinition.READ_PROCESS_LOG,
-            ToolDefinition.KILL_PROCESS,
-            ToolDefinition.CODING_SESSION_STATUS,
-            ToolDefinition.SET_CODING_TODOS,
-            ToolDefinition.STOP_CODING_SESSION,
-        )
+    private val codingTools = ToolDefinition.CODING_TOOLS
 
     @Test
     fun `all eleven coding tools are registered in ALL_TOOLS`() {
@@ -42,15 +29,14 @@ class CacCodingToolDefinitionTest {
             assertEquals(tool.catalogAliases, tool.catalogEntry().catalogAliases, "${tool.name} entry aliases")
         }
 
-        // Mirrors FfiMappers.validateAliasCollisions: normalized aliases must be
-        // unique across the generated scope and never collide with a tool name.
-        fun normalize(value: String): String = value.lowercase().replace('-', '_').replace(' ', '_')
+        // Shared domain validation (also used fail-fast by FFI catalog
+        // generation): normalized aliases must be unique across the generated
+        // scope and never collide with a tool name. Raw uniqueness below is
+        // stricter (it also rejects a same-tool duplicate alias).
+        ToolCatalogAliases.validateAliasCollisions(ToolDefinition.ALL_GENERATED_TOOLS)
 
-        val scope = ToolDefinition.ALL_GENERATED_TOOLS
-        val names = scope.map { normalize(it.name) }.toSet()
-        val aliases = scope.flatMap { tool -> tool.catalogAliases.map { normalize(it) } }
+        val aliases = ToolDefinition.ALL_GENERATED_TOOLS.flatMap { tool -> tool.catalogAliases }
         assertEquals(aliases.size, aliases.toSet().size, "catalog aliases unique across generated scope")
-        assertTrue(aliases.none { it in names }, "catalog alias collides with a tool name: $aliases")
 
         val familyAliases = codingTools.flatMap { it.catalogAliases }
         assertEquals(familyAliases.size, familyAliases.toSet().size, "coding family aliases unique")

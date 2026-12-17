@@ -26,38 +26,29 @@ object ToolIntentActivationPolicy {
         val activateCodingTools =
             settings.isCacConfigured && CodingIntentPolicy.needsCodingTools(prompt)
 
-        if (embedding == null || !settings.isWebSearchSkillConfigured) {
-            return ToolIntentActivationDecision(
-                activateArtifactTools = activateArtifactTools,
-                activateCodingTools = activateCodingTools,
-                activateSearchX = false,
-                runWebPreRetrieval = false,
-            )
+        var activateSearchX = false
+        var runWebPreRetrieval = false
+
+        if (embedding != null && settings.isWebSearchSkillConfigured) {
+            val heuristicNonSearch = SearchIntentPolicy.isHeuristicNonSearchPrompt(prompt)
+            val researchBypass = SearchIntentPolicy.hasConcurrentResearchIntent(prompt)
+
+            if (!(heuristicNonSearch && !researchBypass)) {
+                val needsSearch =
+                    classifier.requiresSearch(
+                        embedding,
+                        threshold = SearchIntentPolicy.PRE_RETRIEVAL_THRESHOLD,
+                    )
+                activateSearchX = needsSearch && settings.isXSearchSkillConfigured
+                runWebPreRetrieval = needsSearch
+            }
         }
-
-        val heuristicNonSearch = SearchIntentPolicy.isHeuristicNonSearchPrompt(prompt)
-        val researchBypass = SearchIntentPolicy.hasConcurrentResearchIntent(prompt)
-
-        if (heuristicNonSearch && !researchBypass) {
-            return ToolIntentActivationDecision(
-                activateArtifactTools = activateArtifactTools,
-                activateCodingTools = activateCodingTools,
-                activateSearchX = false,
-                runWebPreRetrieval = false,
-            )
-        }
-
-        val needsSearch =
-            classifier.requiresSearch(
-                embedding,
-                threshold = SearchIntentPolicy.PRE_RETRIEVAL_THRESHOLD,
-            )
 
         return ToolIntentActivationDecision(
             activateArtifactTools = activateArtifactTools,
             activateCodingTools = activateCodingTools,
-            activateSearchX = needsSearch && settings.isXSearchSkillConfigured,
-            runWebPreRetrieval = needsSearch,
+            activateSearchX = activateSearchX,
+            runWebPreRetrieval = runWebPreRetrieval,
         )
     }
 }

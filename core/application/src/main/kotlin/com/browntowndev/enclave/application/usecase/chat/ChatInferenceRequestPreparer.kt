@@ -323,7 +323,7 @@ class ChatInferenceRequestPreparer(
                     add(ToolDefinition.APPEND_BLOCKS.name)
                     add(ToolDefinition.SEARCH_CURRENT_ARTIFACT.name)
                 }
-                if (intentDecision.activateCodingTools && cacConfigured) {
+                if (intentDecision.activateCodingTools) {
                     addAll(ToolDefinition.CODING_TOOL_NAMES)
                 }
                 if (intentDecision.activateSearchX) {

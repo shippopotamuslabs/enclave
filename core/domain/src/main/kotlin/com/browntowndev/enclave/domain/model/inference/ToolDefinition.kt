@@ -739,18 +739,7 @@ data class ToolDefinition(
                 X_TRENDING,
                 X_USER_TWEETS,
                 X_MENTION_SEARCH,
-                START_CODING_SESSION,
-                RUN_COMMAND,
-                READ_FILE,
-                WRITE_FILE,
-                EDIT_FILE,
-                LIST_PROCESSES,
-                READ_PROCESS_LOG,
-                KILL_PROCESS,
-                CODING_SESSION_STATUS,
-                SET_CODING_TODOS,
-                STOP_CODING_SESSION,
-            )
+            ) + CODING_TOOLS
 
         /**
          * Pseudo-tool for the legacy single-call document generation path. Not in

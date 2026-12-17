@@ -458,20 +458,7 @@ class ToolSearchResolverImplTest {
     @Test
     fun `CAC-03 coding capability query activates start_coding_session`() =
         runTest {
-            val codingDefinitions =
-                listOf(
-                    ToolDefinition.START_CODING_SESSION,
-                    ToolDefinition.RUN_COMMAND,
-                    ToolDefinition.READ_FILE,
-                    ToolDefinition.WRITE_FILE,
-                    ToolDefinition.EDIT_FILE,
-                    ToolDefinition.LIST_PROCESSES,
-                    ToolDefinition.READ_PROCESS_LOG,
-                    ToolDefinition.KILL_PROCESS,
-                    ToolDefinition.CODING_SESSION_STATUS,
-                    ToolDefinition.SET_CODING_TODOS,
-                    ToolDefinition.STOP_CODING_SESSION,
-                )
+            val codingDefinitions = ToolDefinition.CODING_TOOLS
             val catalog = (listOf(ToolDefinition.SEARCH_TOOLS) + codingDefinitions).map { it.catalogEntry() }
             val documents =
                 catalog.map { entry ->
