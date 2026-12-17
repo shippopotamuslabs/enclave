@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import {
     AssertionKeyring,
     AssertionReplayCache,
@@ -21,6 +22,11 @@ import {
  * Accepted calls are recorded in `calls` (resolved tenant + body as
  * presented); assertion failures are recorded in `securityEvents` by
  * error name so tests can assert the daemon noticed.
+ *
+ * Unless a caller supplies its own replay cache, the double uses the
+ * process-local InMemoryAssertionReplayCache, so its replay guarantee
+ * is per-double-instance — the same limitation a single-process daemon
+ * has, and not a cross-process at-most-once promise.
  */
 
 export interface DaemonDoubleRequest {
@@ -38,13 +44,29 @@ export interface CacDaemonTestDoubleDeps {
     transportBearer: string;
     keyring: AssertionKeyring;
     replayCache?: AssertionReplayCache;
-    // A clock function, or a fixed millisecond timestamp for tests that
-    // pin time to a single instant.
-    nowMs?: (() => number) | number;
+    // Clock function returning milliseconds since epoch; tests pin
+    // time by passing a function that returns a fixed instant.
+    nowMs?: () => number;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Constant-time bearer comparison: both sides are hashed to fixed-size
+ * SHA-256 digests first so timingSafeEqual never leaks length, matching
+ * how the assertion signature itself is compared.
+ */
+function bearerMatches(presented: string | undefined, expectedBearer: string): boolean {
+    if (typeof presented !== 'string' || presented.length === 0) {
+        return false;
+    }
+    const presentedDigest = createHash('sha256').update(presented, 'utf8').digest();
+    const expectedDigest = createHash('sha256')
+        .update(`Bearer ${expectedBearer}`, 'utf8')
+        .digest();
+    return timingSafeEqual(presentedDigest, expectedDigest);
 }
 
 export class CacDaemonTestDouble {
@@ -60,9 +82,7 @@ export class CacDaemonTestDouble {
         this.transportBearer = deps.transportBearer;
         this.keyring = deps.keyring;
         this.replayCache = deps.replayCache ?? new InMemoryAssertionReplayCache();
-        const nowMsDep = deps.nowMs;
-        this.nowMs =
-            typeof nowMsDep === 'function' ? nowMsDep : () => nowMsDep ?? Date.now();
+        this.nowMs = deps.nowMs ?? Date.now;
     }
 
     lastResolvedTenant(): string | undefined {
@@ -72,7 +92,7 @@ export class CacDaemonTestDouble {
     }
 
     handle(req: DaemonDoubleRequest): DaemonDoubleResponse {
-        if (req.authorization !== `Bearer ${this.transportBearer}`) {
+        if (!bearerMatches(req.authorization, this.transportBearer)) {
             return { status: 401, body: { error: 'unauthorized: mcp token required' } };
         }
         if (!req.assertion) {

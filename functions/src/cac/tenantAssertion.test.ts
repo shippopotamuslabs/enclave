@@ -1,10 +1,11 @@
 import { expect } from 'chai';
+import { createHmac } from 'node:crypto';
 import 'mocha';
 import {
     AssertionKeyring,
     CAC_ASSERTION_AUDIENCE,
+    CAC_ASSERTION_CLOCK_SKEW_MS,
     CAC_ASSERTION_TTL_MS,
-    createAssertionToken,
     InMemoryAssertionReplayCache,
     mintTenantAssertion,
     verifyTenantAssertion,
@@ -24,6 +25,30 @@ function mint(overrides: Partial<Parameters<typeof mintTenantAssertion>[0]> = {}
         jti: 'jti-1',
         ...overrides,
     });
+}
+
+/**
+ * Test-fixture signer: crafts tokens with arbitrary headers and claims
+ * (wrong typ, wrong audience, expired or over-long windows) that
+ * mintTenantAssertion would never produce. Lives in test code on
+ * purpose — the production module exports no low-level signer.
+ */
+function craftAssertionToken(
+    header: { kid: string; typ?: string },
+    payload: Record<string, unknown>,
+    secret: string,
+): string {
+    const encodedHeader = Buffer.from(
+        JSON.stringify({ alg: 'HS256', typ: header.typ ?? 'cac-assertion', kid: header.kid }),
+        'utf8',
+    ).toString('base64url');
+    const encodedPayload = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+    const signingInput = `${encodedHeader}.${encodedPayload}`;
+    const signature = createHmac('sha256', secret)
+        .update(signingInput, 'utf8')
+        .digest()
+        .toString('base64url');
+    return `${signingInput}.${signature}`;
 }
 
 function decodeSegment(segment: string): Record<string, unknown> {
@@ -120,7 +145,7 @@ describe('mintTenantAssertion / verifyTenantAssertion', () => {
     });
 
     it('rejects a token minted for another audience with wrong_audience', () => {
-        const token = createAssertionToken(
+        const token = craftAssertionToken(
             { kid: 'k1' },
             {
                 sub: 'user-a',
@@ -187,7 +212,7 @@ describe('mintTenantAssertion / verifyTenantAssertion', () => {
 
     it('does not burn the jti when verification fails before the replay check', () => {
         const cache = new InMemoryAssertionReplayCache();
-        const expired = createAssertionToken(
+        const expired = craftAssertionToken(
             { kid: 'k1' },
             {
                 sub: 'user-a',
@@ -208,6 +233,102 @@ describe('mintTenantAssertion / verifyTenantAssertion', () => {
             tenantUid: 'user-a',
             jti: 'jti-shared',
         });
+    });
+
+    it('refuses to mint when the current secret is empty', () => {
+        expect(() =>
+            mint({ keyring: { current: { kid: 'k1', secret: '' } } }),
+        ).to.throw(/non-empty kid and secret/);
+    });
+
+    it('refuses to mint when a configured previous secret is blank', () => {
+        expect(() =>
+            mint({
+                keyring: {
+                    current: { kid: 'k1', secret: 'current-secret' },
+                    previous: { kid: 'k0', secret: '   ' },
+                },
+            }),
+        ).to.throw(/non-empty kid and secret/);
+    });
+
+    it('fails verification closed with misconfigured when the keyring has an empty secret', () => {
+        const result = verifyTenantAssertion(
+            mint(),
+            { current: { kid: 'k1', secret: '' } },
+            new InMemoryAssertionReplayCache(),
+            NOW_MS,
+        );
+        expect(result).to.deep.equal({ ok: false, code: 'misconfigured' });
+    });
+
+    it('rejects a token whose header typ is not cac-assertion with malformed', () => {
+        const token = craftAssertionToken(
+            { kid: 'k1', typ: 'JWT' },
+            {
+                sub: 'user-a',
+                aud: CAC_ASSERTION_AUDIENCE,
+                iat: NOW_MS,
+                exp: NOW_MS + CAC_ASSERTION_TTL_MS,
+                jti: 'jti-wrong-typ',
+            },
+            'current-secret',
+        );
+        expect(
+            verifyTenantAssertion(token, KEYRING, new InMemoryAssertionReplayCache(), NOW_MS),
+        ).to.deep.equal({ ok: false, code: 'malformed' });
+    });
+
+    it('rejects a token with an iat beyond the clock-skew allowance with expired', () => {
+        const iat = NOW_MS + CAC_ASSERTION_CLOCK_SKEW_MS + 1000;
+        const token = craftAssertionToken(
+            { kid: 'k1' },
+            {
+                sub: 'user-a',
+                aud: CAC_ASSERTION_AUDIENCE,
+                iat,
+                exp: iat + CAC_ASSERTION_TTL_MS,
+                jti: 'jti-future-iat',
+            },
+            'current-secret',
+        );
+        expect(
+            verifyTenantAssertion(token, KEYRING, new InMemoryAssertionReplayCache(), NOW_MS),
+        ).to.deep.equal({ ok: false, code: 'expired' });
+    });
+
+    it('rejects a token whose lifetime exceeds the TTL plus skew with expired', () => {
+        const token = craftAssertionToken(
+            { kid: 'k1' },
+            {
+                sub: 'user-a',
+                aud: CAC_ASSERTION_AUDIENCE,
+                iat: NOW_MS,
+                exp: NOW_MS + CAC_ASSERTION_TTL_MS + CAC_ASSERTION_CLOCK_SKEW_MS + 1000,
+                jti: 'jti-over-long',
+            },
+            'current-secret',
+        );
+        expect(
+            verifyTenantAssertion(token, KEYRING, new InMemoryAssertionReplayCache(), NOW_MS),
+        ).to.deep.equal({ ok: false, code: 'expired' });
+    });
+
+    it('rejects a token whose iat is after its exp with expired', () => {
+        const token = craftAssertionToken(
+            { kid: 'k1' },
+            {
+                sub: 'user-a',
+                aud: CAC_ASSERTION_AUDIENCE,
+                iat: NOW_MS + 1000,
+                exp: NOW_MS + 500,
+                jti: 'jti-iat-after-exp',
+            },
+            'current-secret',
+        );
+        expect(
+            verifyTenantAssertion(token, KEYRING, new InMemoryAssertionReplayCache(), NOW_MS),
+        ).to.deep.equal({ ok: false, code: 'expired' });
     });
 });
 

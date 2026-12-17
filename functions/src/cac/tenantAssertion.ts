@@ -24,14 +24,31 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
  * overlaps cleanly — tokens minted just before the flip keep verifying
  * until they expire, which is at most CAC_ASSERTION_TTL_MS later.
  *
+ * Keyring hygiene: an empty kid or secret is a misconfiguration, never
+ * a usable key — an HMAC keyed with the empty string is computable by
+ * anyone, so minting throws and verification fails closed with
+ * `misconfigured` rather than ever signing or verifying with one.
+ *
  * Replay: each assertion carries a unique `jti`; verification records
- * it in an AssertionReplayCache only after every other check passes, so
- * a failed verification never burns a jti and one assertion can be
- * presented exactly once.
+ * it in an AssertionReplayCache only after every other check passes,
+ * so a failed verification never burns a jti. How strong the
+ * at-most-once guarantee is depends on the cache implementation: the
+ * in-memory cache below is process-local, so its guarantee holds only
+ * within one process — after a restart, or against a second replica
+ * with its own cache, a captured assertion can be presented again
+ * until it expires (at most CAC_ASSERTION_TTL_MS after minting). A
+ * deployment that needs at-most-once across processes must supply a
+ * shared or durable AssertionReplayCache.
  */
 
 export const CAC_ASSERTION_AUDIENCE = 'cac-daemon';
 export const CAC_ASSERTION_TTL_MS = 5 * 60 * 1000;
+/**
+ * Clock-skew allowance applied to the lifetime checks at verification:
+ * an `iat` up to this far in the future is tolerated, and the accepted
+ * `exp - iat` window may exceed CAC_ASSERTION_TTL_MS by this much.
+ */
+export const CAC_ASSERTION_CLOCK_SKEW_MS = 60 * 1000;
 export const CAC_ASSERTION_HEADER_NAME = 'x-cac-tenant-assertion';
 
 export interface AssertionKey {
@@ -42,15 +59,6 @@ export interface AssertionKey {
 export interface AssertionKeyring {
     current: AssertionKey;
     previous?: AssertionKey;
-}
-
-function base64UrlEncode(data: string | Buffer): string {
-    const buffer = typeof data === 'string' ? Buffer.from(data, 'utf8') : data;
-    return buffer
-        .toString('base64')
-        .replace(/\+/g, '-')
-        .replace(/\//g, '_')
-        .replace(/=+$/, '');
 }
 
 const BASE64URL_SEGMENT = /^[A-Za-z0-9_-]+$/;
@@ -81,23 +89,62 @@ function sign(signingInput: string, secret: string): Buffer {
 }
 
 /**
- * Low-level signer: builds a token from an explicit header kid and
- * payload under an explicit secret. `mintTenantAssertion` is the
- * production entry point; this exists so tests (and the daemon side's
- * fixtures) can craft tokens with arbitrary claims — wrong audiences,
- * expired windows, foreign kids — that mint would never produce.
+ * Fails closed on an unusable keyring: every key present (current, and
+ * previous when configured) must carry a non-empty kid and a non-empty
+ * secret. Minting surfaces this as a thrown configuration error;
+ * verification maps it to the `misconfigured` failure.
  */
-export function createAssertionToken(
+function assertUsableKeyring(keyring: AssertionKeyring): void {
+    const keys: Array<['current' | 'previous', AssertionKey | undefined]> = [
+        ['current', keyring?.current],
+        ['previous', keyring?.previous],
+    ];
+    for (const [role, key] of keys) {
+        if (key === undefined && role === 'previous') {
+            continue;
+        }
+        if (
+            !key ||
+            typeof key.kid !== 'string' ||
+            key.kid.trim().length === 0 ||
+            typeof key.secret !== 'string' ||
+            key.secret.trim().length === 0
+        ) {
+            throw new Error(
+                `CAC assertion keyring: the ${role} key must have a non-empty kid and secret`,
+            );
+        }
+    }
+}
+
+function keyringIsUsable(keyring: AssertionKeyring): boolean {
+    try {
+        assertUsableKeyring(keyring);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Builds a token from an explicit header kid and payload under an
+ * explicit secret. `mintTenantAssertion` is the only production caller;
+ * tests that need tokens mint would never produce (wrong audiences,
+ * expired windows) craft them with their own fixture signer instead of
+ * reaching into this module.
+ */
+function createAssertionToken(
     header: { kid: string },
     payload: Record<string, unknown>,
     secret: string,
 ): string {
-    const encodedHeader = base64UrlEncode(
+    const encodedHeader = Buffer.from(
         JSON.stringify({ alg: 'HS256', typ: 'cac-assertion', kid: header.kid }),
-    );
-    const encodedPayload = base64UrlEncode(JSON.stringify(payload));
+        'utf8',
+    ).toString('base64url');
+    const encodedPayload = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
     const signingInput = `${encodedHeader}.${encodedPayload}`;
-    return `${signingInput}.${base64UrlEncode(sign(signingInput, secret))}`;
+    return `${signingInput}.${sign(signingInput, secret).toString('base64url')}`;
 }
 
 /**
@@ -105,6 +152,10 @@ export function createAssertionToken(
  * valid from `nowMs` until `nowMs + CAC_ASSERTION_TTL_MS`. The caller
  * supplies the `jti` (the gateway uses a random UUID) so uniqueness is
  * the caller's explicit responsibility.
+ *
+ * Throws when the keyring is misconfigured (an empty kid or secret on
+ * any configured key): minting with an empty secret would produce
+ * assertions anyone can forge.
  */
 export function mintTenantAssertion(params: {
     tenantUid: string;
@@ -112,6 +163,7 @@ export function mintTenantAssertion(params: {
     nowMs: number;
     jti: string;
 }): string {
+    assertUsableKeyring(params.keyring);
     return createAssertionToken(
         { kid: params.keyring.current.kid },
         {
@@ -130,17 +182,23 @@ export function mintTenantAssertion(params: {
  * true when the jti is fresh (and records it until `expMs`), false when
  * it was already recorded and is still unexpired. Verification calls it
  * only after every other check has passed, so failed attempts never
- * burn a jti.
+ * burn a jti. The strength of the at-most-once guarantee is whatever
+ * the implementation's storage gives it — see
+ * InMemoryAssertionReplayCache for the process-local case.
  */
 export interface AssertionReplayCache {
     checkAndRecord(jti: string, expMs: number, nowMs: number): boolean;
 }
 
 /**
- * Process-local replay cache. Entries are pruned lazily on each call
- * once their token would be expired anyway (an expired token fails the
- * expiry check before replay is consulted, so retaining it longer
- * would buy nothing).
+ * Process-local replay cache: jtis live in this process's memory only.
+ * Suitable for tests, single-process doubles, and a single-process
+ * daemon. It does NOT survive a restart and is NOT shared across
+ * replicas, so within an assertion's remaining lifetime a captured
+ * token can be replayed once per fresh process. Entries are pruned
+ * lazily on each call once their token would be expired anyway (an
+ * expired token fails the expiry check before replay is consulted, so
+ * retaining it longer would buy nothing).
  */
 export class InMemoryAssertionReplayCache implements AssertionReplayCache {
     private readonly recorded = new Map<string, number>();
@@ -161,6 +219,7 @@ export class InMemoryAssertionReplayCache implements AssertionReplayCache {
 
 export type AssertionVerifyErrorCode =
     | 'malformed'
+    | 'misconfigured'
     | 'unknown_kid'
     | 'bad_signature'
     | 'expired'
@@ -181,16 +240,35 @@ function lookupKey(keyring: AssertionKeyring, kid: string): AssertionKey | undef
     return undefined;
 }
 
-function verifyAssertion(
+/**
+ * Verifies a tenant assertion in a fixed order: keyring sanity,
+ * structural parse (including the `typ` header), kid lookup (current
+ * key, then previous), constant-time signature check, audience,
+ * expiry, lifetime bounds, replay. Returns the resolved tenant uid on
+ * success or a typed failure code; never throws on bad input.
+ *
+ * The lifetime bounds mirror what minting guarantees: `iat` may not be
+ * in the future beyond CAC_ASSERTION_CLOCK_SKEW_MS, `iat` may not be
+ * after `exp`, and the `exp - iat` window may not exceed
+ * CAC_ASSERTION_TTL_MS plus the skew allowance. Violations report as
+ * `expired` — the token's lifetime is not one the verifier accepts.
+ * A misconfigured keyring (empty kid or secret) fails closed as
+ * `misconfigured` before the token is even parsed.
+ */
+export function verifyTenantAssertion(
     token: string,
     keyring: AssertionKeyring,
     replayCache: AssertionReplayCache,
     nowMs: number,
 ): VerifyAssertionResult {
+    if (!keyringIsUsable(keyring)) {
+        return { ok: false, code: 'misconfigured' };
+    }
+
     // Structural parse: exactly three base64url segments, header and
-    // payload decoding to JSON records, HS256 only, and every required
-    // claim present with the right type. Anything else is malformed —
-    // verification never throws on bad input.
+    // payload decoding to JSON records, HS256 only, the expected typ,
+    // and every required claim present with the right type. Anything
+    // else is malformed — verification never throws on bad input.
     if (typeof token !== 'string') {
         return { ok: false, code: 'malformed' };
     }
@@ -206,6 +284,7 @@ function verifyAssertion(
     }
     if (
         header.alg !== 'HS256' ||
+        header.typ !== 'cac-assertion' ||
         typeof header.kid !== 'string' ||
         header.kid.length === 0 ||
         typeof payload.sub !== 'string' ||
@@ -243,6 +322,18 @@ function verifyAssertion(
         return { ok: false, code: 'expired' };
     }
 
+    // Lifetime bounds, enforced on the verifier side because minting's
+    // invariants are no protection against a token minted elsewhere
+    // with a valid key: a far-future exp would otherwise pin the jti
+    // in the replay cache for years.
+    if (
+        payload.iat > nowMs + CAC_ASSERTION_CLOCK_SKEW_MS ||
+        payload.iat > payload.exp ||
+        payload.exp - payload.iat > CAC_ASSERTION_TTL_MS + CAC_ASSERTION_CLOCK_SKEW_MS
+    ) {
+        return { ok: false, code: 'expired' };
+    }
+
     // Replay is checked last, and only here: a token that failed any
     // earlier check must not burn its jti.
     if (!replayCache.checkAndRecord(payload.jti, payload.exp, nowMs)) {
@@ -250,53 +341,4 @@ function verifyAssertion(
     }
 
     return { ok: true, tenantUid: payload.sub, jti: payload.jti };
-}
-
-export interface VerifyTenantAssertionParams {
-    assertion: string;
-    keyring: AssertionKeyring;
-    replayCache: AssertionReplayCache;
-    nowMs: number;
-}
-
-export function verifyTenantAssertion(
-    token: string,
-    keyring: AssertionKeyring,
-    replayCache: AssertionReplayCache,
-    nowMs: number,
-): VerifyAssertionResult;
-export function verifyTenantAssertion(
-    params: VerifyTenantAssertionParams,
-): VerifyAssertionResult & { sub?: string };
-/**
- * Verifies a tenant assertion in a fixed order: structural parse, kid
- * lookup (current key, then previous), constant-time signature check,
- * audience, expiry, replay. Returns the resolved tenant uid on success
- * or a typed failure code; never throws on bad input.
- *
- * The options-object overload (returning the claims' `sub` alongside
- * the result) exists for the ENC-1031 daemon-side call shape, which
- * passes its inputs as one params object.
- */
-export function verifyTenantAssertion(
-    tokenOrParams: string | VerifyTenantAssertionParams,
-    keyring?: AssertionKeyring,
-    replayCache?: AssertionReplayCache,
-    nowMs?: number,
-): VerifyAssertionResult & { sub?: string } {
-    if (typeof tokenOrParams === 'string') {
-        return verifyAssertion(
-            tokenOrParams,
-            keyring as AssertionKeyring,
-            replayCache as AssertionReplayCache,
-            nowMs as number,
-        );
-    }
-    const result = verifyAssertion(
-        tokenOrParams.assertion,
-        tokenOrParams.keyring,
-        tokenOrParams.replayCache,
-        tokenOrParams.nowMs,
-    );
-    return result.ok ? { ...result, sub: result.tenantUid } : result;
 }
