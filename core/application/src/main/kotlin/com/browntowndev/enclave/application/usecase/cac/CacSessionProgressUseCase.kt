@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
+import com.browntowndev.enclave.domain.util.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import javax.inject.Inject
@@ -44,6 +45,12 @@ sealed interface CacProgressOutcome {
  * binding-known label - polling never tears down on transport failures.
  * Polling stops on terminal outcomes and when the binding closes
  * (missing, terminal, or tombstoned).
+ *
+ * Successful evaluations write the refreshed binding back (ENC-973), so
+ * the banner and the tool gate observe daemon progress without a
+ * reattach — including a binding still PROVISIONING after the lifecycle
+ * service's initial poll window, which is failed honestly once it is
+ * provisioning past [PROVISIONING_TIMEOUT_MS].
  */
 @Singleton
 class CacSessionProgressUseCase
@@ -51,6 +58,7 @@ class CacSessionProgressUseCase
     constructor(
         private val bindingStore: CacChatBindingStorePort,
         private val sessionPort: CacSessionPort,
+        private val clock: Clock,
     ) {
         suspend fun checkOnce(chatId: String): CacProgressOutcome {
             val binding = bindingStore.get(chatId) ?: return CacProgressOutcome.Ended
@@ -62,12 +70,72 @@ class CacSessionProgressUseCase
                     throw error
                 } catch (error: CacRemoteException) {
                     return when (error) {
-                        is CacRemoteException.SessionGone -> CacProgressOutcome.Ended
+                        is CacRemoteException.SessionGone -> {
+                            markStoppedIfStillActive(chatId)
+                            CacProgressOutcome.Ended
+                        }
                         else -> CacProgressOutcome.Ongoing(detailFor(binding, state = null))
                     }
                 }
+            val now = clock.currentTimeMillis()
+            if (isProvisioningTimedOut(binding, state, now)) {
+                writeBack(binding) { current ->
+                    current.copy(status = CacSessionStatus.FAILED, updatedAtEpochMs = now)
+                }
+                return CacProgressOutcome.Failed(
+                    error = state.failure?.error ?: provisioningTimeoutError(),
+                )
+            }
+            writeBack(binding) { current -> current.refreshedFrom(state, now) }
             return outcomeFor(binding, state)
         }
+
+        /**
+         * SessionGone mirrors the lifecycle poll: a still-active binding is
+         * recorded STOPPED so the banner and gate stop treating it as live.
+         */
+        private suspend fun markStoppedIfStillActive(chatId: String) {
+            val now = clock.currentTimeMillis()
+            writeBack(chatId) { current ->
+                current.copy(status = CacSessionStatus.STOPPED, updatedAtEpochMs = now)
+            }
+        }
+
+        /**
+         * Re-reads the store and applies [transform] only when the binding
+         * is still writable: present, not tombstoned, and not already
+         * terminal — a progress evaluation never resurrects or overwrites
+         * a closed binding (ENC-973). The transform receives the re-read
+         * binding.
+         */
+        private suspend fun writeBack(
+            binding: CacChatBinding,
+            transform: (CacChatBinding) -> CacChatBinding,
+        ) {
+            writeBack(binding.chatId, transform)
+        }
+
+        private suspend fun writeBack(
+            chatId: String,
+            transform: (CacChatBinding) -> CacChatBinding,
+        ) {
+            val current = bindingStore.get(chatId) ?: return
+            if (current.pendingStop || current.status.isTerminal) return
+            bindingStore.upsert(transform(current))
+        }
+
+        private fun isProvisioningTimedOut(
+            binding: CacChatBinding,
+            state: CacSessionState,
+            nowEpochMs: Long,
+        ): Boolean =
+            state.status == CacSessionStatus.PROVISIONING &&
+                binding.createdAtEpochMs > 0 &&
+                nowEpochMs - binding.createdAtEpochMs > PROVISIONING_TIMEOUT_MS
+
+        private fun provisioningTimeoutError(): String =
+            "Coding session did not finish provisioning within 30 minutes " +
+                "(PROVISIONING_TIMEOUT_MS=$PROVISIONING_TIMEOUT_MS)"
 
         /**
          * Evaluates on [intervalMs] until a terminal outcome or Ended,
@@ -118,5 +186,14 @@ class CacSessionProgressUseCase
 
         private companion object {
             const val DEFAULT_POLL_INTERVAL_MS = 15_000L
+
+            /**
+             * Honest bound for a binding still PROVISIONING after the
+             * lifecycle service's initial poll window: 30 minutes, 10x the
+             * old 180s dead-end. Environment setup legitimately takes
+             * minutes, so the bound stays generous; past it the binding is
+             * failed instead of provisioning forever (ENC-973).
+             */
+            const val PROVISIONING_TIMEOUT_MS = 1_800_000L
         }
     }

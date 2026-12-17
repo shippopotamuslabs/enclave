@@ -147,6 +147,7 @@ class CompositeToolExecutorTest {
                         cacSessionPort = cacSessionPort,
                         bindingStore = cacBindingStore,
                         settingsPort = cacSettingsPort,
+                        clock = TestClock(),
                     ),
                 eventBus = eventBus,
                 telemetryEventPort = telemetryEventPort,

@@ -30,6 +30,7 @@ import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
+import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
@@ -326,7 +327,7 @@ class RustLoopInferenceServiceTest {
             settingsPort.seed(
                 SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com"), cacPasswordPresent = true),
             )
-            val codingExecutor = CacCodingToolExecutor(sessionPort, bindingStore, settingsPort)
+            val codingExecutor = CacCodingToolExecutor(sessionPort, bindingStore, settingsPort, TestClock())
             val executedTools = mutableListOf<String>()
             val toolExecutor =
                 object : ToolExecutorPort {

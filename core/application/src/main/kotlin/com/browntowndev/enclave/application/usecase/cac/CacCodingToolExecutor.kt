@@ -6,6 +6,7 @@ import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.CacTodoItem
 import com.browntowndev.enclave.domain.model.cac.CacToolErrorCode
@@ -25,6 +26,7 @@ import com.browntowndev.enclave.domain.model.inference.SetCodingTodosParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolParameters
 import com.browntowndev.enclave.domain.model.inference.WriteFileParams
+import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.capHeadTail
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
@@ -34,8 +36,8 @@ import javax.inject.Singleton
  * Use case executing CAC coding tools (ENC-393/394/395): one specific unit of
  * orchestrated work — run a model-issued command/file/process/status tool
  * against the chat's bound daemon session. It consumes outbound ports only
- * ([CacSessionPort], [CacChatBindingStorePort], [SettingsPort]) and domain
- * types; it implements no port. The infrastructure adapter
+ * ([CacSessionPort], [CacChatBindingStorePort], [SettingsPort], [Clock])
+ * and domain types; it implements no port. The infrastructure adapter
  * (CompositeToolExecutor in :core:infrastructure:data) decodes wire
  * arguments through its codec, delegates here with typed parameters, and
  * encodes the typed [CacToolOutcome] into the agent-facing JSON result —
@@ -53,6 +55,7 @@ class CacCodingToolExecutor
         private val cacSessionPort: CacSessionPort,
         private val bindingStore: CacChatBindingStorePort,
         private val settingsPort: SettingsPort,
+        private val clock: Clock,
     ) {
         suspend fun execute(request: ToolCallRequest): CacToolOutcome {
             val (params, chatId) = decodedParamsAndChatId(request)
@@ -87,7 +90,12 @@ class CacCodingToolExecutor
                 when {
                     binding == null || binding.pendingStop || binding.status.isTerminal ->
                         CacToolOutcome.SoftFailure(CacToolSoftFailure(CacToolErrorCode.NO_ACTIVE_CODING_SESSION))
-                    binding.status == CacSessionStatus.PROVISIONING ->
+                    // coding_session_status is exempt while provisioning: it
+                    // reads live daemon state and writes the refresh back, so
+                    // a session past the lifecycle's initial poll window is
+                    // usable again without reattach (ENC-973).
+                    binding.status == CacSessionStatus.PROVISIONING &&
+                        params !is CodingSessionStatusParams ->
                         CacToolOutcome.SoftFailure(CacToolSoftFailure(CacToolErrorCode.CODING_SESSION_PROVISIONING))
                     else -> executeValid(params, binding)
                 }
@@ -270,6 +278,7 @@ class CacCodingToolExecutor
 
         private suspend fun codingSessionStatus(binding: CacChatBinding): CacToolOutcome.SessionStatusView {
             val state = cacSessionPort.getState(binding.sessionId)
+            writeBackRefreshed(binding, state)
             return CacToolOutcome.SessionStatusView(
                 status = state.status,
                 environment = state.environment ?: binding.environment,
@@ -278,7 +287,25 @@ class CacCodingToolExecutor
                 todos = state.todos,
                 createdAt = state.createdAt,
                 lastActivityAt = state.lastActivityAt,
+                error = state.failure?.error,
             )
+        }
+
+        /**
+         * Persists the folded state onto the stored binding (ENC-973): the
+         * store is re-read first and the write is skipped when the binding
+         * is gone, tombstoned, or already terminal while the daemon state
+         * is non-terminal — a status read never resurrects a closed
+         * binding. Writing a terminal daemon state onto a non-terminal
+         * binding is correct.
+         */
+        private suspend fun writeBackRefreshed(
+            binding: CacChatBinding,
+            state: CacSessionState,
+        ) {
+            val current = bindingStore.get(binding.chatId) ?: return
+            if (current.pendingStop || current.status.isTerminal) return
+            bindingStore.upsert(current.refreshedFrom(state, clock.currentTimeMillis()))
         }
 
         private suspend fun setTodos(

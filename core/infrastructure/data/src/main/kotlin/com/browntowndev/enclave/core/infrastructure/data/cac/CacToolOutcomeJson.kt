@@ -95,6 +95,7 @@ internal fun CacToolOutcome.toResultJson(): String =
                 )
                 createdAt?.let { put("created_at", it) }
                 lastActivityAt?.let { put("last_activity_at", it) }
+                error?.let { put("error", it) }
             }
     }.toString()
 
