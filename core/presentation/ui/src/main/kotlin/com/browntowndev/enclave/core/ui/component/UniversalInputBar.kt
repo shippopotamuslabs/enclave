@@ -300,14 +300,21 @@ fun UniversalInputBar(
 }
 
 /**
- * Filled trailing action for [UniversalInputBar]'s trailingAction slot
- * (send / mic / stop / live-voice). This is the documented bottom-bar
- * exception to the naked bar-icon rule (ENC-976): composer trailing actions
- * are state-colored filled buttons (primary when sending, error container
- * while recording, surfaceVariant when idle) and keep their containers.
+ * Naked trailing action for [UniversalInputBar]'s trailingAction slot
+ * (send / mic / stop / live-voice / expand). Sean's all-naked composer call
+ * (ENC-976, Dec 16 2026, chosen from rendered mockups) retired the last
+ * composer container exception: these actions draw NO container — no fill,
+ * no border, no shadow — and the icon tint alone carries the state.
+ * Resting actions (mic, expand) use the whitish onSurface tint; callers
+ * pass [contentColor] = primary for the send action and the enabled
+ * live-voice action (primary marks primary/active actions under the §2
+ * bar rule) and error for the recording/generating stop action. Disabled
+ * actions keep the standard disabled alpha via [disabledContentColor].
  *
- * Not a bar icon button: for top bars, headers, and row overflow icons use
- * `EnclaveIconButton`, which is naked and whitish by default.
+ * This is the composer member of the bar-icon family: the same naked
+ * treatment as `EnclaveIconButton`'s default, at the larger
+ * trailing-action size. For top bars, headers, and row overflow icons use
+ * `EnclaveIconButton` directly.
  */
 @Composable
 fun StandardTrailingAction(
@@ -315,12 +322,9 @@ fun StandardTrailingAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    containerColor: Color = MaterialTheme.colorScheme.primary,
-    contentColor: Color = MaterialTheme.colorScheme.onPrimary,
-    disabledContainerColor: Color = MaterialTheme.colorScheme.surfaceVariant,
-    disabledContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    disabledContentColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
     description: String? = null,
-    withShadow: Boolean = true,
 ) {
     EnclaveIconButton(
         onClick = onClick,
@@ -329,22 +333,15 @@ fun StandardTrailingAction(
         modifier = modifier,
         enabled = enabled,
         size = EnclaveNeoTokens.trailingActionSize,
-        backgroundColor = if (enabled) containerColor else disabledContainerColor,
+        backgroundColor = null,
         iconTint = if (enabled) contentColor else disabledContentColor,
-        borderColor = enclaveBorderColor(),
-        withShadow = withShadow && enabled,
     )
 }
 
 /**
- * Painter overload of the filled trailing action for [UniversalInputBar]'s trailingAction slot
- * (send / mic / stop / live-voice). This is the documented bottom-bar
- * exception to the naked bar-icon rule (ENC-976): composer trailing actions
- * are state-colored filled buttons (primary when sending, error container
- * while recording, surfaceVariant when idle) and keep their containers.
- *
- * Not a bar icon button: for top bars, headers, and row overflow icons use
- * `EnclaveIconButton`, which is naked and whitish by default.
+ * Painter overload of the naked trailing action for [UniversalInputBar]'s
+ * trailingAction slot; same contract as the ImageVector overload
+ * (ENC-976): no container, state carried by the icon tint alone.
  */
 @Composable
 fun StandardTrailingAction(
@@ -352,12 +349,9 @@ fun StandardTrailingAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    containerColor: Color = MaterialTheme.colorScheme.primary,
-    contentColor: Color = MaterialTheme.colorScheme.onPrimary,
-    disabledContainerColor: Color = MaterialTheme.colorScheme.surfaceVariant,
-    disabledContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    disabledContentColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
     description: String? = null,
-    withShadow: Boolean = true,
 ) {
     EnclaveIconButton(
         onClick = onClick,
@@ -366,10 +360,8 @@ fun StandardTrailingAction(
         modifier = modifier,
         enabled = enabled,
         size = EnclaveNeoTokens.trailingActionSize,
-        backgroundColor = if (enabled) containerColor else disabledContainerColor,
+        backgroundColor = null,
         iconTint = if (enabled) contentColor else disabledContentColor,
-        borderColor = enclaveBorderColor(),
-        withShadow = withShadow && enabled,
     )
 }
 
@@ -489,8 +481,6 @@ fun UniversalVoiceTrailingAction(
                         if (isExpanded) focusManager.clearFocus()
                         onExpandToggle?.invoke()
                     },
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     description = if (isExpanded) "Collapse" else "Expand",
                 )
             }
@@ -512,17 +502,15 @@ fun UniversalVoiceTrailingAction(
 
                 val enabled = stopEnabled || micEnabled || sendEnabled
 
-                val containerColor =
+                // Naked treatment (ENC-976): no container carries the state,
+                // so the icon tint does — error for the stop action while
+                // recording/generating, primary for the send action, whitish
+                // onSurface for the resting mic.
+                val iconTint =
                     when {
-                        isRecording || isGenerating -> MaterialTheme.colorScheme.errorContainer
+                        isRecording || isGenerating -> MaterialTheme.colorScheme.error
                         sending -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.surfaceVariant
-                    }
-                val contentColor =
-                    when {
-                        isRecording || isGenerating -> MaterialTheme.colorScheme.onErrorContainer
-                        sending -> MaterialTheme.colorScheme.onPrimary
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        else -> MaterialTheme.colorScheme.onSurface
                     }
 
                 val description =
@@ -548,9 +536,7 @@ fun UniversalVoiceTrailingAction(
                     },
                     icon = icon,
                     enabled = enabled,
-                    containerColor = containerColor,
-                    contentColor = contentColor,
-                    withShadow = enabled,
+                    contentColor = iconTint,
                     description = description,
                 )
             }
@@ -569,9 +555,10 @@ fun UniversalVoiceTrailingAction(
                         onClick = handleLiveVoiceClick,
                         icon = Icons.Default.GraphicEq,
                         enabled = isLiveVoiceEnabled,
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        withShadow = isLiveVoiceEnabled,
+                        // Enabled live voice is the active-state case of the
+                        // §2 bar rule: primary icon tint, still naked
+                        // (ENC-976). Disabled keeps the standard alpha.
+                        contentColor = MaterialTheme.colorScheme.primary,
                         description = "Live voice",
                     )
                 }

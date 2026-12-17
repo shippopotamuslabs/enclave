@@ -105,7 +105,6 @@ fun CustomAnimationPromptPane(
                     onClick = {
                         isExpanded = !isExpanded
                     },
-                    containerColor = EnclaveThemeAccessor.colors.surfaceSunken,
                     contentColor = EnclaveThemeAccessor.colors.textMuted,
                     description = if (isExpanded) "Collapse" else "Expand",
                 )
@@ -113,6 +112,9 @@ fun CustomAnimationPromptPane(
                     icon = Icons.AutoMirrored.Filled.Send,
                     onClick = sendPrompt,
                     enabled = canSend,
+                    // Send is the primary action: accent icon tint, naked
+                    // like every composer trailing action (ENC-976).
+                    contentColor = EnclaveThemeAccessor.colors.accent,
                     description = "Send animation prompt",
                 )
             }
