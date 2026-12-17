@@ -151,23 +151,24 @@ class ToolDefinitionTest {
     }
 
     @Test
-    fun `named family groupings on ToolDefinition match their members`() {
-        assertEquals(listOf("web_search", "web_extract"), ToolDefinition.WEB_TOOL_NAMES)
+    fun `named family name sets on ToolDefinition match their members`() {
+        // ENC-985: the sets are derived by filtering ALL_TOOLS on each tool's
+        // declared categories; these literal pins are the membership contract.
+        assertEquals(setOf("web_search", "web_extract"), ToolDefinition.WEB_TOOL_NAME_SET)
         assertEquals(
-            listOf("search_x_recent", "x_get_thread", "x_trending", "x_user_tweets", "x_mention_search"),
-            ToolDefinition.X_TOOL_NAMES,
+            setOf("search_x_recent", "x_get_thread", "x_trending", "x_user_tweets", "x_mention_search"),
+            ToolDefinition.X_TOOL_NAME_SET,
         )
         assertEquals(
-            listOf("search_chat_history", "search_chat", "get_message_context", "manage_memories"),
-            ToolDefinition.MEMORY_TOOL_NAMES,
-        )
-        assertEquals(listOf("generate_image", "generate_video", "generate_music"), ToolDefinition.MEDIA_TOOL_NAMES)
-        assertEquals(
-            ToolDefinition.CODING_TOOL_NAMES - setOf("start_coding_session", "stop_coding_session"),
-            ToolDefinition.EXECUTOR_BACKED_CODING_TOOL_NAMES,
+            setOf("search_chat_history", "search_chat", "get_message_context", "manage_memories"),
+            ToolDefinition.MEMORY_TOOL_NAME_SET,
         )
         assertEquals(
-            ToolDefinition.EXECUTOR_BACKED_CODING_TOOL_NAMES.toSet(),
+            setOf("generate_image", "generate_video", "generate_music"),
+            ToolDefinition.MEDIA_TOOL_NAME_SET,
+        )
+        assertEquals(
+            ToolDefinition.CODING_TOOL_NAME_SET - setOf("start_coding_session", "stop_coding_session"),
             ToolDefinition.EXECUTOR_BACKED_CODING_TOOL_NAME_SET,
         )
     }

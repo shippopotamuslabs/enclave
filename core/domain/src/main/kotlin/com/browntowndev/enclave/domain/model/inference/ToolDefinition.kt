@@ -27,6 +27,7 @@ data class ToolDefinition(
     val reproducible: Boolean = true,
     val schemaDefaults: Map<String, ToolDefaultValue> = emptyMap(),
     val categories: List<ToolCategory> = emptyList(),
+    val kind: ToolKind = ToolKind.REAL,
 ) {
     val schema: ToolSchema by lazy {
         schemaProvider?.getSchema(name)?.let { ToolSchema.fromFullSchema(it) }
@@ -162,6 +163,41 @@ data class ToolDefinition(
     companion object {
         var schemaProvider: DynamicToolSchemaProvider? = null
 
+        val SEARCH_TOOLS =
+            ToolDefinition(
+                name = "tool_discovery_tool",
+                categories = listOf(ToolCategory.DISCOVERY),
+                description =
+                    "Search hidden tool metadata and activate matching executable tools. Use only when the task requires " +
+                        "an action unavailable in the active tool set. Never use to look up facts, research a question, " +
+                        "or decide whether web_search is needed.",
+                parametersClass = SearchToolsParams::class,
+                disclosureMode = ToolDisclosureMode.PRELOADED,
+                supportsLazyDisclosure = false,
+            )
+
+        @Suppress("MaxLineLength")
+        val READ_CONTEXT_REFERENCE =
+            ToolDefinition(
+                name = "read_context_reference",
+                categories = listOf(ToolCategory.CONTEXT),
+                description =
+                    "[RARE] Fetch exact content for a context reference ID only when a spill envelope or context sidecar " +
+                        "explicitly names that ID. Never use for discovery, search, or browsing references. " +
+                        "IDs starting with tool-schema- return the full deferred tool registry (all tools)—use " +
+                        "tool_discovery_tool instead. Route retrieval needs: past conversations → search_chat_history; " +
+                        "web/current facts → web_search; hidden executable tools → tool_discovery_tool.",
+                parametersClass = ReadContextReferenceParams::class,
+                disclosureMode = ToolDisclosureMode.DISCLOSE_ON_DEMAND,
+                supportsLazyDisclosure = true,
+                resultPolicy =
+                    ToolResultPolicy(
+                        spillStoredCopyOnly = true,
+                        skipResultTruncation = true,
+                        preserveInMicroCompaction = false,
+                    ),
+            )
+
         val WEB_SEARCH =
             ToolDefinition(
                 name = "web_search",
@@ -211,41 +247,6 @@ data class ToolDefinition(
                 disclosureMode = ToolDisclosureMode.PRELOADED,
             )
 
-        val SEARCH_TOOLS =
-            ToolDefinition(
-                name = "tool_discovery_tool",
-                categories = listOf(ToolCategory.DISCOVERY),
-                description =
-                    "Search hidden tool metadata and activate matching executable tools. Use only when the task requires " +
-                        "an action unavailable in the active tool set. Never use to look up facts, research a question, " +
-                        "or decide whether web_search is needed.",
-                parametersClass = SearchToolsParams::class,
-                disclosureMode = ToolDisclosureMode.PRELOADED,
-                supportsLazyDisclosure = false,
-            )
-
-        @Suppress("MaxLineLength")
-        val READ_CONTEXT_REFERENCE =
-            ToolDefinition(
-                name = "read_context_reference",
-                categories = listOf(ToolCategory.CONTEXT),
-                description =
-                    "[RARE] Fetch exact content for a context reference ID only when a spill envelope or context sidecar " +
-                        "explicitly names that ID. Never use for discovery, search, or browsing references. " +
-                        "IDs starting with tool-schema- return the full deferred tool registry (all tools)—use " +
-                        "tool_discovery_tool instead. Route retrieval needs: past conversations → search_chat_history; " +
-                        "web/current facts → web_search; hidden executable tools → tool_discovery_tool.",
-                parametersClass = ReadContextReferenceParams::class,
-                disclosureMode = ToolDisclosureMode.DISCLOSE_ON_DEMAND,
-                supportsLazyDisclosure = true,
-                resultPolicy =
-                    ToolResultPolicy(
-                        spillStoredCopyOnly = true,
-                        skipResultTruncation = true,
-                        preserveInMicroCompaction = false,
-                    ),
-            )
-
         @Suppress("MaxLineLength")
         val SEARCH_CHAT_HISTORY =
             ToolDefinition(
@@ -283,6 +284,20 @@ data class ToolDefinition(
                         "to understand the conversation. Returns messages before and after the specified message " +
                         "in chronological order.",
                 parametersClass = GetMessageContextParams::class,
+            )
+
+        @Suppress("MaxLineLength")
+        val MANAGE_MEMORIES =
+            ToolDefinition(
+                name = "manage_memories",
+                categories = listOf(ToolCategory.MEMORY),
+                description =
+                    "Manage the user's memories. Use this to save important information " +
+                        "about the user (identity, preferences, ideologies, etc.) or project context " +
+                        "that you should remember across all conversations. You can also update, " +
+                        "delete, or search existing memories.",
+                parametersClass = ManageMemoriesParams::class,
+                reproducible = false,
             )
 
         val START_ARTIFACT =
@@ -353,20 +368,6 @@ data class ToolDefinition(
                     ToolArgumentRepairs(
                         aliases = listOf(ToolParameterAlias(alias = "artifact_id", canonical = "artifactId")),
                     ),
-            )
-
-        @Suppress("MaxLineLength")
-        val MANAGE_MEMORIES =
-            ToolDefinition(
-                name = "manage_memories",
-                categories = listOf(ToolCategory.MEMORY),
-                description =
-                    "Manage the user's memories. Use this to save important information " +
-                        "about the user (identity, preferences, ideologies, etc.) or project context " +
-                        "that you should remember across all conversations. You can also update, " +
-                        "delete, or search existing memories.",
-                parametersClass = ManageMemoriesParams::class,
-                reproducible = false,
             )
 
         @Suppress("MaxLineLength")
@@ -754,22 +755,51 @@ data class ToolDefinition(
                     ),
             )
 
-        /** The twelve CAC coding tools, in family order (ENC-971 single source). */
-        val CODING_TOOLS =
-            listOf(
-                START_CODING_SESSION,
-                LIST_CODING_ENVIRONMENTS,
-                RUN_COMMAND,
-                READ_FILE,
-                WRITE_FILE,
-                EDIT_FILE,
-                LIST_PROCESSES,
-                READ_PROCESS_LOG,
-                KILL_PROCESS,
-                CODING_SESSION_STATUS,
-                SET_CODING_TODOS,
-                STOP_CODING_SESSION,
+        /**
+         * Pseudo-tool for the legacy single-call document generation path (ENC-701):
+         * not in [ALL_TOOLS] (never in chat catalogs), but generation scope must
+         * still resolve it. Its [ToolKind.PSEUDO] kind keeps it out of the universe:
+         * the reflected declared set below is filtered on kind, never on names.
+         */
+        val GENERATE_ARTIFACT =
+            ToolDefinition(
+                name = "generate_artifact",
+                description =
+                    "Generate a downloadable document (PDF or Word) from markdown content in a single call.",
+                parametersClass = GenerateArtifactParams::class,
+                displayName = "Generating document...",
+                kind = ToolKind.PSEUDO,
             )
+
+        /**
+         * Every [ToolDefinition] declared in this companion, in declaration order,
+         * collected by plain reflection (ENC-985): Kotlin stores companion properties
+         * as static fields on the outer class, so this reads the static
+         * ToolDefinition-typed fields of [ToolDefinition] itself. Adding a tool val
+         * here enters it into the universes below by construction; there is no
+         * registration list to forget, and the tool fields are all referenced
+         * directly by name across the codebase, so shrinking cannot strip them.
+         * Groupings here are List/Set vals, so the only static ToolDefinition-typed
+         * fields are the tools themselves. Declared after every tool val: fields
+         * below it would not be initialized yet when the reflection runs.
+         */
+        private val DECLARED_TOOLS: List<ToolDefinition> =
+            ToolDefinition::class.java.declaredFields
+                .filter { field -> field.type == ToolDefinition::class.java && java.lang.reflect.Modifier.isStatic(field.modifiers) }
+                .map { field -> field.apply { isAccessible = true }.get(null) as ToolDefinition }
+
+        /**
+         * The tool universe: every declared tool whose [ToolDefinition.kind] is
+         * [ToolKind.REAL], in declaration order (ENC-985). Declaration order is
+         * the universe order: the coding tools are declared last, in family order.
+         */
+        val ALL_TOOLS: List<ToolDefinition> = DECLARED_TOOLS.filter { it.kind == ToolKind.REAL }
+
+        /** Declared pseudo-tools (today only [GENERATE_ARTIFACT]), in declaration order. */
+        val PSEUDO_TOOLS: List<ToolDefinition> = DECLARED_TOOLS.filter { it.kind == ToolKind.PSEUDO }
+
+        /** The CAC coding tools, in family order: the [ToolCategory.CODING] slice of [ALL_TOOLS] (ENC-971). */
+        val CODING_TOOLS: List<ToolDefinition> = ALL_TOOLS.filter { ToolCategory.CODING in it.categories }
 
         /** Names of [CODING_TOOLS], in family order. */
         val CODING_TOOL_NAMES: List<String> = CODING_TOOLS.map { it.name }
@@ -777,31 +807,58 @@ data class ToolDefinition(
         /** [CODING_TOOL_NAMES] as a set — the single source for coding-family membership checks. */
         val CODING_TOOL_NAME_SET: Set<String> = CODING_TOOL_NAMES.toSet()
 
-        val ALL_TOOLS =
-            listOf(
-                SEARCH_TOOLS, READ_CONTEXT_REFERENCE, WEB_SEARCH, WEB_EXTRACT, ATTACHED_IMAGE_INSPECT,
-                SEARCH_CHAT_HISTORY, SEARCH_CHAT, GET_MESSAGE_CONTEXT, MANAGE_MEMORIES,
-                START_ARTIFACT, APPEND_BLOCKS, SEARCH_CURRENT_ARTIFACT, X_SEARCH,
-                GENERATE_IMAGE, GENERATE_VIDEO, GENERATE_MUSIC,
-                X_GET_THREAD, X_TRENDING, X_USER_TWEETS, X_MENTION_SEARCH,
-            ) + CODING_TOOLS
+        /** Names of the [ToolCategory.WEB] slice of [ALL_TOOLS] (ENC-985 category name set). */
+        val WEB_TOOL_NAME_SET: Set<String> = ALL_TOOLS.toolNamesInCategory(ToolCategory.WEB)
+
+        val X_TOOL_NAME_SET: Set<String> = ALL_TOOLS.toolNamesInCategory(ToolCategory.X)
+
+        val MEMORY_TOOL_NAME_SET: Set<String> = ALL_TOOLS.toolNamesInCategory(ToolCategory.MEMORY)
+
+        val MEDIA_TOOL_NAME_SET: Set<String> = ALL_TOOLS.toolNamesInCategory(ToolCategory.MEDIA)
+
+        /**
+         * The gate-handled coding pair: start/stop are handled by the inference
+         * host gate (ENC-392/395), not by the coding tool executor.
+         */
+        private val GATE_HANDLED_CODING_TOOL_NAMES: Set<String> = setOf(START_CODING_SESSION.name, STOP_CODING_SESSION.name)
+
+        /**
+         * Names of the coding tools routed to the coding tool executor (the
+         * whole family except the gate-handled pair). The single source for
+         * executor routing (ENC-985).
+         */
+        val EXECUTOR_BACKED_CODING_TOOL_NAME_SET: Set<String> =
+            CODING_TOOL_NAMES.filterTo(linkedSetOf()) { it !in GATE_HANDLED_CODING_TOOL_NAMES }
 
         /**
          * Every tool registry generation must cover: chat tools, profile-analysis
-         * tools, pseudo-tool. Lazy: eager init would create a class-init cycle
-         * (ProfileAnalysisTools constructs ToolDefinitions whose companion init
-         * would read the still-null ALL_PROFILE_TOOLS when ProfileAnalysisTools
-         * is touched first).
+         * tools, pseudo-tools. Lazy: eager init would create a class-init cycle
+         * (ProfileAnalysisTools would read the still-null ALL_PROFILE_TOOLS).
          */
         val ALL_GENERATED_TOOLS: List<ToolDefinition> by lazy {
-            ALL_TOOLS + ProfileAnalysisTools.ALL_PROFILE_TOOLS + GENERATE_ARTIFACT
+            ALL_TOOLS + ProfileAnalysisTools.ALL_PROFILE_TOOLS + PSEUDO_TOOLS
         }
 
         fun fromName(name: String): ToolDefinition? = ALL_TOOLS.find { it.name == name }
 
         fun fromNameInGenerationScope(name: String): ToolDefinition? =
-            fromName(name) ?: ProfileAnalysisTools.fromName(name)
-                ?: GENERATE_ARTIFACT.takeIf { it.name == name }
+            fromName(name) ?: ProfileAnalysisTools.fromName(name) ?: GENERATE_ARTIFACT.takeIf { it.name == name }
+
+        /** True when [names] contains any member of the coding family. */
+        fun hasCodingFamily(names: Collection<String>): Boolean = names.any { it in CODING_TOOL_NAME_SET }
+
+        /**
+         * ENC-974 family-expansion policy: when [activatedNames] contains any coding
+         * tool, append the remaining family in [CODING_TOOL_NAMES] order (matched names
+         * first), so discovering one coding tool activates the whole family. Non-coding
+         * activations pass through unchanged. Idempotent beyond caller de-duplication.
+         */
+        fun expandCodingFamily(activatedNames: List<String>): List<String> =
+            if (!hasCodingFamily(activatedNames)) activatedNames
+            else activatedNames + CODING_TOOL_NAMES.filterNot { it in activatedNames.toSet() }
+
+        private fun List<ToolDefinition>.toolNamesInCategory(category: ToolCategory): Set<String> =
+            filter { category in it.categories }.mapTo(linkedSetOf()) { it.name }
     }
 }
 

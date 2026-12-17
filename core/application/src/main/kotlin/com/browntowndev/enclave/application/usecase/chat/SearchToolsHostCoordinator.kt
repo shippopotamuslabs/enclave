@@ -5,7 +5,6 @@ import com.browntowndev.enclave.domain.model.inference.SearchToolsCallArgs
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.domain.model.inference.expandCodingFamily
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
 import com.browntowndev.enclave.domain.model.inference.ToolSearchResult
 import com.browntowndev.enclave.domain.model.inference.ToolSearchThresholds
