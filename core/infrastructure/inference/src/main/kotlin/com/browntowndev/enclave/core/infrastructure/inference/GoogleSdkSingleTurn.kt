@@ -51,7 +51,7 @@ internal class GoogleSdkSingleTurn(
             host.activeToolNames = value
         }
 
-    @Suppress("CyclomaticComplexMethod")
+    @Suppress("CyclomaticComplexMethod", "ThrowsCount", "UnusedParameter")
     suspend fun completeSingleTurn(
         sessionMessages: List<AgentLoopMessage>,
         systemPrompt: String,
@@ -178,9 +178,10 @@ internal class GoogleSdkSingleTurn(
                 assistantText
                     ?.takeIf { it.isNotBlank() }
                     ?.let { text -> (text.length / 4).coerceAtLeast(1) }
+            val support = telemetrySupport
             val telemetry =
-                if (telemetrySupport != null && timing != null && captureContext != null) {
-                    telemetrySupport.openAiTurnTelemetry(
+                if (support != null && timing != null && captureContext != null) {
+                    support.openAiTurnTelemetry(
                         context = captureContext,
                         providerLabel = "Google",
                         modelId = modelId,
