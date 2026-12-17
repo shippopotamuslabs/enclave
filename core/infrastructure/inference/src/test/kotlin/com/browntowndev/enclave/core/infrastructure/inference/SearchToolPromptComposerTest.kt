@@ -361,6 +361,19 @@ class SearchToolPromptComposerTest {
     }
 
     @Test
+    fun `ENC-979 hint pins environment listing, published check, explicit values, and session polling`() {
+        val hint = SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT
+        assertTrue(hint.contains("list_coding_environments"))
+        assertTrue(hint.contains("coding_session_status"))
+        assertTrue(hint.contains("published"))
+        assertTrue(hint.contains("takes several minutes"))
+        assertTrue(hint.contains("explicit values"))
+        assertTrue(hint.contains("You have coding tools"))
+        val wordCount = hint.split(Regex("\\s+")).filter { it.isNotEmpty() }.size
+        assertTrue(wordCount <= 80, "coding hint must be at most 80 words, was $wordCount: $hint")
+    }
+
+    @Test
     fun `ENC-974 hint renders on envelope LiteRT and SDK-native in compact and non-compact modes`() {
         val codingCatalog = ToolDefinition.CODING_TOOLS.map { it.catalogEntry() }
         val cases =

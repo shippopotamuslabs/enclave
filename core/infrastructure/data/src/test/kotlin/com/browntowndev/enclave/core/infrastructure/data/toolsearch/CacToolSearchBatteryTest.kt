@@ -58,6 +58,7 @@ class CacToolSearchBatteryTest {
                 "check on my remote coding session" to ToolDefinition.CODING_SESSION_STATUS.name,
                 "what environments do I have" to ToolDefinition.LIST_CODING_ENVIRONMENTS.name,
                 "list my coding projects" to ToolDefinition.LIST_CODING_ENVIRONMENTS.name,
+                "list coding environments" to ToolDefinition.LIST_CODING_ENVIRONMENTS.name,
             )
 
         val EMBEDDING_CASES =
