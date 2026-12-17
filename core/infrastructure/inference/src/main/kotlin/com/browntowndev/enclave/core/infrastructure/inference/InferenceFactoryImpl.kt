@@ -35,33 +35,22 @@ import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
-import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
-import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.application.usecase.inference.InferenceType
-import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.model.config.ApiCredentials
-import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
-import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
-import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
-import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Provider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -112,11 +101,11 @@ class InferenceFactoryImpl
     ) : InferenceFactoryPort {
         companion object {
             private const val TAG = "InferenceFactory"
-            private const val GEMINI_API_VERSION = "v1alpha"
-            private const val HTTP_HEADER_ASCII_MIN = 32
-            private const val HTTP_HEADER_ASCII_MAX = 126
-            private const val OPENROUTER_TITLE_MAX_LENGTH = 128
         }
+
+        // The cache creates and owns its maps and the mutex guarding them;
+        // the factory holds only the cache instance.
+        private val activeCache = ActiveServiceCache()
 
         private val apiAssignmentResolver =
             ApiAssignmentResolver(
@@ -126,40 +115,53 @@ class InferenceFactoryImpl
                 telemetryEventPort = telemetryEventPort,
             )
 
-        private sealed interface ServiceIdentity {
-            data class Api(
-                val modelType: ModelType,
-                val configId: ApiModelConfigurationId,
-                val credentialsId: ApiCredentialsId,
-                val provider: ApiProvider,
-                val modelId: String,
-                val baseUrl: String?,
-                val reasoningEffort: String?,
-                val openRouterRouting: OpenRouterRoutingIdentity,
-                val googleApiVersion: String?,
-                val headersHash: String,
-                val apiKeyHash: String,
-            ) : ServiceIdentity
+        private val rustLoopWrapperFactory =
+            RustLoopWrapperFactory(
+                loggingPort = loggingPort,
+                telemetryEventPort = telemetryEventPort,
+                wiring =
+                    RustLoopWiring(
+                        agentLoopPort = agentLoopPort,
+                        toolExecutorPort = toolExecutorPort,
+                        inferenceFactoryProvider = inferenceFactoryProvider ?: Provider { this },
+                        activeModelProvider = activeModelProvider,
+                        committedInferencePrompts = committedInferencePrompts,
+                        committedInferenceTranscripts = committedInferenceTranscripts,
+                        deviceEnvironmentRepository = deviceEnvironmentRepository,
+                        embeddingEnginePort = embeddingEnginePort,
+                        toolSearchResolverPort = toolSearchResolverPort,
+                        toolSearchEmbeddingCache = toolSearchEmbeddingCache,
+                        monotonicToolActivation = monotonicToolActivation,
+                        compactionSummarizer = compactionSummarizer,
+                        deviceMemoryProbe = deviceMemoryProbe,
+                        outboundToolConfirmationPort = outboundToolConfirmationPort,
+                        cacSessionLifecyclePort = cacSessionLifecyclePort,
+                    ),
+            )
 
-            data class Local(
-                val modelSha256: String,
-                val extension: String,
-            ) : ServiceIdentity
-        }
+        internal val apiServiceBuilder =
+            ApiInferenceServiceBuilder(
+                openAiClientProvider = openAiClientProvider,
+                anthropicClientProvider = anthropicClientProvider,
+                googleGenAiClientProvider = googleGenAiClientProvider,
+                loggingPort = loggingPort,
+                toolEnvelopeParserPort = toolEnvelopeParserPort,
+                toolStreamGatePort = toolStreamGatePort,
+                telemetrySupport = telemetrySupport,
+                telemetryEventPort = telemetryEventPort,
+                openRouterAppInfo = openRouterAppInfo,
+                decryptBytesProvider = { mediaDecryptor() },
+            )
 
-        private data class OpenRouterRoutingIdentity(
-            val providerSort: String,
-            val allowFallbacks: Boolean,
-            val requireParameters: Boolean,
-            val dataCollectionPolicy: String,
-            val zeroDataRetention: Boolean,
-            val preferredProvider: String?,
-        )
-
-        private val activeIdentities = mutableMapOf<ModelType, ServiceIdentity>()
-        private val activeServices = mutableMapOf<ModelType, LlmInferencePort>()
-
-        private val mutex = Mutex()
+        private val localServiceResolver =
+            LocalInferenceServiceResolver(
+                localModelRepository = localModelRepository,
+                defaultModelRepository = defaultModelRepository,
+                apiAssignmentResolver = apiAssignmentResolver,
+                cache = activeCache,
+                resolveOrCreateApiService = ::resolveOrCreateApiService,
+                createLocalService = ::createLocalService,
+            )
 
         override suspend fun <T> withInferenceService(
             modelType: ModelType,
@@ -208,7 +210,7 @@ class InferenceFactoryImpl
             val service =
                 try {
                     withContext(Dispatchers.IO) {
-                        resolveService(modelType, defaultAssignment)
+                        localServiceResolver.resolveService(modelType, defaultAssignment)
                     }
                 } catch (e: CancellationException) {
                     inferenceLockManager.releaseLock(lockType)
@@ -241,7 +243,7 @@ class InferenceFactoryImpl
             val service =
                 try {
                     withContext(Dispatchers.IO) {
-                        resolveLocalServiceForConfigId(configId)
+                        localServiceResolver.resolveLocalServiceForConfigId(configId)
                     }
                 } catch (e: CancellationException) {
                     inferenceLockManager.releaseLock(lockType)
@@ -268,270 +270,6 @@ class InferenceFactoryImpl
                 else -> InferenceType.ON_DEVICE
             }
 
-        /**
-         * Resolves a local inference service for an explicit override config id,
-         * bypassing slot assignment. Keys the active-service cache on the override
-         * config id so the override preset's model weights are loaded.
-         */
-        @Suppress("ReturnCount", "CyclomaticComplexMethod", "LongMethod")
-        private suspend fun resolveLocalServiceForConfigId(
-            configId: com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId,
-        ): LlmInferencePort {
-            // Use a synthetic ModelType.MAIN key for the override slot so it never
-            // collides with the FAST/THINKING slot caches and gets its own lifecycle.
-            val overrideSlot = ModelType.MAIN
-
-            val asset =
-                try {
-                    localModelRepository.getAssetByConfigId(configId)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    throw InferenceModelNotConfiguredException("Failed to fetch override asset for config $configId", e)
-                }
-            if (asset == null) {
-                throw InferenceModelNotConfiguredException("No override asset found for config $configId")
-            }
-
-            val filename = asset.metadata.localFileName
-            val extension = filename.substringAfterLast('.', "")
-            val requestedIdentity =
-                ServiceIdentity.Local(
-                    modelSha256 = asset.metadata.sha256,
-                    extension = extension,
-                )
-
-            return mutex.withLock {
-                if (activeIdentities[overrideSlot] == requestedIdentity) {
-                    return@withLock requireNotNull(activeServices[overrideSlot]) {
-                        "Active service for the override slot was checked present above"
-                    }
-                }
-
-                // Check if ANY other modelType is already using this exact local identity
-                val existingEntry = activeIdentities.entries.find { it.value == requestedIdentity }
-                if (existingEntry != null) {
-                    val existingService =
-                        requireNotNull(activeServices[existingEntry.key]) {
-                            "Active service for the existing identity was checked present above"
-                        }
-                    removeServiceFor(overrideSlot)
-                    activeServices[overrideSlot] = existingService
-                    activeIdentities[overrideSlot] = requestedIdentity
-                    return@withLock existingService
-                }
-
-                // Enforce single local engine constraint to prevent OOM
-                val localIdentitiesToClose =
-                    activeIdentities
-                        .filterValues { it is ServiceIdentity.Local }
-                        .keys
-                        .toList()
-                localIdentitiesToClose.forEach { key ->
-                    removeServiceFor(key)
-                }
-
-                removeServiceFor(overrideSlot)
-
-                val newService =
-                    when (extension) {
-                        "gguf" -> {
-                            wrapWithRustLoop(
-                                service =
-                                    LlamaInferenceServiceImpl(
-                                        sessionManager = llamaChatSessionManagerProvider.get(),
-                                        processThinkingTokens = processThinkingTokens,
-                                        loggingPort = loggingPort,
-                                        localModelRepository = localModelRepository,
-                                        activeModelProvider = activeModelProvider,
-                                        files = llamaInferenceFiles,
-                                        modelType = overrideSlot,
-                                        toolEnvelopeParserPort = toolEnvelopeParserPort,
-                                        toolStreamGatePort = toolStreamGatePort,
-                                        telemetrySupport = telemetrySupport,
-                                        modelIntegrityVerifier = modelIntegrityVerifier,
-                                    ),
-                                provider = "LLAMA",
-                                modelType = overrideSlot,
-                            )
-                        }
-                        "litertlm" -> {
-                            LiteRtInferenceServiceImpl(
-                                conversationManager = conversationManagerProvider.get(),
-                                loggingPort = loggingPort,
-                                processThinkingTokens = processThinkingTokens,
-                                toolExecutionEventPort = toolExecutionEventPort,
-                                modelType = overrideSlot,
-                                telemetrySupport = telemetrySupport,
-                            )
-                        }
-                        else -> {
-                            LiteRtInferenceServiceImpl(
-                                conversationManager = conversationManagerProvider.get(),
-                                loggingPort = loggingPort,
-                                processThinkingTokens = processThinkingTokens,
-                                toolExecutionEventPort = toolExecutionEventPort,
-                                modelType = overrideSlot,
-                                telemetrySupport = telemetrySupport,
-                            )
-                        }
-                    }
-
-                activeServices[overrideSlot] = newService
-                activeIdentities[overrideSlot] = requestedIdentity
-                return newService
-            }
-        }
-
-        @Suppress("ReturnCount", "CyclomaticComplexMethod", "LongMethod")
-        private suspend fun resolveService(
-            modelType: ModelType,
-            defaultAssignment: DefaultModelAssignment? = null,
-        ): LlmInferencePort {
-            val assignment = defaultAssignment ?: defaultModelRepository.getDefault(modelType)
-            if (assignment == null) {
-                throw InferenceModelNotConfiguredException("No default assignment for $modelType")
-            }
-
-            if (modelType == ModelType.VISION) {
-                val apiConfigId =
-                    assignment.apiConfigId
-                        ?: throw InferenceModelNotConfiguredException("Vision slot is API-only and requires an API configuration.")
-                when (val resolution = apiAssignmentResolver.resolve(modelType, apiConfigId)) {
-                    is ApiAssignmentResolution.Mismatch -> {
-                        apiAssignmentResolver.reportMismatch(resolution, isTerminalFailure = true)
-                        throw InferenceModelNotConfiguredException(resolution.userMessage)
-                    }
-                    is ApiAssignmentResolution.Resolved -> {
-                        return resolveOrCreateApiService(modelType, resolution)
-                    }
-                }
-            }
-
-            val apiConfigId = assignment.apiConfigId
-            if (apiConfigId != null) {
-                when (val resolution = apiAssignmentResolver.resolve(modelType, apiConfigId)) {
-                    is ApiAssignmentResolution.Mismatch -> {
-                        val isTerminalFailure = assignment.localConfigId == null
-                        apiAssignmentResolver.reportMismatch(resolution, isTerminalFailure = isTerminalFailure)
-                        if (isTerminalFailure) {
-                            throw InferenceModelNotConfiguredException(resolution.userMessage)
-                        }
-                        // Fallback to on-device logic below only when a local config is also assigned.
-                    }
-                    is ApiAssignmentResolution.Resolved -> {
-                        return resolveOrCreateApiService(modelType, resolution)
-                    }
-                }
-            }
-
-            val localConfigId = assignment.localConfigId
-            if (localConfigId == null) {
-                throw InferenceModelNotConfiguredException("No local or API config assigned for $modelType")
-            }
-
-            val asset =
-                try {
-                    localModelRepository.getAssetByConfigId(localConfigId)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    throw InferenceModelNotConfiguredException("Failed to fetch asset for config $localConfigId ($modelType)", e)
-                }
-
-            if (asset == null) {
-                throw InferenceModelNotConfiguredException("No asset found for config $localConfigId ($modelType)")
-            }
-
-            val filename = asset.metadata.localFileName
-            val extension = filename.substringAfterLast('.', "")
-            val requestedIdentity =
-                ServiceIdentity.Local(
-                    modelSha256 = asset.metadata.sha256,
-                    extension = extension,
-                )
-
-            return mutex.withLock {
-                if (activeIdentities[modelType] == requestedIdentity) {
-                    return@withLock requireNotNull(activeServices[modelType]) {
-                        "Active service for $modelType was checked present above"
-                    }
-                }
-
-                // Check if ANY other modelType is already using this exact local identity
-                val existingEntry = activeIdentities.entries.find { it.value == requestedIdentity }
-                if (existingEntry != null) {
-                    val existingService =
-                        requireNotNull(activeServices[existingEntry.key]) {
-                            "Active service for the existing identity was checked present above"
-                        }
-                    removeServiceFor(modelType)
-                    activeServices[modelType] = existingService
-                    activeIdentities[modelType] = requestedIdentity
-                    return@withLock existingService
-                }
-
-                // Enforce single local engine constraint to prevent OOM
-                val localIdentitiesToClose =
-                    activeIdentities
-                        .filterValues { it is ServiceIdentity.Local }
-                        .keys
-                        .toList()
-                localIdentitiesToClose.forEach { key ->
-                    removeServiceFor(key)
-                }
-
-                removeServiceFor(modelType)
-
-                val newService =
-                    when (extension) {
-                        "gguf" -> {
-                            wrapWithRustLoop(
-                                service =
-                                    LlamaInferenceServiceImpl(
-                                        sessionManager = llamaChatSessionManagerProvider.get(),
-                                        processThinkingTokens = processThinkingTokens,
-                                        loggingPort = loggingPort,
-                                        localModelRepository = localModelRepository,
-                                        activeModelProvider = activeModelProvider,
-                                        files = llamaInferenceFiles,
-                                        modelType = modelType,
-                                        toolEnvelopeParserPort = toolEnvelopeParserPort,
-                                        toolStreamGatePort = toolStreamGatePort,
-                                        telemetrySupport = telemetrySupport,
-                                        modelIntegrityVerifier = modelIntegrityVerifier,
-                                    ),
-                                provider = "LLAMA",
-                                modelType = modelType,
-                            )
-                        }
-                        "litertlm" -> {
-                            LiteRtInferenceServiceImpl(
-                                conversationManager = conversationManagerProvider.get(),
-                                loggingPort = loggingPort,
-                                processThinkingTokens = processThinkingTokens,
-                                toolExecutionEventPort = toolExecutionEventPort,
-                                modelType = modelType,
-                                telemetrySupport = telemetrySupport,
-                            )
-                        }
-                        else -> {
-                            LiteRtInferenceServiceImpl(
-                                conversationManager = conversationManagerProvider.get(),
-                                loggingPort = loggingPort,
-                                processThinkingTokens = processThinkingTokens,
-                                toolExecutionEventPort = toolExecutionEventPort,
-                                modelType = modelType,
-                                telemetrySupport = telemetrySupport,
-                            )
-                        }
-                    }
-
-                activeServices[modelType] = newService
-                activeIdentities[modelType] = requestedIdentity
-                return newService
-            }
-        }
 
         override suspend fun <T> withRawApiServiceForConfig(
             configId: ApiModelConfigurationId,
@@ -570,7 +308,7 @@ class InferenceFactoryImpl
             // RustLoopInferenceService wrapper (the raw SDK services intentionally throw on
             // sendPrompt). This mirrors the wrap applied by the slot resolution paths.
             val resolved = resolveRawApiServiceForConfig(configId)
-            return wrapWithRustLoop(
+            return rustLoopWrapperFactory.wrapWithRustLoop(
                 service = resolved.service,
                 provider = resolved.providerName,
                 modelType = ModelType.MAIN,
@@ -580,7 +318,7 @@ class InferenceFactoryImpl
         /**
          * Shared resolution for both by-config entry points: looks up the config, its
          * credentials, and the API key, then builds the raw SDK service. Callers decide
-         * whether to wrap it in [wrapWithRustLoop] based on how they drive inference.
+         * whether to wrap it in [RustLoopWrapperFactory.wrapWithRustLoop] based on how they drive inference.
          */
         private suspend fun resolveRawApiServiceForConfig(configId: ApiModelConfigurationId): ResolvedApiService {
             val apiConfig =
@@ -593,11 +331,11 @@ class InferenceFactoryImpl
                 apiKeyProvider.getApiKey(apiCreds.credentialAlias)
                     ?: throw InferenceModelNotConfiguredException("No API key for alias=${apiCreds.credentialAlias}")
 
-            val requestHeaders = buildRequestHeaders(apiCreds.provider, apiConfig.customHeaders)
+            val requestHeaders = apiServiceBuilder.buildRequestHeaders(apiCreds.provider, apiConfig.customHeaders)
             val resolvedBaseUrl = apiCreds.baseUrl?.takeIf { it.isNotBlank() } ?: apiCreds.provider.defaultBaseUrl()
 
             val service =
-                buildUncachedApiService(
+                apiServiceBuilder.buildUncachedApiService(
                     apiConfig = apiConfig,
                     apiCreds = apiCreds,
                     apiKey = apiKey,
@@ -608,31 +346,6 @@ class InferenceFactoryImpl
             return ResolvedApiService(service = service, providerName = apiCreds.provider.name)
         }
 
-        private fun buildUncachedApiService(
-            apiConfig: ApiModelConfiguration,
-            apiCreds: ApiCredentials,
-            apiKey: String,
-            requestHeaders: Map<String, String>,
-            resolvedBaseUrl: String?,
-            modelType: ModelType,
-        ): LlmInferencePort =
-            ApiInferenceServiceFactory.buildUncachedService(
-                apiConfig = apiConfig,
-                apiCreds = apiCreds,
-                apiKey = apiKey,
-                requestHeaders = requestHeaders,
-                resolvedBaseUrl = resolvedBaseUrl,
-                modelType = modelType,
-                openAiClientProvider = openAiClientProvider,
-                anthropicClientProvider = anthropicClientProvider,
-                googleGenAiClientProvider = googleGenAiClientProvider,
-                loggingPort = loggingPort,
-                toolEnvelopeParserPort = toolEnvelopeParserPort,
-                toolStreamGatePort = toolStreamGatePort,
-                telemetrySupport = telemetrySupport,
-                telemetryEventPort = telemetryEventPort,
-                decryptBytes = mediaDecryptor(),
-            )
 
         // ENC-356 F4: synchronous decryptor for encrypted-at-rest chat images on
         // the cloud path; null when no crypto port is wired (tests), in which case
@@ -643,41 +356,43 @@ class InferenceFactoryImpl
             return { stored -> (cipher.decryptStored(stored) as? MediaFileReadResult.Ok)?.bytes }
         }
 
-        private fun wrapWithRustLoop(
-            service: LlmInferencePort,
-            provider: String,
+
+
+        private fun createLocalService(
+            extension: String,
             modelType: ModelType,
         ): LlmInferencePort =
-            if (service is RustCompatibleInferenceService) {
-                RustLoopInferenceService(
-                    inner = service,
-                    agentLoopPort = agentLoopPort,
-                    toolExecutor = toolExecutorPort,
-                    loggingPort = loggingPort,
-                    provider = provider,
-                    modelType = modelType,
-                    inferenceFactoryProvider = inferenceFactoryProvider ?: Provider { this },
-                    rollingSummarizer = RollingSummarizer(JTokkitTokenCounter),
-                    resolveCompactionSummaryModel =
-                        ResolveCompactionSummaryModelUseCase(activeModelProvider, JTokkitTokenCounter),
-                    committedInferencePrompts = committedInferencePrompts,
-                    committedInferenceTranscripts = committedInferenceTranscripts,
-                    telemetryEventPort = telemetryEventPort,
-                    deviceEnvironmentRepository = deviceEnvironmentRepository,
-                    searchToolsHostCoordinator =
-                        SearchToolsHostCoordinator(
-                            embeddingEngine = embeddingEnginePort,
-                            toolSearchResolver = toolSearchResolverPort,
-                            embeddingCache = toolSearchEmbeddingCache,
-                        ),
-                    monotonicToolActivation = monotonicToolActivation,
-                    compactionSummarizer = compactionSummarizer,
-                    deviceMemoryProbe = deviceMemoryProbe,
-                    outboundToolConfirmationPort = outboundToolConfirmationPort,
-                    cacSessionLifecycle = cacSessionLifecyclePort,
-                )
-            } else {
-                service
+            when (extension) {
+                "gguf" -> {
+                    rustLoopWrapperFactory.wrapWithRustLoop(
+                        service =
+                            LlamaInferenceServiceImpl(
+                                sessionManager = llamaChatSessionManagerProvider.get(),
+                                processThinkingTokens = processThinkingTokens,
+                                loggingPort = loggingPort,
+                                localModelRepository = localModelRepository,
+                                activeModelProvider = activeModelProvider,
+                                files = llamaInferenceFiles,
+                                modelType = modelType,
+                                toolEnvelopeParserPort = toolEnvelopeParserPort,
+                                toolStreamGatePort = toolStreamGatePort,
+                                telemetrySupport = telemetrySupport,
+                                modelIntegrityVerifier = modelIntegrityVerifier,
+                            ),
+                        provider = "LLAMA",
+                        modelType = modelType,
+                    )
+                }
+                else -> {
+                    LiteRtInferenceServiceImpl(
+                        conversationManager = conversationManagerProvider.get(),
+                        loggingPort = loggingPort,
+                        processThinkingTokens = processThinkingTokens,
+                        toolExecutionEventPort = toolExecutionEventPort,
+                        modelType = modelType,
+                        telemetrySupport = telemetrySupport,
+                    )
+                }
             }
 
         private suspend fun resolveOrCreateApiService(
@@ -687,10 +402,10 @@ class InferenceFactoryImpl
             val apiConfig = resolved.apiConfig
             val apiCreds = resolved.apiCreds
             val apiKey = resolved.apiKey
-            val requestHeaders = buildRequestHeaders(apiCreds.provider, apiConfig.customHeaders)
+            val requestHeaders = apiServiceBuilder.buildRequestHeaders(apiCreds.provider, apiConfig.customHeaders)
             val resolvedBaseUrl = apiCreds.baseUrl?.takeIf { it.isNotBlank() } ?: apiCreds.provider.defaultBaseUrl()
             val requestedIdentity =
-                createApiIdentity(
+                apiServiceBuilder.createApiIdentity(
                     modelType = modelType,
                     apiConfig = apiConfig,
                     apiCredentials = apiCreds,
@@ -699,17 +414,17 @@ class InferenceFactoryImpl
                     resolvedBaseUrl = resolvedBaseUrl,
                 )
 
-            return mutex.withLock {
-                if (activeIdentities[modelType] == requestedIdentity) {
-                    return@withLock requireNotNull(activeServices[modelType]) {
+            return activeCache.withLock {
+                if (activeCache.identityFor(modelType) == requestedIdentity) {
+                    return@withLock requireNotNull(activeCache.serviceFor(modelType)) {
                         "Active service for $modelType was checked present above"
                     }
                 }
 
-                removeServiceFor(modelType)
+                activeCache.removeServiceFor(modelType)
 
                 val newService =
-                    buildUncachedApiService(
+                    apiServiceBuilder.buildUncachedApiService(
                         apiConfig = apiConfig,
                         apiCreds = apiCreds,
                         apiKey = apiKey,
@@ -718,97 +433,9 @@ class InferenceFactoryImpl
                         modelType = modelType,
                     )
 
-                val finalService = wrapWithRustLoop(newService, apiCreds.provider.name, modelType)
-                activeServices[modelType] = finalService
-                activeIdentities[modelType] = requestedIdentity
+                val finalService = rustLoopWrapperFactory.wrapWithRustLoop(newService, apiCreds.provider.name, modelType)
+                activeCache.store(modelType, requestedIdentity, finalService)
                 return@withLock finalService
             }
-        }
-
-        private suspend fun removeServiceFor(modelType: ModelType) {
-            val currentIdentity = activeIdentities[modelType] ?: return
-            val currentService = activeServices[modelType] ?: return
-
-            activeServices.remove(modelType)
-            activeIdentities.remove(modelType)
-
-            // If no other modelType is using this identity, close the session
-            if (activeIdentities.none { it.value == currentIdentity }) {
-                currentService.closeSession()
-            }
-        }
-
-        private fun createApiIdentity(
-            modelType: ModelType,
-            apiConfig: ApiModelConfiguration,
-            apiCredentials: ApiCredentials,
-            apiKey: String,
-            requestHeaders: Map<String, String>,
-            resolvedBaseUrl: String?,
-        ): ServiceIdentity.Api =
-            ServiceIdentity.Api(
-                modelType = modelType,
-                configId = apiConfig.id,
-                credentialsId = apiCredentials.id,
-                provider = apiCredentials.provider,
-                modelId = apiConfig.modelId,
-                baseUrl = resolvedBaseUrl,
-                reasoningEffort = apiConfig.reasoningEffort?.wireValue,
-                openRouterRouting =
-                    OpenRouterRoutingIdentity(
-                        providerSort = apiConfig.openRouterRouting.providerSort.wireValue,
-                        allowFallbacks = apiConfig.openRouterRouting.allowFallbacks,
-                        requireParameters = apiConfig.openRouterRouting.requireParameters,
-                        dataCollectionPolicy = apiConfig.openRouterRouting.dataCollectionPolicy.wireValue,
-                        zeroDataRetention = apiConfig.openRouterRouting.zeroDataRetention,
-                        preferredProvider = apiConfig.openRouterRouting.preferredProvider,
-                    ),
-                googleApiVersion =
-                    if (apiCredentials.provider == ApiProvider.GOOGLE) {
-                        GEMINI_API_VERSION
-                    } else {
-                        null
-                    },
-                headersHash =
-                    requestHeaders.entries
-                        .sortedBy { it.key.lowercase() }
-                        .joinToString(separator = ",") { (key, value) -> "$key=$value" }
-                        .sha256Hex(),
-                apiKeyHash = apiKey.sha256Hex(),
-            )
-
-        private fun String.sha256Hex(): String {
-            val digest = MessageDigest.getInstance("SHA-256")
-            return digest.digest(toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
-        }
-
-        private fun buildRequestHeaders(
-            provider: ApiProvider,
-            customHeaders: Map<String, String>,
-        ): Map<String, String> {
-            val normalizedCustomHeaders =
-                customHeaders
-                    .filterValues { it.isNotBlank() }
-            if (provider != ApiProvider.OPENROUTER) {
-                return normalizedCustomHeaders
-            }
-
-            val openRouterDefaults =
-                mapOf(
-                    "HTTP-Referer" to "android-app://${openRouterAppInfo.packageName}",
-                    "X-OpenRouter-Title" to openRouterAppTitle(),
-                )
-            return openRouterDefaults + normalizedCustomHeaders
-        }
-
-        private fun openRouterAppTitle(): String {
-            val ascii =
-                openRouterAppInfo.label
-                    .map { character ->
-                        if (character.code in HTTP_HEADER_ASCII_MIN..HTTP_HEADER_ASCII_MAX) character else '?'
-                    }.joinToString("")
-                    .trim()
-                    .take(OPENROUTER_TITLE_MAX_LENGTH)
-            return ascii.ifBlank { "Enclave" }
         }
     }

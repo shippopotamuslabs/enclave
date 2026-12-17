@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.openai
 import com.openai.client.OpenAIClient
 import com.openai.client.okhttp.OpenAIOkHttpClient
 import com.browntowndev.enclave.core.infrastructure.inference.ApiClientCache
-import java.security.MessageDigest
+import com.browntowndev.enclave.core.infrastructure.inference.sha256Hex
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -51,10 +51,5 @@ open class OpenAiClientProvider
                     }
                 builder.build()
             }
-        }
-
-        private fun String.sha256Hex(): String {
-            val digest = MessageDigest.getInstance("SHA-256")
-            return digest.digest(this.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
         }
     }

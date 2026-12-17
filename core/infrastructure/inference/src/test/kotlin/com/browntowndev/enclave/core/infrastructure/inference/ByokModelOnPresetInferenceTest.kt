@@ -29,8 +29,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import kotlin.reflect.full.declaredFunctions
-import kotlin.reflect.jvm.isAccessible
 
 class ByokModelOnPresetInferenceTest {
     private val defaultModelRepository = FakeDefaultModelPort()
@@ -178,10 +176,13 @@ class ByokModelOnPresetInferenceTest {
         )
 
     private fun readActiveApiModelId(): String {
-        val identitiesField = InferenceFactoryImpl::class.java.getDeclaredField("activeIdentities")
+        val cacheField = InferenceFactoryImpl::class.java.getDeclaredField("activeCache")
+        cacheField.isAccessible = true
+        val cache = cacheField.get(factory)
+        val identitiesField = cache.javaClass.getDeclaredField("activeIdentities")
         identitiesField.isAccessible = true
         @Suppress("UNCHECKED_CAST")
-        val identities = identitiesField.get(factory) as Map<ModelType, Any>
+        val identities = identitiesField.get(cache) as Map<ModelType, Any>
         val identity = identities.getValue(ModelType.MAIN)
         return identityModelId(identity)
     }
@@ -199,24 +200,17 @@ class ByokModelOnPresetInferenceTest {
         apiKey: String,
         requestHeaders: Map<String, String>,
         resolvedBaseUrl: String?,
-    ): Any {
-        val method =
-            InferenceFactoryImpl::class
-                .declaredFunctions
-                .first { it.name == "createApiIdentity" }
-        method.isAccessible = true
-        return requireNotNull(
-            method.call(
-                factory,
-                modelType,
-                apiConfig,
-                apiCredentials,
-                apiKey,
-                requestHeaders,
-                resolvedBaseUrl,
-            ),
+    ): Any =
+        // ENC-795: createApiIdentity lives on ApiInferenceServiceBuilder; the
+        // factory exposes its builder as an internal val, so call it directly.
+        factory.apiServiceBuilder.createApiIdentity(
+            modelType = modelType,
+            apiConfig = apiConfig,
+            apiCredentials = apiCredentials,
+            apiKey = apiKey,
+            requestHeaders = requestHeaders,
+            resolvedBaseUrl = resolvedBaseUrl,
         )
-    }
 
     private fun <T> providerOf(value: T): javax.inject.Provider<T> =
         object : javax.inject.Provider<T> {

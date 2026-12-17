@@ -6,7 +6,7 @@ import com.google.genai.types.HttpOptions
 import com.google.genai.types.ListModelsConfig
 import com.google.genai.types.Model
 import com.browntowndev.enclave.core.infrastructure.inference.ApiClientCache
-import java.security.MessageDigest
+import com.browntowndev.enclave.core.infrastructure.inference.sha256Hex
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -69,9 +69,4 @@ open class GoogleGenAiClientProvider
                 .list(ListModelsConfig.builder().build())
                 .asSequence()
                 .toList()
-
-        private fun String.sha256Hex(): String {
-            val digest = MessageDigest.getInstance("SHA-256")
-            return digest.digest(toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
-        }
     }
