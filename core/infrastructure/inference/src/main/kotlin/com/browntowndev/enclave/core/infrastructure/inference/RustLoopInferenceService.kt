@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 
-import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
@@ -12,7 +11,6 @@ import com.browntowndev.enclave.domain.model.inference.AgentLoopContextPolicyTie
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.AgentLoopWireKeys
-import com.browntowndev.enclave.domain.model.inference.ContextReferenceNotFoundException
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionCapabilities
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionIoParams
@@ -23,12 +21,9 @@ import com.browntowndev.enclave.domain.model.inference.AgentSummaryResult
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import com.browntowndev.enclave.domain.model.inference.AgentToolResult
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.model.inference.UtilityOnnxRuntimeRequirements
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.port.inference.AgentLoopPort
 import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
@@ -55,39 +50,18 @@ import com.browntowndev.enclave.application.usecase.chat.InferencePromptContentB
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
 import com.browntowndev.enclave.application.port.inference.NoopMonotonicToolActivationPort
-import com.browntowndev.enclave.application.usecase.chat.RetrievalHintActivation
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
 import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
 import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
-import com.browntowndev.enclave.domain.util.AppendBlocksToolResultParser
-import com.browntowndev.enclave.domain.util.MediaResultParser
-import com.browntowndev.enclave.domain.util.WebSearchResultParser
-import com.browntowndev.enclave.domain.util.malformedReasonOrNull
-import com.browntowndev.enclave.domain.util.parsedOrNull
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.clearAppendOnlyOnRustCompactionBoundary
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.resetAppendOnlyForNewPrompt
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.emitInferenceExecutionOutcome
-import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Provider
@@ -102,28 +76,7 @@ private const val CONTEXT_REFERENCE_POLICY_PREAMBLE =
         "For conversation history use search_chat_history. " +
         "Tool-output references expire after $CONTEXT_REFERENCE_TTL_TURNS user turns. " +
         "The file context index is incremental (ref + delta); read the ref for the full catalog."
-private const val CONTEXT_REFERENCE_NOT_FOUND_JSON =
-    """{"error":"context_reference_not_found","hint":"This tool is not a search tool. """ +
-        """Use search_chat_history for past conversations, web_search for web facts, """ +
-        """or tool_discovery_tool for hidden tools."}"""
-private const val OUTBOUND_TOOL_BLOCKED_JSON =
-    """{"error":"outbound_tool_blocked","reason":"User declined outbound network request after private vault access."}"""
 
-private val INTERNET_DEPENDENT_TOOL_NAMES =
-    setOf(
-        ToolDefinition.WEB_SEARCH.name,
-        ToolDefinition.WEB_EXTRACT.name,
-        ToolDefinition.X_SEARCH.name,
-        ToolDefinition.X_GET_THREAD.name,
-        ToolDefinition.X_TRENDING.name,
-        ToolDefinition.X_USER_TWEETS.name,
-        ToolDefinition.X_MENTION_SEARCH.name,
-    ) + ToolDefinition.CODING_TOOL_NAME_SET
-
-/**
- * Wraps a [RustCompatibleInferenceService] (provider model turn) and [AgentLoopPort]
- * (Rust session engine) into a single [LlmInferencePort].
- *
  * History, compaction, tool retry, and KV-cache tracking are all delegated to the Rust
  * engine. Kotlin handles model I/O and tool execution at each callback boundary.
  */
@@ -160,6 +113,34 @@ class RustLoopInferenceService(
     private var latestProviderTranscript: List<ChatMessage> = emptyList()
     private var hasBeenOfflineInSession = false
 
+    private val transcriptBuilder =
+        RustLoopTranscriptBuilder(committedInferenceTranscripts, conversationHistory)
+    private val compactionSummarizerDelegate =
+        RustLoopCompactionSummarizer(
+            provider = provider,
+            modelType = modelType,
+            loggingPort = loggingPort,
+            compactionSummarizer = compactionSummarizer,
+            deviceMemoryProbe = deviceMemoryProbe,
+            inferenceFactoryProvider = inferenceFactoryProvider,
+            rollingSummarizer = rollingSummarizer,
+            resolveCompactionSummaryModel = resolveCompactionSummaryModel,
+        )
+    private val rustLoopToolExecutor =
+        RustLoopToolExecutor(
+            toolExecutor = toolExecutor,
+            loggingPort = loggingPort,
+            provider = provider,
+            modelType = modelType,
+            toolActivationRegistry = toolActivationRegistry,
+            searchToolsHostCoordinator = searchToolsHostCoordinator,
+            deviceEnvironmentRepository = deviceEnvironmentRepository,
+            agentLoopPort = agentLoopPort,
+            cacCodingToolGate = cacCodingToolGate,
+            outboundToolConfirmationPort = outboundToolConfirmationPort,
+            toolDefinitionLookupPool = { options -> toolDefinitionLookupPool(options) },
+        )
+
     override fun sendPrompt(
         prompt: String,
         closeConversation: Boolean,
@@ -180,10 +161,10 @@ class RustLoopInferenceService(
                 if (options.hasUntrustedContext || options.includedFiles.isNotEmpty() || prompt.contains("File attached:")) {
                     taintTracker.markUntrustedExternalContent()
                 }
-                val history = buildHistory(options.chatId)
+                val history = transcriptBuilder.buildHistory(options.chatId)
                 val userContent = buildUserContent(prompt, options)
                 val initialMessages = history + listOf(ChatMessage(Role.USER, userContent))
-                val config = buildAgentLoopConfig(options, resolveUtilitySummarizerCapability())
+                val config = buildAgentLoopConfig(options, compactionSummarizerDelegate.resolveUtilitySummarizerCapability())
                 val assistantText = StringBuilder()
                 val sessionTurnIndex = AtomicInteger(0)
                 val harnessOutputBuffer = HarnessOutputSanitizer.StreamBuffer()
@@ -248,7 +229,7 @@ class RustLoopInferenceService(
                                     }
                                     modelTurnInProgress.set(false)
                                 }
-                            latestProviderTranscript = buildProviderTranscript(sessionMessages, result)
+                            latestProviderTranscript = transcriptBuilder.buildProviderTranscript(sessionMessages, result)
                             result.telemetry?.let { telemetry ->
                                 send(InferenceEvent.TelemetryCaptured(telemetry, modelType))
                             }
@@ -257,14 +238,14 @@ class RustLoopInferenceService(
                         }
 
                         override suspend fun executeTools(calls: List<AgentToolCall>): List<AgentToolResult> =
-                            executeToolsWithTaintGuard(calls, options, taintTracker)
+                            rustLoopToolExecutor.executeToolsWithTaintGuard(calls, options, taintTracker)
 
                         override suspend fun onToolResult(
                             toolName: String,
                             argumentsJson: String,
                             resultJson: String,
                         ) {
-                            emitToolSideEffects(toolName, argumentsJson, resultJson, options) { send(it) }
+                            rustLoopToolExecutor.emitToolSideEffects(toolName, argumentsJson, resultJson, options) { send(it) }
                         }
 
                         override suspend fun summarize(request: AgentSummaryRequest): AgentSummaryResult {
@@ -280,7 +261,7 @@ class RustLoopInferenceService(
                                 )
                             val summaryText =
                                 when {
-                                    provider == "LLAMA" && shouldUseUtilityCompactionSummarizer() -> {
+                                    provider == "LLAMA" && compactionSummarizerDelegate.shouldUseUtilityCompactionSummarizer() -> {
                                         loggingPort.debug(
                                             TAG,
                                             "compaction_summary lane=utility_onnx messageCount=${messages.size} " +
@@ -289,7 +270,7 @@ class RustLoopInferenceService(
                                         compactionSummarizer.summarize(prompt)
                                     }
                                     provider != "LLAMA" ->
-                                        runHostedCompactionSummary(
+                                        compactionSummarizerDelegate.runHostedCompactionSummary(
                                             messages = messages,
                                             request = request,
                                         )
@@ -398,7 +379,7 @@ class RustLoopInferenceService(
                                 }
                                 val completedTranscript =
                                     latestProviderTranscript.takeIf { it.isNotEmpty() }
-                                        ?: buildFallbackTranscript(userContent, assistantText.toString())
+                                        ?: transcriptBuilder.buildFallbackTranscript(userContent, assistantText.toString())
                                 options.chatId?.let { chatId ->
                                     committedInferenceTranscripts.commit(
                                         chatId = chatId,
@@ -490,137 +471,6 @@ class RustLoopInferenceService(
         inner.closeSession()
     }
 
-    private fun buildHistory(chatId: ChatId?): List<ChatMessage> =
-        chatId
-            ?.let(committedInferenceTranscripts::get)
-            ?.takeIf { it.isNotEmpty() }
-            ?: conversationHistory.toList()
-
-    private fun buildProviderTranscript(
-        sessionMessages: List<AgentLoopMessage>,
-        result: AgentModelTurnResult,
-    ): List<ChatMessage> =
-        buildList {
-            sessionMessages.forEach { message ->
-                if (!message.isEngineInternalSidecar()) {
-                    add(message.toChatMessage())
-                }
-            }
-            result.toAssistantChatMessageOrNull()?.let(::add)
-        }
-
-    private fun AgentLoopMessage.isEngineInternalSidecar(): Boolean =
-        EngineInternalMessageMapper.isExcludedFromCommittedProviderTranscript(this)
-
-    private fun buildFallbackTranscript(
-        userContent: String,
-        assistantContent: String,
-    ): List<ChatMessage> =
-        buildList {
-            add(ChatMessage(Role.USER, userContent))
-            assistantContent.takeIf { it.isNotBlank() }?.let { text ->
-                add(ChatMessage(Role.ASSISTANT, text))
-            }
-        }
-
-    private fun AgentModelTurnResult.toAssistantChatMessageOrNull(): ChatMessage? {
-        val assistantContent = assistantText.orEmpty()
-        if (assistantContent.isBlank() && toolCalls.isEmpty() && providerReasoningContent.isNullOrBlank()) {
-            return null
-        }
-        return ChatMessage(
-            role = Role.ASSISTANT,
-            content = assistantContent,
-            metadataJson = buildAssistantMetadataJson(this),
-        )
-    }
-
-    private fun buildAssistantMetadataJson(result: AgentModelTurnResult): String {
-        val hasProviderReasoning = !result.providerReasoningContent.isNullOrBlank()
-        if (!hasProviderReasoning && result.toolCalls.isEmpty()) {
-            return "null"
-        }
-        return buildJsonObject {
-            result.providerReasoningContent?.takeIf { it.isNotBlank() }?.let { reasoningContent ->
-                put(
-                    "provider_reasoning",
-                    buildJsonObject {
-                        put("reasoning_content", reasoningContent)
-                    },
-                )
-            }
-            if (result.toolCalls.isNotEmpty()) {
-                put(
-                    "raw_tool_calls",
-                    buildJsonArray {
-                        result.toolCalls.forEach { call ->
-                            add(
-                                buildJsonObject {
-                                    call.id?.let { put("id", it) }
-                                    put("name", call.name)
-                                    put("arguments_json", call.argumentsJson)
-                                },
-                            )
-                        }
-                    },
-                )
-            }
-        }.toString()
-    }
-
-    private suspend fun resolveUtilitySummarizerCapability(): Boolean =
-        provider == "LLAMA" &&
-            compactionSummarizer.isModelInstalled() &&
-            deviceMemoryProbe.hasHeadroom(
-                UtilityOnnxRuntimeRequirements.requiredHeadroomBytes(chatModelLoaded = true),
-            )
-
-    private suspend fun shouldUseUtilityCompactionSummarizer(): Boolean = resolveUtilitySummarizerCapability()
-
-    private suspend fun runHostedCompactionSummary(
-        messages: List<ChatMessage>,
-        request: AgentSummaryRequest,
-    ): String? {
-        val summaryModelType =
-            resolveCompactionSummaryModel.invoke(
-                activeTurnModelType = modelType,
-                messagesToSummarize = messages,
-            )
-        loggingPort.debug(
-            TAG,
-            "compaction_summary lane=hosted provider=$provider activeTurn=$modelType " +
-                "selectedModel=$summaryModelType messageCount=${messages.size} " +
-                "trigger=${request.trigger.name}",
-        )
-        return try {
-            inferenceFactoryProvider.get().withInferenceService(summaryModelType) { summaryService ->
-                rollingSummarizer.summarizeAgentRequest(
-                    messages = messages,
-                    service = summaryService,
-                    instruction = request.instruction,
-                    focusInstruction = request.focusInstruction,
-                    historyRef = request.historyRef,
-                    stateLedger = request.stateLedger,
-                    trigger = request.trigger,
-                )
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: InferenceModelNotConfiguredException) {
-            // The summary slot may have no resolvable model (the factory now
-            // fails explicitly instead of returning a NoOp service). Compaction
-            // degrades to no summary — the same outcome as the skipped lane —
-            // instead of failing the whole turn across the agent-loop bridge.
-            // Genuine summarizer failures propagate so they stay visible.
-            loggingPort.warning(
-                TAG,
-                "compaction_summary lane=hosted_failed selectedModel=$summaryModelType trigger=${request.trigger.name}",
-                e,
-            )
-            null
-        }
-    }
-
     private fun buildAgentLoopConfig(
         options: GenerationOptions,
         summarizationAllowed: Boolean,
@@ -708,273 +558,6 @@ class RustLoopInferenceService(
         return names.sorted().mapNotNull { poolByName[it] }
     }
 
-    private suspend fun executeToolsWithTaintGuard(
-        calls: List<AgentToolCall>,
-        options: GenerationOptions,
-        taintTracker: AgentTurnTaintTracker,
-    ): List<AgentToolResult> {
-        val batchReadsVault = calls.any { it.name in AgentTurnTaintTracker.PRIVATE_VAULT_TOOLS }
-        if (!taintTracker.hasPrivateVaultRead && !batchReadsVault) {
-            val results =
-                coroutineScope {
-                    calls
-                        .map { call ->
-                            async(Dispatchers.IO) { executeOneTool(call, options) }
-                        }.awaitAll()
-                }
-            calls.zip(results).forEach { (call, result) ->
-                if (!result.softFailure) {
-                    taintTracker.recordToolCompleted(call.name)
-                }
-            }
-            applyHintActivationsFromToolResults(results, options)
-            return results
-        }
-
-        val indexedCalls = calls.withIndex().toList()
-        val (outboundCalls, nonOutboundCalls) =
-            indexedCalls.partition { (_, call) -> taintTracker.isOutboundTool(call.name) }
-        val resultsByIndex = arrayOfNulls<AgentToolResult>(calls.size)
-
-        coroutineScope {
-            nonOutboundCalls
-                .map { (index, call) ->
-                    async(Dispatchers.IO) {
-                        val result = executeOneTool(call, options)
-                        if (!result.softFailure) {
-                            taintTracker.recordToolCompleted(call.name)
-                        }
-                        index to result
-                    }
-                }.awaitAll()
-                .forEach { (index, result) -> resultsByIndex[index] = result }
-        }
-
-        for ((index, call) in outboundCalls) {
-            val result =
-                if (taintTracker.requiresOutboundConfirmation(call.name)) {
-                    val approved = outboundToolConfirmationPort.requestConfirmation(options.chatId, call.name)
-                    if (!approved) {
-                        loggingPort.warning(TAG, "Blocked tainted outbound tool call tool=${call.name}")
-                        AgentToolResult(
-                            callId = call.callId,
-                            resultJson = OUTBOUND_TOOL_BLOCKED_JSON,
-                            truncated = false,
-                            softFailure = true,
-                        )
-                    } else {
-                        executeOneTool(call, options)
-                    }
-                } else {
-                    executeOneTool(call, options)
-                }
-            if (!result.softFailure) {
-                taintTracker.recordToolCompleted(call.name)
-            }
-            resultsByIndex[index] = result
-        }
-
-        val results = resultsByIndex.mapIndexed { index, result -> requireNotNull(result) { "Missing tool result at $index" } }
-        applyHintActivationsFromToolResults(results, options)
-        return results
-    }
-
-    private suspend fun codingGateResult(
-        call: AgentToolCall,
-        options: GenerationOptions,
-    ): AgentToolResult? =
-        when (
-            val decision =
-                options.chatId?.let { cacCodingToolGate.intercept(call, it) } ?: CacCodingToolGate.Decision.PassThrough
-        ) {
-            CacCodingToolGate.Decision.PassThrough -> null
-            is CacCodingToolGate.Decision.SoftFail ->
-                AgentToolResult(
-                    callId = call.callId,
-                    resultJson = decision.resultJson,
-                    truncated = false,
-                    softFailure = true,
-                )
-            is CacCodingToolGate.Decision.Handled ->
-                AgentToolResult(
-                    callId = call.callId,
-                    resultJson = decision.resultJson,
-                    truncated = false,
-                    softFailure = false,
-                    activatedToolNames = CacCodingToolGate.CODING_COMPANION_NAMES,
-                )
-        }
-
-    private suspend fun executeOneTool(
-        call: AgentToolCall,
-        options: GenerationOptions,
-    ): AgentToolResult {
-        if (call.name == ToolDefinition.SEARCH_TOOLS.name) {
-            return handleToolSearchCall(call, options)
-        }
-        if (call.name == ToolDefinition.READ_CONTEXT_REFERENCE.name) {
-            toolActivationRegistry.applySearchActivations(
-                activatedNames = listOf(ToolDefinition.READ_CONTEXT_REFERENCE.name),
-                chatId = options.chatId,
-            )
-            return handleReadContextReference(call)
-        }
-        if (call.name in INTERNET_DEPENDENT_TOOL_NAMES && !deviceEnvironmentRepository.isNetworkAvailable()) {
-            return AgentToolResult(
-                callId = call.callId,
-                resultJson =
-                    "{\"error\":\"network_unavailable\"," +
-                        "\"message\":\"No internet access. Web search and X tools are currently disabled.\"}",
-                truncated = false,
-                softFailure = true,
-            )
-        }
-        codingGateResult(call, options)?.let { return it }
-        return try {
-            val request =
-                ToolCallRequest(
-                    toolName = call.name,
-                    argumentsJson = call.argumentsJson,
-                    provider = provider,
-                    modelType = modelType,
-                    modelId = options.modelId ?: modelType.name,
-                    chatId = options.chatId,
-                    userMessageId = options.userMessageId,
-                    assistantMessageId = options.assistantMessageId,
-                )
-            loggingPort.info(
-                TAG,
-                "Executing tool call: name=${call.name} callId=${call.callId} argsChars=${call.argumentsJson.length}",
-            )
-            val result = toolExecutor.execute(request)
-            loggingPort.info(
-                TAG,
-                "Tool call completed: name=${call.name} callId=${call.callId} resultChars=${result.resultJson.length}",
-            )
-            AgentToolResult(
-                callId = call.callId,
-                resultJson = result.resultJson,
-                truncated = false,
-                softFailure = false,
-                activatedToolNames = artifactCompanionActivations(call.name, result.resultJson),
-            )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (t: Throwable) {
-            loggingPort.error(TAG, "tool execution threw tool=${call.name} callId=${call.callId}", t)
-            AgentToolResult(
-                callId = call.callId,
-                resultJson = errorJson(call, t),
-                truncated = false,
-                softFailure = true,
-            )
-        }
-    }
-
-    /**
-     * Successful [ToolDefinition.START_ARTIFACT] must unlock the append/search trio so the next
-     * provider turn registers [ToolDefinition.APPEND_BLOCKS] on the wire (Rust merges
-     * [AgentToolResult.activatedToolNames] into its active set as well).
-     */
-    private fun artifactCompanionActivations(
-        toolName: String,
-        resultJson: String,
-    ): List<String> {
-        if (toolName != ToolDefinition.START_ARTIFACT.name) return emptyList()
-        val status =
-            runCatching {
-                Json.parseToJsonElement(resultJson).jsonObject["status"]?.jsonPrimitive?.content
-            }.getOrNull()
-        if (status != "success") return emptyList()
-        return listOf(
-            ToolDefinition.APPEND_BLOCKS.name,
-            ToolDefinition.SEARCH_CURRENT_ARTIFACT.name,
-        )
-    }
-
-    private fun applyHintActivationsFromToolResults(
-        results: List<AgentToolResult>,
-        options: GenerationOptions,
-    ) {
-        val hinted =
-            RetrievalHintActivation.toolsFromToolResults(results) +
-                results.flatMap { it.activatedToolNames }
-        toolActivationRegistry.applySearchActivations(
-            activatedNames = hinted,
-            chatId = options.chatId,
-        )
-    }
-
-    private suspend fun handleToolSearchCall(
-        call: AgentToolCall,
-        options: GenerationOptions,
-    ): AgentToolResult {
-        val searchCatalog =
-            options.toolCatalog.ifEmpty {
-                toolDefinitionLookupPool(options).map { it.catalogEntry() }
-            }
-        val resolution =
-            searchToolsHostCoordinator.executeFromArguments(
-                argumentsJson = call.argumentsJson,
-                toolCatalog = searchCatalog,
-                activationRegistry = toolActivationRegistry,
-                providedIndex = options.toolSearchIndex,
-                strategy = options.toolCallStrategy,
-                chatId = options.chatId,
-            )
-        return AgentToolResult(
-            callId = call.callId,
-            resultJson = resolution.resultJson,
-            truncated = false,
-            softFailure = false,
-            activatedToolNames = resolution.activatedToolNames,
-        )
-    }
-
-    private suspend fun handleReadContextReference(call: AgentToolCall): AgentToolResult {
-        val referenceId =
-            suspendRunCatching {
-                Json
-                    .parseToJsonElement(call.argumentsJson)
-                    .jsonObject["reference_id"]
-                    ?.jsonPrimitive
-                    ?.content
-            }.getOrNull()
-                ?: return AgentToolResult(
-                    callId = call.callId,
-                    resultJson = CONTEXT_REFERENCE_NOT_FOUND_JSON,
-                    truncated = false,
-                    softFailure = true,
-                )
-        return try {
-            val content = agentLoopPort.readContextReference(referenceId)
-            AgentToolResult(
-                callId = call.callId,
-                resultJson = content,
-                truncated = false,
-                softFailure = false,
-            )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (@Suppress("SwallowedException") e: ContextReferenceNotFoundException) {
-            loggingPort.debug(TAG, "read_context_reference missing id=$referenceId")
-            return AgentToolResult(
-                callId = call.callId,
-                resultJson = CONTEXT_REFERENCE_NOT_FOUND_JSON,
-                truncated = false,
-                softFailure = true,
-            )
-        } catch (t: Throwable) {
-            loggingPort.error(TAG, "read_context_reference failed id=$referenceId", t)
-            AgentToolResult(
-                callId = call.callId,
-                resultJson = errorJson(call, t),
-                truncated = false,
-                softFailure = true,
-            )
-        }
-    }
-
     private fun buildSessionContext(options: GenerationOptions): AgentLoopSessionContext =
         AgentLoopSessionContext(
             chatId = options.chatId?.value,
@@ -1057,92 +640,4 @@ class RustLoopInferenceService(
             metadataJson = metadataJson,
         )
 
-    private fun errorJson(
-        call: AgentToolCall,
-        throwable: Throwable,
-    ): String =
-        buildJsonObject {
-            put("error", "tool_execution_failed")
-            put("tool", call.name)
-            put("exception", throwable::class.java.simpleName)
-            put("message", throwable.message ?: "Unknown error")
-        }.toString()
-
-    private suspend fun emitToolSideEffects(
-        toolName: String,
-        argumentsJson: String,
-        resultJson: String,
-        options: GenerationOptions,
-        emit: suspend (InferenceEvent) -> Unit,
-    ) {
-        if (toolName == ToolDefinition.WEB_SEARCH.name || toolName == ToolDefinition.X_SEARCH.name) {
-            val assistantMessageId = options.assistantMessageId ?: return
-            val webSearchOutcome = WebSearchResultParser.parse(assistantMessageId, resultJson)
-            webSearchOutcome.parsedOrNull()?.let { sources ->
-                if (sources.isNotEmpty()) {
-                    emit(InferenceEvent.WebSearchResults(sources, modelType))
-                }
-            }
-            webSearchOutcome.malformedReasonOrNull()?.let { reason ->
-                loggingPort.warning(TAG, "web search result malformed reason=$reason")
-            }
-        }
-
-        if (toolName == ToolDefinition.APPEND_BLOCKS.name) {
-            val appendBlocksOutcome = AppendBlocksToolResultParser.parseCompleteArtifact(resultJson)
-            appendBlocksOutcome.parsedOrNull()?.let { artifact ->
-                    val artifactId =
-                        try {
-                            val args = Json.parseToJsonElement(argumentsJson).jsonObject
-                            args["artifactId"]?.jsonPrimitive?.content
-                                ?: args["artifact_id"]?.jsonPrimitive?.content
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                    if (artifactId != null) {
-                        emit(
-                            InferenceEvent.Artifacts(
-                                artifacts =
-                                    listOf(
-                                        ArtifactGenerationRequest(
-                                            artifactId = artifactId,
-                                            title = artifact.title,
-                                            content = artifact.documentJson,
-                                        ),
-                                    ),
-                                modelType = modelType,
-                            ),
-                        )
-                    }
-            }
-            appendBlocksOutcome.malformedReasonOrNull()?.let { reason ->
-                loggingPort.warning(TAG, "append_blocks result malformed reason=$reason")
-            }
-        }
-
-        if (toolName == ToolDefinition.GENERATE_IMAGE.name ||
-            toolName == ToolDefinition.GENERATE_VIDEO.name ||
-            toolName == ToolDefinition.GENERATE_MUSIC.name
-        ) {
-            val mediaOutcome = MediaResultParser.parse(resultJson)
-            mediaOutcome.parsedOrNull()?.let { mediaResult ->
-                if (mediaResult.uris.isNotEmpty()) {
-                    emit(
-                        InferenceEvent.Media(
-                            mediaUris = mediaResult.uris,
-                            mediaIds = mediaResult.ids,
-                            mediaTypes = mediaResult.types,
-                            prompts = mediaResult.prompts,
-                            modelType = modelType,
-                        ),
-                    )
-                }
-            }
-            mediaOutcome.malformedReasonOrNull()?.let { reason ->
-                loggingPort.warning(TAG, "media result malformed reason=$reason")
-            }
-        }
-    }
 }
