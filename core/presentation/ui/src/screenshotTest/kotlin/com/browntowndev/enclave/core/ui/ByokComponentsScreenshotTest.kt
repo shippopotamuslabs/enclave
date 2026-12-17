@@ -1,13 +1,16 @@
 package com.browntowndev.enclave.core.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
+import com.browntowndev.enclave.core.testing.LongSystemPromptFixture
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
@@ -23,6 +26,9 @@ import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterModelEndpointUi
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterProvidersSheetContent
+import com.browntowndev.enclave.core.ui.component.byok.SystemPromptConfiguration
+import com.browntowndev.enclave.core.ui.component.byok.SystemPromptEditSheetContent
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
@@ -154,6 +160,51 @@ private fun ApiModelPricingSample() {
                 ),
             selectedModelMetadata = null,
             onConfigChange = {},
+        )
+    }
+}
+
+/**
+ * ENC-977 long-form probes: [LongSystemPromptFixture.TEXT] is a
+ * multi-sentence system prompt with no explicit newlines, so wrapping
+ * (not hard breaks) decides the rendered line count.
+ */
+@Composable
+private fun SystemPromptEditSheetLongSample() {
+    Column(modifier = Modifier.padding(16.dp).width(320.dp).height(640.dp)) {
+        SystemPromptEditSheetContent(
+            prompt = LongSystemPromptFixture.TEXT,
+            onPromptChange = {},
+            onDismiss = {},
+        )
+    }
+}
+
+@Composable
+private fun SystemPromptConfigurationLongSample() {
+    Column(modifier = Modifier.padding(16.dp).width(320.dp)) {
+        SystemPromptConfiguration(
+            config = ApiModelConfigUi(systemPrompt = LongSystemPromptFixture.TEXT),
+            onConfigChange = {},
+        )
+    }
+}
+
+/**
+ * Mirrors the LocalModelConfigureScreen system-prompt preview call exactly
+ * (minLines/maxLines = 4, no singleLine argument) on the shared wrapper.
+ */
+@Composable
+private fun LocalModelSystemPromptPreviewFieldSample() {
+    Column(modifier = Modifier.padding(16.dp).width(320.dp)) {
+        EnclaveOutlinedTextField(
+            value = LongSystemPromptFixture.TEXT,
+            onValueChange = {},
+            label = { Text("System Prompt") },
+            enabled = false,
+            readOnly = true,
+            minLines = 4,
+            maxLines = 4,
         )
     }
 }
@@ -329,4 +380,88 @@ fun ByokCredentialsFormNeoLightPreview() {
 @Composable
 fun ByokCredentialsFormNeoDarkPreview() {
     ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { CredentialsConfigurationFormSample() }
+}
+
+@PreviewTest
+@Preview(name = "ByokSystemPromptEditSheetLong Tonal Light", showBackground = true, heightDp = 700)
+@Composable
+fun ByokSystemPromptEditSheetLongTonalLightPreview() {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { SystemPromptEditSheetLongSample() }
+}
+
+@PreviewTest
+@Preview(name = "ByokSystemPromptEditSheetLong Tonal Dark", showBackground = true, heightDp = 700)
+@Composable
+fun ByokSystemPromptEditSheetLongTonalDarkPreview() {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { SystemPromptEditSheetLongSample() }
+}
+
+@PreviewTest
+@Preview(name = "ByokSystemPromptEditSheetLong Neo Light", showBackground = true, heightDp = 700)
+@Composable
+fun ByokSystemPromptEditSheetLongNeoLightPreview() {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { SystemPromptEditSheetLongSample() }
+}
+
+@PreviewTest
+@Preview(name = "ByokSystemPromptEditSheetLong Neo Dark", showBackground = true, heightDp = 700)
+@Composable
+fun ByokSystemPromptEditSheetLongNeoDarkPreview() {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { SystemPromptEditSheetLongSample() }
+}
+
+@PreviewTest
+@Preview(name = "ByokSystemPromptConfigurationLong Tonal Light", showBackground = true)
+@Composable
+fun ByokSystemPromptConfigurationLongTonalLightPreview() {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { SystemPromptConfigurationLongSample() }
+}
+
+@PreviewTest
+@Preview(name = "ByokSystemPromptConfigurationLong Tonal Dark", showBackground = true)
+@Composable
+fun ByokSystemPromptConfigurationLongTonalDarkPreview() {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { SystemPromptConfigurationLongSample() }
+}
+
+@PreviewTest
+@Preview(name = "ByokSystemPromptConfigurationLong Neo Light", showBackground = true)
+@Composable
+fun ByokSystemPromptConfigurationLongNeoLightPreview() {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { SystemPromptConfigurationLongSample() }
+}
+
+@PreviewTest
+@Preview(name = "ByokSystemPromptConfigurationLong Neo Dark", showBackground = true)
+@Composable
+fun ByokSystemPromptConfigurationLongNeoDarkPreview() {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { SystemPromptConfigurationLongSample() }
+}
+
+@PreviewTest
+@Preview(name = "ByokLocalModelSystemPromptPreviewField Tonal Light", showBackground = true)
+@Composable
+fun ByokLocalModelSystemPromptPreviewFieldTonalLightPreview() {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) { LocalModelSystemPromptPreviewFieldSample() }
+}
+
+@PreviewTest
+@Preview(name = "ByokLocalModelSystemPromptPreviewField Tonal Dark", showBackground = true)
+@Composable
+fun ByokLocalModelSystemPromptPreviewFieldTonalDarkPreview() {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) { LocalModelSystemPromptPreviewFieldSample() }
+}
+
+@PreviewTest
+@Preview(name = "ByokLocalModelSystemPromptPreviewField Neo Light", showBackground = true)
+@Composable
+fun ByokLocalModelSystemPromptPreviewFieldNeoLightPreview() {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) { LocalModelSystemPromptPreviewFieldSample() }
+}
+
+@PreviewTest
+@Preview(name = "ByokLocalModelSystemPromptPreviewField Neo Dark", showBackground = true)
+@Composable
+fun ByokLocalModelSystemPromptPreviewFieldNeoDarkPreview() {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) { LocalModelSystemPromptPreviewFieldSample() }
 }

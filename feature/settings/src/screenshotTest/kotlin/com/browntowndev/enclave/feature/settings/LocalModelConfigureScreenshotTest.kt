@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
+import com.browntowndev.enclave.core.testing.LongSystemPromptFixture
 import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
@@ -209,7 +210,12 @@ private fun LocalModelConfigureSample() {
                     localModelEditor =
                         LocalModelEditorUiState(
                             configDraft =
-                                MockSettingsData.localModels[0].configurations[0].copy(isSystemPreset = false),
+                                MockSettingsData.localModels[0].configurations[0].copy(
+                                    isSystemPreset = false,
+                                    // ENC-977: long prompt so the seeded screen exposes
+                                    // single-line vs wrapped rendering of the preview field.
+                                    systemPrompt = LongSystemPromptFixture.TEXT,
+                                ),
                         ),
                 ),
             modelFormat = MODEL_FORMAT_GGUF,

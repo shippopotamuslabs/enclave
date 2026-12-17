@@ -326,6 +326,12 @@ subprojects {
             val coreUiTestFixtures =
                 if (usesCoreUiHarness) dependencies.testFixtures(project(":core:presentation:ui")) else null
             val usesHazeDirectly = project.path in setOf(":feature:chat", ":feature:download")
+            // ENC-977: screenshot probes referencing the shared
+            // :core:support:testing fixtures (e.g. LongSystemPromptFixture).
+            val usesSupportTesting =
+                project.path in setOf(":core:presentation:ui", ":feature:settings")
+            val supportTesting =
+                if (usesSupportTesting) dependencies.create(project(":core:support:testing")) else null
             val createSuite: (com.android.build.api.dsl.TestOptions) -> Unit = { testOptions ->
                 testOptions.screenshotTests.create("screenshotTest") {
                     engineVersion = screenshotEngineVersion
@@ -337,6 +343,7 @@ subprojects {
                         if (ownTestFixtures != null) implementation(ownTestFixtures)
                         if (coreUiTestFixtures != null) implementation(coreUiTestFixtures)
                         if (usesHazeDirectly) implementation(hazeArtifact)
+                        if (supportTesting != null) implementation(supportTesting)
                         // ENC-627: AGP suites do not put android-variant R
                         // jars on the host classpath (layoutlib dies on
                         // poolingcontainer.R$id otherwise); feed the linked

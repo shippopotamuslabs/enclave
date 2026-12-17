@@ -20,6 +20,20 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 /**
  * Neo-brutalist outlined field: Material outlined label-on-border with a single neo border.
  * [supportingText] is rendered below the field, not inside it.
+ *
+ * Line-count precedence (ENC-977): multiline intent always wins. A caller
+ * asking for multiple lines via `singleLine = false`, `minLines > 1`, or
+ * `maxLines > 1` gets a multiline field even when another argument still
+ * carries its single-line default — previously the default `singleLine =
+ * true` silently collapsed multiline call sites (e.g. `minLines = 4,
+ * maxLines = 4` with no `singleLine` argument) to one truncated line.
+ * Callers with no line arguments keep the historic single-line rendering.
+ *
+ * When a caller explicitly passes `singleLine = false`, their `maxLines`
+ * is authoritative — including an explicit `maxLines = 1` cap, which
+ * renders as one line rather than becoming uncapped. A requested
+ * `minLines > maxLines` is clamped so `effectiveMaxLines >= effectiveMinLines`;
+ * Material never receives `minLines > maxLines`.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -41,6 +55,22 @@ fun EnclaveOutlinedTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     colors: TextFieldColors = enclaveOutlinedTextFieldColors(),
 ) {
+    // Multiline intent (see KDoc) overrides any single-line default:
+    // effective values are derived once here so Material never receives a
+    // contradictory mix such as singleLine=true with minLines=4.
+    val multilineRequested = !singleLine || minLines > 1 || maxLines > 1
+    val effectiveSingleLine = !multilineRequested
+    val effectiveMinLines = if (effectiveSingleLine) 1 else minLines.coerceAtLeast(1)
+    val requestedMaxLines =
+        when {
+            effectiveSingleLine -> 1
+            // Explicit opt-out: caller's maxLines is authoritative, incl. a =1 cap.
+            !singleLine -> maxLines
+            maxLines > 1 -> maxLines
+            // minLines-only intent; maxLines==1 here is the singleLine-derived default.
+            else -> Int.MAX_VALUE
+        }
+    val effectiveMaxLines = maxOf(requestedMaxLines, effectiveMinLines)
     val field: @Composable () -> Unit = {
         OutlinedTextField(
             value = value,
@@ -53,9 +83,9 @@ fun EnclaveOutlinedTextField(
             supportingText = null,
             leadingIcon = leadingIcon,
             trailingIcon = trailingIcon,
-            singleLine = singleLine,
-            minLines = minLines,
-            maxLines = maxLines,
+            singleLine = effectiveSingleLine,
+            minLines = effectiveMinLines,
+            maxLines = effectiveMaxLines,
             shape = MaterialTheme.shapes.extraSmall,
             textStyle = MaterialTheme.typography.bodyMedium,
             visualTransformation = visualTransformation,
