@@ -186,7 +186,7 @@
     },
     {
       "name": "x_user_tweets",
-      "aliases": [],
+      "aliases": ["list_user_tweets"],
       "reproducible": true,
       "schema_hint": null
     },
