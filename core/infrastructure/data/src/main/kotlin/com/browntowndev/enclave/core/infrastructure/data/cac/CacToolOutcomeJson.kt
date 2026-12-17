@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.cac
 import com.browntowndev.enclave.domain.model.cac.CacProcessInfo
 import com.browntowndev.enclave.domain.model.cac.CacToolOutcome
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -48,6 +49,34 @@ internal fun CacToolOutcome.toResultJson(): String =
             buildJsonObject {
                 put("ok", true)
                 put("path", path)
+            }
+        is CacToolOutcome.EnvironmentList ->
+            buildJsonObject {
+                put(
+                    "environments",
+                    buildJsonArray {
+                        environments.forEach { env ->
+                            add(
+                                buildJsonObject {
+                                    put("name", env.name)
+                                    put("status", env.status.name.lowercase())
+                                    put("version", env.version)
+                                },
+                            )
+                        }
+                    },
+                )
+                put("default_environment", defaultEnvironment)
+                put("default_project", defaultProject)
+                put(
+                    "known_projects",
+                    buildJsonArray { knownProjects.forEach { add(JsonPrimitive(it)) } },
+                )
+                put(
+                    "project_note",
+                    "Only the configured default project is known on-device. A project may also be an " +
+                        "owner/repo slug passed directly to start_coding_session.",
+                )
             }
         is CacToolOutcome.ProcessList ->
             buildJsonObject {

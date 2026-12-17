@@ -56,6 +56,8 @@ class CacToolSearchBatteryTest {
                 "start a session in the Enclave environment" to ToolDefinition.START_CODING_SESSION.name,
                 "run a build in a sandbox" to ToolDefinition.RUN_COMMAND.name,
                 "check on my remote coding session" to ToolDefinition.CODING_SESSION_STATUS.name,
+                "what environments do I have" to ToolDefinition.LIST_CODING_ENVIRONMENTS.name,
+                "list my coding projects" to ToolDefinition.LIST_CODING_ENVIRONMENTS.name,
             )
 
         val EMBEDDING_CASES =

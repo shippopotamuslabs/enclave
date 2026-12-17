@@ -36,6 +36,15 @@ class CacModelsTest {
     }
 
     @Test
+    fun `session-independent policy allows only list_coding_environments by canonical name`() {
+        assertTrue(CacSessionIndependentToolPolicy.isSessionIndependent(ToolDefinition.LIST_CODING_ENVIRONMENTS.name))
+        assertFalse(CacSessionIndependentToolPolicy.isSessionIndependent(ToolDefinition.RUN_COMMAND.name))
+        assertFalse(CacSessionIndependentToolPolicy.isSessionIndependent(ToolDefinition.START_CODING_SESSION.name))
+        assertFalse(CacSessionIndependentToolPolicy.isSessionIndependent("list_coding_environments "))
+        assertFalse(CacSessionIndependentToolPolicy.isSessionIndependent(""))
+    }
+
+    @Test
     fun `terminal statuses are done failed and stopped only`() {
         assertTrue(CacSessionStatus.DONE.isTerminal)
         assertTrue(CacSessionStatus.FAILED.isTerminal)

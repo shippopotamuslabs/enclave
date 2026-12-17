@@ -25,7 +25,7 @@ import org.junit.jupiter.api.assertThrows
 /**
  * Golden equivalence (ENC-701): generated typed FFI semantics/catalog output
  * is compared parse-by-parse against the captured pre-391 JSON payloads in
- * `enc701-goldens/` (37 tools now generated vs 20 bundled + 11 coding on
+ * `enc701-goldens/` (38 tools now generated vs 20 bundled + 12 coding on
  * fallbacks).
  */
 class ToolFfiMappersTest {
@@ -213,7 +213,7 @@ class ToolFfiMappersTest {
         val specs = ToolCatalogFfiMapper.specsFor(emptyList()).associateBy { it.name }
         val codingNames =
             ToolDefinition.ALL_TOOLS.filter { it.name in CODING_NAMES }.map { it.name }
-        assertEquals(11, codingNames.size)
+        assertEquals(12, codingNames.size)
         codingNames.forEach { name ->
             val spec = specs.getValue(name)
             assertTrue(spec.schemaHint != null || ToolDefinition.fromName(name)!!.schema.required.isEmpty(), "$name hint")

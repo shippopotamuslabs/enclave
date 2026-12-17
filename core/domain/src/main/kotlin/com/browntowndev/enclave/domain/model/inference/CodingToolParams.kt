@@ -14,13 +14,16 @@ data class StartCodingSessionParams(
     @ToolParam(
         description =
             "Optional sandbox environment name from the user's Remote Coding settings. " +
+                "If the user names an environment you have not seen, call list_coding_environments first. " +
                 "Omit to use the configured default environment.",
         required = false,
     )
     val environment: String? = null,
     @ToolParam(
         description =
-            "Optional project name inside the environment. Omit to use the configured default project.",
+            "Optional project name inside the environment; accepts an owner/repo slug. " +
+                "Call list_coding_environments first for a project you have not seen. " +
+                "Omit to use the configured default project.",
         required = false,
     )
     val project: String? = null,
@@ -77,6 +80,9 @@ data class EditFileParams(
     @ToolParam(description = "The text to replace old_text with.")
     val new_text: String,
 ) : ToolParameters
+
+@Serializable
+class ListCodingEnvironmentsParams : ToolParameters
 
 @Serializable
 class ListProcessesParams : ToolParameters

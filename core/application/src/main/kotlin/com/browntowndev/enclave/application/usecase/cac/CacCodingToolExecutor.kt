@@ -3,10 +3,12 @@ package com.browntowndev.enclave.application.usecase.cac
 import com.browntowndev.enclave.application.port.cac.CacChatBindingStorePort
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
+import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
 import com.browntowndev.enclave.domain.model.cac.CacProvisioningToolPolicy
+import com.browntowndev.enclave.domain.model.cac.CacSessionIndependentToolPolicy
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.CacTodoItem
@@ -65,11 +67,28 @@ class CacCodingToolExecutor
             val outcome =
                 if (!settings.isCacConfigured) {
                     CacToolOutcome.SoftFailure(CacToolSoftFailure(CacToolErrorCode.CAC_NOT_CONFIGURED))
+                } else if (CacSessionIndependentToolPolicy.isSessionIndependent(request.toolName)) {
+                    // Session-independent tools (ENC-972) bypass the binding
+                    // gate entirely: no binding, provisioning, terminal, or
+                    // pendingStop state can block the listing.
+                    listEnvironmentsOutcome(settings)
                 } else {
                     codingOutcome(params, chatId, request.toolName)
                 }
             return outcome
         }
+
+        private suspend fun listEnvironmentsOutcome(settings: SettingsData): CacToolOutcome =
+            try {
+                val defaults = settings.cacConfig
+                CacToolOutcome.EnvironmentList(
+                    environments = cacSessionPort.listEnvironments(),
+                    defaultEnvironment = defaults.defaultEnvironment,
+                    defaultProject = defaults.defaultProject,
+                )
+            } catch (error: CacRemoteException) {
+                CacToolOutcome.SoftFailure(cacSoftFailureFor(error))
+            }
 
         private fun decodedParamsAndChatId(request: ToolCallRequest): Pair<ToolParameters, ChatId> {
             val params =

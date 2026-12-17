@@ -4,6 +4,7 @@ import com.browntowndev.enclave.domain.model.inference.AppendBlocksParams
 import com.browntowndev.enclave.domain.model.inference.CodingSessionStatusParams
 import com.browntowndev.enclave.domain.model.inference.EditFileParams
 import com.browntowndev.enclave.domain.model.inference.KillProcessParams
+import com.browntowndev.enclave.domain.model.inference.ListCodingEnvironmentsParams
 import com.browntowndev.enclave.domain.model.inference.ListProcessesParams
 import com.browntowndev.enclave.domain.model.inference.ReadFileParams
 import com.browntowndev.enclave.domain.model.inference.ReadProcessLogParams
@@ -126,6 +127,8 @@ object ToolArgumentsCodec {
             ToolDefinition.READ_FILE.name -> json.decodeFromString<ReadFileParamsDto>(normalized).toDomain()
             ToolDefinition.WRITE_FILE.name -> json.decodeFromString<WriteFileParamsDto>(normalized).toDomain()
             ToolDefinition.EDIT_FILE.name -> json.decodeFromString<EditFileParamsDto>(normalized).toDomain()
+            ToolDefinition.LIST_CODING_ENVIRONMENTS.name ->
+                json.decodeFromString<ListCodingEnvironmentsParamsDto>(normalized).toDomain()
             ToolDefinition.LIST_PROCESSES.name -> json.decodeFromString<ListProcessesParamsDto>(normalized).toDomain()
             ToolDefinition.READ_PROCESS_LOG.name ->
                 json.decodeFromString<ReadProcessLogParamsDto>(normalized).toDomain()
@@ -215,6 +218,7 @@ object ToolArgumentsCodec {
             is ReadFileParams -> json.encodeToString(ReadFileParamsDto.fromDomain(params))
             is WriteFileParams -> json.encodeToString(WriteFileParamsDto.fromDomain(params))
             is EditFileParams -> json.encodeToString(EditFileParamsDto.fromDomain(params))
+            is ListCodingEnvironmentsParams -> json.encodeToString(ListCodingEnvironmentsParamsDto.fromDomain())
             is ListProcessesParams -> json.encodeToString(ListProcessesParamsDto.fromDomain())
             is ReadProcessLogParams -> json.encodeToString(ReadProcessLogParamsDto.fromDomain(params))
             is KillProcessParams -> json.encodeToString(KillProcessParamsDto.fromDomain(params))
