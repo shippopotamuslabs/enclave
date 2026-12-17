@@ -196,5 +196,25 @@ class CacToolOutcomeJsonTest {
                 ?.contentOrNull,
         )
         assertTrue(withoutTimestamps["processes"] == null)
+        assertNull(withoutTimestamps["error"])
+    }
+
+    @Test
+    fun `status view with error encodes the daemon failure`() {
+        val failed =
+            encoded(
+                CacToolOutcome.SessionStatusView(
+                    status = CacSessionStatus.FAILED,
+                    environment = "stratum",
+                    project = "enclave",
+                    workdir = "/workspace/proj",
+                    todos = emptyList(),
+                    createdAt = "2026-01-01T00:00:00Z",
+                    lastActivityAt = "2026-01-02T00:00:00Z",
+                    error = "environment build broke",
+                ),
+            )
+        assertEquals("failed", failed["status"]?.jsonPrimitive?.contentOrNull)
+        assertEquals("environment build broke", failed["error"]?.jsonPrimitive?.contentOrNull)
     }
 }

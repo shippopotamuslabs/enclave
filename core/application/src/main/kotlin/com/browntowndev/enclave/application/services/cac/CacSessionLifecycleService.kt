@@ -32,6 +32,16 @@ import javax.inject.Singleton
  * and enqueue a deferred stop. Bindings are pinned to the normalized daemon
  * URL at creation: a changed config is reported as a mismatch and never
  * silently reattached against another daemon.
+ *
+ * [createAndBind] polls provisioning only for an initial synchronous
+ * window. When that window expires the binding stays PROVISIONING — it is
+ * not a dead end: continuation is owned by background progress polling
+ * (CacSessionProgressUseCase, started by the chat coordinator for the
+ * active chat) and by the coding_session_status tool's write-back
+ * (CacCodingToolExecutor), both of which refresh the stored binding from
+ * live daemon state through this service's guarded write-back
+ * ([refreshBindingFromDaemonState]), the single write-back owner
+ * (ENC-973).
  */
 @Singleton
 @Suppress("TooManyFunctions")
@@ -99,7 +109,7 @@ class CacSessionLifecycleService
                 bindingStore.upsert(stopped)
                 return CacReattachOutcome.Ended(stopped, null)
             }
-            val refreshed = binding.refreshedFrom(state)
+            val refreshed = binding.refreshedFrom(state, nowMillis())
             bindingStore.upsert(refreshed)
             return outcomeFor(refreshed, state)
         }
@@ -153,6 +163,36 @@ class CacSessionLifecycleService
         }
 
         override fun observeBinding(chatId: String): Flow<CacChatBinding?> = bindingStore.observe(chatId)
+
+        override suspend fun refreshBindingFromDaemonState(
+            chatId: String,
+            state: CacSessionState,
+        ): CacChatBinding? =
+            updateBindingIfWritable(chatId) { current -> current.refreshedFrom(state, nowMillis()) }
+
+        override suspend fun recordBindingStatusIfWritable(
+            chatId: String,
+            status: CacSessionStatus,
+        ): CacChatBinding? =
+            updateBindingIfWritable(chatId) { current -> current.copy(status = status, updatedAtEpochMs = nowMillis()) }
+
+        /**
+         * The single guarded binding write-back (ENC-973): re-reads the
+         * store and applies [transform] only when the binding is present,
+         * not tombstoned (`pendingStop`), and not already terminal — a
+         * write-back never resurrects or overwrites a closed binding.
+         * Returns the updated binding, or null when the guard rejects.
+         */
+        private suspend fun updateBindingIfWritable(
+            chatId: String,
+            transform: (CacChatBinding) -> CacChatBinding,
+        ): CacChatBinding? {
+            val current = bindingStore.get(chatId) ?: return null
+            if (current.pendingStop || current.status.isTerminal) return null
+            val updated = transform(current)
+            bindingStore.upsert(updated)
+            return updated
+        }
 
         /** Attempts one tombstoned stop; driven by the stop worker in infrastructure. */
         override suspend fun processPendingStop(chatId: String): CacPendingStopOutcome {
@@ -230,6 +270,12 @@ class CacSessionLifecycleService
             }
         }
 
+        /**
+         * Initial synchronous provisioning window only. On expiry the
+         * binding remains PROVISIONING and continuation passes to
+         * background progress polling and the status tool (see class KDoc);
+         * cadence and timeout here are unchanged (ENC-973).
+         */
         private suspend fun pollProvisioning(initial: CacChatBinding): CacChatBinding {
             var binding = initial
             var attempts = 0
@@ -248,10 +294,12 @@ class CacSessionLifecycleService
                     bindingStore.upsert(stopped)
                     return stopped
                 }
-                binding = binding.refreshedFrom(state)
-                val latest = bindingStore.get(binding.chatId)
-                if (latest == null || latest.pendingStop || latest.status.isTerminal) return latest ?: binding
-                bindingStore.upsert(binding)
+                val refreshed =
+                    updateBindingIfWritable(binding.chatId) { current ->
+                        current.refreshedFrom(state, nowMillis())
+                    }
+                if (refreshed == null) return bindingStore.get(binding.chatId) ?: binding
+                binding = refreshed
                 if (binding.status == CacSessionStatus.PROVISIONING && attempts < maxPolls) {
                     delay(pollIntervalMs)
                 }
@@ -299,14 +347,6 @@ class CacSessionLifecycleService
                 state.status.isTerminal -> CacReattachOutcome.Ended(binding, state)
                 else -> CacReattachOutcome.Active(binding, state)
             }
-
-        private fun CacChatBinding.refreshedFrom(state: CacSessionState): CacChatBinding =
-            copy(
-                status = state.status,
-                environment = state.environment?.takeIf { it.isNotBlank() } ?: environment,
-                project = state.project?.takeIf { it.isNotBlank() } ?: project,
-                updatedAtEpochMs = nowMillis(),
-            )
 
         private fun CacChatBinding.stopped(atEpochMs: Long): CacChatBinding =
             copy(status = CacSessionStatus.STOPPED, updatedAtEpochMs = atEpochMs)

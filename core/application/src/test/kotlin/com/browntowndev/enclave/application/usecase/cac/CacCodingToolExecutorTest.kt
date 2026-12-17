@@ -2,10 +2,12 @@ package com.browntowndev.enclave.application.usecase.cac
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
+import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
+import com.browntowndev.enclave.domain.model.cac.CacFailureInfo
 import com.browntowndev.enclave.domain.model.cac.CacProcessInfo
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
@@ -39,6 +41,7 @@ class CacCodingToolExecutorTest {
     private lateinit var sessionPort: FakeCacSessionPort
     private lateinit var bindingStore: FakeCacChatBindingStorePort
     private lateinit var settingsPort: FakeSettingsPort
+    private lateinit var lifecyclePort: FakeCacSessionLifecyclePort
     private lateinit var executor: CacCodingToolExecutor
 
     @BeforeEach
@@ -46,7 +49,9 @@ class CacCodingToolExecutorTest {
         sessionPort = FakeCacSessionPort()
         bindingStore = FakeCacChatBindingStorePort()
         settingsPort = FakeSettingsPort()
-        executor = CacCodingToolExecutor(sessionPort, bindingStore, settingsPort)
+        lifecyclePort = FakeCacSessionLifecyclePort(bindingStore)
+        lifecyclePort.nowEpochMs = TEST_NOW
+        executor = CacCodingToolExecutor(sessionPort, bindingStore, settingsPort, lifecyclePort)
     }
 
     private fun configure() {
@@ -584,6 +589,116 @@ class CacCodingToolExecutorTest {
         }
 
     @Test
+    fun `coding_session_status during provisioning returns live state and writes it back`() =
+        runTest {
+            configure()
+            bindActive(CacSessionStatus.PROVISIONING)
+            // The daemon has finished provisioning even though the stored
+            // binding is still PROVISIONING (ENC-973).
+            sessionPort.seedState(
+                CacSessionState(
+                    sessionId = SESSION_ID,
+                    status = CacSessionStatus.RUNNING,
+                    environment = "stratum",
+                    project = "enclave",
+                ),
+            )
+
+            val result =
+                executor.execute(request(ToolDefinition.CODING_SESSION_STATUS.name, CodingSessionStatusParams()))
+
+            val view = result as CacToolOutcome.SessionStatusView
+            assertEquals(CacSessionStatus.RUNNING, view.status)
+            assertEquals(null, view.error)
+            val stored = bindingStore.stored(CHAT_ID)!!
+            assertEquals(CacSessionStatus.RUNNING, stored.status)
+            assertEquals("stratum", stored.environment)
+            assertEquals(TEST_NOW, stored.updatedAtEpochMs)
+        }
+
+    @Test
+    fun `coding_session_status with blank daemon placement retains binding values in view and store`() =
+        runTest {
+            configure()
+            bindActive()
+            // Daemon reports blank placement: the view and the stored binding
+            // must both retain the binding's values (ENC-973 finding 3).
+            sessionPort.seedState(
+                CacSessionState(
+                    sessionId = SESSION_ID,
+                    status = CacSessionStatus.RUNNING,
+                    environment = "",
+                    project = "  ",
+                ),
+            )
+
+            val result =
+                executor.execute(request(ToolDefinition.CODING_SESSION_STATUS.name, CodingSessionStatusParams()))
+
+            val view = result as CacToolOutcome.SessionStatusView
+            assertEquals("default", view.environment)
+            assertEquals("default", view.project)
+            val stored = bindingStore.stored(CHAT_ID)!!
+            assertEquals("default", stored.environment)
+            assertEquals("default", stored.project)
+        }
+
+    @Test
+    fun `coding_session_status surfaces daemon failure error and writes FAILED back`() =
+        runTest {
+            configure()
+            bindActive()
+            sessionPort.seedState(
+                CacSessionState(
+                    sessionId = SESSION_ID,
+                    status = CacSessionStatus.FAILED,
+                    environment = "default",
+                    project = "default",
+                    failure = CacFailureInfo(error = "environment build broke"),
+                ),
+            )
+
+            val result =
+                executor.execute(request(ToolDefinition.CODING_SESSION_STATUS.name, CodingSessionStatusParams()))
+
+            val view = result as CacToolOutcome.SessionStatusView
+            assertEquals(CacSessionStatus.FAILED, view.status)
+            assertEquals("environment build broke", view.error)
+            assertEquals(CacSessionStatus.FAILED, bindingStore.stored(CHAT_ID)!!.status)
+        }
+
+    @Test
+    fun `coding_session_status does not resurrect a pendingStop binding`() =
+        runTest {
+            configure()
+            bindActive()
+            bindingStore.upsert(bindingStore.get(CHAT_ID)!!.copy(pendingStop = true))
+
+            val result =
+                executor.execute(request(ToolDefinition.CODING_SESSION_STATUS.name, CodingSessionStatusParams()))
+
+            assertEquals("no_active_coding_session", result.failureCode())
+            val stored = bindingStore.stored(CHAT_ID)!!
+            assertEquals(CacSessionStatus.RUNNING, stored.status)
+            assertEquals(true, stored.pendingStop)
+            assertEquals(0L, stored.updatedAtEpochMs)
+        }
+
+    @Test
+    fun `coding_session_status with a terminal binding soft-fails and writes nothing`() =
+        runTest {
+            configure()
+            bindActive(CacSessionStatus.DONE)
+
+            val result =
+                executor.execute(request(ToolDefinition.CODING_SESSION_STATUS.name, CodingSessionStatusParams()))
+
+            assertEquals("no_active_coding_session", result.failureCode())
+            assertEquals(CacSessionStatus.DONE, bindingStore.stored(CHAT_ID)!!.status)
+            assertEquals(0L, bindingStore.stored(CHAT_ID)!!.updatedAtEpochMs)
+        }
+
+    @Test
     fun `missing decoded parameters fail loud`() =
         runTest {
             configure()
@@ -599,5 +714,6 @@ class CacCodingToolExecutorTest {
     private companion object {
         const val CHAT_ID = "chat-1"
         const val SESSION_ID = "session-1"
+        const val TEST_NOW = 42_000L
     }
 }

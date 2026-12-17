@@ -84,6 +84,7 @@ import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
 import com.browntowndev.enclave.application.usecase.cac.CacCodingToolExecutor
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
+import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
@@ -1112,6 +1113,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     cacSessionPort = FakeCacSessionPort(),
                     bindingStore = FakeCacChatBindingStorePort(),
                     settingsPort = deps.settingsRepository,
+                    lifecyclePort = FakeCacSessionLifecyclePort(),
                 ),
             eventBus = ToolExecutionEventBus(),
             telemetryEventPort = telemetryPort,

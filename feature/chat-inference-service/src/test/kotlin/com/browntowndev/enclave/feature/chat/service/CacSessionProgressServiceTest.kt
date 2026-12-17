@@ -8,8 +8,10 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.browntowndev.enclave.application.usecase.cac.CacSessionProgressUseCase
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
+import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacCompletionInfo
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
@@ -65,7 +67,8 @@ class CacSessionProgressServiceTest {
         attachBaseContextMethod.isAccessible = true
         attachBaseContextMethod.invoke(service, baseContext)
 
-        service.progressUseCase = CacSessionProgressUseCase(bindingStore, sessionPort)
+        service.progressUseCase =
+            CacSessionProgressUseCase(bindingStore, sessionPort, FakeCacSessionLifecyclePort(bindingStore), TestClock())
         service.loggingPort = FakeLoggingPort()
 
         val scopeField = CacSessionProgressService::class.java.getDeclaredField("serviceScope")

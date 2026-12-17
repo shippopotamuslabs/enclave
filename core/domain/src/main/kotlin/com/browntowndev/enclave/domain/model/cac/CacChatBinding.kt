@@ -31,6 +31,24 @@ data class CacChatBinding(
      */
     val workdir: String = "",
 ) {
+    /**
+     * Copy refreshed from a folded daemon [state]: status and placement are
+     * taken from the daemon, falling back to this binding's values when the
+     * state carries none, and [updatedAtEpochMs] is stamped with
+     * [nowEpochMs]. The single refresh mapping shared by the lifecycle
+     * service, the status tool, and background progress polling (ENC-973).
+     */
+    fun refreshedFrom(
+        state: CacSessionState,
+        nowEpochMs: Long,
+    ): CacChatBinding =
+        copy(
+            status = state.status,
+            environment = state.environment?.takeIf { it.isNotBlank() } ?: environment,
+            project = state.project?.takeIf { it.isNotBlank() } ?: project,
+            updatedAtEpochMs = nowEpochMs,
+        )
+
     companion object {
         fun fromState(
             state: CacSessionState,

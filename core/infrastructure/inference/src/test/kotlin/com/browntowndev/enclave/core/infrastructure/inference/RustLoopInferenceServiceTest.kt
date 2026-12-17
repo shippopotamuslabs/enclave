@@ -307,7 +307,8 @@ class RustLoopInferenceServiceTest {
                     createdAtEpochMs = 1L,
                     updatedAtEpochMs = 1L,
                 )
-            val lifecycle = FakeCacSessionLifecyclePort()
+            val bindingStore = FakeCacChatBindingStorePort()
+            val lifecycle = FakeCacSessionLifecyclePort(bindingStore)
             lifecycle.seed(binding)
             val sessionPort = FakeCacSessionPort()
             sessionPort.seedState(
@@ -320,13 +321,12 @@ class RustLoopInferenceServiceTest {
                     todos = listOf(CacTodoItem(text = "ship it", status = "pending")),
                 ),
             )
-            val bindingStore = FakeCacChatBindingStorePort()
             bindingStore.upsert(binding)
             val settingsPort = FakeSettingsPort()
             settingsPort.seed(
                 SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com"), cacPasswordPresent = true),
             )
-            val codingExecutor = CacCodingToolExecutor(sessionPort, bindingStore, settingsPort)
+            val codingExecutor = CacCodingToolExecutor(sessionPort, bindingStore, settingsPort, lifecycle)
             val executedTools = mutableListOf<String>()
             val toolExecutor =
                 object : ToolExecutorPort {

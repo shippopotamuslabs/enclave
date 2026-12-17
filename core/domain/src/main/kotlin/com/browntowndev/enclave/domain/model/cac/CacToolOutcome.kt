@@ -78,5 +78,7 @@ sealed interface CacToolOutcome {
         val todos: List<CacTodoItem>,
         val createdAt: String?,
         val lastActivityAt: String?,
+        /** Daemon-reported failure error, surfaced so a failed session explains itself (ENC-973). */
+        val error: String? = null,
     ) : CacToolOutcome
 }

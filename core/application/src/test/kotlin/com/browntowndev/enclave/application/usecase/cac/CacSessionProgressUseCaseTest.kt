@@ -1,7 +1,9 @@
 package com.browntowndev.enclave.application.usecase.cac
 
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
+import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
+import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacCompletionInfo
 import com.browntowndev.enclave.domain.model.cac.CacFailureInfo
@@ -9,6 +11,7 @@ import com.browntowndev.enclave.domain.model.cac.CacProcessInfo
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -19,18 +22,23 @@ import org.junit.jupiter.api.Test
 
 class CacSessionProgressUseCaseTest {
     private val bindingStore = FakeCacChatBindingStorePort()
+    private val lifecyclePort = FakeCacSessionLifecyclePort(bindingStore).apply { nowEpochMs = TEST_NOW }
     private val sessionPort = FakeCacSessionPort()
-    private val useCase = CacSessionProgressUseCase(bindingStore, sessionPort)
+    private val clock = TestClock(initialTime = TEST_NOW)
+    private val useCase = CacSessionProgressUseCase(bindingStore, sessionPort, lifecyclePort, clock)
 
-    private fun binding(status: CacSessionStatus = CacSessionStatus.RUNNING) =
-        CacChatBinding(
-            chatId = CHAT_ID,
-            sessionId = SESSION_ID,
-            daemonUrl = "https://daemon.example.com/mcp",
-            environment = "stratum",
-            project = "cac-live-test",
-            status = status,
-        )
+    private fun binding(
+        status: CacSessionStatus = CacSessionStatus.RUNNING,
+        createdAtEpochMs: Long = 0L,
+    ) = CacChatBinding(
+        chatId = CHAT_ID,
+        sessionId = SESSION_ID,
+        daemonUrl = "https://daemon.example.com/mcp",
+        environment = "stratum",
+        project = "cac-live-test",
+        status = status,
+        createdAtEpochMs = createdAtEpochMs,
+    )
 
     private fun runningProcess() = CacProcessInfo(processId = "p-1", command = "make build", startedAt = "2026-12-12T11:00:00Z")
 
@@ -90,6 +98,7 @@ class CacSessionProgressUseCaseTest {
             )
 
             assertEquals(CacProgressOutcome.Failed(error = "compile broke"), useCase.checkOnce(CHAT_ID))
+            assertEquals(CacSessionStatus.FAILED, bindingStore.stored(CHAT_ID)!!.status)
         }
 
     @Test
@@ -109,6 +118,7 @@ class CacSessionProgressUseCaseTest {
             sessionPort.getStateFailure = CacRemoteException.SessionGone(SESSION_ID)
 
             assertEquals(CacProgressOutcome.Ended, useCase.checkOnce(CHAT_ID))
+            assertEquals(CacSessionStatus.STOPPED, bindingStore.stored(CHAT_ID)!!.status)
         }
 
     @Test
@@ -118,6 +128,62 @@ class CacSessionProgressUseCaseTest {
             sessionPort.getStateFailure = CacRemoteException.Unreachable()
 
             assertEquals(CacProgressOutcome.Ongoing(detail = "Session running"), useCase.checkOnce(CHAT_ID))
+            // Transport failures write nothing (ENC-973).
+            val stored = bindingStore.stored(CHAT_ID)!!
+            assertEquals(CacSessionStatus.RUNNING, stored.status)
+            assertEquals(0L, stored.updatedAtEpochMs)
+        }
+
+    @Test
+    fun `running daemon state is written back and observed`() =
+        runTest {
+            bindingStore.upsert(binding(status = CacSessionStatus.PROVISIONING))
+            sessionPort.seedState(
+                CacSessionState(sessionId = SESSION_ID, status = CacSessionStatus.RUNNING),
+            )
+
+            val outcome = useCase.checkOnce(CHAT_ID)
+
+            assertEquals(CacProgressOutcome.Ongoing(detail = "Session running"), outcome)
+            val stored = bindingStore.stored(CHAT_ID)!!
+            assertEquals(CacSessionStatus.RUNNING, stored.status)
+            assertEquals(TEST_NOW, stored.updatedAtEpochMs)
+            // The banner consumes observeBinding: the refreshed binding is emitted (ENC-973).
+            val observed = bindingStore.observe(CHAT_ID).first { it?.status == CacSessionStatus.RUNNING }
+            assertEquals(CacSessionStatus.RUNNING, observed!!.status)
+        }
+
+    @Test
+    fun `provisioning within the bound stays ongoing and writes provisioning back`() =
+        runTest {
+            bindingStore.upsert(
+                binding(status = CacSessionStatus.PROVISIONING, createdAtEpochMs = TEST_NOW - 60_000L),
+            )
+            sessionPort.seedState(
+                CacSessionState(sessionId = SESSION_ID, status = CacSessionStatus.PROVISIONING),
+            )
+
+            val outcome = useCase.checkOnce(CHAT_ID)
+
+            assertEquals(CacProgressOutcome.Ongoing(detail = "Starting session"), outcome)
+            assertEquals(CacSessionStatus.PROVISIONING, bindingStore.stored(CHAT_ID)!!.status)
+        }
+
+    @Test
+    fun `provisioning past the thirty minute bound fails honestly`() =
+        runTest {
+            bindingStore.upsert(
+                binding(status = CacSessionStatus.PROVISIONING, createdAtEpochMs = TEST_NOW - 1_800_001L),
+            )
+            sessionPort.seedState(
+                CacSessionState(sessionId = SESSION_ID, status = CacSessionStatus.PROVISIONING),
+            )
+
+            val outcome = useCase.checkOnce(CHAT_ID)
+
+            val failed = outcome as CacProgressOutcome.Failed
+            assertTrue(failed.error.orEmpty().contains("30 minutes"), failed.error.orEmpty())
+            assertEquals(CacSessionStatus.FAILED, bindingStore.stored(CHAT_ID)!!.status)
         }
 
     @Test
@@ -163,5 +229,6 @@ class CacSessionProgressUseCaseTest {
     private companion object {
         const val CHAT_ID = "chat-1"
         const val SESSION_ID = "session-1"
+        const val TEST_NOW = 10_000_000L
     }
 }

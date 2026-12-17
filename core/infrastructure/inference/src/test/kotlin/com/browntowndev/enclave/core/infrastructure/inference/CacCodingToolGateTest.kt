@@ -187,6 +187,45 @@ class CacCodingToolGateTest {
         }
 
     @Test
+    fun `coding_session_status passes through while provisioning`() =
+        runTest {
+            seedBinding(status = CacSessionStatus.PROVISIONING)
+
+            val decision = gate.intercept(call("coding_session_status"), ChatId("chat-1"))
+
+            assertEquals(CacCodingToolGate.Decision.PassThrough, decision)
+        }
+
+    @Test
+    fun `coding_session_status with a terminal binding soft-fails no_active_coding_session`() =
+        runTest {
+            seedBinding(status = CacSessionStatus.DONE)
+
+            val decision = gate.intercept(call("coding_session_status"), ChatId("chat-1"))
+
+            assertEquals("no_active_coding_session", errorCodeOf(decision))
+        }
+
+    @Test
+    fun `coding_session_status without a binding soft-fails no_active_coding_session`() =
+        runTest {
+            val decision = gate.intercept(call("coding_session_status"), ChatId("chat-1"))
+
+            assertEquals("no_active_coding_session", errorCodeOf(decision))
+        }
+
+    @Test
+    fun `stop during provisioning is handled and records completeAndStop`() =
+        runTest {
+            seedBinding(status = CacSessionStatus.PROVISIONING)
+
+            val decision = gate.intercept(call("stop_coding_session"), ChatId("chat-1"))
+
+            assertTrue(decision is CacCodingToolGate.Decision.Handled)
+            assertTrue(lifecycle.calls.contains("completeAndStop:chat-1"), lifecycle.calls.toString())
+        }
+
+    @Test
     fun `other coding tools with an active binding pass through`() =
         runTest {
             seedBinding()

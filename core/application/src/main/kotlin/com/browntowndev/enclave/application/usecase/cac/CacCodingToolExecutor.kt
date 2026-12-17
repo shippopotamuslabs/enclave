@@ -1,10 +1,12 @@
 package com.browntowndev.enclave.application.usecase.cac
 
 import com.browntowndev.enclave.application.port.cac.CacChatBindingStorePort
+import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
+import com.browntowndev.enclave.domain.model.cac.CacProvisioningToolPolicy
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.CacTodoItem
@@ -34,8 +36,10 @@ import javax.inject.Singleton
  * Use case executing CAC coding tools (ENC-393/394/395): one specific unit of
  * orchestrated work — run a model-issued command/file/process/status tool
  * against the chat's bound daemon session. It consumes outbound ports only
- * ([CacSessionPort], [CacChatBindingStorePort], [SettingsPort]) and domain
- * types; it implements no port. The infrastructure adapter
+ * ([CacSessionPort], [CacChatBindingStorePort], [SettingsPort],
+ * [CacSessionLifecyclePort]) and domain types; it implements no port.
+ * Binding write-back from daemon state is owned by the lifecycle port
+ * (ENC-973); this executor never writes the binding store directly. The infrastructure adapter
  * (CompositeToolExecutor in :core:infrastructure:data) decodes wire
  * arguments through its codec, delegates here with typed parameters, and
  * encodes the typed [CacToolOutcome] into the agent-facing JSON result —
@@ -53,6 +57,7 @@ class CacCodingToolExecutor
         private val cacSessionPort: CacSessionPort,
         private val bindingStore: CacChatBindingStorePort,
         private val settingsPort: SettingsPort,
+        private val lifecyclePort: CacSessionLifecyclePort,
     ) {
         suspend fun execute(request: ToolCallRequest): CacToolOutcome {
             val (params, chatId) = decodedParamsAndChatId(request)
@@ -61,7 +66,7 @@ class CacCodingToolExecutor
                 if (!settings.isCacConfigured) {
                     CacToolOutcome.SoftFailure(CacToolSoftFailure(CacToolErrorCode.CAC_NOT_CONFIGURED))
                 } else {
-                    codingOutcome(params, chatId)
+                    codingOutcome(params, chatId, request.toolName)
                 }
             return outcome
         }
@@ -81,13 +86,20 @@ class CacCodingToolExecutor
         private suspend fun codingOutcome(
             params: ToolParameters,
             chatId: ChatId,
+            toolName: String,
         ): CacToolOutcome {
             val binding = bindingStore.get(chatId.value)
             val outcome =
                 when {
                     binding == null || binding.pendingStop || binding.status.isTerminal ->
                         CacToolOutcome.SoftFailure(CacToolSoftFailure(CacToolErrorCode.NO_ACTIVE_CODING_SESSION))
-                    binding.status == CacSessionStatus.PROVISIONING ->
+                    // Tools allowed while provisioning are single-sourced in
+                    // CacProvisioningToolPolicy (ENC-973): coding_session_status
+                    // reads live daemon state and writes the refresh back via
+                    // the lifecycle port, so a session past the initial poll
+                    // window is usable again without reattach.
+                    binding.status == CacSessionStatus.PROVISIONING &&
+                        !CacProvisioningToolPolicy.isAllowedWhileProvisioning(toolName) ->
                         CacToolOutcome.SoftFailure(CacToolSoftFailure(CacToolErrorCode.CODING_SESSION_PROVISIONING))
                     else -> executeValid(params, binding)
                 }
@@ -270,14 +282,17 @@ class CacCodingToolExecutor
 
         private suspend fun codingSessionStatus(binding: CacChatBinding): CacToolOutcome.SessionStatusView {
             val state = cacSessionPort.getState(binding.sessionId)
+            val refreshed = lifecyclePort.refreshBindingFromDaemonState(binding.chatId, state)
+            val viewBinding = refreshed ?: binding.refreshedFrom(state, binding.updatedAtEpochMs)
             return CacToolOutcome.SessionStatusView(
                 status = state.status,
-                environment = state.environment ?: binding.environment,
-                project = state.project ?: binding.project,
-                workdir = binding.workdir,
+                environment = viewBinding.environment,
+                project = viewBinding.project,
+                workdir = viewBinding.workdir,
                 todos = state.todos,
                 createdAt = state.createdAt,
                 lastActivityAt = state.lastActivityAt,
+                error = state.failure?.error,
             )
         }
 

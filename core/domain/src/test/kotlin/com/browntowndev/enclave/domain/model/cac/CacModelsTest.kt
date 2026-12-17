@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.domain.model.cac
 
+import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -23,6 +24,15 @@ class CacModelsTest {
         assertEquals(CacSessionStatus.UNKNOWN, CacSessionStatus.fromWire(null))
         assertEquals(CacSessionStatus.UNKNOWN, CacSessionStatus.fromWire("  "))
         assertEquals(CacSessionStatus.RUNNING, CacSessionStatus.fromWire(" Running "))
+    }
+
+    @Test
+    fun `provisioning policy allows only coding_session_status by canonical name`() {
+        assertTrue(CacProvisioningToolPolicy.isAllowedWhileProvisioning(ToolDefinition.CODING_SESSION_STATUS.name))
+        assertFalse(CacProvisioningToolPolicy.isAllowedWhileProvisioning(ToolDefinition.RUN_COMMAND.name))
+        assertFalse(CacProvisioningToolPolicy.isAllowedWhileProvisioning(ToolDefinition.START_CODING_SESSION.name))
+        assertFalse(CacProvisioningToolPolicy.isAllowedWhileProvisioning("coding_session_status "))
+        assertFalse(CacProvisioningToolPolicy.isAllowedWhileProvisioning(""))
     }
 
     @Test
