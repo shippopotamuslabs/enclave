@@ -170,6 +170,18 @@ jobs:
             echo "Git tag v${VERSION_NAME} already exists — refusing: GitHub would ignore --target and publish against that tag's commit." >&2
             exit 1
           fi
+      - name: Install Rust toolchain + Android target
+        # ENC-986: the Assemble CMake build compiles tokenizers-cpp for
+        # aarch64-linux-android, and the runner image's preinstalled cargo
+        # lacks that target's std (E0463), so every release run failed at
+        # Assemble once ENC-946 made release builds run the full diffusion
+        # deps setup. This step deliberately runs BEFORE the keystore
+        # materialization below: no third-party action code executes while
+        # signing secrets exist on disk. The composite pins the upstream
+        # action to an immutable commit SHA.
+        uses: ./.github/actions/rust-toolchain
+        with:
+          targets: "aarch64-linux-android"
       - name: Materialize release keystore + local.properties (strict)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}

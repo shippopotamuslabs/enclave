@@ -1,0 +1,27 @@
+name: Rust toolchain
+description: Install the repo's pinned Rust toolchain (plus optional targets) from one place.
+# Single home for the toolchain pin (ENC-986): ci.yml and release.yml both
+# install through here so a bump cannot drift between what CI tested and
+# what a release build used. The upstream action is pinned to an immutable
+# commit SHA, not the mutable @master ref: release.yml runs this before the
+# signing keystore is materialized, and no third-party action code should
+# resolve through a movable ref in a job that publishes signed builds.
+# Pin: dtolnay/rust-toolchain v1, commit d915a31d (2026-12-10).
+inputs:
+  toolchain:
+    description: "Rust toolchain version to install (the repo pin)"
+    required: false
+    # docgen_core is edition2024, so Cargo >= 1.85 is required (ENC-462);
+    # 1.99 matches the locally proven stable toolchain.
+    default: "1.99"
+  targets:
+    description: "Space- or comma-separated extra targets to install (empty = none)"
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+      with:
+        toolchain: ${{ inputs.toolchain }}
+        targets: ${{ inputs.targets }}
