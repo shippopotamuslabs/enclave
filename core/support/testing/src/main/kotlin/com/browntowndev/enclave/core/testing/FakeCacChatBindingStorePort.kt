@@ -18,6 +18,11 @@ class FakeCacChatBindingStorePort : CacChatBindingStorePort {
 
     fun stored(chatId: String): CacChatBinding? = bindingsFlow.value[chatId]
 
+    /** Synchronous seed for tests and for [FakeCacSessionLifecyclePort] sharing this store. */
+    fun seed(binding: CacChatBinding) {
+        bindingsFlow.value = bindingsFlow.value + (binding.chatId to binding)
+    }
+
     override suspend fun get(chatId: String): CacChatBinding? = bindingsFlow.value[chatId]
 
     override fun observe(chatId: String): Flow<CacChatBinding?> = bindingsFlow.map { it[chatId] }

@@ -30,7 +30,6 @@ import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
-import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
@@ -308,7 +307,8 @@ class RustLoopInferenceServiceTest {
                     createdAtEpochMs = 1L,
                     updatedAtEpochMs = 1L,
                 )
-            val lifecycle = FakeCacSessionLifecyclePort()
+            val bindingStore = FakeCacChatBindingStorePort()
+            val lifecycle = FakeCacSessionLifecyclePort(bindingStore)
             lifecycle.seed(binding)
             val sessionPort = FakeCacSessionPort()
             sessionPort.seedState(
@@ -321,13 +321,12 @@ class RustLoopInferenceServiceTest {
                     todos = listOf(CacTodoItem(text = "ship it", status = "pending")),
                 ),
             )
-            val bindingStore = FakeCacChatBindingStorePort()
             bindingStore.upsert(binding)
             val settingsPort = FakeSettingsPort()
             settingsPort.seed(
                 SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com"), cacPasswordPresent = true),
             )
-            val codingExecutor = CacCodingToolExecutor(sessionPort, bindingStore, settingsPort, TestClock())
+            val codingExecutor = CacCodingToolExecutor(sessionPort, bindingStore, settingsPort, lifecycle)
             val executedTools = mutableListOf<String>()
             val toolExecutor =
                 object : ToolExecutorPort {

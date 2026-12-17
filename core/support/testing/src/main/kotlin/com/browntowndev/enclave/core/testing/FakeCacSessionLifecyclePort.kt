@@ -8,16 +8,18 @@ import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.map
 
 /**
  * In-memory [CacSessionLifecyclePort] fake for downstream CAC tickets.
- * Bindings live in a map; [reattach] returns [reattachOutcome] when seeded,
- * otherwise an active outcome built from the stored binding.
+ * Bindings live in the backing [FakeCacChatBindingStorePort] (pass a shared
+ * instance so store assertions observe lifecycle writes); [reattach]
+ * returns [reattachOutcome] when seeded, otherwise an active outcome built
+ * from the stored binding. [nowEpochMs] stamps create/refresh/record writes.
  */
-class FakeCacSessionLifecyclePort : CacSessionLifecyclePort {
-    private val bindingsFlow = MutableStateFlow<Map<String, CacChatBinding>>(emptyMap())
+class FakeCacSessionLifecyclePort(
+    val bindingStore: FakeCacChatBindingStorePort = FakeCacChatBindingStorePort(),
+) : CacSessionLifecyclePort {
+    var nowEpochMs: Long = 1L
 
     val calls = mutableListOf<String>()
 
@@ -34,10 +36,10 @@ class FakeCacSessionLifecyclePort : CacSessionLifecyclePort {
     var nextSessionNumber = 1
 
     fun seed(binding: CacChatBinding) {
-        bindingsFlow.value = bindingsFlow.value + (binding.chatId to binding)
+        bindingStore.seed(binding)
     }
 
-    fun binding(chatId: String): CacChatBinding? = bindingsFlow.value[chatId]
+    fun binding(chatId: String): CacChatBinding? = bindingStore.stored(chatId)
 
     override suspend fun createAndBind(
         chatId: String,
@@ -54,8 +56,8 @@ class FakeCacSessionLifecyclePort : CacSessionLifecyclePort {
                 environment = environment?.takeIf { it.isNotBlank() } ?: "default",
                 project = project?.takeIf { it.isNotBlank() } ?: "default",
                 status = CacSessionStatus.RUNNING,
-                createdAtEpochMs = 1L,
-                updatedAtEpochMs = 1L,
+                createdAtEpochMs = nowEpochMs,
+                updatedAtEpochMs = nowEpochMs,
                 workdir = "/workspace",
             )
         seed(binding)
@@ -103,12 +105,12 @@ class FakeCacSessionLifecyclePort : CacSessionLifecyclePort {
     override suspend fun onChatDeleted(chatId: String) {
         calls += "onChatDeleted:$chatId"
         onChatDeletedFailure?.let { throw it }
-        bindingsFlow.value = bindingsFlow.value - chatId
+        bindingStore.delete(chatId)
     }
 
     override suspend fun stopAllBoundSessions() {
         calls += "stopAllBoundSessions"
-        bindingsFlow.value = emptyMap()
+        bindingStore.listAll().forEach { bindingStore.delete(it.chatId) }
     }
 
     override suspend fun processPendingStop(chatId: String): CacPendingStopOutcome {
@@ -116,7 +118,31 @@ class FakeCacSessionLifecyclePort : CacSessionLifecyclePort {
         return pendingStopOutcome
     }
 
-    override fun observeBinding(chatId: String): Flow<CacChatBinding?> = bindingsFlow.map { it[chatId] }
+    override fun observeBinding(chatId: String): Flow<CacChatBinding?> = bindingStore.observe(chatId)
+
+    override suspend fun refreshBindingFromDaemonState(
+        chatId: String,
+        state: CacSessionState,
+    ): CacChatBinding? {
+        calls += "refreshBindingFromDaemonState:$chatId"
+        val current = bindingStore.stored(chatId) ?: return null
+        if (current.pendingStop || current.status.isTerminal) return null
+        val updated = current.refreshedFrom(state, nowEpochMs)
+        bindingStore.upsert(updated)
+        return updated
+    }
+
+    override suspend fun recordBindingStatusIfWritable(
+        chatId: String,
+        status: CacSessionStatus,
+    ): CacChatBinding? {
+        calls += "recordBindingStatusIfWritable:$chatId"
+        val current = bindingStore.stored(chatId) ?: return null
+        if (current.pendingStop || current.status.isTerminal) return null
+        val updated = current.copy(status = status, updatedAtEpochMs = nowEpochMs)
+        bindingStore.upsert(updated)
+        return updated
+    }
 
     private fun updateStatus(
         chatId: String,

@@ -18,6 +18,8 @@ import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
 import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.domain.model.cac.CacSessionState
+import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -76,6 +78,16 @@ class CacSessionStopWorkerTest {
         }
 
         override fun observeBinding(chatId: String): Flow<CacChatBinding?> = flowOf(null)
+
+        override suspend fun refreshBindingFromDaemonState(
+            chatId: String,
+            state: CacSessionState,
+        ): CacChatBinding? = null
+
+        override suspend fun recordBindingStatusIfWritable(
+            chatId: String,
+            status: CacSessionStatus,
+        ): CacChatBinding? = null
     }
 
     private inner class LifecycleWorkerFactory(

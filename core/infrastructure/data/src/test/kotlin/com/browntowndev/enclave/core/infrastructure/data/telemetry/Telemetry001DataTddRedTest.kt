@@ -84,6 +84,7 @@ import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
 import com.browntowndev.enclave.application.usecase.cac.CacCodingToolExecutor
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
+import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
@@ -91,7 +92,6 @@ import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.core.testing.FakeVideoGenerationPort
-import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
@@ -1113,7 +1113,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     cacSessionPort = FakeCacSessionPort(),
                     bindingStore = FakeCacChatBindingStorePort(),
                     settingsPort = deps.settingsRepository,
-                    clock = TestClock(),
+                    lifecyclePort = FakeCacSessionLifecyclePort(),
                 ),
             eventBus = ToolExecutionEventBus(),
             telemetryEventPort = telemetryPort,

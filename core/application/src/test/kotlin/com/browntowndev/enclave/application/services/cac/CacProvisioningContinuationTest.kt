@@ -64,7 +64,8 @@ class CacProvisioningContinuationTest {
 
             // Background progress polling observes the live daemon state and
             // writes the refresh back onto the stored binding.
-            val progress = CacSessionProgressUseCase(store, sessionPort, TestClock(initialTime = TEST_NOW + 2_000L))
+            val progress =
+                CacSessionProgressUseCase(store, sessionPort, lifecycle, TestClock(initialTime = TEST_NOW + 2_000L))
             val outcome = progress.checkOnce("chat-1")
 
             assertEquals(CacProgressOutcome.Ongoing(detail = "Session running"), outcome)
@@ -72,7 +73,7 @@ class CacProvisioningContinuationTest {
 
             // The coding tools now run against the same session: no
             // reattach and no second create.
-            val executor = CacCodingToolExecutor(sessionPort, store, settingsPort, TestClock())
+            val executor = CacCodingToolExecutor(sessionPort, store, settingsPort, lifecycle)
             val result =
                 executor.execute(
                     ToolCallRequest(

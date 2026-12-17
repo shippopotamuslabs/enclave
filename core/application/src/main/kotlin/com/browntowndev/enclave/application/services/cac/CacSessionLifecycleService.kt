@@ -39,7 +39,9 @@ import javax.inject.Singleton
  * (CacSessionProgressUseCase, started by the chat coordinator for the
  * active chat) and by the coding_session_status tool's write-back
  * (CacCodingToolExecutor), both of which refresh the stored binding from
- * live daemon state with the same mapping used here (ENC-973).
+ * live daemon state through this service's guarded write-back
+ * ([refreshBindingFromDaemonState]), the single write-back owner
+ * (ENC-973).
  */
 @Singleton
 @Suppress("TooManyFunctions")
@@ -162,6 +164,36 @@ class CacSessionLifecycleService
 
         override fun observeBinding(chatId: String): Flow<CacChatBinding?> = bindingStore.observe(chatId)
 
+        override suspend fun refreshBindingFromDaemonState(
+            chatId: String,
+            state: CacSessionState,
+        ): CacChatBinding? =
+            updateBindingIfWritable(chatId) { current -> current.refreshedFrom(state, nowMillis()) }
+
+        override suspend fun recordBindingStatusIfWritable(
+            chatId: String,
+            status: CacSessionStatus,
+        ): CacChatBinding? =
+            updateBindingIfWritable(chatId) { current -> current.copy(status = status, updatedAtEpochMs = nowMillis()) }
+
+        /**
+         * The single guarded binding write-back (ENC-973): re-reads the
+         * store and applies [transform] only when the binding is present,
+         * not tombstoned (`pendingStop`), and not already terminal — a
+         * write-back never resurrects or overwrites a closed binding.
+         * Returns the updated binding, or null when the guard rejects.
+         */
+        private suspend fun updateBindingIfWritable(
+            chatId: String,
+            transform: (CacChatBinding) -> CacChatBinding,
+        ): CacChatBinding? {
+            val current = bindingStore.get(chatId) ?: return null
+            if (current.pendingStop || current.status.isTerminal) return null
+            val updated = transform(current)
+            bindingStore.upsert(updated)
+            return updated
+        }
+
         /** Attempts one tombstoned stop; driven by the stop worker in infrastructure. */
         override suspend fun processPendingStop(chatId: String): CacPendingStopOutcome {
             val binding = bindingStore.get(chatId) ?: return CacPendingStopOutcome.Cleared
@@ -262,10 +294,12 @@ class CacSessionLifecycleService
                     bindingStore.upsert(stopped)
                     return stopped
                 }
-                binding = binding.refreshedFrom(state, nowMillis())
-                val latest = bindingStore.get(binding.chatId)
-                if (latest == null || latest.pendingStop || latest.status.isTerminal) return latest ?: binding
-                bindingStore.upsert(binding)
+                val refreshed =
+                    updateBindingIfWritable(binding.chatId) { current ->
+                        current.refreshedFrom(state, nowMillis())
+                    }
+                if (refreshed == null) return bindingStore.get(binding.chatId) ?: binding
+                binding = refreshed
                 if (binding.status == CacSessionStatus.PROVISIONING && attempts < maxPolls) {
                     delay(pollIntervalMs)
                 }

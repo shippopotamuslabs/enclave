@@ -389,6 +389,82 @@ class CacSessionLifecycleServiceTest {
             assertEquals(CacSessionStatus.STOPPED, store.stored("chat-1")!!.status)
         }
 
+    @Test
+    fun `refreshBindingFromDaemonState writes and returns the refreshed binding`() =
+        runTest {
+            seedBinding(status = CacSessionStatus.PROVISIONING)
+            val state =
+                CacSessionState(
+                    sessionId = "session-1",
+                    status = CacSessionStatus.RUNNING,
+                    environment = "other-env",
+                    project = "enclave",
+                )
+
+            val refreshed = newService().refreshBindingFromDaemonState("chat-1", state)
+
+            assertEquals(CacSessionStatus.RUNNING, refreshed!!.status)
+            assertEquals("other-env", refreshed.environment)
+            assertEquals(TEST_NOW, refreshed.updatedAtEpochMs)
+            assertEquals(refreshed, store.stored("chat-1"))
+        }
+
+    @Test
+    fun `recordBindingStatusIfWritable writes the recorded status`() =
+        runTest {
+            seedBinding()
+
+            val recorded = newService().recordBindingStatusIfWritable("chat-1", CacSessionStatus.FAILED)
+
+            assertEquals(CacSessionStatus.FAILED, recorded!!.status)
+            assertEquals(TEST_NOW, recorded.updatedAtEpochMs)
+            assertEquals(CacSessionStatus.FAILED, store.stored("chat-1")!!.status)
+        }
+
+    @Test
+    fun `binding write-back returns null and writes nothing for a pendingStop binding`() =
+        runTest {
+            seedBinding(pendingStop = true)
+            val service = newService()
+            val state =
+                CacSessionState(
+                    sessionId = "session-1",
+                    status = CacSessionStatus.RUNNING,
+                    environment = "stratum",
+                    project = "enclave",
+                )
+
+            assertNull(service.refreshBindingFromDaemonState("chat-1", state))
+            assertNull(service.recordBindingStatusIfWritable("chat-1", CacSessionStatus.FAILED))
+
+            val stored = store.stored("chat-1")!!
+            assertEquals(CacSessionStatus.RUNNING, stored.status)
+            assertTrue(stored.pendingStop)
+            assertEquals(TEST_NOW, stored.updatedAtEpochMs)
+        }
+
+    @Test
+    fun `binding write-back returns null and writes nothing for a terminal binding`() =
+        runTest {
+            seedBinding(status = CacSessionStatus.DONE)
+            val service = newService()
+            val state =
+                CacSessionState(
+                    sessionId = "session-1",
+                    status = CacSessionStatus.RUNNING,
+                    environment = "stratum",
+                    project = "enclave",
+                )
+
+            assertNull(service.refreshBindingFromDaemonState("chat-1", state))
+            assertNull(service.recordBindingStatusIfWritable("chat-1", CacSessionStatus.STOPPED))
+            assertNull(service.refreshBindingFromDaemonState("missing-chat", state))
+
+            val stored = store.stored("chat-1")!!
+            assertEquals(CacSessionStatus.DONE, stored.status)
+            assertEquals(TEST_NOW, stored.updatedAtEpochMs)
+        }
+
     private companion object {
         const val TEST_NOW = 1_000L
         const val DAEMON_URL = "https://daemon.example.com"

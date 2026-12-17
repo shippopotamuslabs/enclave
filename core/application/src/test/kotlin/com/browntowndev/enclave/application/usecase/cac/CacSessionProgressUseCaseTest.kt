@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.cac
 
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
+import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
@@ -21,9 +22,10 @@ import org.junit.jupiter.api.Test
 
 class CacSessionProgressUseCaseTest {
     private val bindingStore = FakeCacChatBindingStorePort()
+    private val lifecyclePort = FakeCacSessionLifecyclePort(bindingStore).apply { nowEpochMs = TEST_NOW }
     private val sessionPort = FakeCacSessionPort()
     private val clock = TestClock(initialTime = TEST_NOW)
-    private val useCase = CacSessionProgressUseCase(bindingStore, sessionPort, clock)
+    private val useCase = CacSessionProgressUseCase(bindingStore, sessionPort, lifecyclePort, clock)
 
     private fun binding(
         status: CacSessionStatus = CacSessionStatus.RUNNING,

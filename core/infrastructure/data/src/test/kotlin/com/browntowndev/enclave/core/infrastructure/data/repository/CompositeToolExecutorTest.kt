@@ -21,6 +21,7 @@ import com.browntowndev.enclave.core.infrastructure.data.artifact.SearchArtifact
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
+import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
@@ -147,7 +148,7 @@ class CompositeToolExecutorTest {
                         cacSessionPort = cacSessionPort,
                         bindingStore = cacBindingStore,
                         settingsPort = cacSettingsPort,
-                        clock = TestClock(),
+                        lifecyclePort = FakeCacSessionLifecyclePort(cacBindingStore),
                     ),
                 eventBus = eventBus,
                 telemetryEventPort = telemetryEventPort,

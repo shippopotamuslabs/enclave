@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.cac
 
 import com.browntowndev.enclave.application.port.cac.CacChatBindingStorePort
+import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
@@ -46,11 +47,13 @@ sealed interface CacProgressOutcome {
  * Polling stops on terminal outcomes and when the binding closes
  * (missing, terminal, or tombstoned).
  *
- * Successful evaluations write the refreshed binding back (ENC-973), so
+ * Successful evaluations write the refreshed binding back through the
+ * lifecycle port — the single guarded binding-write owner (ENC-973) — so
  * the banner and the tool gate observe daemon progress without a
- * reattach — including a binding still PROVISIONING after the lifecycle
+ * reattach, including a binding still PROVISIONING after the lifecycle
  * service's initial poll window, which is failed honestly once it is
- * provisioning past [PROVISIONING_TIMEOUT_MS].
+ * provisioning past [PROVISIONING_TIMEOUT_MS]. [Clock] is used only for
+ * that timeout evaluation.
  */
 @Singleton
 class CacSessionProgressUseCase
@@ -58,6 +61,7 @@ class CacSessionProgressUseCase
     constructor(
         private val bindingStore: CacChatBindingStorePort,
         private val sessionPort: CacSessionPort,
+        private val lifecyclePort: CacSessionLifecyclePort,
         private val clock: Clock,
     ) {
         suspend fun checkOnce(chatId: String): CacProgressOutcome {
@@ -71,7 +75,7 @@ class CacSessionProgressUseCase
                 } catch (error: CacRemoteException) {
                     return when (error) {
                         is CacRemoteException.SessionGone -> {
-                            markStoppedIfStillActive(chatId)
+                            lifecyclePort.recordBindingStatusIfWritable(chatId, CacSessionStatus.STOPPED)
                             CacProgressOutcome.Ended
                         }
                         else -> CacProgressOutcome.Ongoing(detailFor(binding, state = null))
@@ -79,49 +83,13 @@ class CacSessionProgressUseCase
                 }
             val now = clock.currentTimeMillis()
             if (isProvisioningTimedOut(binding, state, now)) {
-                writeBack(binding) { current ->
-                    current.copy(status = CacSessionStatus.FAILED, updatedAtEpochMs = now)
-                }
+                lifecyclePort.recordBindingStatusIfWritable(chatId, CacSessionStatus.FAILED)
                 return CacProgressOutcome.Failed(
                     error = state.failure?.error ?: provisioningTimeoutError(),
                 )
             }
-            writeBack(binding) { current -> current.refreshedFrom(state, now) }
+            lifecyclePort.refreshBindingFromDaemonState(chatId, state)
             return outcomeFor(binding, state)
-        }
-
-        /**
-         * SessionGone mirrors the lifecycle poll: a still-active binding is
-         * recorded STOPPED so the banner and gate stop treating it as live.
-         */
-        private suspend fun markStoppedIfStillActive(chatId: String) {
-            val now = clock.currentTimeMillis()
-            writeBack(chatId) { current ->
-                current.copy(status = CacSessionStatus.STOPPED, updatedAtEpochMs = now)
-            }
-        }
-
-        /**
-         * Re-reads the store and applies [transform] only when the binding
-         * is still writable: present, not tombstoned, and not already
-         * terminal — a progress evaluation never resurrects or overwrites
-         * a closed binding (ENC-973). The transform receives the re-read
-         * binding.
-         */
-        private suspend fun writeBack(
-            binding: CacChatBinding,
-            transform: (CacChatBinding) -> CacChatBinding,
-        ) {
-            writeBack(binding.chatId, transform)
-        }
-
-        private suspend fun writeBack(
-            chatId: String,
-            transform: (CacChatBinding) -> CacChatBinding,
-        ) {
-            val current = bindingStore.get(chatId) ?: return
-            if (current.pendingStop || current.status.isTerminal) return
-            bindingStore.upsert(transform(current))
         }
 
         private fun isProvisioningTimedOut(

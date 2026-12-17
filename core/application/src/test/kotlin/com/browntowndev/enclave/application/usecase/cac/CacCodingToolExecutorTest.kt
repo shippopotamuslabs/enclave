@@ -2,9 +2,9 @@ package com.browntowndev.enclave.application.usecase.cac
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
+import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
-import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
 import com.browntowndev.enclave.domain.model.cac.CacFailureInfo
@@ -41,7 +41,7 @@ class CacCodingToolExecutorTest {
     private lateinit var sessionPort: FakeCacSessionPort
     private lateinit var bindingStore: FakeCacChatBindingStorePort
     private lateinit var settingsPort: FakeSettingsPort
-    private lateinit var clock: TestClock
+    private lateinit var lifecyclePort: FakeCacSessionLifecyclePort
     private lateinit var executor: CacCodingToolExecutor
 
     @BeforeEach
@@ -49,8 +49,9 @@ class CacCodingToolExecutorTest {
         sessionPort = FakeCacSessionPort()
         bindingStore = FakeCacChatBindingStorePort()
         settingsPort = FakeSettingsPort()
-        clock = TestClock(initialTime = TEST_NOW)
-        executor = CacCodingToolExecutor(sessionPort, bindingStore, settingsPort, clock)
+        lifecyclePort = FakeCacSessionLifecyclePort(bindingStore)
+        lifecyclePort.nowEpochMs = TEST_NOW
+        executor = CacCodingToolExecutor(sessionPort, bindingStore, settingsPort, lifecyclePort)
     }
 
     private fun configure() {
@@ -613,6 +614,33 @@ class CacCodingToolExecutorTest {
             assertEquals(CacSessionStatus.RUNNING, stored.status)
             assertEquals("stratum", stored.environment)
             assertEquals(TEST_NOW, stored.updatedAtEpochMs)
+        }
+
+    @Test
+    fun `coding_session_status with blank daemon placement retains binding values in view and store`() =
+        runTest {
+            configure()
+            bindActive()
+            // Daemon reports blank placement: the view and the stored binding
+            // must both retain the binding's values (ENC-973 finding 3).
+            sessionPort.seedState(
+                CacSessionState(
+                    sessionId = SESSION_ID,
+                    status = CacSessionStatus.RUNNING,
+                    environment = "",
+                    project = "  ",
+                ),
+            )
+
+            val result =
+                executor.execute(request(ToolDefinition.CODING_SESSION_STATUS.name, CodingSessionStatusParams()))
+
+            val view = result as CacToolOutcome.SessionStatusView
+            assertEquals("default", view.environment)
+            assertEquals("default", view.project)
+            val stored = bindingStore.stored(CHAT_ID)!!
+            assertEquals("default", stored.environment)
+            assertEquals("default", stored.project)
         }
 
     @Test

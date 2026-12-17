@@ -4,6 +4,8 @@ import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
 import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.domain.model.cac.CacSessionState
+import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
@@ -53,6 +55,25 @@ interface CacSessionLifecyclePort {
     suspend fun processPendingStop(chatId: String): CacPendingStopOutcome
 
     fun observeBinding(chatId: String): Flow<CacChatBinding?>
+
+    /**
+     * Guarded binding write-back (ENC-973): refreshes the stored binding
+     * from folded daemon [state] and returns the updated binding, or null
+     * when the binding is missing, tombstoned (`pendingStop`), or already
+     * terminal. Never resurrects or overwrites a closed binding. The
+     * lifecycle owns binding-write policy; the binding store is storage
+     * only, so callers route every write-back through here.
+     */
+    suspend fun refreshBindingFromDaemonState(
+        chatId: String,
+        state: CacSessionState,
+    ): CacChatBinding?
+
+    /** Guarded status write-back; same null/guard semantics as [refreshBindingFromDaemonState]. */
+    suspend fun recordBindingStatusIfWritable(
+        chatId: String,
+        status: CacSessionStatus,
+    ): CacChatBinding?
 }
 
 /** No-op lifecycle for contexts without a binding store (tests, previews). */
@@ -84,4 +105,14 @@ object NoopCacSessionLifecyclePort : CacSessionLifecyclePort {
     override suspend fun processPendingStop(chatId: String): CacPendingStopOutcome = CacPendingStopOutcome.Cleared
 
     override fun observeBinding(chatId: String): Flow<CacChatBinding?> = flowOf(null)
+
+    override suspend fun refreshBindingFromDaemonState(
+        chatId: String,
+        state: CacSessionState,
+    ): CacChatBinding? = null
+
+    override suspend fun recordBindingStatusIfWritable(
+        chatId: String,
+        status: CacSessionStatus,
+    ): CacChatBinding? = null
 }
