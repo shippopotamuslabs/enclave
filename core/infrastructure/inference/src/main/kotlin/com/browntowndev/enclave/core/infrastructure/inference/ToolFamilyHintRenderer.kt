@@ -45,13 +45,16 @@ object ToolFamilyHintRenderer {
      * tool-search batteries so the two cannot drift.
      */
     val CODING_HINT_TEXT: String =
-        "You have coding tools: a cloud sandbox for commands and edits. " +
-            "If start_coding_session is not callable, first call tool_discovery_tool with the query " +
+        "You have coding tools in a cloud sandbox. " +
+            "If ${ToolDefinition.START_CODING_SESSION.name} is not callable, " +
+            "call ${ToolDefinition.SEARCH_TOOLS.name} with the query " +
             "${ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY}, then start it. " +
-            "If the user names or asks about an environment or project, call list_coding_environments first, " +
-            "confirm it exists and is published, and pass explicit values, not defaults. " +
-            "Starting takes several minutes: poll coding_session_status until usable instead of giving up, " +
-            "asking to wait, or saying tools are limited."
+            "If the user names or asks about an environment or project, " +
+            "call ${ToolDefinition.LIST_CODING_ENVIRONMENTS.name} first, " +
+            "confirm the environment is published, and pass explicit values, not defaults; " +
+            "project slugs pass directly. " +
+            "Starting takes several minutes: keep polling ${ToolDefinition.CODING_SESSION_STATUS.name} " +
+            "until usable, failed, or stopped; on failure report its error, never claim limited tools."
 
     /** Built from [ToolFamily.MEMORY] activation terms so prose and battery queries cannot drift. */
     val MEMORY_HINT_TEXT: String =

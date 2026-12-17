@@ -164,7 +164,6 @@ class ToolFamilyHintRendererTest {
         assertTrue(volatile != null)
         listOf(
             *ToolFamily.entries.map { heading(it) }.toTypedArray(),
-            "remote coding environment",
             "search your tools for ${ToolFamily.MEMORY.activationTerms.first()}",
             ToolFamily.X_COMPANION.activationTerms.first(),
             SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT,
