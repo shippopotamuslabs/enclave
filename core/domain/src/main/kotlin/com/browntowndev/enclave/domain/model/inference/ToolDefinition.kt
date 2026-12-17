@@ -26,6 +26,7 @@ data class ToolDefinition(
     val catalogAliases: List<String> = emptyList(),
     val reproducible: Boolean = true,
     val schemaDefaults: Map<String, ToolDefaultValue> = emptyMap(),
+    val categories: List<ToolCategory> = emptyList(),
 ) {
     val schema: ToolSchema by lazy {
         schemaProvider?.getSchema(name)?.let { ToolSchema.fromFullSchema(it) }
@@ -58,7 +59,7 @@ data class ToolDefinition(
             disclosureMode = disclosureMode,
             requiredArguments = required,
             optionalArguments = optional,
-            categoryTags = ToolCategoryTags.forTool(name),
+            categoryTags = categories.map { it.tag },
             catalogAliases = catalogAliases,
         )
     }
@@ -164,6 +165,7 @@ data class ToolDefinition(
         val WEB_SEARCH =
             ToolDefinition(
                 name = "web_search",
+                categories = listOf(ToolCategory.WEB),
                 description =
                     "Search the public web for current or explicitly requested online information. " +
                         "Use directly without tool_discovery_tool when a web lookup is needed.",
@@ -177,6 +179,7 @@ data class ToolDefinition(
         val WEB_EXTRACT =
             ToolDefinition(
                 name = "web_extract",
+                categories = listOf(ToolCategory.WEB),
                 description =
                     "Extract and parse the full content from a list of URLs. " +
                         "Use this to read the details of webpages returned by web_search.",
@@ -201,6 +204,7 @@ data class ToolDefinition(
         val ATTACHED_IMAGE_INSPECT =
             ToolDefinition(
                 name = "attached_image_inspect",
+                categories = listOf(ToolCategory.VISION),
                 description = "Inspect an attached image to answer a question about it.",
                 parametersClass = AttachedImageInspectParams::class,
                 displayName = "Inspecting image...",
@@ -210,6 +214,7 @@ data class ToolDefinition(
         val SEARCH_TOOLS =
             ToolDefinition(
                 name = "tool_discovery_tool",
+                categories = listOf(ToolCategory.DISCOVERY),
                 description =
                     "Search hidden tool metadata and activate matching executable tools. Use only when the task requires " +
                         "an action unavailable in the active tool set. Never use to look up facts, research a question, " +
@@ -223,6 +228,7 @@ data class ToolDefinition(
         val READ_CONTEXT_REFERENCE =
             ToolDefinition(
                 name = "read_context_reference",
+                categories = listOf(ToolCategory.CONTEXT),
                 description =
                     "[RARE] Fetch exact content for a context reference ID only when a spill envelope or context sidecar " +
                         "explicitly names that ID. Never use for discovery, search, or browsing references. " +
@@ -244,6 +250,7 @@ data class ToolDefinition(
         val SEARCH_CHAT_HISTORY =
             ToolDefinition(
                 name = "search_chat_history",
+                categories = listOf(ToolCategory.MEMORY),
                 description = "Search the user's past conversation history for messages matching queries. Returns matching messages from across all chats, each with its chat_id and chat_name. Use when the user mentions or references something from a past conversation. Provide multiple query variants (synonyms, alternate phrasings, related terms) to cast a wide net. If you find a relevant message and need more context from that chat, use search_chat with the chat_id.",
                 parametersClass = SearchChatHistoryParams::class,
                 displayName = "Searching chat history...",
@@ -260,6 +267,7 @@ data class ToolDefinition(
         val SEARCH_CHAT =
             ToolDefinition(
                 name = "search_chat",
+                categories = listOf(ToolCategory.MEMORY),
                 description = "Search messages in a specific chat for details no longer in the context window due to summarization or FIFO eviction. Use when the user references something from earlier in a conversation that you cannot recall. Requires a chat_id (obtained from search_chat_history or from the current chat ID provided in your instructions).",
                 parametersClass = SearchChatParams::class,
                 displayName = "Searching chat...",
@@ -268,6 +276,7 @@ data class ToolDefinition(
         val GET_MESSAGE_CONTEXT =
             ToolDefinition(
                 name = "get_message_context",
+                categories = listOf(ToolCategory.MEMORY),
                 description =
                     "Get messages surrounding a specific message in its chat. " +
                         "Use when you found a relevant message via search but need more surrounding context " +
@@ -279,6 +288,7 @@ data class ToolDefinition(
         val START_ARTIFACT =
             ToolDefinition(
                 name = "start_artifact",
+                categories = listOf(ToolCategory.ARTIFACT),
                 description =
                     "Start creating a downloadable document for the user (exported as PDF or Word .docx). " +
                         "Use when they ask to make or write a document, report, plan, PDF, or Word file — " +
@@ -295,6 +305,7 @@ data class ToolDefinition(
         val APPEND_BLOCKS =
             ToolDefinition(
                 name = "append_blocks",
+                categories = listOf(ToolCategory.ARTIFACT),
                 description =
                     "Add content to the in-progress PDF/Word document started with start_artifact. " +
                         "ONLY include NEW blocks in each call. Do NOT resend previously appended blocks. " +
@@ -331,6 +342,7 @@ data class ToolDefinition(
         val SEARCH_CURRENT_ARTIFACT =
             ToolDefinition(
                 name = "search_current_artifact",
+                categories = listOf(ToolCategory.ARTIFACT),
                 description =
                     "Search within the PDF/Word document currently being written for names, " +
                         "figures, or sections that may have been compressed out of context. " +
@@ -347,6 +359,7 @@ data class ToolDefinition(
         val MANAGE_MEMORIES =
             ToolDefinition(
                 name = "manage_memories",
+                categories = listOf(ToolCategory.MEMORY),
                 description =
                     "Manage the user's memories. Use this to save important information " +
                         "about the user (identity, preferences, ideologies, etc.) or project context " +
@@ -360,6 +373,7 @@ data class ToolDefinition(
         val X_SEARCH =
             ToolDefinition(
                 name = "search_x_recent",
+                categories = listOf(ToolCategory.X),
                 description = "Search for recent posts on X (Twitter). Returns a ranked list of high-impact posts matching the query. Use this to find trending topics, recent events, or public sentiment on X. Results include post text, author information, engagement metrics (impact_score), and media metadata where available. Pruned to surface the most relevant and high-engagement content.",
                 parametersClass = XSearchParams::class,
                 displayName = "Searching X...",
@@ -386,6 +400,7 @@ data class ToolDefinition(
         val GENERATE_IMAGE =
             ToolDefinition(
                 name = "generate_image",
+                categories = listOf(ToolCategory.MEDIA),
                 description = "Generate an image from a text description.",
                 parametersClass = GenerateImageToolParams::class,
                 displayName = "Generating Image...",
@@ -395,6 +410,7 @@ data class ToolDefinition(
         val GENERATE_VIDEO =
             ToolDefinition(
                 name = "generate_video",
+                categories = listOf(ToolCategory.MEDIA),
                 description = "Generate a video from a text description.",
                 parametersClass = GenerateVideoToolParams::class,
                 displayName = "Generating Video...",
@@ -404,6 +420,7 @@ data class ToolDefinition(
         val GENERATE_MUSIC =
             ToolDefinition(
                 name = "generate_music",
+                categories = listOf(ToolCategory.MEDIA),
                 description = "Generate music from a text description.",
                 parametersClass = GenerateMusicToolParams::class,
                 displayName = "Generating Music...",
@@ -413,6 +430,7 @@ data class ToolDefinition(
         val X_GET_THREAD =
             ToolDefinition(
                 name = "x_get_thread",
+                categories = listOf(ToolCategory.X),
                 description =
                     "Fetch a tweet by URL or ID. Returns requested_post (the exact post from the link) and " +
                         "ancestor_posts (the full chain of posts it replies to, oldest first). " +
@@ -425,6 +443,7 @@ data class ToolDefinition(
         val X_TRENDING =
             ToolDefinition(
                 name = "x_trending",
+                categories = listOf(ToolCategory.X),
                 description = "Get trending topics for a specific location.",
                 parametersClass = XTrendingParams::class,
                 displayName = "Checking X Trends...",
@@ -434,6 +453,7 @@ data class ToolDefinition(
         val X_USER_TWEETS =
             ToolDefinition(
                 name = "x_user_tweets",
+                categories = listOf(ToolCategory.X),
                 description =
                     "Retrieve a user's posts in reverse-chronological order (newest first). " +
                         "Use max_results for page size (5–100, default 10). For page 2+, pass both " +
@@ -450,6 +470,7 @@ data class ToolDefinition(
         val X_MENTION_SEARCH =
             ToolDefinition(
                 name = "x_mention_search",
+                categories = listOf(ToolCategory.X),
                 description = "Search mentions of a specific user.",
                 parametersClass = XMentionSearchParams::class,
                 displayName = "Searching X Mentions...",
@@ -459,6 +480,7 @@ data class ToolDefinition(
         val START_CODING_SESSION =
             ToolDefinition(
                 name = "start_coding_session",
+                categories = listOf(ToolCategory.CODING),
                 description =
                     "Start a remote coding session in a sandbox environment on the user's configured coding daemon, " +
                         "the Enclave cloud coding environment. Use this first when the task needs to test something, " +
@@ -487,6 +509,7 @@ data class ToolDefinition(
         val LIST_CODING_ENVIRONMENTS =
             ToolDefinition(
                 name = "list_coding_environments",
+                categories = listOf(ToolCategory.CODING),
                 description =
                     "List the available coding environments on the user's configured coding daemon, with each " +
                         "environment's published status and version, plus the configured default environment and " +
@@ -507,6 +530,7 @@ data class ToolDefinition(
         val RUN_COMMAND =
             ToolDefinition(
                 name = "run_command",
+                categories = listOf(ToolCategory.CODING),
                 description =
                     "Run a shell command in the sandbox workspace of the remote coding session and return stdout, " +
                         "stderr, and the exit code. Use for a build, to test code, run a script, or run a terminal " +
@@ -537,6 +561,7 @@ data class ToolDefinition(
         val READ_FILE =
             ToolDefinition(
                 name = "read_file",
+                categories = listOf(ToolCategory.CODING),
                 description =
                     "Read a text (code) file from the remote coding session workspace by relative path. " +
                         "Open source files in the remote repository project to inspect code before editing it. " +
@@ -564,6 +589,7 @@ data class ToolDefinition(
         val WRITE_FILE =
             ToolDefinition(
                 name = "write_file",
+                categories = listOf(ToolCategory.CODING),
                 description =
                     "Write a text file in the remote coding session workspace, creating it or replacing its contents. " +
                         "Create new source (code) files in the remote repository project workspace. " +
@@ -585,6 +611,7 @@ data class ToolDefinition(
         val EDIT_FILE =
             ToolDefinition(
                 name = "edit_file",
+                categories = listOf(ToolCategory.CODING),
                 description =
                     "Replace old_text with new_text in a file in the remote coding session workspace. " +
                         "Edit or modify a source file in the remote repository project; " +
@@ -611,6 +638,7 @@ data class ToolDefinition(
         val LIST_PROCESSES =
             ToolDefinition(
                 name = "list_processes",
+                categories = listOf(ToolCategory.CODING),
                 description =
                     "List the background processes (jobs) running in the coding session sandbox workspace, " +
                         "with process ids and status. Use to see running builds, tests, and shell jobs in the " +
@@ -628,6 +656,7 @@ data class ToolDefinition(
         val READ_PROCESS_LOG =
             ToolDefinition(
                 name = "read_process_log",
+                categories = listOf(ToolCategory.CODING),
                 description =
                     "Read the captured output log of a background process in the coding session by process_id. " +
                         "Use for build output, test logs, and shell output from the remote workspace sandbox. " +
@@ -650,6 +679,7 @@ data class ToolDefinition(
         val KILL_PROCESS =
             ToolDefinition(
                 name = "kill_process",
+                categories = listOf(ToolCategory.CODING),
                 description =
                     "Terminate a background process in the coding session by process_id: stop or kill a running " +
                         "shell job, build, or test process in the remote sandbox workspace. " +
@@ -671,6 +701,7 @@ data class ToolDefinition(
         val CODING_SESSION_STATUS =
             ToolDefinition(
                 name = "coding_session_status",
+                categories = listOf(ToolCategory.CODING),
                 description =
                     "Check on the current remote coding session status for this chat: provisioning, running, waiting, " +
                         "done, failed, or stopped, plus environment, project, workdir, and todos. " +
@@ -690,6 +721,7 @@ data class ToolDefinition(
         val SET_CODING_TODOS =
             ToolDefinition(
                 name = "set_coding_todos",
+                categories = listOf(ToolCategory.CODING),
                 description =
                     "Set the todo list for the coding session: the session task list and plan. Provide the full " +
                         "replacement list of task strings in order. Requires an active coding session in the " +
@@ -707,6 +739,7 @@ data class ToolDefinition(
         val STOP_CODING_SESSION =
             ToolDefinition(
                 name = "stop_coding_session",
+                categories = listOf(ToolCategory.CODING),
                 description =
                     "Stop (end) the remote coding session for this chat and tear down its sandbox. " +
                         "Use when the coding task is finished. The chat can start a fresh session afterwards " +
@@ -743,6 +776,63 @@ data class ToolDefinition(
 
         /** [CODING_TOOL_NAMES] as a set — the single source for coding-family membership checks. */
         val CODING_TOOL_NAME_SET: Set<String> = CODING_TOOL_NAMES.toSet()
+
+        /**
+         * The gate-handled coding pair: start/stop are handled by the inference
+         * host gate (ENC-392/395), not by the coding tool executor.
+         */
+        val GATE_HANDLED_CODING_TOOLS: List<ToolDefinition> = listOf(START_CODING_SESSION, STOP_CODING_SESSION)
+
+        /**
+         * Coding tools routed to the coding tool executor (the whole family
+         * except the gate-handled pair in [GATE_HANDLED_CODING_TOOLS]). The
+         * single source for executor routing (ENC-985).
+         */
+        val EXECUTOR_BACKED_CODING_TOOLS: List<ToolDefinition> =
+            CODING_TOOLS.filter { it !in GATE_HANDLED_CODING_TOOLS }
+
+        /** Names of [EXECUTOR_BACKED_CODING_TOOLS], in family order. */
+        val EXECUTOR_BACKED_CODING_TOOL_NAMES: List<String> = EXECUTOR_BACKED_CODING_TOOLS.map { it.name }
+
+        /** [EXECUTOR_BACKED_CODING_TOOL_NAMES] as a set, for executor routing membership checks. */
+        val EXECUTOR_BACKED_CODING_TOOL_NAME_SET: Set<String> = EXECUTOR_BACKED_CODING_TOOL_NAMES.toSet()
+
+        /** Web tools (ENC-985 single source for network/taint groupings). */
+        val WEB_TOOLS: List<ToolDefinition> = listOf(WEB_SEARCH, WEB_EXTRACT)
+
+        /** Names of [WEB_TOOLS]. */
+        val WEB_TOOL_NAMES: List<String> = WEB_TOOLS.map { it.name }
+
+        /** [WEB_TOOL_NAMES] as a set. */
+        val WEB_TOOL_NAME_SET: Set<String> = WEB_TOOL_NAMES.toSet()
+
+        /** X tools: search plus the four companions (ENC-985 single source for network/taint groupings). */
+        val X_TOOLS: List<ToolDefinition> = listOf(X_SEARCH, X_GET_THREAD, X_TRENDING, X_USER_TWEETS, X_MENTION_SEARCH)
+
+        /** Names of [X_TOOLS]. */
+        val X_TOOL_NAMES: List<String> = X_TOOLS.map { it.name }
+
+        /** [X_TOOL_NAMES] as a set. */
+        val X_TOOL_NAME_SET: Set<String> = X_TOOL_NAMES.toSet()
+
+        /** Memory / chat-history tools (ENC-985 single source for vault/taint groupings). */
+        val MEMORY_TOOLS: List<ToolDefinition> =
+            listOf(SEARCH_CHAT_HISTORY, SEARCH_CHAT, GET_MESSAGE_CONTEXT, MANAGE_MEMORIES)
+
+        /** Names of [MEMORY_TOOLS]. */
+        val MEMORY_TOOL_NAMES: List<String> = MEMORY_TOOLS.map { it.name }
+
+        /** [MEMORY_TOOL_NAMES] as a set. */
+        val MEMORY_TOOL_NAME_SET: Set<String> = MEMORY_TOOL_NAMES.toSet()
+
+        /** Media generation tools (ENC-985 single source for network/taint groupings). */
+        val MEDIA_TOOLS: List<ToolDefinition> = listOf(GENERATE_IMAGE, GENERATE_VIDEO, GENERATE_MUSIC)
+
+        /** Names of [MEDIA_TOOLS]. */
+        val MEDIA_TOOL_NAMES: List<String> = MEDIA_TOOLS.map { it.name }
+
+        /** [MEDIA_TOOL_NAMES] as a set. */
+        val MEDIA_TOOL_NAME_SET: Set<String> = MEDIA_TOOL_NAMES.toSet()
 
         /** True when [names] contains any member of the coding family. */
         fun hasCodingFamily(names: Collection<String>): Boolean = names.any { it in CODING_TOOL_NAME_SET }

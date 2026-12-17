@@ -45,7 +45,7 @@ class CacCodingToolDefinitionTest {
     @Test
     fun `coding tools carry the coding category tag`() {
         codingTools.forEach { tool ->
-            assertEquals(listOf("coding"), ToolCategoryTags.forTool(tool.name), "${tool.name} category tags")
+            assertEquals(listOf(ToolCategory.CODING), tool.categories, "${tool.name} categories")
             assertEquals(listOf("coding"), tool.catalogEntry().categoryTags, "${tool.name} catalog tags")
         }
     }

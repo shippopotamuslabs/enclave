@@ -117,6 +117,62 @@ class ToolDefinitionTest {
     }
 
     @Test
+    fun `every ALL_TOOLS tool carries its declared category tags`() {
+        // ENC-985: categories live on each ToolDefinition; this pins the exact
+        // membership the deleted ToolCategoryTags map used to produce.
+        val expected =
+            mapOf(
+                "tool_discovery_tool" to listOf("discovery"),
+                "web_search" to listOf("web"),
+                "web_extract" to listOf("web"),
+                "search_chat_history" to listOf("memory"),
+                "search_chat" to listOf("memory"),
+                "get_message_context" to listOf("memory"),
+                "manage_memories" to listOf("memory"),
+                "read_context_reference" to listOf("context"),
+                "start_artifact" to listOf("artifact"),
+                "append_blocks" to listOf("artifact"),
+                "search_current_artifact" to listOf("artifact"),
+                "search_x_recent" to listOf("x"),
+                "x_get_thread" to listOf("x"),
+                "x_trending" to listOf("x"),
+                "x_user_tweets" to listOf("x"),
+                "x_mention_search" to listOf("x"),
+                "attached_image_inspect" to listOf("vision"),
+                "generate_image" to listOf("media"),
+                "generate_video" to listOf("media"),
+                "generate_music" to listOf("media"),
+            ) + ToolDefinition.CODING_TOOL_NAMES.associateWith { listOf("coding") }
+
+        assertEquals(expected.keys, ToolDefinition.ALL_TOOLS.map { it.name }.toSet())
+        ToolDefinition.ALL_TOOLS.forEach { tool ->
+            assertEquals(expected.getValue(tool.name), tool.catalogEntry().categoryTags, "${tool.name} category tags")
+        }
+    }
+
+    @Test
+    fun `named family groupings on ToolDefinition match their members`() {
+        assertEquals(listOf("web_search", "web_extract"), ToolDefinition.WEB_TOOL_NAMES)
+        assertEquals(
+            listOf("search_x_recent", "x_get_thread", "x_trending", "x_user_tweets", "x_mention_search"),
+            ToolDefinition.X_TOOL_NAMES,
+        )
+        assertEquals(
+            listOf("search_chat_history", "search_chat", "get_message_context", "manage_memories"),
+            ToolDefinition.MEMORY_TOOL_NAMES,
+        )
+        assertEquals(listOf("generate_image", "generate_video", "generate_music"), ToolDefinition.MEDIA_TOOL_NAMES)
+        assertEquals(
+            ToolDefinition.CODING_TOOL_NAMES - setOf("start_coding_session", "stop_coding_session"),
+            ToolDefinition.EXECUTOR_BACKED_CODING_TOOL_NAMES,
+        )
+        assertEquals(
+            ToolDefinition.EXECUTOR_BACKED_CODING_TOOL_NAMES.toSet(),
+            ToolDefinition.EXECUTOR_BACKED_CODING_TOOL_NAME_SET,
+        )
+    }
+
+    @Test
     fun `WEB_SEARCH directs models to call it without discovery`() {
         val tool = ToolDefinition.WEB_SEARCH
 
