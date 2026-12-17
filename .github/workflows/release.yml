@@ -66,8 +66,6 @@ jobs:
     env:
       VERSION_NAME: ${{ inputs.versionName }}
       APK_NAME: enclave-v${{ inputs.versionName }}.apk
-      # Same pin as ci.yml's workflow env (ENC-986).
-      RUST_TOOLCHAIN: "1.99"
       # No QNN_SDK_ROOT job env (ENC-824): the QAIRT provision step below
       # exports it via GITHUB_ENV (vars.QNN_SDK_ROOT override or the
       # pinned downloaded SDK) for the keystore, sync, and Gradle steps.
@@ -172,6 +170,18 @@ jobs:
             echo "Git tag v${VERSION_NAME} already exists — refusing: GitHub would ignore --target and publish against that tag's commit." >&2
             exit 1
           fi
+      - name: Install Rust toolchain + Android target
+        # ENC-986: the Assemble CMake build compiles tokenizers-cpp for
+        # aarch64-linux-android, and the runner image's preinstalled cargo
+        # lacks that target's std (E0463), so every release run failed at
+        # Assemble once ENC-946 made release builds run the full diffusion
+        # deps setup. This step deliberately runs BEFORE the keystore
+        # materialization below: no third-party action code executes while
+        # signing secrets exist on disk. The composite pins the upstream
+        # action to an immutable commit SHA.
+        uses: ./.github/actions/rust-toolchain
+        with:
+          targets: "aarch64-linux-android"
       - name: Materialize release keystore + local.properties (strict)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -206,16 +216,6 @@ jobs:
             exit 1
           fi
           echo "QNN runtime libraries synced into assets/qnnlibs (ENC-766)." >> "$GITHUB_STEP_SUMMARY"
-      - name: Install Rust toolchain + Android target
-        # Mirrors ci.yml (ENC-986): the Assemble CMake build compiles
-        # tokenizers-cpp for aarch64-linux-android, and the runner image's
-        # preinstalled cargo lacks that target's std (E0463). Since ENC-946
-        # made release builds run the full diffusion deps setup, every
-        # release run failed at Assemble until this step was added.
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
-          targets: "aarch64-linux-android"
       - name: Assemble signed release APK
         # Same 2g-metaspace daemon args as the ephemeral composite
         # (ENC-519 R8 OOM fix) but the FULL task incl. Crashlytics
