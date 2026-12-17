@@ -1,20 +1,27 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
+import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.ProviderAppendOnlyContext
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.ProviderAppendOnlyContextFactory
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.SessionIndexVolatilePlacement
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.ensureAppendOnlyContext
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.toAppendOnlySyncMessages
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.toToolsFingerprint
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTurnTiming
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.emitInferenceExecutionOutcome
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.AgentRawToolCall
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.InferenceNetworkException
+import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import com.browntowndev.enclave.domain.model.inference.appendonly.ResolvedSidecar
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -22,7 +29,16 @@ import kotlinx.coroutines.CancellationException
 
 /** One Google-SDK model turn: map the session, stream it, and record telemetry. */
 internal class GoogleSdkSingleTurn(
-    private val host: GoogleSingleTurnHost,
+    private val sdkClient: GoogleGenAiSdkClient,
+    private val modelId: String,
+    private val modelType: ModelType,
+    private val baseUrl: String?,
+    private val loggingPort: LoggingPort,
+    private val toolEnvelopeParserPort: ToolEnvelopeParserPort,
+    private val telemetrySupport: InferenceTelemetrySupport?,
+    private val telemetryEventPort: TelemetryEventPort?,
+    private val decryptBytes: ((ByteArray) -> ByteArray?)?,
+    private val promptCacheSession: GooglePromptCacheSession,
 ) {
     private companion object {
         const val TAG = "GoogleInferenceService"
@@ -30,28 +46,22 @@ internal class GoogleSdkSingleTurn(
         val TOOL_ARGUMENT_JSON_MAPPER = ObjectMapper()
     }
 
-    private val sdkClient get() = host.sdkClient
-    private val modelId get() = host.modelId
-    private val modelType get() = host.modelType
-    private val baseUrl get() = host.baseUrl
-    private val loggingPort get() = host.loggingPort
-    private val toolEnvelopeParserPort get() = host.toolEnvelopeParserPort
-    private val telemetrySupport get() = host.telemetrySupport
-    private val telemetryEventPort get() = host.telemetryEventPort
-    private val decryptBytes get() = host.decryptBytes
-    private val promptCacheSession get() = host.promptCacheSession
-    private var appendOnlyContext: ProviderAppendOnlyContext?
-        get() = host.appendOnlyContext
-        set(value) {
-            host.appendOnlyContext = value
-        }
-    private var activeToolNames: List<String>
-        get() = host.activeToolNames
-        set(value) {
-            host.activeToolNames = value
-        }
+    // Single owner of the append-only context: the service delegates its
+    // reset/clear/close/test accessors here instead of sharing the field.
+    private var appendOnlyContext: ProviderAppendOnlyContext? = null
 
-    @Suppress("CyclomaticComplexMethod", "ThrowsCount", "UnusedParameter")
+    fun appendOnlyContextForTests(): ProviderAppendOnlyContext? = appendOnlyContext
+
+    fun clearAppendOnlyOnRustCompactionBoundary(revisionAfter: Long? = null) {
+        appendOnlyContext?.clearOnRustCompactionBoundary(revisionAfter)
+    }
+
+    fun resetAppendOnlyForNewPrompt() {
+        appendOnlyContext?.invalidate()
+        appendOnlyContext = null
+    }
+
+    @Suppress("ThrowsCount", "UnusedParameter")
     suspend fun completeSingleTurn(
         sessionMessages: List<AgentLoopMessage>,
         systemPrompt: String,
@@ -66,7 +76,8 @@ internal class GoogleSdkSingleTurn(
         val startedAtMs = System.currentTimeMillis()
         try {
             loggingPort.debug(TAG, "completeSingleTurn provider=$PROVIDER model=$modelId modelType=$modelType")
-            activeToolNames = options.toolCatalog.map { it.name }
+            // Written at turn start and read only below, within this same turn.
+            val activeToolNames = options.toolCatalog.map { it.name }
             val timing =
                 telemetrySupport?.let {
                     com.browntowndev.enclave.core.infrastructure.inference.telemetry
@@ -153,105 +164,42 @@ internal class GoogleSdkSingleTurn(
                     },
                 )
 
-            val toolCalls =
-                response.functionCall?.let { fc ->
-                    val name = fc.name().orElse(null) ?: return@let null
-                    val argsJson =
-                        toolEnvelopeParserPort
-                            .coerceProviderArguments(
-                                toolName = name,
-                                argsJson = TOOL_ARGUMENT_JSON_MAPPER.writeValueAsString(fc.args().orElse(emptyMap())),
-                                toolNames = activeToolNames,
-                            ).argumentsJson
-                    listOf(AgentRawToolCall(id = "", name = name, argumentsJson = argsJson))
-                } ?: emptyList()
-
-            val assistantTextParts = mutableListOf<String>()
-            response.assistantContent?.parts()?.orElse(null)?.forEach { part ->
-                if (!part.thought().orElse(false)) {
-                    part.text().ifPresent { assistantTextParts.add(it) }
-                }
-            }
-            val assistantText = assistantTextParts.joinToString("").takeIf { it.isNotBlank() }
-
-            val outputTokenEstimate =
-                assistantText
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { text -> (text.length / 4).coerceAtLeast(1) }
-            val support = telemetrySupport
-            val telemetry =
-                if (support != null && timing != null && captureContext != null) {
-                    support.openAiTurnTelemetry(
-                        context = captureContext,
-                        providerLabel = "Google",
-                        modelId = modelId,
-                        modelLabel = modelId,
-                        timing = timing,
-                        inputTokens = response.promptTokens,
-                        outputTokens = response.completionTokens,
-                        reasoningTokens = response.thoughtsTokens,
-                        cacheReadInputTokens = response.cachedContentTokens,
-                        costUsd = null,
-                        savedPricing = options.apiModelPricing,
-                    )
-                } else {
-                    null
-                }
-
-            if (wireSidecar != null) {
-                appendOnly.endTurnFreezeSidecar(
-                    sidecarText = wireSidecar.text,
-                    markerId = wireSidecar.markerId,
-                    mappedInsertIndex = lastUserIndex.coerceAtLeast(0),
+            val mapped =
+                mapResponse(
+                    response = response,
+                    activeToolNames = activeToolNames,
+                    options = options,
+                    timing = timing,
+                    captureContext = captureContext,
+                    appendOnly = appendOnly,
+                    wireSidecar = wireSidecar,
+                    lastUserIndex = lastUserIndex,
                 )
-            }
 
-            return AgentModelTurnResult(
-                assistantText = assistantText,
-                toolCalls = toolCalls,
-                finishReason =
-                    googleFinishReason(
-                        toolCalls = toolCalls,
-                        finishReason = response.finishReason,
-                        assistantText = assistantText,
-                    ),
-                telemetry = telemetry,
-            ).also {
-                telemetryEventPort.emitInferenceExecutionOutcome(
+            return mapped.result.also {
+                emitOutcome(
                     startedAtMs = startedAtMs,
-                    provider = "Google",
-                    modelId = modelId,
                     success = true,
-                    tokenCount = response.completionTokens ?: outputTokenEstimate,
-                    baseUrl = baseUrl,
-                    loggingPort = loggingPort,
+                    tokenCount = response.completionTokens ?: mapped.outputTokenEstimate,
                 )
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: InferenceNetworkException) {
-            telemetryEventPort.emitInferenceExecutionOutcome(
+            emitOutcome(
                 startedAtMs = startedAtMs,
-                provider = "Google",
-                modelId = modelId,
                 success = false,
                 severity = TelemetrySeverity.WARNING,
                 errorType = OperationErrorType.NETWORK_OFFLINE,
                 errorMessage = e.message,
-                baseUrl = baseUrl,
-                loggingPort = loggingPort,
             )
             throw e
         } catch (e: java.io.IOException) {
-            telemetryEventPort.emitInferenceExecutionOutcome(
+            emitOutcome(
                 startedAtMs = startedAtMs,
-                provider = "Google",
-                modelId = modelId,
                 success = false,
                 severity = TelemetrySeverity.WARNING,
                 errorMessage = e.message,
-                baseUrl = baseUrl,
-                loggingPort = loggingPort,
             )
             throw InferenceNetworkException(
                 provider = PROVIDER,
@@ -259,18 +207,116 @@ internal class GoogleSdkSingleTurn(
                 cause = e,
             )
         } catch (e: Exception) {
-            telemetryEventPort.emitInferenceExecutionOutcome(
+            emitOutcome(
                 startedAtMs = startedAtMs,
-                provider = "Google",
-                modelId = modelId,
                 success = false,
                 severity = TelemetrySeverity.ERROR,
                 errorMessage = e.message,
-                baseUrl = baseUrl,
-                loggingPort = loggingPort,
             )
             throw e
         }
+    }
+
+    private suspend fun emitOutcome(
+        startedAtMs: Long,
+        success: Boolean,
+        tokenCount: Int? = null,
+        severity: TelemetrySeverity = if (success) TelemetrySeverity.INFO else TelemetrySeverity.WARNING,
+        errorType: OperationErrorType? = null,
+        errorMessage: String? = null,
+    ) {
+        telemetryEventPort.emitInferenceExecutionOutcome(
+            startedAtMs = startedAtMs,
+            provider = "Google",
+            modelId = modelId,
+            success = success,
+            severity = severity,
+            errorType = errorType,
+            errorMessage = errorMessage,
+            tokenCount = tokenCount,
+            baseUrl = baseUrl,
+            loggingPort = loggingPort,
+        )
+    }
+
+    private fun mapResponse(
+        response: GoogleSdkResult,
+        activeToolNames: List<String>,
+        options: GenerationOptions,
+        timing: InferenceTurnTiming?,
+        captureContext: InferenceTelemetrySupport.CaptureContext?,
+        appendOnly: ProviderAppendOnlyContext,
+        wireSidecar: ResolvedSidecar?,
+        lastUserIndex: Int,
+    ): MappedGoogleResponse {
+        val toolCalls =
+            response.functionCall?.let { fc ->
+                val name = fc.name().orElse(null) ?: return@let null
+                val argsJson =
+                    toolEnvelopeParserPort
+                        .coerceProviderArguments(
+                            toolName = name,
+                            argsJson = TOOL_ARGUMENT_JSON_MAPPER.writeValueAsString(fc.args().orElse(emptyMap())),
+                            toolNames = activeToolNames,
+                        ).argumentsJson
+                listOf(AgentRawToolCall(id = "", name = name, argumentsJson = argsJson))
+            } ?: emptyList()
+
+        val assistantTextParts = mutableListOf<String>()
+        response.assistantContent?.parts()?.orElse(null)?.forEach { part ->
+            if (!part.thought().orElse(false)) {
+                part.text().ifPresent { assistantTextParts.add(it) }
+            }
+        }
+        val assistantText = assistantTextParts.joinToString("").takeIf { it.isNotBlank() }
+
+        val outputTokenEstimate =
+            assistantText
+                ?.takeIf { it.isNotBlank() }
+                ?.let { text -> (text.length / 4).coerceAtLeast(1) }
+        val support = telemetrySupport
+        val telemetry =
+            if (support != null && timing != null && captureContext != null) {
+                support.openAiTurnTelemetry(
+                    context = captureContext,
+                    providerLabel = "Google",
+                    modelId = modelId,
+                    modelLabel = modelId,
+                    timing = timing,
+                    inputTokens = response.promptTokens,
+                    outputTokens = response.completionTokens,
+                    reasoningTokens = response.thoughtsTokens,
+                    cacheReadInputTokens = response.cachedContentTokens,
+                    costUsd = null,
+                    savedPricing = options.apiModelPricing,
+                )
+            } else {
+                null
+            }
+
+        if (wireSidecar != null) {
+            appendOnly.endTurnFreezeSidecar(
+                sidecarText = wireSidecar.text,
+                markerId = wireSidecar.markerId,
+                mappedInsertIndex = lastUserIndex.coerceAtLeast(0),
+            )
+        }
+
+        return MappedGoogleResponse(
+            result =
+                AgentModelTurnResult(
+                    assistantText = assistantText,
+                    toolCalls = toolCalls,
+                    finishReason =
+                        googleFinishReason(
+                            toolCalls = toolCalls,
+                            finishReason = response.finishReason,
+                            assistantText = assistantText,
+                        ),
+                    telemetry = telemetry,
+                ),
+            outputTokenEstimate = outputTokenEstimate,
+        )
     }
 
     private fun googleFinishReason(
@@ -285,4 +331,9 @@ internal class GoogleSdkSingleTurn(
             ?.let { ProviderFinishReasonMapper.fromGoogle(it, assistantText.orEmpty()).finishReason }
             ?: AgentFinishReason.Stop
     }
+
+    private data class MappedGoogleResponse(
+        val result: AgentModelTurnResult,
+        val outputTokenEstimate: Int?,
+    )
 }

@@ -36,13 +36,6 @@ class GoogleInferenceServiceImpl(
         private const val TAG = "GoogleInferenceService"
     }
 
-    private var appendOnlyContext: ProviderAppendOnlyContext? = null
-
-    internal fun appendOnlyContextForTests(): ProviderAppendOnlyContext? = appendOnlyContext
-
-    @Volatile
-    private var activeToolNames: List<String> = emptyList()
-
     private val promptCacheSession =
         GooglePromptCacheSession(
             modelId = modelId,
@@ -51,31 +44,21 @@ class GoogleInferenceServiceImpl(
             tag = TAG,
         )
 
-    private val singleTurnHost =
-        object : GoogleSingleTurnHost {
-            override val sdkClient get() = this@GoogleInferenceServiceImpl.sdkClient
-            override val modelId get() = this@GoogleInferenceServiceImpl.modelId
-            override val modelType get() = this@GoogleInferenceServiceImpl.modelType
-            override val baseUrl get() = this@GoogleInferenceServiceImpl.baseUrl
-            override val loggingPort get() = this@GoogleInferenceServiceImpl.loggingPort
-            override val toolEnvelopeParserPort get() = this@GoogleInferenceServiceImpl.toolEnvelopeParserPort
-            override val telemetrySupport get() = this@GoogleInferenceServiceImpl.telemetrySupport
-            override val telemetryEventPort get() = this@GoogleInferenceServiceImpl.telemetryEventPort
-            override val decryptBytes get() = this@GoogleInferenceServiceImpl.decryptBytes
-            override val promptCacheSession get() = this@GoogleInferenceServiceImpl.promptCacheSession
-            override var appendOnlyContext: ProviderAppendOnlyContext?
-                get() = this@GoogleInferenceServiceImpl.appendOnlyContext
-                set(value) {
-                    this@GoogleInferenceServiceImpl.appendOnlyContext = value
-                }
-            override var activeToolNames: List<String>
-                get() = this@GoogleInferenceServiceImpl.activeToolNames
-                set(value) {
-                    this@GoogleInferenceServiceImpl.activeToolNames = value
-                }
-        }
+    private val singleTurn =
+        GoogleSdkSingleTurn(
+            sdkClient = sdkClient,
+            modelId = modelId,
+            modelType = modelType,
+            baseUrl = baseUrl,
+            loggingPort = loggingPort,
+            toolEnvelopeParserPort = toolEnvelopeParserPort,
+            telemetrySupport = telemetrySupport,
+            telemetryEventPort = telemetryEventPort,
+            decryptBytes = decryptBytes,
+            promptCacheSession = promptCacheSession,
+        )
 
-    private val singleTurn = GoogleSdkSingleTurn(singleTurnHost)
+    internal fun appendOnlyContextForTests(): ProviderAppendOnlyContext? = singleTurn.appendOnlyContextForTests()
 
     override fun sendPrompt(
         prompt: String,
@@ -93,19 +76,17 @@ class GoogleInferenceServiceImpl(
     }
 
     internal fun clearAppendOnlyOnRustCompactionBoundary(revisionAfter: Long? = null) {
-        appendOnlyContext?.clearOnRustCompactionBoundary(revisionAfter)
+        singleTurn.clearAppendOnlyOnRustCompactionBoundary(revisionAfter)
     }
 
     @Suppress("UnusedParameter")
     internal fun resetAppendOnlyForNewPrompt(chatId: ChatId? = null) {
-        appendOnlyContext?.invalidate()
-        appendOnlyContext = null
+        singleTurn.resetAppendOnlyForNewPrompt()
     }
 
     override suspend fun closeSession() {
         promptCacheSession.close()
-        appendOnlyContext?.invalidate()
-        appendOnlyContext = null
+        singleTurn.resetAppendOnlyForNewPrompt()
     }
 
     override suspend fun completeSingleTurn(
