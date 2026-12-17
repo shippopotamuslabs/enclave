@@ -300,14 +300,48 @@ fun UniversalInputBar(
 }
 
 /**
- * Filled trailing action for [UniversalInputBar]'s trailingAction slot
- * (send / mic / stop / live-voice). This is the documented bottom-bar
- * exception to the naked bar-icon rule (ENC-976): composer trailing actions
- * are state-colored filled buttons (primary when sending, error container
- * while recording, surfaceVariant when idle) and keep their containers.
+ * Semantic tint role for [StandardTrailingAction] — the ENC-976 all-naked
+ * composer tint policy, encoded once here instead of as raw colors at each
+ * call site. [StandardTrailingAction] resolves the role against
+ * [MaterialTheme.colorScheme]; disabled actions always fall back to the
+ * resting color at the standard disabled alpha, whatever the role.
+ */
+enum class StandardTrailingActionTint {
+    /** Whitish onSurface — resting actions (mic, expand). */
+    Resting,
+
+    /** Primary — the send action and the enabled live-voice action (primary marks primary/active actions under the §2 bar rule). */
+    Primary,
+
+    /** Error — the stop action while recording or generating. */
+    Error,
+}
+
+/** Resolves a [StandardTrailingActionTint] role to the icon tint for the current enabled state. */
+@Composable
+private fun StandardTrailingActionTint.resolvedIconTint(enabled: Boolean): Color {
+    val colorScheme = MaterialTheme.colorScheme
+    if (!enabled) return colorScheme.onSurface.copy(alpha = 0.38f)
+    return when (this) {
+        StandardTrailingActionTint.Resting -> colorScheme.onSurface
+        StandardTrailingActionTint.Primary -> colorScheme.primary
+        StandardTrailingActionTint.Error -> colorScheme.error
+    }
+}
+
+/**
+ * Naked trailing action for [UniversalInputBar]'s trailingAction slot
+ * (send / mic / stop / live-voice / expand). Sean's all-naked composer call
+ * (ENC-976, Dec 16 2026, chosen from rendered mockups) retired the last
+ * composer container exception: these actions draw NO container — no fill,
+ * no border, no shadow — and the icon tint alone carries the state.
+ * Callers pick a semantic [StandardTrailingActionTint] role; the tint
+ * policy itself lives in this component, not at the call sites.
  *
- * Not a bar icon button: for top bars, headers, and row overflow icons use
- * `EnclaveIconButton`, which is naked and whitish by default.
+ * This is the composer member of the bar-icon family: the same naked
+ * treatment as `EnclaveIconButton`'s default, at the larger
+ * trailing-action size. For top bars, headers, and row overflow icons use
+ * `EnclaveIconButton` directly.
  */
 @Composable
 fun StandardTrailingAction(
@@ -315,12 +349,8 @@ fun StandardTrailingAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    containerColor: Color = MaterialTheme.colorScheme.primary,
-    contentColor: Color = MaterialTheme.colorScheme.onPrimary,
-    disabledContainerColor: Color = MaterialTheme.colorScheme.surfaceVariant,
-    disabledContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+    tint: StandardTrailingActionTint = StandardTrailingActionTint.Resting,
     description: String? = null,
-    withShadow: Boolean = true,
 ) {
     EnclaveIconButton(
         onClick = onClick,
@@ -329,22 +359,15 @@ fun StandardTrailingAction(
         modifier = modifier,
         enabled = enabled,
         size = EnclaveNeoTokens.trailingActionSize,
-        backgroundColor = if (enabled) containerColor else disabledContainerColor,
-        iconTint = if (enabled) contentColor else disabledContentColor,
-        borderColor = enclaveBorderColor(),
-        withShadow = withShadow && enabled,
+        backgroundColor = null,
+        iconTint = tint.resolvedIconTint(enabled),
     )
 }
 
 /**
- * Painter overload of the filled trailing action for [UniversalInputBar]'s trailingAction slot
- * (send / mic / stop / live-voice). This is the documented bottom-bar
- * exception to the naked bar-icon rule (ENC-976): composer trailing actions
- * are state-colored filled buttons (primary when sending, error container
- * while recording, surfaceVariant when idle) and keep their containers.
- *
- * Not a bar icon button: for top bars, headers, and row overflow icons use
- * `EnclaveIconButton`, which is naked and whitish by default.
+ * Painter overload of the naked trailing action for [UniversalInputBar]'s
+ * trailingAction slot; same contract as the ImageVector overload
+ * (ENC-976): no container, state carried by the icon tint alone.
  */
 @Composable
 fun StandardTrailingAction(
@@ -352,12 +375,8 @@ fun StandardTrailingAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    containerColor: Color = MaterialTheme.colorScheme.primary,
-    contentColor: Color = MaterialTheme.colorScheme.onPrimary,
-    disabledContainerColor: Color = MaterialTheme.colorScheme.surfaceVariant,
-    disabledContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+    tint: StandardTrailingActionTint = StandardTrailingActionTint.Resting,
     description: String? = null,
-    withShadow: Boolean = true,
 ) {
     EnclaveIconButton(
         onClick = onClick,
@@ -366,10 +385,8 @@ fun StandardTrailingAction(
         modifier = modifier,
         enabled = enabled,
         size = EnclaveNeoTokens.trailingActionSize,
-        backgroundColor = if (enabled) containerColor else disabledContainerColor,
-        iconTint = if (enabled) contentColor else disabledContentColor,
-        borderColor = enclaveBorderColor(),
-        withShadow = withShadow && enabled,
+        backgroundColor = null,
+        iconTint = tint.resolvedIconTint(enabled),
     )
 }
 
@@ -489,8 +506,6 @@ fun UniversalVoiceTrailingAction(
                         if (isExpanded) focusManager.clearFocus()
                         onExpandToggle?.invoke()
                     },
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     description = if (isExpanded) "Collapse" else "Expand",
                 )
             }
@@ -512,17 +527,15 @@ fun UniversalVoiceTrailingAction(
 
                 val enabled = stopEnabled || micEnabled || sendEnabled
 
-                val containerColor =
+                // Naked treatment (ENC-976): no container carries the state,
+                // so the icon tint does — the role picks error for the stop
+                // action while recording/generating, primary for send, and
+                // resting for the mic; StandardTrailingAction resolves it.
+                val tintRole =
                     when {
-                        isRecording || isGenerating -> MaterialTheme.colorScheme.errorContainer
-                        sending -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.surfaceVariant
-                    }
-                val contentColor =
-                    when {
-                        isRecording || isGenerating -> MaterialTheme.colorScheme.onErrorContainer
-                        sending -> MaterialTheme.colorScheme.onPrimary
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        isRecording || isGenerating -> StandardTrailingActionTint.Error
+                        sending -> StandardTrailingActionTint.Primary
+                        else -> StandardTrailingActionTint.Resting
                     }
 
                 val description =
@@ -548,9 +561,7 @@ fun UniversalVoiceTrailingAction(
                     },
                     icon = icon,
                     enabled = enabled,
-                    containerColor = containerColor,
-                    contentColor = contentColor,
-                    withShadow = enabled,
+                    tint = tintRole,
                     description = description,
                 )
             }
@@ -569,9 +580,10 @@ fun UniversalVoiceTrailingAction(
                         onClick = handleLiveVoiceClick,
                         icon = Icons.Default.GraphicEq,
                         enabled = isLiveVoiceEnabled,
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        withShadow = isLiveVoiceEnabled,
+                        // Enabled live voice is the active-state case of the
+                        // §2 bar rule: the Primary role, still naked
+                        // (ENC-976). Disabled keeps the standard alpha.
+                        tint = StandardTrailingActionTint.Primary,
                         description = "Live voice",
                     )
                 }

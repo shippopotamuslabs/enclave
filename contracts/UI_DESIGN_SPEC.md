@@ -86,11 +86,17 @@ ripple/state-layer/content-color details to Material primitives fed by the
   active/selected states: filled icon tiles, toggles, segmented controls,
   and primary buttons keep their fill and are not bar icon buttons.
   `EnclaveSecondaryIconButton` is the separate dense in-content action
-  (message/bubble rows), never a bar button. Composer trailing actions
-  (`StandardTrailingAction`: send/mic/stop) are filled state-colored buttons
-  and keep their containers; the composer attach action follows the naked
-  rule. This supersedes the §4 input-bar lock for the attach icon's chrome
-  only; the rest of §4 stands.
+  (message/bubble rows), never a bar button. The composer is all-naked
+  (Sean, Dec 16 2026, chosen from rendered mockups; this supersedes the
+  earlier trailing-action container exception recorded the same day): the
+  attach action and every trailing action (`StandardTrailingAction`:
+  send/mic/stop, live-voice, expand) render with no container, and state
+  reads from the icon tint alone — whitish onSurface at rest, error for
+  the recording/generating stop action, primary for the send action and
+  the enabled live-voice action (primary marks primary/active actions),
+  standard disabled alpha when disabled. This supersedes the §4
+  input-bar lock for the composer buttons' chrome only; the rest of §4
+  stands.
 - **Spec-carried exceptions** (rendering-unchanged, read from spec, not tokens):
   `screenHorizontalPadding` 20dp both families; `userBubbleShadowOffset` 6dp;
   `thumbnailCorner` 6dp; `pillShape` 50%; `iconTileSize` 40dp; family-shaped

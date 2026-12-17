@@ -123,9 +123,9 @@ fun EnclaveSecondaryIconButton(
  * documented variant.
  *
  * Not for: dense in-content actions (use [EnclaveSecondaryIconButton]),
- * filled composer trailing actions such as send/mic (use
- * `StandardTrailingAction`), or labeled buttons (use the `Enclave*Button`
- * text components).
+ * composer trailing actions such as send/mic (use `StandardTrailingAction`,
+ * the naked composer member of this family at the larger trailing-action
+ * size), or labeled buttons (use the `Enclave*Button` text components).
  */
 @Composable
 fun EnclaveIconButton(

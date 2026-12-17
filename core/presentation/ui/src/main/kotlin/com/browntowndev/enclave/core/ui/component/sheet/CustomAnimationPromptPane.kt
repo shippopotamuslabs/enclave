@@ -28,11 +28,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import com.browntowndev.enclave.core.ui.component.StandardTrailingAction
+import com.browntowndev.enclave.core.ui.component.StandardTrailingActionTint
 import com.browntowndev.enclave.core.ui.component.UniversalInputBar
 import com.browntowndev.enclave.core.ui.component.UniversalPromptTextField
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.application.port.media.SpeechState
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import kotlinx.coroutines.delay
 
 const val CUSTOM_ANIMATION_PROMPT_PANE_TAG = "custom-animation-prompt-pane"
@@ -105,14 +105,17 @@ fun CustomAnimationPromptPane(
                     onClick = {
                         isExpanded = !isExpanded
                     },
-                    containerColor = EnclaveThemeAccessor.colors.surfaceSunken,
-                    contentColor = EnclaveThemeAccessor.colors.textMuted,
+                    // Resting role (the default): whitish onSurface, naked
+                    // like every composer trailing action (ENC-976).
                     description = if (isExpanded) "Collapse" else "Expand",
                 )
                 StandardTrailingAction(
                     icon = Icons.AutoMirrored.Filled.Send,
                     onClick = sendPrompt,
                     enabled = canSend,
+                    // Send is the primary action: the Primary tint role,
+                    // naked like every composer trailing action (ENC-976).
+                    tint = StandardTrailingActionTint.Primary,
                     description = "Send animation prompt",
                 )
             }
