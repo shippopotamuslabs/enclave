@@ -143,7 +143,7 @@ class CacArgumentRepairFixturesTest {
                         Json.parseToJsonElement(it.slippedJson).jsonObject.keys
                     }
                 }
-        CODING_TOOL_NAMES.forEach { toolName ->
+        ToolDefinition.CODING_TOOL_NAMES.forEach { toolName ->
             val definition = ToolDefinition.fromName(toolName)!!
             assertTrue(toolName in slippedKeysByTool || emptyParamTools.any { it.first == toolName }, "$toolName has no fixture")
             definition.argumentRepairs.aliases.forEach { alias ->
@@ -155,20 +155,4 @@ class CacArgumentRepairFixturesTest {
         }
     }
 
-    private companion object {
-        val CODING_TOOL_NAMES =
-            listOf(
-                ToolDefinition.START_CODING_SESSION.name,
-                ToolDefinition.RUN_COMMAND.name,
-                ToolDefinition.READ_FILE.name,
-                ToolDefinition.WRITE_FILE.name,
-                ToolDefinition.EDIT_FILE.name,
-                ToolDefinition.LIST_PROCESSES.name,
-                ToolDefinition.READ_PROCESS_LOG.name,
-                ToolDefinition.KILL_PROCESS.name,
-                ToolDefinition.CODING_SESSION_STATUS.name,
-                ToolDefinition.SET_CODING_TODOS.name,
-                ToolDefinition.STOP_CODING_SESSION.name,
-            )
-    }
 }

@@ -177,20 +177,7 @@ internal class CacCodingToolGate(
     companion object {
         private const val TAG = "CacCodingToolGate"
 
-        val CODING_TOOL_NAMES =
-            setOf(
-                ToolDefinition.START_CODING_SESSION.name,
-                ToolDefinition.RUN_COMMAND.name,
-                ToolDefinition.READ_FILE.name,
-                ToolDefinition.WRITE_FILE.name,
-                ToolDefinition.EDIT_FILE.name,
-                ToolDefinition.LIST_PROCESSES.name,
-                ToolDefinition.READ_PROCESS_LOG.name,
-                ToolDefinition.KILL_PROCESS.name,
-                ToolDefinition.CODING_SESSION_STATUS.name,
-                ToolDefinition.SET_CODING_TODOS.name,
-                ToolDefinition.STOP_CODING_SESSION.name,
-            )
+        val CODING_TOOL_NAMES: Set<String> = ToolDefinition.CODING_TOOL_NAMES.toSet()
 
         /** Family tools unlocked by a successful start (ENC-392 companion activation). */
         val CODING_COMPANION_NAMES: List<String> =

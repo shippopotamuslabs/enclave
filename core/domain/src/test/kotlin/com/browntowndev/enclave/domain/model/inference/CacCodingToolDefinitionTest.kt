@@ -11,20 +11,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class CacCodingToolDefinitionTest {
-    private val codingTools =
-        listOf(
-            ToolDefinition.START_CODING_SESSION,
-            ToolDefinition.RUN_COMMAND,
-            ToolDefinition.READ_FILE,
-            ToolDefinition.WRITE_FILE,
-            ToolDefinition.EDIT_FILE,
-            ToolDefinition.LIST_PROCESSES,
-            ToolDefinition.READ_PROCESS_LOG,
-            ToolDefinition.KILL_PROCESS,
-            ToolDefinition.CODING_SESSION_STATUS,
-            ToolDefinition.SET_CODING_TODOS,
-            ToolDefinition.STOP_CODING_SESSION,
-        )
+    private val codingTools = ToolDefinition.CODING_TOOLS
 
     @Test
     fun `all eleven coding tools are registered in ALL_TOOLS`() {
@@ -33,6 +20,26 @@ class CacCodingToolDefinitionTest {
             assertEquals(tool, ToolDefinition.fromName(tool.name), "${tool.name} should resolve by name")
         }
         assertEquals(11, codingTools.distinctBy { it.name }.size)
+    }
+
+    @Test
+    fun `coding tools carry unique non-empty catalog aliases`() {
+        codingTools.forEach { tool ->
+            assertTrue(tool.catalogAliases.isNotEmpty(), "${tool.name} catalog aliases")
+            assertEquals(tool.catalogAliases, tool.catalogEntry().catalogAliases, "${tool.name} entry aliases")
+        }
+
+        // Shared domain validation (also used fail-fast by FFI catalog
+        // generation): normalized aliases must be unique across the generated
+        // scope and never collide with a tool name. Raw uniqueness below is
+        // stricter (it also rejects a same-tool duplicate alias).
+        ToolCatalogAliases.validateAliasCollisions(ToolDefinition.ALL_GENERATED_TOOLS)
+
+        val aliases = ToolDefinition.ALL_GENERATED_TOOLS.flatMap { tool -> tool.catalogAliases }
+        assertEquals(aliases.size, aliases.toSet().size, "catalog aliases unique across generated scope")
+
+        val familyAliases = codingTools.flatMap { it.catalogAliases }
+        assertEquals(familyAliases.size, familyAliases.toSet().size, "coding family aliases unique")
     }
 
     @Test

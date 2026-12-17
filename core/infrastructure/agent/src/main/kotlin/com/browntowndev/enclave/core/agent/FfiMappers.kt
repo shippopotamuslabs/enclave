@@ -24,6 +24,7 @@ import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.AgentRawToolCall
 import com.browntowndev.enclave.domain.model.inference.AgentSummaryResult
 import com.browntowndev.enclave.domain.model.inference.AgentToolResult
+import com.browntowndev.enclave.domain.model.inference.ToolCatalogAliases
 import com.browntowndev.enclave.domain.model.inference.ToolDefaultValue
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolSpecialValueRepair
@@ -71,8 +72,9 @@ object ToolCatalogFfiMapper {
 
     fun specsFor(toolNames: Collection<String>): List<FfiToolSpec> {
         if (toolNames.isEmpty()) return fullSpecs
-        val specs = resolveScope(toolNames).map { specFor(it) }
-        validateAliasCollisions(specs)
+        val definitions = resolveScope(toolNames)
+        val specs = definitions.map { specFor(it) }
+        ToolCatalogAliases.validateAliasCollisions(definitions)
         return specs
     }
 
@@ -84,14 +86,16 @@ object ToolCatalogFfiMapper {
      */
     fun specsForExact(toolNames: Collection<String>): List<FfiToolSpec> {
         if (toolNames.isEmpty()) return emptyList()
-        val specs = resolveScope(toolNames).map { specFor(it) }
-        validateAliasCollisions(specs)
+        val definitions = resolveScope(toolNames)
+        val specs = definitions.map { specFor(it) }
+        ToolCatalogAliases.validateAliasCollisions(definitions)
         return specs
     }
 
     private val fullSpecs: List<FfiToolSpec> by lazy {
-        val specs = fullScope.map { specFor(it) }
-        validateAliasCollisions(specs)
+        val definitions = fullScope
+        val specs = definitions.map { specFor(it) }
+        ToolCatalogAliases.validateAliasCollisions(definitions)
         specs
     }
 
@@ -137,22 +141,6 @@ object ToolCatalogFfiMapper {
         )
     }
 
-    private fun validateAliasCollisions(specs: List<FfiToolSpec>) {
-        fun normalize(name: String): String = name.lowercase().replace('-', '_').replace(' ', '_')
-        val owners = HashMap<String, String>()
-        specs.forEach { spec -> owners.putIfAbsent(normalize(spec.name), spec.name) }
-        specs.forEach { spec ->
-            spec.aliases.forEach { alias ->
-                require(normalize(alias) != normalize(spec.name)) {
-                    "Tool '${spec.name}' catalog alias '$alias' collides with its own tool name"
-                }
-                val existing = owners.putIfAbsent(normalize(alias), spec.name)
-                require(existing == null || existing == spec.name) {
-                    "Catalog alias '$alias' for tool '${spec.name}' collides with tool '$existing'"
-                }
-            }
-        }
-    }
 }
 
 object ToolSemanticsFfiMapper {

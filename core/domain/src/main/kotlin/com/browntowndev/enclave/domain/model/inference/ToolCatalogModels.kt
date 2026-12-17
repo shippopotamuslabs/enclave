@@ -7,6 +7,7 @@ data class ToolCatalogEntry(
     val requiredArguments: List<ToolArgumentHint> = emptyList(),
     val optionalArguments: List<ToolArgumentHint> = emptyList(),
     val categoryTags: List<String> = emptyList(),
+    val catalogAliases: List<String> = emptyList(),
 )
 
 data class ToolArgumentHint(

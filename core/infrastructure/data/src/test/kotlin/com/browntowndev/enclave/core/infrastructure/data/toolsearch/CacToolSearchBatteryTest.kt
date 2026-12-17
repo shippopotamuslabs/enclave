@@ -129,20 +129,7 @@ class CacToolSearchBatteryTest {
         }
 
     private companion object {
-        val CODING_NAMES =
-            setOf(
-                ToolDefinition.START_CODING_SESSION.name,
-                ToolDefinition.RUN_COMMAND.name,
-                ToolDefinition.READ_FILE.name,
-                ToolDefinition.WRITE_FILE.name,
-                ToolDefinition.EDIT_FILE.name,
-                ToolDefinition.LIST_PROCESSES.name,
-                ToolDefinition.READ_PROCESS_LOG.name,
-                ToolDefinition.KILL_PROCESS.name,
-                ToolDefinition.CODING_SESSION_STATUS.name,
-                ToolDefinition.SET_CODING_TODOS.name,
-                ToolDefinition.STOP_CODING_SESSION.name,
-            )
+        val CODING_NAMES = ToolDefinition.CODING_TOOL_NAMES.toSet()
 
         val BM25_CASES =
             listOf(
@@ -157,6 +144,11 @@ class CacToolSearchBatteryTest {
                 "current coding session status recover after context loss" to ToolDefinition.CODING_SESSION_STATUS.name,
                 "set the todo list full replacement task strings" to ToolDefinition.SET_CODING_TODOS.name,
                 "stop the remote coding session tear down the sandbox" to ToolDefinition.STOP_CODING_SESSION.name,
+                // ENC-971 natural phrasings (user vocabulary, BM25 at shipped thresholds)
+                "use the cloud coding environment to test something" to ToolDefinition.START_CODING_SESSION.name,
+                "start a session in the Enclave environment" to ToolDefinition.START_CODING_SESSION.name,
+                "run a build in a sandbox" to ToolDefinition.RUN_COMMAND.name,
+                "check on my remote coding session" to ToolDefinition.CODING_SESSION_STATUS.name,
             )
 
         val EMBEDDING_CASES =

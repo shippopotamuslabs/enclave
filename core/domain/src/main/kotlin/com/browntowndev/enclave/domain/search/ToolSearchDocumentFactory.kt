@@ -9,8 +9,9 @@ fun ToolCatalogEntry.toSearchDocument(): ToolSearchDocument {
         (requiredArguments.map { it.name } + optionalArguments.map { it.name })
             .joinToString(" ")
     val tags = categoryTags.joinToString(" ")
+    val aliases = catalogAliases.joinToString(" ")
     val searchableText =
-        listOf(name, description, argNames, tags)
+        listOf(name, description, argNames, tags, aliases)
             .filter { it.isNotBlank() }
             .joinToString(" ")
             .lowercase()

@@ -346,19 +346,6 @@ class ToolFfiMappersTest {
     }
 
     private companion object {
-        val CODING_NAMES =
-            setOf(
-                "start_coding_session",
-                "run_command",
-                "read_file",
-                "write_file",
-                "edit_file",
-                "list_processes",
-                "read_process_log",
-                "kill_process",
-                "coding_session_status",
-                "set_coding_todos",
-                "stop_coding_session",
-            )
+        val CODING_NAMES: Set<String> = ToolDefinition.CODING_TOOL_NAMES.toSet()
     }
 }
