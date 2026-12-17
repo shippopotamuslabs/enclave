@@ -209,7 +209,15 @@ private fun LocalModelConfigureSample() {
                     localModelEditor =
                         LocalModelEditorUiState(
                             configDraft =
-                                MockSettingsData.localModels[0].configurations[0].copy(isSystemPreset = false),
+                                MockSettingsData.localModels[0].configurations[0].copy(
+                                    isSystemPreset = false,
+                                    // ENC-977: long prompt so the seeded screen exposes
+                                    // single-line vs wrapped rendering of the preview field.
+                                    systemPrompt =
+                                        "You are a careful assistant who answers questions clearly and concisely. " +
+                                            "Always explain your reasoning step by step, cite sources when you can, " +
+                                            "and ask a clarifying question whenever the request is ambiguous or incomplete.",
+                                ),
                         ),
                 ),
             modelFormat = MODEL_FORMAT_GGUF,
