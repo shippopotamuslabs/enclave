@@ -5,6 +5,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
 import com.browntowndev.enclave.domain.model.inference.ToolSearchThresholds
+import com.browntowndev.enclave.domain.util.ToolDiscoveryInstruction
 import com.browntowndev.enclave.domain.search.ToolBm25Index
 import com.browntowndev.enclave.domain.search.ToolCosineSimilarity
 import com.browntowndev.enclave.domain.search.toSearchDocument
@@ -129,11 +130,14 @@ class CacToolSearchBatteryTest {
         }
 
     private companion object {
-        val CODING_NAMES = ToolDefinition.CODING_TOOL_NAMES.toSet()
+        val CODING_NAMES = ToolDefinition.CODING_TOOL_NAME_SET
 
         val BM25_CASES =
             listOf(
-                "start a remote coding session in a sandbox environment" to ToolDefinition.START_CODING_SESSION.name,
+                // ENC-974 named discovery query, shared with the prompt hint via
+                // ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY — the hint sends
+                // the model here first.
+                ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY to ToolDefinition.START_CODING_SESSION.name,
                 "run a shell command return stdout stderr exit code" to ToolDefinition.RUN_COMMAND.name,
                 "read a text file from the workspace relative path" to ToolDefinition.READ_FILE.name,
                 "write a text file creating or replacing its contents" to ToolDefinition.WRITE_FILE.name,

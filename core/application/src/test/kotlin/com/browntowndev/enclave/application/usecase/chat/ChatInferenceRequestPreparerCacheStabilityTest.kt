@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.domain.util.SystemClock
+import com.browntowndev.enclave.domain.util.ToolDiscoveryInstruction
 
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
@@ -16,6 +17,8 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -30,6 +33,7 @@ import com.browntowndev.enclave.application.services.chat.SearchToolPromptCompos
 import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -338,6 +342,147 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
                 toolCatalogTurn2,
                 toolCatalogTurn3,
                 "CSPC-MUTDEF-01: toolCatalogTurn2 must NOT equal toolCatalogTurn3 when using identity stub — proves stub is insufficient",
+            )
+        }
+
+    // ---------------------------------------------------------------------------
+    // ENC-974 — coding hint survives compaction and is cache-stable
+    // ---------------------------------------------------------------------------
+
+    private fun cacSettings(): SettingsData =
+        SettingsData(
+            searchEnabled = true,
+            tavilyKeyPresent = true,
+            cacConfig = CacConfig(daemonUrl = "https://daemon.example"),
+            cacPasswordPresent = true,
+        )
+
+    /**
+     * Compacted-chat fixture mirroring ChatHistoryRehydrator's output shape: the saved
+     * summary is prepended as a SYSTEM message ahead of the surviving history. The
+     * preparer receives that turn snapshot via historyMessages; its system prompt must
+     * still carry the coding hint (summaries contain no tool routing).
+     */
+    private fun compactedHistory(): List<Message> =
+        listOf(
+            Message(
+                id = MessageId("summary"),
+                chatId = ChatId("chat-1"),
+                role = Role.SYSTEM,
+                content = Content(text = "Summary of previous conversation:\nUser was refactoring a Kotlin module."),
+            ),
+            Message(
+                id = MessageId("user"),
+                chatId = ChatId("chat-1"),
+                role = Role.USER,
+                content = Content(text = "continue the build"),
+            ),
+        )
+
+    @Test
+    fun ENC974_compacted_chat_local_keeps_coding_hint_in_system_prompt_only() =
+        runTest {
+            val preparer =
+                buildPreparer(
+                    settings = cacSettings(),
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    activeModelProvider = fakeLocalModelProvider(),
+                )
+
+            val result =
+                preparer(
+                    prompt = "continue the build",
+                    chatId = ChatId("chat-1"),
+                    userMessageId = MessageId("user"),
+                    assistantMessageId = MessageId("assistant"),
+                    modelType = ModelType.FAST,
+                    historyMessages = compactedHistory(),
+                )
+
+            val systemPrompt = result.options.systemPrompt
+            assertTrue(
+                systemPrompt?.contains(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT) == true,
+                "ENC-974: compacted local chat system prompt must contain the coding hint",
+            )
+            assertTrue(
+                systemPrompt?.contains(ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY) == true,
+                "ENC-974: system prompt must contain the exact named discovery query",
+            )
+            assertFalse(
+                result.options.volatileTurnContext?.contains(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT) == true,
+                "ENC-974: hint must never appear in volatileTurnContext",
+            )
+        }
+
+    @Test
+    fun ENC974_compacted_chat_api_sdk_native_keeps_coding_hint_in_system_prompt_only() =
+        runTest {
+            val preparer =
+                buildPreparer(
+                    settings = cacSettings(),
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    activeModelProvider = fakeActiveModelProvider(),
+                )
+
+            val result =
+                preparer(
+                    prompt = "continue the build",
+                    chatId = ChatId("chat-1"),
+                    userMessageId = MessageId("user"),
+                    assistantMessageId = MessageId("assistant"),
+                    modelType = ModelType.FAST,
+                    historyMessages = compactedHistory(),
+                )
+
+            assertTrue(
+                result.options.systemPrompt?.contains(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT) == true,
+                "ENC-974: compacted SDK-native chat system prompt must contain the coding hint",
+            )
+            assertFalse(
+                result.options.volatileTurnContext?.contains(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT) == true,
+                "ENC-974: hint must never appear in volatileTurnContext",
+            )
+        }
+
+    @Test
+    fun ENC974_coding_hint_is_deterministic_across_turns() =
+        runTest {
+            val preparer =
+                buildPreparer(
+                    settings = cacSettings(),
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    activeModelProvider = fakeLocalModelProvider(),
+                )
+
+            val turn1 = invoke(preparer, "hello")
+            val turn2 = invoke(preparer, "hello again")
+
+            assertTrue(
+                turn1.options.systemPrompt?.contains(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT) == true,
+                "ENC-974: CAC-configured system prompt must contain the coding hint",
+            )
+            assertEquals(
+                turn1.options.systemPrompt,
+                turn2.options.systemPrompt,
+                "ENC-974: system prompts must be byte-identical across turns (hint carries no chat id/timestamp)",
+            )
+        }
+
+    @Test
+    fun ENC974_no_cac_no_coding_hint() =
+        runTest {
+            val preparer =
+                buildPreparer(
+                    settings = SettingsData(searchEnabled = true, tavilyKeyPresent = true),
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    activeModelProvider = fakeLocalModelProvider(),
+                )
+
+            val result = invoke(preparer, "hello")
+
+            assertFalse(
+                result.options.systemPrompt?.contains("remote coding environment") == true,
+                "ENC-974: without CAC the coding family is absent from the catalog, so no hint",
             )
         }
 

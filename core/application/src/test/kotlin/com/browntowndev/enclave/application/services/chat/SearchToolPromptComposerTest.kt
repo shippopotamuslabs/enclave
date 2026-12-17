@@ -6,6 +6,8 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
+import com.browntowndev.enclave.domain.util.ToolDiscoveryInstruction
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -343,6 +345,142 @@ class SearchToolPromptComposerTest {
         // — PSYCH_PROFILE never reaches it. Volatile context with no retrieved memories is null.
         val volatile = composer.composeVolatileTurnContext(retrievedMemories = emptyList())
         assertTrue(volatile == null || !volatile.contains("Avoids vulnerability."))
+    }
+
+    // ENC-974 — static coding hint on every generation path
+
+    @Test
+    fun `ENC-974 hint text pins the exact named discovery query`() {
+        assertTrue(
+            SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT.contains(
+                ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY,
+            ),
+        )
+        assertTrue(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT.contains("tool_discovery_tool"))
+        assertTrue(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT.contains("start_coding_session"))
+    }
+
+    @Test
+    fun `ENC-974 hint renders on envelope LiteRT and SDK-native in compact and non-compact modes`() {
+        val codingCatalog = ToolDefinition.CODING_TOOLS.map { it.catalogEntry() }
+        val cases =
+            listOf(
+                Triple(ToolCallStrategy.JSON_XML_ENVELOPE, false, "envelope"),
+                Triple(ToolCallStrategy.JSON_XML_ENVELOPE, true, "envelope compact"),
+                Triple(ToolCallStrategy.LITE_RT_NATIVE, false, "LiteRT"),
+                Triple(ToolCallStrategy.LITE_RT_NATIVE, true, "LiteRT compact"),
+                Triple(ToolCallStrategy.SDK_NATIVE, false, "SDK-native"),
+                Triple(ToolCallStrategy.SDK_NATIVE, true, "SDK-native compact"),
+            )
+
+        cases.forEach { (strategy, compact, label) ->
+            val prompt =
+                composer.compose(
+                    baseSystemPrompt = "Be concise.",
+                    toolCatalog = codingCatalog,
+                    activeTools = listOf(ToolDefinition.SEARCH_TOOLS),
+                    strategy = strategy,
+                    compactStaticPrompt = compact,
+                )
+
+            assertTrue(
+                prompt.contains(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT),
+                "$label prompt must contain the coding hint",
+            )
+            assertTrue(prompt.contains("# CODING TOOLS:"), "$label prompt must head the coding hint")
+            assertTrue(
+                prompt.contains(ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY),
+                "$label prompt must contain the exact named discovery query",
+            )
+        }
+    }
+
+    @Test
+    fun `ENC-974 hint is absent when the catalog has no coding tools`() {
+        val cases =
+            listOf(
+                Triple(ToolCallStrategy.JSON_XML_ENVELOPE, false, "envelope"),
+                Triple(ToolCallStrategy.JSON_XML_ENVELOPE, true, "envelope compact"),
+                Triple(ToolCallStrategy.LITE_RT_NATIVE, false, "LiteRT"),
+                Triple(ToolCallStrategy.SDK_NATIVE, false, "SDK-native"),
+                Triple(ToolCallStrategy.SDK_NATIVE, true, "SDK-native compact"),
+            )
+
+        cases.forEach { (strategy, compact, label) ->
+            val prompt =
+                composer.compose(
+                    baseSystemPrompt = "Be concise.",
+                    toolCatalog =
+                        listOf(
+                            catalogEntry("tool_discovery_tool", ToolDisclosureMode.PRELOADED),
+                            catalogEntry("web_search", ToolDisclosureMode.PRELOADED),
+                        ),
+                    activeTools = listOf(ToolDefinition.SEARCH_TOOLS, ToolDefinition.WEB_SEARCH),
+                    strategy = strategy,
+                    compactStaticPrompt = compact,
+                )
+
+            assertFalse(prompt.contains("remote coding environment"), "$label prompt must not contain the coding hint")
+            assertFalse(prompt.contains("# CODING TOOLS:"), "$label prompt must not head a coding block")
+        }
+    }
+
+    @Test
+    fun `ENC-974 hint renders when the catalog carries any coding family member`() {
+        val prompt =
+            composer.compose(
+                baseSystemPrompt = "Be concise.",
+                toolCatalog = listOf(ToolDefinition.RUN_COMMAND.catalogEntry()),
+                activeTools = listOf(ToolDefinition.SEARCH_TOOLS),
+                strategy = ToolCallStrategy.JSON_XML_ENVELOPE,
+            )
+
+        assertTrue(
+            prompt.contains("# CODING TOOLS:"),
+            "a non-start family member in the catalog must still gate the hint on",
+        )
+        assertTrue(prompt.contains(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT))
+    }
+
+    @Test
+    fun `ENC-974 hint never appears in volatile turn context`() {
+        val volatile =
+            composer.composeVolatileTurnContext(
+                retrievedMemories =
+                    listOf(
+                        Memory(category = MemoryCategory.FACTS, content = "User likes Kotlin.", createdAt = 0L, updatedAt = 0L),
+                    ),
+                retrievedSearchResults = "some results",
+            )
+
+        assertTrue(volatile != null && !volatile.contains(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT))
+        assertTrue(volatile != null && !volatile.contains("remote coding environment"))
+    }
+
+    @Test
+    fun `ENC-974 two composes produce identical hint blocks`() {
+        val codingCatalog = ToolDefinition.CODING_TOOLS.map { it.catalogEntry() }
+        val first =
+            composer.compose(
+                baseSystemPrompt = "Be concise.",
+                toolCatalog = codingCatalog,
+                activeTools = listOf(ToolDefinition.SEARCH_TOOLS),
+                strategy = ToolCallStrategy.JSON_XML_ENVELOPE,
+            )
+        val second =
+            composer.compose(
+                baseSystemPrompt = "Be concise.",
+                toolCatalog = codingCatalog,
+                activeTools = listOf(ToolDefinition.SEARCH_TOOLS),
+                strategy = ToolCallStrategy.JSON_XML_ENVELOPE,
+                currentChatId = "a-different-chat",
+            )
+
+        assertEquals(
+            first.substringAfter("# CODING TOOLS:"),
+            second.substringAfter("# CODING TOOLS:"),
+            "hint block must be static (no chat id or timestamp)",
+        )
     }
 
     private fun catalogEntry(

@@ -2,6 +2,7 @@ package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolSearchThresholds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -70,6 +71,45 @@ class ToolSessionActivationRegistryTest {
         registry.seedTurn(emptyList())
         registry.applySearchActivations((1..30).map { "tool_$it" }, chatId = null)
         assertEquals(ToolSearchThresholds.MAX_ACTIVATED_TOOLS_PER_SESSION, registry.orderedActiveNames().size)
+    }
+
+    // The registry is policy-free: ENC-974 family expansion lives in
+    // ToolDefinition.expandCodingFamily, applied by SearchToolsHostCoordinator
+    // (pinned in SearchToolsHostCoordinatorTest). Coding names activate here
+    // like any other name — no expansion, no special-casing.
+
+    @Test
+    fun applySearchActivations_coding_name_activates_without_expansion() {
+        val monotonic = FakeMonotonicToolActivationPort()
+        val registry = ToolSessionActivationRegistry(monotonicToolActivation = monotonic)
+        registry.seedTurn(listOf("tool_discovery_tool"))
+
+        registry.applySearchActivations(
+            listOf(ToolDefinition.START_CODING_SESSION.name),
+            ChatId("chat-coding"),
+        )
+
+        assertEquals(
+            listOf("tool_discovery_tool", ToolDefinition.START_CODING_SESSION.name),
+            registry.orderedActiveNames(),
+        )
+        assertEquals(
+            setOf(ToolDefinition.START_CODING_SESSION.name),
+            monotonic.activatedNames(ChatId("chat-coding")),
+        )
+    }
+
+    @Test
+    fun applySearchActivations_non_coding_does_not_expand() {
+        val registry = ToolSessionActivationRegistry()
+        registry.seedTurn(listOf("tool_discovery_tool"))
+
+        registry.applySearchActivations(listOf("web_search", "append_blocks"), chatId = null)
+
+        assertEquals(
+            listOf("tool_discovery_tool", "web_search", "append_blocks"),
+            registry.orderedActiveNames(),
+        )
     }
 
     @Test

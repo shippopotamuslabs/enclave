@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolSearchResult
+import com.browntowndev.enclave.domain.model.inference.ToolSearchThresholds
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -133,4 +134,120 @@ class SearchToolsHostCoordinatorTest {
         assertEquals("", input.query)
         assertEquals(1, input.limit)
     }
+
+    // ENC-974 — family expansion policy lives at the coordinator seam: the
+    // registry is generic, so discovery results are expanded here before
+    // they reach it. Both host loops (RustLoop, LiteRT) funnel through this
+    // coordinator, so these tests pin the end state for every host path.
+
+    private fun coordinatorActivating(activatedNames: List<String>): SearchToolsHostCoordinator {
+        val resolver =
+            FakeToolSearchResolverPort().apply {
+                resultOverride =
+                    ToolSearchResult(
+                        resultJson = """{"status":"ok","query":"coding","matches":[],"activated_tools":["""
+                            + activatedNames.joinToString(",") { "\"$it\"" } + """]""",
+                        activatedToolNames = activatedNames,
+                    )
+            }
+        return SearchToolsHostCoordinator(FakeEmbeddingEngine(), resolver)
+    }
+
+    private suspend fun executeDiscovery(
+        coordinator: SearchToolsHostCoordinator,
+        registry: ToolSessionActivationRegistry,
+        chatId: ChatId?,
+    ) = coordinator.execute(
+        SearchToolsHostInput(
+            query = "coding",
+            limit = 5,
+            toolCatalog = ToolSearchTestFixtures.bm25Catalog,
+            activationRegistry = registry,
+            providedIndex = ToolSearchTestFixtures.searchIndex(),
+            strategy = ToolCallStrategy.JSON_XML_ENVELOPE,
+            chatId = chatId,
+        ),
+    )
+
+    @Test
+    fun execute_start_coding_discovery_activates_and_persists_full_family() =
+        runTest {
+            val monotonic = FakeMonotonicToolActivationPort()
+            val registry = ToolSessionActivationRegistry(monotonicToolActivation = monotonic)
+            registry.seedTurn(listOf(ToolDefinition.SEARCH_TOOLS.name))
+            val coordinator = coordinatorActivating(listOf(ToolDefinition.START_CODING_SESSION.name))
+
+            executeDiscovery(coordinator, registry, ChatId("chat-coding"))
+
+            assertEquals(
+                listOf(ToolDefinition.SEARCH_TOOLS.name) + ToolDefinition.CODING_TOOL_NAMES,
+                registry.orderedActiveNames(),
+                "discovering start_coding_session must activate all 11 coding tools",
+            )
+            assertEquals(
+                ToolDefinition.CODING_TOOL_NAME_SET,
+                monotonic.activatedNames(ChatId("chat-coding")),
+                "expanded family must persist through the monotonic port",
+            )
+            assertEquals(11, ToolDefinition.CODING_TOOL_NAME_SET.size)
+        }
+
+    @Test
+    fun execute_coding_expansion_keeps_matched_names_first() =
+        runTest {
+            val registry = ToolSessionActivationRegistry()
+            registry.seedTurn(listOf(ToolDefinition.SEARCH_TOOLS.name))
+            val coordinator =
+                coordinatorActivating(
+                    listOf(ToolDefinition.RUN_COMMAND.name, ToolDefinition.START_CODING_SESSION.name),
+                )
+
+            executeDiscovery(coordinator, registry, null)
+
+            val names = registry.orderedActiveNames()
+            assertEquals(ToolDefinition.RUN_COMMAND.name, names[1])
+            assertEquals(ToolDefinition.START_CODING_SESSION.name, names[2])
+            assertEquals(
+                ToolDefinition.CODING_TOOL_NAME_SET,
+                names.drop(1).toSet(),
+                "all 11 coding names active after expansion",
+            )
+        }
+
+    @Test
+    fun execute_coding_expansion_truncates_at_cap_keeping_matched_first() =
+        runTest {
+            val registry = ToolSessionActivationRegistry()
+            val preload = (1..10).map { "preload_$it" }
+            registry.seedTurn(preload)
+            val coordinator = coordinatorActivating(listOf(ToolDefinition.START_CODING_SESSION.name))
+
+            executeDiscovery(coordinator, registry, null)
+
+            val names = registry.orderedActiveNames()
+            assertEquals(ToolSearchThresholds.MAX_ACTIVATED_TOOLS_PER_SESSION, names.size)
+            assertEquals(preload, names.take(preload.size))
+            assertEquals(
+                ToolDefinition.START_CODING_SESSION.name,
+                names[preload.size],
+                "start_coding_session (matched first) must survive truncation: $names",
+            )
+        }
+
+    @Test
+    fun execute_non_coding_discovery_does_not_expand() =
+        runTest {
+            val monotonic = FakeMonotonicToolActivationPort()
+            val registry = ToolSessionActivationRegistry(monotonicToolActivation = monotonic)
+            registry.seedTurn(listOf(ToolDefinition.SEARCH_TOOLS.name))
+            val coordinator = coordinatorActivating(listOf("append_blocks"))
+
+            executeDiscovery(coordinator, registry, ChatId("chat-plain"))
+
+            assertEquals(
+                listOf(ToolDefinition.SEARCH_TOOLS.name, "append_blocks"),
+                registry.orderedActiveNames(),
+            )
+            assertEquals(setOf("append_blocks"), monotonic.activatedNames(ChatId("chat-plain")))
+        }
 }

@@ -13,6 +13,11 @@ import com.browntowndev.enclave.application.port.inference.NoopMonotonicToolActi
  *
  * Provider wire names and LiteRT native tool providers both read [orderedActiveNames].
  * [applySearchActivations] persists to [MonotonicToolActivationPort] when [chatId] is set.
+ *
+ * This registry is policy-free: it only appends, de-duplicates, caps, and persists the
+ * names it is given. Family-expansion policy (ENC-974) lives in
+ * `ToolDefinition.expandCodingFamily` and is applied by `SearchToolsHostCoordinator`
+ * before names reach this registry.
  */
 class ToolSessionActivationRegistry(
     private val monotonicToolActivation: MonotonicToolActivationPort = NoopMonotonicToolActivationPort,

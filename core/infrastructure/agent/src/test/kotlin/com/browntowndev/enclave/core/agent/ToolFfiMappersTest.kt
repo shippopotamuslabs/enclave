@@ -346,6 +346,6 @@ class ToolFfiMappersTest {
     }
 
     private companion object {
-        val CODING_NAMES: Set<String> = ToolDefinition.CODING_TOOL_NAMES.toSet()
+        val CODING_NAMES: Set<String> = ToolDefinition.CODING_TOOL_NAME_SET
     }
 }

@@ -126,4 +126,71 @@ class CacCodingToolDefinitionTest {
                 .toList(),
         )
     }
+
+    // ENC-974 — canonical coding-family set, presence predicate, and expansion
+    // policy in ToolDefinition (single domain source; no consumer re-derives).
+
+    @Test
+    fun `coding tool name set mirrors the ordered family names`() {
+        assertEquals(ToolDefinition.CODING_TOOL_NAMES.toSet(), ToolDefinition.CODING_TOOL_NAME_SET)
+        assertEquals(ToolDefinition.CODING_TOOL_NAMES, ToolDefinition.CODING_TOOL_NAME_SET.toList())
+        assertEquals(11, ToolDefinition.CODING_TOOL_NAME_SET.size)
+    }
+
+    @Test
+    fun `hasCodingFamily is true for any family member and false otherwise`() {
+        assertTrue(ToolDefinition.hasCodingFamily(listOf(ToolDefinition.START_CODING_SESSION.name)))
+        assertTrue(ToolDefinition.hasCodingFamily(listOf(ToolDefinition.RUN_COMMAND.name)))
+        assertTrue(ToolDefinition.hasCodingFamily(listOf("web_search", ToolDefinition.KILL_PROCESS.name)))
+        assertTrue(ToolDefinition.hasCodingFamily(ToolDefinition.CODING_TOOL_NAME_SET))
+        assertFalse(ToolDefinition.hasCodingFamily(listOf("web_search", "append_blocks")))
+        assertFalse(ToolDefinition.hasCodingFamily(emptyList()))
+    }
+
+    @Test
+    fun `expandCodingFamily expands a single coding discovery to the full family`() {
+        assertEquals(
+            ToolDefinition.CODING_TOOL_NAMES,
+            ToolDefinition.expandCodingFamily(listOf(ToolDefinition.START_CODING_SESSION.name)),
+        )
+        val fromRun = ToolDefinition.expandCodingFamily(listOf(ToolDefinition.RUN_COMMAND.name))
+        assertEquals(ToolDefinition.RUN_COMMAND.name, fromRun.first())
+        assertEquals(
+            ToolDefinition.CODING_TOOL_NAMES.filterNot { it == ToolDefinition.RUN_COMMAND.name },
+            fromRun.drop(1),
+        )
+        assertEquals(ToolDefinition.CODING_TOOL_NAME_SET, fromRun.toSet())
+    }
+
+    @Test
+    fun `expandCodingFamily keeps matched names first then remaining family in order`() {
+        val expanded =
+            ToolDefinition.expandCodingFamily(
+                listOf(ToolDefinition.RUN_COMMAND.name, ToolDefinition.START_CODING_SESSION.name),
+            )
+        assertEquals(ToolDefinition.RUN_COMMAND.name, expanded[0])
+        assertEquals(ToolDefinition.START_CODING_SESSION.name, expanded[1])
+        assertEquals(ToolDefinition.CODING_TOOL_NAME_SET, expanded.toSet())
+        assertEquals(
+            ToolDefinition.CODING_TOOL_NAMES.filterNot {
+                it == ToolDefinition.RUN_COMMAND.name || it == ToolDefinition.START_CODING_SESSION.name
+            },
+            expanded.drop(2),
+        )
+    }
+
+    @Test
+    fun `expandCodingFamily passes non-coding activations through unchanged`() {
+        val names = listOf("web_search", "append_blocks")
+        assertEquals(names, ToolDefinition.expandCodingFamily(names))
+        assertEquals(emptyList<String>(), ToolDefinition.expandCodingFamily(emptyList()))
+    }
+
+    @Test
+    fun `expandCodingFamily is idempotent on the full family`() {
+        val full = ToolDefinition.CODING_TOOL_NAMES
+        assertEquals(full, ToolDefinition.expandCodingFamily(full))
+        val once = ToolDefinition.expandCodingFamily(listOf(ToolDefinition.START_CODING_SESSION.name))
+        assertEquals(once, ToolDefinition.expandCodingFamily(once))
+    }
 }
