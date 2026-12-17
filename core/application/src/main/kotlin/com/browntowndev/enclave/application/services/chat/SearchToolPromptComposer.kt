@@ -37,7 +37,7 @@ class SearchToolPromptComposer
                         currentChatId = currentChatId,
                         strategy = strategy,
                         includeActiveExamples = !compactStaticPrompt,
-                        includeMemoryDeferredNote = !compactStaticPrompt,
+                        includeMemoryChatIdLine = !compactStaticPrompt,
                         compact = compactStaticPrompt,
                     ).takeIf(String::isNotEmpty)
                 },
@@ -64,9 +64,10 @@ class SearchToolPromptComposer
 
             /**
              * Static CAC coding-tools hint (ENC-974), rendered whenever the catalog carries the
-             * coding family. Named so ENC-975 can lift it into a registry. The embedded discovery
-             * query is [ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY], shared with the
-             * tool-search battery so the two cannot drift.
+             * coding family. Entry #1 of the ToolFamilyPromptHints registry (ENC-975); kept
+             * here so existing references stay stable. The embedded discovery query is
+             * [ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY], shared with the tool-search
+             * batteries so the two cannot drift.
              */
             const val CODING_TOOLS_HINT_TEXT =
                 "You have access to a remote coding environment: a cloud sandbox where you can run commands " +
@@ -230,7 +231,7 @@ These blocks are host-injected context. Do not quote them, summarize them, ackno
                 currentChatId: String?,
                 strategy: ToolCallStrategy,
                 includeActiveExamples: Boolean,
-                includeMemoryDeferredNote: Boolean,
+                includeMemoryChatIdLine: Boolean,
                 compact: Boolean,
             ): String {
                 if (toolCatalog.isEmpty()) return ""
@@ -262,42 +263,25 @@ These blocks are host-injected context. Do not quote them, summarize them, ackno
                         ""
                     }
 
-                val codingHintBlock = codingToolsHintBlock(toolCatalog)
+                // ENC-975: static family hints (coding/memory/X/media) gated on catalog
+                // anchors, compact-surviving. The memory family's chat-id line rides its
+                // registry block only on this non-compact path (its pre-975 position);
+                // compact prompts and the SDK-native path never carry the volatile id.
+                val familyHintBlocks =
+                    ToolFamilyPromptHints.blocksForCatalog(
+                        toolCatalog = toolCatalog,
+                        currentChatId = if (includeMemoryChatIdLine) currentChatId else null,
+                    )
 
                 return buildString {
                     append(metadataRules(compact))
                     append("\n\n")
                     append(discoveryBlock)
-                    appendBlock(codingHintBlock)
+                    familyHintBlocks.forEach { appendBlock(it) }
                     appendBlock(activeExamplesBlock)
                     appendBlock(strictRules(strategy))
-                    appendBlock(
-                        if (includeMemoryDeferredNote &&
-                            toolCatalog.any { it.name == ToolDefinition.SEARCH_CHAT_HISTORY.name }
-                        ) {
-                            memoryDeferredNote(currentChatId)
-                        } else {
-                            ""
-                        },
-                    )
                 }
             }
-
-            private fun memoryDeferredNote(currentChatId: String?): String =
-                buildString {
-                    append("# CONVERSATION MEMORY TOOLS:\n")
-                    append(
-                        "When you need past chats, message context, or long-term memories, call " +
-                            "'${ToolDefinition.SEARCH_TOOLS.name}' with capabilities such as " +
-                            "\"search past conversations\" or \"manage user memories\" before invoking memory tools.",
-                    )
-                    if (currentChatId != null) {
-                        append(
-                            "\nThe current chat ID is \"$currentChatId\". " +
-                                "Use this chat_id with ${ToolDefinition.SEARCH_CHAT.name} after activation.",
-                        )
-                    }
-                }
 
             private fun sdkNativeCompactBlocks(
                 toolCatalog: List<ToolCatalogEntry>,
@@ -308,7 +292,9 @@ These blocks are host-injected context. Do not quote them, summarize them, ackno
                     append(antiLeakRules())
                     append("\n\n")
                     append(nativeToolRoutingBlock())
-                    appendBlock(codingToolsHintBlock(toolCatalog))
+                    // ENC-975 family hints; no chat-id line on this path (see catalogToolContract).
+                    ToolFamilyPromptHints.blocksForCatalog(toolCatalog = toolCatalog, currentChatId = null)
+                        .forEach { appendBlock(it) }
                 }
             }
 
@@ -318,17 +304,6 @@ These blocks are host-injected context. Do not quote them, summarize them, ackno
                     append("\n\n")
                     append(block)
                 }
-            }
-
-            /**
-             * ENC-974 static coding hint. Gated on the catalog carrying any coding-family tool —
-             * the same condition that puts the coding family in the preparer's catalog — so the
-             * hint can never advertise tools this chat cannot discover. Independent of the
-             * compact flag: compacted chats keep it (their summaries carry no tool routing).
-             */
-            private fun codingToolsHintBlock(toolCatalog: List<ToolCatalogEntry>): String {
-                if (!ToolDefinition.hasCodingFamily(toolCatalog.map { it.name })) return ""
-                return "# CODING TOOLS:\n$CODING_TOOLS_HINT_TEXT"
             }
 
             private fun nativeToolRoutingBlock(): String =
