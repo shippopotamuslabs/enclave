@@ -35,6 +35,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
+import com.browntowndev.enclave.domain.model.inference.ToolFamilyPromptHints
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
 import com.browntowndev.enclave.domain.model.inference.WebSearchParams
 import com.browntowndev.enclave.domain.model.inference.XGetThreadParams
@@ -42,7 +43,6 @@ import com.browntowndev.enclave.domain.model.memory.MemoryRetrievalPolicy
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
 import com.browntowndev.enclave.domain.util.SearchIntentPolicy
-import com.browntowndev.enclave.domain.util.ToolFamilyPromptHints
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.domain.util.ParseOutcome
 import com.browntowndev.enclave.domain.util.WebSearchResultParser

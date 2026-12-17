@@ -4,9 +4,10 @@ import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
+import com.browntowndev.enclave.domain.model.inference.ToolFamilyPromptHints
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
-import com.browntowndev.enclave.domain.util.ToolFamilyPromptHints
+import java.util.Locale
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -144,7 +145,7 @@ class ToolFamilyPromptHintsTest {
         ).forEach { (strategy, compact, label) ->
             val prompt = compose(offCatalog, strategy, compact)
             ToolFamilyPromptHints.ALL.forEach { hint ->
-                assertFalse(prompt.contains(hint.heading), "$label must not contain ${hint.heading} when gated off")
+                assertFalse(prompt.contains(heading(hint.id)), "$label must not contain ${heading(hint.id)} when gated off")
             }
         }
     }
@@ -162,7 +163,7 @@ class ToolFamilyPromptHintsTest {
             )
         assertTrue(volatile != null)
         listOf(
-            *ToolFamilyPromptHints.ALL.map { it.heading }.toTypedArray(),
+            *ToolFamilyPromptHints.ALL.map { heading(it.id) }.toTypedArray(),
             "remote coding environment",
             "search your tools for ${ToolFamilyPromptHints.MEMORY_ACTIVATION_TERMS.first()}",
             ToolFamilyPromptHints.X_ACTIVATION_TERMS.first(),
@@ -173,7 +174,7 @@ class ToolFamilyPromptHintsTest {
     }
 
     private fun heading(familyId: String): String =
-        ToolFamilyPromptHints.ALL.first { it.id == familyId }.heading
+        "# " + ToolFamilyPromptHints.ALL.first { it.id == familyId }.title.uppercase(Locale.ROOT) + ":"
 
     private fun compose(
         catalog: List<ToolCatalogEntry>,

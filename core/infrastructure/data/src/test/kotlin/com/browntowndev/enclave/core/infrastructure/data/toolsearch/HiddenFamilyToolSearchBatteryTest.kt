@@ -3,11 +3,11 @@ package com.browntowndev.enclave.core.infrastructure.data.toolsearch
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.core.infrastructure.data.repository.MediaToolDefinitionFactoryImpl
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import com.browntowndev.enclave.domain.model.inference.ToolFamilyPromptHints
 import com.browntowndev.enclave.domain.model.media.AspectRatio
 import com.browntowndev.enclave.domain.model.media.GenerationQuality
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
 import com.browntowndev.enclave.domain.util.ToolDiscoveryInstruction
-import com.browntowndev.enclave.domain.util.ToolFamilyPromptHints
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 

@@ -1,7 +1,6 @@
-package com.browntowndev.enclave.domain.util
+package com.browntowndev.enclave.domain.model.inference
 
-import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
-import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import com.browntowndev.enclave.domain.util.ToolDiscoveryInstruction
 
 /**
  * One tool family's static system-prompt hint (ENC-975).
@@ -20,10 +19,22 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
  */
 data class ToolFamilyPromptHint(
     val id: String,
-    val heading: String,
+    val title: String,
     val anchorToolNames: List<String>,
     val activationTerms: List<String>,
     val renderHintText: (presentAnchorNames: Set<String>) -> String,
+)
+
+/**
+ * One rendered family hint for a catalog: the family's semantic [title]
+ * and its rendered [text], with no presentation formatting applied. The
+ * prompt composer formats the heading line when it joins the block into
+ * the system prompt.
+ */
+data class ToolFamilyHintBlock(
+    val familyId: String,
+    val title: String,
+    val text: String,
 )
 
 /**
@@ -127,7 +138,7 @@ object ToolFamilyPromptHints {
         listOf(
             ToolFamilyPromptHint(
                 id = CODING_FAMILY_ID,
-                heading = "# CODING TOOLS:",
+                title = "Coding tools",
                 // Full family as anchors: any coding member in the catalog gates the hint
                 // on, exactly ToolDefinition.hasCodingFamily (CODING_TOOL_NAME_SET).
                 anchorToolNames = ToolDefinition.CODING_TOOL_NAMES,
@@ -136,21 +147,21 @@ object ToolFamilyPromptHints {
             ),
             ToolFamilyPromptHint(
                 id = MEMORY_FAMILY_ID,
-                heading = "# CONVERSATION MEMORY TOOLS:",
+                title = "Conversation memory tools",
                 anchorToolNames = MEMORY_TOOL_NAMES,
                 activationTerms = MEMORY_ACTIVATION_TERMS,
                 renderHintText = { MEMORY_HINT_TEXT },
             ),
             ToolFamilyPromptHint(
                 id = X_FAMILY_ID,
-                heading = "# X COMPANION TOOLS:",
+                title = "X companion tools",
                 anchorToolNames = X_COMPANION_TOOL_NAMES,
                 activationTerms = X_ACTIVATION_TERMS,
                 renderHintText = { X_HINT_TEXT },
             ),
             ToolFamilyPromptHint(
                 id = MEDIA_FAMILY_ID,
-                heading = "# MEDIA GENERATION TOOLS:",
+                title = "Media generation tools",
                 anchorToolNames = MEDIA_TOOL_NAMES,
                 activationTerms = MEDIA_ACTIVATION_TERMS,
                 renderHintText = { presentAnchorNames -> mediaHintText(presentAnchorNames) },
@@ -158,18 +169,18 @@ object ToolFamilyPromptHints {
         )
 
     /** Rendered hint blocks for every family gated on by [toolCatalog], in registry order. */
-    fun blocksForCatalog(toolCatalog: List<ToolCatalogEntry>): List<String> {
+    fun blocksForCatalog(toolCatalog: List<ToolCatalogEntry>): List<ToolFamilyHintBlock> {
         val catalogNames = toolCatalog.mapTo(mutableSetOf()) { it.name }
         return ALL.mapNotNull { hint ->
             val presentAnchors = hint.anchorToolNames.filter { it in catalogNames }.toSet()
             if (presentAnchors.isEmpty()) {
                 null
             } else {
-                buildString {
-                    append(hint.heading)
-                    append("\n")
-                    append(hint.renderHintText(presentAnchors))
-                }
+                ToolFamilyHintBlock(
+                    familyId = hint.id,
+                    title = hint.title,
+                    text = hint.renderHintText(presentAnchors),
+                )
             }
         }
     }

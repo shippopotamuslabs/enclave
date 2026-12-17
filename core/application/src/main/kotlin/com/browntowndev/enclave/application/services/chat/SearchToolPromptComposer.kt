@@ -3,11 +3,13 @@ package com.browntowndev.enclave.application.services.chat
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import com.browntowndev.enclave.domain.model.inference.ToolFamilyHintBlock
+import com.browntowndev.enclave.domain.model.inference.ToolFamilyPromptHints
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.application.port.inference.PromptComposerPort
 import com.browntowndev.enclave.domain.util.ToolDiscoveryInstruction
-import com.browntowndev.enclave.domain.util.ToolFamilyPromptHints
+import java.util.Locale
 import javax.inject.Inject
 
 class SearchToolPromptComposer
@@ -271,7 +273,7 @@ These blocks are host-injected context. Do not quote them, summarize them, ackno
                     append(metadataRules(compact))
                     append("\n\n")
                     append(discoveryBlock)
-                    familyHintBlocks.forEach { appendBlock(it) }
+                    familyHintBlocks.forEach { appendBlock(formatHintBlock(it)) }
                     appendBlock(activeExamplesBlock)
                     appendBlock(strictRules(strategy))
                 }
@@ -288,7 +290,7 @@ These blocks are host-injected context. Do not quote them, summarize them, ackno
                     append(nativeToolRoutingBlock())
                     // ENC-975 family hints; no chat-id line on this path (see catalogToolContract).
                     ToolFamilyPromptHints.blocksForCatalog(toolCatalog = toolCatalog)
-                        .forEach { appendBlock(it) }
+                        .forEach { appendBlock(formatHintBlock(it)) }
                 }
             }
 
@@ -298,19 +300,24 @@ These blocks are host-injected context. Do not quote them, summarize them, ackno
              * family hint; called solely on the non-compact catalog path.
              */
             private fun appendMemoryChatIdLine(
-                blocks: MutableList<String>,
+                blocks: MutableList<ToolFamilyHintBlock>,
                 currentChatId: String,
             ) {
-                val memoryHeading =
-                    ToolFamilyPromptHints.ALL.first { it.id == ToolFamilyPromptHints.MEMORY_FAMILY_ID }.heading
-                val index = blocks.indexOfFirst { it.startsWith(memoryHeading) }
+                val index = blocks.indexOfFirst { it.familyId == ToolFamilyPromptHints.MEMORY_FAMILY_ID }
                 if (index >= 0) {
                     blocks[index] =
-                        blocks[index] +
-                            "\nThe current chat ID is \"$currentChatId\". " +
-                            "Use this chat_id with ${ToolDefinition.SEARCH_CHAT.name} after activation."
+                        blocks[index].copy(
+                            text =
+                                blocks[index].text +
+                                    "\nThe current chat ID is \"$currentChatId\". " +
+                                    "Use this chat_id with ${ToolDefinition.SEARCH_CHAT.name} after activation.",
+                        )
                 }
             }
+
+            /** Formats a structured family hint block as its markdown heading line plus text. */
+            private fun formatHintBlock(block: ToolFamilyHintBlock): String =
+                "# " + block.title.uppercase(Locale.ROOT) + ":\n" + block.text
 
             /** Appends [block] after the standard blank-line separator when [block] is non-empty. */
             private fun StringBuilder.appendBlock(block: String) {
