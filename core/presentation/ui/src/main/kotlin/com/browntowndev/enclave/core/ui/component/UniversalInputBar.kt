@@ -300,16 +300,43 @@ fun UniversalInputBar(
 }
 
 /**
+ * Semantic tint role for [StandardTrailingAction] — the ENC-976 all-naked
+ * composer tint policy, encoded once here instead of as raw colors at each
+ * call site. [StandardTrailingAction] resolves the role against
+ * [MaterialTheme.colorScheme]; disabled actions always fall back to the
+ * resting color at the standard disabled alpha, whatever the role.
+ */
+enum class StandardTrailingActionTint {
+    /** Whitish onSurface — resting actions (mic, expand). */
+    Resting,
+
+    /** Primary — the send action and the enabled live-voice action (primary marks primary/active actions under the §2 bar rule). */
+    Primary,
+
+    /** Error — the stop action while recording or generating. */
+    Error,
+}
+
+/** Resolves a [StandardTrailingActionTint] role to the icon tint for the current enabled state. */
+@Composable
+private fun StandardTrailingActionTint.resolvedIconTint(enabled: Boolean): Color {
+    val colorScheme = MaterialTheme.colorScheme
+    if (!enabled) return colorScheme.onSurface.copy(alpha = 0.38f)
+    return when (this) {
+        StandardTrailingActionTint.Resting -> colorScheme.onSurface
+        StandardTrailingActionTint.Primary -> colorScheme.primary
+        StandardTrailingActionTint.Error -> colorScheme.error
+    }
+}
+
+/**
  * Naked trailing action for [UniversalInputBar]'s trailingAction slot
  * (send / mic / stop / live-voice / expand). Sean's all-naked composer call
  * (ENC-976, Dec 16 2026, chosen from rendered mockups) retired the last
  * composer container exception: these actions draw NO container — no fill,
  * no border, no shadow — and the icon tint alone carries the state.
- * Resting actions (mic, expand) use the whitish onSurface tint; callers
- * pass [contentColor] = primary for the send action and the enabled
- * live-voice action (primary marks primary/active actions under the §2
- * bar rule) and error for the recording/generating stop action. Disabled
- * actions keep the standard disabled alpha via [disabledContentColor].
+ * Callers pick a semantic [StandardTrailingActionTint] role; the tint
+ * policy itself lives in this component, not at the call sites.
  *
  * This is the composer member of the bar-icon family: the same naked
  * treatment as `EnclaveIconButton`'s default, at the larger
@@ -322,8 +349,7 @@ fun StandardTrailingAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    contentColor: Color = MaterialTheme.colorScheme.onSurface,
-    disabledContentColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+    tint: StandardTrailingActionTint = StandardTrailingActionTint.Resting,
     description: String? = null,
 ) {
     EnclaveIconButton(
@@ -334,7 +360,7 @@ fun StandardTrailingAction(
         enabled = enabled,
         size = EnclaveNeoTokens.trailingActionSize,
         backgroundColor = null,
-        iconTint = if (enabled) contentColor else disabledContentColor,
+        iconTint = tint.resolvedIconTint(enabled),
     )
 }
 
@@ -349,8 +375,7 @@ fun StandardTrailingAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    contentColor: Color = MaterialTheme.colorScheme.onSurface,
-    disabledContentColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+    tint: StandardTrailingActionTint = StandardTrailingActionTint.Resting,
     description: String? = null,
 ) {
     EnclaveIconButton(
@@ -361,7 +386,7 @@ fun StandardTrailingAction(
         enabled = enabled,
         size = EnclaveNeoTokens.trailingActionSize,
         backgroundColor = null,
-        iconTint = if (enabled) contentColor else disabledContentColor,
+        iconTint = tint.resolvedIconTint(enabled),
     )
 }
 
@@ -503,14 +528,14 @@ fun UniversalVoiceTrailingAction(
                 val enabled = stopEnabled || micEnabled || sendEnabled
 
                 // Naked treatment (ENC-976): no container carries the state,
-                // so the icon tint does — error for the stop action while
-                // recording/generating, primary for the send action, whitish
-                // onSurface for the resting mic.
-                val iconTint =
+                // so the icon tint does — the role picks error for the stop
+                // action while recording/generating, primary for send, and
+                // resting for the mic; StandardTrailingAction resolves it.
+                val tintRole =
                     when {
-                        isRecording || isGenerating -> MaterialTheme.colorScheme.error
-                        sending -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.onSurface
+                        isRecording || isGenerating -> StandardTrailingActionTint.Error
+                        sending -> StandardTrailingActionTint.Primary
+                        else -> StandardTrailingActionTint.Resting
                     }
 
                 val description =
@@ -536,7 +561,7 @@ fun UniversalVoiceTrailingAction(
                     },
                     icon = icon,
                     enabled = enabled,
-                    contentColor = iconTint,
+                    tint = tintRole,
                     description = description,
                 )
             }
@@ -556,9 +581,9 @@ fun UniversalVoiceTrailingAction(
                         icon = Icons.Default.GraphicEq,
                         enabled = isLiveVoiceEnabled,
                         // Enabled live voice is the active-state case of the
-                        // §2 bar rule: primary icon tint, still naked
+                        // §2 bar rule: the Primary role, still naked
                         // (ENC-976). Disabled keeps the standard alpha.
-                        contentColor = MaterialTheme.colorScheme.primary,
+                        tint = StandardTrailingActionTint.Primary,
                         description = "Live voice",
                     )
                 }
