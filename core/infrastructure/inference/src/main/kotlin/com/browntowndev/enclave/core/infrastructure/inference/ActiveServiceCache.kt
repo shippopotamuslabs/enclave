@@ -3,20 +3,22 @@ package com.browntowndev.enclave.core.infrastructure.inference
 import com.browntowndev.enclave.application.port.inference.LlmInferencePort
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * The factory's active-service cache (ENC-795): owns the identity and
  * service maps plus the mutex that guards them, so collaborators receive
  * this cache instead of the factory's live mutable maps and lock. The maps
- * are exposed read/write only through this type; [InferenceFactoryImpl]
- * keeps field aliases to the same map instances for its reflective test
- * surface.
+ * and the mutex are private: all access goes through the accessor methods
+ * below, and compound operations that must run under the lock go through
+ * [withLock], inside which callers use only the non-locking accessors.
  */
-internal class ActiveServiceCache(
-    val activeIdentities: MutableMap<ModelType, ServiceIdentity> = mutableMapOf(),
-    val activeServices: MutableMap<ModelType, LlmInferencePort> = mutableMapOf(),
-) {
-    val mutex: Mutex = Mutex()
+internal class ActiveServiceCache {
+    private val activeIdentities: MutableMap<ModelType, ServiceIdentity> = mutableMapOf()
+    private val activeServices: MutableMap<ModelType, LlmInferencePort> = mutableMapOf()
+    private val mutex: Mutex = Mutex()
+
+    suspend fun <T> withLock(block: suspend () -> T): T = mutex.withLock { block() }
 
     fun identityFor(modelType: ModelType): ServiceIdentity? = activeIdentities[modelType]
 

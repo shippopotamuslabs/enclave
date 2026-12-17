@@ -176,10 +176,13 @@ class ByokModelOnPresetInferenceTest {
         )
 
     private fun readActiveApiModelId(): String {
-        val identitiesField = InferenceFactoryImpl::class.java.getDeclaredField("activeIdentities")
+        val cacheField = InferenceFactoryImpl::class.java.getDeclaredField("activeCache")
+        cacheField.isAccessible = true
+        val cache = cacheField.get(factory)
+        val identitiesField = cache.javaClass.getDeclaredField("activeIdentities")
         identitiesField.isAccessible = true
         @Suppress("UNCHECKED_CAST")
-        val identities = identitiesField.get(factory) as Map<ModelType, Any>
+        val identities = identitiesField.get(cache) as Map<ModelType, Any>
         val identity = identities.getValue(ModelType.MAIN)
         return identityModelId(identity)
     }

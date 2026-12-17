@@ -51,7 +51,6 @@ import javax.inject.Inject
 import javax.inject.Provider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -104,14 +103,9 @@ class InferenceFactoryImpl
             private const val TAG = "InferenceFactory"
         }
 
-        // The cache owns these maps and the mutex guarding them; the factory
-        // creates the maps and hands them to the cache, so these fields and
-        // the cache's properties are the same instances (the
-        // activeIdentities field name is part of the reflective test
-        // surface).
-        private val activeIdentities = mutableMapOf<ModelType, ServiceIdentity>()
-        private val activeServices = mutableMapOf<ModelType, LlmInferencePort>()
-        private val activeCache = ActiveServiceCache(activeIdentities, activeServices)
+        // The cache creates and owns its maps and the mutex guarding them;
+        // the factory holds only the cache instance.
+        private val activeCache = ActiveServiceCache()
 
         private val apiAssignmentResolver =
             ApiAssignmentResolver(
@@ -420,9 +414,9 @@ class InferenceFactoryImpl
                     resolvedBaseUrl = resolvedBaseUrl,
                 )
 
-            return activeCache.mutex.withLock {
-                if (activeCache.activeIdentities[modelType] == requestedIdentity) {
-                    return@withLock requireNotNull(activeCache.activeServices[modelType]) {
+            return activeCache.withLock {
+                if (activeCache.identityFor(modelType) == requestedIdentity) {
+                    return@withLock requireNotNull(activeCache.serviceFor(modelType)) {
                         "Active service for $modelType was checked present above"
                     }
                 }

@@ -7,7 +7,6 @@ import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.sync.withLock
 
 /**
  * Local (on-device) service resolution for [InferenceFactoryImpl]: slot
@@ -146,9 +145,9 @@ internal class LocalInferenceServiceResolver(
         requestedIdentity: ServiceIdentity.Local,
         extension: String,
     ): LlmInferencePort =
-        cache.mutex.withLock {
-            if (cache.activeIdentities[slot] == requestedIdentity) {
-                return@withLock requireNotNull(cache.activeServices[slot]) {
+        cache.withLock {
+            if (cache.identityFor(slot) == requestedIdentity) {
+                return@withLock requireNotNull(cache.serviceFor(slot)) {
                     "Active service for $slot was checked present above"
                 }
             }
@@ -157,7 +156,7 @@ internal class LocalInferenceServiceResolver(
             val existingEntry = cache.findEntryByIdentity(requestedIdentity)
             if (existingEntry != null) {
                 val existingService =
-                    requireNotNull(cache.activeServices[existingEntry.key]) {
+                    requireNotNull(cache.serviceFor(existingEntry.key)) {
                         "Active service for the existing identity was checked present above"
                     }
                 cache.removeServiceFor(slot)
