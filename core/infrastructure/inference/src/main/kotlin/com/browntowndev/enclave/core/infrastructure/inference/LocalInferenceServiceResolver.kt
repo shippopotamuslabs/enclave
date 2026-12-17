@@ -82,7 +82,7 @@ internal class LocalInferenceServiceResolver(
         val filename = asset.metadata.localFileName
         val extension = filename.substringAfterLast('.', "")
         val requestedIdentity =
-            FactoryServiceIdentity.Local(
+            InferenceFactoryImpl.ServiceIdentity.Local(
                 modelSha256 = asset.metadata.sha256,
                 extension = extension,
             )
@@ -110,7 +110,7 @@ internal class LocalInferenceServiceResolver(
             // Enforce single local engine constraint to prevent OOM
             val localIdentitiesToClose =
                 activeIdentities
-                    .filterValues { it is FactoryServiceIdentity.Local }
+                    .filterValues { it is InferenceFactoryImpl.ServiceIdentity.Local }
                     .keys
                     .toList()
             localIdentitiesToClose.forEach { key ->
@@ -190,7 +190,7 @@ internal class LocalInferenceServiceResolver(
         val filename = asset.metadata.localFileName
         val extension = filename.substringAfterLast('.', "")
         val requestedIdentity =
-            FactoryServiceIdentity.Local(
+            InferenceFactoryImpl.ServiceIdentity.Local(
                 modelSha256 = asset.metadata.sha256,
                 extension = extension,
             )
@@ -218,7 +218,7 @@ internal class LocalInferenceServiceResolver(
             // Enforce single local engine constraint to prevent OOM
             val localIdentitiesToClose =
                 activeIdentities
-                    .filterValues { it is FactoryServiceIdentity.Local }
+                    .filterValues { it is InferenceFactoryImpl.ServiceIdentity.Local }
                     .keys
                     .toList()
             localIdentitiesToClose.forEach { key ->

@@ -155,8 +155,8 @@ internal class ApiInferenceServiceBuilder(
         apiKey: String,
         requestHeaders: Map<String, String>,
         resolvedBaseUrl: String?,
-    ): FactoryServiceIdentity.Api =
-        FactoryServiceIdentity.Api(
+    ): InferenceFactoryImpl.ServiceIdentity.Api =
+        InferenceFactoryImpl.ServiceIdentity.Api(
             modelType = modelType,
             configId = apiConfig.id,
             credentialsId = apiCredentials.id,
