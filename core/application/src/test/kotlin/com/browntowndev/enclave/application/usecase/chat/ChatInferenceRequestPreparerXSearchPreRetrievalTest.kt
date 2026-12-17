@@ -25,7 +25,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.XGetThreadParams
 import com.browntowndev.enclave.domain.model.inference.XSearchParams
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.services.chat.SearchToolPromptComposer
+import com.browntowndev.enclave.core.testing.FakePromptComposer
 import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -39,7 +39,7 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
     private lateinit var messageRepository: FakeMessagePort
     private lateinit var memoriesRepository: FakeMemoriesPort
     private lateinit var embeddingEnginePort: FakeEmbeddingEngine
-    private val promptComposer = SearchToolPromptComposer()
+    private val promptComposer = FakePromptComposer()
     private lateinit var searchIntentClassifier: FakeSearchIntentClassifier
     private lateinit var toolExecutor: FakeToolExecutor
     private lateinit var toolArgumentsCodecPort: FakeToolArgumentsCodecPort

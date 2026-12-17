@@ -3,7 +3,7 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.domain.util.SystemClock
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.services.chat.SearchToolPromptComposer
+import com.browntowndev.enclave.core.testing.FakePromptComposer
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
@@ -481,7 +481,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
                 FakeEmbeddingEngine().apply {
                     uniformEmbedding = ToolSearchTestFixtures.genericTestEmbedding()
                 },
-            promptComposer = SearchToolPromptComposer(),
+            promptComposer = FakePromptComposer(),
             defaultModelRepository = FakeDefaultModelPort(),
             mediaProviderRepository = FakeMediaProviderPort(),
             mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),

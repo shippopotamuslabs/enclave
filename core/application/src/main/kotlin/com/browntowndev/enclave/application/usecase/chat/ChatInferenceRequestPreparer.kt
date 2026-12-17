@@ -35,6 +35,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
+import com.browntowndev.enclave.domain.model.inference.ToolFamily
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
 import com.browntowndev.enclave.domain.model.inference.WebSearchParams
 import com.browntowndev.enclave.domain.model.inference.XGetThreadParams
@@ -42,7 +43,6 @@ import com.browntowndev.enclave.domain.model.memory.MemoryRetrievalPolicy
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
 import com.browntowndev.enclave.domain.util.SearchIntentPolicy
-import com.browntowndev.enclave.domain.util.ToolFamilyPromptHints
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.domain.util.ParseOutcome
 import com.browntowndev.enclave.domain.util.WebSearchResultParser
@@ -353,20 +353,20 @@ class ChatInferenceRequestPreparer(
                 add(ToolDefinition.SEARCH_CURRENT_ARTIFACT)
                 if (xSearchConfigured) {
                     add(ToolDefinition.X_SEARCH)
-                    // X companions from the domain family registry anchor list (ENC-975);
+                    // X companions from the domain tool family anchor list (ENC-975);
                     // X_SEARCH stays separate — it is deliberately not a hint anchor.
-                    ToolFamilyPromptHints.X_COMPANION_TOOL_NAMES.forEach { companionName ->
+                    ToolFamily.X_COMPANION.anchorToolNames.forEach { companionName ->
                         ToolDefinition.fromName(companionName)?.let { add(it) }
                     }
                 }
                 if (cacConfigured) {
                     addAll(ToolDefinition.CODING_TOOLS)
                 }
-                // Media eligibility anchors from the domain family registry (ENC-975);
+                // Media eligibility anchors from the domain tool family (ENC-975);
                 // the factory-built tools carry the GENERATE_* names.
-                imageTool?.takeIf { it.name in ToolFamilyPromptHints.MEDIA_TOOL_NAMES }?.let { add(it) }
-                videoTool?.takeIf { it.name in ToolFamilyPromptHints.MEDIA_TOOL_NAMES }?.let { add(it) }
-                musicTool?.takeIf { it.name in ToolFamilyPromptHints.MEDIA_TOOL_NAMES }?.let { add(it) }
+                imageTool?.takeIf { it.name in ToolFamily.MEDIA.anchorToolNames }?.let { add(it) }
+                videoTool?.takeIf { it.name in ToolFamily.MEDIA.anchorToolNames }?.let { add(it) }
+                musicTool?.takeIf { it.name in ToolFamily.MEDIA.anchorToolNames }?.let { add(it) }
             }
 
         val toolCatalog =

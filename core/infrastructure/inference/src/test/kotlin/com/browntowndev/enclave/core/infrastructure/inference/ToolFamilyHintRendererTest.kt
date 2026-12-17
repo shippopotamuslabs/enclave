@@ -1,12 +1,13 @@
-package com.browntowndev.enclave.application.services.chat
+package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
+import com.browntowndev.enclave.domain.model.inference.ToolFamily
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
-import com.browntowndev.enclave.domain.util.ToolFamilyPromptHints
+import java.util.Locale
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -16,12 +17,12 @@ import org.junit.jupiter.api.Test
  * ENC-975 family hints through the composer: each hint appears on every
  * generation path (envelope, envelope-compact, LiteRT, SDK-native,
  * SDK-compact) exactly when its anchor is in the catalog, and never in
- * volatile turn context. Registry structure and block rendering are pinned
- * in :core:domain (ToolFamilyPromptHintsTest there); the activation terms
- * asserted here are read from the domain registry constants, the same lists
- * the BM25 battery in infrastructure/data consumes.
+ * volatile turn context. Family gating is pinned in :core:domain
+ * (ToolFamilyTest there); the activation terms asserted here are read
+ * from the domain [ToolFamily] entries, the same lists the BM25 battery
+ * in infrastructure/data consumes.
  */
-class ToolFamilyPromptHintsTest {
+class ToolFamilyHintRendererTest {
     private val composer = SearchToolPromptComposer()
 
     private val strategies =
@@ -39,7 +40,7 @@ class ToolFamilyPromptHintsTest {
         val catalog = ToolDefinition.CODING_TOOLS.map { it.catalogEntry() }
         strategies.forEach { (strategy, compact, label) ->
             val prompt = compose(catalog, strategy, compact)
-            assertTrue(prompt.contains(heading(ToolFamilyPromptHints.CODING_FAMILY_ID)), label)
+            assertTrue(prompt.contains(heading(ToolFamily.CODING)), label)
             assertTrue(
                 prompt.contains(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT),
                 "$label must contain the ENC-974 coding hint verbatim",
@@ -51,13 +52,13 @@ class ToolFamilyPromptHintsTest {
     fun `memory hints render with every battery term on every path when gated on`() {
         strategies.forEach { (strategy, compact, label) ->
             val prompt = compose(memoryCatalog(), strategy, compact)
-            assertTrue(prompt.contains(heading(ToolFamilyPromptHints.MEMORY_FAMILY_ID)), label)
-            ToolFamilyPromptHints.MEMORY_ACTIVATION_TERMS.forEach { term ->
+            assertTrue(prompt.contains(heading(ToolFamily.MEMORY)), label)
+            ToolFamily.MEMORY.activationTerms.forEach { term ->
                 assertTrue(prompt.contains(term), "$label must contain activation term: $term")
             }
             assertEquals(
                 1,
-                occurrences(prompt, heading(ToolFamilyPromptHints.MEMORY_FAMILY_ID)),
+                occurrences(prompt, heading(ToolFamily.MEMORY)),
                 "$label must contain exactly one memory capability hint",
             )
         }
@@ -81,13 +82,13 @@ class ToolFamilyPromptHintsTest {
             compose(memoryCatalog(), ToolCallStrategy.JSON_XML_ENVELOPE, compact = true, chatId = "chat-42")
         assertFalse(compactEnvelope.contains("The current chat ID is"), "compact envelope drops the volatile chat id")
         assertTrue(
-            compactEnvelope.contains(heading(ToolFamilyPromptHints.MEMORY_FAMILY_ID)),
+            compactEnvelope.contains(heading(ToolFamily.MEMORY)),
             "compact envelope keeps the static hint",
         )
 
         val sdk = compose(memoryCatalog(), ToolCallStrategy.SDK_NATIVE, compact = false, chatId = "chat-42")
         assertFalse(sdk.contains("The current chat ID is"), "SDK-native never carried the chat-id line")
-        assertTrue(sdk.contains(heading(ToolFamilyPromptHints.MEMORY_FAMILY_ID)), "SDK-native gains the static memory hint")
+        assertTrue(sdk.contains(heading(ToolFamily.MEMORY)), "SDK-native gains the static memory hint")
     }
 
     @Test
@@ -97,7 +98,7 @@ class ToolFamilyPromptHintsTest {
             1,
             occurrences(
                 prompt,
-                "search your tools for ${ToolFamilyPromptHints.MEMORY_ACTIVATION_TERMS.first()}",
+                "search your tools for ${ToolFamily.MEMORY.activationTerms.first()}",
             ),
         )
         assertFalse(prompt.contains("manage user memories"), "pre-975 deferred-note wording must be gone")
@@ -108,8 +109,8 @@ class ToolFamilyPromptHintsTest {
     fun `x companion hints render with every battery term on every path when gated on`() {
         strategies.forEach { (strategy, compact, label) ->
             val prompt = compose(xCompanionCatalog(), strategy, compact)
-            assertTrue(prompt.contains(heading(ToolFamilyPromptHints.X_FAMILY_ID)), label)
-            ToolFamilyPromptHints.X_ACTIVATION_TERMS.forEach { term ->
+            assertTrue(prompt.contains(heading(ToolFamily.X_COMPANION)), label)
+            ToolFamily.X_COMPANION.activationTerms.forEach { term ->
                 assertTrue(prompt.contains(term), "$label must contain activation term: $term")
             }
         }
@@ -119,8 +120,8 @@ class ToolFamilyPromptHintsTest {
     fun `media hints render with every battery term on every path when gated on`() {
         strategies.forEach { (strategy, compact, label) ->
             val prompt = compose(fullMediaCatalog(), strategy, compact)
-            assertTrue(prompt.contains(heading(ToolFamilyPromptHints.MEDIA_FAMILY_ID)), label)
-            ToolFamilyPromptHints.MEDIA_ACTIVATION_TERMS.forEach { term ->
+            assertTrue(prompt.contains(heading(ToolFamily.MEDIA)), label)
+            ToolFamily.MEDIA.activationTerms.forEach { term ->
                 assertTrue(prompt.contains(term), "$label must contain activation term: $term")
             }
         }
@@ -143,8 +144,8 @@ class ToolFamilyPromptHintsTest {
             Triple(ToolCallStrategy.SDK_NATIVE, true, "SDK-compact"),
         ).forEach { (strategy, compact, label) ->
             val prompt = compose(offCatalog, strategy, compact)
-            ToolFamilyPromptHints.ALL.forEach { hint ->
-                assertFalse(prompt.contains(hint.heading), "$label must not contain ${hint.heading} when gated off")
+            ToolFamily.entries.forEach { family ->
+                assertFalse(prompt.contains(heading(family)), "$label must not contain ${heading(family)} when gated off")
             }
         }
     }
@@ -162,18 +163,18 @@ class ToolFamilyPromptHintsTest {
             )
         assertTrue(volatile != null)
         listOf(
-            *ToolFamilyPromptHints.ALL.map { it.heading }.toTypedArray(),
+            *ToolFamily.entries.map { heading(it) }.toTypedArray(),
             "remote coding environment",
-            "search your tools for ${ToolFamilyPromptHints.MEMORY_ACTIVATION_TERMS.first()}",
-            ToolFamilyPromptHints.X_ACTIVATION_TERMS.first(),
+            "search your tools for ${ToolFamily.MEMORY.activationTerms.first()}",
+            ToolFamily.X_COMPANION.activationTerms.first(),
             SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT,
         ).forEach { fragment ->
             assertFalse(volatile!!.contains(fragment), "volatile context must not contain: $fragment")
         }
     }
 
-    private fun heading(familyId: String): String =
-        ToolFamilyPromptHints.ALL.first { it.id == familyId }.heading
+    private fun heading(family: ToolFamily): String =
+        "# " + ToolFamilyHintRenderer.titleFor(family).uppercase(Locale.ROOT) + ":"
 
     private fun compose(
         catalog: List<ToolCatalogEntry>,
@@ -204,8 +205,8 @@ class ToolFamilyPromptHintsTest {
         )
 
     private fun xCompanionCatalog(): List<ToolCatalogEntry> =
-        ToolFamilyPromptHints.X_COMPANION_TOOL_NAMES.map { catalogEntry(it) }
+        ToolFamily.X_COMPANION.anchorToolNames.map { catalogEntry(it) }
 
     private fun fullMediaCatalog(): List<ToolCatalogEntry> =
-        ToolFamilyPromptHints.MEDIA_TOOL_NAMES.map { catalogEntry(it) }
+        ToolFamily.MEDIA.anchorToolNames.map { catalogEntry(it) }
 }
