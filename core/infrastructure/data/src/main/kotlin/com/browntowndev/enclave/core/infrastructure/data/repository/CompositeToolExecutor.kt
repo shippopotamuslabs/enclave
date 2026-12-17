@@ -21,13 +21,6 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private val EXECUTOR_BACKED_CODING_TOOL_NAMES: Set<String> =
-    ToolDefinition.CODING_TOOL_NAME_SET -
-        setOf(
-            ToolDefinition.START_CODING_SESSION.name,
-            ToolDefinition.STOP_CODING_SESSION.name,
-        )
-
 /**
  * Composite tool executor that dispatches tool execution requests
  * to the appropriate executor based on the tool name.
@@ -186,7 +179,7 @@ class CompositeToolExecutor
                 ToolDefinition.GENERATE_MUSIC.name -> mediaToolExecutor.execute(request)
                 // Coding command/file/process/status tools: arguments decode at this
                 // infrastructure boundary; orchestration lives in the application use case (ENC-393/394).
-                in EXECUTOR_BACKED_CODING_TOOL_NAMES ->
+                in ToolDefinition.EXECUTOR_BACKED_CODING_TOOL_NAME_SET ->
                     ToolExecutionResult(
                         request.toolName,
                         cacCodingToolExecutor
