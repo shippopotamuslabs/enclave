@@ -80,10 +80,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           # Build main itself (ENC-717), whatever ref the workflow
-          # was dispatched from. Full tag history is still fetched
-          # for the PR-title harvest below.
+          # was dispatched from. Shallow is enough (ENC-984): the tag
+          # check and the PR-title harvest both go through the API.
           ref: main
-          fetch-depth: 0
       # ENC-720: derive VERSION_CODE as the maximum versionCode across
       # all published releases + 1 via scripts/resolve-version-code.sh
       # (each release's latest.json asset, the stable contract named in
@@ -167,7 +166,7 @@ jobs:
             echo "Tag v${VERSION_NAME} already exists — refusing to overwrite an existing release." >&2
             exit 1
           fi
-          if git rev-parse -q --verify "refs/tags/v${VERSION_NAME}" >/dev/null; then
+          if gh api "repos/${{ github.repository }}/git/ref/tags/v${VERSION_NAME}" >/dev/null 2>&1; then
             echo "Git tag v${VERSION_NAME} already exists — refusing: GitHub would ignore --target and publish against that tag's commit." >&2
             exit 1
           fi
@@ -290,24 +289,30 @@ jobs:
             echo "$fingerprint"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Collect release notes (merged PR titles since previous v* tag)
+      - name: Collect release notes (merged PR titles since previous published release)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          prev_tag="$(git tag --list 'v*' --sort=-v:refname | grep -v "^v${VERSION_NAME}$" | head -n 1 || true)"
-          if [ -n "$prev_tag" ]; then
-            prev_date="$(git log -1 --format=%cs "$prev_tag")"
-            gh pr list --repo "${{ github.repository }}" --state merged --limit 100 \
-              --search "merged:>=${prev_date}" --json title,number \
-              --jq '.[] | "- #\(.number) \(.title)"' > pr-titles.txt || true
+          # ENC-984: scripts/previous-release.sh names the previous release
+          # by publish order (see its header for why version sort was wrong)
+          # and prints the committer timestamp of that release's target
+          # commit as the harvest cutoff. Notes are cosmetic: a lookup
+          # failure degrades to the no-predecessor branch instead of
+          # aborting the signed release after the expensive build.
+          prev="$(./scripts/previous-release.sh "${{ github.repository }}" "v${VERSION_NAME}" || true)"
+          search_args=()
+          if [ -n "$prev" ]; then
+            prev_tag="${prev%% *}"
+            prev_date="${prev##* }"
+            search_args=(--search "merged:>=${prev_date}")
             header="Merged since ${prev_tag}:"
           else
-            gh pr list --repo "${{ github.repository }}" --state merged --limit 100 \
-              --json title,number \
-              --jq '.[] | "- #\(.number) \(.title)"' > pr-titles.txt || true
             header="Merged PRs:"
           fi
+          gh pr list --repo "${{ github.repository }}" --state merged --limit 500 \
+            "${search_args[@]}" --json title,number \
+            --jq '.[] | "- #\(.number) \(.title)"' > pr-titles.txt || true
           {
             echo "Enclave v${VERSION_NAME}"
             echo ""
