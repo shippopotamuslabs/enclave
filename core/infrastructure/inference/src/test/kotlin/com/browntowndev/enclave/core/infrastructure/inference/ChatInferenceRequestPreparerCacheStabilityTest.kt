@@ -1,4 +1,6 @@
-package com.browntowndev.enclave.application.usecase.chat
+package com.browntowndev.enclave.core.infrastructure.inference
+import com.browntowndev.enclave.application.usecase.chat.ChatInferenceRequestPreparer
+import com.browntowndev.enclave.application.usecase.chat.PreparedChatInferenceRequest
 
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.domain.util.ToolDiscoveryInstruction
@@ -29,7 +31,7 @@ import com.browntowndev.enclave.application.port.inference.MonotonicToolActivati
 import com.browntowndev.enclave.application.port.inference.SearchIntentClassifierPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.services.chat.SearchToolPromptComposer
+import com.browntowndev.enclave.core.infrastructure.inference.SearchToolPromptComposer
 import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals

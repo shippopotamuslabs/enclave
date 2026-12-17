@@ -1,6 +1,5 @@
-package com.browntowndev.enclave.application.usecase.chat
+package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.application.services.chat.SearchToolPromptComposer
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition

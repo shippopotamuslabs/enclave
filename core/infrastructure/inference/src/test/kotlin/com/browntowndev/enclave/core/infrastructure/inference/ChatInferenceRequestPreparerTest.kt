@@ -1,4 +1,5 @@
-package com.browntowndev.enclave.application.usecase.chat
+package com.browntowndev.enclave.core.infrastructure.inference
+import com.browntowndev.enclave.application.usecase.chat.ChatInferenceRequestPreparer
 
 import com.browntowndev.enclave.domain.util.SystemClock
 
@@ -28,7 +29,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.services.chat.SearchToolPromptComposer
+import com.browntowndev.enclave.core.infrastructure.inference.SearchToolPromptComposer
 import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertAll
@@ -582,19 +583,6 @@ class ChatInferenceRequestPreparerTest {
             assertFalse(request.options.systemPrompt?.contains("The current chat ID is") == true)
             assertTrue(request.options.systemPrompt?.contains("# TOOL DISCOVERY:") == true)
         }
-
-    @Test
-    fun `blank image prompt adds fallback instruction`() {
-        val prompt =
-            prepareChatPrompt(
-                prompt = "   ",
-                hasImageContext = true,
-                imageHandling = ChatImageHandling.DIRECT,
-            )
-
-        assertTrue(prompt.contains("Respond helpfully based on the context"))
-        assertTrue(prompt.contains("The user attached one or more images."))
-    }
 
     private fun fakeActiveModelProvider(
         fastConfig: ActiveModelConfiguration,

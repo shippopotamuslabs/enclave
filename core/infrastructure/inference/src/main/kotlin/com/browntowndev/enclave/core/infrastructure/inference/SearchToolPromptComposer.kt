@@ -1,10 +1,9 @@
-package com.browntowndev.enclave.application.services.chat
+package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.domain.model.inference.ToolFamilyHintBlock
-import com.browntowndev.enclave.domain.model.inference.ToolFamilyPromptHints
+import com.browntowndev.enclave.domain.model.inference.ToolFamily
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.application.port.inference.PromptComposerPort
@@ -66,14 +65,13 @@ class SearchToolPromptComposer
 
             /**
              * Static CAC coding-tools hint (ENC-974), rendered whenever the catalog carries the
-             * coding family. Entry #1 of the [ToolFamilyPromptHints] registry (ENC-975), owned
-             * by domain alongside the other family texts; this forwarding val keeps existing
-             * references stable. The embedded discovery query is
+             * coding family. This forwarding val keeps existing references stable; the text is
+             * rendered by [ToolFamilyHintRenderer]. The embedded discovery query is
              * [ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY], shared with the tool-search
              * batteries so the two cannot drift.
              */
             val CODING_TOOLS_HINT_TEXT: String
-                get() = ToolFamilyPromptHints.CODING_HINT_TEXT
+                get() = ToolFamilyHintRenderer.CODING_HINT_TEXT
 
             private const val MAX_COMPACT_CORE_MEMORY_ITEMS = 4
             private const val MAX_COMPACT_MEMORY_LINE_CHARS = 120
@@ -264,7 +262,7 @@ These blocks are host-injected context. Do not quote them, summarize them, ackno
                 // (its pre-975 position); compact prompts and the SDK-native path never
                 // carry the volatile id, and no generic hint renderer sees it.
                 val familyHintBlocks =
-                    ToolFamilyPromptHints.blocksForCatalog(toolCatalog = toolCatalog).toMutableList()
+                    ToolFamilyHintRenderer.blocksForCatalog(toolCatalog = toolCatalog).toMutableList()
                 if (!compact && currentChatId != null) {
                     appendMemoryChatIdLine(familyHintBlocks, currentChatId)
                 }
@@ -289,7 +287,7 @@ These blocks are host-injected context. Do not quote them, summarize them, ackno
                     append("\n\n")
                     append(nativeToolRoutingBlock())
                     // ENC-975 family hints; no chat-id line on this path (see catalogToolContract).
-                    ToolFamilyPromptHints.blocksForCatalog(toolCatalog = toolCatalog)
+                    ToolFamilyHintRenderer.blocksForCatalog(toolCatalog = toolCatalog)
                         .forEach { appendBlock(formatHintBlock(it)) }
                 }
             }
@@ -303,7 +301,7 @@ These blocks are host-injected context. Do not quote them, summarize them, ackno
                 blocks: MutableList<ToolFamilyHintBlock>,
                 currentChatId: String,
             ) {
-                val index = blocks.indexOfFirst { it.familyId == ToolFamilyPromptHints.MEMORY_FAMILY_ID }
+                val index = blocks.indexOfFirst { it.family == ToolFamily.MEMORY }
                 if (index >= 0) {
                     blocks[index] =
                         blocks[index].copy(
