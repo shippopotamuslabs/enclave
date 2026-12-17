@@ -29,6 +29,13 @@ service cloud.firestore {
       return isOwner(uid) && (isOverrideEntitled(uid) || isStripeEntitled(uid));
     }
 
+    // Share expiry (ENC-1042): expiresAt is epoch millis; a doc without the
+    // field keeps the previous behaviour via the far-future default.
+    // Keep in sync with storage.rules isUnexpiredShare.
+    function isUnexpiredShare(data) {
+      return data.get('expiresAt', 9999999999999) > request.time.toMillis();
+    }
+
     function isServerOwnedSyncCollection(collection) {
       return collection == 'sync_events'
         || collection == 'sync_meta'
@@ -160,7 +167,7 @@ service cloud.firestore {
       allow get: if resource == null
         || (
           (!('status' in resource.data) || resource.data.status != 'pending')
-          && (!('expiresAt' in resource.data) || resource.data.expiresAt > request.time.toMillis())
+          && isUnexpiredShare(resource.data)
         );
       allow list: if false;
       allow write: if false;

@@ -155,6 +155,49 @@ describe('shared_chats & shared_chat_media security rules (ENC-345 + ENC-348)', 
         );
     });
 
+    it('ENC-1042: media with no share doc (or a deleted doc) is denied in Storage, unexpired stays readable', async () => {
+        const now = Date.now();
+        await rulesEnv.withSecurityRulesDisabled(async (ctx) => {
+            const payload = new Uint8Array([1, 2, 3, 4]);
+            // Media blob with NO shared_chats doc at all (orphaned blob).
+            await ctx
+                .storage()
+                .ref(`shared_chat_media/${SHARE_ID_1}/m1`)
+                .put(payload, { contentType: 'application/octet-stream' });
+            // Unexpired share whose media must stay readable.
+            await ctx.firestore().collection('shared_chats').doc(SHARE_ID_2).set({
+                id: SHARE_ID_2,
+                ownerId: 'victim',
+                status: 'ready',
+                encryptedPayload: VALID_PAYLOAD,
+                iv: VALID_IV,
+                expiresAt: now + 60_000,
+            });
+            await ctx
+                .storage()
+                .ref(`shared_chat_media/${SHARE_ID_2}/m1`)
+                .put(payload, { contentType: 'application/octet-stream' });
+        });
+
+        const unauthStorage = rulesEnv.unauthenticatedContext().storage();
+
+        // Fail closed: no doc -> no media read.
+        await assertFails(
+            unauthStorage.ref(`shared_chat_media/${SHARE_ID_1}/m1`).getDownloadURL(),
+        );
+        await assertSucceeds(
+            unauthStorage.ref(`shared_chat_media/${SHARE_ID_2}/m1`).getDownloadURL(),
+        );
+
+        // Doc deleted after the blob was written -> media read denied too.
+        await rulesEnv.withSecurityRulesDisabled(async (ctx) => {
+            await ctx.firestore().collection('shared_chats').doc(SHARE_ID_2).delete();
+        });
+        await assertFails(
+            unauthStorage.ref(`shared_chat_media/${SHARE_ID_2}/m1`).getDownloadURL(),
+        );
+    });
+
     it('adversarial: non-owner create-over existing shareId fails in Firestore transaction and preserves doc byte-for-byte', async () => {
         const adminDb = adminApp.firestore();
         const repository = createFirestoreSharedChatRepository(adminDb);
