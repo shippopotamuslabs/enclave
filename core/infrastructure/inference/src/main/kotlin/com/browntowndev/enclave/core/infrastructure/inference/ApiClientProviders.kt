@@ -8,7 +8,6 @@ import com.google.genai.Client
 import com.google.genai.types.HttpOptions
 import com.openai.client.OpenAIClient
 import com.openai.client.okhttp.OpenAIOkHttpClient
-import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -156,8 +155,3 @@ private fun Map<String, String>.normalizedHeaderCacheKey(): String =
         .toSortedMap()
         .entries
         .joinToString(separator = "|") { (name, value) -> "$name=$value" }
-
-private fun String.sha256Hex(): String {
-    val digest = MessageDigest.getInstance("SHA-256")
-    return digest.digest(toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
-}

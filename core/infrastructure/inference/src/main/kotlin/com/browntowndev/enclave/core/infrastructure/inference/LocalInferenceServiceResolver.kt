@@ -7,53 +7,24 @@ import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-
-/**
- * Host surface for [LocalInferenceServiceResolver], implemented once by
- * [InferenceFactoryImpl]'s forwarding object. The active-service cache, its
- * lock, and local service construction stay owned by the factory; the
- * resolver drives them through this contract (the [OpenAiSingleTurnHost]
- * pattern).
- */
-internal interface LocalServiceResolverHost {
-    val localModelRepository: LocalModelPort
-    val defaultModelRepository: DefaultModelPort
-    val apiAssignmentResolver: ApiAssignmentResolver
-    val mutex: Mutex
-    val activeIdentities: MutableMap<ModelType, FactoryServiceIdentity>
-    val activeServices: MutableMap<ModelType, LlmInferencePort>
-
-    suspend fun removeServiceFor(modelType: ModelType)
-
-    suspend fun resolveOrCreateApiService(
-        modelType: ModelType,
-        resolved: ApiAssignmentResolution.Resolved,
-    ): LlmInferencePort
-
-    fun createLocalService(
-        extension: String,
-        modelType: ModelType,
-    ): LlmInferencePort
-}
 
 /**
  * Local (on-device) service resolution for [InferenceFactoryImpl]: slot
  * resolution and the explicit override-config resolution, including the
  * shared-identity reuse and single-local-engine cache rules. Extracted
- * verbatim from InferenceFactoryImpl (ENC-795).
+ * verbatim from InferenceFactoryImpl (ENC-795). The active-service cache is
+ * owned by [ActiveServiceCache]; the factory passes the cache itself plus
+ * its API-resolution and local-construction entry points.
  */
 internal class LocalInferenceServiceResolver(
-    private val host: LocalServiceResolverHost,
+    private val localModelRepository: LocalModelPort,
+    private val defaultModelRepository: DefaultModelPort,
+    private val apiAssignmentResolver: ApiAssignmentResolver,
+    private val cache: ActiveServiceCache,
+    private val resolveOrCreateApiService: suspend (ModelType, ApiAssignmentResolution.Resolved) -> LlmInferencePort,
+    private val createLocalService: (String, ModelType) -> LlmInferencePort,
 ) {
-    private val localModelRepository get() = host.localModelRepository
-    private val defaultModelRepository get() = host.defaultModelRepository
-    private val apiAssignmentResolver get() = host.apiAssignmentResolver
-    private val mutex get() = host.mutex
-    private val activeIdentities get() = host.activeIdentities
-    private val activeServices get() = host.activeServices
-
     /**
      * Resolves a local inference service for an explicit override config id,
      * bypassing slot assignment. Keys the active-service cache on the override
@@ -82,49 +53,12 @@ internal class LocalInferenceServiceResolver(
         val filename = asset.metadata.localFileName
         val extension = filename.substringAfterLast('.', "")
         val requestedIdentity =
-            InferenceFactoryImpl.ServiceIdentity.Local(
+            ServiceIdentity.Local(
                 modelSha256 = asset.metadata.sha256,
                 extension = extension,
             )
 
-        return mutex.withLock {
-            if (activeIdentities[overrideSlot] == requestedIdentity) {
-                return@withLock requireNotNull(activeServices[overrideSlot]) {
-                    "Active service for the override slot was checked present above"
-                }
-            }
-
-            // Check if ANY other modelType is already using this exact local identity
-            val existingEntry = activeIdentities.entries.find { it.value == requestedIdentity }
-            if (existingEntry != null) {
-                val existingService =
-                    requireNotNull(activeServices[existingEntry.key]) {
-                        "Active service for the existing identity was checked present above"
-                    }
-                host.removeServiceFor(overrideSlot)
-                activeServices[overrideSlot] = existingService
-                activeIdentities[overrideSlot] = requestedIdentity
-                return@withLock existingService
-            }
-
-            // Enforce single local engine constraint to prevent OOM
-            val localIdentitiesToClose =
-                activeIdentities
-                    .filterValues { it is InferenceFactoryImpl.ServiceIdentity.Local }
-                    .keys
-                    .toList()
-            localIdentitiesToClose.forEach { key ->
-                host.removeServiceFor(key)
-            }
-
-            host.removeServiceFor(overrideSlot)
-
-            val newService = host.createLocalService(extension, overrideSlot)
-
-            activeServices[overrideSlot] = newService
-            activeIdentities[overrideSlot] = requestedIdentity
-            return newService
-        }
+        return getOrCreateLocalService(overrideSlot, requestedIdentity, extension)
     }
 
     @Suppress("ReturnCount", "CyclomaticComplexMethod", "LongMethod", "ThrowsCount")
@@ -147,7 +81,7 @@ internal class LocalInferenceServiceResolver(
                     throw InferenceModelNotConfiguredException(resolution.userMessage)
                 }
                 is ApiAssignmentResolution.Resolved -> {
-                    return host.resolveOrCreateApiService(modelType, resolution)
+                    return resolveOrCreateApiService(modelType, resolution)
                 }
             }
         }
@@ -164,7 +98,7 @@ internal class LocalInferenceServiceResolver(
                     // Fallback to on-device logic below only when a local config is also assigned.
                 }
                 is ApiAssignmentResolution.Resolved -> {
-                    return host.resolveOrCreateApiService(modelType, resolution)
+                    return resolveOrCreateApiService(modelType, resolution)
                 }
             }
         }
@@ -190,48 +124,57 @@ internal class LocalInferenceServiceResolver(
         val filename = asset.metadata.localFileName
         val extension = filename.substringAfterLast('.', "")
         val requestedIdentity =
-            InferenceFactoryImpl.ServiceIdentity.Local(
+            ServiceIdentity.Local(
                 modelSha256 = asset.metadata.sha256,
                 extension = extension,
             )
 
-        return mutex.withLock {
-            if (activeIdentities[modelType] == requestedIdentity) {
-                return@withLock requireNotNull(activeServices[modelType]) {
-                    "Active service for $modelType was checked present above"
+        return getOrCreateLocalService(modelType, requestedIdentity, extension)
+    }
+
+    /**
+     * The one mutex-guarded local cache-resolution block (ENC-795), shared by
+     * the slot path and the override-config path, which differ only in the
+     * slot key: identity hit returns the cached service, a shared identity
+     * reuses the existing service, otherwise every local engine is evicted
+     * (single-local-engine constraint) before creating and storing the new
+     * service.
+     */
+    @Suppress("ReturnCount")
+    private suspend fun getOrCreateLocalService(
+        slot: ModelType,
+        requestedIdentity: ServiceIdentity.Local,
+        extension: String,
+    ): LlmInferencePort =
+        cache.mutex.withLock {
+            if (cache.activeIdentities[slot] == requestedIdentity) {
+                return@withLock requireNotNull(cache.activeServices[slot]) {
+                    "Active service for $slot was checked present above"
                 }
             }
 
             // Check if ANY other modelType is already using this exact local identity
-            val existingEntry = activeIdentities.entries.find { it.value == requestedIdentity }
+            val existingEntry = cache.findEntryByIdentity(requestedIdentity)
             if (existingEntry != null) {
                 val existingService =
-                    requireNotNull(activeServices[existingEntry.key]) {
+                    requireNotNull(cache.activeServices[existingEntry.key]) {
                         "Active service for the existing identity was checked present above"
                     }
-                host.removeServiceFor(modelType)
-                activeServices[modelType] = existingService
-                activeIdentities[modelType] = requestedIdentity
+                cache.removeServiceFor(slot)
+                cache.store(slot, requestedIdentity, existingService)
                 return@withLock existingService
             }
 
             // Enforce single local engine constraint to prevent OOM
-            val localIdentitiesToClose =
-                activeIdentities
-                    .filterValues { it is InferenceFactoryImpl.ServiceIdentity.Local }
-                    .keys
-                    .toList()
-            localIdentitiesToClose.forEach { key ->
-                host.removeServiceFor(key)
+            cache.localIdentitySlots().forEach { key ->
+                cache.removeServiceFor(key)
             }
 
-            host.removeServiceFor(modelType)
+            cache.removeServiceFor(slot)
 
-            val newService = host.createLocalService(extension, modelType)
+            val newService = createLocalService(extension, slot)
 
-            activeServices[modelType] = newService
-            activeIdentities[modelType] = requestedIdentity
-            return newService
+            cache.store(slot, requestedIdentity, newService)
+            return@withLock newService
         }
-    }
 }

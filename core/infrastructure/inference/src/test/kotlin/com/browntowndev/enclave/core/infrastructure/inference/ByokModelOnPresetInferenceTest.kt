@@ -29,8 +29,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import kotlin.reflect.full.declaredFunctions
-import kotlin.reflect.jvm.isAccessible
 
 class ByokModelOnPresetInferenceTest {
     private val defaultModelRepository = FakeDefaultModelPort()
@@ -199,29 +197,17 @@ class ByokModelOnPresetInferenceTest {
         apiKey: String,
         requestHeaders: Map<String, String>,
         resolvedBaseUrl: String?,
-    ): Any {
-        // ENC-795: createApiIdentity moved to ApiInferenceServiceBuilder; the
-        // factory's builder instance carries it now.
-        val builderField = InferenceFactoryImpl::class.java.getDeclaredField("apiServiceBuilder")
-        builderField.isAccessible = true
-        val builder = builderField.get(factory)
-        val method =
-            ApiInferenceServiceBuilder::class
-                .declaredFunctions
-                .first { it.name == "createApiIdentity" }
-        method.isAccessible = true
-        return requireNotNull(
-            method.call(
-                builder,
-                modelType,
-                apiConfig,
-                apiCredentials,
-                apiKey,
-                requestHeaders,
-                resolvedBaseUrl,
-            ),
+    ): Any =
+        // ENC-795: createApiIdentity lives on ApiInferenceServiceBuilder; the
+        // factory exposes its builder as an internal val, so call it directly.
+        factory.apiServiceBuilder.createApiIdentity(
+            modelType = modelType,
+            apiConfig = apiConfig,
+            apiCredentials = apiCredentials,
+            apiKey = apiKey,
+            requestHeaders = requestHeaders,
+            resolvedBaseUrl = resolvedBaseUrl,
         )
-    }
 
     private fun <T> providerOf(value: T): javax.inject.Provider<T> =
         object : javax.inject.Provider<T> {
