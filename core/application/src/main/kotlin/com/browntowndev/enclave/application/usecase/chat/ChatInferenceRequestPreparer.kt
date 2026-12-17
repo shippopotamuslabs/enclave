@@ -42,6 +42,7 @@ import com.browntowndev.enclave.domain.model.memory.MemoryRetrievalPolicy
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
 import com.browntowndev.enclave.domain.util.SearchIntentPolicy
+import com.browntowndev.enclave.domain.util.ToolFamilyPromptHints
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.domain.util.ParseOutcome
 import com.browntowndev.enclave.domain.util.WebSearchResultParser
@@ -352,17 +353,20 @@ class ChatInferenceRequestPreparer(
                 add(ToolDefinition.SEARCH_CURRENT_ARTIFACT)
                 if (xSearchConfigured) {
                     add(ToolDefinition.X_SEARCH)
-                    add(ToolDefinition.X_GET_THREAD)
-                    add(ToolDefinition.X_TRENDING)
-                    add(ToolDefinition.X_USER_TWEETS)
-                    add(ToolDefinition.X_MENTION_SEARCH)
+                    // X companions from the domain family registry anchor list (ENC-975);
+                    // X_SEARCH stays separate — it is deliberately not a hint anchor.
+                    ToolFamilyPromptHints.X_COMPANION_TOOL_NAMES.forEach { companionName ->
+                        ToolDefinition.fromName(companionName)?.let { add(it) }
+                    }
                 }
                 if (cacConfigured) {
                     addAll(ToolDefinition.CODING_TOOLS)
                 }
-                imageTool?.takeIf { it.name.isNotBlank() }?.let { add(it) }
-                videoTool?.takeIf { it.name.isNotBlank() }?.let { add(it) }
-                musicTool?.takeIf { it.name.isNotBlank() }?.let { add(it) }
+                // Media eligibility anchors from the domain family registry (ENC-975);
+                // the factory-built tools carry the GENERATE_* names.
+                imageTool?.takeIf { it.name in ToolFamilyPromptHints.MEDIA_TOOL_NAMES }?.let { add(it) }
+                videoTool?.takeIf { it.name in ToolFamilyPromptHints.MEDIA_TOOL_NAMES }?.let { add(it) }
+                musicTool?.takeIf { it.name in ToolFamilyPromptHints.MEDIA_TOOL_NAMES }?.let { add(it) }
             }
 
         val toolCatalog =

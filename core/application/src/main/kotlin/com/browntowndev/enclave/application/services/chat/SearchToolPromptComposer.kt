@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.application.port.inference.PromptComposerPort
 import com.browntowndev.enclave.domain.util.ToolDiscoveryInstruction
+import com.browntowndev.enclave.domain.util.ToolFamilyPromptHints
 import javax.inject.Inject
 
 class SearchToolPromptComposer
@@ -37,7 +38,6 @@ class SearchToolPromptComposer
                         currentChatId = currentChatId,
                         strategy = strategy,
                         includeActiveExamples = !compactStaticPrompt,
-                        includeMemoryChatIdLine = !compactStaticPrompt,
                         compact = compactStaticPrompt,
                     ).takeIf(String::isNotEmpty)
                 },
@@ -64,20 +64,14 @@ class SearchToolPromptComposer
 
             /**
              * Static CAC coding-tools hint (ENC-974), rendered whenever the catalog carries the
-             * coding family. Entry #1 of the ToolFamilyPromptHints registry (ENC-975); kept
-             * here so existing references stay stable. The embedded discovery query is
+             * coding family. Entry #1 of the [ToolFamilyPromptHints] registry (ENC-975), owned
+             * by domain alongside the other family texts; this forwarding val keeps existing
+             * references stable. The embedded discovery query is
              * [ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY], shared with the tool-search
              * batteries so the two cannot drift.
              */
-            const val CODING_TOOLS_HINT_TEXT =
-                "You have access to a remote coding environment: a cloud sandbox where you can run commands " +
-                    "and edit files in a real project workspace, through the coding tools. " +
-                    "If the user mentions coding, working on a code project or repository, building or testing " +
-                    "software, running a script or command, or anything else that needs a computer to execute " +
-                    "work, use the coding tools: if start_coding_session is not already callable, first call " +
-                    "tool_discovery_tool with the query ${ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY} " +
-                    "(this activates the whole coding family), then call start_coding_session. " +
-                    "Do not tell the user you cannot run code or that you lack computer tools before making that search."
+            val CODING_TOOLS_HINT_TEXT: String
+                get() = ToolFamilyPromptHints.CODING_HINT_TEXT
 
             private const val MAX_COMPACT_CORE_MEMORY_ITEMS = 4
             private const val MAX_COMPACT_MEMORY_LINE_CHARS = 120
@@ -231,7 +225,6 @@ These blocks are host-injected context. Do not quote them, summarize them, ackno
                 currentChatId: String?,
                 strategy: ToolCallStrategy,
                 includeActiveExamples: Boolean,
-                includeMemoryChatIdLine: Boolean,
                 compact: Boolean,
             ): String {
                 if (toolCatalog.isEmpty()) return ""
@@ -264,14 +257,15 @@ These blocks are host-injected context. Do not quote them, summarize them, ackno
                     }
 
                 // ENC-975: static family hints (coding/memory/X/media) gated on catalog
-                // anchors, compact-surviving. The memory family's chat-id line rides its
-                // registry block only on this non-compact path (its pre-975 position);
-                // compact prompts and the SDK-native path never carry the volatile id.
+                // anchors, compact-surviving. The volatile memory chat-id line is appended
+                // explicitly under the memory block on this non-compact catalog path only
+                // (its pre-975 position); compact prompts and the SDK-native path never
+                // carry the volatile id, and no generic hint renderer sees it.
                 val familyHintBlocks =
-                    ToolFamilyPromptHints.blocksForCatalog(
-                        toolCatalog = toolCatalog,
-                        currentChatId = if (includeMemoryChatIdLine) currentChatId else null,
-                    )
+                    ToolFamilyPromptHints.blocksForCatalog(toolCatalog = toolCatalog).toMutableList()
+                if (!compact && currentChatId != null) {
+                    appendMemoryChatIdLine(familyHintBlocks, currentChatId)
+                }
 
                 return buildString {
                     append(metadataRules(compact))
@@ -293,8 +287,28 @@ These blocks are host-injected context. Do not quote them, summarize them, ackno
                     append("\n\n")
                     append(nativeToolRoutingBlock())
                     // ENC-975 family hints; no chat-id line on this path (see catalogToolContract).
-                    ToolFamilyPromptHints.blocksForCatalog(toolCatalog = toolCatalog, currentChatId = null)
+                    ToolFamilyPromptHints.blocksForCatalog(toolCatalog = toolCatalog)
                         .forEach { appendBlock(it) }
+                }
+            }
+
+            /**
+             * Appends the volatile memory chat-id line under the memory family block in
+             * [blocks], when that block is present. The only place the chat id enters a
+             * family hint; called solely on the non-compact catalog path.
+             */
+            private fun appendMemoryChatIdLine(
+                blocks: MutableList<String>,
+                currentChatId: String,
+            ) {
+                val memoryHeading =
+                    ToolFamilyPromptHints.ALL.first { it.id == ToolFamilyPromptHints.MEMORY_FAMILY_ID }.heading
+                val index = blocks.indexOfFirst { it.startsWith(memoryHeading) }
+                if (index >= 0) {
+                    blocks[index] =
+                        blocks[index] +
+                            "\nThe current chat ID is \"$currentChatId\". " +
+                            "Use this chat_id with ${ToolDefinition.SEARCH_CHAT.name} after activation."
                 }
             }
 

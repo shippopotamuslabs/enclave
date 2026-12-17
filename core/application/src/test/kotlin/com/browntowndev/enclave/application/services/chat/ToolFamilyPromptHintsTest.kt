@@ -6,17 +6,20 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
+import com.browntowndev.enclave.domain.util.ToolFamilyPromptHints
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * ENC-975 family-registry rendering: each hint appears on every generation
- * path (envelope, envelope-compact, LiteRT, SDK-native, SDK-compact) exactly
- * when its anchor is in the catalog, and never in volatile turn context.
- * The activation terms asserted here are the exact BM25 battery queries in
- * HiddenFamilyToolSearchBatteryTest (infrastructure/data) — keep in sync.
+ * ENC-975 family hints through the composer: each hint appears on every
+ * generation path (envelope, envelope-compact, LiteRT, SDK-native,
+ * SDK-compact) exactly when its anchor is in the catalog, and never in
+ * volatile turn context. Registry structure and block rendering are pinned
+ * in :core:domain (ToolFamilyPromptHintsTest there); the activation terms
+ * asserted here are read from the domain registry constants, the same lists
+ * the BM25 battery in infrastructure/data consumes.
  */
 class ToolFamilyPromptHintsTest {
     private val composer = SearchToolPromptComposer()
@@ -32,55 +35,11 @@ class ToolFamilyPromptHintsTest {
         )
 
     @Test
-    fun `registry pins exactly the four families with their anchors and headings`() {
-        assertEquals(4, ToolFamilyPromptHints.ALL.size)
-        assertEquals(listOf("coding", "memory", "x", "media"), ToolFamilyPromptHints.ALL.map { it.id })
-        assertEquals(
-            listOf(
-                ToolDefinition.CODING_TOOL_NAMES,
-                listOf(ToolDefinition.SEARCH_CHAT_HISTORY.name),
-                listOf(
-                    ToolDefinition.X_GET_THREAD.name,
-                    ToolDefinition.X_TRENDING.name,
-                    ToolDefinition.X_USER_TWEETS.name,
-                    ToolDefinition.X_MENTION_SEARCH.name,
-                ),
-                listOf(
-                    ToolDefinition.GENERATE_IMAGE.name,
-                    ToolDefinition.GENERATE_VIDEO.name,
-                    ToolDefinition.GENERATE_MUSIC.name,
-                ),
-            ),
-            ToolFamilyPromptHints.ALL.map { it.anchorToolNames },
-        )
-        assertEquals(
-            listOf("# CODING TOOLS:", "# CONVERSATION MEMORY TOOLS:", "# X COMPANION TOOLS:", "# MEDIA GENERATION TOOLS:"),
-            ToolFamilyPromptHints.ALL.map { it.heading },
-        )
-    }
-
-    @Test
-    fun `registry blocks render nothing without anchors`() {
-        assertTrue(ToolFamilyPromptHints.blocksForCatalog(emptyList(), currentChatId = null).isEmpty())
-        assertTrue(
-            ToolFamilyPromptHints
-                .blocksForCatalog(
-                    toolCatalog =
-                        listOf(
-                            catalogEntry(ToolDefinition.SEARCH_TOOLS.name),
-                            catalogEntry(ToolDefinition.WEB_SEARCH.name),
-                        ),
-                    currentChatId = "chat-1",
-                ).isEmpty(),
-        )
-    }
-
-    @Test
     fun `coding hint renders verbatim on every path when gated on`() {
         val catalog = ToolDefinition.CODING_TOOLS.map { it.catalogEntry() }
         strategies.forEach { (strategy, compact, label) ->
             val prompt = compose(catalog, strategy, compact)
-            assertTrue(prompt.contains("# CODING TOOLS:"), label)
+            assertTrue(prompt.contains(heading(ToolFamilyPromptHints.CODING_FAMILY_ID)), label)
             assertTrue(
                 prompt.contains(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT),
                 "$label must contain the ENC-974 coding hint verbatim",
@@ -92,13 +51,13 @@ class ToolFamilyPromptHintsTest {
     fun `memory hints render with every battery term on every path when gated on`() {
         strategies.forEach { (strategy, compact, label) ->
             val prompt = compose(memoryCatalog(), strategy, compact)
-            assertTrue(prompt.contains("# CONVERSATION MEMORY TOOLS:"), label)
-            MEMORY_TERMS.forEach { term ->
+            assertTrue(prompt.contains(heading(ToolFamilyPromptHints.MEMORY_FAMILY_ID)), label)
+            ToolFamilyPromptHints.MEMORY_ACTIVATION_TERMS.forEach { term ->
                 assertTrue(prompt.contains(term), "$label must contain activation term: $term")
             }
             assertEquals(
                 1,
-                occurrences(prompt, "# CONVERSATION MEMORY TOOLS:"),
+                occurrences(prompt, heading(ToolFamilyPromptHints.MEMORY_FAMILY_ID)),
                 "$label must contain exactly one memory capability hint",
             )
         }
@@ -121,17 +80,26 @@ class ToolFamilyPromptHintsTest {
         val compactEnvelope =
             compose(memoryCatalog(), ToolCallStrategy.JSON_XML_ENVELOPE, compact = true, chatId = "chat-42")
         assertFalse(compactEnvelope.contains("The current chat ID is"), "compact envelope drops the volatile chat id")
-        assertTrue(compactEnvelope.contains("# CONVERSATION MEMORY TOOLS:"), "compact envelope keeps the static hint")
+        assertTrue(
+            compactEnvelope.contains(heading(ToolFamilyPromptHints.MEMORY_FAMILY_ID)),
+            "compact envelope keeps the static hint",
+        )
 
         val sdk = compose(memoryCatalog(), ToolCallStrategy.SDK_NATIVE, compact = false, chatId = "chat-42")
         assertFalse(sdk.contains("The current chat ID is"), "SDK-native never carried the chat-id line")
-        assertTrue(sdk.contains("# CONVERSATION MEMORY TOOLS:"), "SDK-native gains the static memory hint")
+        assertTrue(sdk.contains(heading(ToolFamilyPromptHints.MEMORY_FAMILY_ID)), "SDK-native gains the static memory hint")
     }
 
     @Test
     fun `memory hint replaces the deferred note without duplicating capability wording`() {
         val prompt = compose(memoryCatalog(), ToolCallStrategy.JSON_XML_ENVELOPE, compact = false, chatId = "chat-42")
-        assertEquals(1, occurrences(prompt, "search your tools for manage memories"))
+        assertEquals(
+            1,
+            occurrences(
+                prompt,
+                "search your tools for ${ToolFamilyPromptHints.MEMORY_ACTIVATION_TERMS.first()}",
+            ),
+        )
         assertFalse(prompt.contains("manage user memories"), "pre-975 deferred-note wording must be gone")
         assertFalse(prompt.contains("search past conversations"), "pre-975 deferred-note wording must be gone")
     }
@@ -140,23 +108,10 @@ class ToolFamilyPromptHintsTest {
     fun `x companion hints render with every battery term on every path when gated on`() {
         strategies.forEach { (strategy, compact, label) ->
             val prompt = compose(xCompanionCatalog(), strategy, compact)
-            assertTrue(prompt.contains("# X COMPANION TOOLS:"), label)
-            X_TERMS.forEach { term ->
+            assertTrue(prompt.contains(heading(ToolFamilyPromptHints.X_FAMILY_ID)), label)
+            ToolFamilyPromptHints.X_ACTIVATION_TERMS.forEach { term ->
                 assertTrue(prompt.contains(term), "$label must contain activation term: $term")
             }
-        }
-    }
-
-    @Test
-    fun `x hint gates on any companion anchor`() {
-        ToolFamilyPromptHints.ALL.first { it.id == "x" }.anchorToolNames.forEach { anchor ->
-            val prompt =
-                compose(
-                    listOf(catalogEntry(anchor)),
-                    ToolCallStrategy.JSON_XML_ENVELOPE,
-                    compact = false,
-                )
-            assertTrue(prompt.contains("# X COMPANION TOOLS:"), "anchor $anchor alone must gate the X hint on")
         }
     }
 
@@ -164,30 +119,11 @@ class ToolFamilyPromptHintsTest {
     fun `media hints render with every battery term on every path when gated on`() {
         strategies.forEach { (strategy, compact, label) ->
             val prompt = compose(fullMediaCatalog(), strategy, compact)
-            assertTrue(prompt.contains("# MEDIA GENERATION TOOLS:"), label)
-            MEDIA_TERMS.forEach { term ->
+            assertTrue(prompt.contains(heading(ToolFamilyPromptHints.MEDIA_FAMILY_ID)), label)
+            ToolFamilyPromptHints.MEDIA_ACTIVATION_TERMS.forEach { term ->
                 assertTrue(prompt.contains(term), "$label must contain activation term: $term")
             }
         }
-    }
-
-    @Test
-    fun `media hint names only the kinds present in the catalog`() {
-        val imageOnly = mediaBlock(compose(listOf(catalogEntry(ToolDefinition.GENERATE_IMAGE.name)), ToolCallStrategy.JSON_XML_ENVELOPE, false))
-        assertTrue(imageOnly.contains("generate an image"))
-        assertTrue(imageOnly.contains("generate images"))
-        assertFalse(imageOnly.lowercase().contains("video"))
-        assertFalse(imageOnly.lowercase().contains("music"))
-
-        val videoOnly = mediaBlock(compose(listOf(catalogEntry(ToolDefinition.GENERATE_VIDEO.name)), ToolCallStrategy.SDK_NATIVE, false))
-        assertTrue(videoOnly.contains("generate a video"))
-        assertFalse(videoOnly.lowercase().contains("image"))
-        assertFalse(videoOnly.lowercase().contains("music"))
-
-        val musicOnly = mediaBlock(compose(listOf(catalogEntry(ToolDefinition.GENERATE_MUSIC.name)), ToolCallStrategy.JSON_XML_ENVELOPE, true))
-        assertTrue(musicOnly.contains("generate music"))
-        assertFalse(musicOnly.lowercase().contains("image"))
-        assertFalse(musicOnly.lowercase().contains("video"))
     }
 
     @Test
@@ -199,8 +135,6 @@ class ToolFamilyPromptHintsTest {
                 catalogEntry(ToolDefinition.WEB_EXTRACT.name),
                 catalogEntry(ToolDefinition.X_SEARCH.name),
             )
-        val headings =
-            listOf("# CODING TOOLS:", "# CONVERSATION MEMORY TOOLS:", "# X COMPANION TOOLS:", "# MEDIA GENERATION TOOLS:")
         listOf(
             Triple(ToolCallStrategy.JSON_XML_ENVELOPE, false, "envelope"),
             Triple(ToolCallStrategy.JSON_XML_ENVELOPE, true, "envelope-compact"),
@@ -209,8 +143,8 @@ class ToolFamilyPromptHintsTest {
             Triple(ToolCallStrategy.SDK_NATIVE, true, "SDK-compact"),
         ).forEach { (strategy, compact, label) ->
             val prompt = compose(offCatalog, strategy, compact)
-            headings.forEach { heading ->
-                assertFalse(prompt.contains(heading), "$label must not contain $heading when gated off")
+            ToolFamilyPromptHints.ALL.forEach { hint ->
+                assertFalse(prompt.contains(hint.heading), "$label must not contain ${hint.heading} when gated off")
             }
         }
     }
@@ -228,35 +162,18 @@ class ToolFamilyPromptHintsTest {
             )
         assertTrue(volatile != null)
         listOf(
-            "# CODING TOOLS:",
-            "# CONVERSATION MEMORY TOOLS:",
-            "# X COMPANION TOOLS:",
-            "# MEDIA GENERATION TOOLS:",
+            *ToolFamilyPromptHints.ALL.map { it.heading }.toTypedArray(),
             "remote coding environment",
-            "search your tools for manage memories",
-            "fetch a full X thread",
+            "search your tools for ${ToolFamilyPromptHints.MEMORY_ACTIVATION_TERMS.first()}",
+            ToolFamilyPromptHints.X_ACTIVATION_TERMS.first(),
             SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT,
         ).forEach { fragment ->
             assertFalse(volatile!!.contains(fragment), "volatile context must not contain: $fragment")
         }
     }
 
-    @Test
-    fun `registry activation terms are verbatim substrings of their rendered blocks`() {
-        val fullCatalog =
-            ToolDefinition.CODING_TOOLS.map { it.catalogEntry() } +
-                memoryCatalog() +
-                xCompanionCatalog() +
-                fullMediaCatalog()
-        val blocks = ToolFamilyPromptHints.blocksForCatalog(fullCatalog, currentChatId = null)
-        assertEquals(4, blocks.size)
-        ToolFamilyPromptHints.ALL.forEachIndexed { index, hint ->
-            assertTrue(blocks[index].startsWith(hint.heading), "block ${index} must head with ${hint.heading}")
-            hint.activationTerms.forEach { term ->
-                assertTrue(blocks[index].contains(term), "${hint.id} hint must contain activation term: $term")
-            }
-        }
-    }
+    private fun heading(familyId: String): String =
+        ToolFamilyPromptHints.ALL.first { it.id == familyId }.heading
 
     private fun compose(
         catalog: List<ToolCatalogEntry>,
@@ -273,8 +190,6 @@ class ToolFamilyPromptHintsTest {
             compactStaticPrompt = compact,
         )
 
-    private fun mediaBlock(prompt: String): String = prompt.substringAfter("# MEDIA GENERATION TOOLS:")
-
     private fun occurrences(text: String, fragment: String): Int = text.split(fragment).size - 1
 
     private fun catalogEntry(name: String): ToolCatalogEntry =
@@ -289,35 +204,8 @@ class ToolFamilyPromptHintsTest {
         )
 
     private fun xCompanionCatalog(): List<ToolCatalogEntry> =
-        listOf(
-            catalogEntry(ToolDefinition.X_GET_THREAD.name),
-            catalogEntry(ToolDefinition.X_TRENDING.name),
-            catalogEntry(ToolDefinition.X_USER_TWEETS.name),
-            catalogEntry(ToolDefinition.X_MENTION_SEARCH.name),
-        )
+        ToolFamilyPromptHints.X_COMPANION_TOOL_NAMES.map { catalogEntry(it) }
 
     private fun fullMediaCatalog(): List<ToolCatalogEntry> =
-        listOf(
-            catalogEntry(ToolDefinition.GENERATE_IMAGE.name),
-            catalogEntry(ToolDefinition.GENERATE_VIDEO.name),
-            catalogEntry(ToolDefinition.GENERATE_MUSIC.name),
-        )
-
-    private companion object {
-        val MEMORY_TERMS =
-            listOf(
-                "manage memories",
-                "search chat history",
-                "search messages in a specific chat",
-                "get surrounding message context",
-            )
-        val X_TERMS =
-            listOf(
-                "fetch a full X thread",
-                "see what is trending",
-                "list a user's recent tweets",
-                "search mentions of a user",
-            )
-        val MEDIA_TERMS = listOf("generate an image", "generate a video", "generate music")
-    }
+        ToolFamilyPromptHints.MEDIA_TOOL_NAMES.map { catalogEntry(it) }
 }
