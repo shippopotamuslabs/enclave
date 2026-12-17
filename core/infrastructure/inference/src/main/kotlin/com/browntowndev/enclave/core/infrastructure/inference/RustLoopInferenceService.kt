@@ -263,29 +263,11 @@ class RustLoopInferenceService(
                                     trigger = request.trigger,
                                 )
                             val summaryText =
-                                when {
-                                    provider == "LLAMA" && compactionSummarizerDelegate.shouldUseUtilityCompactionSummarizer() -> {
-                                        loggingPort.debug(
-                                            TAG,
-                                            "compaction_summary lane=utility_onnx messageCount=${messages.size} " +
-                                                "trigger=${request.trigger.name}",
-                                        )
-                                        compactionSummarizer.summarize(prompt)
-                                    }
-                                    provider != "LLAMA" ->
-                                        compactionSummarizerDelegate.runHostedCompactionSummary(
-                                            messages = messages,
-                                            request = request,
-                                        )
-                                    else -> {
-                                        loggingPort.debug(
-                                            TAG,
-                                            "compaction_summary lane=skipped provider=$provider " +
-                                                "messageCount=${messages.size} trigger=${request.trigger.name}",
-                                        )
-                                        null
-                                    }
-                                }
+                                compactionSummarizerDelegate.summarizeCompaction(
+                                    messages = messages,
+                                    prompt = prompt,
+                                    request = request,
+                                )
                             return AgentSummaryResult(
                                 summaryText = summaryText.orEmpty(),
                                 lastMessageId = request.lastMessageId,

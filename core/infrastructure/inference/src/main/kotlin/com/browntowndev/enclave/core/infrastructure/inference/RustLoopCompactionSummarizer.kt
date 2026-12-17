@@ -18,7 +18,8 @@ private const val TAG = "RustLoopInferenceService"
 
 /**
  * Compaction-summary lanes for [RustLoopInferenceService]: the on-device
- * utility-ONNX summarizer capability check and the hosted summary lane.
+ * utility-ONNX summarizer capability check, the utility lane, the hosted
+ * summary lane, and the skipped lane. Owns all lane selection.
  * Extracted verbatim from RustLoopInferenceService (ENC-795).
  */
 internal class RustLoopCompactionSummarizer(
@@ -38,7 +39,34 @@ internal class RustLoopCompactionSummarizer(
                 UtilityOnnxRuntimeRequirements.requiredHeadroomBytes(chatModelLoaded = true),
             )
 
-    suspend fun shouldUseUtilityCompactionSummarizer(): Boolean = resolveUtilitySummarizerCapability()
+    suspend fun summarizeCompaction(
+        messages: List<ChatMessage>,
+        prompt: String,
+        request: AgentSummaryRequest,
+    ): String? =
+        when {
+            resolveUtilitySummarizerCapability() -> {
+                loggingPort.debug(
+                    TAG,
+                    "compaction_summary lane=utility_onnx messageCount=${messages.size} " +
+                        "trigger=${request.trigger.name}",
+                )
+                compactionSummarizer.summarize(prompt)
+            }
+            provider != "LLAMA" ->
+                runHostedCompactionSummary(
+                    messages = messages,
+                    request = request,
+                )
+            else -> {
+                loggingPort.debug(
+                    TAG,
+                    "compaction_summary lane=skipped provider=$provider " +
+                        "messageCount=${messages.size} trigger=${request.trigger.name}",
+                )
+                null
+            }
+        }
 
     suspend fun runHostedCompactionSummary(
         messages: List<ChatMessage>,
