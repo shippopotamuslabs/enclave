@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import com.browntowndev.enclave.domain.model.inference.expandCodingFamily
 import com.browntowndev.enclave.domain.model.inference.ToolSearchThresholds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async

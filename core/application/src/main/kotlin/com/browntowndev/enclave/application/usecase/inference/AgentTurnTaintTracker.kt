@@ -1,6 +1,10 @@
 package com.browntowndev.enclave.application.usecase.inference
 
+import com.browntowndev.enclave.domain.model.inference.MEDIA_TOOL_NAME_SET
+import com.browntowndev.enclave.domain.model.inference.MEMORY_TOOL_NAME_SET
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import com.browntowndev.enclave.domain.model.inference.WEB_TOOL_NAME_SET
+import com.browntowndev.enclave.domain.model.inference.X_TOOL_NAME_SET
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**

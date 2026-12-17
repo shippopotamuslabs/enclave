@@ -777,116 +777,14 @@ data class ToolDefinition(
         /** [CODING_TOOL_NAMES] as a set — the single source for coding-family membership checks. */
         val CODING_TOOL_NAME_SET: Set<String> = CODING_TOOL_NAMES.toSet()
 
-        /**
-         * The gate-handled coding pair: start/stop are handled by the inference
-         * host gate (ENC-392/395), not by the coding tool executor.
-         */
-        val GATE_HANDLED_CODING_TOOLS: List<ToolDefinition> = listOf(START_CODING_SESSION, STOP_CODING_SESSION)
-
-        /**
-         * Coding tools routed to the coding tool executor (the whole family
-         * except the gate-handled pair in [GATE_HANDLED_CODING_TOOLS]). The
-         * single source for executor routing (ENC-985).
-         */
-        val EXECUTOR_BACKED_CODING_TOOLS: List<ToolDefinition> =
-            CODING_TOOLS.filter { it !in GATE_HANDLED_CODING_TOOLS }
-
-        /** Names of [EXECUTOR_BACKED_CODING_TOOLS], in family order. */
-        val EXECUTOR_BACKED_CODING_TOOL_NAMES: List<String> = EXECUTOR_BACKED_CODING_TOOLS.map { it.name }
-
-        /** [EXECUTOR_BACKED_CODING_TOOL_NAMES] as a set, for executor routing membership checks. */
-        val EXECUTOR_BACKED_CODING_TOOL_NAME_SET: Set<String> = EXECUTOR_BACKED_CODING_TOOL_NAMES.toSet()
-
-        /** Web tools (ENC-985 single source for network/taint groupings). */
-        val WEB_TOOLS: List<ToolDefinition> = listOf(WEB_SEARCH, WEB_EXTRACT)
-
-        /** Names of [WEB_TOOLS]. */
-        val WEB_TOOL_NAMES: List<String> = WEB_TOOLS.map { it.name }
-
-        /** [WEB_TOOL_NAMES] as a set. */
-        val WEB_TOOL_NAME_SET: Set<String> = WEB_TOOL_NAMES.toSet()
-
-        /** X tools: search plus the four companions (ENC-985 single source for network/taint groupings). */
-        val X_TOOLS: List<ToolDefinition> = listOf(X_SEARCH, X_GET_THREAD, X_TRENDING, X_USER_TWEETS, X_MENTION_SEARCH)
-
-        /** Names of [X_TOOLS]. */
-        val X_TOOL_NAMES: List<String> = X_TOOLS.map { it.name }
-
-        /** [X_TOOL_NAMES] as a set. */
-        val X_TOOL_NAME_SET: Set<String> = X_TOOL_NAMES.toSet()
-
-        /** Memory / chat-history tools (ENC-985 single source for vault/taint groupings). */
-        val MEMORY_TOOLS: List<ToolDefinition> =
-            listOf(SEARCH_CHAT_HISTORY, SEARCH_CHAT, GET_MESSAGE_CONTEXT, MANAGE_MEMORIES)
-
-        /** Names of [MEMORY_TOOLS]. */
-        val MEMORY_TOOL_NAMES: List<String> = MEMORY_TOOLS.map { it.name }
-
-        /** [MEMORY_TOOL_NAMES] as a set. */
-        val MEMORY_TOOL_NAME_SET: Set<String> = MEMORY_TOOL_NAMES.toSet()
-
-        /** Media generation tools (ENC-985 single source for network/taint groupings). */
-        val MEDIA_TOOLS: List<ToolDefinition> = listOf(GENERATE_IMAGE, GENERATE_VIDEO, GENERATE_MUSIC)
-
-        /** Names of [MEDIA_TOOLS]. */
-        val MEDIA_TOOL_NAMES: List<String> = MEDIA_TOOLS.map { it.name }
-
-        /** [MEDIA_TOOL_NAMES] as a set. */
-        val MEDIA_TOOL_NAME_SET: Set<String> = MEDIA_TOOL_NAMES.toSet()
-
-        /** True when [names] contains any member of the coding family. */
-        fun hasCodingFamily(names: Collection<String>): Boolean = names.any { it in CODING_TOOL_NAME_SET }
-
-        /**
-         * ENC-974 family-expansion policy: when [activatedNames] contains any coding tool,
-         * append the remaining family in [CODING_TOOL_NAMES] order (matched names first), so
-         * discovering a single coding tool activates the whole family. Non-coding activations
-         * pass through unchanged. Idempotent: expanding an already-expanded list is a no-op
-         * beyond de-duplication by the caller.
-         */
-        fun expandCodingFamily(activatedNames: List<String>): List<String> {
-            if (!hasCodingFamily(activatedNames)) return activatedNames
-            val matched = activatedNames.toSet()
-            return activatedNames + CODING_TOOL_NAMES.filterNot { it in matched }
-        }
-
         val ALL_TOOLS =
             listOf(
-                SEARCH_TOOLS,
-                READ_CONTEXT_REFERENCE,
-                WEB_SEARCH,
-                WEB_EXTRACT,
-                ATTACHED_IMAGE_INSPECT,
-                SEARCH_CHAT_HISTORY,
-                SEARCH_CHAT,
-                GET_MESSAGE_CONTEXT,
-                MANAGE_MEMORIES,
-                START_ARTIFACT,
-                APPEND_BLOCKS,
-                SEARCH_CURRENT_ARTIFACT,
-                X_SEARCH,
-                GENERATE_IMAGE,
-                GENERATE_VIDEO,
-                GENERATE_MUSIC,
-                X_GET_THREAD,
-                X_TRENDING,
-                X_USER_TWEETS,
-                X_MENTION_SEARCH,
+                SEARCH_TOOLS, READ_CONTEXT_REFERENCE, WEB_SEARCH, WEB_EXTRACT, ATTACHED_IMAGE_INSPECT,
+                SEARCH_CHAT_HISTORY, SEARCH_CHAT, GET_MESSAGE_CONTEXT, MANAGE_MEMORIES,
+                START_ARTIFACT, APPEND_BLOCKS, SEARCH_CURRENT_ARTIFACT, X_SEARCH,
+                GENERATE_IMAGE, GENERATE_VIDEO, GENERATE_MUSIC,
+                X_GET_THREAD, X_TRENDING, X_USER_TWEETS, X_MENTION_SEARCH,
             ) + CODING_TOOLS
-
-        /**
-         * Pseudo-tool for the legacy single-call document generation path. Not in
-         * [ALL_TOOLS] (it never appears in chat catalogs); generation scope must
-         * still resolve it so every registry is covered (ENC-701).
-         */
-        val GENERATE_ARTIFACT =
-            ToolDefinition(
-                name = "generate_artifact",
-                description =
-                    "Generate a downloadable document (PDF or Word) from markdown content in a single call.",
-                parametersClass = GenerateArtifactParams::class,
-                displayName = "Generating document...",
-            )
 
         /**
          * Every tool registry generation must cover: chat tools, profile-analysis
