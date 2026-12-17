@@ -31,7 +31,10 @@ import kotlinx.serialization.json.put
  * flow) before the lifecycle service creates the daemon session. Later starts
  * pass freely. Every other family tool requires an active binding: missing,
  * terminal, or tombstoned bindings soft-fail with no_active_coding_session,
- * provisioning bindings soft-fail retryably. stop_coding_session is handled
+ * provisioning bindings soft-fail retryably — except coding_session_status,
+ * which passes through while provisioning so the model (and the executor's
+ * write-back) can observe and refresh the live session state (ENC-973).
+ * stop_coding_session is handled
  * here too (ENC-395): it requires an active binding but no confirmation --
  * teardown is not the spend-committing act -- records completion via the
  * lifecycle service, and returns a handled result. Successful starts are
@@ -65,7 +68,7 @@ internal class CacCodingToolGate(
         if (call.name == ToolDefinition.START_CODING_SESSION.name) return interceptStart(call, chatId)
         if (call.name == ToolDefinition.STOP_CODING_SESSION.name) return interceptStop(chatId)
         val binding = lifecycle.observeBinding(chatId.value).first()
-        return interceptGatedTool(binding)
+        return interceptGatedTool(binding, call.name)
     }
 
     /** Chat ended: record completion (daemon-side) then stop, via the lifecycle service. */
@@ -96,11 +99,15 @@ internal class CacCodingToolGate(
             Decision.Handled(startResultJson(created))
         }
 
-    private fun interceptGatedTool(binding: CacChatBinding?): Decision =
+    private fun interceptGatedTool(
+        binding: CacChatBinding?,
+        toolName: String,
+    ): Decision =
         when {
             binding == null || binding.pendingStop || binding.status.isTerminal ->
                 softFail(CacToolSoftFailure(CacToolErrorCode.NO_ACTIVE_CODING_SESSION))
-            binding.status == CacSessionStatus.PROVISIONING ->
+            binding.status == CacSessionStatus.PROVISIONING &&
+                toolName != ToolDefinition.CODING_SESSION_STATUS.name ->
                 softFail(CacToolSoftFailure(CacToolErrorCode.CODING_SESSION_PROVISIONING))
             else -> Decision.PassThrough
         }
