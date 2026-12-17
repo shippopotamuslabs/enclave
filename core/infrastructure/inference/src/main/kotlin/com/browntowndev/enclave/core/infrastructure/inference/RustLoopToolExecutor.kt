@@ -55,10 +55,6 @@ private val INTERNET_DEPENDENT_TOOL_NAMES =
         ToolDefinition.X_MENTION_SEARCH.name,
     ) + ToolDefinition.CODING_TOOL_NAME_SET
 
-/**
- * Wraps a [RustCompatibleInferenceService] (provider model turn) and [AgentLoopPort]
- * (Rust session engine) into a single [LlmInferencePort].
- *
 
 /**
  * Tool execution for [RustLoopInferenceService]: the taint-guarded batch

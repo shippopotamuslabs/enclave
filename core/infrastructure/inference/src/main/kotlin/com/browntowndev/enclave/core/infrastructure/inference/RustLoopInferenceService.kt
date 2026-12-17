@@ -77,6 +77,10 @@ private const val CONTEXT_REFERENCE_POLICY_PREAMBLE =
         "Tool-output references expire after $CONTEXT_REFERENCE_TTL_TURNS user turns. " +
         "The file context index is incremental (ref + delta); read the ref for the full catalog."
 
+/**
+ * Wraps a [RustCompatibleInferenceService] (provider model turn) and [AgentLoopPort]
+ * (Rust session engine) into a single [LlmInferencePort].
+ *
  * History, compaction, tool retry, and KV-cache tracking are all delegated to the Rust
  * engine. Kotlin handles model I/O and tool execution at each callback boundary.
  */
