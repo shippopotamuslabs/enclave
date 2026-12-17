@@ -35,7 +35,7 @@ import javax.inject.Singleton
  * stored ones) and never falls back to the gateway.
  */
 @Singleton
-internal class CacEndpointResolver
+class CacEndpointResolver
     @Inject
     constructor(
         private val settingsPort: SettingsPort,
