@@ -2,10 +2,13 @@ package com.browntowndev.enclave.core.ui.component
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
@@ -43,7 +46,9 @@ class EnclaveOutlinedTextFieldLinesBehaviorTest {
         runComposeUiTest {
             setContent {
                 EnclaveTheme {
-                    Column(modifier = Modifier.width(300.dp)) {
+                    // Scrollable so every field measures at full height even when
+                    // the stack exceeds the test root viewport.
+                    Column(modifier = Modifier.width(300.dp).verticalScroll(rememberScrollState())) {
                         EnclaveOutlinedTextField(
                             value = longText,
                             onValueChange = {},
@@ -62,6 +67,20 @@ class EnclaveOutlinedTextFieldLinesBehaviorTest {
                             label = { Text("Min only") },
                             minLines = 4,
                         )
+                        EnclaveOutlinedTextField(
+                            value = longText,
+                            onValueChange = {},
+                            label = { Text("Capped at one") },
+                            singleLine = false,
+                            maxLines = 1,
+                        )
+                        EnclaveOutlinedTextField(
+                            value = longText,
+                            onValueChange = {},
+                            label = { Text("Min exceeds max") },
+                            minLines = 6,
+                            maxLines = 4,
+                        )
                     }
                 }
             }
@@ -70,6 +89,11 @@ class EnclaveOutlinedTextFieldLinesBehaviorTest {
             val singleLineHeight = editable[0].fetchSemanticsNode().boundsInRoot.height
             val previewHeight = editable[1].fetchSemanticsNode().boundsInRoot.height
             val minOnlyHeight = editable[2].fetchSemanticsNode().boundsInRoot.height
+            val cappedAtOneHeight = editable[3].fetchSemanticsNode().boundsInRoot.height
+            // The last field sits below the fold; scroll it into view so its
+            // measured bounds are the full height, not the clipped remainder.
+            editable[4].performScrollTo()
+            val minExceedsMaxHeight = editable[4].fetchSemanticsNode().boundsInRoot.height
 
             assertTrue(
                 previewHeight > singleLineHeight,
@@ -85,6 +109,16 @@ class EnclaveOutlinedTextFieldLinesBehaviorTest {
                 minOnlyHeight >= previewHeight,
                 "uncapped minLines-only field must be at least as tall as the 4-line-capped field " +
                     "(minOnly=$minOnlyHeight, preview=$previewHeight)",
+            )
+            assertTrue(
+                cappedAtOneHeight == singleLineHeight,
+                "singleLine=false with explicit maxLines=1 must render at the single-line height " +
+                    "(single=$singleLineHeight, cappedAtOne=$cappedAtOneHeight)",
+            )
+            assertTrue(
+                minExceedsMaxHeight >= previewHeight,
+                "minLines=6/maxLines=4 field must compose (clamped) and render at least as tall " +
+                    "as the 4-line field (minExceedsMax=$minExceedsMaxHeight, preview=$previewHeight)",
             )
         }
     }

@@ -28,6 +28,12 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * true` silently collapsed multiline call sites (e.g. `minLines = 4,
  * maxLines = 4` with no `singleLine` argument) to one truncated line.
  * Callers with no line arguments keep the historic single-line rendering.
+ *
+ * When a caller explicitly passes `singleLine = false`, their `maxLines`
+ * is authoritative — including an explicit `maxLines = 1` cap, which
+ * renders as one line rather than becoming uncapped. A requested
+ * `minLines > maxLines` is clamped so `effectiveMaxLines >= effectiveMinLines`;
+ * Material never receives `minLines > maxLines`.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -54,15 +60,17 @@ fun EnclaveOutlinedTextField(
     // contradictory mix such as singleLine=true with minLines=4.
     val multilineRequested = !singleLine || minLines > 1 || maxLines > 1
     val effectiveSingleLine = !multilineRequested
-    val effectiveMaxLines =
-        if (effectiveSingleLine) {
-            1
-        } else if (maxLines > 1) {
-            maxLines
-        } else {
-            Int.MAX_VALUE
+    val effectiveMinLines = if (effectiveSingleLine) 1 else minLines.coerceAtLeast(1)
+    val requestedMaxLines =
+        when {
+            effectiveSingleLine -> 1
+            // Explicit opt-out: caller's maxLines is authoritative, incl. a =1 cap.
+            !singleLine -> maxLines
+            maxLines > 1 -> maxLines
+            // minLines-only intent; maxLines==1 here is the singleLine-derived default.
+            else -> Int.MAX_VALUE
         }
-    val effectiveMinLines = if (effectiveSingleLine) 1 else minLines
+    val effectiveMaxLines = maxOf(requestedMaxLines, effectiveMinLines)
     val field: @Composable () -> Unit = {
         OutlinedTextField(
             value = value,
