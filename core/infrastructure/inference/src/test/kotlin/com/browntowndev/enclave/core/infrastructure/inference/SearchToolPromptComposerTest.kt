@@ -356,8 +356,22 @@ class SearchToolPromptComposerTest {
                 ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY,
             ),
         )
-        assertTrue(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT.contains("tool_discovery_tool"))
-        assertTrue(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT.contains("start_coding_session"))
+        assertTrue(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT.contains(ToolDefinition.SEARCH_TOOLS.name))
+        assertTrue(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT.contains(ToolDefinition.START_CODING_SESSION.name))
+    }
+
+    @Test
+    fun `ENC-979 hint pins environment listing, published check, explicit values, and session polling`() {
+        val hint = SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT
+        assertTrue(hint.contains(ToolDefinition.LIST_CODING_ENVIRONMENTS.name))
+        assertTrue(hint.contains(ToolDefinition.CODING_SESSION_STATUS.name))
+        assertTrue(hint.contains("failed, or stopped"))
+        assertTrue(hint.contains("published"))
+        assertTrue(hint.contains("takes several minutes"))
+        assertTrue(hint.contains("explicit values"))
+        assertTrue(hint.contains("You have coding tools"))
+        val wordCount = hint.split(Regex("\\s+")).filter { it.isNotEmpty() }.size
+        assertTrue(wordCount <= 80, "coding hint must be at most 80 words, was $wordCount: $hint")
     }
 
     @Test
@@ -420,7 +434,7 @@ class SearchToolPromptComposerTest {
                     compactStaticPrompt = compact,
                 )
 
-            assertFalse(prompt.contains("remote coding environment"), "$label prompt must not contain the coding hint")
+            assertFalse(prompt.contains(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT), "$label prompt must not contain the coding hint")
             assertFalse(prompt.contains("# CODING TOOLS:"), "$label prompt must not head a coding block")
         }
     }
@@ -454,7 +468,6 @@ class SearchToolPromptComposerTest {
             )
 
         assertTrue(volatile != null && !volatile.contains(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT))
-        assertTrue(volatile != null && !volatile.contains("remote coding environment"))
     }
 
     @Test

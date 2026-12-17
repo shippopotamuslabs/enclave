@@ -483,7 +483,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
             val result = invoke(preparer, "hello")
 
             assertFalse(
-                result.options.systemPrompt?.contains("remote coding environment") == true,
+                result.options.systemPrompt?.contains(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT) == true,
                 "ENC-974: without CAC the coding family is absent from the catalog, so no hint",
             )
         }

@@ -45,14 +45,16 @@ object ToolFamilyHintRenderer {
      * tool-search batteries so the two cannot drift.
      */
     val CODING_HINT_TEXT: String =
-        "You have access to a remote coding environment: a cloud sandbox where you can run commands " +
-            "and edit files in a real project workspace, through the coding tools. " +
-            "If the user mentions coding, working on a code project or repository, building or testing " +
-            "software, running a script or command, or anything else that needs a computer to execute " +
-            "work, use the coding tools: if start_coding_session is not already callable, first call " +
-            "tool_discovery_tool with the query ${ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY} " +
-            "(this activates the whole coding family), then call start_coding_session. " +
-            "Do not tell the user you cannot run code or that you lack computer tools before making that search."
+        "You have coding tools in a cloud sandbox. " +
+            "If ${ToolDefinition.START_CODING_SESSION.name} is not callable, " +
+            "call ${ToolDefinition.SEARCH_TOOLS.name} with the query " +
+            "${ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY}, then start it. " +
+            "If the user names or asks about an environment or project, " +
+            "call ${ToolDefinition.LIST_CODING_ENVIRONMENTS.name} first, " +
+            "confirm the environment is published, and pass explicit values, not defaults; " +
+            "project slugs pass directly. " +
+            "Starting takes several minutes: keep polling ${ToolDefinition.CODING_SESSION_STATUS.name} " +
+            "until usable, failed, or stopped; on failure report its error, never claim limited tools."
 
     /** Built from [ToolFamily.MEMORY] activation terms so prose and battery queries cannot drift. */
     val MEMORY_HINT_TEXT: String =
