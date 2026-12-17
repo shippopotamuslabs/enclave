@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 
-import com.google.firebase.FirebaseApp
+import android.content.Context
+import com.browntowndev.enclave.core.infrastructure.data.FirebaseAvailability
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -24,22 +26,18 @@ fun interface CacGatewayUrlProvider {
 }
 
 /**
- * Production [CacGatewayUrlProvider]: reads the project id from the
- * default [FirebaseApp] options. Returns null when no config-backed app
- * is installed (dark builds), when Firebase is not initialized yet, or
- * when the project id is blank; callers treat null as not configured.
+ * Production [CacGatewayUrlProvider]: derives the URL from the default
+ * Firebase app's project id via [FirebaseAvailability.configBackedProjectId],
+ * the canonical config-backed guard. Returns null on dark builds (no
+ * config-backed app), when Firebase is not initialized yet, or when the
+ * project id is blank; callers treat null as not configured.
  */
 @Singleton
 class FirebaseCacGatewayUrlProvider
     @Inject
-    constructor() : CacGatewayUrlProvider {
+    constructor(
+        @ApplicationContext private val context: Context,
+    ) : CacGatewayUrlProvider {
         override fun gatewayUrl(): String? =
-            runCatching {
-                FirebaseApp
-                    .getInstance()
-                    .options
-                    .projectId
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let(::cacGatewayUrl)
-            }.getOrNull()
+            FirebaseAvailability.configBackedProjectId(context)?.let(::cacGatewayUrl)
     }

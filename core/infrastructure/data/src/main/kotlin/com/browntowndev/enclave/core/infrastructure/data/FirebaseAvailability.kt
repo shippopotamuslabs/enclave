@@ -35,6 +35,20 @@ object FirebaseAvailability {
         }.getOrDefault(false)
 
     /**
+     * The default app's project id when the app is config-backed, or null
+     * for dark builds (placeholder or uninitialized) and blank ids. The
+     * one canonical project-id resolution path: function-URL derivation
+     * (OTLP proxy, CAC gateway) gates on this so a placeholder project id
+     * never leaks into a real endpoint.
+     */
+    fun configBackedProjectId(context: Context): String? {
+        if (!isConfigBacked(context)) return null
+        return runCatching { FirebaseApp.getInstance().options.projectId }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+    }
+
+    /**
      * Installs the placeholder default app when no config-backed app exists.
      * Returns true when the resulting default app is config-backed, false when
      * the placeholder was installed (Firebase dark) or installation failed.

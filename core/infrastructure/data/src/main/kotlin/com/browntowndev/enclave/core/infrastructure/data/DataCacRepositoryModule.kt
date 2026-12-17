@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data
 
 import com.browntowndev.enclave.application.port.cac.CacChatBindingStorePort
 import com.browntowndev.enclave.application.port.cac.CacConnectionTesterPort
+import com.browntowndev.enclave.application.port.cac.CacEffectiveEndpointPort
 import com.browntowndev.enclave.application.port.cac.CacIdleSessionSchedulerPort
 import com.browntowndev.enclave.application.port.cac.CacPendingStopSchedulerPort
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
@@ -10,9 +11,10 @@ import com.browntowndev.enclave.application.port.security.CacCredentialPort
 import com.browntowndev.enclave.application.services.cac.CacSessionLifecycleService
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacChatBindingStore
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacConnectionTesterPortImpl
+import com.browntowndev.enclave.core.infrastructure.data.cac.CacEndpointResolver
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacGatewayUrlProvider
-import com.browntowndev.enclave.core.infrastructure.data.cac.FirebaseCacGatewayUrlProvider
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacSessionPortImpl
+import com.browntowndev.enclave.core.infrastructure.data.cac.FirebaseCacGatewayUrlProvider
 import com.browntowndev.enclave.core.infrastructure.data.cac.WorkManagerCacIdleSessionScheduler
 import com.browntowndev.enclave.core.infrastructure.data.cac.WorkManagerCacPendingStopScheduler
 import com.browntowndev.enclave.core.infrastructure.data.security.CacCredentialPortImpl
@@ -39,6 +41,10 @@ abstract class DataCacRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindCacGatewayUrlProvider(impl: FirebaseCacGatewayUrlProvider): CacGatewayUrlProvider
+
+    @Binds
+    @Singleton
+    abstract fun bindCacEffectiveEndpointPort(impl: CacEndpointResolver): CacEffectiveEndpointPort
 
     @Binds
     @Singleton

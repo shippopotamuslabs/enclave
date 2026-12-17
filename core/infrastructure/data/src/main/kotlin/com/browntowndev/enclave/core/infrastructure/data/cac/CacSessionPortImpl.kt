@@ -1,9 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
-import com.browntowndev.enclave.application.port.repository.SettingsPort
-import com.browntowndev.enclave.application.port.security.CacCredentialPort
-import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
 import com.browntowndev.enclave.domain.model.cac.CacCreatedSession
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
 import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
@@ -11,8 +8,6 @@ import com.browntowndev.enclave.domain.model.cac.CacProcessInfo
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacTodoItem
-import com.browntowndev.enclave.domain.model.cac.normalizeCacMcpUrl
-import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -24,19 +19,10 @@ import javax.inject.Singleton
 /**
  * [CacSessionPort] implementation over [CacMcpClient] (ENC-386).
  *
- * Configuration is resolved per call, so edits in the configure screen
- * (or a cleared credential) take effect immediately without restarting
- * the client. Two endpoint modes (ENC-1030):
- *
- * - A user-configured daemon URL in the persisted CAC settings wins:
- *   the daemon URL comes from the settings and the bearer credential is
- *   the stored MCP password from [CacCredentialPort].
- * - With no configured URL, the ENC-1030 `cacGateway` Firebase Function
- *   is the endpoint and the bearer credential is the signed-in user's
- *   Firebase ID token from [FirebaseIdTokenProvider]. The gateway
- *   resolves the tenant from that token alone; the stored MCP password
- *   is never consulted in this mode. Signed-out (no token) resolves to
- *   [CacRemoteException.NotConfigured], never to a configuration prompt.
+ * The endpoint is resolved per call by [CacEndpointResolver], so edits
+ * in the configure screen (or a cleared credential) take effect
+ * immediately without restarting the client; see the resolver for the
+ * direct-daemon vs ENC-1030 gateway modes.
  */
 @Singleton
 @Suppress("TooManyFunctions")
@@ -44,10 +30,7 @@ class CacSessionPortImpl
     @Inject
     constructor(
         private val client: CacMcpClient,
-        private val settingsPort: SettingsPort,
-        private val credentialPort: CacCredentialPort,
-        private val idTokenProvider: FirebaseIdTokenProvider,
-        private val gatewayUrlProvider: CacGatewayUrlProvider,
+        private val endpointResolver: CacEndpointResolver,
     ) : CacSessionPort {
         override suspend fun createSession(
             environment: String?,
@@ -234,27 +217,13 @@ class CacSessionPortImpl
             ).map { it.toDomain() }
 
         /**
-         * Resolves the current endpoint, or throws
-         * [CacRemoteException.NotConfigured]. A configured daemon URL
-         * selects the direct-daemon mode; otherwise the ENC-1030
-         * gateway is the default and the ID token is the credential.
+         * Resolves the current endpoint via [CacEndpointResolver], or
+         * throws [CacRemoteException.NotConfigured]. A configured
+         * daemon URL selects the direct-daemon mode; otherwise the
+         * ENC-1030 gateway is the default and the ID token is the
+         * credential.
          */
-        private suspend fun endpoint(): CacEndpoint {
-            val config = settingsPort.settingsFlow.first().cacConfig
-            if (config.daemonUrl.isNotBlank()) {
-                val password = credentialPort.getCacMcpPassword()
-                if (password.isNullOrBlank()) {
-                    throw CacRemoteException.NotConfigured
-                }
-                return CacEndpoint(mcpUrl = normalizeCacMcpUrl(config.daemonUrl), password = password)
-            }
-            val idToken = idTokenProvider.idToken()
-            if (idToken.isNullOrBlank()) {
-                throw CacRemoteException.NotConfigured
-            }
-            val gatewayUrl = gatewayUrlProvider.gatewayUrl() ?: throw CacRemoteException.NotConfigured
-            return CacEndpoint(mcpUrl = gatewayUrl, password = idToken)
-        }
+        private suspend fun endpoint(): CacEndpoint = endpointResolver.resolveEndpoint()
 
         /**
          * Calls a session-scoped tool, translating the daemon's

@@ -2,14 +2,11 @@ package com.browntowndev.enclave.core.infrastructure.data.cac
 
 import com.browntowndev.enclave.application.port.cac.CacConnectionTestRequest
 import com.browntowndev.enclave.application.port.cac.CacConnectionTesterPort
-import com.browntowndev.enclave.application.port.repository.SettingsPort
-import com.browntowndev.enclave.application.port.security.CacCredentialPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacConnectionTestResult
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
-import com.browntowndev.enclave.domain.model.cac.normalizeCacMcpUrl
 import com.browntowndev.enclave.domain.model.cac.toConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -17,7 +14,6 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.suspendRunCatching
-import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.buildJsonObject
 import java.util.UUID
 import javax.inject.Inject
@@ -26,8 +22,9 @@ import javax.inject.Singleton
 /**
  * [CacConnectionTesterPort] implementation over [CacMcpClient] (ENC-387).
  *
- * Resolves the effective candidate endpoint at call time (draft URL/password
- * override stored values; blank draft fields fall back to stored), performs
+ * Resolves the effective candidate endpoint at call time through
+ * [CacEndpointResolver] (draft URL/password override stored values; blank
+ * draft fields fall back to stored; no gateway fallback), performs
  * a fresh handshake, then env.list. Transport/configuration failures are
  * mapped onto [CacConnectionDiagnostic] here, at the infrastructure
  * boundary that owns the wire; an env.list failure after a proven handshake
@@ -40,8 +37,7 @@ class CacConnectionTesterPortImpl
     @Inject
     constructor(
         private val client: CacMcpClient,
-        private val settingsPort: SettingsPort,
-        private val credentialPort: CacCredentialPort,
+        private val endpointResolver: CacEndpointResolver,
         private val loggingPort: LoggingPort,
         private val telemetryEventPort: TelemetryEventPort,
         private val clock: Clock,
@@ -91,20 +87,18 @@ class CacConnectionTesterPortImpl
             return CacConnectionTestResult.Success(environments = environments)
         }
 
-        private suspend fun candidateEndpoint(request: CacConnectionTestRequest): CacEndpoint {
-            val storedUrl =
-                settingsPort.settingsFlow
-                    .first()
-                    .cacConfig.daemonUrl
-            val url = request.url?.takeIf { it.isNotBlank() } ?: storedUrl
-            val password =
-                request.enteredPassword?.takeIf { it.isNotBlank() }
-                    ?: credentialPort.getCacMcpPassword()
-            if (url.isBlank() || password.isNullOrBlank()) {
-                throw CacRemoteException.NotConfigured
-            }
-            return CacEndpoint(mcpUrl = normalizeCacMcpUrl(url), password = password)
-        }
+        /**
+         * The tester's fallback policy, kept explicit at this call site:
+         * the request's draft values override the stored configuration,
+         * and a direct-daemon URL/password is always required — the
+         * ENC-1030 gateway fallback is the session port's policy, not
+         * the tester's.
+         */
+        private suspend fun candidateEndpoint(request: CacConnectionTestRequest): CacEndpoint =
+            endpointResolver.resolveDaemonEndpoint(
+                urlOverride = request.url,
+                passwordOverride = request.enteredPassword,
+            )
 
         /**
          * Emits the single operation outcome for one connection test

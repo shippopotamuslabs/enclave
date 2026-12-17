@@ -1,0 +1,26 @@
+package com.browntowndev.enclave.core.testing
+
+import com.browntowndev.enclave.application.port.cac.CacEffectiveEndpointPort
+import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+
+/**
+ * In-memory [CacEffectiveEndpointPort] fake: tests set [endpointUrl] to
+ * the URL the effective endpoint should resolve to (a normalized daemon
+ * URL, or a gateway URL to model ENC-1030 gateway mode), or leave it
+ * null to model nothing configured. [endpointError] makes the throwing
+ * variant fail (e.g. [CacRemoteException.InvalidUrl] for an invalid
+ * configured daemon URL); the OrNull variant then returns null, like
+ * the production resolver.
+ */
+class FakeCacEffectiveEndpointPort(
+    var endpointUrl: String? = null,
+    var endpointError: CacRemoteException? = null,
+) : CacEffectiveEndpointPort {
+    override suspend fun effectiveEndpointUrl(): String {
+        endpointError?.let { throw it }
+        return endpointUrl ?: throw CacRemoteException.NotConfigured
+    }
+
+    override suspend fun effectiveEndpointUrlOrNull(): String? =
+        if (endpointError != null) null else endpointUrl
+}
