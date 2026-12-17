@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
+import com.browntowndev.enclave.core.testing.LongSystemPromptFixture
 import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
@@ -213,10 +214,7 @@ private fun LocalModelConfigureSample() {
                                     isSystemPreset = false,
                                     // ENC-977: long prompt so the seeded screen exposes
                                     // single-line vs wrapped rendering of the preview field.
-                                    systemPrompt =
-                                        "You are a careful assistant who answers questions clearly and concisely. " +
-                                            "Always explain your reasoning step by step, cite sources when you can, " +
-                                            "and ask a clarifying question whenever the request is ambiguous or incomplete.",
+                                    systemPrompt = LongSystemPromptFixture.TEXT,
                                 ),
                         ),
                 ),

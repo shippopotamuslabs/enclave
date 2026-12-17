@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.testing.LongSystemPromptFixture
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -39,10 +40,7 @@ class EnclaveOutlinedTextFieldLinesBehaviorTest {
     @Test
     @DisplayName("minLines/maxLines intent renders multiline without singleLine=false")
     fun multilineIntentRendersMultiline() {
-        val longText =
-            "You are a careful assistant who answers questions clearly and concisely. " +
-                "Always explain your reasoning step by step, cite sources when you can, " +
-                "and ask a clarifying question whenever the request is ambiguous or incomplete."
+        val longText = LongSystemPromptFixture.TEXT
         runComposeUiTest {
             setContent {
                 EnclaveTheme {

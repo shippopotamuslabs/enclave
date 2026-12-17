@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
+import com.browntowndev.enclave.core.testing.LongSystemPromptFixture
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
@@ -164,19 +165,15 @@ private fun ApiModelPricingSample() {
 }
 
 /**
- * ENC-977 long-form probes: a multi-sentence system prompt with no explicit
- * newlines, so wrapping (not hard breaks) decides the rendered line count.
+ * ENC-977 long-form probes: [LongSystemPromptFixture.TEXT] is a
+ * multi-sentence system prompt with no explicit newlines, so wrapping
+ * (not hard breaks) decides the rendered line count.
  */
-private const val LONG_SYSTEM_PROMPT =
-    "You are a careful assistant who answers questions clearly and concisely. " +
-        "Always explain your reasoning step by step, cite sources when you can, " +
-        "and ask a clarifying question whenever the request is ambiguous or incomplete."
-
 @Composable
 private fun SystemPromptEditSheetLongSample() {
     Column(modifier = Modifier.padding(16.dp).width(320.dp).height(640.dp)) {
         SystemPromptEditSheetContent(
-            prompt = LONG_SYSTEM_PROMPT,
+            prompt = LongSystemPromptFixture.TEXT,
             onPromptChange = {},
             onDismiss = {},
         )
@@ -187,7 +184,7 @@ private fun SystemPromptEditSheetLongSample() {
 private fun SystemPromptConfigurationLongSample() {
     Column(modifier = Modifier.padding(16.dp).width(320.dp)) {
         SystemPromptConfiguration(
-            config = ApiModelConfigUi(systemPrompt = LONG_SYSTEM_PROMPT),
+            config = ApiModelConfigUi(systemPrompt = LongSystemPromptFixture.TEXT),
             onConfigChange = {},
         )
     }
@@ -201,7 +198,7 @@ private fun SystemPromptConfigurationLongSample() {
 private fun LocalModelSystemPromptPreviewFieldSample() {
     Column(modifier = Modifier.padding(16.dp).width(320.dp)) {
         EnclaveOutlinedTextField(
-            value = LONG_SYSTEM_PROMPT,
+            value = LongSystemPromptFixture.TEXT,
             onValueChange = {},
             label = { Text("System Prompt") },
             enabled = false,
