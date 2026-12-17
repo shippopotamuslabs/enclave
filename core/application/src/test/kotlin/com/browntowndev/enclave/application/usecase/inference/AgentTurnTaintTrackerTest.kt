@@ -1,11 +1,53 @@
 package com.browntowndev.enclave.application.usecase.inference
 
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class AgentTurnTaintTrackerTest {
+    @Test
+    fun `taint sets keep their exact pre-ENC-985 membership`() {
+        // Security-critical sets: ENC-985 only changed how they are composed
+        // (from ToolDefinition family groupings), never who is in them.
+        assertEquals(
+            setOf("search_chat_history", "search_chat", "get_message_context", "manage_memories"),
+            AgentTurnTaintTracker.PRIVATE_VAULT_TOOLS,
+        )
+        assertEquals(
+            setOf(
+                "web_search",
+                "web_extract",
+                "search_x_recent",
+                "x_get_thread",
+                "x_trending",
+                "x_user_tweets",
+                "x_mention_search",
+                "read_context_reference",
+                "run_command",
+                "read_file",
+                "read_process_log",
+            ),
+            AgentTurnTaintTracker.UNTRUSTED_EXTERNAL_TOOLS,
+        )
+        assertEquals(
+            setOf(
+                "web_search",
+                "web_extract",
+                "search_x_recent",
+                "x_get_thread",
+                "x_trending",
+                "x_user_tweets",
+                "x_mention_search",
+                "generate_image",
+                "generate_video",
+                "generate_music",
+            ),
+            AgentTurnTaintTracker.OUTBOUND_NETWORK_TOOLS,
+        )
+    }
+
     @Test
     fun `requiresOutboundConfirmation is false when only untrusted or only vault read occurred`() {
         val untrustedOnly = AgentTurnTaintTracker()

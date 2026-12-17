@@ -40,18 +40,13 @@ enum class ToolFamily(
     ),
 
     /**
-     * X companion anchors. Deliberately excludes [ToolDefinition.X_SEARCH]
-     * (search_x_recent): that tool is the base X capability the hint refers
-     * to with "Beyond X search"; the companions are the hidden family.
+     * X companion anchors: the tools carrying [ToolCategory.X_COMPANION].
+     * [ToolDefinition.X_SEARCH] (search_x_recent) deliberately does not
+     * carry that category: it is the base X capability the hint refers to
+     * with "Beyond X search"; the companions are the hidden family.
      */
     X_COMPANION(
-        anchorToolNames =
-            listOf(
-                ToolDefinition.X_GET_THREAD.name,
-                ToolDefinition.X_TRENDING.name,
-                ToolDefinition.X_USER_TWEETS.name,
-                ToolDefinition.X_MENTION_SEARCH.name,
-            ),
+        anchorToolNames = ToolDefinition.X_COMPANION_TOOL_NAME_SET.toList(),
         activationTerms =
             listOf(
                 "fetch a full X thread",
@@ -61,12 +56,7 @@ enum class ToolFamily(
             ),
     ),
     MEDIA(
-        anchorToolNames =
-            listOf(
-                ToolDefinition.GENERATE_IMAGE.name,
-                ToolDefinition.GENERATE_VIDEO.name,
-                ToolDefinition.GENERATE_MUSIC.name,
-            ),
+        anchorToolNames = ToolDefinition.MEDIA_TOOL_NAME_SET.toList(),
         activationTerms =
             listOf(
                 "generate an image",

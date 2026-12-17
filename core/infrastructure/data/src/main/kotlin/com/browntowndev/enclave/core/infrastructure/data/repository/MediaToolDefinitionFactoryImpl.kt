@@ -2,8 +2,6 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.port.media.MediaToolDefinitionFactoryPort
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
-import com.browntowndev.enclave.domain.model.inference.GenerateImageToolParams
-import com.browntowndev.enclave.domain.model.inference.GenerateVideoToolParams
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolSchema
 import kotlinx.serialization.json.JsonPrimitive
@@ -59,12 +57,10 @@ class MediaToolDefinitionFactoryImpl
                 }
 
             @Suppress("MaxLineLength")
-            return ToolDefinition(
-                name = "generate_image",
+            return ToolDefinition.GENERATE_IMAGE.copy(
                 description =
                     "Generate an image from a text description. " +
                         "Use this when the user asks you to create, draw, or generate an image, illustration, or picture.",
-                parametersClass = GenerateImageToolParams::class,
                 schemaOverride = ToolSchema(properties, listOf("prompt")),
             )
         }
@@ -108,12 +104,10 @@ class MediaToolDefinitionFactoryImpl
                 }
 
             @Suppress("MaxLineLength")
-            return ToolDefinition(
-                name = "generate_video",
+            return ToolDefinition.GENERATE_VIDEO.copy(
                 description =
                     "Generate a video from a text description. " +
                         "Use this when the user asks you to create or generate a video or animation.",
-                parametersClass = GenerateVideoToolParams::class,
                 schemaOverride = ToolSchema(properties, listOf("prompt")),
             )
         }

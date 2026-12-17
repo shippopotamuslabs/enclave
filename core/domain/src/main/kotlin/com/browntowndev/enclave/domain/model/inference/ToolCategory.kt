@@ -9,6 +9,7 @@ enum class ToolCategory(
     CONTEXT("context"),
     ARTIFACT("artifact"),
     X("x"),
+    X_COMPANION("x_companion"),
     VISION("vision"),
     MEDIA("media"),
     CODING("coding"),
