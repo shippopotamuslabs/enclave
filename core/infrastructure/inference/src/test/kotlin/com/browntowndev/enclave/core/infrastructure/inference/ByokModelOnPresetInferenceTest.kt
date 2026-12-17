@@ -200,14 +200,19 @@ class ByokModelOnPresetInferenceTest {
         requestHeaders: Map<String, String>,
         resolvedBaseUrl: String?,
     ): Any {
+        // ENC-795: createApiIdentity moved to ApiInferenceServiceBuilder; the
+        // factory's builder instance carries it now.
+        val builderField = InferenceFactoryImpl::class.java.getDeclaredField("apiServiceBuilder")
+        builderField.isAccessible = true
+        val builder = builderField.get(factory)
         val method =
-            InferenceFactoryImpl::class
+            ApiInferenceServiceBuilder::class
                 .declaredFunctions
                 .first { it.name == "createApiIdentity" }
         method.isAccessible = true
         return requireNotNull(
             method.call(
-                factory,
+                builder,
                 modelType,
                 apiConfig,
                 apiCredentials,
