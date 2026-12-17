@@ -53,8 +53,10 @@ sealed interface CacToolOutcome {
         val environments: List<CacEnvironmentInfo>,
         val defaultEnvironment: String,
         val defaultProject: String,
-        val knownProjects: List<String>,
-    ) : CacToolOutcome
+    ) : CacToolOutcome {
+        val knownProjects: List<String>
+            get() = if (defaultProject.isNotBlank()) listOf(defaultProject) else emptyList()
+    }
 
     data class ProcessList(
         val processes: List<CacProcessInfo>,

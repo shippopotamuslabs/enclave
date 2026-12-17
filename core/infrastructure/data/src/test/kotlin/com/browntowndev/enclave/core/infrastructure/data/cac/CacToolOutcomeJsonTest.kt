@@ -213,7 +213,6 @@ class CacToolOutcomeJsonTest {
                         ),
                     defaultEnvironment = "stratum",
                     defaultProject = "enclave",
-                    knownProjects = listOf("enclave"),
                 ),
             )
         val environments = json["environments"]?.jsonArray

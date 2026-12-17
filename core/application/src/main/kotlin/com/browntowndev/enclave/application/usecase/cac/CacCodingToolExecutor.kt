@@ -85,7 +85,6 @@ class CacCodingToolExecutor
                     environments = cacSessionPort.listEnvironments(),
                     defaultEnvironment = defaults.defaultEnvironment,
                     defaultProject = defaults.defaultProject,
-                    knownProjects = if (defaults.defaultProject.isNotBlank()) listOf(defaults.defaultProject) else emptyList(),
                 )
             } catch (error: CacRemoteException) {
                 CacToolOutcome.SoftFailure(cacSoftFailureFor(error))
