@@ -10,8 +10,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-private typealias ServiceIdentity = InferenceFactoryImpl.ServiceIdentity
-
 /**
  * Host surface for [LocalInferenceServiceResolver], implemented once by
  * [InferenceFactoryImpl]'s forwarding object. The active-service cache, its
@@ -24,7 +22,7 @@ internal interface LocalServiceResolverHost {
     val defaultModelRepository: DefaultModelPort
     val apiAssignmentResolver: ApiAssignmentResolver
     val mutex: Mutex
-    val activeIdentities: MutableMap<ModelType, ServiceIdentity>
+    val activeIdentities: MutableMap<ModelType, FactoryServiceIdentity>
     val activeServices: MutableMap<ModelType, LlmInferencePort>
 
     suspend fun removeServiceFor(modelType: ModelType)
@@ -61,7 +59,7 @@ internal class LocalInferenceServiceResolver(
      * bypassing slot assignment. Keys the active-service cache on the override
      * config id so the override preset's model weights are loaded.
      */
-    @Suppress("ReturnCount", "CyclomaticComplexMethod", "LongMethod")
+    @Suppress("ReturnCount", "CyclomaticComplexMethod", "LongMethod", "ThrowsCount")
     suspend fun resolveLocalServiceForConfigId(
         configId: com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId,
     ): LlmInferencePort {
@@ -84,7 +82,7 @@ internal class LocalInferenceServiceResolver(
         val filename = asset.metadata.localFileName
         val extension = filename.substringAfterLast('.', "")
         val requestedIdentity =
-            ServiceIdentity.Local(
+            FactoryServiceIdentity.Local(
                 modelSha256 = asset.metadata.sha256,
                 extension = extension,
             )
@@ -112,7 +110,7 @@ internal class LocalInferenceServiceResolver(
             // Enforce single local engine constraint to prevent OOM
             val localIdentitiesToClose =
                 activeIdentities
-                    .filterValues { it is ServiceIdentity.Local }
+                    .filterValues { it is FactoryServiceIdentity.Local }
                     .keys
                     .toList()
             localIdentitiesToClose.forEach { key ->
@@ -129,7 +127,7 @@ internal class LocalInferenceServiceResolver(
         }
     }
 
-    @Suppress("ReturnCount", "CyclomaticComplexMethod", "LongMethod")
+    @Suppress("ReturnCount", "CyclomaticComplexMethod", "LongMethod", "ThrowsCount")
     suspend fun resolveService(
         modelType: ModelType,
         defaultAssignment: DefaultModelAssignment? = null,
@@ -192,7 +190,7 @@ internal class LocalInferenceServiceResolver(
         val filename = asset.metadata.localFileName
         val extension = filename.substringAfterLast('.', "")
         val requestedIdentity =
-            ServiceIdentity.Local(
+            FactoryServiceIdentity.Local(
                 modelSha256 = asset.metadata.sha256,
                 extension = extension,
             )
@@ -220,7 +218,7 @@ internal class LocalInferenceServiceResolver(
             // Enforce single local engine constraint to prevent OOM
             val localIdentitiesToClose =
                 activeIdentities
-                    .filterValues { it is ServiceIdentity.Local }
+                    .filterValues { it is FactoryServiceIdentity.Local }
                     .keys
                     .toList()
             localIdentitiesToClose.forEach { key ->

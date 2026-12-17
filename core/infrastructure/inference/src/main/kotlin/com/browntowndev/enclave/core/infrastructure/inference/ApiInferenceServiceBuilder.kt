@@ -32,8 +32,6 @@ import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import java.security.MessageDigest
 import javax.inject.Provider
 
-private typealias ServiceIdentity = InferenceFactoryImpl.ServiceIdentity
-private typealias OpenRouterRoutingIdentity = InferenceFactoryImpl.OpenRouterRoutingIdentity
 
 /**
  * The [RustLoopInferenceService] wiring [ApiInferenceServiceBuilder] needs
@@ -157,8 +155,8 @@ internal class ApiInferenceServiceBuilder(
         apiKey: String,
         requestHeaders: Map<String, String>,
         resolvedBaseUrl: String?,
-    ): ServiceIdentity.Api =
-        ServiceIdentity.Api(
+    ): FactoryServiceIdentity.Api =
+        FactoryServiceIdentity.Api(
             modelType = modelType,
             configId = apiConfig.id,
             credentialsId = apiCredentials.id,
@@ -167,7 +165,7 @@ internal class ApiInferenceServiceBuilder(
             baseUrl = resolvedBaseUrl,
             reasoningEffort = apiConfig.reasoningEffort?.wireValue,
             openRouterRouting =
-                OpenRouterRoutingIdentity(
+                FactoryOpenRouterRoutingIdentity(
                     providerSort = apiConfig.openRouterRouting.providerSort.wireValue,
                     allowFallbacks = apiConfig.openRouterRouting.allowFallbacks,
                     requireParameters = apiConfig.openRouterRouting.requireParameters,

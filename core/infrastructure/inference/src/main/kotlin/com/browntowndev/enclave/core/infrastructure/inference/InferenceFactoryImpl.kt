@@ -57,6 +57,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+internal typealias FactoryServiceIdentity = InferenceFactoryImpl.ServiceIdentity
+internal typealias FactoryOpenRouterRoutingIdentity = InferenceFactoryImpl.OpenRouterRoutingIdentity
+
 /**
  * Dynamic InferenceFactoryPort implementation.
  * Resolves the correct inference service (Llama, LiteRT) dynamically
