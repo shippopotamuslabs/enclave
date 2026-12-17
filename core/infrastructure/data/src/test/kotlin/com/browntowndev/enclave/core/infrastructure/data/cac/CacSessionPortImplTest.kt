@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
 import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
@@ -21,13 +22,24 @@ class CacSessionPortImplTest {
     private lateinit var settingsPort: FakeSettingsPort
     private lateinit var credentialPort: FakeCacCredentialPort
     private lateinit var port: CacSessionPortImpl
+    private var idToken: String? = null
+    private var gatewayUrl: String? = null
 
     @BeforeEach
     fun setup() {
         server = StubCacServer()
         settingsPort = FakeSettingsPort()
         credentialPort = FakeCacCredentialPort()
-        port = CacSessionPortImpl(CacMcpClient(server.okHttpClient), settingsPort, credentialPort)
+        idToken = null
+        gatewayUrl = null
+        port =
+            CacSessionPortImpl(
+                CacMcpClient(server.okHttpClient),
+                settingsPort,
+                credentialPort,
+                FirebaseIdTokenProvider { idToken },
+                CacGatewayUrlProvider { gatewayUrl },
+            )
     }
 
     @Test
@@ -107,8 +119,64 @@ class CacSessionPortImplTest {
             assertTrue(lastRequestBody.contains("\"background\":true"))
         }
 
+    @Test
+    fun `gateway is the default endpoint when no daemon url is configured`() =
+        runTest {
+            idToken = TEST_ID_TOKEN
+            gatewayUrl = TEST_GATEWAY_URL
+            // A stored password exists but must never be consulted in gateway mode.
+            credentialPort.saveCacMcpPassword(CAC_TEST_PASSWORD)
+            server.enqueueHandshake(nextRequestId = 1)
+            server.enqueueToolText(requestId = 2, text = "[]")
+
+            val sessions = port.listSessions()
+
+            assertTrue(sessions.isEmpty())
+            assertTrue(server.requests.isNotEmpty())
+            assertTrue(server.requests.all { it.url == TEST_GATEWAY_URL })
+            assertTrue(server.requests.all { it.authorization == "Bearer $TEST_ID_TOKEN" })
+        }
+
+    @Test
+    fun `signed out throws NotConfigured in gateway mode without any HTTP`() =
+        runTest {
+            gatewayUrl = TEST_GATEWAY_URL
+
+            assertThrows<CacRemoteException.NotConfigured> { port.listSessions() }
+            assertTrue(server.requests.isEmpty())
+        }
+
+    @Test
+    fun `underivable gateway url throws NotConfigured without any HTTP`() =
+        runTest {
+            idToken = TEST_ID_TOKEN
+
+            assertThrows<CacRemoteException.NotConfigured> { port.listSessions() }
+            assertTrue(server.requests.isEmpty())
+        }
+
+    @Test
+    fun `configured daemon url wins over the gateway`() =
+        runTest {
+            configureValidEndpoint()
+            idToken = TEST_ID_TOKEN
+            gatewayUrl = TEST_GATEWAY_URL
+            server.enqueueHandshake(nextRequestId = 1)
+            server.enqueueToolText(requestId = 2, text = "[]")
+
+            port.listSessions()
+
+            assertTrue(server.requests.all { it.url == "https://daemon.example.com/mcp" })
+            assertTrue(server.requests.all { it.authorization == "Bearer $CAC_TEST_PASSWORD" })
+        }
+
     private suspend fun configureValidEndpoint() {
         settingsPort.seed(SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com")))
         credentialPort.saveCacMcpPassword(CAC_TEST_PASSWORD)
+    }
+
+    private companion object {
+        const val TEST_ID_TOKEN = "test-firebase-id-token"
+        const val TEST_GATEWAY_URL = "https://us-central1-test-project.cloudfunctions.net/cacGateway"
     }
 }
