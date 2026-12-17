@@ -562,8 +562,9 @@ function defaultAssertionKeyring(): AssertionKeyring {
 
 function defaultCacGatewayDeps(): CacGatewayDeps {
     return {
-        // Revocation-checked (the `true` argument), a deliberate difference
-        // from inferenceProxy: a revoked token must not reach the daemon.
+        // Revocation-checked (the `true` argument): a revoked token must
+        // not reach the daemon. inferenceProxy and otelProxy verify the
+        // same way since ENC-1041.
         verifyIdToken: async (idToken) => {
             const decoded = await admin.auth().verifyIdToken(idToken, true);
             return { uid: decoded.uid };

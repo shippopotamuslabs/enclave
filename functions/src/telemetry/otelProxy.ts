@@ -286,7 +286,9 @@ function defaultOtlpProxyDeps(): OtlpProxyDeps {
             apiKey: grafanaApiKey.value(),
         },
         verifyIdToken: async (idToken) => {
-            const decoded = await admin.auth().verifyIdToken(idToken);
+            // Revocation-checked (the `true` argument), aligned with
+            // cacGateway (ENC-1041): a revoked token must not forward.
+            const decoded = await admin.auth().verifyIdToken(idToken, true);
             return { uid: decoded.uid };
         },
         assertEntitled: assertUserEntitled,

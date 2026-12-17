@@ -259,6 +259,22 @@ describe('inferenceProxy (ENC-740)', () => {
             res.expectNoRawKey();
         });
 
+        it('rejects a revoked ID token with 401 unauthenticated (ENC-1041)', async () => {
+            const { deps, fetch } = makeDeps({
+                verifyIdToken: async () => {
+                    throw codedError('auth/id-token-revoked');
+                },
+            });
+            const res = await run(
+                makeRequest({ headers: { authorization: 'Bearer ' + 'revoked-token' } }),
+                deps,
+            );
+            expect(res.statusCode).to.equal(401);
+            expect(res.errorBody().error.code).to.equal('unauthenticated');
+            expect(fetch.calls).to.have.lengthOf(0);
+            res.expectNoRawKey();
+        });
+
         it('rejects unentitled callers with 403 entitlement_required', async () => {
             const { deps, fetch } = makeDeps({
                 assertEntitled: async () => {

@@ -651,8 +651,10 @@ function getDefaultUpstreamKeyResolver(): UpstreamKeyResolver {
 
 function defaultInferenceProxyDeps(): InferenceProxyDeps {
     return {
+        // Revocation-checked (the `true` argument), aligned with cacGateway
+        // (ENC-1041): a revoked token must not spend against the ledger.
         verifyIdToken: async (idToken) => {
-            const decoded = await admin.auth().verifyIdToken(idToken);
+            const decoded = await admin.auth().verifyIdToken(idToken, true);
             return { uid: decoded.uid };
         },
         assertEntitled: assertUserEntitled,
