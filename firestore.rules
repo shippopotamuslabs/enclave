@@ -148,10 +148,20 @@ service cloud.firestore {
       }
     }
 
-    // Single-document get by exact shareId only for non-pending shares; collection listing is denied.
+    // Single-document get by exact shareId only for non-pending, unexpired
+    // shares; collection listing is denied. The share function enforces the
+    // same expiry, but the rules are a second door: without the expiresAt
+    // check an expired share stayed readable here until the hourly
+    // cleanupExpiredShares run deleted it (ENC-1042). expiresAt is epoch
+    // millis (a number), matching sharePage/scheduledCleanup. Docs without
+    // an expiresAt field keep the previous behaviour.
     // Writes restricted to Cloud Functions (Admin SDK).
     match /shared_chats/{shareId} {
-      allow get: if resource == null || !('status' in resource.data) || resource.data.status != 'pending';
+      allow get: if resource == null
+        || (
+          (!('status' in resource.data) || resource.data.status != 'pending')
+          && (!('expiresAt' in resource.data) || resource.data.expiresAt > request.time.toMillis())
+        );
       allow list: if false;
       allow write: if false;
     }
