@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.domain.util.SystemClock
+import com.browntowndev.enclave.domain.util.ToolDiscoveryInstruction
 
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
@@ -404,7 +405,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
                 "ENC-974: compacted local chat system prompt must contain the coding hint",
             )
             assertTrue(
-                systemPrompt?.contains("start a remote coding session in a sandbox environment") == true,
+                systemPrompt?.contains(ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY) == true,
                 "ENC-974: system prompt must contain the exact named discovery query",
             )
             assertFalse(

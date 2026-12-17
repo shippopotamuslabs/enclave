@@ -717,6 +717,25 @@ data class ToolDefinition(
         /** Names of [CODING_TOOLS], in family order. */
         val CODING_TOOL_NAMES: List<String> = CODING_TOOLS.map { it.name }
 
+        /** [CODING_TOOL_NAMES] as a set — the single source for coding-family membership checks. */
+        val CODING_TOOL_NAME_SET: Set<String> = CODING_TOOL_NAMES.toSet()
+
+        /** True when [names] contains any member of the coding family. */
+        fun hasCodingFamily(names: Collection<String>): Boolean = names.any { it in CODING_TOOL_NAME_SET }
+
+        /**
+         * ENC-974 family-expansion policy: when [activatedNames] contains any coding tool,
+         * append the remaining family in [CODING_TOOL_NAMES] order (matched names first), so
+         * discovering a single coding tool activates the whole family. Non-coding activations
+         * pass through unchanged. Idempotent: expanding an already-expanded list is a no-op
+         * beyond de-duplication by the caller.
+         */
+        fun expandCodingFamily(activatedNames: List<String>): List<String> {
+            if (!hasCodingFamily(activatedNames)) return activatedNames
+            val matched = activatedNames.toSet()
+            return activatedNames + CODING_TOOL_NAMES.filterNot { it in matched }
+        }
+
         val ALL_TOOLS =
             listOf(
                 SEARCH_TOOLS,

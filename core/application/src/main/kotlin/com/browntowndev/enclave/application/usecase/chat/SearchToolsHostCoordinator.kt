@@ -64,8 +64,12 @@ class SearchToolsHostCoordinator(
                 embeddingEngine = embeddingEngine,
                 strategy = input.strategy,
             )
+        // ENC-974: discovery of any coding tool activates the whole family (matched
+        // names first). Expansion is the coordinator's policy seam — the registry
+        // itself stays generic. Both host loops (RustLoop, LiteRT) reach discovery
+        // only through this coordinator, so this is the single application point.
         input.activationRegistry.applySearchActivations(
-            activatedNames = resolution.activatedToolNames,
+            activatedNames = ToolDefinition.expandCodingFamily(resolution.activatedToolNames),
             chatId = input.chatId,
         )
         return resolution

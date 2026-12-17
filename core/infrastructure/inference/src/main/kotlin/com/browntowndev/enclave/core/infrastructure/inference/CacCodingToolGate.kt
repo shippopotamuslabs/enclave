@@ -177,7 +177,7 @@ internal class CacCodingToolGate(
     companion object {
         private const val TAG = "CacCodingToolGate"
 
-        val CODING_TOOL_NAMES: Set<String> = ToolDefinition.CODING_TOOL_NAMES.toSet()
+        val CODING_TOOL_NAMES: Set<String> = ToolDefinition.CODING_TOOL_NAME_SET
 
         /** Family tools unlocked by a successful start (ENC-392 companion activation). */
         val CODING_COMPANION_NAMES: List<String> =

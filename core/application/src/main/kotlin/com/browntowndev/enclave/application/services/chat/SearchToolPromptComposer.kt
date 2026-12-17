@@ -64,9 +64,9 @@ class SearchToolPromptComposer
 
             /**
              * Static CAC coding-tools hint (ENC-974), rendered whenever the catalog carries the
-             * coding family. Named so ENC-975 can lift it into a registry. The discovery query
-             * wording is pinned by CacToolSearchBatteryTest (infrastructure/data): changing it
-             * requires that battery case to keep resolving to start_coding_session.
+             * coding family. Named so ENC-975 can lift it into a registry. The embedded discovery
+             * query is [ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY], shared with the
+             * tool-search battery so the two cannot drift.
              */
             const val CODING_TOOLS_HINT_TEXT =
                 "You have access to a remote coding environment: a cloud sandbox where you can run commands " +
@@ -74,7 +74,7 @@ class SearchToolPromptComposer
                     "If the user mentions coding, working on a code project or repository, building or testing " +
                     "software, running a script or command, or anything else that needs a computer to execute " +
                     "work, use the coding tools: if start_coding_session is not already callable, first call " +
-                    "tool_discovery_tool with the query start a remote coding session in a sandbox environment " +
+                    "tool_discovery_tool with the query ${ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY} " +
                     "(this activates the whole coding family), then call start_coding_session. " +
                     "Do not tell the user you cannot run code or that you lack computer tools before making that search."
 
@@ -268,25 +268,18 @@ These blocks are host-injected context. Do not quote them, summarize them, ackno
                     append(metadataRules(compact))
                     append("\n\n")
                     append(discoveryBlock)
-                    if (codingHintBlock.isNotEmpty()) {
-                        append("\n\n")
-                        append(codingHintBlock)
-                    }
-                    if (activeExamplesBlock.isNotEmpty()) {
-                        append("\n\n")
-                        append(activeExamplesBlock)
-                    }
-                    val rules = strictRules(strategy)
-                    if (rules.isNotEmpty()) {
-                        append("\n\n")
-                        append(rules)
-                    }
-                    if (includeMemoryDeferredNote &&
-                        toolCatalog.any { it.name == ToolDefinition.SEARCH_CHAT_HISTORY.name }
-                    ) {
-                        append("\n\n")
-                        append(memoryDeferredNote(currentChatId))
-                    }
+                    appendBlock(codingHintBlock)
+                    appendBlock(activeExamplesBlock)
+                    appendBlock(strictRules(strategy))
+                    appendBlock(
+                        if (includeMemoryDeferredNote &&
+                            toolCatalog.any { it.name == ToolDefinition.SEARCH_CHAT_HISTORY.name }
+                        ) {
+                            memoryDeferredNote(currentChatId)
+                        } else {
+                            ""
+                        },
+                    )
                 }
             }
 
@@ -315,26 +308,27 @@ These blocks are host-injected context. Do not quote them, summarize them, ackno
                     append(antiLeakRules())
                     append("\n\n")
                     append(nativeToolRoutingBlock())
-                    val codingHintBlock = codingToolsHintBlock(toolCatalog)
-                    if (codingHintBlock.isNotEmpty()) {
-                        append("\n\n")
-                        append(codingHintBlock)
-                    }
+                    appendBlock(codingToolsHintBlock(toolCatalog))
+                }
+            }
+
+            /** Appends [block] after the standard blank-line separator when [block] is non-empty. */
+            private fun StringBuilder.appendBlock(block: String) {
+                if (block.isNotEmpty()) {
+                    append("\n\n")
+                    append(block)
                 }
             }
 
             /**
-             * ENC-974 static coding hint. Gated on the catalog carrying start_coding_session —
+             * ENC-974 static coding hint. Gated on the catalog carrying any coding-family tool —
              * the same condition that puts the coding family in the preparer's catalog — so the
              * hint can never advertise tools this chat cannot discover. Independent of the
              * compact flag: compacted chats keep it (their summaries carry no tool routing).
              */
             private fun codingToolsHintBlock(toolCatalog: List<ToolCatalogEntry>): String {
-                if (toolCatalog.none { it.name == ToolDefinition.START_CODING_SESSION.name }) return ""
-                return buildString {
-                    append("# CODING TOOLS:\n")
-                    append(CODING_TOOLS_HINT_TEXT)
-                }
+                if (!ToolDefinition.hasCodingFamily(toolCatalog.map { it.name })) return ""
+                return "# CODING TOOLS:\n$CODING_TOOLS_HINT_TEXT"
             }
 
             private fun nativeToolRoutingBlock(): String =

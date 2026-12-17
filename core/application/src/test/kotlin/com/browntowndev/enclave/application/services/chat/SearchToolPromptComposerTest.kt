@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
+import com.browntowndev.enclave.domain.util.ToolDiscoveryInstruction
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -352,7 +353,7 @@ class SearchToolPromptComposerTest {
     fun `ENC-974 hint text pins the exact named discovery query`() {
         assertTrue(
             SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT.contains(
-                "start a remote coding session in a sandbox environment",
+                ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY,
             ),
         )
         assertTrue(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT.contains("tool_discovery_tool"))
@@ -388,7 +389,7 @@ class SearchToolPromptComposerTest {
             )
             assertTrue(prompt.contains("# CODING TOOLS:"), "$label prompt must head the coding hint")
             assertTrue(
-                prompt.contains("start a remote coding session in a sandbox environment"),
+                prompt.contains(ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY),
                 "$label prompt must contain the exact named discovery query",
             )
         }
@@ -422,6 +423,23 @@ class SearchToolPromptComposerTest {
             assertFalse(prompt.contains("remote coding environment"), "$label prompt must not contain the coding hint")
             assertFalse(prompt.contains("# CODING TOOLS:"), "$label prompt must not head a coding block")
         }
+    }
+
+    @Test
+    fun `ENC-974 hint renders when the catalog carries any coding family member`() {
+        val prompt =
+            composer.compose(
+                baseSystemPrompt = "Be concise.",
+                toolCatalog = listOf(ToolDefinition.RUN_COMMAND.catalogEntry()),
+                activeTools = listOf(ToolDefinition.SEARCH_TOOLS),
+                strategy = ToolCallStrategy.JSON_XML_ENVELOPE,
+            )
+
+        assertTrue(
+            prompt.contains("# CODING TOOLS:"),
+            "a non-start family member in the catalog must still gate the hint on",
+        )
+        assertTrue(prompt.contains(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT))
     }
 
     @Test

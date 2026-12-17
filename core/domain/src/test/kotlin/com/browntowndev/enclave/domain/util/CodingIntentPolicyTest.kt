@@ -13,7 +13,7 @@ class CodingIntentPolicyTest {
                 "start a session in the Enclave environment",
                 "run a build in a sandbox",
                 "check on my remote coding session",
-                "start a remote coding session in a sandbox environment",
+                ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY,
             )
         prompts.forEach { prompt ->
             assertTrue(
