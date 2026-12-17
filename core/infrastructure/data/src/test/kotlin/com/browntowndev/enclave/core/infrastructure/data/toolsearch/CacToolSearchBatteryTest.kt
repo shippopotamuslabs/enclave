@@ -133,6 +133,9 @@ class CacToolSearchBatteryTest {
 
         val BM25_CASES =
             listOf(
+                // ENC-974: this exact query is the named discovery query in
+                // SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT (:core:application).
+                // Keep both in sync — the hint sends the model here first.
                 "start a remote coding session in a sandbox environment" to ToolDefinition.START_CODING_SESSION.name,
                 "run a shell command return stdout stderr exit code" to ToolDefinition.RUN_COMMAND.name,
                 "read a text file from the workspace relative path" to ToolDefinition.READ_FILE.name,
