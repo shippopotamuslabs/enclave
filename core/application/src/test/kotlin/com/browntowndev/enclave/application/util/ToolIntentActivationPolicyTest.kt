@@ -2,6 +2,7 @@ package com.browntowndev.enclave.application.util
 
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.domain.model.settings.CacConfig
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -121,5 +122,82 @@ class ToolIntentActivationPolicyTest {
         assertTrue(decision.activateArtifactTools)
         assertTrue(decision.runWebPreRetrieval)
         assertTrue(decision.activateSearchX)
+    }
+
+    private fun cacConfiguredSettings(): SettingsData =
+        SettingsData(
+            cacConfig = CacConfig(daemonUrl = "https://daemon.example"),
+            cacPasswordPresent = true,
+        )
+
+    @Test
+    fun `coding fires with null embedding and web search unconfigured`() {
+        val classifier = FakeSearchIntentClassifier()
+
+        val decision =
+            ToolIntentActivationPolicy.resolve(
+                prompt = "start a remote coding session in a sandbox",
+                embedding = null,
+                settings = cacConfiguredSettings(),
+                classifier = classifier,
+            )
+
+        assertTrue(decision.activateCodingTools)
+        assertFalse(decision.activateSearchX)
+        assertFalse(decision.runWebPreRetrieval)
+        assertEquals(0, classifier.requiresSearchCallCount)
+    }
+
+    @Test
+    fun `coding fires independent of classifier search verdict`() {
+        val classifier = FakeSearchIntentClassifier()
+        classifier.requiresSearchResult = false
+
+        val decision =
+            ToolIntentActivationPolicy.resolve(
+                prompt = "run a build in a sandbox",
+                embedding = floatArrayOf(0.1f),
+                settings =
+                    cacConfiguredSettings().copy(
+                        searchEnabled = true,
+                        tavilyKeyPresent = true,
+                    ),
+                classifier = classifier,
+            )
+
+        assertTrue(decision.activateCodingTools)
+        assertFalse(decision.runWebPreRetrieval)
+    }
+
+    @Test
+    fun `coding stays off when CAC is unconfigured`() {
+        val classifier = FakeSearchIntentClassifier()
+        val prompt = "start a remote coding session in a sandbox"
+
+        val noDaemon =
+            ToolIntentActivationPolicy.resolve(
+                prompt = prompt,
+                embedding = null,
+                settings = SettingsData(cacPasswordPresent = true),
+                classifier = classifier,
+            )
+        val noPassword =
+            ToolIntentActivationPolicy.resolve(
+                prompt = prompt,
+                embedding = null,
+                settings = SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example")),
+                classifier = classifier,
+            )
+        val nonCodingPrompt =
+            ToolIntentActivationPolicy.resolve(
+                prompt = "what is the weather today",
+                embedding = null,
+                settings = cacConfiguredSettings(),
+                classifier = classifier,
+            )
+
+        assertFalse(noDaemon.activateCodingTools)
+        assertFalse(noPassword.activateCodingTools)
+        assertFalse(nonCodingPrompt.activateCodingTools)
     }
 }

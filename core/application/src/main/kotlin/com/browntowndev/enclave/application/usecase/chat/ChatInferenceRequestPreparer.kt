@@ -323,6 +323,9 @@ class ChatInferenceRequestPreparer(
                     add(ToolDefinition.APPEND_BLOCKS.name)
                     add(ToolDefinition.SEARCH_CURRENT_ARTIFACT.name)
                 }
+                if (intentDecision.activateCodingTools && cacConfigured) {
+                    addAll(ToolDefinition.CODING_TOOL_NAMES)
+                }
                 if (intentDecision.activateSearchX) {
                     add(ToolDefinition.X_SEARCH.name)
                 }
@@ -355,17 +358,7 @@ class ChatInferenceRequestPreparer(
                     add(ToolDefinition.X_MENTION_SEARCH)
                 }
                 if (cacConfigured) {
-                    add(ToolDefinition.START_CODING_SESSION)
-                    add(ToolDefinition.RUN_COMMAND)
-                    add(ToolDefinition.READ_FILE)
-                    add(ToolDefinition.WRITE_FILE)
-                    add(ToolDefinition.EDIT_FILE)
-                    add(ToolDefinition.LIST_PROCESSES)
-                    add(ToolDefinition.READ_PROCESS_LOG)
-                    add(ToolDefinition.KILL_PROCESS)
-                    add(ToolDefinition.CODING_SESSION_STATUS)
-                    add(ToolDefinition.SET_CODING_TODOS)
-                    add(ToolDefinition.STOP_CODING_SESSION)
+                    addAll(ToolDefinition.CODING_TOOLS)
                 }
                 imageTool?.takeIf { it.name.isNotBlank() }?.let { add(it) }
                 videoTool?.takeIf { it.name.isNotBlank() }?.let { add(it) }

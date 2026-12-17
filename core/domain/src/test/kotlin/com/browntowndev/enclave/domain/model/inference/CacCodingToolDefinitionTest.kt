@@ -36,6 +36,27 @@ class CacCodingToolDefinitionTest {
     }
 
     @Test
+    fun `coding tools carry unique non-empty catalog aliases`() {
+        codingTools.forEach { tool ->
+            assertTrue(tool.catalogAliases.isNotEmpty(), "${tool.name} catalog aliases")
+            assertEquals(tool.catalogAliases, tool.catalogEntry().catalogAliases, "${tool.name} entry aliases")
+        }
+
+        // Mirrors FfiMappers.validateAliasCollisions: normalized aliases must be
+        // unique across the generated scope and never collide with a tool name.
+        fun normalize(value: String): String = value.lowercase().replace('-', '_').replace(' ', '_')
+
+        val scope = ToolDefinition.ALL_GENERATED_TOOLS
+        val names = scope.map { normalize(it.name) }.toSet()
+        val aliases = scope.flatMap { tool -> tool.catalogAliases.map { normalize(it) } }
+        assertEquals(aliases.size, aliases.toSet().size, "catalog aliases unique across generated scope")
+        assertTrue(aliases.none { it in names }, "catalog alias collides with a tool name: $aliases")
+
+        val familyAliases = codingTools.flatMap { it.catalogAliases }
+        assertEquals(familyAliases.size, familyAliases.toSet().size, "coding family aliases unique")
+    }
+
+    @Test
     fun `coding tools carry the coding category tag`() {
         codingTools.forEach { tool ->
             assertEquals(listOf("coding"), ToolCategoryTags.forTool(tool.name), "${tool.name} category tags")

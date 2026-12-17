@@ -24,6 +24,8 @@ import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
+import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.application.port.inference.SearchIntentClassifierPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
@@ -436,6 +438,77 @@ class ChatInferenceRequestPreparerIntentGatingTest {
 
             assertEquals(ToolCallStrategy.LITE_RT_NATIVE, request.options.toolCallStrategy)
             assertTrue(request.options.activeTools.any { it.name == "start_artifact" })
+        }
+
+    private fun cacConfigured(): SettingsData =
+        configuredWebAndX().copy(
+            cacConfig = CacConfig(daemonUrl = "https://daemon.example"),
+            cacPasswordPresent = true,
+        )
+
+    @Test
+    fun `coding prompt with CAC configured intent-activates the full family`() =
+        runTest {
+            val request =
+                preparer(settings = cacConfigured())
+                    .invoke(
+                        prompt = "start a remote coding session in a sandbox",
+                        chatId = ChatId("chat"),
+                        userMessageId = MessageId("user"),
+                        assistantMessageId = MessageId("assistant"),
+                        modelType = ModelType.FAST,
+                    )
+
+            val activeNames = request.options.activeTools.map { it.name }
+            // ENC-971: the whole coding family is intent-activated, so
+            // start_coding_session is callable on the first coding turn.
+            ToolDefinition.CODING_TOOL_NAMES.forEach { name ->
+                assertTrue(name in activeNames, "$name should be active: $activeNames")
+                assertEquals(
+                    ToolDisclosureMode.INTENT_ACTIVATED,
+                    request.options.toolCatalog.single { it.name == name }.disclosureMode,
+                    "$name disclosure mode",
+                )
+            }
+        }
+
+    @Test
+    fun `coding prompt without CAC leaves the family absent`() =
+        runTest {
+            val request =
+                preparer(settings = configuredWebAndX())
+                    .invoke(
+                        prompt = "start a remote coding session in a sandbox",
+                        chatId = ChatId("chat"),
+                        userMessageId = MessageId("user"),
+                        assistantMessageId = MessageId("assistant"),
+                        modelType = ModelType.FAST,
+                    )
+
+            assertFalse(request.options.toolCatalog.any { it.name in ToolDefinition.CODING_TOOL_NAMES })
+            assertFalse(request.options.activeTools.any { it.name in ToolDefinition.CODING_TOOL_NAMES })
+        }
+
+    @Test
+    fun `non-coding prompt with CAC configured activates no coding tools`() =
+        runTest {
+            val request =
+                preparer(settings = cacConfigured())
+                    .invoke(
+                        prompt = "what is the weather today",
+                        chatId = ChatId("chat"),
+                        userMessageId = MessageId("user"),
+                        assistantMessageId = MessageId("assistant"),
+                        modelType = ModelType.FAST,
+                    )
+
+            assertFalse(request.options.activeTools.any { it.name in ToolDefinition.CODING_TOOL_NAMES })
+            assertEquals(
+                ToolDisclosureMode.DISCLOSE_ON_DEMAND,
+                request.options.toolCatalog
+                    .single { it.name == "start_coding_session" }
+                    .disclosureMode,
+            )
         }
 
     private fun configuredWebAndX(): SettingsData =
