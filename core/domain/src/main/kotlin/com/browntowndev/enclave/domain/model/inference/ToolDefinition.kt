@@ -431,7 +431,7 @@ data class ToolDefinition(
         val X_GET_THREAD =
             ToolDefinition(
                 name = "x_get_thread",
-                categories = listOf(ToolCategory.X),
+                categories = listOf(ToolCategory.X, ToolCategory.X_COMPANION),
                 description =
                     "Fetch a tweet by URL or ID. Returns requested_post (the exact post from the link) and " +
                         "ancestor_posts (the full chain of posts it replies to, oldest first). " +
@@ -444,7 +444,7 @@ data class ToolDefinition(
         val X_TRENDING =
             ToolDefinition(
                 name = "x_trending",
-                categories = listOf(ToolCategory.X),
+                categories = listOf(ToolCategory.X, ToolCategory.X_COMPANION),
                 description = "Get trending topics for a specific location.",
                 parametersClass = XTrendingParams::class,
                 displayName = "Checking X Trends...",
@@ -454,7 +454,7 @@ data class ToolDefinition(
         val X_USER_TWEETS =
             ToolDefinition(
                 name = "x_user_tweets",
-                categories = listOf(ToolCategory.X),
+                categories = listOf(ToolCategory.X, ToolCategory.X_COMPANION),
                 description =
                     "Retrieve a user's posts in reverse-chronological order (newest first). " +
                         "Use max_results for page size (5–100, default 10). For page 2+, pass both " +
@@ -471,7 +471,7 @@ data class ToolDefinition(
         val X_MENTION_SEARCH =
             ToolDefinition(
                 name = "x_mention_search",
-                categories = listOf(ToolCategory.X),
+                categories = listOf(ToolCategory.X, ToolCategory.X_COMPANION),
                 description = "Search mentions of a specific user.",
                 parametersClass = XMentionSearchParams::class,
                 displayName = "Searching X Mentions...",
@@ -811,6 +811,15 @@ data class ToolDefinition(
         val WEB_TOOL_NAME_SET: Set<String> = ALL_TOOLS.toolNamesInCategory(ToolCategory.WEB)
 
         val X_TOOL_NAME_SET: Set<String> = ALL_TOOLS.toolNamesInCategory(ToolCategory.X)
+
+        /**
+         * Names of the [ToolCategory.X_COMPANION] slice of [ALL_TOOLS], in
+         * declaration order — the hidden X companion family anchored by
+         * [ToolFamily.X_COMPANION] (ENC-985). Membership is declared on the
+         * tools via the category; [X_SEARCH] carries only [ToolCategory.X],
+         * so it is excluded by construction, never by name.
+         */
+        val X_COMPANION_TOOL_NAME_SET: Set<String> = ALL_TOOLS.toolNamesInCategory(ToolCategory.X_COMPANION)
 
         val MEMORY_TOOL_NAME_SET: Set<String> = ALL_TOOLS.toolNamesInCategory(ToolCategory.MEMORY)
 

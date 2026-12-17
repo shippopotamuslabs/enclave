@@ -6,6 +6,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -134,10 +135,10 @@ class ToolDefinitionTest {
                 "append_blocks" to listOf("artifact"),
                 "search_current_artifact" to listOf("artifact"),
                 "search_x_recent" to listOf("x"),
-                "x_get_thread" to listOf("x"),
-                "x_trending" to listOf("x"),
-                "x_user_tweets" to listOf("x"),
-                "x_mention_search" to listOf("x"),
+                "x_get_thread" to listOf("x", "x_companion"),
+                "x_trending" to listOf("x", "x_companion"),
+                "x_user_tweets" to listOf("x", "x_companion"),
+                "x_mention_search" to listOf("x", "x_companion"),
                 "attached_image_inspect" to listOf("vision"),
                 "generate_image" to listOf("media"),
                 "generate_video" to listOf("media"),
@@ -158,6 +159,14 @@ class ToolDefinitionTest {
         assertEquals(
             setOf("search_x_recent", "x_get_thread", "x_trending", "x_user_tweets", "x_mention_search"),
             ToolDefinition.X_TOOL_NAME_SET,
+        )
+        assertEquals(
+            setOf("x_get_thread", "x_trending", "x_user_tweets", "x_mention_search"),
+            ToolDefinition.X_COMPANION_TOOL_NAME_SET,
+        )
+        assertFalse(
+            "search_x_recent" in ToolDefinition.X_COMPANION_TOOL_NAME_SET,
+            "X_SEARCH carries only the X category, so it is excluded from the companion set by construction",
         )
         assertEquals(
             setOf("search_chat_history", "search_chat", "get_message_context", "manage_memories"),
