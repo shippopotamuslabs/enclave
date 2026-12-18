@@ -2,12 +2,6 @@ package com.browntowndev.enclave.feature.studio.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -17,10 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.*
@@ -38,9 +30,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomShee
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveNavRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveStepper
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
-import com.browntowndev.enclave.core.ui.component.shimmerEffect
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.studio.ModelPickerPane
@@ -58,7 +48,6 @@ import com.browntowndev.enclave.feature.studio.StudioSheetView
 import com.browntowndev.enclave.feature.studio.StudioTemplateUi
 import com.browntowndev.enclave.feature.studio.StudioUiState
 import com.browntowndev.enclave.feature.studio.StudioVideoSettingsUi
-import kotlin.math.roundToInt
 
 @Composable
 fun StudioTemplateRow(
@@ -256,205 +245,6 @@ fun PillSelector(
     )
 }
 
-private const val MAX_DURATION_PILL_OPTIONS = 6
-
-@Composable
-private fun StudioShimmerColors(): Pair<Color, Color> =
-    EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.05f) to
-        EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.15f)
-
-@Composable
-private fun StudioSettingsShimmerBar(
-    progressState: State<Float>,
-    baseColor: Color,
-    highlightColor: Color,
-    modifier: Modifier = Modifier,
-    height: androidx.compose.ui.unit.Dp = 40.dp,
-) {
-    Box(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .height(height)
-                .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.smallCorner))
-                .shimmerEffect(
-                    progressState = progressState,
-                    baseColor = baseColor,
-                    highlightColor = highlightColor,
-                ),
-    )
-}
-
-@Composable
-internal fun StudioSettingsShimmerBlock(
-    rowCount: Int,
-    modifier: Modifier = Modifier,
-) {
-    val infiniteTransition = rememberInfiniteTransition(label = "studioSettingsShimmer")
-    val progressState =
-        infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec =
-                infiniteRepeatable(
-                    animation = tween(durationMillis = 1500, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart,
-                ),
-            label = "studioSettingsShimmerProgress",
-        )
-    val (baseColor, highlightColor) = StudioShimmerColors()
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        repeat(rowCount) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                StudioSettingsShimmerBar(
-                    progressState = progressState,
-                    baseColor = baseColor,
-                    highlightColor = highlightColor,
-                    height = 16.dp,
-                    modifier = Modifier.fillMaxWidth(0.35f),
-                )
-                StudioSettingsShimmerBar(
-                    progressState = progressState,
-                    baseColor = baseColor,
-                    highlightColor = highlightColor,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun StudioAspectRatioShimmer(modifier: Modifier = Modifier) {
-    val infiniteTransition = rememberInfiniteTransition(label = "studioAspectShimmer")
-    val progressState =
-        infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec =
-                infiniteRepeatable(
-                    animation = tween(durationMillis = 1500, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart,
-                ),
-            label = "studioAspectShimmerProgress",
-        )
-    val (baseColor, highlightColor) = StudioShimmerColors()
-    LazyRow(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        items(5, key = { index -> "template-skeleton-$index" }) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(width = 48.dp, height = 64.dp)
-                            .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner))
-                            .shimmerEffect(
-                                progressState = progressState,
-                                baseColor = baseColor,
-                                highlightColor = highlightColor,
-                            ),
-                )
-                Box(
-                    modifier =
-                        Modifier
-                            .width(32.dp)
-                            .height(12.dp)
-                            .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner))
-                            .shimmerEffect(
-                                progressState = progressState,
-                                baseColor = baseColor,
-                                highlightColor = highlightColor,
-                            ),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun VideoDurationControl(
-    settings: StudioVideoSettingsUi,
-    durationOptions: List<String>,
-    onUpdateSettings: (StudioVideoSettingsUi) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    if (durationOptions.size > MAX_DURATION_PILL_OPTIONS) {
-        val selectedLabel =
-            settings.apiDuration
-                ?: durationOptions.firstOrNull { token ->
-                    token.removeSuffix("s").toIntOrNull() == settings.videoDuration
-                }
-                ?: "${settings.videoDuration}s"
-        val selectedIndex = durationOptions.indexOf(selectedLabel).coerceAtLeast(0)
-        val sliderSteps = (durationOptions.size - 2).coerceAtLeast(0)
-        Column(modifier = modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = selectedLabel,
-                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    text = "${selectedIndex + 1} / ${durationOptions.size}",
-                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                    color = EnclaveThemeAccessor.colors.textMuted,
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Slider(
-                value = selectedIndex.toFloat(),
-                onValueChange = { raw ->
-                    val index = raw.roundToInt().coerceIn(0, durationOptions.lastIndex)
-                    val durationStr = durationOptions[index]
-                    val seconds = durationStr.removeSuffix("s").toIntOrNull() ?: settings.videoDuration
-                    onUpdateSettings(
-                        settings.copy(
-                            videoDuration = seconds,
-                            apiDuration = durationStr,
-                        ),
-                    )
-                },
-                valueRange = 0f..durationOptions.lastIndex.toFloat(),
-                steps = sliderSteps,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    } else {
-        PillSelector(
-            selected =
-                settings.apiDuration
-                    ?: durationOptions.firstOrNull { token ->
-                        token.removeSuffix("s").toIntOrNull() == settings.videoDuration
-                    }
-                    ?: "${settings.videoDuration}s",
-            options = durationOptions,
-            onSelected = { durationStr ->
-                val seconds = durationStr.removeSuffix("s").toIntOrNull() ?: settings.videoDuration
-                onUpdateSettings(
-                    settings.copy(
-                        videoDuration = seconds,
-                        apiDuration = durationStr,
-                    ),
-                )
-            },
-            modifier = modifier,
-        )
-    }
-}
-
 @Composable
 fun StudioOptionsSheetContent(
     state: StudioUiState,
@@ -599,21 +389,6 @@ fun AspectRatioSelector(
             }
         }
     }
-}
-
-@Composable
-internal fun GenerationCountPicker(
-    count: Int,
-    onCountChange: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    EnclaveStepper(
-        value = count,
-        onValueChange = onCountChange,
-        modifier = modifier,
-        min = StudioImageSettingsUi.MIN_GENERATION_COUNT,
-        max = StudioImageSettingsUi.MAX_GENERATION_COUNT,
-    )
 }
 
 private val previewImageTemplates =
