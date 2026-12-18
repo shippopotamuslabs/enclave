@@ -7,7 +7,7 @@ import {
 } from './usageLedgerApi';
 import { createInMemoryUsageLedgerRepository, UsageLedgerRepository } from './usageLedger';
 
-const SECRET = 'test-service-token';
+const CALLER_EMAIL = 'enclave-usage-ledger@enclave-497101.iam.gserviceaccount.com';
 const NOW = Date.UTC(2026, 11, 15);
 const PERIOD_KEY = 'm_2026-12';
 
@@ -16,12 +16,14 @@ function makeDeps(
 ): UsageLedgerApiDeps & { repo: UsageLedgerRepository } {
     const repo = createInMemoryUsageLedgerRepository();
     return {
-        secretValue: () => SECRET,
+        verifyIdentityToken: async () => ({ email: CALLER_EMAIL, emailVerified: true }),
+        callerEmail: () => CALLER_EMAIL,
+        apiAudience: () => 'https://usageLedgerApi-abc.on.run.app',
         getEntitlementDocs: async () => ({ override: { freeAccess: true } }),
         nowMs: () => NOW,
         newReservationId: () => 'minted-1',
         ...overrides,
-        repo,
+        repo: overrides.repo ?? repo,
     };
 }
 
@@ -31,7 +33,7 @@ function request(
 ): UsageLedgerApiRequest {
     return {
         method: 'POST',
-        authorization: `Bearer ${SECRET}`,
+        authorization: 'Bearer fake-id-token',
         body,
         ...overrides,
     };
@@ -40,39 +42,50 @@ function request(
 describe('usageLedgerApi auth', () => {
     const body = { action: 'getUsage', uid: 'alice' };
 
-    it('401 without a bearer token', async () => {
-        const res = await handleUsageLedgerApiRequest(
-            request(body, { authorization: undefined }),
-            makeDeps(),
-        );
-        expect(res.status).to.equal(401);
-        expect(res.body).to.deep.include({ ok: false, code: 'unauthenticated' });
+    it('401 without a bearer token or with a non-Bearer scheme', async () => {
+        for (const authorization of [undefined, 'fake-id-token']) {
+            const res = await handleUsageLedgerApiRequest(
+                request(body, { authorization }),
+                makeDeps(),
+            );
+            expect(res.status).to.equal(401);
+            expect(res.body).to.deep.include({ ok: false, code: 'unauthenticated' });
+        }
     });
 
-    it('401 with the wrong token', async () => {
-        const res = await handleUsageLedgerApiRequest(
-            request(body, { authorization: 'Bearer wrong-token-value' }),
-            makeDeps(),
-        );
-        expect(res.status).to.equal(401);
-    });
-
-    it('401 when the configured secret is empty or missing', async () => {
-        for (const secretValue of [() => '', () => undefined]) {
+    it('401 when the verifier throws, email is wrong, or email is unverified', async () => {
+        for (const verifyIdentityToken of [
+            async () => {
+                throw new Error('bad ticket');
+            },
+            async () => ({ email: 'other@example.com', emailVerified: true }),
+            async () => ({ email: CALLER_EMAIL, emailVerified: false }),
+            async () => ({ email: CALLER_EMAIL }),
+        ]) {
             const res = await handleUsageLedgerApiRequest(
                 request(body),
-                makeDeps({ secretValue }),
+                makeDeps({ verifyIdentityToken }),
             );
+            expect(res.status).to.equal(401);
+            expect(res.body).to.deep.include({ ok: false, code: 'unauthenticated' });
+        }
+    });
+
+    it('401 fail-closed when caller or audience config is unset/empty', async () => {
+        for (const overrides of [
+            { callerEmail: () => undefined },
+            { callerEmail: () => '' },
+            { apiAudience: () => undefined },
+            { apiAudience: () => '' },
+        ]) {
+            const res = await handleUsageLedgerApiRequest(request(body), makeDeps(overrides));
             expect(res.status).to.equal(401);
         }
     });
 
-    it('401 for a non-Bearer authorization scheme', async () => {
-        const res = await handleUsageLedgerApiRequest(
-            request(body, { authorization: SECRET }),
-            makeDeps(),
-        );
-        expect(res.status).to.equal(401);
+    it('a valid fake payload passes', async () => {
+        const res = await handleUsageLedgerApiRequest(request(body), makeDeps());
+        expect(res.status).to.equal(200);
     });
 
     it('405 for non-POST', async () => {
@@ -127,6 +140,13 @@ describe('usageLedgerApi validation', () => {
                 estimatedMicroUsd: 10,
                 note: 5,
             },
+            {
+                action: 'reserve',
+                uid: 'alice',
+                kind: 'compute',
+                estimatedMicroUsd: 10,
+                holdTtlMs: 25 * 60 * 60 * 1000,
+            },
         ]) {
             const res = await handleUsageLedgerApiRequest(request(body), deps);
             expect(res.status, JSON.stringify(body)).to.equal(400);
@@ -158,6 +178,69 @@ describe('usageLedgerApi validation', () => {
             const res = await handleUsageLedgerApiRequest(request(body), deps);
             expect(res.status, JSON.stringify(body)).to.equal(400);
         }
+    });
+});
+
+describe('usageLedgerApi path segments and reservation reuse', () => {
+    it('slash in uid on reserve is 400 and never reaches the repo', async () => {
+        let repoCalls = 0;
+        const real = createInMemoryUsageLedgerRepository();
+        const counting: UsageLedgerRepository = {
+            ...real,
+            reserve: async (input) => {
+                repoCalls += 1;
+                return real.reserve(input);
+            },
+            getSummary: async (uid, periodKey) => {
+                repoCalls += 1;
+                return real.getSummary(uid, periodKey);
+            },
+        };
+        const res = await handleUsageLedgerApiRequest(
+            request({
+                action: 'reserve',
+                uid: 'a/b',
+                kind: 'compute',
+                estimatedMicroUsd: 10,
+            }),
+            makeDeps({ repo: counting }),
+        );
+        expect(res.status).to.equal(400);
+        expect(res.body).to.deep.include({ ok: false, code: 'invalid_request' });
+        expect(repoCalls).to.equal(0);
+    });
+
+    it('slash in periodKey on getUsage is 400', async () => {
+        const res = await handleUsageLedgerApiRequest(
+            request({ action: 'getUsage', uid: 'alice', periodKey: 'm/2026-12' }),
+            makeDeps(),
+        );
+        expect(res.status).to.equal(400);
+    });
+
+    it('reserve after settle with the same id is 400 reservation_id_reused', async () => {
+        const deps = makeDeps();
+        const reserveBody = {
+            action: 'reserve',
+            uid: 'alice',
+            kind: 'compute',
+            estimatedMicroUsd: 100,
+            reservationId: 'reuse-1',
+        };
+        const first = await handleUsageLedgerApiRequest(request(reserveBody), deps);
+        expect(first.status).to.equal(200);
+        await handleUsageLedgerApiRequest(
+            request({
+                action: 'settle',
+                uid: 'alice',
+                reservationId: 'reuse-1',
+                outcome: 'completed',
+            }),
+            deps,
+        );
+        const res = await handleUsageLedgerApiRequest(request(reserveBody), deps);
+        expect(res.status).to.equal(400);
+        expect(res.body).to.deep.include({ ok: false, code: 'reservation_id_reused' });
     });
 });
 

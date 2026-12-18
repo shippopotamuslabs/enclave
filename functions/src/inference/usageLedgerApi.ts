@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { timingSafeEqual } from 'node:crypto';
 import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
 import { onRequest } from 'firebase-functions/v2/https';
-import { defineSecret } from 'firebase-functions/params';
+import { OAuth2Client } from 'google-auth-library';
 import { EntitlementDocs, getEntitlementDocs } from '../entitlement/assertEntitled';
-import { PROXY_SERVICE_ACCOUNT } from './inferenceProxy';
 import {
     computeRemainingMicroUsd,
+    isValidPathSegment,
     LedgerEntry,
+    ReservationIdReusedError,
     SettleUsageResult,
     UsageKind,
     UsageOutcome,
@@ -17,22 +17,33 @@ import {
     UsageSummary,
 } from './usageLedger';
 import { createFirestoreUsageLedgerRepository } from './usageLedgerFirestore';
-import { resolveUsagePeriod, USAGE_HOLD_TTL_MS } from './usageMeter';
+import { MAX_HOLD_TTL_MS, resolveUsagePeriod, USAGE_HOLD_TTL_MS } from './usageMeter';
 
 /**
  * ENC-741: internal usage-ledger endpoint for the future CAC client
  * (ENC-811, separate repo — nothing calls this yet).
  *
- * Auth is a static service token from Secret Manager
- * (`USAGE_LEDGER_SERVICE_TOKEN`): the `Authorization: Bearer <token>`
- * header must match. Responses are JSON: `{ok:true, ...}` on success and
- * `{ok:false, code, message}` on failure, reusing the proxy error codes
- * where sensible (`allowance_exhausted` -> 402).
+ * Auth is a Google OIDC identity token: `Authorization: Bearer <idToken>`
+ * must verify (https://www.googleapis.com/oauth2/v1/certs) for the
+ * pinned caller service account (`USAGE_LEDGER_CALLER_EMAIL`) with the
+ * function URL as audience (`USAGE_LEDGER_API_AUDIENCE`), and its email
+ * must be verified. ENC-811 expectation: the caller mints an identity
+ * token for that pinned service account addressed to this function's
+ * URL — no shared bearer secret exists. Fail closed: unset caller or
+ * audience config rejects every request. Responses are JSON:
+ * `{ok:true, ...}` on success and `{ok:false, code, message}` on
+ * failure, reusing the proxy error codes where sensible
+ * (`allowance_exhausted` -> 402).
  */
-const serviceTokenSecret = defineSecret('USAGE_LEDGER_SERVICE_TOKEN');
+export const LEDGER_API_SERVICE_ACCOUNT =
+    'enclave-usage-ledger@enclave-497101.iam.gserviceaccount.com';
 
 export interface UsageLedgerApiDeps {
-    secretValue: () => string | undefined;
+    verifyIdentityToken: (
+        idToken: string,
+    ) => Promise<{ email?: string; emailVerified?: boolean }>;
+    callerEmail: () => string | undefined;
+    apiAudience: () => string | undefined;
     repo: UsageLedgerRepository;
     getEntitlementDocs: (uid: string) => Promise<EntitlementDocs>;
     nowMs: () => number;
@@ -73,18 +84,6 @@ function bearerToken(header: string | string[] | undefined): string | undefined 
     }
     const match = /^Bearer\s+(.+)$/.exec(value.trim());
     return match ? match[1] : undefined;
-}
-
-function tokenMatches(provided: string | undefined, secret: string | undefined): boolean {
-    if (!provided || !secret) {
-        return false;
-    }
-    const providedBuf = Buffer.from(provided, 'utf8');
-    const secretBuf = Buffer.from(secret, 'utf8');
-    if (providedBuf.length !== secretBuf.length) {
-        return false;
-    }
-    return timingSafeEqual(providedBuf, secretBuf);
 }
 
 function parseBody(body: unknown): Record<string, unknown> | undefined {
@@ -176,13 +175,23 @@ export async function handleUsageLedgerApiRequest(
     req: UsageLedgerApiRequest,
     deps: UsageLedgerApiDeps,
 ): Promise<UsageLedgerApiResponse> {
-    let secret: string | undefined;
-    try {
-        secret = deps.secretValue();
-    } catch {
-        secret = undefined;
+    const callerEmail = deps.callerEmail();
+    const apiAudience = deps.apiAudience();
+    if (!callerEmail || !apiAudience) {
+        logger.warn('usage ledger api: caller/audience not configured; failing closed');
+        return errorResponse(401, 'unauthenticated', 'Unauthorized.');
     }
-    if (!tokenMatches(bearerToken(req.authorization), secret)) {
+    const idToken = bearerToken(req.authorization);
+    if (!idToken) {
+        return errorResponse(401, 'unauthenticated', 'Unauthorized.');
+    }
+    let payload: Awaited<ReturnType<UsageLedgerApiDeps['verifyIdentityToken']>>;
+    try {
+        payload = await deps.verifyIdentityToken(idToken);
+    } catch {
+        return errorResponse(401, 'unauthenticated', 'Unauthorized.');
+    }
+    if (payload?.email !== callerEmail || payload?.emailVerified !== true) {
         return errorResponse(401, 'unauthenticated', 'Unauthorized.');
     }
     if (req.method !== 'POST') {
@@ -202,14 +211,21 @@ export async function handleUsageLedgerApiRequest(
         return invalidRequest('action must be one of reserve, settle, release, getUsage.');
     }
     const uid = nonEmptyString(body.uid);
-    if (!uid) {
-        return invalidRequest('uid must be a non-empty string.');
+    if (!uid || !isValidPathSegment(uid)) {
+        return invalidRequest('uid must be a non-empty string path segment.');
     }
     const nowMs = deps.nowMs();
 
     try {
         return await dispatch(action, uid, body, deps, nowMs);
     } catch (error) {
+        if (error instanceof ReservationIdReusedError) {
+            return errorResponse(
+                400,
+                'reservation_id_reused',
+                'Reservation id already used for a settled entry.',
+            );
+        }
         logger.error('usage ledger api: action failed', { uid, action });
         return errorResponse(500, 'internal', 'Internal error.');
     }
@@ -253,6 +269,9 @@ async function handleReserve(
     if ('error' in reservationField) {
         return invalidRequest(reservationField.error);
     }
+    if (reservationField.value !== undefined && !isValidPathSegment(reservationField.value)) {
+        return invalidRequest('reservationId must be a valid path segment.');
+    }
     const noteField = optionalStringField(body, 'note');
     if ('error' in noteField) {
         return invalidRequest(noteField.error);
@@ -264,8 +283,10 @@ async function handleReserve(
     let holdTtlMs = USAGE_HOLD_TTL_MS;
     if (body.holdTtlMs !== undefined) {
         const parsedTtl = positiveInteger(body.holdTtlMs);
-        if (parsedTtl === undefined) {
-            return invalidRequest('holdTtlMs must be a positive integer when present.');
+        if (parsedTtl === undefined || parsedTtl > MAX_HOLD_TTL_MS) {
+            return invalidRequest(
+                `holdTtlMs must be a positive integer <= ${MAX_HOLD_TTL_MS} when present.`,
+            );
         }
         holdTtlMs = parsedTtl;
     }
@@ -317,6 +338,9 @@ async function resolveTargetPeriod(
     if ('error' in periodField) {
         return { error: invalidRequest(periodField.error) };
     }
+    if (periodField.value !== undefined && !isValidPathSegment(periodField.value)) {
+        return { error: invalidRequest('periodKey must be a valid path segment.') };
+    }
     const current = await resolveCurrentPeriod(uid, deps);
     if (periodField.value !== undefined) {
         return {
@@ -341,8 +365,8 @@ async function handleSettle(
     nowMs: number,
 ): Promise<UsageLedgerApiResponse> {
     const reservationId = nonEmptyString(body.reservationId);
-    if (!reservationId) {
-        return invalidRequest('reservationId must be a non-empty string.');
+    if (!reservationId || !isValidPathSegment(reservationId)) {
+        return invalidRequest('reservationId must be a non-empty string path segment.');
     }
     const outcomeRaw = body.outcome;
     if (outcomeRaw !== 'completed' && outcomeRaw !== 'aborted') {
@@ -385,8 +409,8 @@ async function handleRelease(
     nowMs: number,
 ): Promise<UsageLedgerApiResponse> {
     const reservationId = nonEmptyString(body.reservationId);
-    if (!reservationId) {
-        return invalidRequest('reservationId must be a non-empty string.');
+    if (!reservationId || !isValidPathSegment(reservationId)) {
+        return invalidRequest('reservationId must be a non-empty string path segment.');
     }
     const target = await resolveTargetPeriod(uid, body, deps);
     if ('error' in target) {
@@ -420,6 +444,9 @@ async function handleGetUsage(
     const periodField = optionalStringField(body, 'periodKey');
     if ('error' in periodField) {
         return invalidRequest(periodField.error);
+    }
+    if (periodField.value !== undefined && !isValidPathSegment(periodField.value)) {
+        return invalidRequest('periodKey must be a valid path segment.');
     }
     const current = await resolveCurrentPeriod(uid, deps);
     let periodKey: string;
@@ -455,17 +482,24 @@ async function handleGetUsage(
     };
 }
 
-function readSecretValue(): string | undefined {
-    try {
-        return serviceTokenSecret.value();
-    } catch {
-        return undefined;
-    }
+const oauth2Client = new OAuth2Client();
+
+async function verifyGoogleIdentityToken(
+    idToken: string,
+): Promise<{ email?: string; emailVerified?: boolean }> {
+    const ticket = await oauth2Client.verifyIdToken({
+        idToken,
+        audience: process.env.USAGE_LEDGER_API_AUDIENCE,
+    });
+    const payload = ticket.getPayload();
+    return { email: payload?.email, emailVerified: payload?.email_verified };
 }
 
 function defaultUsageLedgerApiDeps(): UsageLedgerApiDeps {
     return {
-        secretValue: readSecretValue,
+        verifyIdentityToken: verifyGoogleIdentityToken,
+        callerEmail: () => process.env.USAGE_LEDGER_CALLER_EMAIL,
+        apiAudience: () => process.env.USAGE_LEDGER_API_AUDIENCE,
         repo: createFirestoreUsageLedgerRepository(admin.firestore()),
         getEntitlementDocs,
         nowMs: () => Date.now(),
@@ -473,12 +507,13 @@ function defaultUsageLedgerApiDeps(): UsageLedgerApiDeps {
     };
 }
 
+// Dedicated identity: Firestore access only — no Secret Manager access,
+// never per-user inference keys (unlike the proxy SA).
 export const usageLedgerApi = onRequest(
     {
         region: 'us-central1',
         invoker: 'public',
-        serviceAccount: PROXY_SERVICE_ACCOUNT,
-        secrets: [serviceTokenSecret],
+        serviceAccount: LEDGER_API_SERVICE_ACCOUNT,
     },
     async (req, res) => {
         const response = await handleUsageLedgerApiRequest(
