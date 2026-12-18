@@ -13,6 +13,18 @@ import { logger } from 'firebase-functions';
  */
 export const MICRO_USD_PER_USD = 1_000_000;
 
+/** Upper bound for any hold TTL (24h); enforced by the repository assert. */
+export const MAX_HOLD_TTL_MS = 24 * 60 * 60 * 1000;
+
+export class ReservationIdReusedError extends Error {
+    readonly code = 'reservation_id_reused' as const;
+
+    constructor(reservationId: string) {
+        super(`Reservation id already settled: ${reservationId}`);
+        this.name = 'ReservationIdReusedError';
+    }
+}
+
 export function usdToMicro(usd: number): number {
     if (!Number.isFinite(usd)) {
         throw new Error(`usdToMicro: non-finite USD amount ${usd}`);
@@ -193,8 +205,12 @@ export function computeRemainingMicroUsd(summary: UsageSummary): number {
     );
 }
 
+export function isValidPathSegment(value: unknown): value is string {
+    return typeof value === 'string' && value.length > 0 && !value.includes('/');
+}
+
 function assertPathSegment(value: unknown, field: string): string {
-    if (typeof value !== 'string' || value.length === 0 || value.includes('/')) {
+    if (!isValidPathSegment(value)) {
         throw new Error(`Invalid ${field}: expected a non-empty path segment without "/"`);
     }
     return value;
@@ -387,6 +403,9 @@ function validateReserveInput(input: ReserveUsageInput): void {
     assertUsageKind(input.kind);
     assertPositiveInteger(input.estimatedMicroUsd, 'estimatedMicroUsd');
     assertPositiveInteger(input.holdTtlMs, 'holdTtlMs');
+    if (input.holdTtlMs > MAX_HOLD_TTL_MS) {
+        throw new Error(`Invalid holdTtlMs: expected <= ${MAX_HOLD_TTL_MS}`);
+    }
     assertPathSegment(input.reservationId, 'reservationId');
     assertFiniteNowMs(input.nowMs);
 }
@@ -429,10 +448,14 @@ export function createUsageLedgerRepository(store: LedgerStore): UsageLedgerRepo
             validateReserveInput(input);
             const lockKey = docKey(input.uid, input.period.periodKey);
             return store.atomic(lockKey, async (tx) => {
-                const [summary, hold] = await Promise.all([
+                const [summary, hold, entry] = await Promise.all([
                     tx.getSummary(input.uid, input.period.periodKey),
                     tx.getHold(input.uid, input.period.periodKey, input.reservationId),
+                    tx.getEntry(input.uid, input.period.periodKey, input.reservationId),
                 ]);
+                if (entry) {
+                    throw new ReservationIdReusedError(input.reservationId);
+                }
                 const applied = applyReserve(summary, hold, input);
                 if (applied.kind === 'rejected') {
                     return {
