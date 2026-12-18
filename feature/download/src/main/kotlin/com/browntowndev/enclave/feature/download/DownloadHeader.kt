@@ -25,7 +25,7 @@ import java.util.Locale
 @Composable
 internal fun DownloadHeader(
     status: DownloadStatusUi,
-    progress: () -> Float,
+    progress: Float,
     postProcessProgress: Float?,
     modelsComplete: Int,
     modelsTotal: Int,
@@ -67,9 +67,9 @@ internal fun DownloadHeader(
 
         val headerProgress =
             if (status == DownloadStatusUi.FINALIZING) {
-                postProcessProgress ?: progress()
+                postProcessProgress ?: progress
             } else {
-                progress()
+                progress
             }
 
         // Progress

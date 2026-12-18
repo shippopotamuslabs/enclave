@@ -100,9 +100,8 @@ internal fun DownloadControls(
                     status == DownloadStatusUi.FINALIZING
                 -> {
                     if (allowCancel) {
-                        EnclaveSecondaryButton(
-                            text = "Cancel",
-                            onClick = onCancel,
+                        DownloadCancelButton(
+                            onCancel = onCancel,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -115,9 +114,8 @@ internal fun DownloadControls(
                 }
                 status == DownloadStatusUi.PAUSED -> {
                     if (allowCancel) {
-                        EnclaveSecondaryButton(
-                            text = "Cancel",
-                            onClick = onCancel,
+                        DownloadCancelButton(
+                            onCancel = onCancel,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -130,9 +128,8 @@ internal fun DownloadControls(
                 }
                 status == DownloadStatusUi.WIFI_BLOCKED -> {
                     if (allowCancel) {
-                        EnclaveSecondaryButton(
-                            text = "Cancel",
-                            onClick = onCancel,
+                        DownloadCancelButton(
+                            onCancel = onCancel,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -152,13 +149,9 @@ internal fun DownloadControls(
                     )
                 }
                 else -> {
-                    if (status != DownloadStatusUi.READY &&
-                        status != DownloadStatusUi.FINALIZING &&
-                        allowCancel
-                    ) {
-                        EnclaveSecondaryButton(
-                            text = "Cancel",
-                            onClick = onCancel,
+                    if (status != DownloadStatusUi.READY && allowCancel) {
+                        DownloadCancelButton(
+                            onCancel = onCancel,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -166,4 +159,16 @@ internal fun DownloadControls(
             }
         }
     }
+}
+
+@Composable
+private fun DownloadCancelButton(
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    EnclaveSecondaryButton(
+        text = "Cancel",
+        onClick = onCancel,
+        modifier = modifier,
+    )
 }
