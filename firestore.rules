@@ -123,6 +123,13 @@ service cloud.firestore {
       match /sync_processed_events/{doc} {
         allow read, write: if false;
       }
+
+      // Per-user inference key provisioning metadata (hash only; the raw key
+      // lives in Secret Manager). Server-only via the Admin SDK — clients may
+      // neither read nor write.
+      match /inferenceKey/{docId} {
+        allow read, write: if false;
+      }
     }
 
     // Single-document get by exact shareId only for non-pending shares; collection listing is denied.

@@ -63,6 +63,13 @@ export const OTEL_PROXY_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze({
     errorMessage: 'Telemetry upload rate limit exceeded. Please try again later.',
 });
 
+export const KEY_PROVISIONING_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze({
+    bucket: 'keyProvisioning',
+    windowMs: RATE_LIMIT_WINDOW_MS,
+    maxRequests: 10,
+    errorMessage: 'Key provisioning rate limit exceeded. Please try again later.',
+});
+
 export const SHARE_UPLOAD_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze({
     bucket: 'uploadSharedChat',
     windowMs: RATE_LIMIT_WINDOW_MS,
