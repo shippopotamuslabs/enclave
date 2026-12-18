@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -186,11 +188,9 @@ class DownloadViewModel
             )
 
         init {
-            viewModelScope.launch {
-                modelDownloadOrchestrator.downloadState.collect { state ->
-                    coordinator.onOrchestratorState(state)
-                }
-            }
+            modelDownloadOrchestrator.downloadState
+                .onEach { state -> coordinator.onOrchestratorState(state) }
+                .launchIn(viewModelScope)
 
             if (initialErrorMessage != null) {
                 val currentStatus = modelDownloadOrchestrator.downloadState.value.status
@@ -349,12 +349,11 @@ class DownloadViewModel
 
         private fun observeWorkProgress() {
             workObservationJob?.cancel()
+            var previousState: DownloadWorkLifecycle? = null
             workObservationJob =
-                viewModelScope.launch {
-                    var previousState: DownloadWorkLifecycle? = null
-                    observeDownloadWork()
-                        .collect { workInfo ->
-                            if (workInfo == null) return@collect
+                observeDownloadWork()
+                    .onEach { workInfo ->
+                        if (workInfo != null) {
                             val currentTime = System.currentTimeMillis()
                             val shouldLog = currentTime - lastTraceLogTime >= THROTTLE_MS
                             if (previousState != workInfo.lifecycle) {
@@ -378,7 +377,7 @@ class DownloadViewModel
                                 modelDownloadOrchestrator.updateFromProgressUpdate(progressUpdate)
                             }
                         }
-                }
+                    }.launchIn(viewModelScope)
         }
     }
 
