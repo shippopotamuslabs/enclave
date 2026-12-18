@@ -92,7 +92,7 @@ describe('createOpenRouterManagementClient', () => {
         expect(hashError).to.be.instanceOf(Error);
     });
 
-    it('getKeyInfo parses limit/usage/disabled/created_at, converting usage to micro-USD', async () => {
+    it('getKeyInfo parses limit/usage/usage_monthly/disabled/created_at, converting usage to micro-USD', async () => {
         const { fetchFn, calls } = fakeFetch(() =>
             jsonResponse(200, {
                 data: {
@@ -100,6 +100,7 @@ describe('createOpenRouterManagementClient', () => {
                     name: 'enclave-alice',
                     limit: 50,
                     usage: 12.345678,
+                    usage_monthly: 3.25,
                     disabled: false,
                     created_at: '2026-12-01T00:00:00.000Z',
                 },
@@ -114,6 +115,7 @@ describe('createOpenRouterManagementClient', () => {
             name: 'enclave-alice',
             limitUsd: 50,
             usageMicroUsd: 12_345_678,
+            usageMonthlyMicroUsd: 3_250_000,
             disabled: false,
             createdAtMillis: Date.UTC(2026, 11, 1),
         });
@@ -123,7 +125,9 @@ describe('createOpenRouterManagementClient', () => {
 
     it('getKeyInfo maps a null limit to null (unlimited)', async () => {
         const { fetchFn } = fakeFetch(() =>
-            jsonResponse(200, { data: { hash: 'hash_abc', limit: null, usage: 0, disabled: true } }),
+            jsonResponse(200, {
+                data: { hash: 'hash_abc', limit: null, usage: 0, usage_monthly: 0, disabled: true },
+            }),
         );
         const client = createOpenRouterManagementClient({ managementApiKey: 'mgmt_test', fetchFn });
 
@@ -136,13 +140,16 @@ describe('createOpenRouterManagementClient', () => {
 
     it('getKeyInfo fails closed (502) on missing/invalid money or disabled fields', async () => {
         const bodies: unknown[] = [
-            { data: { hash: 'hash_abc', limit: 50, disabled: false } },
-            { data: { hash: 'hash_abc', limit: 50, usage: -1, disabled: false } },
-            { data: { hash: 'hash_abc', limit: 50, usage: 'x', disabled: false } },
-            { data: { hash: 'hash_abc', usage: 1, disabled: false } },
-            { data: { hash: 'hash_abc', limit: -5, usage: 1, disabled: false } },
-            { data: { hash: 'hash_abc', limit: 50, usage: 1 } },
-            { data: { limit: 50, usage: 1, disabled: false } },
+            { data: { hash: 'hash_abc', limit: 50, usage_monthly: 1, disabled: false } },
+            { data: { hash: 'hash_abc', limit: 50, usage: -1, usage_monthly: 1, disabled: false } },
+            { data: { hash: 'hash_abc', limit: 50, usage: 'x', usage_monthly: 1, disabled: false } },
+            { data: { hash: 'hash_abc', limit: 50, usage: 1, disabled: false } },
+            { data: { hash: 'hash_abc', limit: 50, usage: 1, usage_monthly: -1, disabled: false } },
+            { data: { hash: 'hash_abc', limit: 50, usage: 1, usage_monthly: 'x', disabled: false } },
+            { data: { hash: 'hash_abc', usage: 1, usage_monthly: 1, disabled: false } },
+            { data: { hash: 'hash_abc', limit: -5, usage: 1, usage_monthly: 1, disabled: false } },
+            { data: { hash: 'hash_abc', limit: 50, usage: 1, usage_monthly: 1 } },
+            { data: { limit: 50, usage: 1, usage_monthly: 1, disabled: false } },
         ];
         for (const body of bodies) {
             const client = createOpenRouterManagementClient({
@@ -161,13 +168,19 @@ describe('createOpenRouterManagementClient', () => {
     });
 
     it('listKeys parses the data envelope and optional fields', async () => {
-        const { fetchFn, calls } = fakeFetch(() =>
-            jsonResponse(200, {
-                data: [
-                    { hash: 'hash_a', name: 'enclave-alice', created_at: '2026-12-01T00:00:00.000Z' },
-                    { hash: 'hash_b' },
-                ],
-            }),
+        const { fetchFn, calls } = fakeFetch((call) =>
+            call.url.includes('offset=0')
+                ? jsonResponse(200, {
+                      data: [
+                          {
+                              hash: 'hash_a',
+                              name: 'enclave-alice',
+                              created_at: '2026-12-01T00:00:00.000Z',
+                          },
+                          { hash: 'hash_b' },
+                      ],
+                  })
+                : jsonResponse(200, { data: [] }),
         );
         const client = createOpenRouterManagementClient({ managementApiKey: 'mgmt_test', fetchFn });
 
@@ -178,7 +191,46 @@ describe('createOpenRouterManagementClient', () => {
             { hash: 'hash_b' },
         ]);
         expect(calls[0].method).to.equal('GET');
-        expect(calls[0].url).to.equal('https://openrouter.ai/api/v1/keys');
+        expect(calls[0].url).to.equal(
+            'https://openrouter.ai/api/v1/keys?include_disabled=true&offset=0',
+        );
+    });
+
+    it('listKeys paginates across pages using offset', async () => {
+        const { fetchFn, calls } = fakeFetch((call) => {
+            if (call.url.includes('offset=0')) {
+                return jsonResponse(200, { data: [{ hash: 'hash_a' }, { hash: 'hash_b' }] });
+            }
+            if (call.url.includes('offset=2')) {
+                return jsonResponse(200, { data: [{ hash: 'hash_c' }] });
+            }
+            return jsonResponse(200, { data: [] });
+        });
+        const client = createOpenRouterManagementClient({ managementApiKey: 'mgmt_test', fetchFn });
+
+        const keys = await client.listKeys();
+
+        expect(keys.map((key) => key.hash)).to.deep.equal(['hash_a', 'hash_b', 'hash_c']);
+        expect(calls.map((call) => call.url)).to.deep.equal([
+            'https://openrouter.ai/api/v1/keys?include_disabled=true&offset=0',
+            'https://openrouter.ai/api/v1/keys?include_disabled=true&offset=2',
+            'https://openrouter.ai/api/v1/keys?include_disabled=true&offset=3',
+        ]);
+    });
+
+    it('listKeys terminates when a page repeats previously-seen hashes', async () => {
+        const { fetchFn, calls } = fakeFetch(() =>
+            jsonResponse(200, { data: [{ hash: 'hash_a' }, { hash: 'hash_b' }] }),
+        );
+        const client = createOpenRouterManagementClient({ managementApiKey: 'mgmt_test', fetchFn });
+
+        const keys = await client.listKeys();
+
+        expect(keys.map((key) => key.hash)).to.deep.equal(['hash_a', 'hash_b']);
+        expect(calls).to.have.lengthOf(2);
+        expect(calls[1].url).to.equal(
+            'https://openrouter.ai/api/v1/keys?include_disabled=true&offset=2',
+        );
     });
 
     it('listKeys fails closed on malformed envelopes and items', async () => {

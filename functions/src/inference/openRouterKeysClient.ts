@@ -32,8 +32,10 @@ export interface OpenRouterKeyInfo {
     name?: string;
     /** Key spend limit in dollars as returned upstream; null when unlimited. */
     limitUsd: number | null;
-    /** Upstream usage converted to integer micro-USD (1 USD = 1_000_000). */
+    /** Lifetime upstream usage total, in integer micro-USD (1 USD = 1_000_000). */
     usageMicroUsd: number;
+    /** Current UTC calendar-month upstream usage, in integer micro-USD. */
+    usageMonthlyMicroUsd: number;
     disabled: boolean;
     createdAtMillis?: number;
 }
@@ -193,6 +195,7 @@ export function createOpenRouterManagementClient(deps: {
                 hash: summary.hash,
                 limitUsd,
                 usageMicroUsd: dollarsToMicroUsd(record.usage),
+                usageMonthlyMicroUsd: dollarsToMicroUsd(record.usage_monthly),
                 disabled: record.disabled,
             };
             if (summary.name !== undefined) {
@@ -204,26 +207,51 @@ export function createOpenRouterManagementClient(deps: {
             return info;
         },
         async listKeys() {
-            // No pagination parameters are confirmed for GET /keys; a single
-            // unpaginated GET is issued. If the API pages by default, keys
-            // past the first page are simply reaped by a later sweep.
-            const body = await request('/keys', { method: 'GET' });
-            const record = asRecord(body);
-            const items = Array.isArray(record?.data)
-                ? record.data
-                : Array.isArray(body)
-                  ? body
-                  : undefined;
-            if (!items) {
-                throw invalidResponseError();
-            }
-            return items.map((item) => {
-                const itemRecord = asRecord(item);
-                if (!itemRecord) {
+            // GET /keys paginates via `offset` (max 10000) and excludes
+            // disabled keys unless include_disabled=true; the sweep needs
+            // disabled orphans too. Stop on an empty page, a page with no
+            // previously-unseen hashes, or when offset exceeds 10000.
+            const collected: OpenRouterKeySummary[] = [];
+            const seenHashes = new Set<string>();
+            let offset = 0;
+            for (;;) {
+                const body = await request(
+                    `/keys?include_disabled=true&offset=${offset}`,
+                    { method: 'GET' },
+                );
+                const record = asRecord(body);
+                const items = Array.isArray(record?.data)
+                    ? record.data
+                    : Array.isArray(body)
+                      ? body
+                      : undefined;
+                if (!items) {
                     throw invalidResponseError();
                 }
-                return parseKeySummary(itemRecord);
-            });
+                const page = items.map((item) => {
+                    const itemRecord = asRecord(item);
+                    if (!itemRecord) {
+                        throw invalidResponseError();
+                    }
+                    return parseKeySummary(itemRecord);
+                });
+                if (page.length === 0) {
+                    break;
+                }
+                const unseen = page.filter((summary) => !seenHashes.has(summary.hash));
+                if (unseen.length === 0) {
+                    break;
+                }
+                for (const summary of unseen) {
+                    seenHashes.add(summary.hash);
+                }
+                collected.push(...unseen);
+                offset += page.length;
+                if (offset > 10000) {
+                    break;
+                }
+            }
+            return collected;
         },
         async updateKey(hash, patch) {
             // Send ONLY the provided fields: re-sending limit_reset on every

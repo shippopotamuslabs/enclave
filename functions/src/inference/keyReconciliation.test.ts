@@ -205,6 +205,7 @@ function keyInfo(hash: string, overrides: Partial<OpenRouterKeyInfo> = {}): Open
         hash,
         limitUsd: 50,
         usageMicroUsd: 5_000_000,
+        usageMonthlyMicroUsd: 5_000_000,
         disabled: false,
         ...overrides,
     };
@@ -329,9 +330,20 @@ describe('runKeyReconciliation per-user checks', () => {
             repo,
         });
         // Allowance $50 -> threshold max($1, 10%) = $5 = 5_000_000 micro.
-        management.infos.set('hashA', keyInfo('hashA', { usageMicroUsd: 20_000_000 }));
-        management.infos.set('hashB', keyInfo('hashB', { usageMicroUsd: 10_000_000 }));
-        management.infos.set('hashC', keyInfo('hashC', { usageMicroUsd: 15_000_000 }));
+        // Lifetime figures deliberately differ from monthly: drift is judged
+        // on usageMonthlyMicroUsd only.
+        management.infos.set(
+            'hashA',
+            keyInfo('hashA', { usageMicroUsd: 100_000_000, usageMonthlyMicroUsd: 20_000_000 }),
+        );
+        management.infos.set(
+            'hashB',
+            keyInfo('hashB', { usageMicroUsd: 1_000_000, usageMonthlyMicroUsd: 10_000_000 }),
+        );
+        management.infos.set(
+            'hashC',
+            keyInfo('hashC', { usageMicroUsd: 1_000_000, usageMonthlyMicroUsd: 15_000_000 }),
+        );
         management.upstreamKeys = [
             { hash: 'hashA', name: 'enclave-alice' },
             { hash: 'hashB', name: 'enclave-bob' },
@@ -353,12 +365,59 @@ describe('runKeyReconciliation per-user checks', () => {
             ledgerByKey: { [`alice/${MONTH_PERIOD_KEY}`]: ledgerSummary(10_000_000) },
             repo,
         });
-        management.infos.set('hashA', keyInfo('hashA', { usageMicroUsd: 49_500_000 }));
+        // Lifetime differs from monthly: cap-pin is judged on monthly only.
+        management.infos.set(
+            'hashA',
+            keyInfo('hashA', { usageMicroUsd: 100_000_000, usageMonthlyMicroUsd: 49_500_000 }),
+        );
         management.upstreamKeys = [{ hash: 'hashA', name: 'enclave-alice' }];
 
         const summary = await runKeyReconciliation(deps);
 
         expect(summary.capPins).to.equal(1);
+    });
+
+    it('huge lifetime usage with monthly equal to ledger fires no drift and no cap-pin', async () => {
+        const repo = new InMemoryKeyProvisioningRepository();
+        await seedActive(repo, 'alice', 'hashA');
+        const { deps, management } = makeHarness({
+            provisioned: [activeEntry('alice', 'hashA')],
+            ledgerByKey: { [`alice/${MONTH_PERIOD_KEY}`]: ledgerSummary(5_000_000) },
+            repo,
+        });
+        management.infos.set(
+            'hashA',
+            keyInfo('hashA', { usageMicroUsd: 500_000_000, usageMonthlyMicroUsd: 5_000_000 }),
+        );
+        management.upstreamKeys = [{ hash: 'hashA', name: 'enclave-alice' }];
+
+        const summary = await runKeyReconciliation(deps);
+
+        expect(summary.driftWarnings).to.equal(0);
+        expect(summary.capPins).to.equal(0);
+        expect(summary.failures).to.equal(0);
+    });
+
+    it('monthly drift beyond threshold fires even when lifetime equals ledger', async () => {
+        const repo = new InMemoryKeyProvisioningRepository();
+        await seedActive(repo, 'alice', 'hashA');
+        const { deps, management } = makeHarness({
+            provisioned: [activeEntry('alice', 'hashA')],
+            ledgerByKey: { [`alice/${MONTH_PERIOD_KEY}`]: ledgerSummary(5_000_000) },
+            repo,
+        });
+        // Lifetime matches the ledger; monthly is $20 vs $5 ledger (diff $15 > $5 threshold).
+        management.infos.set(
+            'hashA',
+            keyInfo('hashA', { usageMicroUsd: 5_000_000, usageMonthlyMicroUsd: 20_000_000 }),
+        );
+        management.upstreamKeys = [{ hash: 'hashA', name: 'enclave-alice' }];
+
+        const summary = await runKeyReconciliation(deps);
+
+        expect(summary.driftWarnings).to.equal(1);
+        expect(summary.capPins).to.equal(0);
+        expect(summary.failures).to.equal(0);
     });
 
     it('non-monthly (Stripe) periods skip drift and cap-pin checks without reading the ledger', async () => {
@@ -376,7 +435,11 @@ describe('runKeyReconciliation per-user checks', () => {
         // Standard plan allowance $20; upstream limit already matches it.
         management.infos.set(
             'hashA',
-            keyInfo('hashA', { limitUsd: 20, usageMicroUsd: 19_900_000 }),
+            keyInfo('hashA', {
+                limitUsd: 20,
+                usageMicroUsd: 19_900_000,
+                usageMonthlyMicroUsd: 19_900_000,
+            }),
         );
         management.upstreamKeys = [{ hash: 'hashA', name: 'enclave-alice' }];
 

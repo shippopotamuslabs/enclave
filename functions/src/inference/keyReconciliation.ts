@@ -185,7 +185,7 @@ async function reconcileUser(
     }
     const ledger = await deps.getLedgerSummary(uid, resolved.periodKey);
     const ledgerMicroUsd = ledger?.settledTokensMicroUsd ?? 0;
-    const diffMicroUsd = info.usageMicroUsd - ledgerMicroUsd;
+    const diffMicroUsd = info.usageMonthlyMicroUsd - ledgerMicroUsd;
     const driftThreshold = Math.max(
         DRIFT_FLOOR_MICRO_USD,
         Math.round(DRIFT_ALLOWANCE_FRACTION * allowanceMicroUsd),
@@ -194,7 +194,7 @@ async function reconcileUser(
         summary.driftWarnings += 1;
         logger.warn('key reconciliation: usage drift between OpenRouter and ledger', {
             uid,
-            orUsageMicro: info.usageMicroUsd,
+            orMonthlyUsageMicro: info.usageMonthlyMicroUsd,
             ledgerMicro: ledgerMicroUsd,
             diff: diffMicroUsd,
         });
@@ -205,13 +205,13 @@ async function reconcileUser(
             : allowanceMicroUsd;
     if (
         limitMicroUsd > 0 &&
-        info.usageMicroUsd >= CAP_PIN_LIMIT_FRACTION * limitMicroUsd &&
+        info.usageMonthlyMicroUsd >= CAP_PIN_LIMIT_FRACTION * limitMicroUsd &&
         ledgerMicroUsd < CAP_PIN_LEDGER_FRACTION * allowanceMicroUsd
     ) {
         summary.capPins += 1;
         logger.error('key reconciliation: possible off-proxy key use (cap-pin anomaly)', {
             uid,
-            orUsageMicro: info.usageMicroUsd,
+            orMonthlyUsageMicro: info.usageMonthlyMicroUsd,
             limitMicro: limitMicroUsd,
             ledgerMicro: ledgerMicroUsd,
         });

@@ -196,11 +196,16 @@ export function createSecretManagerUserKeyStore(deps: {
             const summaries: UserKeySecretSummary[] = [];
             for await (const secret of client.listSecretsAsync({ parent })) {
                 const secretId = secret.name?.split('/').pop();
-                const parsed = secretId ? parseOpenRouterUserSecretId(secretId) : undefined;
-                if (!parsed || !secretId) {
+                if (!secretId || !secretId.startsWith(USER_SECRET_PREFIX)) {
+                    // Another project's secret (e.g. the management key):
+                    // not ours to warn about daily.
+                    continue;
+                }
+                const parsed = parseOpenRouterUserSecretId(secretId);
+                if (!parsed) {
                     // Never acted on; log only an 8-char suffix for correlation.
                     logger.warn('key reconciliation: unparseable secret name skipped', {
-                        secretIdSuffix: secretId?.slice(-8),
+                        secretIdSuffix: secretId.slice(-8),
                     });
                     continue;
                 }

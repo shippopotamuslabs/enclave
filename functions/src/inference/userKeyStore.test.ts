@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import { logger } from 'firebase-functions';
 import 'mocha';
 import {
     assertSecretManagerProjectId,
@@ -200,5 +201,31 @@ describe('createSecretManagerUserKeyStore', () => {
             { uid: 'alice', keyHash: 'hash_1', createTimeMillis: 1_765_000_000_500 },
             { uid: 'bob', keyHash: 'hash_2' },
         ]);
+    });
+
+    it('listUserKeySecrets silently skips non-prefixed secrets and warns only on prefixed-unparseable', async () => {
+        const client = new FakeSecretManagerClient();
+        client.listedSecrets = [
+            { name: 'projects/test-project/secrets/openrouter-management-key' },
+            { name: 'projects/test-project/secrets/some-other-secret' },
+            { name: 'projects/test-project/secrets/openrouter-key-alice' },
+            { name: 'projects/test-project/secrets/openrouter-key-bob-hash_2' },
+        ];
+        const store = createSecretManagerUserKeyStore({ projectId: 'test-project', client: client as never });
+
+        const warnings: string[] = [];
+        const originalWarn = logger.warn;
+        (logger as { warn: typeof logger.warn }).warn = ((message: unknown) => {
+            warnings.push(String(message));
+        }) as typeof logger.warn;
+        let listed;
+        try {
+            listed = await store.listUserKeySecrets();
+        } finally {
+            (logger as { warn: typeof logger.warn }).warn = originalWarn;
+        }
+
+        expect(listed).to.deep.equal([{ uid: 'bob', keyHash: 'hash_2' }]);
+        expect(warnings).to.deep.equal(['key reconciliation: unparseable secret name skipped']);
     });
 });
