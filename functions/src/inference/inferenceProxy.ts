@@ -7,7 +7,7 @@ import {
     enforceCallableRateLimit,
     INFERENCE_PROXY_RATE_LIMIT,
 } from '../security/callableGuard';
-import { parseBearerToken } from '../telemetry/otelProxy';
+import { httpErrorCode, rawBodyFromRequest, runHttpProxyGate } from '../security/httpProxyGuard';
 import { resolveCatalogModel } from './catalog';
 import { createFirestoreKeyProvisioningRepository, KeyProvisioningRepository } from './keyProvisioning';
 import { createSecretManagerUserKeyStore, UserKeySecretStore } from './userKeyStore';
@@ -92,12 +92,11 @@ export interface InferenceProxyRequestLike {
 export interface InferenceProxyResponseLike {
     status(code: number): InferenceProxyResponseLike;
     json(body: unknown): void;
-    set?(name: string, value: string): void;
-    writeHead?(status: number, headers: Record<string, string>): void;
-    write?(chunk: Uint8Array | string): boolean;
-    end?(): void;
-    on?: (event: string, listener: (...args: unknown[]) => void) => void;
-    headersSent?: boolean;
+    writeHead(status: number, headers: Record<string, string>): void;
+    write(chunk: Uint8Array | string): boolean;
+    end(): void;
+    on(event: string, listener: (...args: unknown[]) => void): void;
+    headersSent: boolean;
 }
 
 export interface InferenceProxyDeps {
@@ -145,10 +144,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function errorCodeOf(error: unknown): string | undefined {
-    return (error as { code?: string } | null | undefined)?.code;
-}
-
 function sendError(
     res: InferenceProxyResponseLike,
     status: number,
@@ -162,28 +157,16 @@ function sendError(
 }
 
 function parseRequestJson(req: InferenceProxyRequestLike): Record<string, unknown> | undefined {
-    const raw = Buffer.isBuffer(req.rawBody)
-        ? req.rawBody
-        : Buffer.isBuffer(req.body)
-          ? req.body
-          : null;
-    if (raw) {
-        try {
-            const parsed: unknown = JSON.parse(raw.toString('utf8'));
-            return isRecord(parsed) ? parsed : undefined;
-        } catch {
-            return undefined;
-        }
+    const raw = rawBodyFromRequest(req);
+    if (raw.byteLength === 0) {
+        return undefined;
     }
-    if (typeof req.body === 'string') {
-        try {
-            const parsed: unknown = JSON.parse(req.body);
-            return isRecord(parsed) ? parsed : undefined;
-        } catch {
-            return undefined;
-        }
+    try {
+        const parsed: unknown = JSON.parse(raw.toString('utf8'));
+        return isRecord(parsed) ? parsed : undefined;
+    } catch {
+        return undefined;
     }
-    return isRecord(req.body) ? req.body : undefined;
 }
 
 function upstreamErrorMessage(bodyText: string): string {
@@ -325,8 +308,8 @@ export async function handleInferenceProxyRequest(
     // every streaming request at start. res "close" is the reliable
     // client-gone signal; streamCompleted/usageFired guards make the
     // post-end close harmless.
-    res.on?.('close', onDisconnect);
-    res.on?.('error', onDisconnect);
+    res.on('close', onDisconnect);
+    res.on('error', onDisconnect);
 
     try {
         if (req.method !== 'POST') {
@@ -334,45 +317,32 @@ export async function handleInferenceProxyRequest(
             return;
         }
 
-        const authorization = Array.isArray(req.headers.authorization)
-            ? req.headers.authorization[0]
-            : req.headers.authorization;
-        const idToken = parseBearerToken(authorization);
-        if (idToken === null) {
-            sendError(res, 401, 'unauthenticated', 'User must be logged in to use inference.');
-            return;
-        }
-        try {
-            uid = (await deps.verifyIdToken(idToken)).uid;
-        } catch {
-            sendError(res, 401, 'unauthenticated', 'User must be logged in to use inference.');
-            return;
-        }
-
-        try {
-            await deps.assertEntitled(uid);
-        } catch (error) {
-            if (errorCodeOf(error) === 'permission-denied') {
+        const gate = await runHttpProxyGate({
+            authorization: req.headers.authorization,
+            verifyIdToken: deps.verifyIdToken,
+            assertEntitled: deps.assertEntitled,
+            rateLimiter: {
+                assertAndRecord: (gateUid, nowMs) =>
+                    deps.rateLimiter.assertAndRecord(gateUid, INFERENCE_PROXY_RATE_LIMIT, nowMs),
+            },
+            nowMs: deps.nowMs,
+        });
+        if (!gate.ok) {
+            if (gate.code === 'unauthenticated') {
+                sendError(res, 401, 'unauthenticated', 'User must be logged in to use inference.');
+            } else if (gate.code === 'permission-denied') {
                 sendError(res, 403, 'entitlement_required', 'Enclave subscription required.');
-                return;
-            }
-            throw error;
-        }
-
-        try {
-            await deps.rateLimiter.assertAndRecord(uid, INFERENCE_PROXY_RATE_LIMIT, deps.nowMs());
-        } catch (error) {
-            if (errorCodeOf(error) === 'resource-exhausted') {
+            } else {
                 sendError(
                     res,
                     429,
                     'rate_limited',
                     'Inference rate limit exceeded. Please try again later.',
                 );
-                return;
             }
-            throw error;
+            return;
         }
+        uid = gate.uid;
 
         const callerBody = parseRequestJson(req);
         if (
@@ -409,7 +379,7 @@ export async function handleInferenceProxyRequest(
         try {
             resolvedKey = await deps.upstreamKey(uid, 'openrouter');
         } catch (error) {
-            if (error instanceof KeyNotProvisionedError || errorCodeOf(error) === 'key_not_provisioned') {
+            if (error instanceof KeyNotProvisionedError || httpErrorCode(error) === 'key_not_provisioned') {
                 sendError(res, 403, 'key_not_provisioned', 'Inference key not provisioned.');
                 return;
             }
@@ -452,7 +422,7 @@ export async function handleInferenceProxyRequest(
             } catch (error) {
                 if (
                     error instanceof KeyNotProvisionedError ||
-                    errorCodeOf(error) === 'key_not_provisioned'
+                    httpErrorCode(error) === 'key_not_provisioned'
                 ) {
                     sendError(res, 403, 'key_not_provisioned', 'Inference key not provisioned.');
                     return;
@@ -525,21 +495,15 @@ async function streamUpstreamResponse(
     hooks: StreamForwardingHooks,
 ): Promise<void> {
     const extractor = new SseUsageExtractor();
-    if (typeof res.writeHead === 'function') {
-        res.writeHead(200, {
-            'Content-Type': 'text/event-stream',
-            'Cache-Control': 'no-cache',
-        });
-    } else {
-        res.status(200);
-        res.set?.('Content-Type', 'text/event-stream');
-        res.set?.('Cache-Control', 'no-cache');
-    }
+    res.writeHead(200, {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache',
+    });
 
     if (!upstream.body) {
         hooks.markStreamCompleted();
         await hooks.fireUsage('completed', extractor.usage);
-        res.end?.();
+        res.end();
         return;
     }
 
@@ -555,7 +519,7 @@ async function streamUpstreamResponse(
             if (value && value.byteLength > 0) {
                 extractor.feed(decoder.decode(value, { stream: true }));
                 if (!hooks.isDisconnected()) {
-                    res.write?.(value);
+                    res.write(value);
                 }
             }
             if (hooks.isDisconnected()) {
@@ -569,12 +533,12 @@ async function streamUpstreamResponse(
 
     if (readerFailed || hooks.isDisconnected()) {
         await hooks.fireUsage('aborted', extractor.usage);
-        res.end?.();
+        res.end();
         return;
     }
     hooks.markStreamCompleted();
     await hooks.fireUsage('completed', extractor.usage);
-    res.end?.();
+    res.end();
 }
 
 let defaultUpstreamKeyResolver: UpstreamKeyResolver | undefined;

@@ -66,10 +66,12 @@ class FakeResponse extends EventEmitter {
         this.headersSent = true;
     }
 
+    writeHook: ((chunk: Uint8Array | string) => boolean) | undefined;
+
     write(chunk: Uint8Array | string): boolean {
         this.chunks.push(Buffer.from(chunk as Uint8Array));
         this.headersSent = true;
-        return true;
+        return this.writeHook ? this.writeHook(chunk) : true;
     }
 
     end(): void {

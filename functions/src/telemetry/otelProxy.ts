@@ -8,6 +8,9 @@ import {
     InMemoryCallableRateLimiter,
     OTEL_PROXY_RATE_LIMIT,
 } from '../security/callableGuard';
+import { parseBearerToken, rawBodyFromRequest, runHttpProxyGate } from '../security/httpProxyGuard';
+
+export { parseBearerToken, rawBodyFromRequest };
 
 /**
  * ENC-482: authenticated OTLP/HTTP proxy.
@@ -162,21 +165,8 @@ export function buildOtlpAuthHeader(apiKey: string): string {
     return `Basic ${trimmed}`;
 }
 
-export function parseBearerToken(authorization: string | undefined): string | null {
-    if (!authorization) {
-        return null;
-    }
-    const match = /^Bearer\s+(.+)$/i.exec(authorization.trim());
-    const token = match?.[1]?.trim();
-    return token && token.length > 0 ? token : null;
-}
-
 function errorResponse(status: number, message: string): OtlpProxyResponse {
     return { status, contentType: 'application/json', body: Buffer.from(JSON.stringify({ error: message })) };
-}
-
-function httpErrorCode(error: unknown): string | undefined {
-    return (error as { code?: string } | null | undefined)?.code;
 }
 
 /**
@@ -209,33 +199,21 @@ export async function handleOtlpProxyRequest(
         return errorResponse(400, 'Empty payload.');
     }
 
-    const idToken = parseBearerToken(request.authorization);
-    if (idToken === null) {
-        return errorResponse(401, 'User must be logged in to upload telemetry.');
-    }
-    let uid: string;
-    try {
-        uid = (await deps.verifyIdToken(idToken)).uid;
-    } catch {
-        return errorResponse(401, 'User must be logged in to upload telemetry.');
-    }
-
-    try {
-        await deps.assertEntitled(uid);
-    } catch (error) {
-        if (httpErrorCode(error) === 'permission-denied') {
+    const gate = await runHttpProxyGate({
+        authorization: request.authorization,
+        verifyIdToken: deps.verifyIdToken,
+        assertEntitled: deps.assertEntitled,
+        rateLimiter: deps.rateLimiter,
+        nowMs: () => deps.nowMs,
+    });
+    if (!gate.ok) {
+        if (gate.code === 'unauthenticated') {
+            return errorResponse(401, 'User must be logged in to upload telemetry.');
+        }
+        if (gate.code === 'permission-denied') {
             return errorResponse(403, 'Enclave subscription required.');
         }
-        throw error;
-    }
-
-    try {
-        await deps.rateLimiter.assertAndRecord(uid, deps.nowMs);
-    } catch (error) {
-        if (httpErrorCode(error) === 'resource-exhausted') {
-            return errorResponse(429, 'Telemetry upload rate limit exceeded. Please try again later.');
-        }
-        throw error;
+        return errorResponse(429, 'Telemetry upload rate limit exceeded. Please try again later.');
     }
 
     let upstreamUrl: string;
@@ -316,26 +294,6 @@ function defaultOtlpProxyDeps(): OtlpProxyDeps {
         forwarder: new FetchOtlpRawForwarder(),
         nowMs: Date.now(),
     };
-}
-
-/**
- * Extracts the raw request body for forwarding: the untouched bytes when
- * available, else a serialized fallback for string/object bodies.
- */
-export function rawBodyFromRequest(req: { rawBody?: unknown; body?: unknown }): Buffer {
-    if (Buffer.isBuffer(req.rawBody)) {
-        return req.rawBody;
-    }
-    if (Buffer.isBuffer(req.body)) {
-        return req.body;
-    }
-    if (typeof req.body === 'string') {
-        return Buffer.from(req.body);
-    }
-    if (req.body !== undefined && req.body !== null) {
-        return Buffer.from(JSON.stringify(req.body));
-    }
-    return Buffer.alloc(0);
 }
 
 export const otelProxy = onRequest(
