@@ -31,8 +31,9 @@ import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
  * simple name ends in `Coordinator` or `Delegate`. Composable `LaunchedEffect`
  * collectors stay legal because they are not those classes.
  *
- * [ALLOWED_FILE_SUFFIXES] is the exact shrinking debt list. ENC-895 and
- * ENC-896 remove entries; do not add a file to hide a new violation.
+ * [ALLOWED_FILE_SUFFIXES] was the exact shrinking debt list; ENC-895 and
+ * ENC-896 removed every entry and it is now empty. Do not add a file to
+ * hide a new violation.
  */
 class ForbiddenManualFlowMirroringInViewModel(config: Config) : Rule(config) {
     override val issue =
@@ -114,14 +115,8 @@ class ForbiddenManualFlowMirroringInViewModel(config: Config) : Rule(config) {
 
         /**
          * Pre-existing manual `collect` subscriptions on `main`.
-         * ENC-896 removes the chat entries. Do not grow this set.
+         * ENC-896 removed the last (chat) entries. Do not grow this set.
          */
-        private val ALLOWED_FILE_SUFFIXES =
-            setOf(
-                "/feature/chat/ChatViewModel.kt",
-                "/delegates/CacSessionCoordinator.kt",
-                "/delegates/ChatTelemetryCoordinator.kt",
-                "/delegates/LiveVoiceCoordinator.kt",
-            )
+        private val ALLOWED_FILE_SUFFIXES = emptySet<String>()
     }
 }
