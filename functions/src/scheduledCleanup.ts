@@ -206,7 +206,10 @@ export async function runCleanupExpiredShares(
     };
 }
 
-export const cleanupExpiredShares = functions.pubsub.schedule('every 24 hours').onRun(async () => {
+// Hourly, not daily: usage holds expire after 20 minutes, so an hourly sweep
+// bounds an orphaned hold's allowance squat to ~1h instead of ~24h; the
+// expired-share cleanup simply runs more often with identical behavior.
+export const cleanupExpiredShares = functions.pubsub.schedule('every 60 minutes').onRun(async () => {
     const firestore = admin.firestore();
     const bucket = admin.storage().bucket();
     const usageLedger = createFirestoreUsageLedgerRepository(firestore);
