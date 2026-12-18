@@ -1,0 +1,815 @@
+import { expect } from 'chai';
+import { EventEmitter } from 'node:events';
+import 'mocha';
+import { InMemoryCallableRateLimiter } from '../security/callableGuard';
+import { InMemoryKeyProvisioningRepository } from './keyProvisioning';
+import { handleInferenceProxyRequest, InferenceProxyDeps } from './inferenceProxy';
+import {
+    InferenceProxyRequestLike,
+    InferenceProxyResponseLike,
+    InferenceUsageEvent,
+} from './inferenceProxyContract';
+import { createDefaultUpstreamKeyResolver, KeyNotProvisionedError } from './upstreamKeyResolver';
+import { InMemoryUserKeySecretStore } from './userKeyStore';
+
+const RAW_KEY = 'sk-test-raw-key-do-not-leak';
+const VALID_TOKEN = 'valid-' + 'token';
+const VALID_AUTH_HEADER = 'Bearer ' + VALID_TOKEN;
+const VALID_MODEL = 'openai/gpt-5';
+
+class FakeRequest extends EventEmitter {
+    method?: string = 'POST';
+    headers: { authorization?: string } = { authorization: VALID_AUTH_HEADER };
+    body: unknown;
+
+    constructor(overrides: Partial<FakeRequest> = {}) {
+        super();
+        Object.assign(this, overrides);
+        if (overrides.headers) {
+            this.headers = overrides.headers;
+        }
+        if (overrides.body !== undefined) {
+            this.body = overrides.body;
+        }
+    }
+}
+
+class FakeResponse extends EventEmitter {
+    statusCode = 0;
+    headersSent = false;
+    jsonBody: unknown;
+    headers: Record<string, string> = {};
+    writeHeadStatus = 0;
+    writeHeadHeaders: Record<string, string> = {};
+    chunks: Buffer[] = [];
+    ended = false;
+
+    status(code: number): this {
+        this.statusCode = code;
+        return this;
+    }
+
+    json(body: unknown): void {
+        this.jsonBody = body;
+        this.headersSent = true;
+    }
+
+    set(name: string, value: string): void {
+        this.headers[name] = value;
+    }
+
+    writeHead(status: number, headers: Record<string, string>): void {
+        this.writeHeadStatus = status;
+        this.writeHeadHeaders = headers;
+        this.headersSent = true;
+    }
+
+    writeHook: ((chunk: Uint8Array | string) => boolean) | undefined;
+
+    write(chunk: Uint8Array | string): boolean {
+        this.chunks.push(Buffer.from(chunk as Uint8Array));
+        this.headersSent = true;
+        return this.writeHook ? this.writeHook(chunk) : true;
+    }
+
+    end(): void {
+        this.ended = true;
+        this.headersSent = true;
+    }
+
+    bodyText(): string {
+        return Buffer.concat(this.chunks).toString('utf8');
+    }
+
+    errorBody(): { error: { code: string; message: string } } {
+        return this.jsonBody as { error: { code: string; message: string } };
+    }
+
+    expectNoRawKey(): void {
+        expect(JSON.stringify(this.jsonBody ?? '')).to.not.include(RAW_KEY);
+        expect(this.bodyText()).to.not.include(RAW_KEY);
+    }
+}
+
+class CountingSecretStore extends InMemoryUserKeySecretStore {
+    readonly gets: Array<{ uid: string; keyHash: string }> = [];
+
+    override async get(uid: string, keyHash: string): Promise<string | undefined> {
+        this.gets.push({ uid, keyHash });
+        return super.get(uid, keyHash);
+    }
+}
+
+interface FetchCall {
+    url: string;
+    init: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal };
+}
+
+class FakeFetch {
+    readonly calls: FetchCall[] = [];
+    private readonly queue: Array<(init: FetchCall['init']) => Response>;
+
+    constructor(responses: Response[] = []) {
+        this.queue = responses.map((response) => () => response);
+    }
+
+    push(factory: (init: FetchCall['init']) => Response): void {
+        this.queue.push(factory);
+    }
+
+    readonly fetch: typeof fetch = async (input, init) => {
+        const url = typeof input === 'string' ? input : (input as { url: string }).url;
+        const callInit = (init ?? {}) as FetchCall['init'];
+        this.calls.push({ url, init: callInit });
+        const next = this.queue.shift();
+        if (!next) {
+            throw new Error('FakeFetch: no queued response');
+        }
+        return next(callInit);
+    };
+}
+
+function jsonResponse(status: number, body: unknown): Response {
+    return new Response(JSON.stringify(body), {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+    });
+}
+
+function codedError(code: string): Error {
+    return Object.assign(new Error(code), { code });
+}
+
+interface Harness {
+    deps: InferenceProxyDeps;
+    usageEvents: InferenceUsageEvent[];
+    fetch: FakeFetch;
+}
+
+function makeDeps(
+    overrides: Partial<InferenceProxyDeps> = {},
+    fetchResponses: Response[] = [],
+): Harness {
+    const fakeFetch = new FakeFetch(fetchResponses);
+    const usageEvents: InferenceUsageEvent[] = [];
+    const deps: InferenceProxyDeps = {
+        verifyIdToken: async (token) => {
+            if (token === VALID_TOKEN) {
+                return { uid: 'alice' };
+            }
+            throw new Error('invalid token');
+        },
+        assertEntitled: async () => undefined,
+        rateLimiter: new InMemoryCallableRateLimiter(),
+        upstreamKey: async () => ({ rawKey: RAW_KEY, fromCache: false }),
+        upstreamFetch: fakeFetch.fetch,
+        onUsage: (event) => {
+            usageEvents.push(event);
+        },
+        nowMs: () => 1_700_000_000_000,
+        ...overrides,
+    };
+    return { deps, usageEvents, fetch: fakeFetch };
+}
+
+function makeRequest(overrides: Partial<FakeRequest> = {}): FakeRequest {
+    const req = new FakeRequest();
+    req.body = { model: VALID_MODEL, messages: [{ role: 'user', content: 'hi' }] };
+    Object.assign(req, overrides);
+    if (overrides.headers) {
+        req.headers = overrides.headers;
+    }
+    if (overrides.body !== undefined) {
+        req.body = overrides.body;
+    }
+    return req;
+}
+
+async function run(
+    req: FakeRequest,
+    deps: InferenceProxyDeps,
+): Promise<FakeResponse> {
+    const res = new FakeResponse();
+    await handleInferenceProxyRequest(
+        req as unknown as InferenceProxyRequestLike,
+        res as unknown as InferenceProxyResponseLike,
+        deps,
+    );
+    return res;
+}
+
+async function waitFor(condition: () => boolean): Promise<void> {
+    for (let i = 0; i < 100; i++) {
+        if (condition()) {
+            return;
+        }
+        await new Promise((resolve) => setImmediate(resolve));
+    }
+    throw new Error('waitFor timed out');
+}
+
+describe('inferenceProxy (ENC-740)', () => {
+    describe('gates', () => {
+        it('rejects non-POST with 405 method_not_allowed before auth and never fetches', async () => {
+            const { deps, fetch, usageEvents } = makeDeps();
+            const res = await run(
+                makeRequest({ method: 'GET', headers: {} }),
+                deps,
+            );
+            expect(res.statusCode).to.equal(405);
+            expect(res.errorBody().error.code).to.equal('method_not_allowed');
+            expect(fetch.calls).to.have.lengthOf(0);
+            expect(usageEvents).to.have.lengthOf(0);
+            res.expectNoRawKey();
+        });
+
+        it('rejects missing Bearer token with 401 unauthenticated', async () => {
+            const { deps, fetch } = makeDeps();
+            const res = await run(makeRequest({ headers: {} }), deps);
+            expect(res.statusCode).to.equal(401);
+            expect(res.errorBody().error.code).to.equal('unauthenticated');
+            expect(fetch.calls).to.have.lengthOf(0);
+            res.expectNoRawKey();
+        });
+
+        it('rejects a bad ID token with 401 unauthenticated', async () => {
+            const { deps, fetch } = makeDeps();
+            const res = await run(
+                makeRequest({ headers: { authorization: 'Bearer ' + 'bad-token' } }),
+                deps,
+            );
+            expect(res.statusCode).to.equal(401);
+            expect(res.errorBody().error.code).to.equal('unauthenticated');
+            expect(fetch.calls).to.have.lengthOf(0);
+            res.expectNoRawKey();
+        });
+
+        it('rejects unentitled callers with 403 entitlement_required', async () => {
+            const { deps, fetch } = makeDeps({
+                assertEntitled: async () => {
+                    throw codedError('permission-denied');
+                },
+            });
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(403);
+            expect(res.errorBody().error.code).to.equal('entitlement_required');
+            expect(fetch.calls).to.have.lengthOf(0);
+            res.expectNoRawKey();
+        });
+
+        it('rejects rate-limited callers with 429 rate_limited', async () => {
+            const { deps, fetch } = makeDeps({
+                rateLimiter: {
+                    assertAndRecord: async () => {
+                        throw codedError('resource-exhausted');
+                    },
+                },
+            });
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(429);
+            expect(res.errorBody().error.code).to.equal('rate_limited');
+            expect(fetch.calls).to.have.lengthOf(0);
+            res.expectNoRawKey();
+        });
+    });
+
+    describe('request validation', () => {
+        it('rejects invalid JSON with 400 invalid_request', async () => {
+            const { deps, fetch } = makeDeps();
+            const res = await run(makeRequest({ body: '{not json' }), deps);
+            expect(res.statusCode).to.equal(400);
+            expect(res.errorBody().error.code).to.equal('invalid_request');
+            expect(fetch.calls).to.have.lengthOf(0);
+            res.expectNoRawKey();
+        });
+
+        it('rejects a missing model with 400 invalid_request', async () => {
+            const { deps, fetch } = makeDeps();
+            const res = await run(
+                makeRequest({ body: { messages: [{ role: 'user', content: 'hi' }] } }),
+                deps,
+            );
+            expect(res.statusCode).to.equal(400);
+            expect(res.errorBody().error.code).to.equal('invalid_request');
+            expect(fetch.calls).to.have.lengthOf(0);
+            res.expectNoRawKey();
+        });
+
+        it('rejects a non-catalog model with 400 model_not_in_catalog', async () => {
+            const { deps, fetch } = makeDeps();
+            const res = await run(
+                makeRequest({
+                    body: {
+                        model: 'foo/bar-not-in-catalog',
+                        messages: [{ role: 'user', content: 'hi' }],
+                    },
+                }),
+                deps,
+            );
+            expect(res.statusCode).to.equal(400);
+            expect(res.errorBody().error.code).to.equal('model_not_in_catalog');
+            expect(fetch.calls).to.have.lengthOf(0);
+            res.expectNoRawKey();
+        });
+
+        it('rejects unprovisioned keys with 403 key_not_provisioned', async () => {
+            const { deps, fetch } = makeDeps({
+                upstreamKey: async () => {
+                    throw new KeyNotProvisionedError();
+                },
+            });
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(403);
+            expect(res.errorBody().error.code).to.equal('key_not_provisioned');
+            expect(fetch.calls).to.have.lengthOf(0);
+            res.expectNoRawKey();
+        });
+    });
+
+    describe('upstream forwarding', () => {
+        it('passes through upstream 402 with normalized body and fires no usage event', async () => {
+            const { deps, fetch, usageEvents } = makeDeps({}, [
+                jsonResponse(402, {
+                    error: { message: 'Insufficient credits', type: 'insufficient_credits' },
+                }),
+            ]);
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(402);
+            expect(res.jsonBody).to.deep.equal({
+                error: { code: 'upstream_error', message: 'Insufficient credits' },
+            });
+            expect(fetch.calls).to.have.lengthOf(1);
+            expect(usageEvents).to.have.lengthOf(0);
+            res.expectNoRawKey();
+        });
+
+        it('normalizes a non-JSON upstream error body to the generic message', async () => {
+            const { deps, usageEvents } = makeDeps({}, [
+                new Response('Bad Gateway', { status: 502 }),
+            ]);
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(502);
+            expect(res.errorBody()).to.deep.equal({
+                error: { code: 'upstream_error', message: 'Upstream provider error.' },
+            });
+            expect(usageEvents).to.have.lengthOf(0);
+            res.expectNoRawKey();
+        });
+
+        it('forwards a non-streaming success and fires onUsage once with parsed usage', async () => {
+            const upstreamBody = {
+                id: 'chatcmpl-1',
+                choices: [{ message: { role: 'assistant', content: 'hello' } }],
+                usage: { prompt_tokens: 11, completion_tokens: 7, total_tokens: 18, cost: 0.0012 },
+            };
+            const { deps, fetch, usageEvents } = makeDeps({}, [jsonResponse(200, upstreamBody)]);
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(200);
+            expect(res.jsonBody).to.deep.equal(upstreamBody);
+            expect(fetch.calls).to.have.lengthOf(1);
+            expect(fetch.calls[0].url).to.equal(
+                'https://openrouter.ai/api/v1/chat/completions',
+            );
+            expect(fetch.calls[0].init.method).to.equal('POST');
+            expect(fetch.calls[0].init.headers?.Authorization).to.equal(`Bearer ${RAW_KEY}`);
+            const sentBody = JSON.parse(fetch.calls[0].init.body ?? '{}') as Record<string, unknown>;
+            expect(sentBody.model).to.equal(VALID_MODEL);
+            expect(sentBody.stream).to.equal(false);
+            expect(usageEvents).to.have.lengthOf(1);
+            expect(usageEvents[0].uid).to.equal('alice');
+            expect(usageEvents[0].model).to.equal(VALID_MODEL);
+            expect(usageEvents[0].outcome).to.equal('completed');
+            expect(usageEvents[0].usage).to.deep.equal(upstreamBody.usage);
+            res.expectNoRawKey();
+        });
+
+        it('strips caller-supplied models/provider routing fields from the upstream body', async () => {
+            const upstreamBody = {
+                id: 'chatcmpl-1',
+                choices: [{ message: { role: 'assistant', content: 'hello' } }],
+                usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+            };
+            const { deps, fetch } = makeDeps({}, [jsonResponse(200, upstreamBody)]);
+            const res = await run(
+                makeRequest({
+                    body: {
+                        model: VALID_MODEL,
+                        messages: [{ role: 'user', content: 'hi' }],
+                        models: ['some/non-catalog-model'],
+                        provider: { order: ['some/non-catalog-model'] },
+                    },
+                }),
+                deps,
+            );
+            expect(res.statusCode).to.equal(200);
+            const sentBody = JSON.parse(fetch.calls[0].init.body ?? '{}') as Record<
+                string,
+                unknown
+            >;
+            expect(sentBody).to.not.have.property('models');
+            expect(sentBody).to.not.have.property('provider');
+            expect(sentBody.model).to.equal(VALID_MODEL);
+        });
+
+        it('fires onUsage once (completed, no usage) on a non-streaming 200 with invalid JSON', async () => {
+            const { deps, usageEvents } = makeDeps({}, [
+                new Response('not json', { status: 200 }),
+            ]);
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(500);
+            expect(res.errorBody().error.code).to.equal('internal');
+            expect(usageEvents).to.have.lengthOf(1);
+            expect(usageEvents[0].outcome).to.equal('completed');
+            expect(usageEvents[0].usage).to.equal(undefined);
+        });
+
+        it('fires onUsage once (aborted, no usage) when a non-streaming 200 body read fails after disconnect', async () => {
+            const encoder = new TextEncoder();
+            let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
+            const stream = new ReadableStream<Uint8Array>({
+                start(controller) {
+                    streamController = controller;
+                    controller.enqueue(encoder.encode('{"id":"partial"'));
+                },
+            });
+            const { deps, fetch, usageEvents } = makeDeps({}, []);
+            fetch.push((init) => {
+                init.signal?.addEventListener('abort', () => {
+                    streamController?.error(new Error('aborted'));
+                });
+                return new Response(stream, { status: 200 });
+            });
+            const res = new FakeResponse();
+            const pending = handleInferenceProxyRequest(
+                makeRequest() as unknown as InferenceProxyRequestLike,
+                res as unknown as InferenceProxyResponseLike,
+                deps,
+            );
+            await waitFor(() => fetch.calls.length === 1);
+            res.emit('close');
+            await pending;
+            expect(usageEvents).to.have.lengthOf(1);
+            expect(usageEvents[0].outcome).to.equal('aborted');
+            expect(usageEvents[0].usage).to.equal(undefined);
+            expect(res.jsonBody).to.equal(undefined);
+        });
+
+        it('fires onUsage once (aborted, no usage) and returns 500 when a non-streaming 200 body read fails while connected', async () => {
+            const stream = new ReadableStream<Uint8Array>({
+                pull(controller) {
+                    controller.error(new Error('upstream read broke'));
+                },
+            });
+            const { deps, usageEvents } = makeDeps({}, [new Response(stream, { status: 200 })]);
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(500);
+            expect(res.errorBody().error.code).to.equal('internal');
+            expect(usageEvents).to.have.lengthOf(1);
+            expect(usageEvents[0].outcome).to.equal('aborted');
+            expect(usageEvents[0].usage).to.equal(undefined);
+        });
+    });
+
+    describe('streaming', () => {
+        function sseStream(parts: string[]): ReadableStream<Uint8Array> {
+            const encoder = new TextEncoder();
+            return new ReadableStream<Uint8Array>({
+                start(controller) {
+                    for (const part of parts) {
+                        controller.enqueue(encoder.encode(part));
+                    }
+                    controller.close();
+                },
+            });
+        }
+
+        it('forwards every chunk byte-identically, captures terminal usage, fires onUsage once (completed)', async () => {
+            const usage = { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8, cost: 0.0004 };
+            const sseText =
+                'data: {"choices":[{"delta":{"content":"he"}}]}\n\n' +
+                'data: {"choices":[{"delta":{"content":"llo"}}],"usage":null}\n\n' +
+                `data: {"choices":[],"usage":${JSON.stringify(usage)}}\n\n` +
+                'data: [DONE]\n\n';
+            // Split mid-line across chunks to exercise the rolling buffer.
+            const parts = [sseText.slice(0, 23), sseText.slice(23, 71), sseText.slice(71)];
+            const response = new Response(sseStream(parts), { status: 200 });
+            const { deps, fetch, usageEvents } = makeDeps({}, [response]);
+            const res = await run(
+                makeRequest({
+                    body: {
+                        model: VALID_MODEL,
+                        messages: [{ role: 'user', content: 'hi' }],
+                        stream: true,
+                        stream_options: { trace_id: 'caller-kept' },
+                    },
+                }),
+                deps,
+            );
+            expect(res.writeHeadStatus).to.equal(200);
+            expect(res.writeHeadHeaders['Content-Type']).to.equal('text/event-stream');
+            expect(res.writeHeadHeaders['Cache-Control']).to.equal('no-cache');
+            expect(res.bodyText()).to.equal(sseText);
+            expect(res.ended).to.equal(true);
+            const sentBody = JSON.parse(fetch.calls[0].init.body ?? '{}') as {
+                stream?: unknown;
+                stream_options?: Record<string, unknown>;
+            };
+            expect(sentBody.stream).to.equal(true);
+            expect(sentBody.stream_options).to.deep.equal({
+                trace_id: 'caller-kept',
+                include_usage: true,
+            });
+            expect(usageEvents).to.have.lengthOf(1);
+            expect(usageEvents[0].outcome).to.equal('completed');
+            expect(usageEvents[0].usage).to.deep.equal(usage);
+        });
+
+        it('aborts upstream on client disconnect mid-stream and fires onUsage once (aborted, no usage)', async () => {
+            const encoder = new TextEncoder();
+            let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
+            const stream = new ReadableStream<Uint8Array>({
+                start(controller) {
+                    streamController = controller;
+                    controller.enqueue(
+                        encoder.encode('data: {"choices":[{"delta":{"content":"he"}}],"usage":null}\n\n'),
+                    );
+                    // Stream stays open: the next read hangs until aborted.
+                },
+            });
+            const { deps, fetch, usageEvents } = makeDeps({}, []);
+            fetch.push((init) => {
+                init.signal?.addEventListener('abort', () => {
+                    streamController?.error(new Error('aborted'));
+                });
+                return new Response(stream, { status: 200 });
+            });
+
+            const req = makeRequest({
+                body: {
+                    model: VALID_MODEL,
+                    messages: [{ role: 'user', content: 'hi' }],
+                    stream: true,
+                },
+            });
+            const res = new FakeResponse();
+            const pending = handleInferenceProxyRequest(
+                req as unknown as InferenceProxyRequestLike,
+                res as unknown as InferenceProxyResponseLike,
+                deps,
+            );
+            await waitFor(() => res.chunks.length === 1);
+            res.emit('close');
+            await pending;
+            expect(fetch.calls).to.have.lengthOf(1);
+            expect(fetch.calls[0].init.signal?.aborted).to.equal(true);
+            expect(usageEvents).to.have.lengthOf(1);
+            expect(usageEvents[0].outcome).to.equal('aborted');
+            expect(usageEvents[0].usage).to.equal(undefined);
+            expect(res.ended).to.equal(true);
+        });
+
+        it('ignores request close mid-stream: upstream completes and fires onUsage once (completed)', async () => {
+            // Regression: on Gen2/Express req "close" fires when the
+            // pre-parsed JSON body is consumed, so it must not abort.
+            const encoder = new TextEncoder();
+            const usage = { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 };
+            let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
+            const stream = new ReadableStream<Uint8Array>({
+                start(controller) {
+                    streamController = controller;
+                    controller.enqueue(
+                        encoder.encode('data: {"choices":[{"delta":{"content":"he"}}],"usage":null}\n\n'),
+                    );
+                },
+            });
+            const { deps, fetch, usageEvents } = makeDeps({}, []);
+            fetch.push(() => new Response(stream, { status: 200 }));
+
+            const req = makeRequest({
+                body: {
+                    model: VALID_MODEL,
+                    messages: [{ role: 'user', content: 'hi' }],
+                    stream: true,
+                },
+            });
+            const res = new FakeResponse();
+            const pending = handleInferenceProxyRequest(
+                req as unknown as InferenceProxyRequestLike,
+                res as unknown as InferenceProxyResponseLike,
+                deps,
+            );
+            await waitFor(() => res.chunks.length === 1);
+            req.emit('close');
+            expect(fetch.calls).to.have.lengthOf(1);
+            expect(fetch.calls[0].init.signal?.aborted).to.equal(false);
+            streamController?.enqueue(
+                encoder.encode(`data: {"choices":[],"usage":${JSON.stringify(usage)}}\n\n`),
+            );
+            streamController?.enqueue(encoder.encode('data: [DONE]\n\n'));
+            streamController?.close();
+            await pending;
+            expect(fetch.calls[0].init.signal?.aborted).to.equal(false);
+            expect(res.bodyText()).to.include('"content":"he"');
+            expect(res.ended).to.equal(true);
+            expect(usageEvents).to.have.lengthOf(1);
+            expect(usageEvents[0].outcome).to.equal('completed');
+            expect(usageEvents[0].usage).to.deep.equal(usage);
+        });
+
+        it('waits for drain before reading the next chunk when write applies backpressure', async () => {
+            const encoder = new TextEncoder();
+            const usage = { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 };
+            const firstPart = 'data: {"choices":[{"delta":{"content":"he"}}]}\n\n';
+            const secondPart =
+                `data: {"choices":[],"usage":${JSON.stringify(usage)}}\n\n` + 'data: [DONE]\n\n';
+            const stream = new ReadableStream<Uint8Array>({
+                start(controller) {
+                    controller.enqueue(encoder.encode(firstPart));
+                    controller.enqueue(encoder.encode(secondPart));
+                    controller.close();
+                },
+            });
+            const { deps, fetch, usageEvents } = makeDeps({}, []);
+            fetch.push(() => new Response(stream, { status: 200 }));
+            const req = makeRequest({
+                body: {
+                    model: VALID_MODEL,
+                    messages: [{ role: 'user', content: 'hi' }],
+                    stream: true,
+                },
+            });
+            const res = new FakeResponse();
+            let writeCount = 0;
+            res.writeHook = () => {
+                writeCount += 1;
+                return writeCount > 1;
+            };
+            const pending = handleInferenceProxyRequest(
+                req as unknown as InferenceProxyRequestLike,
+                res as unknown as InferenceProxyResponseLike,
+                deps,
+            );
+            await waitFor(() => res.chunks.length === 1);
+            for (let i = 0; i < 5; i++) {
+                await new Promise((resolve) => setImmediate(resolve));
+            }
+            expect(res.chunks).to.have.lengthOf(1);
+            res.emit('drain');
+            await pending;
+            expect(res.chunks).to.have.lengthOf(2);
+            expect(res.bodyText()).to.equal(firstPart + secondPart);
+            expect(res.ended).to.equal(true);
+            expect(usageEvents).to.have.lengthOf(1);
+            expect(usageEvents[0].outcome).to.equal('completed');
+            expect(usageEvents[0].usage).to.deep.equal(usage);
+        });
+
+        it('treats a mid-flight upstream stream error as aborted with usage captured so far', async () => {
+            const encoder = new TextEncoder();
+            const usage = { prompt_tokens: 2, completion_tokens: 1, total_tokens: 3 };
+            let pulls = 0;
+            const stream = new ReadableStream<Uint8Array>({
+                pull(controller) {
+                    pulls += 1;
+                    if (pulls === 1) {
+                        controller.enqueue(
+                            encoder.encode(
+                                `data: {"choices":[],"usage":${JSON.stringify(usage)}}\n\n`,
+                            ),
+                        );
+                    } else {
+                        controller.error(new Error('upstream stream broke'));
+                    }
+                },
+            });
+            const { deps, usageEvents } = makeDeps({}, [new Response(stream, { status: 200 })]);
+            const res = await run(
+                makeRequest({
+                    body: {
+                        model: VALID_MODEL,
+                        messages: [{ role: 'user', content: 'hi' }],
+                        stream: true,
+                    },
+                }),
+                deps,
+            );
+            expect(res.ended).to.equal(true);
+            expect(usageEvents).to.have.lengthOf(1);
+            expect(usageEvents[0].outcome).to.equal('aborted');
+            expect(usageEvents[0].usage).to.deep.equal(usage);
+        });
+    });
+
+    describe('cached-key retry', () => {
+        it('evicts a cached key rejected with 401, re-resolves fresh, and retries exactly once', async () => {
+            const repo = new InMemoryKeyProvisioningRepository();
+            await repo.claim('alice', 'claim-token', 1_000);
+            await repo.finalize('alice', 'claim-token', {
+                keyHash: 'hash-1',
+                limitUsd: 10,
+                nowMs: 2_000,
+            });
+            const secretStore = new CountingSecretStore();
+            await secretStore.put('alice', 'hash-1', 'sk-old-value');
+            const resolver = createDefaultUpstreamKeyResolver({ repo, secretStore });
+            // Prime the instance cache with the old value.
+            const primed = await resolver('alice');
+            expect(primed.fromCache).to.equal(false);
+            expect(secretStore.gets).to.have.lengthOf(1);
+            // The secret behind the same hash is replaced upstream.
+            await secretStore.put('alice', 'hash-1', 'sk-fresh-value');
+
+            const upstreamBody = {
+                id: 'chatcmpl-retry',
+                choices: [{ message: { role: 'assistant', content: 'ok' } }],
+                usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+            };
+            const { deps, fetch, usageEvents } = makeDeps(
+                { upstreamKey: resolver },
+                [
+                    jsonResponse(401, { error: { message: 'Invalid API key' } }),
+                    jsonResponse(200, upstreamBody),
+                ],
+            );
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(200);
+            expect(res.jsonBody).to.deep.equal(upstreamBody);
+            expect(fetch.calls).to.have.lengthOf(2);
+            expect(fetch.calls[0].init.headers?.Authorization).to.equal('Bearer sk-old-value');
+            expect(fetch.calls[1].init.headers?.Authorization).to.equal('Bearer sk-fresh-value');
+            // The retry forced a fresh Secret Manager fetch despite the same hash.
+            expect(secretStore.gets).to.have.lengthOf(2);
+            expect(usageEvents).to.have.lengthOf(1);
+            expect(usageEvents[0].outcome).to.equal('completed');
+            expect(JSON.stringify(res.jsonBody)).to.not.include('sk-old-value');
+            expect(JSON.stringify(res.jsonBody)).to.not.include('sk-fresh-value');
+        });
+    });
+
+    describe('default upstream key resolver', () => {
+        async function activeRepo(): Promise<InMemoryKeyProvisioningRepository> {
+            const repo = new InMemoryKeyProvisioningRepository();
+            await repo.claim('alice', 'claim-token', 1_000);
+            await repo.finalize('alice', 'claim-token', {
+                keyHash: 'hash-1',
+                limitUsd: 10,
+                nowMs: 2_000,
+            });
+            return repo;
+        }
+
+        it('throws KeyNotProvisionedError for revoked metadata', async () => {
+            const repo = await activeRepo();
+            await repo.markRevoked('alice', 3_000);
+            const secretStore = new CountingSecretStore();
+            const resolver = createDefaultUpstreamKeyResolver({ repo, secretStore });
+            let caught: unknown;
+            try {
+                await resolver('alice');
+            } catch (error) {
+                caught = error;
+            }
+            expect(caught).to.be.instanceOf(KeyNotProvisionedError);
+            expect(secretStore.gets).to.have.lengthOf(0);
+        });
+
+        it('throws KeyNotProvisionedError when no metadata exists', async () => {
+            const repo = new InMemoryKeyProvisioningRepository();
+            const resolver = createDefaultUpstreamKeyResolver({
+                repo,
+                secretStore: new CountingSecretStore(),
+            });
+            let caught: unknown;
+            try {
+                await resolver('alice');
+            } catch (error) {
+                caught = error;
+            }
+            expect(caught).to.be.instanceOf(KeyNotProvisionedError);
+        });
+
+        it('fetches the secret by (uid, keyHash), caches by hash, and refetches on hash change', async () => {
+            const repo = await activeRepo();
+            const secretStore = new CountingSecretStore();
+            await secretStore.put('alice', 'hash-1', 'sk-hash-1');
+            await secretStore.put('alice', 'hash-2', 'sk-hash-2');
+            const resolver = createDefaultUpstreamKeyResolver({ repo, secretStore });
+
+            const first = await resolver('alice');
+            expect(first).to.deep.equal({ rawKey: 'sk-hash-1', fromCache: false });
+            expect(secretStore.gets).to.deep.equal([{ uid: 'alice', keyHash: 'hash-1' }]);
+
+            const second = await resolver('alice');
+            expect(second).to.deep.equal({ rawKey: 'sk-hash-1', fromCache: true });
+            expect(secretStore.gets).to.have.lengthOf(1);
+
+            await repo.updateHash('alice', 'hash-1', 'hash-2', 10, 4_000);
+            const third = await resolver('alice');
+            expect(third).to.deep.equal({ rawKey: 'sk-hash-2', fromCache: false });
+            expect(secretStore.gets).to.deep.equal([
+                { uid: 'alice', keyHash: 'hash-1' },
+                { uid: 'alice', keyHash: 'hash-2' },
+            ]);
+        });
+    });
+});

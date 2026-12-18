@@ -70,6 +70,13 @@ export const KEY_PROVISIONING_RATE_LIMIT: CallableRateLimitPolicy = Object.freez
     errorMessage: 'Key provisioning rate limit exceeded. Please try again later.',
 });
 
+export const INFERENCE_PROXY_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze({
+    bucket: 'inferenceProxy',
+    windowMs: 60_000,
+    maxRequests: 60,
+    errorMessage: 'Inference rate limit exceeded. Please try again later.',
+});
+
 export const SHARE_UPLOAD_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze({
     bucket: 'uploadSharedChat',
     windowMs: RATE_LIMIT_WINDOW_MS,

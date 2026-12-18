@@ -3,6 +3,7 @@ import 'mocha';
 import {
     buildPublicStorageMediaUrl,
     ensureInferenceKey,
+    inferenceProxy,
     revokeInferenceKey,
     rotateInferenceKey,
 } from './index';
@@ -12,6 +13,10 @@ describe('inference key provisioning exports', () => {
         expect(ensureInferenceKey).to.be.a('function');
         expect(rotateInferenceKey).to.be.a('function');
         expect(revokeInferenceKey).to.be.a('function');
+    });
+
+    it('exports the ENC-740 inferenceProxy function', () => {
+        expect(inferenceProxy).to.be.a('function');
     });
 });
 
