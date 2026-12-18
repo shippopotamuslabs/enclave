@@ -14,6 +14,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -42,8 +44,8 @@ class ChatTelemetryCoordinator
         ) {
             responseStatsJob?.cancel()
             responseStatsJob =
-                scope.launch {
-                    observeMessageTelemetryUseCase(messageId).collect { persisted ->
+                observeMessageTelemetryUseCase(messageId)
+                    .onEach { persisted ->
                         val summary =
                             TelemetrySummaryMerger.mergeMessageSummary(
                                 persisted = persisted,
@@ -55,8 +57,7 @@ class ChatTelemetryCoordinator
                                 isVisible = true,
                                 messageId = messageId.value,
                             )
-                    }
-                }
+                    }.launchIn(scope)
         }
 
         fun onChatStatsClick(
@@ -66,16 +67,15 @@ class ChatTelemetryCoordinator
         ) {
             chatStatsJob?.cancel()
             chatStatsJob =
-                scope.launch {
-                    observeChatTelemetryUseCase(chatId).collect { summary ->
+                observeChatTelemetryUseCase(chatId)
+                    .onEach { summary ->
                         val mergedSummary =
                             TelemetrySummaryMerger.mergeChatSummary(
                                 persisted = summary,
                                 inMemoryRows = inMemoryTelemetryRows,
                             )
                         _chatStatsSheet.value = mapper.mapChatStats(mergedSummary).copy(isVisible = true)
-                    }
-                }
+                    }.launchIn(scope)
         }
 
         fun dismissResponseStats() {

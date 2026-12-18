@@ -138,8 +138,8 @@ class ForbiddenManualFlowMirroringInViewModelTest {
     }
 
     @Test
-    fun allowsAllowlistedDebtAndIgnoresOutOfScopeClasses() {
-        val allowlisted =
+    fun flagsChatDebtAndIgnoresOutOfScopeClasses() {
+        val chat =
             findings(
                 "feature/chat/src/main/kotlin/com/browntowndev/enclave/feature/chat/ChatViewModel.kt",
                 """
@@ -197,7 +197,8 @@ class ForbiddenManualFlowMirroringInViewModelTest {
                 }
                 """.trimIndent(),
             )
-        assertEquals(0, allowlisted)
+        // There is no allowlist: the chat path is enforced like every other in-scope path.
+        assertEquals(1, chat)
         assertEquals(0, service)
         assertEquals(0, composable)
         assertEquals(0, coreUiCoordinator)

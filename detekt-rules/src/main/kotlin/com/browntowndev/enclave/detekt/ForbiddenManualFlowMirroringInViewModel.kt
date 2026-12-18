@@ -29,10 +29,8 @@ import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
  *
  * Scope is ViewModel classes (see [ViewModelDetection]) plus classes whose
  * simple name ends in `Coordinator` or `Delegate`. Composable `LaunchedEffect`
- * collectors stay legal because they are not those classes.
- *
- * [ALLOWED_FILE_SUFFIXES] is the exact shrinking debt list. ENC-895 and
- * ENC-896 remove entries; do not add a file to hide a new violation.
+ * collectors stay legal because they are not those classes. There is no
+ * allowlist: every matching manual-mirroring site is flagged.
  */
 class ForbiddenManualFlowMirroringInViewModel(config: Config) : Rule(config) {
     override val issue =
@@ -50,7 +48,6 @@ class ForbiddenManualFlowMirroringInViewModel(config: Config) : Rule(config) {
         super.visitKtFile(file)
         val path = file.virtualFilePath
         if (!EnclavePathFilters.isEnforcedMain(path)) return
-        if (EnclavePathFilters.isAllowlistedFile(path, ALLOWED_FILE_SUFFIXES)) return
 
         val collectNames = collectCalleeNames(file)
         val inScope = mutableMapOf<KtClass, Boolean>()
@@ -111,17 +108,5 @@ class ForbiddenManualFlowMirroringInViewModel(config: Config) : Rule(config) {
 
         private const val FLOW_COLLECT_FQ = "kotlinx.coroutines.flow.collect"
         private const val FLOW_COLLECT_LATEST_FQ = "kotlinx.coroutines.flow.collectLatest"
-
-        /**
-         * Pre-existing manual `collect` subscriptions on `main`.
-         * ENC-896 removes the chat entries. Do not grow this set.
-         */
-        private val ALLOWED_FILE_SUFFIXES =
-            setOf(
-                "/feature/chat/ChatViewModel.kt",
-                "/delegates/CacSessionCoordinator.kt",
-                "/delegates/ChatTelemetryCoordinator.kt",
-                "/delegates/LiveVoiceCoordinator.kt",
-            )
     }
 }
