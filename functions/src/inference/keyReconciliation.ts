@@ -71,6 +71,7 @@ export interface KeyReconciliationSummary {
     disabledUpstream: number;
     orphanKeysDeleted: number;
     orphanSecretsDeleted: number;
+    proxyBindingsEnsured: number;
     failures: number;
 }
 
@@ -325,6 +326,37 @@ async function reapOrphanSecrets(
     });
 }
 
+/**
+ * ENC-1038 backfill: every ACTIVE user-key secret carries the inference
+ * proxy's per-secret accessor binding, so secrets created before the
+ * creation-time binding landed are healed before the proxy's project-wide
+ * secretAccessor grant is dropped. Idempotent; runs before the orphan
+ * reap so a secret about to be reaped is not bound pointlessly.
+ */
+async function backfillProxyBindings(
+    deps: KeyReconciliationDeps,
+    summary: KeyReconciliationSummary,
+    cache: Map<string, ProvisioningMetadata | undefined>,
+): Promise<void> {
+    const secrets = await deps.secretStore.listUserKeySecrets();
+    for (const secret of secrets) {
+        const metadata = await lookupMetadata(secret.uid, cache, deps);
+        if (!isActiveHash(metadata, secret.keyHash)) {
+            continue;
+        }
+        try {
+            await deps.secretStore.ensureProxyBinding(secret.uid, secret.keyHash);
+            summary.proxyBindingsEnsured += 1;
+        } catch {
+            summary.failures += 1;
+            logger.error('key reconciliation: failed to ensure proxy binding', {
+                uid: secret.uid,
+                hashSuffix: hashSuffix(secret.keyHash),
+            });
+        }
+    }
+}
+
 export async function runKeyReconciliation(
     deps: KeyReconciliationDeps,
 ): Promise<KeyReconciliationSummary> {
@@ -338,6 +370,7 @@ export async function runKeyReconciliation(
         disabledUpstream: 0,
         orphanKeysDeleted: 0,
         orphanSecretsDeleted: 0,
+        proxyBindingsEnsured: 0,
         failures: 0,
     };
 
@@ -356,6 +389,12 @@ export async function runKeyReconciliation(
         }
     }
 
+    try {
+        await backfillProxyBindings(deps, summary, cache);
+    } catch {
+        summary.failures += 1;
+        logger.error('key reconciliation: proxy binding backfill failed');
+    }
     try {
         await reapOrphanKeys(deps, summary, cache);
     } catch {

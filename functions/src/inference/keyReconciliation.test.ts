@@ -150,9 +150,11 @@ describe('runKeyReconciliation per-user checks', () => {
             disabledUpstream: 0,
             orphanKeysDeleted: 0,
             orphanSecretsDeleted: 0,
+            proxyBindingsEnsured: 1,
             failures: 0,
         });
         expect(management.patches).to.deep.equal([]);
+        expect(secretStore.ensuredProxyBindings).to.deep.equal(['openrouter-key-alice-hashA']);
         expect(await secretStore.get('alice', 'hashA')).to.equal('sk-or-raw');
     });
 

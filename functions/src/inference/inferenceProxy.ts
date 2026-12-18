@@ -10,6 +10,7 @@ import {
 import { httpErrorCode, rawBodyFromRequest, runHttpProxyGate, verifyIdTokenRevocationChecked } from '../security/httpProxyGuard';
 import { CatalogModel, resolveCatalogModel } from './catalog';
 import {
+    INFERENCE_PROXY_SERVICE_ACCOUNT,
     InferenceProxyErrorCode,
     InferenceProxyRequestLike,
     InferenceProxyResponseLike,
@@ -49,8 +50,7 @@ import { defaultOnUsage } from './usageLogging';
  * log parity only.
  */
 
-export const PROXY_SERVICE_ACCOUNT =
-    'enclave-inference-proxy@enclave-497101.iam.gserviceaccount.com';
+export const PROXY_SERVICE_ACCOUNT = INFERENCE_PROXY_SERVICE_ACCOUNT;
 
 const OPENROUTER_CHAT_COMPLETIONS_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const UPSTREAM_ERROR_MESSAGE = 'Upstream provider error.';
