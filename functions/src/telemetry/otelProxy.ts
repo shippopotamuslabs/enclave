@@ -41,6 +41,15 @@ const OTLP_CONTENT_TYPES: ReadonlySet<string> = new Set([
 const grafanaApiKey = defineSecret('OTEL_EXPORTER_OTLP_API_KEY');
 const otlpEndpoint = defineString('OTEL_EXPORTER_OTLP_ENDPOINT');
 
+/**
+ * Dedicated least-privilege identity for this function (ENC-1037). Without a
+ * pin, Gen 2 functions run as the Compute default service account, which
+ * holds roles/editor on the project. This SA needs only datastore.user
+ * (rate-limit docs) plus accessor on the OTEL exporter secret.
+ */
+export const OTEL_PROXY_SERVICE_ACCOUNT =
+    'enclave-otel-proxy@enclave-497101.iam.gserviceaccount.com';
+
 export interface OtlpProxyConfig {
     endpointBaseUrl: string;
     apiKey: string;
@@ -302,6 +311,7 @@ export const otelProxy = onRequest(
     {
         region: 'us-central1',
         invoker: 'public',
+        serviceAccount: OTEL_PROXY_SERVICE_ACCOUNT,
         secrets: [grafanaApiKey],
     },
     async (req, res) => {
