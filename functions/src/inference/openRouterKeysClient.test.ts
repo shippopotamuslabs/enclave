@@ -92,6 +92,118 @@ describe('createOpenRouterManagementClient', () => {
         expect(hashError).to.be.instanceOf(Error);
     });
 
+    it('getKeyInfo parses limit/usage/disabled/created_at, converting usage to micro-USD', async () => {
+        const { fetchFn, calls } = fakeFetch(() =>
+            jsonResponse(200, {
+                data: {
+                    hash: 'hash_abc',
+                    name: 'enclave-alice',
+                    limit: 50,
+                    usage: 12.345678,
+                    disabled: false,
+                    created_at: '2026-12-01T00:00:00.000Z',
+                },
+            }),
+        );
+        const client = createOpenRouterManagementClient({ managementApiKey: 'mgmt_test', fetchFn });
+
+        const info = await client.getKeyInfo('hash_abc');
+
+        expect(info).to.deep.equal({
+            hash: 'hash_abc',
+            name: 'enclave-alice',
+            limitUsd: 50,
+            usageMicroUsd: 12_345_678,
+            disabled: false,
+            createdAtMillis: Date.UTC(2026, 11, 1),
+        });
+        expect(calls[0].method).to.equal('GET');
+        expect(calls[0].url).to.equal('https://openrouter.ai/api/v1/keys/hash_abc');
+    });
+
+    it('getKeyInfo maps a null limit to null (unlimited)', async () => {
+        const { fetchFn } = fakeFetch(() =>
+            jsonResponse(200, { data: { hash: 'hash_abc', limit: null, usage: 0, disabled: true } }),
+        );
+        const client = createOpenRouterManagementClient({ managementApiKey: 'mgmt_test', fetchFn });
+
+        const info = await client.getKeyInfo('hash_abc');
+
+        expect(info.limitUsd).to.equal(null);
+        expect(info.disabled).to.equal(true);
+        expect(info.createdAtMillis).to.equal(undefined);
+    });
+
+    it('getKeyInfo fails closed (502) on missing/invalid money or disabled fields', async () => {
+        const bodies: unknown[] = [
+            { data: { hash: 'hash_abc', limit: 50, disabled: false } },
+            { data: { hash: 'hash_abc', limit: 50, usage: -1, disabled: false } },
+            { data: { hash: 'hash_abc', limit: 50, usage: 'x', disabled: false } },
+            { data: { hash: 'hash_abc', usage: 1, disabled: false } },
+            { data: { hash: 'hash_abc', limit: -5, usage: 1, disabled: false } },
+            { data: { hash: 'hash_abc', limit: 50, usage: 1 } },
+            { data: { limit: 50, usage: 1, disabled: false } },
+        ];
+        for (const body of bodies) {
+            const client = createOpenRouterManagementClient({
+                managementApiKey: 'mgmt_test',
+                fetchFn: fakeFetch(() => jsonResponse(200, body)).fetchFn,
+            });
+            let caught: unknown;
+            try {
+                await client.getKeyInfo('hash_abc');
+            } catch (error) {
+                caught = error;
+            }
+            expect(caught).to.be.instanceOf(OpenRouterManagementError);
+            expect((caught as OpenRouterManagementError).status).to.equal(502);
+        }
+    });
+
+    it('listKeys parses the data envelope and optional fields', async () => {
+        const { fetchFn, calls } = fakeFetch(() =>
+            jsonResponse(200, {
+                data: [
+                    { hash: 'hash_a', name: 'enclave-alice', created_at: '2026-12-01T00:00:00.000Z' },
+                    { hash: 'hash_b' },
+                ],
+            }),
+        );
+        const client = createOpenRouterManagementClient({ managementApiKey: 'mgmt_test', fetchFn });
+
+        const keys = await client.listKeys();
+
+        expect(keys).to.deep.equal([
+            { hash: 'hash_a', name: 'enclave-alice', createdAtMillis: Date.UTC(2026, 11, 1) },
+            { hash: 'hash_b' },
+        ]);
+        expect(calls[0].method).to.equal('GET');
+        expect(calls[0].url).to.equal('https://openrouter.ai/api/v1/keys');
+    });
+
+    it('listKeys fails closed on malformed envelopes and items', async () => {
+        const bodies: unknown[] = [
+            { data: { hash_abc: true } },
+            { data: [{ name: 'enclave-alice' }] },
+            { data: ['nope'] },
+            'nope',
+        ];
+        for (const body of bodies) {
+            const client = createOpenRouterManagementClient({
+                managementApiKey: 'mgmt_test',
+                fetchFn: fakeFetch(() => jsonResponse(200, body)).fetchFn,
+            });
+            let caught: unknown;
+            try {
+                await client.listKeys();
+            } catch (error) {
+                caught = error;
+            }
+            expect(caught).to.be.instanceOf(OpenRouterManagementError);
+            expect((caught as OpenRouterManagementError).status).to.equal(502);
+        }
+    });
+
     it('updateKey PATCHes only the provided fields', async () => {
         const { fetchFn, calls } = fakeFetch(() => jsonResponse(200, { data: { hash: 'hash_abc' } }));
         const client = createOpenRouterManagementClient({ managementApiKey: 'mgmt_test', fetchFn });
@@ -100,6 +212,24 @@ describe('createOpenRouterManagementClient', () => {
 
         expect(calls[0].method).to.equal('PATCH');
         expect(calls[0].body).to.deep.equal({ disabled: true });
+    });
+
+    it('updateKey with a limit sends only the limit (no limit_reset re-pin)', async () => {
+        const { fetchFn, calls } = fakeFetch(() => jsonResponse(200, { data: { hash: 'hash_abc' } }));
+        const client = createOpenRouterManagementClient({ managementApiKey: 'mgmt_test', fetchFn });
+
+        await client.updateKey('hash_abc', { limitUsd: 20 });
+
+        expect(calls[0].body).to.deep.equal({ limit: 20 });
+    });
+
+    it('updateKey with limit and disabled sends exactly those two fields', async () => {
+        const { fetchFn, calls } = fakeFetch(() => jsonResponse(200, { data: { hash: 'hash_abc' } }));
+        const client = createOpenRouterManagementClient({ managementApiKey: 'mgmt_test', fetchFn });
+
+        await client.updateKey('hash_abc', { limitUsd: 20, disabled: true });
+
+        expect(calls[0].body).to.deep.equal({ limit: 20, disabled: true });
     });
 
     it('deleteKey issues DELETE by hash', async () => {

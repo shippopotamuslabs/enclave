@@ -1,9 +1,11 @@
 import { expect } from 'chai';
 import 'mocha';
 import {
+    assertSecretManagerProjectId,
     createSecretManagerUserKeyStore,
     InMemoryUserKeySecretStore,
     openRouterUserSecretId,
+    parseOpenRouterUserSecretId,
 } from './userKeyStore';
 
 class FakeSecretManagerClient {
@@ -45,6 +47,17 @@ class FakeSecretManagerClient {
         return [{}];
     }
 
+    listedSecrets: { name: string; createTime?: { seconds: number; nanos: number } }[] = [];
+
+    async *listSecretsAsync(): AsyncIterable<{
+        name: string;
+        createTime?: { seconds: number; nanos: number };
+    }> {
+        for (const secret of this.listedSecrets) {
+            yield secret;
+        }
+    }
+
     async deleteSecret(request: { name: string }): Promise<[unknown]> {
         this.deleted.push(request.name);
         if (!this.secrets.has(request.name)) {
@@ -60,6 +73,29 @@ describe('openRouterUserSecretId', () => {
     it('is hash-addressed under the openrouter-key- prefix', () => {
         expect(openRouterUserSecretId('alice', 'hash_1')).to.equal('openrouter-key-alice-hash_1');
         expect(openRouterUserSecretId('alice', 'hash_1')).to.contain('openrouter-key-');
+    });
+});
+
+describe('parseOpenRouterUserSecretId', () => {
+    it('splits uid and hash at the last hyphen', () => {
+        expect(parseOpenRouterUserSecretId('openrouter-key-alice_deadbeef-hash_1')).to.deep.equal({
+            uid: 'alice_deadbeef',
+            keyHash: 'hash_1',
+        });
+    });
+
+    it('returns undefined outside the Enclave format', () => {
+        expect(parseOpenRouterUserSecretId('other-secret')).to.equal(undefined);
+        expect(parseOpenRouterUserSecretId('openrouter-key-alice')).to.equal(undefined);
+        expect(parseOpenRouterUserSecretId('openrouter-key--hash_1')).to.equal(undefined);
+        expect(parseOpenRouterUserSecretId('openrouter-key-alice-')).to.equal(undefined);
+        expect(parseOpenRouterUserSecretId('openrouter-key-')).to.equal(undefined);
+    });
+
+    it('assertSecretManagerProjectId throws a clear error when unset', () => {
+        expect(() => assertSecretManagerProjectId(undefined)).to.throw('GCLOUD_PROJECT is not set');
+        expect(() => assertSecretManagerProjectId('')).to.throw('GCLOUD_PROJECT is not set');
+        expect(assertSecretManagerProjectId('enclave-497101')).to.equal('enclave-497101');
     });
 });
 
@@ -83,6 +119,24 @@ describe('InMemoryUserKeySecretStore', () => {
 
         expect(await store.get('alice', 'hash_1')).to.equal(undefined);
         expect(await store.get('alice', 'hash_2')).to.equal('sk-or-raw-2');
+    });
+
+    it('listUserKeySecrets returns parsed summaries with create times', async () => {
+        const store = new InMemoryUserKeySecretStore();
+        const before = Date.now();
+        await store.put('alice', 'hash_1', '[REDACTED]');
+        await store.put('alice', 'hash_2', '[REDACTED]');
+
+        const listed = await store.listUserKeySecrets();
+
+        expect(listed.map((entry) => `${entry.uid}/${entry.keyHash}`)).to.deep.equal([
+            'alice/hash_1',
+            'alice/hash_2',
+        ]);
+        for (const entry of listed) {
+            expect(entry.createTimeMillis).to.be.a('number');
+            expect(entry.createTimeMillis as number).to.be.at.least(before);
+        }
     });
 
     it('delete of a missing secret succeeds and get of missing returns undefined', async () => {
@@ -126,5 +180,25 @@ describe('createSecretManagerUserKeyStore', () => {
         ]);
         expect(await store.get('alice', 'hash_1')).to.equal(undefined);
         expect(await store.get('alice', 'hash_2')).to.equal('sk-or-raw-2');
+    });
+
+    it('listUserKeySecrets parses listed secrets and skips unparseable names', async () => {
+        const client = new FakeSecretManagerClient();
+        client.listedSecrets = [
+            {
+                name: 'projects/test-project/secrets/openrouter-key-alice-hash_1',
+                createTime: { seconds: 1_765_000_000, nanos: 500_000_000 },
+            },
+            { name: 'projects/test-project/secrets/some-other-secret', createTime: { seconds: 1, nanos: 0 } },
+            { name: 'projects/test-project/secrets/openrouter-key-bob-hash_2' },
+        ];
+        const store = createSecretManagerUserKeyStore({ projectId: 'test-project', client: client as never });
+
+        const listed = await store.listUserKeySecrets();
+
+        expect(listed).to.deep.equal([
+            { uid: 'alice', keyHash: 'hash_1', createTimeMillis: 1_765_000_000_500 },
+            { uid: 'bob', keyHash: 'hash_2' },
+        ]);
     });
 });

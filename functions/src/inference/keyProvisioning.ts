@@ -26,7 +26,7 @@ const HttpsError = functions.https.HttpsError;
  * raw key, and never falls back to a shared key.
  */
 
-const CLAIM_TTL_MS = 120_000;
+export const CLAIM_TTL_MS = 120_000;
 const PROVISIONING_FAILED_MESSAGE = 'Key provisioning failed. Please try again later.';
 const ROTATION_FAILED_MESSAGE = 'Key rotation failed. Please try again later.';
 const REVOCATION_FAILED_MESSAGE = 'Key revocation failed. Please try again later.';
@@ -128,7 +128,7 @@ export class InMemoryKeyProvisioningRepository implements KeyProvisioningReposit
     }
 }
 
-function parseProvisioningMetadata(
+export function parseProvisioningMetadata(
     data: Record<string, unknown> | undefined,
 ): ProvisioningMetadata | undefined {
     if (!data) {

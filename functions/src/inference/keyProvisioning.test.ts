@@ -66,6 +66,15 @@ class FakeManagementClient implements OpenRouterManagementClient {
             throw new Error('delete failed');
         }
     }
+
+    async getKeyInfo(hash: string): Promise<never> {
+        this.log.push(`getKeyInfo:${hash}`);
+        throw new OpenRouterManagementError('OpenRouter management request failed (status 404).', 404);
+    }
+
+    async listKeys() {
+        return [];
+    }
 }
 
 class LoggingSecretStore extends InMemoryUserKeySecretStore {

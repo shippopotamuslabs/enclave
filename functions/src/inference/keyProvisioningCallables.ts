@@ -15,12 +15,15 @@ import {
     KeyProvisioningDeps,
 } from './keyProvisioning';
 import { createOpenRouterManagementClient } from './openRouterKeysClient';
-import { createSecretManagerUserKeyStore } from './userKeyStore';
+import {
+    assertSecretManagerProjectId,
+    createSecretManagerUserKeyStore,
+} from './userKeyStore';
 
 export const PROVISIONER_SERVICE_ACCOUNT =
     'enclave-key-provisioner@enclave-497101.iam.gserviceaccount.com';
 
-const openRouterManagementKey = defineSecret('OPENROUTER_MANAGEMENT_API_KEY');
+export const openRouterManagementKey = defineSecret('OPENROUTER_MANAGEMENT_API_KEY');
 
 const keyProvisioningCallOptions = {
     region: 'us-central1',
@@ -34,7 +37,7 @@ function defaultKeyProvisioningDeps(): KeyProvisioningDeps {
             managementApiKey: openRouterManagementKey.value(),
         }),
         secretStore: createSecretManagerUserKeyStore({
-            projectId: process.env.GCLOUD_PROJECT ?? '',
+            projectId: assertSecretManagerProjectId(process.env.GCLOUD_PROJECT),
         }),
         repo: createFirestoreKeyProvisioningRepository(admin.firestore()),
         getEntitlementDocs,

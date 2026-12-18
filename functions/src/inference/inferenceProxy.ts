@@ -24,7 +24,10 @@ import {
     ResolvedUpstreamKey,
     UpstreamKeyResolver,
 } from './upstreamKeyResolver';
-import { createSecretManagerUserKeyStore } from './userKeyStore';
+import {
+    assertSecretManagerProjectId,
+    createSecretManagerUserKeyStore,
+} from './userKeyStore';
 import { estimateTokensRequestMicroUsd } from './reserveEstimator';
 import { usdToMicro } from './usageLedger';
 import { getDefaultUsageMeter, UsageMeter } from './usageMeter';
@@ -639,7 +642,7 @@ function getDefaultUpstreamKeyResolver(): UpstreamKeyResolver {
         defaultUpstreamKeyResolver = createDefaultUpstreamKeyResolver({
             repo: createFirestoreKeyProvisioningRepository(admin.firestore()),
             secretStore: createSecretManagerUserKeyStore({
-                projectId: process.env.GCLOUD_PROJECT ?? '',
+                projectId: assertSecretManagerProjectId(process.env.GCLOUD_PROJECT),
             }),
         });
     }

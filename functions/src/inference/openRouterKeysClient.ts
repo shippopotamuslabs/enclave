@@ -27,8 +27,27 @@ export class OpenRouterManagementError extends Error {
     }
 }
 
+export interface OpenRouterKeyInfo {
+    hash: string;
+    name?: string;
+    /** Key spend limit in dollars as returned upstream; null when unlimited. */
+    limitUsd: number | null;
+    /** Upstream usage converted to integer micro-USD (1 USD = 1_000_000). */
+    usageMicroUsd: number;
+    disabled: boolean;
+    createdAtMillis?: number;
+}
+
+export interface OpenRouterKeySummary {
+    hash: string;
+    name?: string;
+    createdAtMillis?: number;
+}
+
 export interface OpenRouterManagementClient {
     createKey(params: { name: string; limitUsd: number }): Promise<{ rawKey: string; hash: string }>;
+    getKeyInfo(hash: string): Promise<OpenRouterKeyInfo>;
+    listKeys(): Promise<OpenRouterKeySummary[]>;
     updateKey(hash: string, patch: { limitUsd?: number; disabled?: boolean }): Promise<void>;
     deleteKey(hash: string): Promise<void>;
 }
@@ -44,6 +63,47 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
 
 function nonEmptyString(value: unknown): string | undefined {
     return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+function invalidResponseError(): OpenRouterManagementError {
+    return new OpenRouterManagementError(
+        'OpenRouter management request failed (invalid response).',
+        502,
+    );
+}
+
+/** Dollars-as-number from OpenRouter to integer micro-USD; throws on invalid money data. */
+function dollarsToMicroUsd(value: unknown): number {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+        throw invalidResponseError();
+    }
+    return Math.round(value * 1_000_000);
+}
+
+function parseCreatedAtMillis(record: Record<string, unknown>): number | undefined {
+    const raw = record.created_at;
+    if (typeof raw !== 'string') {
+        return undefined;
+    }
+    const parsed = Date.parse(raw);
+    return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+function parseKeySummary(record: Record<string, unknown>): OpenRouterKeySummary {
+    const hash = nonEmptyString(record.hash);
+    if (!hash) {
+        throw invalidResponseError();
+    }
+    const summary: OpenRouterKeySummary = { hash };
+    const name = nonEmptyString(record.name);
+    if (name !== undefined) {
+        summary.name = name;
+    }
+    const createdAtMillis = parseCreatedAtMillis(record);
+    if (createdAtMillis !== undefined) {
+        summary.createdAtMillis = createdAtMillis;
+    }
+    return summary;
 }
 
 /** Unwraps a `{ data: {...} }` envelope when present, else uses the body itself. */
@@ -108,11 +168,70 @@ export function createOpenRouterManagementClient(deps: {
             }
             return { rawKey, hash };
         },
+        async getKeyInfo(hash) {
+            const body = await request(`/keys/${encodeURIComponent(hash)}`, { method: 'GET' });
+            const record = keyPayload(body);
+            if (!record) {
+                throw invalidResponseError();
+            }
+            const summary = parseKeySummary(record);
+            // Money fields fail closed: missing/invalid limit or usage throws
+            // rather than guessing (limit may legitimately be null = unlimited).
+            let limitUsd: number | null;
+            if (record.limit === null) {
+                limitUsd = null;
+            } else if (typeof record.limit === 'number') {
+                dollarsToMicroUsd(record.limit);
+                limitUsd = record.limit;
+            } else {
+                throw invalidResponseError();
+            }
+            if (typeof record.disabled !== 'boolean') {
+                throw invalidResponseError();
+            }
+            const info: OpenRouterKeyInfo = {
+                hash: summary.hash,
+                limitUsd,
+                usageMicroUsd: dollarsToMicroUsd(record.usage),
+                disabled: record.disabled,
+            };
+            if (summary.name !== undefined) {
+                info.name = summary.name;
+            }
+            if (summary.createdAtMillis !== undefined) {
+                info.createdAtMillis = summary.createdAtMillis;
+            }
+            return info;
+        },
+        async listKeys() {
+            // No pagination parameters are confirmed for GET /keys; a single
+            // unpaginated GET is issued. If the API pages by default, keys
+            // past the first page are simply reaped by a later sweep.
+            const body = await request('/keys', { method: 'GET' });
+            const record = asRecord(body);
+            const items = Array.isArray(record?.data)
+                ? record.data
+                : Array.isArray(body)
+                  ? body
+                  : undefined;
+            if (!items) {
+                throw invalidResponseError();
+            }
+            return items.map((item) => {
+                const itemRecord = asRecord(item);
+                if (!itemRecord) {
+                    throw invalidResponseError();
+                }
+                return parseKeySummary(itemRecord);
+            });
+        },
         async updateKey(hash, patch) {
+            // Send ONLY the provided fields: re-sending limit_reset on every
+            // patch would silently re-pin the reset cadence; the monthly
+            // reset is set once at mint time in createKey.
             const body: Record<string, unknown> = {};
             if (patch.limitUsd !== undefined) {
                 body.limit = patch.limitUsd;
-                body.limit_reset = 'monthly';
             }
             if (patch.disabled !== undefined) {
                 body.disabled = patch.disabled;
