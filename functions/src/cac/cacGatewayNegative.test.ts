@@ -1,13 +1,19 @@
 import { expect } from 'chai';
-import { EventEmitter } from 'node:events';
 import 'mocha';
-import { InMemoryCallableRateLimiter } from '../security/callableGuard';
 import {
     CacGatewayDeps,
     CacGatewaySecurityEvent,
-    handleCacGatewayRequest,
+    isIdentityKey,
 } from './cacGateway';
-import { CacGatewayRequestLike, CacGatewayResponseLike } from './cacGatewayContract';
+import {
+    codedError,
+    FakeRequest,
+    GATEWAY_TEST_DAEMON_BEARER,
+    GATEWAY_TEST_KEYRING,
+    GATEWAY_TEST_NOW_MS,
+    makeCacGatewayHarness,
+    runCacGateway,
+} from './cacTestFakes';
 import { CacDaemonTestDouble } from './daemonTestDouble';
 import {
     AssertionKeyring,
@@ -24,91 +30,9 @@ import {
  * reach the daemon at all.
  */
 
-const NOW_MS = 1_700_000_000_000;
-const DAEMON_URL = 'https://cac-daemon.example.test/mcp';
-const DAEMON_BEARER = 'daemon-transport-bearer';
-const KEYRING: AssertionKeyring = {
-    current: { kid: 'k1', secret: 'test-assertion-secret' },
-};
-
-const IDENTITY_KEYS: ReadonlySet<string> = new Set([
-    'tenant',
-    'tenant_id',
-    'tenantid',
-    'uid',
-    'principal',
-    'owner',
-    'owner_id',
-    'ownerid',
-    'user_id',
-    'userid',
-]);
-
-class FakeRequest extends EventEmitter {
-    method?: string = 'POST';
-    headers: Record<string, string | string[] | undefined> = {
-        authorization: 'Bearer token-a',
-    };
-    query?: Record<string, unknown>;
-    body: unknown;
-    rawBody?: unknown;
-
-    constructor(overrides: Partial<FakeRequest> = {}) {
-        super();
-        Object.assign(this, overrides);
-        if (overrides.headers) {
-            this.headers = overrides.headers;
-        }
-        if (overrides.body !== undefined) {
-            this.body = overrides.body;
-        }
-    }
-}
-
-class FakeResponse extends EventEmitter {
-    statusCode = 0;
-    headersSent = false;
-    jsonBody: unknown;
-    writeHeadStatus = 0;
-    writeHeadHeaders: Record<string, string> = {};
-    chunks: Buffer[] = [];
-    ended = false;
-
-    status(code: number): this {
-        this.statusCode = code;
-        return this;
-    }
-
-    json(body: unknown): void {
-        this.jsonBody = body;
-        this.headersSent = true;
-    }
-
-    writeHead(status: number, headers: Record<string, string>): void {
-        this.writeHeadStatus = status;
-        this.writeHeadHeaders = headers;
-        this.headersSent = true;
-    }
-
-    write(chunk: Uint8Array | string): boolean {
-        this.chunks.push(Buffer.from(chunk as Uint8Array));
-        this.headersSent = true;
-        return true;
-    }
-
-    end(): void {
-        this.ended = true;
-        this.headersSent = true;
-    }
-
-    errorBody(): { error: { code: string; message: string } } {
-        return this.jsonBody as { error: { code: string; message: string } };
-    }
-}
-
-function codedError(code: string): Error {
-    return Object.assign(new Error(code), { code });
-}
+const NOW_MS = GATEWAY_TEST_NOW_MS;
+const DAEMON_BEARER = GATEWAY_TEST_DAEMON_BEARER;
+const KEYRING: AssertionKeyring = GATEWAY_TEST_KEYRING;
 
 function decodeAssertionPayload(assertion: string): Record<string, unknown> {
     const segments = assertion.split('.');
@@ -119,22 +43,22 @@ function decodeAssertionPayload(assertion: string): Record<string, unknown> {
     >;
 }
 
-function expectNoIdentityKeys(body: Record<string, unknown>): void {
-    const scopes: Array<Record<string, unknown>> = [body];
-    const params = body.params;
-    if (typeof params === 'object' && params !== null && !Array.isArray(params)) {
-        scopes.push(params as Record<string, unknown>);
-        const args = (params as Record<string, unknown>).arguments;
-        if (typeof args === 'object' && args !== null && !Array.isArray(args)) {
-            scopes.push(args as Record<string, unknown>);
-        }
+/**
+ * Asserts no identity key survives anywhere in the forwarded body, at
+ * any depth, using production's own isIdentityKey predicate so the
+ * suite can never drift from the list the gateway enforces.
+ */
+function expectNoIdentityKeys(value: unknown, path = 'body'): void {
+    if (Array.isArray(value)) {
+        value.forEach((item, index) => expectNoIdentityKeys(item, `${path}.${index}`));
+        return;
     }
-    for (const scope of scopes) {
-        for (const key of Object.keys(scope)) {
-            expect(IDENTITY_KEYS.has(key.toLowerCase()), `identity key forwarded: ${key}`).to.equal(
-                false,
-            );
-        }
+    if (typeof value !== 'object' || value === null) {
+        return;
+    }
+    for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+        expect(isIdentityKey(key), `identity key forwarded at ${path}: ${key}`).to.equal(false);
+        expectNoIdentityKeys(nested, `${path}.${key}`);
     }
 }
 
@@ -149,9 +73,7 @@ interface HarnessOptions {
 }
 
 function makeHarness(options: HarnessOptions = {}): Harness {
-    const securityEvents: CacGatewaySecurityEvent[] = [];
     const capturedAssertions: string[] = [];
-    let jtiCounter = 0;
 
     const daemonFetch: typeof fetch = async (_input, init) => {
         const headers = (init?.headers ?? {}) as Record<string, string>;
@@ -179,7 +101,7 @@ function makeHarness(options: HarnessOptions = {}): Harness {
         });
     };
 
-    const deps: CacGatewayDeps = {
+    const { deps, securityEvents } = makeCacGatewayHarness({
         verifyIdToken: async (token) => {
             if (token === 'token-a') {
                 return { uid: 'user-a' };
@@ -192,17 +114,9 @@ function makeHarness(options: HarnessOptions = {}): Harness {
             }
             throw new Error('invalid token');
         },
-        assertEntitled: async () => undefined,
-        rateLimiter: new InMemoryCallableRateLimiter(),
-        assertionKeyring: () => KEYRING,
-        newJti: () => `jti-${++jtiCounter}`,
-        daemon: { url: DAEMON_URL, bearer: DAEMON_BEARER, fetch: daemonFetch },
+        daemonFetchImpl: daemonFetch,
         onCallLog: () => undefined,
-        onSecurityEvent: (event) => {
-            securityEvents.push(event);
-        },
-        nowMs: () => NOW_MS,
-    };
+    });
     return { deps, securityEvents, capturedAssertions };
 }
 
@@ -210,7 +124,7 @@ function makeDouble(): CacDaemonTestDouble {
     return new CacDaemonTestDouble({
         transportBearer: DAEMON_BEARER,
         keyring: KEYRING,
-        nowMs: NOW_MS,
+        nowMs: () => NOW_MS,
     });
 }
 
@@ -224,15 +138,7 @@ function toolsCallBody(extra: Record<string, unknown> = {}): Record<string, unkn
     };
 }
 
-async function run(req: FakeRequest, deps: CacGatewayDeps): Promise<FakeResponse> {
-    const res = new FakeResponse();
-    await handleCacGatewayRequest(
-        req as unknown as CacGatewayRequestLike,
-        res as unknown as CacGatewayResponseLike,
-        deps,
-    );
-    return res;
-}
+const run = runCacGateway;
 
 function forwardedBody(double: CacDaemonTestDouble): Record<string, unknown> {
     expect(double.calls).to.have.lengthOf(1);
@@ -279,6 +185,50 @@ describe('cacGateway tenant-identity acceptance (ENC-1030)', () => {
             const event = securityEvents.find((e) => e.kind === 'identity_field_in_request');
             expect(event).to.not.equal(undefined);
             expect(event?.fields).to.include('params.tenant_id');
+        });
+
+        it('deeply nested params.arguments.input.tenant', async () => {
+            const double = makeDouble();
+            const { deps, securityEvents } = makeHarness({ double });
+            const body = toolsCallBody();
+            (body.params as Record<string, unknown>).arguments = {
+                prompt: 'hello',
+                input: { tenant: 'user-b', text: 'hi' },
+            };
+            await run(new FakeRequest({ body }), deps);
+            expect(double.lastResolvedTenant()).to.equal('user-a');
+            const forwarded = forwardedBody(double);
+            expectNoIdentityKeys(forwarded);
+            const args = (forwarded.params as Record<string, unknown>).arguments as Record<
+                string,
+                unknown
+            >;
+            expect(args.input).to.deep.equal({ text: 'hi' });
+            const event = securityEvents.find((e) => e.kind === 'identity_field_in_request');
+            expect(event).to.not.equal(undefined);
+            expect(event?.fields).to.include('params.arguments.input.tenant');
+        });
+
+        it('identity key inside an array element', async () => {
+            const double = makeDouble();
+            const { deps, securityEvents } = makeHarness({ double });
+            const body = toolsCallBody();
+            (body.params as Record<string, unknown>).arguments = {
+                prompt: 'hello',
+                steps: [{ tenant: 'user-b', action: 'run' }, { action: 'wait' }],
+            };
+            await run(new FakeRequest({ body }), deps);
+            expect(double.lastResolvedTenant()).to.equal('user-a');
+            const forwarded = forwardedBody(double);
+            expectNoIdentityKeys(forwarded);
+            const args = (forwarded.params as Record<string, unknown>).arguments as Record<
+                string,
+                unknown
+            >;
+            expect(args.steps).to.deep.equal([{ action: 'run' }, { action: 'wait' }]);
+            const event = securityEvents.find((e) => e.kind === 'identity_field_in_request');
+            expect(event).to.not.equal(undefined);
+            expect(event?.fields).to.include('params.arguments.steps.0.tenant');
         });
 
         it("header 'x-tenant-id'", async () => {

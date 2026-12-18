@@ -9,12 +9,14 @@ import {
     CallableRateLimiter,
     enforceCallableRateLimit,
 } from '../security/callableGuard';
-import { rawBodyFromRequest, runHttpProxyGate } from '../security/httpProxyGuard';
 import {
-    CacGatewayRequestLike,
-    CacGatewayResponseLike,
+    HttpProxyGateOutcome,
+    HttpProxyRequestLike,
+    HttpProxyResponseLike,
+    rawBodyFromRequest,
+    runHttpProxyGate,
     sendError,
-} from './cacGatewayContract';
+} from '../security/httpProxyGuard';
 import {
     AssertionKeyring,
     CAC_ASSERTION_HEADER_NAME,
@@ -59,8 +61,10 @@ export interface CacDaemonClient {
 }
 
 export interface CacGatewayCallEvent {
-    uid: string;
-    tenant: string;
+    // Null on pre-auth refusals, where no uid has been verified yet —
+    // never an empty-string sentinel.
+    uid: string | null;
+    tenant: string | null;
     method: string | null;
     outcome: 'forwarded' | 'refused' | 'upstream_error';
     status?: number;
@@ -91,7 +95,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 // Identity-shaped keys (compared case-insensitively) that must never be
 // taken from the request: the tenant is the verified uid, full stop.
-const IDENTITY_KEYS: ReadonlySet<string> = new Set([
+// Exported so tests assert against the same list production enforces.
+export const IDENTITY_KEYS: ReadonlySet<string> = new Set([
     'tenant',
     'tenant_id',
     'tenantid',
@@ -104,23 +109,45 @@ const IDENTITY_KEYS: ReadonlySet<string> = new Set([
     'userid',
 ]);
 
-function isIdentityKey(key: string): boolean {
+export function isIdentityKey(key: string): boolean {
     return IDENTITY_KEYS.has(key.toLowerCase());
 }
 
 /**
- * Removes identity keys from one scope of the cloned body, recording the
- * dotted path of each removed field (names only, never values).
+ * The header-side extension of isIdentityKey: identity can also arrive
+ * as dedicated headers, so any `x-tenant*` header, `x-uid`, or
+ * `x-principal` is identity-shaped. Such headers are reported and never
+ * forwarded — the daemon request is built from an explicit allowlist
+ * (see MCP_REQUEST_HEADERS), so there is nothing to strip.
  */
-function stripIdentityKeys(
-    scope: Record<string, unknown>,
-    prefix: string,
-    fields: string[],
-): void {
-    for (const key of Object.keys(scope)) {
+export function isIdentityHeaderName(name: string): boolean {
+    const lower = name.toLowerCase();
+    return lower.startsWith('x-tenant') || lower === 'x-uid' || lower === 'x-principal';
+}
+
+/**
+ * Recursively removes identity keys from the cloned body — objects and
+ * arrays, at any depth — recording the dotted path of each removed
+ * field (names only, never values). No identity-shaped field in any
+ * scope reaches the daemon or its tools.
+ */
+function stripIdentityKeysDeep(value: unknown, prefix: string, fields: string[]): void {
+    if (Array.isArray(value)) {
+        for (let index = 0; index < value.length; index += 1) {
+            stripIdentityKeysDeep(value[index], prefix ? `${prefix}.${index}` : `${index}`, fields);
+        }
+        return;
+    }
+    if (!isRecord(value)) {
+        return;
+    }
+    for (const key of Object.keys(value)) {
+        const path = prefix ? `${prefix}.${key}` : key;
         if (isIdentityKey(key)) {
-            delete scope[key];
-            fields.push(prefix ? `${prefix}.${key}` : key);
+            delete value[key];
+            fields.push(path);
+        } else {
+            stripIdentityKeysDeep(value[key], path, fields);
         }
     }
 }
@@ -130,33 +157,16 @@ interface SanitizedBody {
     identityFields: string[];
 }
 
-/**
- * Deep-clones the parsed JSON-RPC body and strips identity keys from the
- * three scopes a caller could smuggle them in: the top level, `params`,
- * and `params.arguments`.
- */
+/** Deep-clones the parsed JSON-RPC body and strips identity keys at any depth. */
 function sanitizeBody(parsed: Record<string, unknown>): SanitizedBody {
     const body = JSON.parse(JSON.stringify(parsed)) as Record<string, unknown>;
-    const fields: string[] = [];
-    stripIdentityKeys(body, '', fields);
-    if (isRecord(body.params)) {
-        stripIdentityKeys(body.params, 'params', fields);
-        if (isRecord(body.params.arguments)) {
-            stripIdentityKeys(body.params.arguments, 'params.arguments', fields);
-        }
-    }
-    return { body, identityFields: fields };
+    const identityFields: string[] = [];
+    stripIdentityKeysDeep(body, '', identityFields);
+    return { body, identityFields };
 }
 
-function identityHeaderNames(headers: CacGatewayRequestLike['headers']): string[] {
-    const fields: string[] = [];
-    for (const name of Object.keys(headers)) {
-        const lower = name.toLowerCase();
-        if (lower.startsWith('x-tenant') || lower === 'x-uid' || lower === 'x-principal') {
-            fields.push(name);
-        }
-    }
-    return fields;
+function identityHeaderNames(headers: HttpProxyRequestLike['headers']): string[] {
+    return Object.keys(headers).filter((name) => isIdentityHeaderName(name));
 }
 
 function identityQueryKeys(query: Record<string, unknown> | undefined): string[] {
@@ -167,24 +177,281 @@ function identityQueryKeys(query: Record<string, unknown> | undefined): string[]
 }
 
 /**
- * Pure CAC gateway handler: method/body gates, the shared
- * verify → entitle → rate-limit gate, identity-field sanitization, then a
- * verbatim passthrough forward to the CAC daemon carrying a freshly
- * minted tenant assertion for the verified uid.
+ * Scans the request for smuggled identity — body fields at any depth,
+ * identity headers, identity query params — emitting one security event
+ * per scope that carried any, and returns the sanitized body. Only
+ * field names/paths are ever reported; values are never logged or
+ * forwarded.
+ */
+function scanIdentity(
+    req: HttpProxyRequestLike,
+    parsed: Record<string, unknown>,
+    uid: string,
+    deps: CacGatewayDeps,
+): SanitizedBody {
+    const sanitized = sanitizeBody(parsed);
+    if (sanitized.identityFields.length > 0) {
+        deps.onSecurityEvent({
+            uid,
+            kind: 'identity_field_in_request',
+            fields: sanitized.identityFields,
+        });
+    }
+    const headerFields = identityHeaderNames(req.headers);
+    if (headerFields.length > 0) {
+        deps.onSecurityEvent({ uid, kind: 'identity_header', fields: headerFields });
+    }
+    const queryFields = identityQueryKeys(req.query);
+    if (queryFields.length > 0) {
+        deps.onSecurityEvent({ uid, kind: 'identity_query_param', fields: queryFields });
+    }
+    return sanitized;
+}
+
+/** Maps a gate rejection to its call-log line and error response. */
+function rejectGate(
+    gate: Extract<HttpProxyGateOutcome, { ok: false }>,
+    method: string | null,
+    deps: CacGatewayDeps,
+    res: HttpProxyResponseLike,
+): void {
+    if (gate.code === 'unauthenticated') {
+        deps.onCallLog({ uid: null, tenant: null, method, outcome: 'refused', status: 401 });
+        sendError(res, 401, 'unauthenticated', 'User must be logged in to use CAC.');
+    } else if (gate.code === 'permission-denied') {
+        deps.onCallLog({ uid: null, tenant: null, method, outcome: 'refused', status: 403 });
+        sendError(res, 403, 'entitlement_required', 'Enclave subscription required.');
+    } else {
+        deps.onCallLog({ uid: null, tenant: null, method, outcome: 'refused', status: 429 });
+        sendError(
+            res,
+            429,
+            'rate_limited',
+            CAC_GATEWAY_RATE_LIMIT.errorMessage ??
+                'CAC gateway rate limit exceeded. Please try again later.',
+        );
+    }
+}
+
+// MCP Streamable HTTP headers the gateway passes through, via an
+// explicit allowlist: [lowercase name on the client request, canonical
+// name sent to the daemon]. Everything else the client sent — identity
+// headers included — is dropped; the client's Authorization is replaced
+// by the daemon bearer plus the tenant assertion.
+const MCP_REQUEST_HEADERS: ReadonlyArray<readonly [string, string]> = [
+    ['accept', 'Accept'],
+    ['mcp-session-id', 'Mcp-Session-Id'],
+    ['mcp-protocol-version', 'MCP-Protocol-Version'],
+    ['last-event-id', 'Last-Event-ID'],
+];
+
+function headerValue(
+    headers: HttpProxyRequestLike['headers'],
+    lowerName: string,
+): string | undefined {
+    for (const name of Object.keys(headers)) {
+        if (name.toLowerCase() === lowerName) {
+            const value = headers[name];
+            const single = Array.isArray(value) ? value[0] : value;
+            return single && single.length > 0 ? single : undefined;
+        }
+    }
+    return undefined;
+}
+
+function daemonRequestHeaders(
+    reqHeaders: HttpProxyRequestLike['headers'],
+    daemonBearer: string,
+    assertion: string,
+): Record<string, string> {
+    const headers: Record<string, string> = {
+        Authorization: `Bearer ${daemonBearer}`,
+        'Content-Type': 'application/json',
+        [CAC_ASSERTION_HEADER_NAME]: assertion,
+    };
+    for (const [lowerName, canonicalName] of MCP_REQUEST_HEADERS) {
+        const value = headerValue(reqHeaders, lowerName);
+        if (value !== undefined) {
+            headers[canonicalName] = value;
+        }
+    }
+    // A spec-compliant MCP daemon may 406 a request whose Accept offers
+    // neither JSON nor SSE; default to offering both when the client
+    // sent none.
+    if (headers.Accept === undefined) {
+        headers.Accept = 'application/json, text/event-stream';
+    }
+    return headers;
+}
+
+function daemonResponseHeaders(upstream: Response): Record<string, string> {
+    const headers: Record<string, string> = {
+        'content-type': upstream.headers.get('content-type') ?? 'application/json',
+        'cache-control': 'no-store',
+    };
+    // The session id the daemon assigned at initialize must reach the
+    // client, or sessionful daemons reject every subsequent call.
+    const sessionId = upstream.headers.get('mcp-session-id');
+    if (sessionId) {
+        headers['mcp-session-id'] = sessionId;
+    }
+    return headers;
+}
+
+/**
+ * Streams the upstream body to the client chunk by chunk, respecting
+ * write() backpressure/drain and stopping when the client disconnects.
+ * Returns false when the stream broke (read error, abort, disconnect)
+ * before the body completed. Mirrors streamUpstreamResponse in
+ * inferenceProxy, minus the usage extraction.
+ */
+async function streamUpstreamBody(
+    upstream: Response,
+    res: HttpProxyResponseLike,
+    isDisconnected: () => boolean,
+): Promise<boolean> {
+    if (!upstream.body) {
+        return true;
+    }
+    const reader = upstream.body.getReader();
+    let drainResolve: (() => void) | undefined;
+    const wakeOnDrain = (): void => {
+        const resolve = drainResolve;
+        drainResolve = undefined;
+        resolve?.();
+    };
+    res.on('drain', wakeOnDrain);
+    res.on('close', wakeOnDrain);
+    res.on('error', wakeOnDrain);
+    const waitForDrain = (): Promise<void> =>
+        new Promise<void>((resolve) => {
+            drainResolve = resolve;
+        });
+    try {
+        for (;;) {
+            const { done, value } = await reader.read();
+            if (done) {
+                return true;
+            }
+            if (value && value.byteLength > 0 && !isDisconnected()) {
+                if (!res.write(value)) {
+                    await waitForDrain();
+                }
+            }
+            if (isDisconnected()) {
+                return false;
+            }
+        }
+    } catch {
+        return false;
+    }
+}
+
+interface ForwardState {
+    inFlight: boolean;
+    completed: boolean;
+}
+
+interface ForwardRequest {
+    req: HttpProxyRequestLike;
+    res: HttpProxyResponseLike;
+    deps: CacGatewayDeps;
+    uid: string;
+    method: string | null;
+    body: Record<string, unknown>;
+    assertion: string;
+    controller: AbortController;
+    state: ForwardState;
+    isDisconnected: () => boolean;
+}
+
+/**
+ * Owns the daemon forward: the upstream timeout, the disconnect abort
+ * (wired by the handler through `state`/`controller`), the response
+ * passthrough (202 shape, streamed body, MCP session header), and the
+ * call-log lines for every forward outcome.
+ */
+async function forwardToDaemon(forward: ForwardRequest): Promise<void> {
+    const { deps, res, uid, method } = forward;
+    let upstream: Response;
+    forward.state.inFlight = true;
+    const timeout = setTimeout(
+        () => forward.controller.abort(),
+        deps.upstreamTimeoutMs ?? DEFAULT_UPSTREAM_TIMEOUT_MS,
+    );
+    try {
+        upstream = await deps.daemon.fetch(deps.daemon.url, {
+            method: 'POST',
+            headers: daemonRequestHeaders(forward.req.headers, deps.daemon.bearer, forward.assertion),
+            body: JSON.stringify(forward.body),
+            signal: forward.controller.signal,
+        });
+    } catch {
+        clearTimeout(timeout);
+        forward.state.inFlight = false;
+        if (forward.isDisconnected()) {
+            // Client is gone: end quietly, nothing to report upstream.
+            return;
+        }
+        deps.onCallLog({ uid, tenant: uid, method, outcome: 'upstream_error', status: 502 });
+        sendError(res, 502, 'upstream_error', 'CAC daemon error.');
+        return;
+    }
+
+    try {
+        if (upstream.status === 202) {
+            // MCP notification accepted: no body passes through. Cancel
+            // the upstream body so its connection is released at once
+            // instead of lingering unconsumed until GC.
+            await upstream.body?.cancel().catch(() => undefined);
+            res.writeHead(202, { 'cache-control': 'no-store' });
+            res.end();
+            forward.state.completed = true;
+            deps.onCallLog({ uid, tenant: uid, method, outcome: 'forwarded', status: 202 });
+            return;
+        }
+
+        // Headers go out as soon as the daemon answers; the body then
+        // streams, so SSE responses reach the client as events happen
+        // instead of after the stream closes.
+        res.writeHead(upstream.status, daemonResponseHeaders(upstream));
+        const streamed = await streamUpstreamBody(upstream, res, forward.isDisconnected);
+        res.end();
+        forward.state.completed = true;
+        if (forward.isDisconnected()) {
+            return;
+        }
+        deps.onCallLog({
+            uid,
+            tenant: uid,
+            method,
+            outcome: streamed ? 'forwarded' : 'upstream_error',
+            status: upstream.status,
+        });
+    } finally {
+        clearTimeout(timeout);
+        forward.state.inFlight = false;
+    }
+}
+
+/**
+ * Pure CAC gateway handler, in sequence: method/body gates → the shared
+ * verify → entitle → rate-limit gate → identity scan → mint → forward.
+ * The steps live in rejectGate / scanIdentity / forwardToDaemon; this
+ * function only wires the disconnect state machine and orchestrates.
  */
 export async function handleCacGatewayRequest(
-    req: CacGatewayRequestLike,
-    res: CacGatewayResponseLike,
+    req: HttpProxyRequestLike,
+    res: HttpProxyResponseLike,
     deps: CacGatewayDeps,
 ): Promise<void> {
     let clientDisconnected = false;
-    let forwardInFlight = false;
-    let forwardCompleted = false;
     const controller = new AbortController();
+    const forwardState: ForwardState = { inFlight: false, completed: false };
 
     const onDisconnect = (): void => {
         clientDisconnected = true;
-        if (forwardInFlight && !forwardCompleted) {
+        if (forwardState.inFlight && !forwardState.completed) {
             controller.abort();
         }
     };
@@ -206,7 +473,13 @@ export async function handleCacGatewayRequest(
             parsed = undefined;
         }
         if (!isRecord(parsed)) {
-            deps.onCallLog({ uid: '', tenant: '', method: null, outcome: 'refused', status: 400 });
+            deps.onCallLog({
+                uid: null,
+                tenant: null,
+                method: null,
+                outcome: 'refused',
+                status: 400,
+            });
             sendError(res, 400, 'invalid_request', 'Invalid request.');
             return;
         }
@@ -223,99 +496,43 @@ export async function handleCacGatewayRequest(
             nowMs: deps.nowMs,
         });
         if (!gate.ok) {
-            if (gate.code === 'unauthenticated') {
-                deps.onCallLog({ uid: '', tenant: '', method, outcome: 'refused', status: 401 });
-                sendError(res, 401, 'unauthenticated', 'User must be logged in to use CAC.');
-            } else if (gate.code === 'permission-denied') {
-                deps.onCallLog({ uid: '', tenant: '', method, outcome: 'refused', status: 403 });
-                sendError(res, 403, 'entitlement_required', 'Enclave subscription required.');
-            } else {
-                deps.onCallLog({ uid: '', tenant: '', method, outcome: 'refused', status: 429 });
-                sendError(
-                    res,
-                    429,
-                    'rate_limited',
-                    CAC_GATEWAY_RATE_LIMIT.errorMessage ??
-                        'CAC gateway rate limit exceeded. Please try again later.',
-                );
-            }
+            rejectGate(gate, method, deps, res);
             return;
         }
         const uid = gate.uid;
-        const tenant = uid;
 
-        // Sanitize + scan. Only field names/paths are ever reported; the
-        // values of identity-shaped fields are never logged or forwarded.
-        const { body: sanitizedBody, identityFields } = sanitizeBody(parsed);
-        if (identityFields.length > 0) {
-            deps.onSecurityEvent({ uid, kind: 'identity_field_in_request', fields: identityFields });
+        // A client that disconnected during the gate gets no forward:
+        // minting would burn an assertion jti at the daemon and the
+        // daemon call would serve a dead socket.
+        if (clientDisconnected) {
+            return;
         }
-        const headerFields = identityHeaderNames(req.headers);
-        if (headerFields.length > 0) {
-            deps.onSecurityEvent({ uid, kind: 'identity_header', fields: headerFields });
-        }
-        const queryFields = identityQueryKeys(req.query);
-        if (queryFields.length > 0) {
-            deps.onSecurityEvent({ uid, kind: 'identity_query_param', fields: queryFields });
+
+        const { body } = scanIdentity(req, parsed, uid, deps);
+
+        if (clientDisconnected) {
+            return;
         }
 
         const assertion = mintTenantAssertion({
-            tenantUid: gate.uid,
+            tenantUid: uid,
             keyring: deps.assertionKeyring(),
             nowMs: deps.nowMs(),
             jti: deps.newJti(),
         });
 
-        let upstream: Response;
-        let upstreamBody: Buffer | undefined;
-        forwardInFlight = true;
-        const timeout = setTimeout(
-            () => controller.abort(),
-            deps.upstreamTimeoutMs ?? DEFAULT_UPSTREAM_TIMEOUT_MS,
-        );
-        try {
-            upstream = await deps.daemon.fetch(deps.daemon.url, {
-                method: 'POST',
-                headers: {
-                    Authorization: `Bearer ${deps.daemon.bearer}`,
-                    'Content-Type': 'application/json',
-                    [CAC_ASSERTION_HEADER_NAME]: assertion,
-                },
-                body: JSON.stringify(sanitizedBody),
-                signal: controller.signal,
-            });
-            if (upstream.status !== 202) {
-                upstreamBody = Buffer.from(await upstream.arrayBuffer());
-            }
-        } catch {
-            if (clientDisconnected) {
-                // Client is gone: end quietly, nothing to report upstream.
-                return;
-            }
-            deps.onCallLog({ uid, tenant, method, outcome: 'upstream_error', status: 502 });
-            sendError(res, 502, 'upstream_error', 'CAC daemon error.');
-            return;
-        } finally {
-            clearTimeout(timeout);
-            forwardInFlight = false;
-        }
-
-        if (upstream.status === 202) {
-            // MCP notification accepted: no body passes through.
-            res.writeHead(202, { 'cache-control': 'no-store' });
-            res.end();
-        } else {
-            res.writeHead(upstream.status, {
-                'content-type': upstream.headers.get('content-type') ?? 'application/json',
-                'cache-control': 'no-store',
-            });
-            if (upstreamBody !== undefined && upstreamBody.length > 0) {
-                res.write(upstreamBody);
-            }
-            res.end();
-        }
-        forwardCompleted = true;
-        deps.onCallLog({ uid, tenant, method, outcome: 'forwarded', status: upstream.status });
+        await forwardToDaemon({
+            req,
+            res,
+            deps,
+            uid,
+            method,
+            body,
+            assertion,
+            controller,
+            state: forwardState,
+            isDisconnected: () => clientDisconnected,
+        });
     } catch {
         if (clientDisconnected || res.headersSent) {
             return;
@@ -384,8 +601,8 @@ export const cacGateway = onRequest(
     },
     async (req, res) => {
         await handleCacGatewayRequest(
-            req as unknown as CacGatewayRequestLike,
-            res as unknown as CacGatewayResponseLike,
+            req as unknown as HttpProxyRequestLike,
+            res as unknown as HttpProxyResponseLike,
             defaultCacGatewayDeps(),
         );
     },
