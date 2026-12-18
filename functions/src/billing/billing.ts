@@ -1,6 +1,7 @@
 import * as admin from 'firebase-admin';
 import * as functions from 'firebase-functions/v1';
 import Stripe from 'stripe';
+import { planKeyForStripePriceId } from '../inference/plans';
 
 export const DEFAULT_SUBSCRIBE_URL = 'https://shippopotamuslabs.com/enclave/subscribe';
 export const DEFAULT_CHECKOUT_SUCCESS_URL = `${DEFAULT_SUBSCRIBE_URL}?checkout=success`;
@@ -13,6 +14,8 @@ export interface StripeEntitlementWrite {
     expiryTimeMillis?: number;
     stripeCustomerId: string;
     stripeSubscriptionId: string;
+    stripePriceId?: string;
+    planKey?: string;
     updatedAt: number;
 }
 
@@ -101,7 +104,7 @@ export interface CheckoutSessionObject {
 }
 
 export interface SubscriptionItemsObject {
-    data?: Array<{ current_period_end?: number }>;
+    data?: Array<{ current_period_end?: number; price?: { id?: string } }>;
 }
 
 export interface SubscriptionObject {
@@ -186,6 +189,11 @@ export function subscriptionPeriodEndSec(sub: SubscriptionObject): number | unde
     return undefined;
 }
 
+export function subscriptionPriceId(sub: SubscriptionObject): string | undefined {
+    const priceId = sub.items?.data?.[0]?.price?.id;
+    return typeof priceId === 'string' && priceId.length > 0 ? priceId : undefined;
+}
+
 const ACTIVE_SUBSCRIPTION_STATUSES = new Set(['active', 'trialing', 'past_due']);
 
 /**
@@ -214,11 +222,15 @@ export function entitlementFieldsFor(
         ACTIVE_SUBSCRIPTION_STATUSES.has(subscription.status) &&
         hasPeriodEnd &&
         options.paymentStatus !== 'unpaid';
+    const priceId = subscriptionPriceId(subscription);
     return {
         active,
         ...(hasPeriodEnd ? { expiryTimeMillis: periodEndSec * 1000 } : {}),
         stripeCustomerId: customerId,
         stripeSubscriptionId: subscription.id,
+        ...(priceId !== undefined
+            ? { stripePriceId: priceId, planKey: planKeyForStripePriceId(priceId) }
+            : {}),
         updatedAt: nowMs,
     };
 }
@@ -416,9 +428,15 @@ function toSubscriptionObject(sub: Stripe.Subscription): SubscriptionObject {
     const legacy = sub as unknown as { current_period_end?: unknown };
     const items = sub.items?.data?.map((item) => {
         const raw = item as unknown as { current_period_end?: unknown };
-        return typeof raw.current_period_end === 'number'
-            ? { current_period_end: raw.current_period_end }
-            : {};
+        const priceId = item.price?.id;
+        return {
+            ...(typeof raw.current_period_end === 'number'
+                ? { current_period_end: raw.current_period_end }
+                : {}),
+            ...(typeof priceId === 'string' && priceId.length > 0
+                ? { price: { id: priceId } }
+                : {}),
+        };
     });
     return {
         id: sub.id,

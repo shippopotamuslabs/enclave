@@ -5,12 +5,14 @@ import {
     BillingRepository,
     CheckoutSessionCreateParams,
     CheckoutSessionObject,
+    entitlementFieldsFor,
     handleCreateCheckoutSession,
     handleCreatePortalSession,
     handleStripeWebhookEvent,
     InMemoryBillingRepository,
     StripeClient,
     SubscriptionObject,
+    subscriptionPriceId,
     verifyAndHandleWebhook,
 } from './billing';
 import { isEntitledFromDocs } from '../entitlement/assertEntitled';
@@ -657,5 +659,50 @@ describe('handleCreatePortalSession', () => {
         expect(stripe.portalParams).to.deep.equal([
             { customer: 'cus_123', return_url: 'https://example.test/subscribe' },
         ]);
+    });
+});
+
+describe('entitlementFieldsFor plan identity', () => {
+    it('records stripePriceId and standard planKey when items carry a price id', () => {
+        const sub = liveSubscription({
+            items: { data: [{ current_period_end: PERIOD_END_SEC, price: { id: 'price_123' } }] },
+        });
+
+        const write = entitlementFieldsFor(sub, 'cus_123', NOW_MS);
+
+        expect(subscriptionPriceId(sub)).to.equal('price_123');
+        expect(write).to.include({ stripePriceId: 'price_123', planKey: 'standard' });
+    });
+
+    it('records an unknown price id with the standard planKey fallback', () => {
+        const sub = liveSubscription({
+            items: { data: [{ price: { id: 'price_unknown' } }] },
+        });
+
+        const write = entitlementFieldsFor(sub, 'cus_123', NOW_MS);
+
+        expect(write).to.include({ stripePriceId: 'price_unknown', planKey: 'standard' });
+    });
+
+    it('omits stripePriceId and planKey when no items or price are present', () => {
+        const write = entitlementFieldsFor(liveSubscription(), 'cus_123', NOW_MS);
+
+        expect(write).to.not.have.property('stripePriceId');
+        expect(write).to.not.have.property('planKey');
+    });
+
+    it('records price identity regardless of active', () => {
+        const sub = liveSubscription({
+            status: 'canceled',
+            items: { data: [{ price: { id: 'price_123' } }] },
+        });
+
+        const write = entitlementFieldsFor(sub, 'cus_123', NOW_MS);
+
+        expect(write).to.include({
+            active: false,
+            stripePriceId: 'price_123',
+            planKey: 'standard',
+        });
     });
 });
