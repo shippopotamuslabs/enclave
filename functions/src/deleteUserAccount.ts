@@ -1,20 +1,15 @@
 import * as functions from 'firebase-functions/v1';
 import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
-import { randomUUID } from 'node:crypto';
-import { STRIPE_CUSTOMER_MAPPINGS_COLLECTION } from './billing/billing';
-import { getEntitlementDocs } from './entitlement/assertEntitled';
+import { createFirestoreBillingRepository } from './billing/billing';
 import {
-    createFirestoreKeyProvisioningRepository,
     handleRevokeInferenceKey,
     KeyProvisioningDeps,
 } from './inference/keyProvisioning';
-import { openRouterManagementKey } from './inference/keyProvisioningRuntime';
-import { createOpenRouterManagementClient } from './inference/openRouterKeysClient';
 import {
-    assertSecretManagerProjectId,
-    createSecretManagerUserKeyStore,
-} from './inference/userKeyStore';
+    createDefaultKeyProvisioningDeps,
+    openRouterManagementKey,
+} from './inference/keyProvisioningRuntime';
 import {
     CALLABLE_RATE_LIMITS_COLLECTION,
     DELETE_ACCOUNT_RATE_LIMIT,
@@ -35,8 +30,9 @@ export interface DeleteUserAccountDeps {
     deleteStoragePrefix(prefix: string): Promise<void>;
     deleteShareDoc(shareId: string): Promise<void>;
     revokeInferenceKey(uid: string): Promise<'revoked' | 'not-provisioned'>;
-    recursiveDeleteUserDoc(uid: string): Promise<void>;
+    markAccountDeleted(uid: string): Promise<void>;
     deleteStripeCustomerMappings(uid: string): Promise<void>;
+    recursiveDeleteUserDoc(uid: string): Promise<void>;
     deleteRateLimitDocs(uid: string): Promise<void>;
     deleteAuthUser(uid: string): Promise<void>;
 }
@@ -50,6 +46,26 @@ export interface DeleteUserAccountResult {
 function isAuthUserNotFoundError(error: unknown): boolean {
     if (!error || typeof error !== 'object') return false;
     return (error as { code?: unknown }).code === 'auth/user-not-found';
+}
+
+/**
+ * ENC-1043 deletion adapter over the provisioner-side revoke handler.
+ * A 'provisioning' metadata doc means a key may already be minted and
+ * stored but not yet finalized; reporting that as 'not-provisioned' would
+ * orphan it silently, so it surfaces as a failure instead — the deletion
+ * handler logs it, completes the account deletion, and the daily
+ * reconciler reaps the orphaned key/secret.
+ */
+export async function revokeInferenceKeyForDeletion(
+    uid: string,
+    deps: Pick<KeyProvisioningDeps, 'management' | 'secretStore' | 'repo' | 'nowMs'>,
+): Promise<'revoked' | 'not-provisioned'> {
+    const metadata = await deps.repo.get(uid);
+    if (metadata?.status === 'provisioning') {
+        throw new Error('Inference key provisioning is in flight for this account.');
+    }
+    const result = await handleRevokeInferenceKey(uid, deps);
+    return result.status;
 }
 
 export async function handleDeleteUserAccount(
@@ -68,29 +84,32 @@ export async function handleDeleteUserAccount(
     // to find the key hash. Best-effort with loud logging: a revoke failure
     // must not block account deletion (the account must stay deletable), and
     // it must not silently orphan either — the failure is logged at error
-    // level and the daily reconcileOpenRouterKeys sweep remains the backstop
-    // that reaps the orphaned key/secret past its grace age.
+    // level with the caught error, surfaced in the result, and the daily
+    // reconcileOpenRouterKeys sweep remains the backstop that reaps the
+    // orphaned key/secret past its grace age.
     let inferenceKeyCleanup: InferenceKeyCleanupOutcome = 'not-provisioned';
     try {
         inferenceKeyCleanup = await deps.revokeInferenceKey(uid);
-    } catch {
+    } catch (error) {
         inferenceKeyCleanup = 'failed';
         logger.error(
             'account deletion: inference key revocation failed; orphan left for the reconciler',
-            { uid },
+            { uid, error: error instanceof Error ? error.message : String(error) },
         );
     }
 
+    // Tombstone the account and delete its Stripe customer mappings BEFORE
+    // the recursive delete: the mappings are keyed by customer id, so the
+    // recursive delete cannot reach them, and the tombstone makes the
+    // Stripe webhook drop entitlement writes for this uid instead of
+    // recreating a partial users/{uid} doc for a deleted account. Both run
+    // before auth deletion so a failure leaves the deletion retryable,
+    // like the other Firestore steps.
+    await deps.markAccountDeleted(uid);
+    await deps.deleteStripeCustomerMappings(uid);
+
     await deps.deleteStoragePrefix(`users/${uid}/`);
     await deps.recursiveDeleteUserDoc(uid);
-
-    // The stripe_customers mapping is keyed by customer id, so the recursive
-    // delete above cannot reach it. Delete it here: if it survived, a later
-    // subscription webhook for that customer would resolve back to this uid
-    // and recreate a partial users/{uid} entitlement doc for a deleted
-    // account. Runs before auth deletion so a failure leaves the deletion
-    // retryable, like the other Firestore steps.
-    await deps.deleteStripeCustomerMappings(uid);
 
     try {
         await deps.deleteAuthUser(uid);
@@ -111,23 +130,6 @@ export async function handleDeleteUserAccount(
     };
 }
 
-function defaultKeyProvisioningDeps(
-    firestore: admin.firestore.Firestore,
-): KeyProvisioningDeps {
-    return {
-        management: createOpenRouterManagementClient({
-            managementApiKey: openRouterManagementKey.value(),
-        }),
-        secretStore: createSecretManagerUserKeyStore({
-            projectId: assertSecretManagerProjectId(process.env.GCLOUD_PROJECT),
-        }),
-        repo: createFirestoreKeyProvisioningRepository(firestore),
-        getEntitlementDocs,
-        nowMs: () => Date.now(),
-        newClaimToken: () => randomUUID(),
-    };
-}
-
 export const deleteUserAccount = functions
     .runWith({ secrets: [openRouterManagementKey] })
     .https.onCall(async (_data, context) => {
@@ -138,6 +140,7 @@ export const deleteUserAccount = functions
 
         const firestore = admin.firestore();
         const bucket = admin.storage().bucket();
+        const billingRepo = createFirestoreBillingRepository(firestore);
 
         return handleDeleteUserAccount(uid, {
             listOwnedShareIds: async (ownerId) => {
@@ -154,28 +157,24 @@ export const deleteUserAccount = functions
                 await firestore.collection('shared_chats').doc(shareId).delete();
             },
             revokeInferenceKey: async (ownerId) => {
-                // Reuse the provisioner-side revoke handler (ENC-980) rather
-                // than duplicating key-store logic: it disables + deletes the
-                // upstream key, deletes the per-user secret, and marks the
-                // metadata revoked. Users who never provisioned a key get a
-                // clean 'not-provisioned' no-op.
-                const result = await handleRevokeInferenceKey(
+                // Reuse the provisioner-side revoke handler (ENC-980) via
+                // the shared deps factory rather than duplicating key-store
+                // logic: it disables + deletes the upstream key and deletes
+                // the per-user secret. Users who never provisioned a key
+                // get a clean 'not-provisioned' no-op.
+                return revokeInferenceKeyForDeletion(
                     ownerId,
-                    defaultKeyProvisioningDeps(firestore),
+                    createDefaultKeyProvisioningDeps(firestore),
                 );
-                return result.status;
+            },
+            markAccountDeleted: async (ownerId) => {
+                await billingRepo.markAccountDeleted(ownerId, Date.now());
+            },
+            deleteStripeCustomerMappings: async (ownerId) => {
+                await billingRepo.deleteCustomerMappingsByUid(ownerId);
             },
             recursiveDeleteUserDoc: async (ownerId) => {
                 await firestore.recursiveDelete(firestore.doc(`users/${ownerId}`));
-            },
-            deleteStripeCustomerMappings: async (ownerId) => {
-                const snap = await firestore
-                    .collection(STRIPE_CUSTOMER_MAPPINGS_COLLECTION)
-                    .where('uid', '==', ownerId)
-                    .get();
-                for (const doc of snap.docs) {
-                    await doc.ref.delete();
-                }
             },
             deleteRateLimitDocs: async (ownerId) => {
                 for (const collectionName of RATE_LIMIT_COLLECTIONS) {

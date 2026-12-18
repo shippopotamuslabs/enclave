@@ -9,6 +9,12 @@ export const DEFAULT_CHECKOUT_CANCEL_URL = `${DEFAULT_SUBSCRIBE_URL}?checkout=ca
 
 export const STRIPE_CUSTOMER_MAPPINGS_COLLECTION = 'stripe_customers';
 
+// Tombstones for deleted accounts (ENC-1043), keyed by uid. Written by
+// deleteUserAccount before the users/{uid} recursive delete; the webhook
+// handler drops entitlement writes for tombstoned uids so an in-flight or
+// later Stripe event cannot recreate a partial users/{uid} doc.
+export const ACCOUNT_DELETIONS_COLLECTION = 'account_deletions';
+
 // The entitlement doc is a full-snapshot mirror: an absent stripePriceId or
 // planKey in a write means clear any stored value for that field.
 export interface StripeEntitlementWrite {
@@ -31,11 +37,15 @@ export interface BillingRepository {
     writeStripeCustomerMapping(customerId: string, uid: string, nowMs: number): Promise<void>;
     findUidByCustomerId(customerId: string): Promise<string | undefined>;
     getStripeEntitlement(uid: string): Promise<StoredStripeEntitlement | undefined>;
+    deleteCustomerMappingsByUid(uid: string): Promise<void>;
+    markAccountDeleted(uid: string, nowMs: number): Promise<void>;
+    isAccountDeleted(uid: string): Promise<boolean>;
 }
 
 export class InMemoryBillingRepository implements BillingRepository {
     entitlements = new Map<string, Record<string, unknown>>();
     mappings = new Map<string, { uid: string; updatedAt: number }>();
+    accountDeletions = new Map<string, number>();
 
     async writeStripeEntitlement(uid: string, doc: StripeEntitlementWrite): Promise<void> {
         const previous = this.entitlements.get(uid) ?? {};
@@ -64,6 +74,22 @@ export class InMemoryBillingRepository implements BillingRepository {
     async getStripeEntitlement(uid: string): Promise<StoredStripeEntitlement | undefined> {
         const doc = this.entitlements.get(uid);
         return doc ? { ...doc } : undefined;
+    }
+
+    async deleteCustomerMappingsByUid(uid: string): Promise<void> {
+        for (const [customerId, mapping] of this.mappings) {
+            if (mapping.uid === uid) {
+                this.mappings.delete(customerId);
+            }
+        }
+    }
+
+    async markAccountDeleted(uid: string, nowMs: number): Promise<void> {
+        this.accountDeletions.set(uid, nowMs);
+    }
+
+    async isAccountDeleted(uid: string): Promise<boolean> {
+        return this.accountDeletions.has(uid);
     }
 }
 
@@ -103,6 +129,28 @@ export function createFirestoreBillingRepository(
             const snapshot = await db.doc(`users/${uid}/entitlement/stripe`).get();
             const data = snapshot.data();
             return data ? (data as StoredStripeEntitlement) : undefined;
+        },
+        async deleteCustomerMappingsByUid(uid: string): Promise<void> {
+            const snap = await db
+                .collection(STRIPE_CUSTOMER_MAPPINGS_COLLECTION)
+                .where('uid', '==', uid)
+                .get();
+            for (const doc of snap.docs) {
+                await doc.ref.delete();
+            }
+        },
+        async markAccountDeleted(uid: string, nowMs: number): Promise<void> {
+            await db
+                .collection(ACCOUNT_DELETIONS_COLLECTION)
+                .doc(uid)
+                .set({ deletedAt: nowMs });
+        },
+        async isAccountDeleted(uid: string): Promise<boolean> {
+            const snapshot = await db
+                .collection(ACCOUNT_DELETIONS_COLLECTION)
+                .doc(uid)
+                .get();
+            return snapshot.exists;
         },
     };
 }
@@ -308,6 +356,12 @@ export async function handleStripeWebhookEvent(
                 functions.logger.warn('stripe webhook: checkout.session.completed without uid');
                 return { httpStatus: 200, outcome: 'unresolvable' };
             }
+            if (await repo.isAccountDeleted(uid)) {
+                functions.logger.warn(
+                    'stripe webhook: checkout.session.completed for a deleted account; dropping',
+                );
+                return { httpStatus: 200, outcome: 'unresolvable' };
+            }
             const subscriptionId = idOf(session.subscription);
             if (!subscriptionId) {
                 functions.logger.warn('stripe webhook: checkout.session.completed without subscription');
@@ -338,6 +392,12 @@ export async function handleStripeWebhookEvent(
                 (customerId ? await repo.findUidByCustomerId(customerId) : undefined);
             if (!uid || !customerId) {
                 functions.logger.warn('stripe webhook: subscription event without resolvable uid');
+                return { httpStatus: 200, outcome: 'unresolvable' };
+            }
+            if (await repo.isAccountDeleted(uid)) {
+                functions.logger.warn(
+                    'stripe webhook: subscription event for a deleted account; dropping',
+                );
                 return { httpStatus: 200, outcome: 'unresolvable' };
             }
             if (event.type === 'customer.subscription.deleted') {

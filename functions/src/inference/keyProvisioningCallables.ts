@@ -1,48 +1,25 @@
-import * as admin from 'firebase-admin';
 import { onCall } from 'firebase-functions/v2/https';
-import { randomUUID } from 'node:crypto';
-import { getEntitlementDocs } from '../entitlement/assertEntitled';
 import {
     KEY_PROVISIONING_RATE_LIMIT,
     requireGuardedCallerV2,
 } from '../security/callableGuard';
 import {
-    createFirestoreKeyProvisioningRepository,
     handleEnsureInferenceKey,
     handleRevokeInferenceKey,
     handleRotateInferenceKey,
     KeyProvisioningDeps,
 } from './keyProvisioning';
 import {
+    createDefaultKeyProvisioningDeps,
     openRouterManagementKey,
     PROVISIONER_SERVICE_ACCOUNT,
 } from './keyProvisioningRuntime';
-import { createOpenRouterManagementClient } from './openRouterKeysClient';
-import {
-    assertSecretManagerProjectId,
-    createSecretManagerUserKeyStore,
-} from './userKeyStore';
 
 const keyProvisioningCallOptions = {
     region: 'us-central1',
     serviceAccount: PROVISIONER_SERVICE_ACCOUNT,
     secrets: [openRouterManagementKey],
 };
-
-function defaultKeyProvisioningDeps(): KeyProvisioningDeps {
-    return {
-        management: createOpenRouterManagementClient({
-            managementApiKey: openRouterManagementKey.value(),
-        }),
-        secretStore: createSecretManagerUserKeyStore({
-            projectId: assertSecretManagerProjectId(process.env.GCLOUD_PROJECT),
-        }),
-        repo: createFirestoreKeyProvisioningRepository(admin.firestore()),
-        getEntitlementDocs,
-        nowMs: () => Date.now(),
-        newClaimToken: () => randomUUID(),
-    };
-}
 
 async function runKeyProvisioningCall<T>(
     req: { auth?: { uid: string } | null },
@@ -52,7 +29,7 @@ async function runKeyProvisioningCall<T>(
         unauthenticatedMessage: 'User must be logged in to manage inference keys.',
         rateLimitPolicy: KEY_PROVISIONING_RATE_LIMIT,
     });
-    return operation(uid, defaultKeyProvisioningDeps());
+    return operation(uid, createDefaultKeyProvisioningDeps());
 }
 
 export const ensureInferenceKey = onCall(keyProvisioningCallOptions, (req) =>

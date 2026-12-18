@@ -5,9 +5,10 @@ import {
     DeleteUserAccountDeps,
     deleteUserAccount,
     handleDeleteUserAccount,
+    revokeInferenceKeyForDeletion,
 } from './deleteUserAccount';
 import {
-    handleRevokeInferenceKey,
+    handleEnsureInferenceKey,
     InMemoryKeyProvisioningRepository,
     KeyProvisioningDeps,
 } from './inference/keyProvisioning';
@@ -21,8 +22,9 @@ function baseDeps(overrides: Partial<DeleteUserAccountDeps> = {}): DeleteUserAcc
         deleteStoragePrefix: async () => undefined,
         deleteShareDoc: async () => undefined,
         revokeInferenceKey: async () => 'not-provisioned',
-        recursiveDeleteUserDoc: async () => undefined,
+        markAccountDeleted: async () => undefined,
         deleteStripeCustomerMappings: async () => undefined,
+        recursiveDeleteUserDoc: async () => undefined,
         deleteRateLimitDocs: async () => undefined,
         deleteAuthUser: async () => undefined,
         ...overrides,
@@ -48,7 +50,7 @@ describe('deleteUserAccount (ENC-350)', () => {
         expect((caught as functions.https.HttpsError).code).to.equal('unauthenticated');
     });
 
-    it('deletes owned shared chats, revokes the inference key, deletes the user subtree, stripe mappings, auth user, then rate limits', async () => {
+    it('deletes owned shared chats, revokes the inference key, tombstones the account, deletes stripe mappings and the user subtree, auth user, then rate limits', async () => {
         const calls: string[] = [];
         const deps: DeleteUserAccountDeps = {
             listOwnedShareIds: async (uid) => {
@@ -65,11 +67,14 @@ describe('deleteUserAccount (ENC-350)', () => {
                 calls.push(`revokeInferenceKey:${uid}`);
                 return 'revoked';
             },
-            recursiveDeleteUserDoc: async (uid) => {
-                calls.push(`recursiveDeleteUserDoc:${uid}`);
+            markAccountDeleted: async (uid) => {
+                calls.push(`markAccountDeleted:${uid}`);
             },
             deleteStripeCustomerMappings: async (uid) => {
                 calls.push(`deleteStripeCustomerMappings:${uid}`);
+            },
+            recursiveDeleteUserDoc: async (uid) => {
+                calls.push(`recursiveDeleteUserDoc:${uid}`);
             },
             deleteRateLimitDocs: async (uid) => {
                 calls.push(`deleteRateLimitDocs:${uid}`);
@@ -93,11 +98,14 @@ describe('deleteUserAccount (ENC-350)', () => {
             'deleteStoragePrefix:shared_chat_media/share-2/',
             'deleteShareDoc:share-2',
             // Revoke must precede the recursive delete: the metadata doc it
-            // reads for the key hash lives under users/{uid}.
+            // reads for the key hash lives under users/{uid}. The tombstone
+            // and mapping deletion also precede it so webhook writes for
+            // this uid are dropped from that point on.
             'revokeInferenceKey:uid-123',
+            'markAccountDeleted:uid-123',
+            'deleteStripeCustomerMappings:uid-123',
             'deleteStoragePrefix:users/uid-123/',
             'recursiveDeleteUserDoc:uid-123',
-            'deleteStripeCustomerMappings:uid-123',
             'deleteAuthUser:uid-123',
             'deleteRateLimitDocs:uid-123',
         ]);
@@ -144,12 +152,13 @@ describe('deleteUserAccount (ENC-350)', () => {
 });
 
 describe('deleteUserAccount inference key cleanup (ENC-1043)', () => {
-    async function provisionedKeyDeps(): Promise<{
+    function makeProvisioning(): {
         provisioning: KeyProvisioningDeps;
         management: FakeManagementClient;
         secretStore: FakeSecretStore;
         repo: InMemoryKeyProvisioningRepository;
-    }> {
+        revokeVia: (uid: string) => Promise<'revoked' | 'not-provisioned'>;
+    } {
         const management = new FakeManagementClient();
         const secretStore = new FakeSecretStore();
         const repo = new InMemoryKeyProvisioningRepository();
@@ -157,64 +166,50 @@ describe('deleteUserAccount inference key cleanup (ENC-1043)', () => {
             management,
             secretStore,
             repo,
-            getEntitlementDocs: async () => ({}),
+            getEntitlementDocs: async () => ({ override: { freeAccess: true } }),
             nowMs: () => NOW_MS,
             newClaimToken: () => 'claim-token',
         };
-        // Seed an active provisioned key the same way provisioning finalizes:
-        // claim, store the secret, finalize the metadata with the hash.
-        const minted = await management.createKey({ name: 'enclave-uid-key', limitUsd: 5 });
-        await secretStore.put('uid-key', minted.hash, minted.rawKey);
-        await repo.claim('uid-key', 'claim-token', NOW_MS);
-        await repo.finalize('uid-key', 'claim-token', {
-            keyHash: minted.hash,
-            limitUsd: 5,
-            nowMs: NOW_MS,
-        });
-        return { provisioning, management, secretStore, repo };
+        return {
+            provisioning,
+            management,
+            secretStore,
+            repo,
+            revokeVia: (uid) => revokeInferenceKeyForDeletion(uid, provisioning),
+        };
     }
 
     it('revokes the provisioned key upstream and deletes its per-user secret', async () => {
-        const { provisioning, management, secretStore } = await provisionedKeyDeps();
+        const { provisioning, management, secretStore, revokeVia } = makeProvisioning();
+        // Seed through the real provisioning handler, not by hand.
+        await handleEnsureInferenceKey('uid-key', provisioning);
         const hash = [...management.infos.keys()][0];
         expect(await secretStore.get('uid-key', hash)).to.not.equal(undefined);
+        management.log.length = 0;
 
-        const deps = baseDeps({
-            revokeInferenceKey: async (uid) => {
-                const result = await handleRevokeInferenceKey(uid, provisioning);
-                return result.status;
-            },
-        });
-
-        const result = await handleDeleteUserAccount('uid-key', deps);
+        const result = await handleDeleteUserAccount(
+            'uid-key',
+            baseDeps({ revokeInferenceKey: revokeVia }),
+        );
 
         expect(result.inferenceKeyCleanup).to.equal('revoked');
         // Upstream key disabled then deleted, addressed by the stored hash.
         expect(management.patches).to.deep.equal([{ hash, patch: { disabled: true } }]);
         expect(management.infos.has(hash)).to.equal(false);
-        expect(management.log).to.include(`delete:${hash}`);
+        expect(management.log).to.deep.equal([
+            `update:${hash}:limit=undefined:disabled=true`,
+            `delete:${hash}`,
+        ]);
         // Per-user secret is gone.
         expect(await secretStore.get('uid-key', hash)).to.equal(undefined);
         expect(await secretStore.listUserKeySecrets()).to.deep.equal([]);
     });
 
     it('is a clean no-op for a user who never provisioned a key', async () => {
-        const management = new FakeManagementClient();
-        const secretStore = new FakeSecretStore();
-        const provisioning: KeyProvisioningDeps = {
-            management,
-            secretStore,
-            repo: new InMemoryKeyProvisioningRepository(),
-            getEntitlementDocs: async () => ({}),
-            nowMs: () => NOW_MS,
-            newClaimToken: () => 'claim-token',
-        };
+        const { management, secretStore, revokeVia } = makeProvisioning();
         let authDeleted = false;
         const deps = baseDeps({
-            revokeInferenceKey: async (uid) => {
-                const result = await handleRevokeInferenceKey(uid, provisioning);
-                return result.status;
-            },
+            revokeInferenceKey: revokeVia,
             deleteAuthUser: async () => {
                 authDeleted = true;
             },
@@ -234,18 +229,16 @@ describe('deleteUserAccount inference key cleanup (ENC-1043)', () => {
     });
 
     it('completes account deletion when revocation fails, leaving the orphan for the reconciler', async () => {
-        const { provisioning, management, secretStore } = await provisionedKeyDeps();
+        const { provisioning, management, secretStore, revokeVia } = makeProvisioning();
+        await handleEnsureInferenceKey('uid-key', provisioning);
         const hash = [...management.infos.keys()][0];
-        // Disable step fails with a non-404 error: handleRevokeInferenceKey
+        // Disable step fails with a non-404 error: the revoke handler
         // surfaces it instead of proceeding.
         management.updateKeyError = new Error('upstream unavailable');
 
         const calls: string[] = [];
         const deps = baseDeps({
-            revokeInferenceKey: async (uid) => {
-                const result = await handleRevokeInferenceKey(uid, provisioning);
-                return result.status;
-            },
+            revokeInferenceKey: revokeVia,
             recursiveDeleteUserDoc: async (uid) => {
                 calls.push(`recursiveDeleteUserDoc:${uid}`);
             },
@@ -275,5 +268,26 @@ describe('deleteUserAccount inference key cleanup (ENC-1043)', () => {
         // no surviving metadata doc pointing at it as active.
         expect(management.infos.has(hash)).to.equal(true);
         expect(await secretStore.get('uid-key', hash)).to.not.equal(undefined);
+    });
+
+    it('reports failed cleanup when provisioning is in flight instead of a false not-provisioned', async () => {
+        const { management, secretStore, repo, revokeVia } = makeProvisioning();
+        // A key minted + stored under a live claim, not yet finalized: the
+        // metadata reads 'provisioning', not 'active'.
+        await repo.claim('uid-prov', 'claim-token', NOW_MS);
+        const minted = await management.createKey({ name: 'enclave-uid-prov', limitUsd: 50 });
+        await secretStore.put('uid-prov', minted.hash, minted.rawKey);
+
+        const result = await handleDeleteUserAccount(
+            'uid-prov',
+            baseDeps({ revokeInferenceKey: revokeVia }),
+        );
+
+        expect(result.inferenceKeyCleanup).to.equal('failed');
+        // Nothing was touched: the minted key and its secret stay for the
+        // claim to settle or the reconciler to reap.
+        expect(management.infos.has(minted.hash)).to.equal(true);
+        expect(management.patches).to.deep.equal([]);
+        expect(await secretStore.get('uid-prov', minted.hash)).to.not.equal(undefined);
     });
 });
