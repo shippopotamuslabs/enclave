@@ -23,6 +23,7 @@ export { resolveGemmaDownloadUrl } from './models/gemmaDownloadUrl';
 export { deleteUserAccount } from './deleteUserAccount';
 export { ensureInferenceKey, rotateInferenceKey, revokeInferenceKey } from './inference/keyProvisioningCallables';
 export { inferenceProxy } from './inference/inferenceProxy';
+export { usageLedgerApi } from './inference/usageLedgerApi';
 
 admin.initializeApp();
 
