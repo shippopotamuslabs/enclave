@@ -75,20 +75,32 @@ class LoggingSecretStore extends InMemoryUserKeySecretStore {
         super();
     }
 
-    override async put(uid: string, rawKey: string): Promise<void> {
+    override async put(uid: string, keyHash: string, rawKey: string): Promise<void> {
         this.log.push('put');
         if (this.failPut) {
             throw new Error('secret put failed');
         }
-        await super.put(uid, rawKey);
+        await super.put(uid, keyHash, rawKey);
     }
 }
 
 class LoggingRepo extends InMemoryKeyProvisioningRepository {
     failUpdateHash = false;
+    failFinalize = false;
 
     constructor(private readonly log: string[]) {
         super();
+    }
+
+    override async finalize(
+        uid: string,
+        claimToken: string,
+        fields: { keyHash: string; limitUsd: number; nowMs: number },
+    ): Promise<boolean> {
+        if (this.failFinalize) {
+            throw new Error('finalize failed');
+        }
+        return super.finalize(uid, claimToken, fields);
     }
 
     override async updateHash(
@@ -154,7 +166,7 @@ describe('handleEnsureInferenceKey', () => {
         expect(result).to.deep.equal({ status: 'provisioned', limitUsd: 50 });
         expect(management.mintCount).to.equal(1);
         expect(management.log[0]).to.equal('create:enclave-alice:50');
-        expect(await secretStore.get('alice')).to.equal('sk-or-raw-1');
+        expect(await secretStore.get('alice', 'hash_1')).to.equal('sk-or-raw-1');
         const metadata = await repo.get('alice');
         expect(metadata?.status).to.equal('active');
         expect(metadata?.status === 'active' ? metadata.keyHash : undefined).to.equal('hash_1');
@@ -197,7 +209,7 @@ describe('handleEnsureInferenceKey', () => {
         await expectErrorCode(handleEnsureInferenceKey('alice', deps), 'internal');
 
         expect((await repo.get('alice'))?.status).to.not.equal('active');
-        expect(await secretStore.get('alice')).to.equal(undefined);
+        expect(await secretStore.get('alice', 'hash_1')).to.equal(undefined);
     });
 
     it('secret put failure after mint surfaces an error and never finalizes', async () => {
@@ -208,6 +220,17 @@ describe('handleEnsureInferenceKey', () => {
 
         expect(management.mintCount).to.equal(1);
         expect(management.log).to.include('delete:hash_1');
+        expect((await repo.get('alice'))?.status).to.not.equal('active');
+    });
+
+    it('finalize failure deletes the minted upstream key and its secret', async () => {
+        const { deps, management, secretStore, repo } = makeDeps({});
+        repo.failFinalize = true;
+
+        await expectErrorCode(handleEnsureInferenceKey('alice', deps), 'internal');
+
+        expect(management.log).to.include('delete:hash_1');
+        expect(await secretStore.get('alice', 'hash_1')).to.equal(undefined);
         expect((await repo.get('alice'))?.status).to.not.equal('active');
     });
 
@@ -251,7 +274,8 @@ describe('handleRotateInferenceKey', () => {
             'updateHash',
             'delete:hash_1',
         ]);
-        expect(await secretStore.get('alice')).to.equal('sk-or-raw-2');
+        expect(await secretStore.get('alice', 'hash_2')).to.equal('sk-or-raw-2');
+        expect(await secretStore.get('alice', 'hash_1')).to.equal(undefined);
         const metadata = await repo.get('alice');
         expect(metadata?.status).to.equal('active');
         expect(metadata?.status === 'active' ? metadata.keyHash : undefined).to.equal('hash_2');
@@ -263,16 +287,17 @@ describe('handleRotateInferenceKey', () => {
         await expectErrorCode(handleRotateInferenceKey('alice', deps), 'failed-precondition');
     });
 
-    it('updateHash failure after put restores the previous secret, deletes the minted key, and leaves metadata unchanged', async () => {
+    it('updateHash failure after put deletes the minted secret and key, and leaves the old secret and metadata unchanged', async () => {
         const { deps, management, secretStore, repo } = makeDeps({});
         await handleEnsureInferenceKey('alice', deps);
-        const originalRaw = await secretStore.get('alice');
+        const originalRaw = await secretStore.get('alice', 'hash_1');
         management.log.length = 0;
         repo.failUpdateHash = true;
 
         await expectErrorCode(handleRotateInferenceKey('alice', deps), 'internal');
 
-        expect(await secretStore.get('alice')).to.equal(originalRaw);
+        expect(await secretStore.get('alice', 'hash_1')).to.equal(originalRaw);
+        expect(await secretStore.get('alice', 'hash_2')).to.equal(undefined);
         expect(management.log).to.include('delete:hash_2');
         const metadata = await repo.get('alice');
         expect(metadata?.status).to.equal('active');
@@ -283,7 +308,6 @@ describe('handleRotateInferenceKey', () => {
         const management = new FakeManagementClient();
         const { deps, secretStore, repo } = makeDeps({ management });
         await handleEnsureInferenceKey('alice', deps);
-        const originalRaw = await secretStore.get('alice');
         management.log.length = 0;
         const gate = deferred();
         management.createGate = gate.promise;
@@ -302,6 +326,9 @@ describe('handleRotateInferenceKey', () => {
         const fulfilled = results.filter((r) => r.status === 'fulfilled');
         const rejected = results.filter((r) => r.status === 'rejected');
         expect(fulfilled).to.have.lengthOf(1);
+        expect((fulfilled[0] as PromiseFulfilledResult<{ status: string }>).value).to.deep.equal({
+            status: 'rotated',
+        });
         expect(rejected).to.have.lengthOf(1);
         expect((rejected[0] as PromiseRejectedResult).reason.code).to.equal('aborted');
 
@@ -311,10 +338,13 @@ describe('handleRotateInferenceKey', () => {
         expect(['hash_2', 'hash_3']).to.include(winnerHash);
         const loserHash = winnerHash === 'hash_2' ? 'hash_3' : 'hash_2';
         expect(management.log).to.include(`delete:${loserHash}`);
-        const finalRaw = await secretStore.get('alice');
-        // The loser restores its pre-mint snapshot, so the secret ends on
-        // the original key rather than the loser's minted key.
-        expect(finalRaw).to.equal(originalRaw);
+        // Hash-addressed secrets: metadata and the winner secret agree, the
+        // loser's secret is gone, and the old hash is retired exactly once.
+        const winnerRaw = winnerHash === 'hash_2' ? 'sk-or-raw-2' : 'sk-or-raw-3';
+        expect(await secretStore.get('alice', winnerHash as string)).to.equal(winnerRaw);
+        expect(await secretStore.get('alice', loserHash)).to.equal(undefined);
+        expect(management.log.filter((entry) => entry === 'delete:hash_1')).to.have.lengthOf(1);
+        expect(await secretStore.get('alice', 'hash_1')).to.equal(undefined);
         expect(management.log).to.not.include(`delete:${winnerHash}`);
     });
 });
@@ -329,7 +359,7 @@ describe('handleRevokeInferenceKey', () => {
 
         expect(result).to.deep.equal({ status: 'revoked' });
         expect(management.log).to.deep.equal(['update:hash_1:disabled=true', 'delete:hash_1']);
-        expect(await secretStore.get('alice')).to.equal(undefined);
+        expect(await secretStore.get('alice', 'hash_1')).to.equal(undefined);
         expect((await repo.get('alice'))?.status).to.equal('revoked');
     });
 
@@ -347,7 +377,7 @@ describe('handleRevokeInferenceKey', () => {
 
         expect(result).to.deep.equal({ status: 'revoked' });
         expect(management.log).to.deep.equal(['update:hash_1:disabled=true', 'delete:hash_1']);
-        expect(await secretStore.get('alice')).to.equal(undefined);
+        expect(await secretStore.get('alice', 'hash_1')).to.equal(undefined);
         expect((await repo.get('alice'))?.status).to.equal('revoked');
     });
 
@@ -382,7 +412,7 @@ describe('handleRevokeInferenceKey', () => {
 
         expect(result).to.deep.equal({ status: 'provisioned', limitUsd: 50 });
         expect(management.mintCount).to.equal(2);
-        expect(await secretStore.get('alice')).to.equal('sk-or-raw-2');
+        expect(await secretStore.get('alice', 'hash_2')).to.equal('sk-or-raw-2');
         const finalMetadata = await repo.get('alice');
         expect(finalMetadata?.status === 'active' ? finalMetadata.keyHash : undefined).to.equal('hash_2');
     });

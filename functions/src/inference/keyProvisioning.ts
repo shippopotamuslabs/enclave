@@ -16,7 +16,7 @@ const HttpsError = functions.https.HttpsError;
  *
  * Entitled users get one OpenRouter key minted through the Management API
  * (limit = plan allowance, monthly reset). The raw key lives only in Secret
- * Manager (`openrouter-key-<uid>`); Firestore users/{uid}/inferenceKey/openrouter
+ * Manager (`openrouter-key-<uid>-<keyHash>`); Firestore users/{uid}/inferenceKey/openrouter
  * carries hash-only metadata behind a client-denied rule. Provisioning runs
  * as the least-privilege `enclave-key-provisioner` service account so only
  * that identity can read the management key secret and write user secrets.
@@ -282,6 +282,23 @@ async function resolveEntitledAllowance(
     return resolved;
 }
 
+async function cleanupMintedKey(
+    uid: string,
+    hash: string,
+    deps: Pick<KeyProvisioningDeps, 'management' | 'secretStore'>,
+): Promise<void> {
+    try {
+        await deps.management.deleteKey(hash);
+    } catch {
+        logger.warn('key provisioning: minted key cleanup failed', { uid });
+    }
+    try {
+        await deps.secretStore.delete(uid, hash);
+    } catch {
+        logger.warn('key provisioning: minted secret cleanup failed', { uid });
+    }
+}
+
 async function mintAndStore(
     uid: string,
     limitUsd: number,
@@ -292,13 +309,9 @@ async function mintAndStore(
         limitUsd,
     });
     try {
-        await deps.secretStore.put(uid, minted.rawKey);
+        await deps.secretStore.put(uid, minted.hash, minted.rawKey);
     } catch (error) {
-        try {
-            await deps.management.deleteKey(minted.hash);
-        } catch {
-            logger.warn('key provisioning: minted key cleanup failed after secret store failure', { uid });
-        }
+        await cleanupMintedKey(uid, minted.hash, deps);
         throw error;
     }
     return minted;
@@ -351,11 +364,7 @@ export async function handleEnsureInferenceKey(
         finalized = false;
     }
     if (!finalized) {
-        try {
-            await deps.management.deleteKey(minted.hash);
-        } catch {
-            logger.warn('key provisioning: finalize failed and minted key cleanup failed', { uid });
-        }
+        await cleanupMintedKey(uid, minted.hash, deps);
         throw new HttpsError('internal', PROVISIONING_FAILED_MESSAGE);
     }
 
@@ -375,34 +384,12 @@ export async function handleRotateInferenceKey(
     }
     const oldHash = metadata.keyHash;
 
-    let previousRaw: string | undefined;
-    try {
-        previousRaw = await deps.secretStore.get(uid);
-    } catch {
-        throw new HttpsError('internal', ROTATION_FAILED_MESSAGE);
-    }
-
     let minted: { rawKey: string; hash: string };
     try {
         minted = await mintAndStore(uid, resolved.allowanceUsd, deps);
     } catch {
         throw new HttpsError('internal', ROTATION_FAILED_MESSAGE);
     }
-
-    const restoreAfterFailedRotate = async (): Promise<void> => {
-        if (previousRaw !== undefined) {
-            try {
-                await deps.secretStore.put(uid, previousRaw);
-            } catch {
-                logger.warn('key rotation: previous secret restore failed', { uid });
-            }
-        }
-        try {
-            await deps.management.deleteKey(minted.hash);
-        } catch {
-            logger.warn('key rotation: minted key cleanup failed after failed rotation', { uid });
-        }
-    };
 
     let updated: boolean;
     try {
@@ -414,11 +401,11 @@ export async function handleRotateInferenceKey(
             deps.nowMs(),
         );
     } catch {
-        await restoreAfterFailedRotate();
+        await cleanupMintedKey(uid, minted.hash, deps);
         throw new HttpsError('internal', ROTATION_FAILED_MESSAGE);
     }
     if (!updated) {
-        await restoreAfterFailedRotate();
+        await cleanupMintedKey(uid, minted.hash, deps);
         throw new HttpsError('aborted', 'Key rotation already in progress. Please try again shortly.');
     }
 
@@ -426,6 +413,12 @@ export async function handleRotateInferenceKey(
         await deps.management.deleteKey(oldHash);
     } catch {
         logger.warn('key rotation: old key delete failed; replacement is active', { uid });
+    }
+    try {
+        // A stranded old secret is unreferenced; the ENC-1016 sweep recovers it.
+        await deps.secretStore.delete(uid, oldHash);
+    } catch {
+        logger.warn('key rotation: old secret delete failed; replacement is active', { uid });
     }
     logger.info('key rotation: inference key rotated', { uid });
     return { status: 'rotated' };
@@ -455,7 +448,7 @@ export async function handleRevokeInferenceKey(
         logger.warn('key revocation: upstream delete failed after disable', { uid });
     }
     try {
-        await deps.secretStore.delete(uid);
+        await deps.secretStore.delete(uid, hash);
     } catch {
         logger.warn('key revocation: secret delete failed', { uid });
     }
