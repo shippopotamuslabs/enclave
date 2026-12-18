@@ -426,8 +426,15 @@ export async function handleInferenceProxyRequest(
         const estimatedMicroUsd = estimateTokensRequestMicroUsd({
             model: validated.catalogModel,
             messages: callerBody?.messages,
-            maxCompletionTokens:
-                callerBody?.max_tokens ?? callerBody?.max_completion_tokens,
+            maxCompletionTokens: callerBody?.max_completion_tokens,
+            maxTokens: callerBody?.max_tokens,
+            reasoningMaxTokens: isRecord(callerBody?.reasoning)
+                ? callerBody.reasoning.max_tokens
+                : undefined,
+            n: callerBody?.n,
+            tools: callerBody?.tools,
+            toolChoice: callerBody?.tool_choice,
+            responseFormat: callerBody?.response_format,
         });
         let reserveResult;
         try {
