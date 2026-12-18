@@ -61,9 +61,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.shareIn
@@ -388,59 +390,52 @@ class ChatViewModel
                 chatInputCoordinator.onModeChange(ChatModeMapper.run { persistedMode.toUi() })
             }
 
-            viewModelScope.launch {
-                activeChatIdFlow.collect { chatId ->
+            activeChatIdFlow
+                .onEach { chatId ->
                     chatShareCoordinator.onActiveChatChanged(chatId)
-                }
-            }
+                }.launchIn(viewModelScope)
 
-            viewModelScope.launch {
-                inferenceOrchestrator.promptTooLargeFailures.collect { failure ->
+            inferenceOrchestrator.promptTooLargeFailures
+                .onEach { failure ->
                     chatInputCoordinator.onInputChange(failure.prompt)
                     _chatErrorMessages.send(R.string.chat_prompt_too_large)
-                }
-            }
+                }.launchIn(viewModelScope)
 
-            viewModelScope.launch {
-                inferenceOrchestrator.messageNotSavedFailures.collect {
+            inferenceOrchestrator.messageNotSavedFailures
+                .onEach {
                     _chatErrorMessages.send(R.string.chat_response_not_saved)
-                }
-            }
+                }.launchIn(viewModelScope)
 
-            viewModelScope.launch {
-                combine(
-                    dbMessagesFlow,
-                    inferenceOrchestrator.optimisticUserMessage,
-                ) { dbMessages, optimisticUserMessage ->
-                    optimisticUserMessage != null &&
-                        dbMessages.any { message -> message.id == optimisticUserMessage.id }
-                }.distinctUntilChanged()
-                    .collect { optimisticConfirmedInDb ->
-                        if (optimisticConfirmedInDb) {
-                            inferenceOrchestrator.clearOptimisticUser()
-                        }
+            combine(
+                dbMessagesFlow,
+                inferenceOrchestrator.optimisticUserMessage,
+            ) { dbMessages, optimisticUserMessage ->
+                optimisticUserMessage != null &&
+                    dbMessages.any { message -> message.id == optimisticUserMessage.id }
+            }.distinctUntilChanged()
+                .onEach { optimisticConfirmedInDb ->
+                    if (optimisticConfirmedInDb) {
+                        inferenceOrchestrator.clearOptimisticUser()
                     }
-            }
+                }.launchIn(viewModelScope)
 
-            viewModelScope.launch {
-                combine(
-                    reduceResultFlow,
-                    mergedDbMessagesFlow,
-                    activeTurnSnapshotStateFlow,
-                ) { reduceResult, dbMessages, snapshotState ->
-                    Triple(reduceResult, dbMessages, snapshotState)
-                }.collect { (reduceResult, dbMessages, snapshotState) ->
-                    reduceResult.acknowledgedTurnKey?.let { key ->
-                        maybeAcknowledgeCompletedTurn(
-                            key = key,
-                            dbMessages = dbMessages,
-                            activeSnapshot = snapshotState.snapshot,
-                            acknowledgedTurnKeys = inferenceOrchestrator.acknowledgedTurnKeys.value,
-                            onAcknowledge = inferenceOrchestrator::acknowledgeTurn,
-                        )
-                    }
+            combine(
+                reduceResultFlow,
+                mergedDbMessagesFlow,
+                activeTurnSnapshotStateFlow,
+            ) { reduceResult, dbMessages, snapshotState ->
+                Triple(reduceResult, dbMessages, snapshotState)
+            }.onEach { (reduceResult, dbMessages, snapshotState) ->
+                reduceResult.acknowledgedTurnKey?.let { key ->
+                    maybeAcknowledgeCompletedTurn(
+                        key = key,
+                        dbMessages = dbMessages,
+                        activeSnapshot = snapshotState.snapshot,
+                        acknowledgedTurnKeys = inferenceOrchestrator.acknowledgedTurnKeys.value,
+                        onAcknowledge = inferenceOrchestrator::acknowledgeTurn,
+                    )
                 }
-            }
+            }.launchIn(viewModelScope)
 
             speechInputCoordinator.observeResults(viewModelScope) { text ->
                 chatInputCoordinator.onInputChange(text)
