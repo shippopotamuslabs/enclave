@@ -1,5 +1,4 @@
 import * as admin from 'firebase-admin';
-import { defineSecret } from 'firebase-functions/params';
 import { onCall } from 'firebase-functions/v2/https';
 import { randomUUID } from 'node:crypto';
 import { getEntitlementDocs } from '../entitlement/assertEntitled';
@@ -14,16 +13,15 @@ import {
     handleRotateInferenceKey,
     KeyProvisioningDeps,
 } from './keyProvisioning';
+import {
+    openRouterManagementKey,
+    PROVISIONER_SERVICE_ACCOUNT,
+} from './keyProvisioningRuntime';
 import { createOpenRouterManagementClient } from './openRouterKeysClient';
 import {
     assertSecretManagerProjectId,
     createSecretManagerUserKeyStore,
 } from './userKeyStore';
-
-export const PROVISIONER_SERVICE_ACCOUNT =
-    'enclave-key-provisioner@enclave-497101.iam.gserviceaccount.com';
-
-export const openRouterManagementKey = defineSecret('OPENROUTER_MANAGEMENT_API_KEY');
 
 const keyProvisioningCallOptions = {
     region: 'us-central1',

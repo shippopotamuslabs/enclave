@@ -1,130 +1,28 @@
 import { expect } from 'chai';
 import 'mocha';
 import { EntitlementDocs } from '../entitlement/assertEntitled';
+import { FakeManagementClient, FakeSecretStore } from './inferenceTestFakes';
 import {
     CLAIM_TTL_MS,
+    enclaveKeyName,
     InMemoryKeyProvisioningRepository,
+    parseEnclaveKeyName,
+    ProvisionedUser,
 } from './keyProvisioning';
 import {
     KeyReconciliationDeps,
-    ProvisionedUser,
     runKeyReconciliation,
-    uidFromEnclaveKeyName,
 } from './keyReconciliation';
 import {
     OpenRouterKeyInfo,
-    OpenRouterKeySummary,
-    OpenRouterManagementClient,
     OpenRouterManagementError,
 } from './openRouterKeysClient';
 import { UsageSummary } from './usageLedger';
-import {
-    openRouterUserSecretId,
-    parseOpenRouterUserSecretId,
-    UserKeySecretStore,
-    UserKeySecretSummary,
-} from './userKeyStore';
 
 const NOW_MS = Date.UTC(2026, 11, 17, 12, 0, 0);
 const MONTH_PERIOD_KEY = 'm_2026-12';
 const FREE_ACCESS_DOCS: EntitlementDocs = { override: { freeAccess: true } };
 const HOUR_MS = 60 * 60 * 1000;
-
-class FakeManagementClient implements OpenRouterManagementClient {
-    infos = new Map<string, OpenRouterKeyInfo>();
-    infoErrors = new Map<string, Error>();
-    upstreamKeys: OpenRouterKeySummary[] = [];
-    patches: { hash: string; patch: { limitUsd?: number; disabled?: boolean } }[] = [];
-    listKeysError: Error | undefined;
-
-    constructor(private readonly log: string[]) {}
-
-    async createKey(): Promise<{ rawKey: string; hash: string }> {
-        throw new Error('not used in reconciliation');
-    }
-
-    async getKeyInfo(hash: string): Promise<OpenRouterKeyInfo> {
-        this.log.push(`getKeyInfo:${hash}`);
-        const error = this.infoErrors.get(hash);
-        if (error) {
-            throw error;
-        }
-        const info = this.infos.get(hash);
-        if (!info) {
-            throw new OpenRouterManagementError(
-                'OpenRouter management request failed (status 404).',
-                404,
-            );
-        }
-        return info;
-    }
-
-    async listKeys(): Promise<OpenRouterKeySummary[]> {
-        if (this.listKeysError) {
-            throw this.listKeysError;
-        }
-        return this.upstreamKeys.map((key) => ({ ...key }));
-    }
-
-    async updateKey(
-        hash: string,
-        patch: { limitUsd?: number; disabled?: boolean },
-    ): Promise<void> {
-        this.patches.push({ hash, patch });
-        this.log.push(`update:${hash}:limit=${String(patch.limitUsd)}:disabled=${String(patch.disabled)}`);
-    }
-
-    async deleteKey(hash: string): Promise<void> {
-        this.log.push(`delete:${hash}`);
-        this.infos.delete(hash);
-        this.upstreamKeys = this.upstreamKeys.filter((key) => key.hash !== hash);
-    }
-}
-
-class FakeSecretStore implements UserKeySecretStore {
-    private readonly entries = new Map<
-        string,
-        { rawKey: string; createTimeMillis?: number }
-    >();
-
-    constructor(private readonly log: string[]) {}
-
-    seed(uid: string, keyHash: string, createTimeMillis?: number): void {
-        this.entries.set(openRouterUserSecretId(uid, keyHash), {
-            rawKey: 'sk-or-raw',
-            ...(createTimeMillis !== undefined ? { createTimeMillis } : {}),
-        });
-    }
-
-    async get(uid: string, keyHash: string): Promise<string | undefined> {
-        return this.entries.get(openRouterUserSecretId(uid, keyHash))?.rawKey;
-    }
-
-    async put(uid: string, keyHash: string, rawKey: string): Promise<void> {
-        this.entries.set(openRouterUserSecretId(uid, keyHash), { rawKey });
-    }
-
-    async delete(uid: string, keyHash: string): Promise<void> {
-        this.log.push(`secret-delete:${uid}:${keyHash}`);
-        this.entries.delete(openRouterUserSecretId(uid, keyHash));
-    }
-
-    async listUserKeySecrets(): Promise<UserKeySecretSummary[]> {
-        const summaries: UserKeySecretSummary[] = [];
-        for (const [secretId, entry] of this.entries) {
-            const parsed = parseOpenRouterUserSecretId(secretId);
-            if (!parsed) {
-                continue;
-            }
-            const summary: UserKeySecretSummary = { ...parsed };
-            if (entry.createTimeMillis !== undefined) {
-                summary.createTimeMillis = entry.createTimeMillis;
-            }
-            summaries.push(summary);
-        }
-        return summaries;
-    }
-}
 
 function ledgerSummary(settledTokensMicroUsd: number): UsageSummary {
     return {
@@ -157,11 +55,10 @@ interface Harness {
     repo: InMemoryKeyProvisioningRepository;
     log: string[];
     ledgerCalls: string[];
-    requestedLimits: number[];
 }
 
 function makeHarness(options: {
-    provisioned: ProvisionedUser[];
+    provisioned?: ProvisionedUser[];
     docsByUid?: Record<string, EntitlementDocs>;
     ledgerByKey?: Record<string, UsageSummary | undefined>;
     repo?: InMemoryKeyProvisioningRepository;
@@ -171,17 +68,20 @@ function makeHarness(options: {
     const secretStore = new FakeSecretStore(log);
     const repo = options.repo ?? new InMemoryKeyProvisioningRepository();
     const ledgerCalls: string[] = [];
-    const requestedLimits: number[] = [];
+    // Entries passed here are the listing the sweep sees; tests that seed
+    // the repo directly (e.g. the 250-user sweep) omit this and use the
+    // repository's own listProvisioned.
+    const provisionedEntries = options.provisioned;
+    if (provisionedEntries) {
+        repo.listProvisioned = async () =>
+            provisionedEntries.map((entry) => ({ uid: entry.uid, metadata: { ...entry.metadata } }));
+    }
     const docsByUid = options.docsByUid ?? {};
     const ledgerByKey = options.ledgerByKey ?? {};
     const deps: KeyReconciliationDeps = {
         management,
         secretStore,
         repo,
-        listProvisioned: async (limit) => {
-            requestedLimits.push(limit);
-            return options.provisioned.slice(0, limit);
-        },
         getEntitlementDocs: async (uid) => docsByUid[uid] ?? FREE_ACCESS_DOCS,
         getLedgerSummary: async (uid, periodKey) => {
             ledgerCalls.push(`${uid}/${periodKey}`);
@@ -190,7 +90,7 @@ function makeHarness(options: {
         nowMs: () => NOW_MS,
         newClaimToken: () => 'sweep-claim',
     };
-    return { deps, management, secretStore, repo, log, ledgerCalls, requestedLimits };
+    return { deps, management, secretStore, repo, log, ledgerCalls };
 }
 
 function activeEntry(uid: string, keyHash: string): ProvisionedUser {
@@ -211,12 +111,17 @@ function keyInfo(hash: string, overrides: Partial<OpenRouterKeyInfo> = {}): Open
     };
 }
 
-describe('uidFromEnclaveKeyName', () => {
+describe('parseEnclaveKeyName', () => {
     it('extracts the uid from enclave-<uid> and rejects other names', () => {
-        expect(uidFromEnclaveKeyName('enclave-alice')).to.equal('alice');
-        expect(uidFromEnclaveKeyName('enclave-')).to.equal(undefined);
-        expect(uidFromEnclaveKeyName('someone-elses-key')).to.equal(undefined);
-        expect(uidFromEnclaveKeyName(undefined)).to.equal(undefined);
+        expect(parseEnclaveKeyName('enclave-alice')).to.equal('alice');
+        expect(parseEnclaveKeyName('enclave-')).to.equal(undefined);
+        expect(parseEnclaveKeyName('someone-elses-key')).to.equal(undefined);
+        expect(parseEnclaveKeyName(undefined)).to.equal(undefined);
+    });
+
+    it('round-trips enclaveKeyName', () => {
+        expect(enclaveKeyName('alice')).to.equal('enclave-alice');
+        expect(parseEnclaveKeyName(enclaveKeyName('user-123'))).to.equal('user-123');
     });
 });
 
@@ -242,6 +147,7 @@ describe('runKeyReconciliation per-user checks', () => {
             driftWarnings: 0,
             capPins: 0,
             missingUpstream: 0,
+            disabledUpstream: 0,
             orphanKeysDeleted: 0,
             orphanSecretsDeleted: 0,
             failures: 0,
@@ -470,6 +376,58 @@ describe('runKeyReconciliation per-user checks', () => {
         expect(await secretStore.get('alice', 'hashA')).to.equal('sk-or-raw');
     });
 
+    it('entitled Stripe user without a finite expiry is never torn down', async () => {
+        const repo = new InMemoryKeyProvisioningRepository();
+        await seedActive(repo, 'alice', 'hashA');
+        const stripeNoExpiry: EntitlementDocs = {
+            stripe: { active: true, stripeCustomerId: 'cus_1', stripeSubscriptionId: 'sub_1' },
+        };
+        const { deps, management, secretStore, log } = makeHarness({
+            provisioned: [activeEntry('alice', 'hashA')],
+            docsByUid: { alice: stripeNoExpiry },
+            repo,
+        });
+        management.infos.set('hashA', keyInfo('hashA'));
+        secretStore.seed('alice', 'hashA', NOW_MS - 2 * HOUR_MS);
+
+        const summary = await runKeyReconciliation(deps);
+
+        expect(summary.failures).to.equal(1);
+        expect(summary.tornDown).to.equal(0);
+        expect(summary.limitPatched).to.equal(0);
+        expect(management.patches).to.deep.equal([]);
+        expect(log.filter((entry) => entry.startsWith('delete:'))).to.deep.equal([]);
+        expect(log.filter((entry) => entry.startsWith('secret-delete:'))).to.deep.equal([]);
+        expect((await repo.get('alice'))?.status).to.equal('active');
+        expect(await secretStore.get('alice', 'hashA')).to.equal('sk-or-raw');
+    });
+
+    it('disabled upstream key is counted and left alone (no patch, no drift/cap-pin)', async () => {
+        const repo = new InMemoryKeyProvisioningRepository();
+        await seedActive(repo, 'alice', 'hashA');
+        const { deps, management, secretStore } = makeHarness({
+            provisioned: [activeEntry('alice', 'hashA')],
+            ledgerByKey: { [`alice/${MONTH_PERIOD_KEY}`]: ledgerSummary(0) },
+            repo,
+        });
+        management.infos.set(
+            'hashA',
+            keyInfo('hashA', { limitUsd: 20, disabled: true, usageMonthlyMicroUsd: 49_500_000 }),
+        );
+        secretStore.seed('alice', 'hashA', NOW_MS - 2 * HOUR_MS);
+
+        const summary = await runKeyReconciliation(deps);
+
+        expect(summary.disabledUpstream).to.equal(1);
+        expect(summary.limitPatched).to.equal(0);
+        expect(summary.driftWarnings).to.equal(0);
+        expect(summary.capPins).to.equal(0);
+        expect(summary.failures).to.equal(0);
+        expect(management.patches).to.deep.equal([]);
+        expect((await repo.get('alice'))?.status).to.equal('active');
+        expect(await secretStore.get('alice', 'hashA')).to.equal('sk-or-raw');
+    });
+
     it('revoked users and stale provisioning claims are skipped without upstream calls', async () => {
         const repo = new InMemoryKeyProvisioningRepository();
         await seedActive(repo, 'alice', 'hashA');
@@ -524,19 +482,16 @@ describe('runKeyReconciliation per-user checks', () => {
         expect(summary.failures).to.equal(1);
     });
 
-    it('batch cap is requested from the provisioned listing (200)', async () => {
+    it('sweep checks every provisioned user via the repository listing (250 users)', async () => {
         const repo = new InMemoryKeyProvisioningRepository();
-        const provisioned: ProvisionedUser[] = [];
         for (let i = 0; i < 250; i += 1) {
-            const uid = `user${i}`;
-            provisioned.push(activeEntry(uid, `hash${i}`));
+            await seedActive(repo, `user${i}`, `hash${i}`);
         }
-        const { deps, requestedLimits } = makeHarness({ provisioned, repo });
+        const { deps } = makeHarness({ repo });
 
         const summary = await runKeyReconciliation(deps);
 
-        expect(requestedLimits).to.deep.equal([200]);
-        expect(summary.checked).to.equal(200);
+        expect(summary.checked).to.equal(250);
     });
 });
 
@@ -639,7 +594,7 @@ describe('runKeyReconciliation orphan reaping', () => {
         expect(management.upstreamKeys).to.have.lengthOf(2);
     });
 
-    it('a failing listKeys skips orphan reaping, counts one failure, and still finishes per-user checks', async () => {
+    it('a failing listKeys counts one failure but orphan secrets are still reaped', async () => {
         const repo = new InMemoryKeyProvisioningRepository();
         await seedActive(repo, 'alice', 'hashA');
         const { deps, management, secretStore } = makeHarness({
@@ -658,7 +613,7 @@ describe('runKeyReconciliation orphan reaping', () => {
 
         expect(summary.checked).to.equal(1);
         expect(summary.failures).to.equal(1);
-        expect(summary.orphanSecretsDeleted).to.equal(0);
-        expect(await secretStore.get('ghost', 'secretHash')).to.equal('sk-or-raw');
+        expect(summary.orphanSecretsDeleted).to.equal(1);
+        expect(await secretStore.get('ghost', 'secretHash')).to.equal(undefined);
     });
 });

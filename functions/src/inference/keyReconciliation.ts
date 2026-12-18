@@ -2,31 +2,34 @@ import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { randomUUID } from 'node:crypto';
-import { EntitlementDocs, getEntitlementDocs } from '../entitlement/assertEntitled';
+import {
+    getEntitlementDocs,
+    isEntitledFromDocs,
+} from '../entitlement/assertEntitled';
 import {
     CLAIM_TTL_MS,
     createFirestoreKeyProvisioningRepository,
     handleRevokeInferenceKey,
-    KeyProvisioningRepository,
-    parseProvisioningMetadata,
+    KeyProvisioningDeps,
+    parseEnclaveKeyName,
+    ProvisionedUser,
     ProvisioningMetadata,
 } from './keyProvisioning';
 import {
     openRouterManagementKey,
     PROVISIONER_SERVICE_ACCOUNT,
-} from './keyProvisioningCallables';
+} from './keyProvisioningRuntime';
 import {
     createOpenRouterManagementClient,
+    managementErrorStatus,
     OpenRouterKeyInfo,
-    OpenRouterManagementClient,
 } from './openRouterKeysClient';
 import { resolveAllowance } from './plans';
 import {
     assertSecretManagerProjectId,
     createSecretManagerUserKeyStore,
-    UserKeySecretStore,
 } from './userKeyStore';
-import { UsageSummary } from './usageLedger';
+import { UsageSummary, usdToMicro } from './usageLedger';
 import { createFirestoreUsageLedgerRepository } from './usageLedgerFirestore';
 
 /**
@@ -39,36 +42,24 @@ import { createFirestoreUsageLedgerRepository } from './usageLedgerFirestore';
  * deleteUserAccount recurses Firestore only) are deleted only past a
  * one-hour grace age; unknown ages are warned about, never acted on.
  * Fail closed everywhere: unparseable money data skips the user with an
- * error log, never an action on a guess. No auto-remint: a key deleted
+ * error log, never an action on a guess. The provisioned-user listing pages
+ * through all metadata docs in the repository (no caller-side batch cap).
+ * No auto-remint: a key deleted
  * upstream out-of-band stays unusable until the user rotates manually
  * (handleEnsureInferenceKey returns already-provisioned for active
  * metadata without consulting upstream, so it cannot heal this).
  */
 
-export const RECONCILIATION_BATCH_LIMIT = 200;
 export const ORPHAN_MIN_AGE_MS = 60 * 60 * 1000;
 const LIMIT_TOLERANCE_USD = 0.01;
 const DRIFT_FLOOR_MICRO_USD = 1_000_000;
 const DRIFT_ALLOWANCE_FRACTION = 0.1;
 const CAP_PIN_LIMIT_FRACTION = 0.99;
 const CAP_PIN_LEDGER_FRACTION = 0.8;
-const MICRO_USD_PER_USD = 1_000_000;
 
-export interface ProvisionedUser {
-    uid: string;
-    metadata: ProvisioningMetadata;
-}
-
-export interface KeyReconciliationDeps {
-    management: OpenRouterManagementClient;
-    secretStore: UserKeySecretStore;
-    repo: KeyProvisioningRepository;
-    listProvisioned(limit: number): Promise<ProvisionedUser[]>;
-    getEntitlementDocs(uid: string): Promise<EntitlementDocs>;
+export type KeyReconciliationDeps = KeyProvisioningDeps & {
     getLedgerSummary(uid: string, periodKey: string): Promise<UsageSummary | undefined>;
-    nowMs(): number;
-    newClaimToken(): string;
-}
+};
 
 export interface KeyReconciliationSummary {
     checked: number;
@@ -77,32 +68,14 @@ export interface KeyReconciliationSummary {
     driftWarnings: number;
     capPins: number;
     missingUpstream: number;
+    disabledUpstream: number;
     orphanKeysDeleted: number;
     orphanSecretsDeleted: number;
     failures: number;
 }
 
-/** Minted key names are `enclave-<uid>` (keyProvisioning.mintAndStore). */
-export function uidFromEnclaveKeyName(name: string | undefined): string | undefined {
-    if (!name || !name.startsWith('enclave-')) {
-        return undefined;
-    }
-    const uid = name.slice('enclave-'.length);
-    if (uid.length === 0 || uid.includes('/') || /\s/.test(uid)) {
-        return undefined;
-    }
-    return uid;
-}
-
 function hashSuffix(hash: string): string {
     return hash.slice(-8);
-}
-
-function isNotFound(error: unknown): boolean {
-    if (error !== null && typeof error === 'object' && 'status' in error) {
-        return (error as { status?: unknown }).status === 404;
-    }
-    return false;
 }
 
 function isOlderThan(ageBaseMillis: number | undefined, nowMs: number, minAgeMs: number): boolean {
@@ -129,20 +102,12 @@ async function reconcileUser(
 
     const hash = metadata.keyHash;
     const docs = await deps.getEntitlementDocs(uid);
-    const resolved = resolveAllowance(docs, nowMs);
-    if (!resolved) {
+    if (!isEntitledFromDocs(docs, nowMs)) {
         logger.info('key reconciliation: tearing down key for unentitled user', {
             uid,
             reason: 'entitlement-lost',
         });
-        const result = await handleRevokeInferenceKey(uid, {
-            management: deps.management,
-            secretStore: deps.secretStore,
-            repo: deps.repo,
-            getEntitlementDocs: deps.getEntitlementDocs,
-            nowMs: deps.nowMs,
-            newClaimToken: deps.newClaimToken,
-        });
+        const result = await handleRevokeInferenceKey(uid, deps);
         if (result.status === 'revoked') {
             summary.tornDown += 1;
             // Orphan phases must not treat the torn-down hash as active
@@ -151,12 +116,23 @@ async function reconcileUser(
         }
         return;
     }
+    const resolved = resolveAllowance(docs, nowMs);
+    if (!resolved) {
+        // Entitled per isEntitledFromDocs (e.g. Stripe doc without a finite
+        // expiry) but no allowance resolves: never tear down on a guess.
+        summary.failures += 1;
+        logger.warn('key reconciliation: entitled user has no resolvable allowance', {
+            uid,
+            reason: 'entitled-but-no-allowance',
+        });
+        return;
+    }
 
     let info: OpenRouterKeyInfo;
     try {
         info = await deps.management.getKeyInfo(hash);
     } catch (error) {
-        if (isNotFound(error)) {
+        if (managementErrorStatus(error) === 404) {
             summary.missingUpstream += 1;
             logger.error(
                 'key reconciliation: active metadata but key missing upstream; manual rotate needed',
@@ -167,6 +143,15 @@ async function reconcileUser(
         throw error;
     }
 
+    if (info.disabled) {
+        summary.disabledUpstream += 1;
+        logger.error(
+            'key reconciliation: active metadata but upstream key disabled; manual rotate needed',
+            { uid, hashSuffix: hashSuffix(hash) },
+        );
+        return;
+    }
+
     if (
         info.limitUsd === null ||
         Math.abs(info.limitUsd - resolved.allowanceUsd) > LIMIT_TOLERANCE_USD
@@ -175,7 +160,7 @@ async function reconcileUser(
         summary.limitPatched += 1;
     }
 
-    const allowanceMicroUsd = Math.round(resolved.allowanceUsd * MICRO_USD_PER_USD);
+    const allowanceMicroUsd = usdToMicro(resolved.allowanceUsd);
     if (!resolved.periodKey.startsWith('m_')) {
         logger.info('key reconciliation: drift check skipped for non-monthly period', {
             uid,
@@ -200,9 +185,7 @@ async function reconcileUser(
         });
     }
     const limitMicroUsd =
-        info.limitUsd !== null
-            ? Math.round(info.limitUsd * MICRO_USD_PER_USD)
-            : allowanceMicroUsd;
+        info.limitUsd !== null ? usdToMicro(info.limitUsd) : allowanceMicroUsd;
     if (
         limitMicroUsd > 0 &&
         info.usageMonthlyMicroUsd >= CAP_PIN_LIMIT_FRACTION * limitMicroUsd &&
@@ -247,46 +230,80 @@ function isActiveHash(
     return metadata?.status === 'active' && metadata.keyHash === hash;
 }
 
+interface OrphanSweep<T> {
+    uidOf(item: T): string | undefined;
+    hashOf(item: T): string;
+    ageOf(item: T): number | undefined;
+    deleteItem(item: T): Promise<void>;
+    counter: 'orphanKeysDeleted' | 'orphanSecretsDeleted';
+    tooYoungMessage: string;
+    deletingMessage: string;
+    deletingReason: string;
+    failureMessage: string;
+}
+
+async function reapOrphans<T>(
+    items: readonly T[],
+    deps: KeyReconciliationDeps,
+    summary: KeyReconciliationSummary,
+    cache: Map<string, ProvisioningMetadata | undefined>,
+    sweep: OrphanSweep<T>,
+): Promise<void> {
+    const nowMs = deps.nowMs();
+    for (const item of items) {
+        const uid = sweep.uidOf(item);
+        if (!uid) {
+            continue;
+        }
+        const hash = sweep.hashOf(item);
+        try {
+            const metadata = await lookupMetadata(uid, cache, deps);
+            if (isActiveHash(metadata, hash)) {
+                continue;
+            }
+            const ageMillis = sweep.ageOf(item);
+            if (!isOlderThan(ageMillis, nowMs, ORPHAN_MIN_AGE_MS)) {
+                logger.warn(sweep.tooYoungMessage, {
+                    uid,
+                    hashSuffix: hashSuffix(hash),
+                    reason: ageMillis === undefined ? 'age-unknown' : 'too-young',
+                });
+                continue;
+            }
+            logger.info(sweep.deletingMessage, {
+                uid,
+                hashSuffix: hashSuffix(hash),
+                reason: sweep.deletingReason,
+            });
+            await sweep.deleteItem(item);
+            summary[sweep.counter] += 1;
+        } catch {
+            summary.failures += 1;
+            logger.error(sweep.failureMessage, {
+                uid,
+                hashSuffix: hashSuffix(hash),
+            });
+        }
+    }
+}
+
 async function reapOrphanKeys(
     deps: KeyReconciliationDeps,
     summary: KeyReconciliationSummary,
     cache: Map<string, ProvisioningMetadata | undefined>,
 ): Promise<void> {
     const keys = await deps.management.listKeys();
-    const nowMs = deps.nowMs();
-    for (const key of keys) {
-        const uid = uidFromEnclaveKeyName(key.name);
-        if (!uid) {
-            continue;
-        }
-        try {
-            const metadata = await lookupMetadata(uid, cache, deps);
-            if (isActiveHash(metadata, key.hash)) {
-                continue;
-            }
-            if (!isOlderThan(key.createdAtMillis, nowMs, ORPHAN_MIN_AGE_MS)) {
-                logger.warn('key reconciliation: orphan key not old enough to delete', {
-                    uid,
-                    hashSuffix: hashSuffix(key.hash),
-                    reason: key.createdAtMillis === undefined ? 'age-unknown' : 'too-young',
-                });
-                continue;
-            }
-            logger.info('key reconciliation: deleting orphan upstream key', {
-                uid,
-                hashSuffix: hashSuffix(key.hash),
-                reason: 'orphan-upstream-key',
-            });
-            await deps.management.deleteKey(key.hash);
-            summary.orphanKeysDeleted += 1;
-        } catch {
-            summary.failures += 1;
-            logger.error('key reconciliation: failed to reap orphan upstream key', {
-                uid,
-                hashSuffix: hashSuffix(key.hash),
-            });
-        }
-    }
+    await reapOrphans(keys, deps, summary, cache, {
+        uidOf: (key) => parseEnclaveKeyName(key.name),
+        hashOf: (key) => key.hash,
+        ageOf: (key) => key.createdAtMillis,
+        deleteItem: (key) => deps.management.deleteKey(key.hash),
+        counter: 'orphanKeysDeleted',
+        tooYoungMessage: 'key reconciliation: orphan key not old enough to delete',
+        deletingMessage: 'key reconciliation: deleting orphan upstream key',
+        deletingReason: 'orphan-upstream-key',
+        failureMessage: 'key reconciliation: failed to reap orphan upstream key',
+    });
 }
 
 async function reapOrphanSecrets(
@@ -295,36 +312,17 @@ async function reapOrphanSecrets(
     cache: Map<string, ProvisioningMetadata | undefined>,
 ): Promise<void> {
     const secrets = await deps.secretStore.listUserKeySecrets();
-    const nowMs = deps.nowMs();
-    for (const secret of secrets) {
-        try {
-            const metadata = await lookupMetadata(secret.uid, cache, deps);
-            if (isActiveHash(metadata, secret.keyHash)) {
-                continue;
-            }
-            if (!isOlderThan(secret.createTimeMillis, nowMs, ORPHAN_MIN_AGE_MS)) {
-                logger.warn('key reconciliation: orphan secret not old enough to delete', {
-                    uid: secret.uid,
-                    hashSuffix: hashSuffix(secret.keyHash),
-                    reason: secret.createTimeMillis === undefined ? 'age-unknown' : 'too-young',
-                });
-                continue;
-            }
-            logger.info('key reconciliation: deleting orphan user-key secret', {
-                uid: secret.uid,
-                hashSuffix: hashSuffix(secret.keyHash),
-                reason: 'orphan-secret',
-            });
-            await deps.secretStore.delete(secret.uid, secret.keyHash);
-            summary.orphanSecretsDeleted += 1;
-        } catch {
-            summary.failures += 1;
-            logger.error('key reconciliation: failed to reap orphan user-key secret', {
-                uid: secret.uid,
-                hashSuffix: hashSuffix(secret.keyHash),
-            });
-        }
-    }
+    await reapOrphans(secrets, deps, summary, cache, {
+        uidOf: (secret) => secret.uid,
+        hashOf: (secret) => secret.keyHash,
+        ageOf: (secret) => secret.createTimeMillis,
+        deleteItem: (secret) => deps.secretStore.delete(secret.uid, secret.keyHash),
+        counter: 'orphanSecretsDeleted',
+        tooYoungMessage: 'key reconciliation: orphan secret not old enough to delete',
+        deletingMessage: 'key reconciliation: deleting orphan user-key secret',
+        deletingReason: 'orphan-secret',
+        failureMessage: 'key reconciliation: failed to reap orphan user-key secret',
+    });
 }
 
 export async function runKeyReconciliation(
@@ -337,12 +335,13 @@ export async function runKeyReconciliation(
         driftWarnings: 0,
         capPins: 0,
         missingUpstream: 0,
+        disabledUpstream: 0,
         orphanKeysDeleted: 0,
         orphanSecretsDeleted: 0,
         failures: 0,
     };
 
-    const provisioned = await deps.listProvisioned(RECONCILIATION_BATCH_LIMIT);
+    const provisioned = await deps.repo.listProvisioned();
     summary.checked = provisioned.length;
     const cache = await metadataByUid(deps, provisioned);
 
@@ -361,9 +360,7 @@ export async function runKeyReconciliation(
         await reapOrphanKeys(deps, summary, cache);
     } catch {
         summary.failures += 1;
-        logger.error('key reconciliation: orphan key sweep failed; secret sweep skipped');
-        logger.info('key reconciliation: sweep complete', { ...summary });
-        return summary;
+        logger.error('key reconciliation: orphan key sweep failed');
     }
     try {
         await reapOrphanSecrets(deps, summary, cache);
@@ -376,29 +373,7 @@ export async function runKeyReconciliation(
     return summary;
 }
 
-function createFirestoreListProvisioned(
-    db: admin.firestore.Firestore,
-): KeyReconciliationDeps['listProvisioned'] {
-    return async (limit) => {
-        const snap = await db.collectionGroup('inferenceKey').limit(limit).get();
-        const entries: ProvisionedUser[] = [];
-        for (const doc of snap.docs) {
-            const parts = doc.ref.path.split('/');
-            // users/{uid}/inferenceKey/openrouter
-            if (parts.length !== 4 || parts[0] !== 'users' || parts[2] !== 'inferenceKey') {
-                continue;
-            }
-            const metadata = parseProvisioningMetadata(doc.data());
-            if (!metadata) {
-                continue;
-            }
-            entries.push({ uid: parts[1], metadata });
-        }
-        return entries;
-    };
-}
-
-export function createProductionKeyReconciliationDeps(): KeyReconciliationDeps {
+function createDefaultKeyReconciliationDeps(): KeyReconciliationDeps {
     const db = admin.firestore();
     const usageLedger = createFirestoreUsageLedgerRepository(db);
     return {
@@ -409,7 +384,6 @@ export function createProductionKeyReconciliationDeps(): KeyReconciliationDeps {
             projectId: assertSecretManagerProjectId(process.env.GCLOUD_PROJECT),
         }),
         repo: createFirestoreKeyProvisioningRepository(db),
-        listProvisioned: createFirestoreListProvisioned(db),
         getEntitlementDocs,
         getLedgerSummary: (uid, periodKey) => usageLedger.getSummary(uid, periodKey),
         nowMs: () => Date.now(),
@@ -421,10 +395,11 @@ export const reconcileOpenRouterKeys = onSchedule(
     {
         schedule: 'every 24 hours',
         region: 'us-central1',
+        timeoutSeconds: 540,
         serviceAccount: PROVISIONER_SERVICE_ACCOUNT,
         secrets: [openRouterManagementKey],
     },
     async () => {
-        await runKeyReconciliation(createProductionKeyReconciliationDeps());
+        await runKeyReconciliation(createDefaultKeyReconciliationDeps());
     },
 );

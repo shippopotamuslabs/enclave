@@ -27,6 +27,11 @@ export class OpenRouterManagementError extends Error {
     }
 }
 
+/** HTTP status carried by an OpenRouterManagementError, else undefined. */
+export function managementErrorStatus(error: unknown): number | undefined {
+    return error instanceof OpenRouterManagementError ? error.status : undefined;
+}
+
 export interface OpenRouterKeyInfo {
     hash: string;
     name?: string;
