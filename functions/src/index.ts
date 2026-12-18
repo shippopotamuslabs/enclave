@@ -1,14 +1,7 @@
 import * as functions from 'firebase-functions/v1';
 import * as admin from 'firebase-admin';
-import { randomUUID } from 'node:crypto';
-import {
-    createFirestoreSharedChatRepository,
-    handleInitSharedChatUpload,
-    handleUploadSharedChat,
-} from './sharedChatUpload';
 import { handleShareHttpRequest } from './sharePage';
-import { assertUserEntitled } from './entitlement/assertEntitled';
-import { requireGuardedCaller } from './security/callableGuard';
+export { initSharedChatUpload, uploadSharedChat } from './sharedChatCallables';
 export { cleanupExpiredShares } from './scheduledCleanup';
 export { rebuildProviderDailyRollups } from './telemetry/providerDailyRollup';
 export { otelProxy } from './telemetry/otelProxy';
@@ -37,33 +30,6 @@ export function buildPublicStorageMediaUrl(bucketName: string, storagePath: stri
 function resolveDefaultStorageBucketName(): string {
     return admin.storage().bucket().name;
 }
-
-export const initSharedChatUpload = functions.https.onCall(async (_data, context) => {
-    const uid = await requireGuardedCaller(context, {
-        unauthenticatedMessage: 'User must be logged in to share chats.',
-        beforeRateLimit: (callerUid) => assertUserEntitled(callerUid),
-    });
-
-    return handleInitSharedChatUpload(
-        uid,
-        createFirestoreSharedChatRepository(admin.firestore()),
-        { generateShareId: () => randomUUID() },
-    );
-});
-
-export const uploadSharedChat = functions.https.onCall(async (data, context) => {
-    const uid = await requireGuardedCaller(context, {
-        unauthenticatedMessage: 'User must be logged in to share chats.',
-        beforeRateLimit: (callerUid) => assertUserEntitled(callerUid),
-    });
-
-    return handleUploadSharedChat(
-        data,
-        uid,
-        createFirestoreSharedChatRepository(admin.firestore()),
-        { generateShareId: () => randomUUID() },
-    );
-});
 
 /**
  * Public HTTPS request handler to render the shared chat as HTML.
