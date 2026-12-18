@@ -1,32 +1,12 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentsUseCase
-import com.browntowndev.enclave.application.usecase.cac.ObserveCacBindingUseCase
-import com.browntowndev.enclave.application.usecase.cac.StartCacProgressPollingUseCase
-import com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase
-import com.browntowndev.enclave.application.usecase.cac.StopCacProgressPollingUseCase
-import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
-import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase
-import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
-import com.browntowndev.enclave.core.testing.FakeCacConnectionTesterPort
-import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
-import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
-import com.browntowndev.enclave.core.testing.FakeCacSessionPort
-import com.browntowndev.enclave.core.testing.FakeCacSessionProgressStarterPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeSettingsPort
-import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacConnectionTestResult
-import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
-import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.settings.CacConfig
-import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
@@ -36,71 +16,28 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class CacSessionCoordinatorTest {
-    private val lifecyclePort = FakeCacSessionLifecyclePort()
-    private val settingsPort = FakeSettingsPort()
-    private val credentialPort = FakeCacCredentialPort()
-    private val testerPort = FakeCacConnectionTesterPort()
-    private val errorHandler = FakeViewModelErrorHandler()
-    private val bindingStore = FakeCacChatBindingStorePort()
-    private val starterPort = FakeCacSessionProgressStarterPort()
-    private val sessionPort = FakeCacSessionPort()
-    private val coordinator =
-        CacSessionCoordinator(
-            observeCacBindingUseCase = ObserveCacBindingUseCase(lifecyclePort),
-            startCacSessionUseCase = StartCacSessionUseCase(lifecyclePort),
-            stopCacSessionUseCase = StopCacSessionUseCase(lifecyclePort),
-            listCacEnvironmentsUseCase = ListCacEnvironmentsUseCase(testerPort),
-            stopIdleCacSessionsUseCase =
-                StopIdleCacSessionsUseCase(lifecyclePort, sessionPort, bindingStore, settingsPort, SystemClock()),
-            startCacProgressPollingUseCase = StartCacProgressPollingUseCase(starterPort),
-            stopCacProgressPollingUseCase = StopCacProgressPollingUseCase(starterPort),
-            errorHandler = errorHandler,
-            loggingPort = FakeLoggingPort(),
-        )
+    private val fixture = CacSessionCoordinatorFixture()
+    private val lifecyclePort = fixture.lifecyclePort
+    private val settingsPort = fixture.settingsPort
+    private val testerPort = fixture.testerPort
+    private val errorHandler = fixture.errorHandler
+    private val bindingStore = fixture.bindingStore
+    private val starterPort = fixture.starterPort
+    private val sessionPort = fixture.sessionPort
+    private val coordinator = fixture.coordinator
 
-    private val chatIdFlow = MutableStateFlow<String?>("chat-1")
-    private val settingsFlow =
-        MutableStateFlow(
-            SettingsData(
-                cacConfig =
-                    CacConfig(
-                        daemonUrl = "https://daemon.example.com",
-                        defaultEnvironment = "stratum",
-                        defaultProject = "cac-live-test",
-                    ),
-                cacPasswordPresent = true,
-            ),
-        )
+    private val chatIdFlow = fixture.chatIdFlow
+    private val settingsFlow = fixture.settingsFlow
 
     private fun binding(
         chatId: String = "chat-1",
         status: CacSessionStatus = CacSessionStatus.RUNNING,
-    ) = CacChatBinding(
-        chatId = chatId,
-        sessionId = "session-1",
-        daemonUrl = "https://daemon.example.com/mcp",
-        environment = "stratum",
-        project = "cac-live-test",
-        status = status,
-    )
+    ) = fixture.binding(chatId = chatId, status = status)
 
-    private fun env(name: String) = CacEnvironmentInfo(name = name, status = CacEnvironmentStatus.PUBLISHED)
+    private fun env(name: String) = fixture.env(name)
 
     /** Seeds the use case's own settings/credential fakes so its configure check passes. */
-    private suspend fun seedTesterConfig() {
-        settingsPort.seed(
-            SettingsData(
-                cacConfig =
-                    CacConfig(
-                        daemonUrl = "https://daemon.example.com",
-                        defaultEnvironment = "stratum",
-                        defaultProject = "cac-live-test",
-                    ),
-                cacPasswordPresent = true,
-            ),
-        )
-        credentialPort.saveCacMcpPassword("stored-secret")
-    }
+    private suspend fun seedTesterConfig() = fixture.seedTesterConfig()
 
     @Test
     fun `unconfigured settings surface no chip state and no banner`() =

@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.ArrayDeque
@@ -292,14 +293,12 @@ class LiveVoiceCoordinator
                             is RealtimeCaptureEvent.Pcm16Frame -> processCaptureFrame(event.bytes)
                         }
                     }.launchIn(
-                        CoroutineScope(
-                            scope.coroutineContext +
-                                errorHandler.coroutineExceptionHandler(
-                                    "chat.livevoice.capture",
-                                    "Microphone capture failed",
-                                    "",
-                                ),
-                        ),
+                        scope +
+                            errorHandler.coroutineExceptionHandler(
+                                "chat.livevoice.capture",
+                                "Microphone capture failed",
+                                "",
+                            ),
                     )
         }
 

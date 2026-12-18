@@ -1,23 +1,6 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentsUseCase
-import com.browntowndev.enclave.application.usecase.cac.ObserveCacBindingUseCase
-import com.browntowndev.enclave.application.usecase.cac.StartCacProgressPollingUseCase
-import com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase
-import com.browntowndev.enclave.application.usecase.cac.StopCacProgressPollingUseCase
-import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
-import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase
-import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
-import com.browntowndev.enclave.core.testing.FakeCacConnectionTesterPort
-import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
-import com.browntowndev.enclave.core.testing.FakeCacSessionPort
-import com.browntowndev.enclave.core.testing.FakeCacSessionProgressStarterPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeSettingsPort
-import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.settings.CacConfig
-import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
@@ -41,37 +24,9 @@ import org.junit.jupiter.api.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 @Tag("characterization")
 class CacSessionCoordinatorCharacterizationTest {
-    private val lifecyclePort = FakeCacSessionLifecyclePort()
-    private val coordinator =
-        CacSessionCoordinator(
-            observeCacBindingUseCase = ObserveCacBindingUseCase(lifecyclePort),
-            startCacSessionUseCase = StartCacSessionUseCase(lifecyclePort),
-            stopCacSessionUseCase = StopCacSessionUseCase(lifecyclePort),
-            listCacEnvironmentsUseCase = ListCacEnvironmentsUseCase(FakeCacConnectionTesterPort()),
-            stopIdleCacSessionsUseCase =
-                StopIdleCacSessionsUseCase(
-                    lifecyclePort,
-                    FakeCacSessionPort(),
-                    FakeCacChatBindingStorePort(),
-                    FakeSettingsPort(),
-                    SystemClock(),
-                ),
-            startCacProgressPollingUseCase = StartCacProgressPollingUseCase(FakeCacSessionProgressStarterPort()),
-            stopCacProgressPollingUseCase = StopCacProgressPollingUseCase(FakeCacSessionProgressStarterPort()),
-            errorHandler = FakeViewModelErrorHandler(),
-            loggingPort = FakeLoggingPort(),
-        )
-
-    private val configuredSettings =
-        SettingsData(
-            cacConfig =
-                CacConfig(
-                    daemonUrl = "https://daemon.example.com",
-                    defaultEnvironment = "stratum",
-                    defaultProject = "cac-live-test",
-                ),
-            cacPasswordPresent = true,
-        )
+    private val fixture = CacSessionCoordinatorFixture()
+    private val coordinator = fixture.coordinator
+    private val configuredSettings = fixture.configuredSettings
 
     @Test
     fun `uiState starts unconfigured with no banner before start`() {
