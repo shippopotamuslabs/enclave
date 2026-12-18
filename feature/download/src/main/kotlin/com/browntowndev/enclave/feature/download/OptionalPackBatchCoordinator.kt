@@ -85,11 +85,11 @@ internal class OptionalPackBatchCoordinator(
             buildOptionalPackUiModels(runtimeStates, decisions, sessionSkipped)
         }.stateIn(
             scope = scope,
-            started = SharingStarted.WhileSubscribed(5_000),
+            started = SharingStarted.Eagerly,
             initialValue = emptyList(),
         )
 
-    val skipSheet =
+    val skipSheet: StateFlow<SkipOptionalPackSheetUi?> =
         combine(_skipSheetPackId, _rememberSkipDecision, optionalPacks) { packId, remember, packs ->
             packId?.let { id ->
                 packs.firstOrNull { it.packId == id }?.let { pack ->
@@ -103,7 +103,11 @@ internal class OptionalPackBatchCoordinator(
                     )
                 }
             }
-        }
+        }.stateIn(
+            scope = scope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = null,
+        )
 
     fun markEssentialsActive() {
         _activeBatch.value = DownloadBatchTarget.Essential

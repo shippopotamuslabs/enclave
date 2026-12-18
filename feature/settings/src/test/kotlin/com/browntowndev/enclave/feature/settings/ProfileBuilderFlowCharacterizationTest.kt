@@ -1,28 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.application.port.profile.ProfileAnalysisPort
-import com.browntowndev.enclave.application.port.profile.ProfileExportIngestionPort
-import com.browntowndev.enclave.application.port.repository.ApiModelPort
-import com.browntowndev.enclave.application.port.repository.MemoriesPort
-import com.browntowndev.enclave.application.usecase.profile.ClearProfileCorpusUseCase
-import com.browntowndev.enclave.application.usecase.profile.GetLatestProfileSynthesisUseCase
-import com.browntowndev.enclave.application.usecase.profile.ObserveApiModelConfigurationsUseCase
-import com.browntowndev.enclave.application.usecase.profile.ObserveProfileAnalysisProgressUseCase
-import com.browntowndev.enclave.application.usecase.profile.PrepareProfileCorpusUseCase
-import com.browntowndev.enclave.application.usecase.profile.SavePsychProfileUseCase
-import com.browntowndev.enclave.application.usecase.profile.StartProfileAnalysisUseCase
-import com.browntowndev.enclave.core.testing.FakeApiModelPort
-import com.browntowndev.enclave.core.testing.FakeMemoriesPort
-import com.browntowndev.enclave.core.testing.FakeProfileAnalysisPort
-import com.browntowndev.enclave.core.testing.FakeProfileExportIngestionPort
-import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
-import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
-import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.profile.ProfileAnalysisProgress
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -47,40 +26,18 @@ import org.junit.jupiter.api.extension.ExtendWith
 @OptIn(ExperimentalCoroutinesApi::class)
 @Tag("characterization")
 class ProfileBuilderFlowCharacterizationTest {
-    private val apiModelRepository: ApiModelPort = FakeApiModelPort()
-    private val ingestionPort: ProfileExportIngestionPort = FakeProfileExportIngestionPort()
-    private val analysisPort: ProfileAnalysisPort = FakeProfileAnalysisPort()
-    private val memoriesRepository: MemoriesPort = FakeMemoriesPort()
-    private val errorHandler = FakeViewModelErrorHandler()
-
-    private val fakeApiModel get() = apiModelRepository as FakeApiModelPort
-    private val fakeAnalysis get() = analysisPort as FakeProfileAnalysisPort
+    private val fixture = ProfileBuilderTestFixture()
+    private val fakeApiModel get() = fixture.apiModelRepository
+    private val fakeAnalysis get() = fixture.analysisPort
 
     private lateinit var viewModel: ProfileBuilderViewModel
 
     @BeforeEach
     fun setup() {
-        viewModel =
-            ProfileBuilderViewModel(
-                observeApiModelConfigurations = ObserveApiModelConfigurationsUseCase(apiModelRepository),
-                clearProfileCorpus = ClearProfileCorpusUseCase(ingestionPort),
-                prepareProfileCorpus = PrepareProfileCorpusUseCase(analysisPort),
-                startProfileAnalysis = StartProfileAnalysisUseCase(analysisPort),
-                observeProfileAnalysisProgress = ObserveProfileAnalysisProgressUseCase(analysisPort),
-                getLatestProfileSynthesis = GetLatestProfileSynthesisUseCase(analysisPort),
-                savePsychProfile = SavePsychProfileUseCase(memoriesRepository),
-                errorHandler = errorHandler,
-                applicationScope = CoroutineScope(Dispatchers.IO),
-            )
+        viewModel = fixture.createViewModel()
     }
 
-    private fun config(id: String) =
-        ApiModelConfiguration(
-            id = ApiModelConfigurationId(id),
-            apiCredentialsId = ApiCredentialsId("cred-1"),
-            modelId = "gpt-$id",
-            displayName = "Config $id",
-        )
+    private fun config(id: String) = fixture.config(id)
 
     @Test
     fun `configured models start empty, appear on emission, and latest emission replaces the list`() =
