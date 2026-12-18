@@ -12,6 +12,19 @@
  * vocabulary in its contract module instead of copying the shapes.
  */
 
+import * as admin from 'firebase-admin';
+
+/**
+ * The one production ID-token verifier for the HTTP proxies:
+ * revocation-checked (the `true` argument), so a revoked token is
+ * refused by every proxy. Single-sourced here (ENC-1041) so the
+ * revocation policy cannot drift between composition roots again.
+ */
+export async function verifyIdTokenRevocationChecked(idToken: string): Promise<{ uid: string }> {
+    const decoded = await admin.auth().verifyIdToken(idToken, true);
+    return { uid: decoded.uid };
+}
+
 export function parseBearerToken(authorization: string | undefined): string | null {
     if (!authorization) {
         return null;

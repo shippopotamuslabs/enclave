@@ -11,6 +11,7 @@ import {
     InMemoryOtlpProxyRateLimiter,
     MAX_OTLP_PROXY_BODY_BYTES,
     MAX_OTLP_PROXY_REQUESTS_PER_WINDOW,
+    OTEL_PROXY_SERVICE_ACCOUNT,
     OtlpProxyDeps,
     OtlpProxyRequest,
     OtlpRawForwarder,
@@ -89,6 +90,14 @@ describe('otelProxy (ENC-482)', () => {
         resetEntitlementFirestoreGetter();
     });
 
+    it('pins the dedicated least-privilege service account (ENC-1037)', () => {
+        // Without this pin the function runs as the Compute default SA,
+        // which holds roles/editor on the project.
+        expect(OTEL_PROXY_SERVICE_ACCOUNT).to.equal(
+            'enclave-otel-proxy@enclave-497101.iam.gserviceaccount.com',
+        );
+    });
+
     describe('auth and entitlement gate', () => {
         it('rejects callers without a Bearer token with 401 and never forwards', async () => {
             const forwarder = new RecordingForwarder();
@@ -105,6 +114,24 @@ describe('otelProxy (ENC-482)', () => {
             const response = await handleOtlpProxyRequest(
                 makeRequest({ authorization: 'Bearer forged-token' }),
                 makeDeps(forwarder),
+            );
+            expect(response.status).to.equal(401);
+            expect(forwarder.calls).to.have.lengthOf(0);
+        });
+
+        it('rejects a revoked ID token with 401 and never forwards (ENC-1041)', async () => {
+            const forwarder = new RecordingForwarder();
+            const revokedError = new Error('Firebase ID token has been revoked.') as Error & {
+                code: string;
+            };
+            revokedError.code = 'auth/id-token-revoked';
+            const response = await handleOtlpProxyRequest(
+                makeRequest({ authorization: 'Bearer revoked-token' }),
+                makeDeps(forwarder, {
+                    verifyIdToken: async () => {
+                        throw revokedError;
+                    },
+                }),
             );
             expect(response.status).to.equal(401);
             expect(forwarder.calls).to.have.lengthOf(0);
