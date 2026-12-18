@@ -49,12 +49,25 @@ function isAuthUserNotFoundError(error: unknown): boolean {
 }
 
 /**
+ * Thrown when a key-provisioning claim is in flight for the account being
+ * deleted. Unlike other revoke failures this one ABORTS the deletion
+ * (before anything irreversible happens to the account) so the caller can
+ * retry once the claim settles — proceeding would delete the metadata doc
+ * out from under the claim and could orphan a just-minted key.
+ */
+export class InferenceKeyProvisioningInFlightError extends Error {
+    constructor(uid: string) {
+        super(`Inference key provisioning is in flight for account ${uid}.`);
+        this.name = 'InferenceKeyProvisioningInFlightError';
+    }
+}
+
+/**
  * ENC-1043 deletion adapter over the provisioner-side revoke handler.
  * A 'provisioning' metadata doc means a key may already be minted and
  * stored but not yet finalized; reporting that as 'not-provisioned' would
- * orphan it silently, so it surfaces as a failure instead — the deletion
- * handler logs it, completes the account deletion, and the daily
- * reconciler reaps the orphaned key/secret.
+ * orphan it silently, so it throws InferenceKeyProvisioningInFlightError
+ * and the deletion aborts retryably instead.
  */
 export async function revokeInferenceKeyForDeletion(
     uid: string,
@@ -62,7 +75,7 @@ export async function revokeInferenceKeyForDeletion(
 ): Promise<'revoked' | 'not-provisioned'> {
     const metadata = await deps.repo.get(uid);
     if (metadata?.status === 'provisioning') {
-        throw new Error('Inference key provisioning is in flight for this account.');
+        throw new InferenceKeyProvisioningInFlightError(uid);
     }
     const result = await handleRevokeInferenceKey(uid, deps);
     return result.status;
@@ -81,16 +94,22 @@ export async function handleDeleteUserAccount(
     // ENC-1043: revoke the caller's OpenRouter key and delete its per-user
     // secret inline, BEFORE the recursive delete below removes the
     // users/{uid}/inferenceKey/openrouter metadata doc the revoke path reads
-    // to find the key hash. Best-effort with loud logging: a revoke failure
-    // must not block account deletion (the account must stay deletable), and
-    // it must not silently orphan either — the failure is logged at error
-    // level with the caught error, surfaced in the result, and the daily
-    // reconcileOpenRouterKeys sweep remains the backstop that reaps the
-    // orphaned key/secret past its grace age.
+    // to find the key hash. Failure semantics: an in-flight provisioning
+    // claim aborts the deletion retryably (nothing irreversible has happened
+    // to the account yet at this point); any other revoke failure is
+    // best-effort with loud logging — it must not block account deletion
+    // (the account must stay deletable), and it must not silently orphan
+    // either: the failure is logged at error level with the caught error,
+    // surfaced in the result, and the daily reconcileOpenRouterKeys sweep
+    // remains the backstop that reaps the orphaned key/secret past its
+    // grace age.
     let inferenceKeyCleanup: InferenceKeyCleanupOutcome = 'not-provisioned';
     try {
         inferenceKeyCleanup = await deps.revokeInferenceKey(uid);
     } catch (error) {
+        if (error instanceof InferenceKeyProvisioningInFlightError) {
+            throw error;
+        }
         inferenceKeyCleanup = 'failed';
         logger.error(
             'account deletion: inference key revocation failed; orphan left for the reconciler',
@@ -142,7 +161,8 @@ export const deleteUserAccount = functions
         const bucket = admin.storage().bucket();
         const billingRepo = createFirestoreBillingRepository(firestore);
 
-        return handleDeleteUserAccount(uid, {
+        try {
+            return await handleDeleteUserAccount(uid, {
             listOwnedShareIds: async (ownerId) => {
                 const snap = await firestore
                     .collection('shared_chats')
@@ -184,5 +204,14 @@ export const deleteUserAccount = functions
             deleteAuthUser: async (ownerId) => {
                 await admin.auth().deleteUser(ownerId);
             },
-        });
+            });
+        } catch (error) {
+            if (error instanceof InferenceKeyProvisioningInFlightError) {
+                throw new functions.https.HttpsError(
+                    'aborted',
+                    'Account deletion cannot run while an inference key is being provisioned. Please try again shortly.',
+                );
+            }
+            throw error;
+        }
     });

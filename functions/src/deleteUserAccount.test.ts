@@ -5,6 +5,7 @@ import {
     DeleteUserAccountDeps,
     deleteUserAccount,
     handleDeleteUserAccount,
+    InferenceKeyProvisioningInFlightError,
     revokeInferenceKeyForDeletion,
 } from './deleteUserAccount';
 import {
@@ -270,7 +271,7 @@ describe('deleteUserAccount inference key cleanup (ENC-1043)', () => {
         expect(await secretStore.get('uid-key', hash)).to.not.equal(undefined);
     });
 
-    it('reports failed cleanup when provisioning is in flight instead of a false not-provisioned', async () => {
+    it('aborts the deletion retryably when provisioning is in flight instead of a false not-provisioned', async () => {
         const { management, secretStore, repo, revokeVia } = makeProvisioning();
         // A key minted + stored under a live claim, not yet finalized: the
         // metadata reads 'provisioning', not 'active'.
@@ -278,14 +279,32 @@ describe('deleteUserAccount inference key cleanup (ENC-1043)', () => {
         const minted = await management.createKey({ name: 'enclave-uid-prov', limitUsd: 50 });
         await secretStore.put('uid-prov', minted.hash, minted.rawKey);
 
-        const result = await handleDeleteUserAccount(
-            'uid-prov',
-            baseDeps({ revokeInferenceKey: revokeVia }),
-        );
+        let recursiveDeleted = false;
+        let authDeleted = false;
+        const deps = baseDeps({
+            revokeInferenceKey: revokeVia,
+            recursiveDeleteUserDoc: async () => {
+                recursiveDeleted = true;
+            },
+            deleteAuthUser: async () => {
+                authDeleted = true;
+            },
+        });
 
-        expect(result.inferenceKeyCleanup).to.equal('failed');
-        // Nothing was touched: the minted key and its secret stay for the
-        // claim to settle or the reconciler to reap.
+        let caught: unknown;
+        try {
+            await handleDeleteUserAccount('uid-prov', deps);
+        } catch (error) {
+            caught = error;
+        }
+
+        // The deletion aborts before the recursive delete / auth deletion,
+        // so the caller can retry once the claim settles...
+        expect(caught).to.be.instanceOf(InferenceKeyProvisioningInFlightError);
+        expect(recursiveDeleted).to.equal(false);
+        expect(authDeleted).to.equal(false);
+        // ...and nothing was touched: the minted key and its secret stay
+        // for the in-flight provisioning to finalize against.
         expect(management.infos.has(minted.hash)).to.equal(true);
         expect(management.patches).to.deep.equal([]);
         expect(await secretStore.get('uid-prov', minted.hash)).to.not.equal(undefined);
