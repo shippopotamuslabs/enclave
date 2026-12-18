@@ -4,6 +4,8 @@ import { CatalogModel, resolveCatalogModel } from './catalog';
 import { estimatePromptTokens, estimateTokensRequestMicroUsd } from './reserveEstimator';
 import {
     createInMemoryUsageLedgerRepository,
+    MAX_HOLD_TTL_MS,
+    ReservationIdReusedError,
     ReserveUsageInput,
     UsageLedgerRepository,
     usdToMicro,
@@ -223,6 +225,58 @@ describe('usageLedger reserve', () => {
         expect(summary?.periodEndMillis).to.equal(PERIOD_END + 1_000);
         expect(summary?.periodStartMillis).to.equal(1_000);
         expect(summary?.updatedAt).to.equal(2_000);
+    });
+
+    it('reserve after settle with the same id throws, writes nothing new', async () => {
+        const repo = createInMemoryUsageLedgerRepository();
+        await repo.reserve(reserveInput({ estimatedMicroUsd: 500 }));
+        await repo.settle({
+            uid: 'alice',
+            periodKey: 'm_2026-12',
+            reservationId: 'res-1',
+            actualMicroUsd: 200,
+            outcome: 'completed',
+            nowMs: 5_000,
+        });
+        let caught: unknown;
+        try {
+            await repo.reserve(reserveInput({ estimatedMicroUsd: 100, nowMs: 6_000 }));
+        } catch (error) {
+            caught = error;
+        }
+        expect(caught).to.be.instanceOf(ReservationIdReusedError);
+        expect((caught as ReservationIdReusedError).code).to.equal('reservation_id_reused');
+        expect(await repo.getHold('alice', 'm_2026-12', 'res-1')).to.equal(undefined);
+        const summary = await repo.getSummary('alice', 'm_2026-12');
+        expect(summary?.settledTokensMicroUsd).to.equal(200);
+        expect(summary?.reservedTokensMicroUsd).to.equal(0);
+    });
+
+    it('reserve after release with the same id succeeds (recyclable after release)', async () => {
+        const repo = createInMemoryUsageLedgerRepository();
+        await repo.reserve(reserveInput({ estimatedMicroUsd: 500 }));
+        await repo.release({
+            uid: 'alice',
+            periodKey: 'm_2026-12',
+            reservationId: 'res-1',
+            nowMs: 5_000,
+        });
+        const again = await repo.reserve(reserveInput({ estimatedMicroUsd: 300, nowMs: 6_000 }));
+        expect(again.ok).to.equal(true);
+        expect(await repo.getHold('alice', 'm_2026-12', 'res-1')).to.not.equal(undefined);
+    });
+
+    it('throws on holdTtlMs above the 24h MAX_HOLD_TTL_MS bound', async () => {
+        const repo = createInMemoryUsageLedgerRepository();
+        let caught: unknown;
+        try {
+            await repo.reserve(reserveInput({ holdTtlMs: MAX_HOLD_TTL_MS + 1 }));
+        } catch (error) {
+            caught = error;
+        }
+        expect(caught).to.be.instanceOf(Error);
+        expect(await repo.getSummary('alice', 'm_2026-12')).to.equal(undefined);
+        expect(await repo.getHold('alice', 'm_2026-12', 'res-1')).to.equal(undefined);
     });
 });
 
@@ -655,6 +709,68 @@ describe('estimateTokensRequestMicroUsd', () => {
         ).to.equal(100);
         expect(estimatePromptTokens('not-an-array')).to.equal(0);
         expect(estimatePromptTokens([{ role: 'user' }])).to.equal(0);
+    });
+
+    it('uses the MAX of all present max fields (max_completion_tokens/max_tokens)', () => {
+        const model = fakeModel();
+        const messages = [{ role: 'user', content: '' }];
+        expect(
+            estimateTokensRequestMicroUsd({
+                model,
+                messages,
+                maxCompletionTokens: 100,
+                maxTokens: 500,
+            }),
+        ).to.equal(625);
+        expect(
+            estimateTokensRequestMicroUsd({
+                model,
+                messages,
+                maxCompletionTokens: 500,
+                maxTokens: 100,
+            }),
+        ).to.equal(625);
+    });
+
+    it('reasoning.max_tokens above max_tokens wins', () => {
+        const model = fakeModel();
+        const messages = [{ role: 'user', content: '' }];
+        expect(
+            estimateTokensRequestMicroUsd({
+                model,
+                messages,
+                maxTokens: 100,
+                reasoningMaxTokens: 400,
+            }),
+        ).to.equal(500);
+    });
+
+    it('n=3 triples the completion portion; n clamps to [1, 16]', () => {
+        const model = fakeModel();
+        const messages = [{ role: 'user', content: '' }];
+        expect(
+            estimateTokensRequestMicroUsd({ model, messages, maxCompletionTokens: 100 }),
+        ).to.equal(125);
+        expect(
+            estimateTokensRequestMicroUsd({ model, messages, maxCompletionTokens: 100, n: 3 }),
+        ).to.equal(375);
+        expect(
+            estimateTokensRequestMicroUsd({ model, messages, maxCompletionTokens: 10, n: 20 }),
+        ).to.equal(200);
+    });
+
+    it('tools payload inflates the prompt portion by its JSON length', () => {
+        const model = fakeModel();
+        const messages = [{ role: 'user', content: '' }];
+        const tools = ['x'.repeat(348)];
+        expect(JSON.stringify(tools)).to.have.lengthOf(352);
+        // 352 extra chars -> ceil(352/3.5)=101 prompt tokens; 1.25*(101+10)=138.75 -> 139
+        expect(
+            estimateTokensRequestMicroUsd({ model, messages, maxCompletionTokens: 10, tools }),
+        ).to.equal(139);
+        expect(
+            estimateTokensRequestMicroUsd({ model, messages, maxCompletionTokens: 10 }),
+        ).to.equal(13);
     });
 });
 

@@ -6,6 +6,7 @@ import {
     inferenceProxy,
     revokeInferenceKey,
     rotateInferenceKey,
+    usageLedgerApi,
 } from './index';
 
 describe('inference key provisioning exports', () => {
@@ -17,6 +18,10 @@ describe('inference key provisioning exports', () => {
 
     it('exports the ENC-740 inferenceProxy function', () => {
         expect(inferenceProxy).to.be.a('function');
+    });
+
+    it('exports the ENC-741 usageLedgerApi function', () => {
+        expect(usageLedgerApi).to.be.a('function');
     });
 });
 

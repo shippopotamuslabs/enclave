@@ -1,6 +1,5 @@
 // Frozen error vocabulary: every non-2xx body is exactly {error:{code,message}}.
-// allowance_exhausted (402) is contracted for ENC-741 and deliberately not
-// emitted by this ticket.
+// allowance_exhausted (402) is emitted by the ENC-741 usage meter reserve.
 export const INFERENCE_PROXY_ERROR_CODES = [
     'unauthenticated',
     'entitlement_required',

@@ -9,6 +9,11 @@ import {
     InferenceProxyResponseLike,
     InferenceUsageEvent,
 } from './inferenceProxyContract';
+import {
+    createInMemoryUsageLedgerRepository,
+    UsageLedgerRepository,
+} from './usageLedger';
+import { createUsageMeter, UsageMeter } from './usageMeter';
 import { createDefaultUpstreamKeyResolver, KeyNotProvisionedError } from './upstreamKeyResolver';
 import { InMemoryUserKeySecretStore } from './userKeyStore';
 
@@ -144,6 +149,7 @@ interface Harness {
     deps: InferenceProxyDeps;
     usageEvents: InferenceUsageEvent[];
     fetch: FakeFetch;
+    ledger: UsageLedgerRepository;
 }
 
 function makeDeps(
@@ -152,6 +158,14 @@ function makeDeps(
 ): Harness {
     const fakeFetch = new FakeFetch(fetchResponses);
     const usageEvents: InferenceUsageEvent[] = [];
+    const ledger = createInMemoryUsageLedgerRepository();
+    let reservationCounter = 0;
+    const usageMeter: UsageMeter = createUsageMeter({
+        repo: ledger,
+        getEntitlementDocs: async () => ({ override: { freeAccess: true } }),
+        nowMs: () => 1_700_000_000_000,
+        newReservationId: () => `res-${++reservationCounter}`,
+    });
     const deps: InferenceProxyDeps = {
         verifyIdToken: async (token) => {
             if (token === VALID_TOKEN) {
@@ -166,10 +180,11 @@ function makeDeps(
         onUsage: (event) => {
             usageEvents.push(event);
         },
+        usageMeter,
         nowMs: () => 1_700_000_000_000,
         ...overrides,
     };
-    return { deps, usageEvents, fetch: fakeFetch };
+    return { deps, usageEvents, fetch: fakeFetch, ledger };
 }
 
 function makeRequest(overrides: Partial<FakeRequest> = {}): FakeRequest {
@@ -743,6 +758,249 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(usageEvents[0].outcome).to.equal('completed');
             expect(JSON.stringify(res.jsonBody)).to.not.include('sk-old-value');
             expect(JSON.stringify(res.jsonBody)).to.not.include('sk-fresh-value');
+        });
+    });
+
+    describe('metering (ENC-741)', () => {
+        const PERIOD_KEY = 'm_2023-11';
+
+        it('maps allowance_exhausted to 402 with the frozen body and never fetches', async () => {
+            const usageMeter: UsageMeter = {
+                reserveTokens: async () => ({
+                    ok: false,
+                    code: 'allowance_exhausted',
+                    periodKey: PERIOD_KEY,
+                    period: {
+                        periodKey: PERIOD_KEY,
+                        allowanceMicroUsd: 0,
+                        periodEndMillis: 0,
+                    },
+                }),
+                settleUsage: async () => {
+                    throw new Error('settle must not be called');
+                },
+                releaseUsage: async () => {
+                    throw new Error('release must not be called');
+                },
+            };
+            const { deps, fetch } = makeDeps({ usageMeter });
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(402);
+            expect(res.jsonBody).to.deep.equal({
+                error: { code: 'allowance_exhausted', message: 'Monthly inference allowance exhausted.' },
+            });
+            expect(fetch.calls).to.have.lengthOf(0);
+            res.expectNoRawKey();
+        });
+
+        it('reserve infra failure is 500 internal and upstream is never called', async () => {
+            const usageMeter: UsageMeter = {
+                reserveTokens: async () => {
+                    throw new Error('firestore unavailable');
+                },
+                settleUsage: async () => {
+                    throw new Error('settle must not be called');
+                },
+                releaseUsage: async () => {
+                    throw new Error('release must not be called');
+                },
+            };
+            const { deps, fetch, usageEvents } = makeDeps({ usageMeter });
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(500);
+            expect(res.errorBody().error.code).to.equal('internal');
+            expect(fetch.calls).to.have.lengthOf(0);
+            expect(usageEvents).to.have.lengthOf(0);
+        });
+
+        it('unresolved allowance fails closed at 500 before upstream', async () => {
+            const ledger = createInMemoryUsageLedgerRepository();
+            const usageMeter = createUsageMeter({
+                repo: ledger,
+                getEntitlementDocs: async () => ({ stripe: { active: true } }),
+                nowMs: () => 1_700_000_000_000,
+                newReservationId: () => 'res-1',
+            });
+            const { deps, fetch } = makeDeps({ usageMeter });
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(500);
+            expect(fetch.calls).to.have.lengthOf(0);
+            expect(await ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+        });
+
+        it('happy streaming request settles once with terminal-chunk cost and tokens', async () => {
+            const encoder = new TextEncoder();
+            const usage = {
+                prompt_tokens: 5,
+                completion_tokens: 3,
+                total_tokens: 8,
+                cost: 0.0004,
+                completion_tokens_details: { reasoning_tokens: 2 },
+            };
+            const sseText =
+                'data: {"choices":[{"delta":{"content":"hi"}}]}\n\n' +
+                `data: {"choices":[],"usage":${JSON.stringify(usage)}}\n\n` +
+                'data: [DONE]\n\n';
+            const stream = new ReadableStream<Uint8Array>({
+                start(controller) {
+                    controller.enqueue(encoder.encode(sseText));
+                    controller.close();
+                },
+            });
+            const { deps, ledger, usageEvents } = makeDeps({}, [
+                new Response(stream, { status: 200 }),
+            ]);
+            const res = await run(
+                makeRequest({
+                    body: {
+                        model: VALID_MODEL,
+                        messages: [{ role: 'user', content: 'hi' }],
+                        stream: true,
+                    },
+                }),
+                deps,
+            );
+            expect(res.writeHeadStatus).to.equal(200);
+            expect(usageEvents).to.have.lengthOf(1);
+            expect(await ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+            const entry = await ledger.getEntry('alice', PERIOD_KEY, 'res-1');
+            expect(entry).to.not.equal(undefined);
+            // Estimate for gpt-5, 'hi' (1 prompt token), reasoning cap 16384:
+            // ceil(1.25 * (1*1.25 + 16384*10)) = 204802.
+            expect(entry).to.deep.include({
+                kind: 'tokens',
+                model: VALID_MODEL,
+                inputTokens: 5,
+                outputTokens: 3,
+                reasoningTokens: 2,
+                costMicroUsd: 400,
+                reservedMicroUsd: 204802,
+                status: 'completed',
+                reservationId: 'res-1',
+            });
+            const summary = await ledger.getSummary('alice', PERIOD_KEY);
+            expect(summary?.settledTokensMicroUsd).to.equal(400);
+            expect(summary?.reservedTokensMicroUsd).to.equal(0);
+        });
+
+        it('disconnect mid-stream settles aborted at the estimate', async () => {
+            const encoder = new TextEncoder();
+            let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
+            const stream = new ReadableStream<Uint8Array>({
+                start(controller) {
+                    streamController = controller;
+                    controller.enqueue(
+                        encoder.encode('data: {"choices":[{"delta":{"content":"he"}}]}\n\n'),
+                    );
+                },
+            });
+            const { deps, fetch, ledger } = makeDeps({}, []);
+            fetch.push((init) => {
+                init.signal?.addEventListener('abort', () => {
+                    streamController?.error(new Error('aborted'));
+                });
+                return new Response(stream, { status: 200 });
+            });
+            const res = new FakeResponse();
+            const pending = handleInferenceProxyRequest(
+                makeRequest({
+                    body: {
+                        model: VALID_MODEL,
+                        messages: [{ role: 'user', content: 'hi' }],
+                        stream: true,
+                    },
+                }) as unknown as InferenceProxyRequestLike,
+                res as unknown as InferenceProxyResponseLike,
+                deps,
+            );
+            await waitFor(() => res.chunks.length === 1);
+            res.emit('close');
+            await pending;
+            expect(await ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+            const entry = await ledger.getEntry('alice', PERIOD_KEY, 'res-1');
+            expect(entry?.status).to.equal('aborted');
+            expect(entry?.costMicroUsd).to.equal(entry?.reservedMicroUsd);
+            expect(entry?.costMicroUsd).to.be.greaterThan(0);
+        });
+
+        it('upstream 402 releases the hold with no settle', async () => {
+            const { deps, ledger } = makeDeps({}, [
+                jsonResponse(402, { error: { message: 'Insufficient credits' } }),
+            ]);
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(402);
+            expect(await ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+            expect(await ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+            const summary = await ledger.getSummary('alice', PERIOD_KEY);
+            expect(summary?.reservedTokensMicroUsd).to.equal(0);
+            expect(summary?.settledTokensMicroUsd).to.equal(0);
+        });
+
+        it('key_not_provisioned releases the hold with no settle', async () => {
+            const { deps, ledger } = makeDeps({
+                upstreamKey: async () => {
+                    throw new KeyNotProvisionedError();
+                },
+            });
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(403);
+            expect(await ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+            expect(await ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+        });
+
+        it('disconnect before upstream 2xx releases the hold', async () => {
+            const { deps, fetch, ledger } = makeDeps({}, []);
+            const res = new FakeResponse();
+            fetch.push(() => {
+                res.emit('close');
+                throw new Error('aborted');
+            });
+            await handleInferenceProxyRequest(
+                makeRequest() as unknown as InferenceProxyRequestLike,
+                res as unknown as InferenceProxyResponseLike,
+                deps,
+            );
+            expect(fetch.calls).to.have.lengthOf(1);
+            expect(await ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+            expect(await ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+        });
+
+        it('completed 200 without numeric cost settles at the estimate, never zero', async () => {
+            const { deps, ledger } = makeDeps({}, [
+                jsonResponse(200, {
+                    id: 'chatcmpl-1',
+                    choices: [],
+                    usage: { prompt_tokens: 4, completion_tokens: 2, total_tokens: 6 },
+                }),
+            ]);
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(200);
+            const entry = await ledger.getEntry('alice', PERIOD_KEY, 'res-1');
+            expect(entry?.status).to.equal('completed');
+            expect(entry?.costMicroUsd).to.equal(entry?.reservedMicroUsd);
+            expect(entry?.costMicroUsd).to.be.greaterThan(0);
+        });
+
+        it('a settle failure after bytes flowed does not fail the client response', async () => {
+            const upstreamBody = {
+                id: 'chatcmpl-1',
+                choices: [{ message: { role: 'assistant', content: 'ok' } }],
+                usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2, cost: 0.0001 },
+            };
+            const { deps, ledger } = makeDeps({}, [jsonResponse(200, upstreamBody)]);
+            const failingMeter: UsageMeter = {
+                ...deps.usageMeter,
+                settleUsage: async () => {
+                    throw new Error('firestore unavailable');
+                },
+            };
+            deps.usageMeter = failingMeter;
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(200);
+            expect(res.jsonBody).to.deep.equal(upstreamBody);
+            // Hold remains for the reaper to convert.
+            expect(await ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.not.equal(undefined);
+            expect(await ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
         });
     });
 

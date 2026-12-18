@@ -3,6 +3,7 @@ import { logger } from 'firebase-functions';
 import { EntitlementDocs, getEntitlementDocs } from '../entitlement/assertEntitled';
 import { resolveAllowance } from './plans';
 import {
+    MAX_HOLD_TTL_MS,
     ReleaseUsageInput,
     ReleaseUsageResult,
     ReserveUsageResult,
@@ -16,6 +17,8 @@ import { createFirestoreUsageLedgerRepository } from './usageLedgerFirestore';
 
 /** Default hold lifetime; expired holds are reaped by scheduledCleanup. */
 export const USAGE_HOLD_TTL_MS = 20 * 60 * 1000;
+
+export { MAX_HOLD_TTL_MS };
 
 export class UsageAllowanceUnresolvedError extends Error {
     constructor(uid: string) {
