@@ -268,34 +268,39 @@ class LiveVoiceCoordinator
             val scope = activeScope ?: return
             captureJob?.cancel()
             captureJob =
-                scope.launch(
-                    errorHandler.coroutineExceptionHandler("chat.livevoice.capture", "Microphone capture failed", ""),
-                ) {
-                    captureRealtimeAudioUseCase
-                        .captureEvents(captureSampleRateHz)
-                        .catch { error ->
-                            loggingPort.error(TAG, "Live Voice capture error: ${error.message}")
-                            _state.value =
-                                LiveVoiceUiState.Error(
-                                    error.message ?: "Microphone capture failed",
+                captureRealtimeAudioUseCase
+                    .captureEvents(captureSampleRateHz)
+                    .catch { error ->
+                        loggingPort.error(TAG, "Live Voice capture error: ${error.message}")
+                        _state.value =
+                            LiveVoiceUiState.Error(
+                                error.message ?: "Microphone capture failed",
+                            )
+                        teardown(resetToIdle = false)
+                    }.onEach { event ->
+                        when (event) {
+                            is RealtimeCaptureEvent.SessionStarted -> {
+                                captureAudioSessionId = event.info.audioSessionId
+                                isEchoCancellationActive = event.info.isEchoCancellationActive
+                                loggingPort.debug(
+                                    TAG,
+                                    "Capture session ready: aecActive=$isEchoCancellationActive " +
+                                        "sessionId=${event.info.audioSessionId}",
                                 )
-                            teardown(resetToIdle = false)
-                        }.collect { event ->
-                            when (event) {
-                                is RealtimeCaptureEvent.SessionStarted -> {
-                                    captureAudioSessionId = event.info.audioSessionId
-                                    isEchoCancellationActive = event.info.isEchoCancellationActive
-                                    loggingPort.debug(
-                                        TAG,
-                                        "Capture session ready: aecActive=$isEchoCancellationActive " +
-                                            "sessionId=${event.info.audioSessionId}",
-                                    )
-                                    reinitializePlayerForCaptureSession()
-                                }
-                                is RealtimeCaptureEvent.Pcm16Frame -> processCaptureFrame(event.bytes)
+                                reinitializePlayerForCaptureSession()
                             }
+                            is RealtimeCaptureEvent.Pcm16Frame -> processCaptureFrame(event.bytes)
                         }
-                }
+                    }.launchIn(
+                        CoroutineScope(
+                            scope.coroutineContext +
+                                errorHandler.coroutineExceptionHandler(
+                                    "chat.livevoice.capture",
+                                    "Microphone capture failed",
+                                    "",
+                                ),
+                        ),
+                    )
         }
 
         private suspend fun processCaptureFrame(frame: ByteArray) {

@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -86,47 +87,45 @@ class CacSessionCoordinator
             started = true
             this.chatIdState = chatIdState
             this.settingsFlow = settingsFlow
-            scope.launch {
-                settingsFlow.collect { settings ->
+            settingsFlow
+                .onEach { settings ->
                     _uiState.update { state ->
                         state.copy(
                             isConfigured = settings.isCacConfigured,
                             daemonHost = cacDaemonHost(settings.cacConfig.daemonUrl),
                         )
                     }
-                }
-            }
-            scope.launch {
-                chatIdState
-                    .onEach { chatId ->
-                        stopPollingExcept(chatId)
-                        derivation = CacBannerDerivation()
-                        lastBinding = null
-                        startJob?.cancel()
-                        startJob = null
-                        _uiState.update {
-                            it.copy(banner = null, chooser = null, pendingStartConfirm = null, isStarting = false)
-                        }
-                        if (chatId != null) {
-                            // On-chat-open idle check (ENC-389): silent and
-                            // best-effort; the periodic worker is the backstop.
-                            scope.launch {
-                                try {
-                                    stopIdleCacSessionsUseCase.checkChat(chatId)
-                                } catch (error: CancellationException) {
-                                    throw error
-                                } catch (error: Exception) {
-                                    loggingPort.debug(
-                                        TAG,
-                                        "CAC idle check on chat open failed (" + error.javaClass.simpleName + ")",
-                                    )
-                                }
+                }.launchIn(scope)
+            chatIdState
+                .onEach { chatId ->
+                    stopPollingExcept(chatId)
+                    derivation = CacBannerDerivation()
+                    lastBinding = null
+                    startJob?.cancel()
+                    startJob = null
+                    _uiState.update {
+                        it.copy(banner = null, chooser = null, pendingStartConfirm = null, isStarting = false)
+                    }
+                    if (chatId != null) {
+                        // On-chat-open idle check (ENC-389): silent and
+                        // best-effort; the periodic worker is the backstop.
+                        scope.launch {
+                            try {
+                                stopIdleCacSessionsUseCase.checkChat(chatId)
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: Exception) {
+                                loggingPort.debug(
+                                    TAG,
+                                    "CAC idle check on chat open failed (" + error.javaClass.simpleName + ")",
+                                )
                             }
                         }
-                    }.flatMapLatest { chatId ->
-                        if (chatId == null) flowOf(null) else observeCacBindingUseCase(chatId)
-                    }.collect { binding -> onBinding(binding) }
-            }
+                    }
+                }.flatMapLatest { chatId ->
+                    if (chatId == null) flowOf(null) else observeCacBindingUseCase(chatId)
+                }.onEach { binding -> onBinding(binding) }
+                .launchIn(scope)
         }
 
         fun openChooser(scope: CoroutineScope) {
