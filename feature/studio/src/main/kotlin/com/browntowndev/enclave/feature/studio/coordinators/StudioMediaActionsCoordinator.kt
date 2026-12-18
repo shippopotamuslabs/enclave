@@ -6,6 +6,7 @@ import com.browntowndev.enclave.application.usecase.studio.DeleteStudioMediaUseC
 import com.browntowndev.enclave.application.usecase.studio.GetStudioMediaByIdUseCase
 import com.browntowndev.enclave.application.usecase.studio.RemoveEphemeralMediaUseCase
 import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
+import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.AspectRatio
 import com.browntowndev.enclave.domain.model.media.GenerationQuality
@@ -62,9 +63,9 @@ class StudioMediaActionsCoordinator
                 val asset = resolveStudioMediaUi(assetId) ?: return@launch
                 val mimeType =
                     when (asset.mediaType) {
-                        MediaCapability.IMAGE -> "image/*"
-                        MediaCapability.VIDEO -> "video/*"
-                        MediaCapability.MUSIC -> "audio/*"
+                        AlbumMediaTypeUi.IMAGE -> "image/*"
+                        AlbumMediaTypeUi.VIDEO -> "video/*"
+                        AlbumMediaTypeUi.MUSIC -> "audio/*"
                     }
                 shareStudioMediaUseCase(listOf(asset.effectiveLocalUri()), mimeType)
             }

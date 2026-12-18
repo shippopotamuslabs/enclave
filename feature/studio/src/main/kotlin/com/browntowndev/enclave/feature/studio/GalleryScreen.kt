@@ -51,7 +51,7 @@ import com.browntowndev.enclave.core.ui.component.sheet.MoveToAlbumBottomSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.core.ui.util.loadVideoFrame
-import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -109,7 +109,7 @@ fun GalleryScreen(
         remember(uiState.albums) {
             uiState.albums
                 .flatMap { album -> album.items }
-                .filter { item -> item.mediaType == MediaCapability.VIDEO }
+                .filter { item -> item.mediaType == AlbumMediaTypeUi.VIDEO }
                 .distinctBy { item -> item.id }
         }
     val videoThumbnailKey =

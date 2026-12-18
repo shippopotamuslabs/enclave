@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.studio
 
+import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.application.port.media.SpeechState
@@ -21,14 +22,14 @@ class StudioUiStateReducerTest {
                     id = "1",
                     localUri = "file://a.jpg",
                     prompt = "sunset",
-                    mediaType = MediaCapability.IMAGE,
+                    mediaType = AlbumMediaTypeUi.IMAGE,
                     createdAt = 2L,
                 ),
                 StudioMediaUi(
                     id = "2",
                     localUri = "file://b.jpg",
                     prompt = "sunset",
-                    mediaType = MediaCapability.IMAGE,
+                    mediaType = AlbumMediaTypeUi.IMAGE,
                     createdAt = 1L,
                 ),
             )
@@ -79,7 +80,7 @@ class StudioUiStateReducerTest {
                     id = "1",
                     localUri = "file://a.jpg",
                     prompt = "sunset",
-                    mediaType = MediaCapability.IMAGE,
+                    mediaType = AlbumMediaTypeUi.IMAGE,
                     createdAt = 1L,
                 ),
             )
@@ -141,7 +142,7 @@ class StudioUiStateReducerTest {
                     id = "ephemeral-1",
                     localUri = "cache://ephemeral.jpg",
                     prompt = "portrait",
-                    mediaType = MediaCapability.IMAGE,
+                    mediaType = AlbumMediaTypeUi.IMAGE,
                     createdAt = 1L,
                 ),
             )
@@ -150,7 +151,7 @@ class StudioUiStateReducerTest {
                 id = "saved-1",
                 localUri = "files://saved.jpg",
                 prompt = "portrait",
-                mediaType = MediaCapability.IMAGE,
+                mediaType = AlbumMediaTypeUi.IMAGE,
                 createdAt = 2L,
                 albumId = "custom-album",
             )

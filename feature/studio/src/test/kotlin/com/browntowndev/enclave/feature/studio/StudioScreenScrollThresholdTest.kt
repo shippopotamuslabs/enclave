@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.feature.studio
 
-import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -490,7 +490,7 @@ class StudioScreenScrollThresholdTest {
             id = id,
             localUri = "content://$id",
             prompt = "prompt",
-            mediaType = MediaCapability.IMAGE,
+            mediaType = AlbumMediaTypeUi.IMAGE,
             createdAt = 1L,
         )
 }

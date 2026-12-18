@@ -7,7 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -31,7 +31,7 @@ class FullscreenMediaViewerTest {
             EnclaveTheme {
                 FullscreenMediaViewer(
                     localUri = "file:///preview-image.png",
-                    mediaType = MediaCapability.IMAGE,
+                    mediaType = AlbumMediaTypeUi.IMAGE,
                     contentDescription = "Preview image",
                     videoContent = { _, _, modifier ->
                         videoRendered = true
@@ -68,7 +68,7 @@ class FullscreenMediaViewerTest {
             EnclaveTheme {
                 FullscreenMediaViewer(
                     localUri = "file:///preview-video.mp4",
-                    mediaType = MediaCapability.VIDEO,
+                    mediaType = AlbumMediaTypeUi.VIDEO,
                     contentDescription = "Preview video",
                     videoContent = { _, _, modifier ->
                         videoRendered = true

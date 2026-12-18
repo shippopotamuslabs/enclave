@@ -7,7 +7,7 @@ import com.browntowndev.enclave.core.ui.testing.EnclaveFullscreenActionsSheetSce
 import com.browntowndev.enclave.core.ui.testing.EnclaveFullscreenDetailScene
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
-import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 
 /**
  * Gallery Detail chrome goldens (ENC-429): the production fullscreen
@@ -28,7 +28,7 @@ private val galleryDetailSampleAsset =
         id = "asset-1",
         localUri = "file:///preview.png",
         prompt = "Cinematic mountain lake at sunrise",
-        mediaType = MediaCapability.IMAGE,
+        mediaType = AlbumMediaTypeUi.IMAGE,
         createdAt = 1L,
     )
 

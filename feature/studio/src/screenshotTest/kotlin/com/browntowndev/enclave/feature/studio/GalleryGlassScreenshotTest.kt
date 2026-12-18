@@ -6,7 +6,7 @@ import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
-import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
 
 /**
@@ -87,8 +87,8 @@ private fun GalleryGlassScene(useHost: Boolean) {
                                 name = "Default Album",
                                 items =
                                     gallerySampleItems(
-                                        mediaType = MediaCapability.MUSIC,
-                                        idPrefix = "gallery-glass-${MediaCapability.MUSIC}",
+                                        mediaType = AlbumMediaTypeUi.MUSIC,
+                                        idPrefix = "gallery-glass-${AlbumMediaTypeUi.MUSIC}",
                                         prompt = "Sample",
                                     ),
                             ),
@@ -97,8 +97,8 @@ private fun GalleryGlassScene(useHost: Boolean) {
                                 name = "Moodboards",
                                 items =
                                     gallerySampleItems(
-                                        mediaType = MediaCapability.IMAGE,
-                                        idPrefix = "gallery-glass-${MediaCapability.IMAGE}",
+                                        mediaType = AlbumMediaTypeUi.IMAGE,
+                                        idPrefix = "gallery-glass-${AlbumMediaTypeUi.IMAGE}",
                                         prompt = "Sample",
                                     ),
                             ),

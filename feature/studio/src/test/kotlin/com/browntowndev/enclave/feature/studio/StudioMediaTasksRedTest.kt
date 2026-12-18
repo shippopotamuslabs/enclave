@@ -38,6 +38,7 @@ import com.browntowndev.enclave.core.ui.component.FullscreenMediaAction
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
+import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
@@ -359,7 +360,7 @@ class StudioMediaTasksRedTest {
                     id = "image-1",
                     localUri = "file://image.png",
                     prompt = "Prompt",
-                    mediaType = MediaCapability.IMAGE,
+                    mediaType = AlbumMediaTypeUi.IMAGE,
                     createdAt = 1L,
                 ),
             hasImageToVideoModel = hasImageToVideoModel,

@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 
 @Preview(showBackground = true)
 @Composable
@@ -41,7 +41,7 @@ private fun GalleryScreenPopulatedPreview() {
 }
 
 internal fun gallerySampleItems(
-    mediaType: MediaCapability,
+    mediaType: AlbumMediaTypeUi,
     idPrefix: String,
     prompt: String,
 ): List<StudioMediaUi> =
@@ -57,7 +57,7 @@ internal fun gallerySampleItems(
 
 private fun previewGalleryItems(): List<StudioMediaUi> =
     gallerySampleItems(
-        mediaType = MediaCapability.IMAGE,
+        mediaType = AlbumMediaTypeUi.IMAGE,
         idPrefix = "preview",
         prompt = "Preview",
     )

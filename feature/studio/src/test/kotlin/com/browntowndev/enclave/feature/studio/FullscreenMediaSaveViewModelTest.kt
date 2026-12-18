@@ -4,6 +4,7 @@ import app.cash.turbine.test
 import com.browntowndev.enclave.core.testing.FakeMediaSaverPort
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.application.usecase.media.SaveMediaToGalleryUseCase
 import kotlinx.coroutines.Dispatchers
@@ -74,7 +75,7 @@ class FullscreenMediaSaveViewModelTest {
                     id = "perm-1",
                     localUri = persistedUri,
                     prompt = "Prompt",
-                    mediaType = MediaCapability.IMAGE,
+                    mediaType = AlbumMediaTypeUi.IMAGE,
                     createdAt = 1L,
                 ),
             )
@@ -96,7 +97,7 @@ class FullscreenMediaSaveViewModelTest {
             id = "asset-1",
             localUri = "file:///data/user/0/com.app/files/studio.jpg",
             prompt = "Prompt",
-            mediaType = MediaCapability.IMAGE,
+            mediaType = AlbumMediaTypeUi.IMAGE,
             createdAt = 1L,
         )
 }

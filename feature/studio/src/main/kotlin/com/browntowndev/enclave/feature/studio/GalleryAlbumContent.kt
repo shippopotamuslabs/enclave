@@ -50,7 +50,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 
 internal const val ALBUM_GRID_COLUMNS = 2
 private const val ALBUM_COVER_GRID_COLUMNS = 2
@@ -254,14 +254,14 @@ private fun AlbumCoverItem(
 ) {
     val itemModifier = modifier.aspectRatio(1f)
 
-    if (item.mediaType == MediaCapability.VIDEO) {
+    if (item.mediaType == AlbumMediaTypeUi.VIDEO) {
         VideoThumbnail(
             videoUri = item.bestUri?.toString() ?: "",
             thumbnail = videoThumbnail,
             contentDescription = item.prompt,
             modifier = itemModifier,
         )
-    } else if (item.mediaType == MediaCapability.MUSIC) {
+    } else if (item.mediaType == AlbumMediaTypeUi.MUSIC) {
         MusicPlaceholder(
             iconSize = 24.dp,
             modifier = itemModifier,
@@ -373,7 +373,7 @@ private fun AlbumMediaItem(
                         .fillMaxSize()
                         .clip(tileShape),
             )
-        } else if (item.mediaType == MediaCapability.VIDEO) {
+        } else if (item.mediaType == AlbumMediaTypeUi.VIDEO) {
             VideoThumbnail(
                 videoUri = item.localUri,
                 thumbnail = videoThumbnail,
@@ -386,7 +386,7 @@ private fun AlbumMediaItem(
                         .fillMaxSize()
                         .clip(tileShape),
             )
-        } else if (item.mediaType == MediaCapability.MUSIC) {
+        } else if (item.mediaType == AlbumMediaTypeUi.MUSIC) {
             MusicPlaceholder(
                 iconSize = 48.dp,
                 modifier =
@@ -413,7 +413,7 @@ private fun AlbumMediaItem(
                 },
             )
         }
-        if (item.mediaType != MediaCapability.IMAGE) {
+        if (item.mediaType != AlbumMediaTypeUi.IMAGE) {
             Box(
                 modifier =
                     Modifier
@@ -428,7 +428,7 @@ private fun AlbumMediaItem(
                 Icon(
                     imageVector =
                         when (item.mediaType) {
-                            MediaCapability.VIDEO -> Icons.Default.Videocam
+                            AlbumMediaTypeUi.VIDEO -> Icons.Default.Videocam
                             else -> Icons.Default.MusicNote
                         },
                     contentDescription = null,

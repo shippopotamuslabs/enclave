@@ -1,7 +1,8 @@
 package com.browntowndev.enclave.feature.studio
 
-import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
+import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
+import com.browntowndev.enclave.domain.model.config.MediaCapability
 
 internal fun StudioMediaUi.toAsset(): StudioMediaAsset =
     StudioMediaAsset(
@@ -12,6 +13,13 @@ internal fun StudioMediaUi.toAsset(): StudioMediaAsset =
         createdAt = createdAt,
         albumId = albumId,
     )
+
+internal fun AlbumMediaTypeUi.toMediaCapability(): MediaCapability =
+    when (this) {
+        AlbumMediaTypeUi.IMAGE -> MediaCapability.IMAGE
+        AlbumMediaTypeUi.VIDEO -> MediaCapability.VIDEO
+        AlbumMediaTypeUi.MUSIC -> MediaCapability.MUSIC
+    }
 
 internal fun StudioMediaAsset.toMediaCapability(): MediaCapability =
     try {

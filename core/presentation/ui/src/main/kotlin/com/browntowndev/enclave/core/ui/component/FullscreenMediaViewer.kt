@@ -23,14 +23,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 import me.saket.telephoto.zoomable.coil3.ZoomableAsyncImage
 import me.saket.telephoto.zoomable.rememberZoomableImageState
 
 @Composable
 fun FullscreenMediaViewer(
     localUri: String,
-    mediaType: MediaCapability,
+    mediaType: AlbumMediaTypeUi,
     contentDescription: String,
     modifier: Modifier = Modifier,
     videoContent: @Composable (String, String, Modifier) -> Unit = { uri, description, videoModifier ->
@@ -75,21 +75,21 @@ fun FullscreenMediaViewer(
         contentAlignment = Alignment.Center,
     ) {
         when (mediaType) {
-            MediaCapability.IMAGE ->
+            AlbumMediaTypeUi.IMAGE ->
                 imageContent(
                     localUri,
                     contentDescription,
                     Modifier.fillMaxSize(),
                 )
 
-            MediaCapability.VIDEO ->
+            AlbumMediaTypeUi.VIDEO ->
                 videoContent(
                     localUri,
                     contentDescription,
                     Modifier.fillMaxSize(),
                 )
 
-            MediaCapability.MUSIC ->
+            AlbumMediaTypeUi.MUSIC ->
                 audioContent(
                     localUri,
                     contentDescription,
@@ -136,7 +136,7 @@ internal fun FullscreenMediaViewerPreviewContent(
         ) {
             FullscreenMediaViewer(
                 localUri = "file:///preview-image.png",
-                mediaType = MediaCapability.IMAGE,
+                mediaType = AlbumMediaTypeUi.IMAGE,
                 contentDescription = "Preview image",
                 videoContent = { _, _, _ -> Unit },
             )
@@ -150,7 +150,7 @@ internal fun FullscreenMediaViewerPreviewContent(
         ) {
             FullscreenMediaViewer(
                 localUri = "file:///preview-video.mp4",
-                mediaType = MediaCapability.VIDEO,
+                mediaType = AlbumMediaTypeUi.VIDEO,
                 contentDescription = "Preview video",
                 videoContent = { _, description, modifier ->
                     MediaPreviewPlaceholder(
@@ -171,7 +171,7 @@ internal fun FullscreenMediaViewerPreviewContent(
             ) {
                 FullscreenMediaViewer(
                     localUri = "file:///preview-audio.mp3",
-                    mediaType = MediaCapability.MUSIC,
+                    mediaType = AlbumMediaTypeUi.MUSIC,
                     contentDescription = "Preview audio",
                 )
             }
