@@ -1,9 +1,4 @@
-import { randomUUID } from 'node:crypto';
-import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
-import { EntitlementDocs, getEntitlementDocs } from '../entitlement/assertEntitled';
-import { CatalogModel } from './catalog';
-import { resolveAllowance } from './plans';
 
 /**
  * ENC-741: reserve/settle usage ledger for the Provided inference proxy.
@@ -22,14 +17,12 @@ import { resolveAllowance } from './plans';
  * The summary is one unified tokens+compute pool:
  * remaining = allowance - (settledTokens + settledCompute)
  *             - (reservedTokens + reservedCompute).
- * Every mutating op is a single transaction over {summary, hold, ledger}.
+ * Every mutating op is a single transaction over {summary, hold, ledger},
+ * written once in `createUsageLedgerRepository` over a `LedgerStore`;
+ * `usageLedgerFirestore.ts` is the Firestore adapter and the in-memory
+ * adapter below serves tests.
  */
 export const MICRO_USD_PER_USD = 1_000_000;
-export const USAGE_HOLD_TTL_MS = 20 * 60 * 1000;
-export const ESTIMATE_HEADROOM_FACTOR = 1.25;
-export const CHARS_PER_TOKEN_ESTIMATE = 3.5;
-export const DEFAULT_COMPLETION_CAP_TOKENS = 8192;
-export const REASONING_COMPLETION_CAP_TOKENS = 16384;
 
 export function usdToMicro(usd: number): number {
     if (!Number.isFinite(usd)) {
@@ -47,10 +40,6 @@ export function usdToMicroCeil(usd: number): number {
     // The 1e-9 epsilon keeps values that are exact multiples in decimal
     // (but a hair above in binary floating point) from rounding up.
     return Math.ceil(usd * MICRO_USD_PER_USD - 1e-9);
-}
-
-function ceilMicro(rawMicro: number): number {
-    return Math.ceil(rawMicro - 1e-9);
 }
 
 export type UsageKind = 'tokens' | 'compute';
@@ -175,6 +164,47 @@ export interface UsageLedgerRepository {
         periodKey: string,
         reservationId: string,
     ): Promise<LedgerEntry | undefined>;
+    listExpiredHolds(nowMs: number, limit: number): Promise<ExpiredUsageHold[]>;
+}
+
+/**
+ * Transactional view over the three ledger docs. `getEntry` returns an
+ * entry whenever the entry doc exists (best-effort parse) and undefined
+ * only when no doc exists: settle keys idempotency on entry-doc
+ * existence, so an existing-but-unparseable entry still no-ops and is
+ * never settled twice.
+ */
+export interface LedgerTx {
+    getSummary(uid: string, periodKey: string): Promise<UsageSummary | undefined>;
+    getHold(
+        uid: string,
+        periodKey: string,
+        reservationId: string,
+    ): Promise<UsageHold | undefined>;
+    getEntry(
+        uid: string,
+        periodKey: string,
+        reservationId: string,
+    ): Promise<LedgerEntry | undefined>;
+    setSummary(uid: string, periodKey: string, summary: UsageSummary): Promise<void>;
+    setHold(
+        uid: string,
+        periodKey: string,
+        reservationId: string,
+        hold: UsageHold,
+    ): Promise<void>;
+    deleteHold(uid: string, periodKey: string, reservationId: string): Promise<void>;
+    setEntry(
+        uid: string,
+        periodKey: string,
+        reservationId: string,
+        entry: LedgerEntry,
+    ): Promise<void>;
+}
+
+/** Storage port under the shared repository orchestration. */
+export interface LedgerStore {
+    atomic<T>(lockKey: string, fn: (tx: LedgerTx) => Promise<T>): Promise<T>;
     listExpiredHolds(nowMs: number, limit: number): Promise<ExpiredUsageHold[]>;
 }
 
@@ -338,15 +368,21 @@ function applySettle(
     assignIfDefined(entry, 'model', hold.model);
     assignIfDefined(entry, 'note', input.note ?? hold.note);
     if (hold.kind === 'tokens' && input.tokens) {
-        const inputTokens = validateTokenCount(input.tokens.inputTokens, 'inputTokens');
-        const outputTokens = validateTokenCount(input.tokens.outputTokens, 'outputTokens');
-        const reasoningTokens = validateTokenCount(
-            input.tokens.reasoningTokens,
-            'reasoningTokens',
+        assignIfDefined(
+            entry,
+            'inputTokens',
+            validateTokenCount(input.tokens.inputTokens, 'inputTokens'),
         );
-        assignIfDefined(entry, 'inputTokens', inputTokens);
-        assignIfDefined(entry, 'outputTokens', outputTokens);
-        assignIfDefined(entry, 'reasoningTokens', reasoningTokens);
+        assignIfDefined(
+            entry,
+            'outputTokens',
+            validateTokenCount(input.tokens.outputTokens, 'outputTokens'),
+        );
+        assignIfDefined(
+            entry,
+            'reasoningTokens',
+            validateTokenCount(input.tokens.reasoningTokens, 'reasoningTokens'),
+        );
     }
     const fallbackPeriod: UsagePeriodRef = {
         periodKey: input.periodKey,
@@ -423,22 +459,151 @@ function docKey(uid: string, periodKey: string, reservationId?: string): string 
         : `${uid}/${periodKey}/${reservationId}`;
 }
 
-/**
- * In-memory ledger for tests. Mutations for one summary are serialized on a
- * per-summary promise chain, mirroring Firestore transaction contention
- * semantics: interleaved async callers cannot both pass the allowance check
- * against the same stale snapshot.
- */
-export class InMemoryUsageLedgerRepository implements UsageLedgerRepository {
-    readonly summaries = new Map<string, UsageSummary>();
-    readonly holds = new Map<string, UsageHold>();
-    readonly entries = new Map<string, LedgerEntry>();
-    private readonly locks = new Map<string, Promise<void>>();
+/** The one ledger orchestration, shared by every storage adapter. */
+export function createUsageLedgerRepository(store: LedgerStore): UsageLedgerRepository {
+    return {
+        async reserve(input) {
+            validateReserveInput(input);
+            const lockKey = docKey(input.uid, input.period.periodKey);
+            return store.atomic(lockKey, async (tx) => {
+                const [summary, hold] = await Promise.all([
+                    tx.getSummary(input.uid, input.period.periodKey),
+                    tx.getHold(input.uid, input.period.periodKey, input.reservationId),
+                ]);
+                const applied = applyReserve(summary, hold, input);
+                if (applied.kind === 'rejected') {
+                    return {
+                        ok: false,
+                        code: 'allowance_exhausted',
+                        periodKey: input.period.periodKey,
+                    } as ReserveUsageResult;
+                }
+                if (applied.kind === 'created') {
+                    await tx.setSummary(input.uid, input.period.periodKey, applied.summary);
+                    await tx.setHold(
+                        input.uid,
+                        input.period.periodKey,
+                        input.reservationId,
+                        applied.hold,
+                    );
+                }
+                return {
+                    ok: true,
+                    reservationId: input.reservationId,
+                    periodKey: input.period.periodKey,
+                    kind: applied.hold.kind,
+                    reservedMicroUsd: applied.hold.reservedMicroUsd,
+                    expiresAtMillis: applied.hold.expiresAtMillis,
+                    alreadyReserved: applied.kind === 'already-reserved',
+                    summary: applied.summary,
+                } as ReserveUsageResult;
+            });
+        },
+        async settle(input) {
+            validateSettleInput(input);
+            const lockKey = docKey(input.uid, input.periodKey);
+            return store.atomic(lockKey, async (tx) => {
+                const [entry, hold, summary] = await Promise.all([
+                    tx.getEntry(input.uid, input.periodKey, input.reservationId),
+                    tx.getHold(input.uid, input.periodKey, input.reservationId),
+                    tx.getSummary(input.uid, input.periodKey),
+                ]);
+                if (entry) {
+                    return { status: 'already-settled', entry } as SettleUsageResult;
+                }
+                if (!hold) {
+                    logger.warn('usage ledger: settle without hold; no-op', {
+                        uid: input.uid,
+                        periodKey: input.periodKey,
+                        reservationId: input.reservationId,
+                    });
+                    return {
+                        status: 'no-hold',
+                        reservationId: input.reservationId,
+                        periodKey: input.periodKey,
+                    } as SettleUsageResult;
+                }
+                const applied = applySettle(summary, hold, input);
+                await tx.deleteHold(input.uid, input.periodKey, input.reservationId);
+                await tx.setEntry(
+                    input.uid,
+                    input.periodKey,
+                    input.reservationId,
+                    applied.entry,
+                );
+                await tx.setSummary(input.uid, input.periodKey, applied.summary);
+                return {
+                    status: 'settled',
+                    entry: applied.entry,
+                    summary: applied.summary,
+                } as SettleUsageResult;
+            });
+        },
+        async release(input) {
+            validateReleaseInput(input);
+            const lockKey = docKey(input.uid, input.periodKey);
+            return store.atomic(lockKey, async (tx) => {
+                const [hold, summary] = await Promise.all([
+                    tx.getHold(input.uid, input.periodKey, input.reservationId),
+                    tx.getSummary(input.uid, input.periodKey),
+                ]);
+                if (!hold) {
+                    return {
+                        status: 'no-hold',
+                        reservationId: input.reservationId,
+                        periodKey: input.periodKey,
+                    } as ReleaseUsageResult;
+                }
+                await tx.deleteHold(input.uid, input.periodKey, input.reservationId);
+                if (summary) {
+                    await tx.setSummary(
+                        input.uid,
+                        input.periodKey,
+                        applyRelease(summary, hold, input.nowMs),
+                    );
+                }
+                return {
+                    status: 'released',
+                    reservationId: input.reservationId,
+                    periodKey: input.periodKey,
+                } as ReleaseUsageResult;
+            });
+        },
+        async getSummary(uid, periodKey) {
+            return store.atomic(docKey(uid, periodKey), (tx) => tx.getSummary(uid, periodKey));
+        },
+        async getHold(uid, periodKey, reservationId) {
+            return store.atomic(docKey(uid, periodKey), (tx) =>
+                tx.getHold(uid, periodKey, reservationId),
+            );
+        },
+        async getEntry(uid, periodKey, reservationId) {
+            return store.atomic(docKey(uid, periodKey), (tx) =>
+                tx.getEntry(uid, periodKey, reservationId),
+            );
+        },
+        async listExpiredHolds(nowMs, limit) {
+            return store.listExpiredHolds(nowMs, limit);
+        },
+    };
+}
 
-    private async serialized<T>(summaryKey: string, fn: () => T): Promise<T> {
-        const previous = this.locks.get(summaryKey) ?? Promise.resolve();
+/**
+ * In-memory ledger for tests. Storage lives in this closure; mutations for
+ * one summary are serialized on a per-summary promise chain, mirroring
+ * Firestore transaction contention semantics: interleaved async callers
+ * cannot both pass the allowance check against the same stale snapshot.
+ */
+export function createInMemoryUsageLedgerRepository(): UsageLedgerRepository {
+    const summaries = new Map<string, UsageSummary>();
+    const holds = new Map<string, UsageHold>();
+    const entries = new Map<string, LedgerEntry>();
+    const locks = new Map<string, Promise<void>>();
+
+    async function serialized<T>(summaryKey: string, fn: () => Promise<T>): Promise<T> {
+        const previous = locks.get(summaryKey) ?? Promise.resolve();
         const run = previous.then(fn, fn);
-        this.locks.set(
+        locks.set(
             summaryKey,
             run.then(
                 () => undefined,
@@ -448,595 +613,48 @@ export class InMemoryUsageLedgerRepository implements UsageLedgerRepository {
         return run;
     }
 
-    async reserve(input: ReserveUsageInput): Promise<ReserveUsageResult> {
-        validateReserveInput(input);
-        return this.serialized(docKey(input.uid, input.period.periodKey), () => {
-            const summaryKey = docKey(input.uid, input.period.periodKey);
-            const holdKey = docKey(input.uid, input.period.periodKey, input.reservationId);
-            const applied = applyReserve(
-                this.summaries.get(summaryKey),
-                this.holds.get(holdKey),
-                input,
-            );
-            if (applied.kind === 'rejected') {
-                return {
-                    ok: false,
-                    code: 'allowance_exhausted',
-                    periodKey: input.period.periodKey,
-                } as ReserveUsageResult;
-            }
-            if (applied.kind === 'created') {
-                this.summaries.set(summaryKey, { ...applied.summary });
-                this.holds.set(holdKey, { ...applied.hold });
-            }
-            return {
-                ok: true,
-                reservationId: input.reservationId,
-                periodKey: input.period.periodKey,
-                kind: applied.hold.kind,
-                reservedMicroUsd: applied.hold.reservedMicroUsd,
-                expiresAtMillis: applied.hold.expiresAtMillis,
-                alreadyReserved: applied.kind === 'already-reserved',
-                summary: { ...applied.summary },
-            } as ReserveUsageResult;
-        });
-    }
-
-    async settle(input: SettleUsageInput): Promise<SettleUsageResult> {
-        validateSettleInput(input);
-        return this.serialized(docKey(input.uid, input.periodKey), () => {
-            const entryKey = docKey(input.uid, input.periodKey, input.reservationId);
-            const existingEntry = this.entries.get(entryKey);
-            if (existingEntry) {
-                return {
-                    status: 'already-settled',
-                    entry: { ...existingEntry },
-                } as SettleUsageResult;
-            }
-            const hold = this.holds.get(entryKey);
-            if (!hold) {
-                logger.warn('usage ledger: settle without hold; no-op', {
-                    uid: input.uid,
-                    periodKey: input.periodKey,
-                    reservationId: input.reservationId,
-                });
-                return {
-                    status: 'no-hold',
-                    reservationId: input.reservationId,
-                    periodKey: input.periodKey,
-                } as SettleUsageResult;
-            }
-            const { summary, entry } = applySettle(
-                this.summaries.get(docKey(input.uid, input.periodKey)),
-                hold,
-                input,
-            );
-            this.holds.delete(entryKey);
-            this.entries.set(entryKey, { ...entry });
-            this.summaries.set(docKey(input.uid, input.periodKey), { ...summary });
-            return { status: 'settled', entry: { ...entry }, summary: { ...summary } };
-        });
-    }
-
-    async release(input: ReleaseUsageInput): Promise<ReleaseUsageResult> {
-        validateReleaseInput(input);
-        return this.serialized(docKey(input.uid, input.periodKey), () => {
-            const holdKey = docKey(input.uid, input.periodKey, input.reservationId);
-            const hold = this.holds.get(holdKey);
-            if (!hold) {
-                return {
-                    status: 'no-hold',
-                    reservationId: input.reservationId,
-                    periodKey: input.periodKey,
-                } as ReleaseUsageResult;
-            }
-            this.holds.delete(holdKey);
-            const summaryKey = docKey(input.uid, input.periodKey);
-            const existing = this.summaries.get(summaryKey);
-            if (existing) {
-                this.summaries.set(summaryKey, applyRelease(existing, hold, input.nowMs));
-            }
-            return {
-                status: 'released',
-                reservationId: input.reservationId,
-                periodKey: input.periodKey,
-            } as ReleaseUsageResult;
-        });
-    }
-
-    async getSummary(
-        uid: string,
-        periodKey: string,
-    ): Promise<UsageSummary | undefined> {
-        const summary = this.summaries.get(docKey(uid, periodKey));
-        return summary ? { ...summary } : undefined;
-    }
-
-    async getHold(
-        uid: string,
-        periodKey: string,
-        reservationId: string,
-    ): Promise<UsageHold | undefined> {
-        const hold = this.holds.get(docKey(uid, periodKey, reservationId));
-        return hold ? { ...hold } : undefined;
-    }
-
-    async getEntry(
-        uid: string,
-        periodKey: string,
-        reservationId: string,
-    ): Promise<LedgerEntry | undefined> {
-        const entry = this.entries.get(docKey(uid, periodKey, reservationId));
-        return entry ? { ...entry } : undefined;
-    }
-
-    async listExpiredHolds(nowMs: number, limit: number): Promise<ExpiredUsageHold[]> {
-        return Array.from(this.holds.entries())
-            .filter(([, hold]) => hold.expiresAtMillis <= nowMs)
-            .sort((a, b) => a[1].expiresAtMillis - b[1].expiresAtMillis)
-            .slice(0, limit)
-            .map(([key, hold]) => {
-                const [uid, periodKey, reservationId] = key.split('/');
-                return { uid, periodKey, reservationId, hold: { ...hold } };
-            });
-    }
-}
-
-function numberOrZero(value: unknown): number {
-    return typeof value === 'number' && Number.isFinite(value) ? value : 0;
-}
-
-function parseSummary(
-    data: Record<string, unknown> | undefined,
-): UsageSummary | undefined {
-    if (!data) {
-        return undefined;
-    }
-    return {
-        allowanceMicroUsd: numberOrZero(data.allowanceMicroUsd),
-        settledTokensMicroUsd: numberOrZero(data.settledTokensMicroUsd),
-        settledComputeMicroUsd: numberOrZero(data.settledComputeMicroUsd),
-        reservedTokensMicroUsd: numberOrZero(data.reservedTokensMicroUsd),
-        reservedComputeMicroUsd: numberOrZero(data.reservedComputeMicroUsd),
-        periodStartMillis: numberOrZero(data.periodStartMillis),
-        periodEndMillis: numberOrZero(data.periodEndMillis),
-        updatedAt: numberOrZero(data.updatedAt),
-    };
-}
-
-function parseHold(data: Record<string, unknown> | undefined): UsageHold | undefined {
-    if (!data || (data.kind !== 'tokens' && data.kind !== 'compute')) {
-        return undefined;
-    }
-    const hold: UsageHold = {
-        kind: data.kind,
-        reservedMicroUsd: numberOrZero(data.reservedMicroUsd),
-        createdAtMillis: numberOrZero(data.createdAtMillis),
-        expiresAtMillis: numberOrZero(data.expiresAtMillis),
-    };
-    if (typeof data.model === 'string') {
-        hold.model = data.model;
-    }
-    if (typeof data.note === 'string') {
-        hold.note = data.note;
-    }
-    return hold;
-}
-
-function parseEntry(
-    data: Record<string, unknown> | undefined,
-    reservationId: string,
-): LedgerEntry | undefined {
-    if (!data || (data.kind !== 'tokens' && data.kind !== 'compute')) {
-        return undefined;
-    }
-    const entry: LedgerEntry = {
-        kind: data.kind,
-        costMicroUsd: numberOrZero(data.costMicroUsd),
-        reservedMicroUsd: numberOrZero(data.reservedMicroUsd),
-        status: data.status === 'aborted' ? 'aborted' : 'completed',
-        createdAtMillis: numberOrZero(data.createdAtMillis),
-        reservationId:
-            typeof data.reservationId === 'string' ? data.reservationId : reservationId,
-    };
-    if (typeof data.model === 'string') {
-        entry.model = data.model;
-    }
-    if (typeof data.note === 'string') {
-        entry.note = data.note;
-    }
-    if (typeof data.inputTokens === 'number') {
-        entry.inputTokens = data.inputTokens;
-    }
-    if (typeof data.outputTokens === 'number') {
-        entry.outputTokens = data.outputTokens;
-    }
-    if (typeof data.reasoningTokens === 'number') {
-        entry.reasoningTokens = data.reasoningTokens;
-    }
-    return entry;
-}
-
-export function createFirestoreUsageLedgerRepository(
-    db: admin.firestore.Firestore = admin.firestore(),
-): UsageLedgerRepository {
-    const summaryRef = (uid: string, periodKey: string) => db.doc(summaryPath(uid, periodKey));
-    const holdRef = (uid: string, periodKey: string, reservationId: string) =>
-        db.doc(holdPath(uid, periodKey, reservationId));
-    const entryRef = (uid: string, periodKey: string, reservationId: string) =>
-        db.doc(ledgerEntryPath(uid, periodKey, reservationId));
-
-    return {
-        async reserve(input) {
-            validateReserveInput(input);
-            let result: ReserveUsageResult | undefined;
-            await db.runTransaction(async (tx) => {
-                const [summarySnap, holdSnap] = await Promise.all([
-                    tx.get(summaryRef(input.uid, input.period.periodKey)),
-                    tx.get(holdRef(input.uid, input.period.periodKey, input.reservationId)),
-                ]);
-                const applied = applyReserve(
-                    summarySnap.exists ? parseSummary(summarySnap.data()) : undefined,
-                    holdSnap.exists ? parseHold(holdSnap.data()) : undefined,
-                    input,
-                );
-                if (applied.kind === 'rejected') {
-                    result = {
-                        ok: false,
-                        code: 'allowance_exhausted',
-                        periodKey: input.period.periodKey,
-                    };
-                    return;
-                }
-                if (applied.kind === 'created') {
-                    tx.set(summaryRef(input.uid, input.period.periodKey), applied.summary);
-                    tx.set(
-                        holdRef(input.uid, input.period.periodKey, input.reservationId),
-                        applied.hold,
-                    );
-                }
-                result = {
-                    ok: true,
-                    reservationId: input.reservationId,
-                    periodKey: input.period.periodKey,
-                    kind: applied.hold.kind,
-                    reservedMicroUsd: applied.hold.reservedMicroUsd,
-                    expiresAtMillis: applied.hold.expiresAtMillis,
-                    alreadyReserved: applied.kind === 'already-reserved',
-                    summary: applied.summary,
-                };
-            });
-            return result as ReserveUsageResult;
-        },
-        async settle(input) {
-            validateSettleInput(input);
-            let result: SettleUsageResult | undefined;
-            await db.runTransaction(async (tx) => {
-                const entrySnap = await tx.get(
-                    entryRef(input.uid, input.periodKey, input.reservationId),
-                );
-                if (entrySnap.exists) {
-                    const entry = parseEntry(entrySnap.data(), input.reservationId);
-                    if (entry) {
-                        result = { status: 'already-settled', entry };
-                        return;
-                    }
-                }
-                const holdSnap = await tx.get(
-                    holdRef(input.uid, input.periodKey, input.reservationId),
-                );
-                const hold = holdSnap.exists ? parseHold(holdSnap.data()) : undefined;
-                if (!hold) {
-                    logger.warn('usage ledger: settle without hold; no-op', {
-                        uid: input.uid,
-                        periodKey: input.periodKey,
-                        reservationId: input.reservationId,
-                    });
-                    result = {
-                        status: 'no-hold',
-                        reservationId: input.reservationId,
-                        periodKey: input.periodKey,
-                    };
-                    return;
-                }
-                const summarySnap = await tx.get(summaryRef(input.uid, input.periodKey));
-                const { summary, entry } = applySettle(
-                    summarySnap.exists ? parseSummary(summarySnap.data()) : undefined,
-                    hold,
-                    input,
-                );
-                tx.delete(holdRef(input.uid, input.periodKey, input.reservationId));
-                tx.set(entryRef(input.uid, input.periodKey, input.reservationId), entry);
-                tx.set(summaryRef(input.uid, input.periodKey), summary);
-                result = { status: 'settled', entry, summary };
-            });
-            return result as SettleUsageResult;
-        },
-        async release(input) {
-            validateReleaseInput(input);
-            let result: ReleaseUsageResult | undefined;
-            await db.runTransaction(async (tx) => {
-                const holdSnap = await tx.get(
-                    holdRef(input.uid, input.periodKey, input.reservationId),
-                );
-                const hold = holdSnap.exists ? parseHold(holdSnap.data()) : undefined;
-                if (!hold) {
-                    result = {
-                        status: 'no-hold',
-                        reservationId: input.reservationId,
-                        periodKey: input.periodKey,
-                    };
-                    return;
-                }
-                const summarySnap = await tx.get(summaryRef(input.uid, input.periodKey));
-                tx.delete(holdRef(input.uid, input.periodKey, input.reservationId));
-                if (summarySnap.exists) {
-                    const summary = parseSummary(summarySnap.data());
-                    if (summary) {
-                        tx.set(
-                            summaryRef(input.uid, input.periodKey),
-                            applyRelease(summary, hold, input.nowMs),
-                        );
-                    }
-                }
-                result = {
-                    status: 'released',
-                    reservationId: input.reservationId,
-                    periodKey: input.periodKey,
-                };
-            });
-            return result as ReleaseUsageResult;
-        },
+    const tx: LedgerTx = {
         async getSummary(uid, periodKey) {
-            const snap = await summaryRef(uid, periodKey).get();
-            return snap.exists ? parseSummary(snap.data()) : undefined;
+            const summary = summaries.get(docKey(uid, periodKey));
+            return summary ? { ...summary } : undefined;
         },
         async getHold(uid, periodKey, reservationId) {
-            const snap = await holdRef(uid, periodKey, reservationId).get();
-            return snap.exists ? parseHold(snap.data()) : undefined;
+            const hold = holds.get(docKey(uid, periodKey, reservationId));
+            return hold ? { ...hold } : undefined;
         },
         async getEntry(uid, periodKey, reservationId) {
-            const snap = await entryRef(uid, periodKey, reservationId).get();
-            return snap.exists ? parseEntry(snap.data(), reservationId) : undefined;
+            const entry = entries.get(docKey(uid, periodKey, reservationId));
+            return entry ? { ...entry } : undefined;
+        },
+        async setSummary(uid, periodKey, summary) {
+            summaries.set(docKey(uid, periodKey), { ...summary });
+        },
+        async setHold(uid, periodKey, reservationId, hold) {
+            holds.set(docKey(uid, periodKey, reservationId), { ...hold });
+        },
+        async deleteHold(uid, periodKey, reservationId) {
+            holds.delete(docKey(uid, periodKey, reservationId));
+        },
+        async setEntry(uid, periodKey, reservationId, entry) {
+            entries.set(docKey(uid, periodKey, reservationId), { ...entry });
+        },
+    };
+
+    const store: LedgerStore = {
+        atomic(lockKey, fn) {
+            return serialized(lockKey, () => fn(tx));
         },
         async listExpiredHolds(nowMs, limit) {
-            const snap = await db
-                .collectionGroup('holds')
-                .where('expiresAtMillis', '<=', nowMs)
-                .orderBy('expiresAtMillis', 'asc')
-                .limit(limit)
-                .get();
-            const expired: ExpiredUsageHold[] = [];
-            for (const doc of snap.docs) {
-                const parts = doc.ref.path.split('/');
-                // users/{uid}/usage/{periodKey}/holds/{reservationId}
-                if (parts.length !== 6 || parts[0] !== 'users' || parts[2] !== 'usage') {
-                    continue;
-                }
-                const hold = parseHold(doc.data());
-                if (!hold) {
-                    continue;
-                }
-                expired.push({ uid: parts[1], periodKey: parts[3], reservationId: parts[5], hold });
-            }
-            return expired;
-        },
-    };
-}
-
-function contentChars(content: unknown): number {
-    if (typeof content === 'string') {
-        return content.length;
-    }
-    if (Array.isArray(content)) {
-        let total = 0;
-        for (const part of content) {
-            total += typeof part === 'string' ? part.length : (JSON.stringify(part)?.length ?? 0);
-        }
-        return total;
-    }
-    if (content === undefined || content === null) {
-        return 0;
-    }
-    return JSON.stringify(content)?.length ?? 0;
-}
-
-/**
- * Rough prompt-token estimate: total content characters / 3.5, rounded up.
- * String content counts its length; non-string content parts count their
- * JSON serialization length. This is an approximation for reserving only —
- * settlement always uses upstream actuals when available.
- */
-export function estimatePromptTokens(messages: unknown): number {
-    if (!Array.isArray(messages)) {
-        return 0;
-    }
-    let chars = 0;
-    for (const message of messages) {
-        if (message && typeof message === 'object' && 'content' in message) {
-            chars += contentChars((message as { content: unknown }).content);
-        }
-    }
-    return Math.ceil(chars / CHARS_PER_TOKEN_ESTIMATE);
-}
-
-export interface EstimateTokensRequestInput {
-    model: CatalogModel;
-    messages: unknown;
-    maxCompletionTokens?: unknown;
-}
-
-/**
- * Reserve estimate in micro-USD:
- * ceil(1.25 * (promptTokensEst * promptPrice + completionCap * completionPrice)),
- * minimum 1. Prices are catalog.ts `pricing.promptUsdPerMillion` /
- * `pricing.completionUsdPerMillion` (USD per 1M tokens); with micro-USD as
- * the unit, USD-per-million is numerically micro-USD per token.
- * completionCap: with a positive finite caller max,
- * clamp(floor(caller), 1, maxOutputTokens ?? ceiling) — never estimate
- * below what the caller explicitly authorized upstream to generate,
- * bounded by the model true max (`maxOutputTokens`). Without a caller
- * max, the ceiling: min(reasoning ? 16384 : 8192, maxOutputTokens ?? Infinity).
- */
-export function estimateTokensRequestMicroUsd(input: EstimateTokensRequestInput): number {
-    const modelMax =
-        typeof input.model.maxOutputTokens === 'number' &&
-        Number.isFinite(input.model.maxOutputTokens) &&
-        input.model.maxOutputTokens > 0
-            ? input.model.maxOutputTokens
-            : undefined;
-    const baseCeiling = input.model.capabilities.reasoning
-        ? REASONING_COMPLETION_CAP_TOKENS
-        : DEFAULT_COMPLETION_CAP_TOKENS;
-    const ceiling = Math.min(baseCeiling, modelMax ?? Number.POSITIVE_INFINITY);
-    const caller = input.maxCompletionTokens;
-    const completionCap =
-        typeof caller === 'number' && Number.isFinite(caller) && caller > 0
-            ? Math.min(Math.max(Math.floor(caller), 1), modelMax ?? ceiling)
-            : ceiling;
-    const promptTokensEst = estimatePromptTokens(input.messages);
-    const raw =
-        ESTIMATE_HEADROOM_FACTOR *
-        (promptTokensEst * input.model.pricing.promptUsdPerMillion +
-            completionCap * input.model.pricing.completionUsdPerMillion);
-    return Math.max(1, ceilMicro(raw));
-}
-
-export class UsageAllowanceUnresolvedError extends Error {
-    constructor(uid: string) {
-        super(`No resolvable inference allowance for uid ${uid}`);
-        this.name = 'UsageAllowanceUnresolvedError';
-    }
-}
-
-export interface UsageMeterDeps {
-    repo: UsageLedgerRepository;
-    getEntitlementDocs: (uid: string) => Promise<EntitlementDocs>;
-    nowMs: () => number;
-    newReservationId: () => string;
-    holdTtlMs?: number;
-}
-
-export interface ReserveTokensMeterInput {
-    uid: string;
-    model: string;
-    estimatedMicroUsd: number;
-    nowMs?: number;
-}
-
-export type ReserveTokensMeterResult = ReserveUsageResult & {
-    period?: UsagePeriodRef;
-};
-
-export interface SettleUsageMeterInput {
-    uid: string;
-    periodKey: string;
-    reservationId: string;
-    actualMicroUsd?: number;
-    tokens?: SettleUsageInput['tokens'];
-    outcome: UsageOutcome;
-    note?: string;
-    period?: UsagePeriodRef;
-    nowMs?: number;
-}
-
-export interface ReleaseUsageMeterInput {
-    uid: string;
-    periodKey: string;
-    reservationId: string;
-    nowMs?: number;
-}
-
-export interface UsageMeter {
-    reserveTokens(input: ReserveTokensMeterInput): Promise<ReserveTokensMeterResult>;
-    settleUsage(input: SettleUsageMeterInput): Promise<SettleUsageResult>;
-    releaseUsage(input: ReleaseUsageMeterInput): Promise<ReleaseUsageResult>;
-}
-
-function periodRefFromResolved(
-    resolved: NonNullable<ReturnType<typeof resolveAllowance>>,
-): UsagePeriodRef {
-    return {
-        periodKey: resolved.periodKey,
-        allowanceMicroUsd: usdToMicro(resolved.allowanceUsd),
-        periodEndMillis: resolved.periodEndMillis,
-    };
-}
-
-export function resolveUsagePeriod(
-    docs: EntitlementDocs,
-    nowMs: number,
-): UsagePeriodRef | undefined {
-    const resolved = resolveAllowance(docs, nowMs);
-    return resolved ? periodRefFromResolved(resolved) : undefined;
-}
-
-/**
- * Service layer over the ledger repository: resolves the current allowance
- * period from entitlement docs and mints reservation ids. The repository
- * itself stays periodKey-parameterized and never re-resolves plans.
- */
-export function createUsageMeter(deps: UsageMeterDeps): UsageMeter {
-    const holdTtlMs = deps.holdTtlMs ?? USAGE_HOLD_TTL_MS;
-    return {
-        async reserveTokens(input) {
-            const nowMs = input.nowMs ?? deps.nowMs();
-            const docs = await deps.getEntitlementDocs(input.uid);
-            const period = resolveUsagePeriod(docs, nowMs);
-            if (!period) {
-                // Entitled-but-no-finite-period fails closed: the proxy maps
-                // this to 500. Never serve unmetered.
-                logger.warn('usage meter: allowance unresolved; failing closed', {
-                    uid: input.uid,
+            return Array.from(holds.entries())
+                .filter(([, hold]) => hold.expiresAtMillis <= nowMs)
+                .sort((a, b) => a[1].expiresAtMillis - b[1].expiresAtMillis)
+                .slice(0, limit)
+                .map(([key, hold]) => {
+                    const [uid, periodKey, reservationId] = key.split('/');
+                    return { uid, periodKey, reservationId, hold: { ...hold } };
                 });
-                throw new UsageAllowanceUnresolvedError(input.uid);
-            }
-            const result = await deps.repo.reserve({
-                uid: input.uid,
-                period,
-                kind: 'tokens',
-                model: input.model,
-                estimatedMicroUsd: input.estimatedMicroUsd,
-                nowMs,
-                holdTtlMs,
-                reservationId: deps.newReservationId(),
-            });
-            return { ...result, period };
-        },
-        async settleUsage(input) {
-            return deps.repo.settle({
-                uid: input.uid,
-                periodKey: input.periodKey,
-                reservationId: input.reservationId,
-                actualMicroUsd: input.actualMicroUsd,
-                tokens: input.tokens,
-                outcome: input.outcome,
-                note: input.note,
-                period: input.period,
-                nowMs: input.nowMs ?? deps.nowMs(),
-            });
-        },
-        async releaseUsage(input) {
-            return deps.repo.release({
-                uid: input.uid,
-                periodKey: input.periodKey,
-                reservationId: input.reservationId,
-                nowMs: input.nowMs ?? deps.nowMs(),
-            });
         },
     };
-}
 
-let defaultUsageMeter: UsageMeter | undefined;
-
-export function getDefaultUsageMeter(): UsageMeter {
-    if (!defaultUsageMeter) {
-        defaultUsageMeter = createUsageMeter({
-            repo: createFirestoreUsageLedgerRepository(),
-            getEntitlementDocs,
-            nowMs: () => Date.now(),
-            newReservationId: () => randomUUID(),
-        });
-    }
-    return defaultUsageMeter;
+    return createUsageLedgerRepository(store);
 }

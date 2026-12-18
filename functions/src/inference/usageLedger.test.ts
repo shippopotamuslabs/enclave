@@ -1,16 +1,15 @@
 import { expect } from 'chai';
 import 'mocha';
 import { CatalogModel, resolveCatalogModel } from './catalog';
+import { estimatePromptTokens, estimateTokensRequestMicroUsd } from './reserveEstimator';
 import {
-    createUsageMeter,
-    estimatePromptTokens,
-    estimateTokensRequestMicroUsd,
-    InMemoryUsageLedgerRepository,
+    createInMemoryUsageLedgerRepository,
     ReserveUsageInput,
-    UsageAllowanceUnresolvedError,
+    UsageLedgerRepository,
     usdToMicro,
     usdToMicroCeil,
 } from './usageLedger';
+import { createUsageMeter, UsageAllowanceUnresolvedError } from './usageMeter';
 
 const PERIOD_END = Date.UTC(2027, 0, 1);
 
@@ -34,7 +33,7 @@ function reserveInput(overrides: Partial<ReserveUsageInput> = {}): ReserveUsageI
 
 describe('usageLedger reserve', () => {
     it('creates summary and hold with exact micro math', async () => {
-        const repo = new InMemoryUsageLedgerRepository();
+        const repo = createInMemoryUsageLedgerRepository();
         const result = await repo.reserve(reserveInput());
         expect(result.ok).to.equal(true);
         const summary = await repo.getSummary('alice', 'm_2026-12');
@@ -59,7 +58,7 @@ describe('usageLedger reserve', () => {
     });
 
     it('rejects over-allowance typed and writes nothing', async () => {
-        const repo = new InMemoryUsageLedgerRepository();
+        const repo = createInMemoryUsageLedgerRepository();
         const result = await repo.reserve(reserveInput({ estimatedMicroUsd: 1_000_001 }));
         expect(result).to.deep.equal({
             ok: false,
@@ -71,7 +70,7 @@ describe('usageLedger reserve', () => {
     });
 
     it('boundary: exactly at allowance succeeds, +1 micro fails', async () => {
-        const repo = new InMemoryUsageLedgerRepository();
+        const repo = createInMemoryUsageLedgerRepository();
         const atAllowance = reserveInput({
             period: { periodKey: 'm_2026-12', allowanceMicroUsd: 1_000, periodEndMillis: PERIOD_END },
             estimatedMicroUsd: 1_000,
@@ -95,7 +94,7 @@ describe('usageLedger reserve', () => {
     });
 
     it('throws on non-positive or non-integer estimates', async () => {
-        const repo = new InMemoryUsageLedgerRepository();
+        const repo = createInMemoryUsageLedgerRepository();
         for (const bad of [0, -5, 1.5, Number.NaN]) {
             let caught: unknown;
             try {
@@ -109,7 +108,7 @@ describe('usageLedger reserve', () => {
     });
 
     it('rejects path segments containing "/" and writes nothing', async () => {
-        const repo = new InMemoryUsageLedgerRepository();
+        const repo = createInMemoryUsageLedgerRepository();
         const attempts: Array<() => Promise<unknown>> = [
             () => repo.reserve(reserveInput({ uid: 'a/b' })),
             () =>
@@ -149,13 +148,12 @@ describe('usageLedger reserve', () => {
             expect(caught).to.be.instanceOf(Error);
         }
         expect(await repo.getSummary('alice', 'm_2026-12')).to.equal(undefined);
-        expect(repo.summaries.size).to.equal(0);
-        expect(repo.holds.size).to.equal(0);
-        expect(repo.entries.size).to.equal(0);
+        expect(await repo.getHold('alice', 'm_2026-12', 'res-1')).to.equal(undefined);
+        expect(await repo.getEntry('alice', 'm_2026-12', 'res-1')).to.equal(undefined);
     });
 
     it('concurrent reserves never exceed allowance', async () => {
-        const repo = new InMemoryUsageLedgerRepository();
+        const repo = createInMemoryUsageLedgerRepository();
         const inputs = Array.from({ length: 10 }, (_, i) =>
             reserveInput({
                 reservationId: `res-${i}`,
@@ -177,7 +175,7 @@ describe('usageLedger reserve', () => {
     });
 
     it('tokens and compute draw from one pool', async () => {
-        const repo = new InMemoryUsageLedgerRepository();
+        const repo = createInMemoryUsageLedgerRepository();
         const period = {
             periodKey: 'm_2026-12',
             allowanceMicroUsd: 1_000,
@@ -205,7 +203,7 @@ describe('usageLedger reserve', () => {
     });
 
     it('refreshes allowance and period end on reserve', async () => {
-        const repo = new InMemoryUsageLedgerRepository();
+        const repo = createInMemoryUsageLedgerRepository();
         await repo.reserve(reserveInput({ estimatedMicroUsd: 100 }));
         const second = await repo.reserve(
             reserveInput({
@@ -229,8 +227,8 @@ describe('usageLedger reserve', () => {
 });
 
 describe('usageLedger settle/release', () => {
-    async function repoWithHold(estimatedMicroUsd = 500): Promise<InMemoryUsageLedgerRepository> {
-        const repo = new InMemoryUsageLedgerRepository();
+    async function repoWithHold(estimatedMicroUsd = 500): Promise<UsageLedgerRepository> {
+        const repo = createInMemoryUsageLedgerRepository();
         await repo.reserve(reserveInput({ estimatedMicroUsd }));
         return repo;
     }
@@ -268,7 +266,7 @@ describe('usageLedger settle/release', () => {
     });
 
     it('settles above the hold: settled exceeds allowance and next reserve rejects', async () => {
-        const repo = new InMemoryUsageLedgerRepository();
+        const repo = createInMemoryUsageLedgerRepository();
         await repo.reserve(
             reserveInput({
                 estimatedMicroUsd: 500,
@@ -351,7 +349,7 @@ describe('usageLedger settle/release', () => {
     });
 
     it('settle of unknown reservation no-ops without writes', async () => {
-        const repo = new InMemoryUsageLedgerRepository();
+        const repo = createInMemoryUsageLedgerRepository();
         const result = await repo.settle({
             uid: 'alice',
             periodKey: 'm_2026-12',
@@ -382,7 +380,7 @@ describe('usageLedger settle/release', () => {
     });
 
     it('compute settle carries note and no token fields', async () => {
-        const repo = new InMemoryUsageLedgerRepository();
+        const repo = createInMemoryUsageLedgerRepository();
         await repo.reserve(
             reserveInput({
                 kind: 'compute',
@@ -483,7 +481,7 @@ describe('usageLedger settle/release', () => {
     });
 
     it('lists expired holds only, oldest first, capped', async () => {
-        const repo = new InMemoryUsageLedgerRepository();
+        const repo = createInMemoryUsageLedgerRepository();
         await repo.reserve(reserveInput({ reservationId: 'old', nowMs: 0, holdTtlMs: 100 }));
         await repo.reserve(
             reserveInput({ reservationId: 'fresh', nowMs: 0, holdTtlMs: 100_000 }),
@@ -497,7 +495,7 @@ describe('usageLedger settle/release', () => {
 
 describe('usage meter service', () => {
     it('resolves the current period from freeAccess docs and mints ids', async () => {
-        const repo = new InMemoryUsageLedgerRepository();
+        const repo = createInMemoryUsageLedgerRepository();
         const meter = createUsageMeter({
             repo,
             getEntitlementDocs: async () => ({ override: { freeAccess: true } }),
@@ -516,7 +514,7 @@ describe('usage meter service', () => {
     });
 
     it('fails closed when resolveAllowance is undefined', async () => {
-        const repo = new InMemoryUsageLedgerRepository();
+        const repo = createInMemoryUsageLedgerRepository();
         const meter = createUsageMeter({
             repo,
             // Entitled shapes without a finite period end resolve to no allowance.
@@ -535,7 +533,7 @@ describe('usage meter service', () => {
             caught = error;
         }
         expect(caught).to.be.instanceOf(UsageAllowanceUnresolvedError);
-        expect(repo.summaries.size).to.equal(0);
+        expect(await repo.getSummary('alice', 'm_2026-12')).to.equal(undefined);
     });
 });
 
