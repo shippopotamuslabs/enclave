@@ -68,8 +68,9 @@ export async function runUploadSharedChat(
     );
 }
 
-export const initSharedChatUpload = onCall(sharedChatCallOptions, (req) =>
-    runInitSharedChatUpload(req, defaultSharedChatCallableDeps()),
+export const initSharedChatUpload = onCall<unknown>(
+    sharedChatCallOptions,
+    (req) => runInitSharedChatUpload(req, defaultSharedChatCallableDeps()),
 );
 
 export const uploadSharedChat = onCall<UploadSharedChatRequest>(
