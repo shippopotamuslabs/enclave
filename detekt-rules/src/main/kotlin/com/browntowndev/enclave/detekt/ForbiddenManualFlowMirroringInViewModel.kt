@@ -114,20 +114,14 @@ class ForbiddenManualFlowMirroringInViewModel(config: Config) : Rule(config) {
 
         /**
          * Pre-existing manual `collect` subscriptions on `main`.
-         * ENC-895 removes the ProfileBuilder, Download, Main, and Studio entries.
          * ENC-896 removes the chat entries. Do not grow this set.
          */
         private val ALLOWED_FILE_SUFFIXES =
             setOf(
-                "/feature/settings/ProfileBuilderViewModel.kt",
-                "/feature/download/OptionalPackBatchCoordinator.kt",
-                "/presentation/MainViewModel.kt",
-                "/feature/download/DownloadViewModel.kt",
                 "/feature/chat/ChatViewModel.kt",
                 "/delegates/CacSessionCoordinator.kt",
                 "/delegates/ChatTelemetryCoordinator.kt",
                 "/delegates/LiveVoiceCoordinator.kt",
-                "/coordinators/StudioPlaybackCoordinator.kt",
             )
     }
 }

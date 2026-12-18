@@ -20,7 +20,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -41,22 +47,22 @@ class ProfileBuilderViewModel
         // application scope instead of a raw CoroutineScope.
         @ApplicationScope private val applicationScope: CoroutineScope,
     ) : ViewModel() {
-        private val _uiState = MutableStateFlow(ProfileBuilderUiState())
-        val uiState = _uiState.asStateFlow()
+        private val initialState = ProfileBuilderInternalState()
+        private val _uiState = MutableStateFlow(initialState)
+
+        val uiState: StateFlow<ProfileBuilderUiState> =
+            combine(
+                _uiState,
+                observeApiModelConfigurations().map { configs -> configs.map { config -> config.toUi() } },
+            ) { state, configs ->
+                state.toUiState(configs)
+            }.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = initialState.toUiState(emptyList()),
+            )
 
         private var progressJob: Job? = null
-
-        init {
-            loadModels()
-        }
-
-        private fun loadModels() {
-            viewModelScope.launch {
-                observeApiModelConfigurations().collect { configs ->
-                    _uiState.update { it.copy(configuredModels = configs.map { config -> config.toUi() }) }
-                }
-            }
-        }
 
         fun onModelSelected(configId: String) {
             _uiState.update { it.copy(selectedConfigId = configId) }
@@ -166,8 +172,8 @@ class ProfileBuilderViewModel
             // Cancel prior job to prevent stacking collectors
             progressJob?.cancel()
             progressJob =
-                viewModelScope.launch {
-                    observeProfileAnalysisProgress(_uiState.value.corpusRunId).collect { progress ->
+                observeProfileAnalysisProgress(_uiState.value.corpusRunId)
+                    .onEach { progress ->
                         _uiState.update {
                             it.copy(
                                 currentPass = progress.currentPass,
@@ -182,8 +188,7 @@ class ProfileBuilderViewModel
                         if (progress.isComplete) {
                             loadProfileContent()
                         }
-                    }
-                }
+                    }.launchIn(viewModelScope)
         }
 
         private fun loadProfileContent() {
@@ -246,3 +251,53 @@ class ProfileBuilderViewModel
             }
         }
     }
+
+/**
+ * Internal mutable state for [ProfileBuilderViewModel]: every
+ * [ProfileBuilderUiState] field except `configuredModels`, which is derived
+ * from the configurations flow in the single public `uiState` pipeline and
+ * is never written here.
+ */
+private data class ProfileBuilderInternalState(
+    val currentStep: Int = 0,
+    val selectedConfigId: String? = null,
+    val selectedFileUris: List<String> = emptyList(),
+    val selectedFileNames: List<String> = emptyList(),
+    val isPreparingCorpus: Boolean = false,
+    val costEstimate: ProfileCostEstimateUi? = null,
+    val corpusRunId: String = java.util.UUID.randomUUID().toString(),
+    val analysisWorkId: String? = null,
+    val currentPass: Int = 0,
+    val currentPassName: String? = null,
+    val totalPasses: Int = 4,
+    val isAnalysisRunning: Boolean = false,
+    val isAnalysisComplete: Boolean = false,
+    val analysisError: String? = null,
+    val profileContent: String = "",
+    val isSaving: Boolean = false,
+    val saved: Boolean = false,
+    val errorMessage: String? = null,
+) {
+    fun toUiState(configuredModels: List<ConfiguredModelUi>): ProfileBuilderUiState =
+        ProfileBuilderUiState(
+            currentStep = currentStep,
+            configuredModels = configuredModels,
+            selectedConfigId = selectedConfigId,
+            selectedFileUris = selectedFileUris,
+            selectedFileNames = selectedFileNames,
+            isPreparingCorpus = isPreparingCorpus,
+            costEstimate = costEstimate,
+            corpusRunId = corpusRunId,
+            analysisWorkId = analysisWorkId,
+            currentPass = currentPass,
+            currentPassName = currentPassName,
+            totalPasses = totalPasses,
+            isAnalysisRunning = isAnalysisRunning,
+            isAnalysisComplete = isAnalysisComplete,
+            analysisError = analysisError,
+            profileContent = profileContent,
+            isSaving = isSaving,
+            saved = saved,
+            errorMessage = errorMessage,
+        )
+}

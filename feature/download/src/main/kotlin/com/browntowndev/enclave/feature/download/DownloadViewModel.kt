@@ -26,6 +26,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -186,11 +189,9 @@ class DownloadViewModel
             )
 
         init {
-            viewModelScope.launch {
-                modelDownloadOrchestrator.downloadState.collect { state ->
-                    coordinator.onOrchestratorState(state)
-                }
-            }
+            modelDownloadOrchestrator.downloadState
+                .onEach { state -> coordinator.onOrchestratorState(state) }
+                .launchIn(viewModelScope)
 
             if (initialErrorMessage != null) {
                 val currentStatus = modelDownloadOrchestrator.downloadState.value.status
@@ -349,36 +350,34 @@ class DownloadViewModel
 
         private fun observeWorkProgress() {
             workObservationJob?.cancel()
+            var previousState: DownloadWorkLifecycle? = null
             workObservationJob =
-                viewModelScope.launch {
-                    var previousState: DownloadWorkLifecycle? = null
-                    observeDownloadWork()
-                        .collect { workInfo ->
-                            if (workInfo == null) return@collect
-                            val currentTime = System.currentTimeMillis()
-                            val shouldLog = currentTime - lastTraceLogTime >= THROTTLE_MS
-                            if (previousState != workInfo.lifecycle) {
-                                loggingPort.debug(
-                                    TAG,
-                                    "[TRACE] observeWorkProgress: State changed " +
-                                        "${previousState?.name ?: "NULL"} -> ${workInfo.lifecycle.name}",
-                                )
-                                previousState = workInfo.lifecycle
-                            }
-                            if (shouldLog) {
-                                lastTraceLogTime = currentTime
-                                loggingPort.debug(
-                                    TAG,
-                                    "[TRACE] observeWorkProgress: state=${workInfo.lifecycle}, progress=${workInfo.progressPercent}",
-                                )
-                            }
-                            val currentDownloads = modelDownloadOrchestrator.downloadState.value.currentDownloads
-                            val progressUpdate = parseDownloadProgress(currentDownloads)
-                            if (progressUpdate != null) {
-                                modelDownloadOrchestrator.updateFromProgressUpdate(progressUpdate)
-                            }
+                observeDownloadWork()
+                    .filterNotNull()
+                    .onEach { workInfo ->
+                        val currentTime = System.currentTimeMillis()
+                        val shouldLog = currentTime - lastTraceLogTime >= THROTTLE_MS
+                        if (previousState != workInfo.lifecycle) {
+                            loggingPort.debug(
+                                TAG,
+                                "[TRACE] observeWorkProgress: State changed " +
+                                    "${previousState?.name ?: "NULL"} -> ${workInfo.lifecycle.name}",
+                            )
+                            previousState = workInfo.lifecycle
                         }
-                }
+                        if (shouldLog) {
+                            lastTraceLogTime = currentTime
+                            loggingPort.debug(
+                                TAG,
+                                "[TRACE] observeWorkProgress: state=${workInfo.lifecycle}, progress=${workInfo.progressPercent}",
+                            )
+                        }
+                        val currentDownloads = modelDownloadOrchestrator.downloadState.value.currentDownloads
+                        val progressUpdate = parseDownloadProgress(currentDownloads)
+                        if (progressUpdate != null) {
+                            modelDownloadOrchestrator.updateFromProgressUpdate(progressUpdate)
+                        }
+                    }.launchIn(viewModelScope)
         }
     }
 

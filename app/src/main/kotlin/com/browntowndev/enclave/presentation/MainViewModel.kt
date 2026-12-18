@@ -37,6 +37,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.crypto.Cipher
@@ -215,7 +217,7 @@ class MainViewModel
             isBiometricUnlockPossible: Boolean,
         ) {
             val onboardingCompleted = vaultSession.onboardingCompleted()
-            getAuthStateUseCase().collect { authState ->
+            getAuthStateUseCase().onEach { authState ->
                 if (authState is AuthState.Authenticated) {
                     lastAuthenticatedUid = authState.user.uid
                 }
@@ -254,7 +256,7 @@ class MainViewModel
                         )
                     }
                 }
-            }
+            }.launchIn(viewModelScope)
         }
 
         fun loginWithGoogle() {
@@ -499,8 +501,8 @@ class MainViewModel
 
         private suspend fun startCloudSyncAndListen(initialUpload: Boolean): Boolean {
             val progressJob =
-                viewModelScope.launch {
-                    vaultSession.syncProgress.collect { progress ->
+                vaultSession.syncProgress
+                    .onEach { progress ->
                         _startupState.update { state ->
                             if (state is AppStartupState.Ready) {
                                 state.copy(
@@ -511,8 +513,7 @@ class MainViewModel
                                 state
                             }
                         }
-                    }
-                }
+                    }.launchIn(viewModelScope)
 
             val result = vaultSession.startInitialSync(initialUpload)
             progressJob.cancel()

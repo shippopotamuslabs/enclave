@@ -7,6 +7,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -33,24 +35,22 @@ class StudioPlaybackCoordinator
                 studioTtsPlaybackUseCase.stop()
 
                 streamingTtsJob =
-                    scope.launch {
-                        studioTtsPlaybackUseCase(text)
-                            .collect { status ->
-                                when (status) {
-                                    is TtsPlaybackStatus.Playing -> {
-                                        _isPlayingTts.value = true
-                                    }
-                                    is TtsPlaybackStatus.Completed,
-                                    is TtsPlaybackStatus.Error,
-                                    is TtsPlaybackStatus.Stopped,
-                                    -> {
-                                        _isPlayingTts.value = false
-                                        streamingTtsJob = null
-                                    }
-                                    else -> Unit
+                    studioTtsPlaybackUseCase(text)
+                        .onEach { status ->
+                            when (status) {
+                                is TtsPlaybackStatus.Playing -> {
+                                    _isPlayingTts.value = true
                                 }
+                                is TtsPlaybackStatus.Completed,
+                                is TtsPlaybackStatus.Error,
+                                is TtsPlaybackStatus.Stopped,
+                                -> {
+                                    _isPlayingTts.value = false
+                                    streamingTtsJob = null
+                                }
+                                else -> Unit
                             }
-                    }
+                        }.launchIn(scope)
             }
         }
 

@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
@@ -10,19 +9,7 @@ import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.domain.model.profile.ProfileAnalysisProgress
 import com.browntowndev.enclave.domain.model.profile.ProfileCostEstimate
-import com.browntowndev.enclave.application.port.profile.ProfileAnalysisPort
-import com.browntowndev.enclave.application.port.profile.ProfileExportIngestionPort
-import com.browntowndev.enclave.application.port.repository.ApiModelPort
-import com.browntowndev.enclave.application.port.repository.MemoriesPort
-import com.browntowndev.enclave.application.usecase.profile.ClearProfileCorpusUseCase
-import com.browntowndev.enclave.application.usecase.profile.GetLatestProfileSynthesisUseCase
-import com.browntowndev.enclave.application.usecase.profile.ObserveApiModelConfigurationsUseCase
-import com.browntowndev.enclave.application.usecase.profile.ObserveProfileAnalysisProgressUseCase
-import com.browntowndev.enclave.application.usecase.profile.PrepareProfileCorpusUseCase
-import com.browntowndev.enclave.application.usecase.profile.SavePsychProfileUseCase
-import com.browntowndev.enclave.application.usecase.profile.StartProfileAnalysisUseCase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -36,11 +23,12 @@ import java.math.BigDecimal
 @ExtendWith(MainDispatcherRule::class)
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfileBuilderViewModelTest {
-    private val apiModelRepository = com.browntowndev.enclave.core.testing.FakeApiModelPort()
-    private val ingestionPort = com.browntowndev.enclave.core.testing.FakeProfileExportIngestionPort()
-    private val analysisPort = com.browntowndev.enclave.core.testing.FakeProfileAnalysisPort()
-    private val memoriesRepository = com.browntowndev.enclave.core.testing.FakeMemoriesPort()
-    private val errorHandler = FakeViewModelErrorHandler()
+    private val fixture = ProfileBuilderTestFixture()
+    private val apiModelRepository get() = fixture.apiModelRepository
+    private val ingestionPort get() = fixture.ingestionPort
+    private val analysisPort get() = fixture.analysisPort
+    private val memoriesRepository get() = fixture.memoriesRepository
+    private val errorHandler get() = fixture.errorHandler
 
     private val progressFlow = analysisPort.progressFlow
 
@@ -55,23 +43,13 @@ class ProfileBuilderViewModelTest {
 
     @BeforeEach
     fun setup() {
-        viewModel =
-            ProfileBuilderViewModel(
-                observeApiModelConfigurations = ObserveApiModelConfigurationsUseCase(apiModelRepository),
-                clearProfileCorpus = ClearProfileCorpusUseCase(ingestionPort),
-                prepareProfileCorpus = PrepareProfileCorpusUseCase(analysisPort),
-                startProfileAnalysis = StartProfileAnalysisUseCase(analysisPort),
-                observeProfileAnalysisProgress = ObserveProfileAnalysisProgressUseCase(analysisPort),
-                getLatestProfileSynthesis = GetLatestProfileSynthesisUseCase(analysisPort),
-                savePsychProfile = SavePsychProfileUseCase(memoriesRepository),
-                errorHandler = errorHandler,
-                applicationScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO),
-            )
+        viewModel = fixture.createViewModel()
     }
 
     @Test
     fun `initial state loads configurations`() =
         runTest {
+            collectUiState(viewModel)
             val config =
                 ApiModelConfiguration(
                     id = ApiModelConfigurationId("config-1"),
@@ -88,6 +66,7 @@ class ProfileBuilderViewModelTest {
     @Test
     fun `onProceedFromFiles invokes prepareCorpus and updates estimate`() =
         runTest {
+            collectUiState(viewModel)
             val uris = listOf("file://export.zip")
             val names = listOf("export.zip")
             viewModel.onFilesSelected(uris, names)
@@ -114,6 +93,7 @@ class ProfileBuilderViewModelTest {
     @Test
     fun `startAnalysis starts analysis and registers observer`() =
         runTest {
+            collectUiState(viewModel)
             val configId = ApiModelConfigurationId("config-abc")
             viewModel.onModelSelected(configId.value)
 
@@ -130,6 +110,7 @@ class ProfileBuilderViewModelTest {
     @Test
     fun `double-start is protected by run guard`() =
         runTest {
+            collectUiState(viewModel)
             val configId = ApiModelConfigurationId("config-abc")
             viewModel.onModelSelected(configId.value)
 
@@ -151,6 +132,7 @@ class ProfileBuilderViewModelTest {
     @Test
     fun `progress updates are collected and fetch synthesis on complete`() =
         runTest {
+            collectUiState(viewModel)
             val configId = ApiModelConfigurationId("config-abc")
             viewModel.onModelSelected(configId.value)
 
@@ -196,6 +178,7 @@ class ProfileBuilderViewModelTest {
     @Test
     fun `saveProfile upserts core memory and purges raw data`() =
         runTest {
+            collectUiState(viewModel)
             viewModel.onProfileContentEdited("Refined profile content.")
 
             // 1. Test Insert (no core memories seeded)
@@ -220,6 +203,7 @@ class ProfileBuilderViewModelTest {
     @Test
     fun `onProceedFromFiles failure clears loading, returns to files step, and records handler error`() =
         runTest {
+            collectUiState(viewModel)
             viewModel.onFilesSelected(listOf("file://export.zip"), listOf("export.zip"))
             analysisPort.prepareCorpusFailure = IllegalStateException("corpus boom")
 

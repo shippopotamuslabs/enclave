@@ -1,20 +1,7 @@
 package com.browntowndev.enclave.feature.download
 
-import com.browntowndev.enclave.application.port.download.DownloadProgressParserPort
-import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
-import com.browntowndev.enclave.application.usecase.download.ObserveOptionalPackDecisionsUseCase
-import com.browntowndev.enclave.application.usecase.download.ParseDownloadProgressUseCase
-import com.browntowndev.enclave.application.usecase.download.SetOptionalPackDecisionUseCase
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.core.testing.download.FakeDownloadWorkObserverPort
-import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
-import com.browntowndev.enclave.domain.model.config.CatalogAssetRequirement
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
-import com.browntowndev.enclave.domain.model.config.LocalModelId
-import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
-import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.DownloadProgressUpdate
 import com.browntowndev.enclave.domain.model.download.DownloadState
@@ -26,7 +13,6 @@ import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.LocalImagePackIds
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
-import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -41,34 +27,20 @@ import org.junit.jupiter.api.extension.ExtendWith
 @ExtendWith(MainDispatcherRule::class)
 @OptIn(ExperimentalCoroutinesApi::class)
 class DownloadViewModelBucketsTest {
-    private val orchestrator = FakeModelDownloadOrchestrator()
-    private val decisionPort = FakeOptionalPackDecisionPort()
-    private val errorHandler = FakeViewModelErrorHandler()
-    private val workObserver = FakeDownloadWorkObserverPort()
-    private var scriptedUpdate: DownloadProgressUpdate? = null
+    private val fixture = DownloadViewModelTestFixture()
+    private val orchestrator get() = fixture.orchestrator
+    private val decisionPort get() = fixture.decisionPort
+    private val workObserver get() = fixture.workObserver
+    private var scriptedUpdate: DownloadProgressUpdate?
+        get() = fixture.scriptedUpdate
+        set(value) {
+            fixture.scriptedUpdate = value
+        }
 
     private fun createViewModel(
         modelsResult: DownloadModelsResult,
         autoStartDownloads: Boolean = true,
-    ): DownloadViewModel =
-        DownloadViewModel(
-            modelDownloadOrchestrator = orchestrator,
-            observeDownloadWork = ObserveDownloadWorkUseCase(workObserver),
-            parseDownloadProgress =
-                ParseDownloadProgressUseCase(
-                    object : DownloadProgressParserPort {
-                        override suspend fun parseProgress(currentDownloads: List<FileProgress>): DownloadProgressUpdate? =
-                            scriptedUpdate
-                    },
-                ),
-            observeOptionalPackDecisions = ObserveOptionalPackDecisionsUseCase(decisionPort),
-            setOptionalPackDecision = SetOptionalPackDecisionUseCase(decisionPort),
-            errorHandler = errorHandler,
-            loggingPort = FakeLoggingPort(),
-            modelsResult = modelsResult,
-            initialErrorMessage = null,
-            autoStartDownloads = autoStartDownloads,
-        )
+    ): DownloadViewModel = fixture.createViewModel(modelsResult, autoStartDownloads)
 
     @Test
     fun `auto-starts only essentials and never auto-starts optional packs`() =
@@ -418,58 +390,5 @@ class DownloadViewModelBucketsTest {
                     allValid = false,
                 ),
             optionalModelsToDownload = listOf(sdxl, chat),
-        )
-
-    private fun essentialWhisperAsset(): LocalModelAsset =
-        LocalModelAsset(
-            metadata =
-                LocalModelMetadata(
-                    id = LocalModelId("whisper"),
-                    displayName = "Speech Recognition",
-                    huggingFaceModelName = "ggerganov/whisper.cpp",
-                    remoteFileName = "ggml-base.en.bin",
-                    localFileName = "ggml-base.en.bin",
-                    sha256 = "whisper-sha",
-                    sizeInBytes = 147_964_211L,
-                    modelFileFormat = ModelFileFormat.BIN,
-                    utilityType = UtilityType.WHISPER,
-                    requirement = CatalogAssetRequirement.ESSENTIAL,
-                ),
-            configurations = emptyList(),
-        )
-
-    private fun optionalSdxlAsset(): LocalModelAsset =
-        LocalModelAsset(
-            metadata =
-                LocalModelMetadata(
-                    id = LocalModelId("sdxl-qnn"),
-                    displayName = "Stable Diffusion XL (NPU)",
-                    huggingFaceModelName = "xororz/sdxl-qnn",
-                    remoteFileName = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
-                    localFileName = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
-                    sha256 = "sdxl-zip-sha",
-                    sizeInBytes = 3_504_486_107L,
-                    modelFileFormat = ModelFileFormat.BIN,
-                    utilityType = UtilityType.SDXL_QNN_PACK,
-                    requirement = CatalogAssetRequirement.OPTIONAL,
-                ),
-            configurations = emptyList(),
-        )
-
-    private fun optionalChatAsset(): LocalModelAsset =
-        LocalModelAsset(
-            metadata =
-                LocalModelMetadata(
-                    id = LocalModelId("chat-1"),
-                    displayName = "Local Chat",
-                    huggingFaceModelName = "test/chat",
-                    remoteFileName = "chat.gguf",
-                    localFileName = "chat.gguf",
-                    sha256 = "chat-sha",
-                    sizeInBytes = 256L,
-                    modelFileFormat = ModelFileFormat.GGUF,
-                    requirement = CatalogAssetRequirement.OPTIONAL,
-                ),
-            configurations = emptyList(),
         )
 }

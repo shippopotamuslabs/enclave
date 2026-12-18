@@ -14,9 +14,11 @@ import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.download.OptionalPackDownloadStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -75,19 +77,19 @@ internal class OptionalPackBatchCoordinator(
     private val _rememberSkipDecision = MutableStateFlow(true)
 
     val optionalPacks: StateFlow<List<OptionalPackUiModel>> =
-        MutableStateFlow<List<OptionalPackUiModel>>(emptyList()).also { flow ->
-            scope.launch {
-                combine(
-                    _optionalRuntimeStates,
-                    observeOptionalPackDecisions(),
-                    _sessionSkippedPackIds,
-                ) { runtimeStates, decisions, sessionSkipped ->
-                    buildOptionalPackUiModels(runtimeStates, decisions, sessionSkipped)
-                }.collect { flow.value = it }
-            }
-        }
+        combine(
+            _optionalRuntimeStates,
+            observeOptionalPackDecisions(),
+            _sessionSkippedPackIds,
+        ) { runtimeStates, decisions, sessionSkipped ->
+            buildOptionalPackUiModels(runtimeStates, decisions, sessionSkipped)
+        }.stateIn(
+            scope = scope,
+            started = SharingStarted.Eagerly,
+            initialValue = emptyList(),
+        )
 
-    val skipSheet =
+    val skipSheet: StateFlow<SkipOptionalPackSheetUi?> =
         combine(_skipSheetPackId, _rememberSkipDecision, optionalPacks) { packId, remember, packs ->
             packId?.let { id ->
                 packs.firstOrNull { it.packId == id }?.let { pack ->
@@ -101,7 +103,11 @@ internal class OptionalPackBatchCoordinator(
                     )
                 }
             }
-        }
+        }.stateIn(
+            scope = scope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = null,
+        )
 
     fun markEssentialsActive() {
         _activeBatch.value = DownloadBatchTarget.Essential
