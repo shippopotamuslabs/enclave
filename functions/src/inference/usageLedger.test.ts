@@ -108,6 +108,52 @@ describe('usageLedger reserve', () => {
         expect(await repo.getSummary('alice', 'm_2026-12')).to.equal(undefined);
     });
 
+    it('rejects path segments containing "/" and writes nothing', async () => {
+        const repo = new InMemoryUsageLedgerRepository();
+        const attempts: Array<() => Promise<unknown>> = [
+            () => repo.reserve(reserveInput({ uid: 'a/b' })),
+            () =>
+                repo.reserve(
+                    reserveInput({
+                        period: {
+                            periodKey: 'm/2026-12',
+                            allowanceMicroUsd: 1_000_000,
+                            periodEndMillis: PERIOD_END,
+                        },
+                    }),
+                ),
+            () => repo.reserve(reserveInput({ reservationId: 'res/1' })),
+            () =>
+                repo.settle({
+                    uid: 'alice',
+                    periodKey: 'm/2026-12',
+                    reservationId: 'res-1',
+                    outcome: 'completed',
+                    nowMs: 5_000,
+                }),
+            () =>
+                repo.release({
+                    uid: 'alice',
+                    periodKey: 'm_2026-12',
+                    reservationId: 'res/1',
+                    nowMs: 5_000,
+                }),
+        ];
+        for (const attempt of attempts) {
+            let caught: unknown;
+            try {
+                await attempt();
+            } catch (error) {
+                caught = error;
+            }
+            expect(caught).to.be.instanceOf(Error);
+        }
+        expect(await repo.getSummary('alice', 'm_2026-12')).to.equal(undefined);
+        expect(repo.summaries.size).to.equal(0);
+        expect(repo.holds.size).to.equal(0);
+        expect(repo.entries.size).to.equal(0);
+    });
+
     it('concurrent reserves never exceed allowance', async () => {
         const repo = new InMemoryUsageLedgerRepository();
         const inputs = Array.from({ length: 10 }, (_, i) =>
@@ -386,6 +432,56 @@ describe('usageLedger settle/release', () => {
         expect(again.status).to.equal('no-hold');
     });
 
+    it('rejects invalid settle/release inputs and writes nothing', async () => {
+        const repo = await repoWithHold();
+        const base = { uid: 'alice', periodKey: 'm_2026-12', reservationId: 'res-1' };
+        const attempts: Array<() => Promise<unknown>> = [
+            () =>
+                repo.settle({
+                    ...base,
+                    outcome: 'completed',
+                    nowMs: Number.NaN,
+                }),
+            () =>
+                repo.settle({
+                    ...base,
+                    outcome: 'completed',
+                    nowMs: 5_000,
+                    period: {
+                        periodKey: 'm_2026-12',
+                        allowanceMicroUsd: -5,
+                        periodEndMillis: PERIOD_END,
+                    },
+                }),
+            () =>
+                repo.settle({
+                    ...base,
+                    outcome: 'completed',
+                    nowMs: 5_000,
+                    period: {
+                        periodKey: 'm_2099-01',
+                        allowanceMicroUsd: 1_000_000,
+                        periodEndMillis: PERIOD_END,
+                    },
+                }),
+            () => repo.release({ ...base, nowMs: Number.NaN }),
+        ];
+        for (const attempt of attempts) {
+            let caught: unknown;
+            try {
+                await attempt();
+            } catch (error) {
+                caught = error;
+            }
+            expect(caught).to.be.instanceOf(Error);
+        }
+        expect(await repo.getHold('alice', 'm_2026-12', 'res-1')).to.not.equal(undefined);
+        expect(await repo.getEntry('alice', 'm_2026-12', 'res-1')).to.equal(undefined);
+        const summary = await repo.getSummary('alice', 'm_2026-12');
+        expect(summary?.reservedTokensMicroUsd).to.equal(500);
+        expect(summary?.settledTokensMicroUsd).to.equal(0);
+    });
+
     it('lists expired holds only, oldest first, capped', async () => {
         const repo = new InMemoryUsageLedgerRepository();
         await repo.reserve(reserveInput({ reservationId: 'old', nowMs: 0, holdTtlMs: 100 }));
@@ -508,6 +604,33 @@ describe('estimateTokensRequestMicroUsd', () => {
                 estimateTokensRequestMicroUsd({ model, messages, maxCompletionTokens: bad }),
             ).to.equal(10240);
         }
+    });
+
+    it('bounds the estimate by maxOutputTokens and honors caller max within it', () => {
+        const messages = [{ role: 'user', content: '' }];
+        // Default below 8192 model max: min(8192, 1000) -> 1.25 * 1000 = 1250.
+        expect(
+            estimateTokensRequestMicroUsd({
+                model: fakeModel({ maxOutputTokens: 1000 }),
+                messages,
+            }),
+        ).to.equal(1250);
+        // Caller above the 8192 ceiling but within maxOutputTokens is honored.
+        expect(
+            estimateTokensRequestMicroUsd({
+                model: fakeModel({ maxOutputTokens: 32768 }),
+                messages,
+                maxCompletionTokens: 20000,
+            }),
+        ).to.equal(25000);
+        // Caller above maxOutputTokens clamps to maxOutputTokens.
+        expect(
+            estimateTokensRequestMicroUsd({
+                model: fakeModel({ maxOutputTokens: 5000 }),
+                messages,
+                maxCompletionTokens: 99999,
+            }),
+        ).to.equal(6250);
     });
 
     it('applies the 1 micro minimum', () => {

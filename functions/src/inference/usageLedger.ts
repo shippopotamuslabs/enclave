@@ -200,11 +200,27 @@ export function computeRemainingMicroUsd(summary: UsageSummary): number {
     );
 }
 
-function assertNonEmptyString(value: unknown, field: string): string {
-    if (typeof value !== 'string' || value.length === 0) {
-        throw new Error(`Invalid ${field}: expected a non-empty string`);
+function assertPathSegment(value: unknown, field: string): string {
+    if (typeof value !== 'string' || value.length === 0 || value.includes('/')) {
+        throw new Error(`Invalid ${field}: expected a non-empty path segment without "/"`);
     }
     return value;
+}
+
+function assertFiniteNowMs(value: unknown): void {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+        throw new Error('Invalid nowMs: expected a finite number');
+    }
+}
+
+export function assignIfDefined<T extends object, K extends keyof T>(
+    target: T,
+    key: K,
+    value: T[K] | undefined,
+): void {
+    if (value !== undefined) {
+        target[key] = value;
+    }
 }
 
 function assertPositiveInteger(value: unknown, field: string): number {
@@ -275,12 +291,8 @@ function applyReserve(
         createdAtMillis: input.nowMs,
         expiresAtMillis: input.nowMs + input.holdTtlMs,
     };
-    if (input.model !== undefined) {
-        hold.model = input.model;
-    }
-    if (input.note !== undefined) {
-        hold.note = input.note;
-    }
+    assignIfDefined(hold, 'model', input.model);
+    assignIfDefined(hold, 'note', input.note);
     const summary: UsageSummary = {
         ...base,
         allowanceMicroUsd: input.period.allowanceMicroUsd,
@@ -323,13 +335,8 @@ function applySettle(
         createdAtMillis: input.nowMs,
         reservationId: input.reservationId,
     };
-    if (hold.model !== undefined) {
-        entry.model = hold.model;
-    }
-    const note = input.note ?? hold.note;
-    if (note !== undefined) {
-        entry.note = note;
-    }
+    assignIfDefined(entry, 'model', hold.model);
+    assignIfDefined(entry, 'note', input.note ?? hold.note);
     if (hold.kind === 'tokens' && input.tokens) {
         const inputTokens = validateTokenCount(input.tokens.inputTokens, 'inputTokens');
         const outputTokens = validateTokenCount(input.tokens.outputTokens, 'outputTokens');
@@ -337,15 +344,9 @@ function applySettle(
             input.tokens.reasoningTokens,
             'reasoningTokens',
         );
-        if (inputTokens !== undefined) {
-            entry.inputTokens = inputTokens;
-        }
-        if (outputTokens !== undefined) {
-            entry.outputTokens = outputTokens;
-        }
-        if (reasoningTokens !== undefined) {
-            entry.reasoningTokens = reasoningTokens;
-        }
+        assignIfDefined(entry, 'inputTokens', inputTokens);
+        assignIfDefined(entry, 'outputTokens', outputTokens);
+        assignIfDefined(entry, 'reasoningTokens', reasoningTokens);
     }
     const fallbackPeriod: UsagePeriodRef = {
         periodKey: input.periodKey,
@@ -380,32 +381,40 @@ function applyRelease(
 }
 
 function validateReserveInput(input: ReserveUsageInput): void {
-    assertNonEmptyString(input.uid, 'uid');
-    assertNonEmptyString(input.period.periodKey, 'period.periodKey');
+    assertPathSegment(input.uid, 'uid');
+    assertPathSegment(input.period.periodKey, 'period.periodKey');
     assertNonNegativeInteger(input.period.allowanceMicroUsd, 'period.allowanceMicroUsd');
     assertPositiveInteger(input.period.periodEndMillis, 'period.periodEndMillis');
     assertUsageKind(input.kind);
     assertPositiveInteger(input.estimatedMicroUsd, 'estimatedMicroUsd');
     assertPositiveInteger(input.holdTtlMs, 'holdTtlMs');
-    assertNonEmptyString(input.reservationId, 'reservationId');
-    if (typeof input.nowMs !== 'number' || !Number.isFinite(input.nowMs)) {
-        throw new Error('Invalid nowMs: expected a finite number');
-    }
+    assertPathSegment(input.reservationId, 'reservationId');
+    assertFiniteNowMs(input.nowMs);
 }
 
 function validateSettleInput(input: SettleUsageInput): void {
-    assertNonEmptyString(input.uid, 'uid');
-    assertNonEmptyString(input.periodKey, 'periodKey');
-    assertNonEmptyString(input.reservationId, 'reservationId');
+    assertPathSegment(input.uid, 'uid');
+    assertPathSegment(input.periodKey, 'periodKey');
+    assertPathSegment(input.reservationId, 'reservationId');
     if (input.outcome !== 'completed' && input.outcome !== 'aborted') {
         throw new Error('Invalid outcome: expected "completed" or "aborted"');
+    }
+    assertFiniteNowMs(input.nowMs);
+    if (input.period) {
+        assertPathSegment(input.period.periodKey, 'period.periodKey');
+        if (input.period.periodKey !== input.periodKey) {
+            throw new Error('Invalid period.periodKey: expected it to match periodKey');
+        }
+        assertNonNegativeInteger(input.period.allowanceMicroUsd, 'period.allowanceMicroUsd');
+        assertPositiveInteger(input.period.periodEndMillis, 'period.periodEndMillis');
     }
 }
 
 function validateReleaseInput(input: ReleaseUsageInput): void {
-    assertNonEmptyString(input.uid, 'uid');
-    assertNonEmptyString(input.periodKey, 'periodKey');
-    assertNonEmptyString(input.reservationId, 'reservationId');
+    assertPathSegment(input.uid, 'uid');
+    assertPathSegment(input.periodKey, 'periodKey');
+    assertPathSegment(input.reservationId, 'reservationId');
+    assertFiniteNowMs(input.nowMs);
 }
 
 function docKey(uid: string, periodKey: string, reservationId?: string): string {
@@ -863,18 +872,27 @@ export interface EstimateTokensRequestInput {
  * minimum 1. Prices are catalog.ts `pricing.promptUsdPerMillion` /
  * `pricing.completionUsdPerMillion` (USD per 1M tokens); with micro-USD as
  * the unit, USD-per-million is numerically micro-USD per token.
- * completionCap: caller max when a positive finite number, clamped to
- * [1, ceiling]; otherwise the ceiling. Ceiling is 16384 for reasoning
- * models (`capabilities.reasoning`), else 8192.
+ * completionCap: with a positive finite caller max,
+ * clamp(floor(caller), 1, maxOutputTokens ?? ceiling) — never estimate
+ * below what the caller explicitly authorized upstream to generate,
+ * bounded by the model true max (`maxOutputTokens`). Without a caller
+ * max, the ceiling: min(reasoning ? 16384 : 8192, maxOutputTokens ?? Infinity).
  */
 export function estimateTokensRequestMicroUsd(input: EstimateTokensRequestInput): number {
-    const ceiling = input.model.capabilities.reasoning
+    const modelMax =
+        typeof input.model.maxOutputTokens === 'number' &&
+        Number.isFinite(input.model.maxOutputTokens) &&
+        input.model.maxOutputTokens > 0
+            ? input.model.maxOutputTokens
+            : undefined;
+    const baseCeiling = input.model.capabilities.reasoning
         ? REASONING_COMPLETION_CAP_TOKENS
         : DEFAULT_COMPLETION_CAP_TOKENS;
+    const ceiling = Math.min(baseCeiling, modelMax ?? Number.POSITIVE_INFINITY);
     const caller = input.maxCompletionTokens;
     const completionCap =
         typeof caller === 'number' && Number.isFinite(caller) && caller > 0
-            ? Math.min(Math.max(Math.floor(caller), 1), ceiling)
+            ? Math.min(Math.max(Math.floor(caller), 1), modelMax ?? ceiling)
             : ceiling;
     const promptTokensEst = estimatePromptTokens(input.messages);
     const raw =
