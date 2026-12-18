@@ -383,6 +383,92 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(usageEvents[0].usage).to.deep.equal(upstreamBody.usage);
             res.expectNoRawKey();
         });
+
+        it('strips caller-supplied models/provider routing fields from the upstream body', async () => {
+            const upstreamBody = {
+                id: 'chatcmpl-1',
+                choices: [{ message: { role: 'assistant', content: 'hello' } }],
+                usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+            };
+            const { deps, fetch } = makeDeps({}, [jsonResponse(200, upstreamBody)]);
+            const res = await run(
+                makeRequest({
+                    body: {
+                        model: VALID_MODEL,
+                        messages: [{ role: 'user', content: 'hi' }],
+                        models: ['some/non-catalog-model'],
+                        provider: { order: ['some/non-catalog-model'] },
+                    },
+                }),
+                deps,
+            );
+            expect(res.statusCode).to.equal(200);
+            const sentBody = JSON.parse(fetch.calls[0].init.body ?? '{}') as Record<
+                string,
+                unknown
+            >;
+            expect(sentBody).to.not.have.property('models');
+            expect(sentBody).to.not.have.property('provider');
+            expect(sentBody.model).to.equal(VALID_MODEL);
+        });
+
+        it('fires onUsage once (completed, no usage) on a non-streaming 200 with invalid JSON', async () => {
+            const { deps, usageEvents } = makeDeps({}, [
+                new Response('not json', { status: 200 }),
+            ]);
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(500);
+            expect(res.errorBody().error.code).to.equal('internal');
+            expect(usageEvents).to.have.lengthOf(1);
+            expect(usageEvents[0].outcome).to.equal('completed');
+            expect(usageEvents[0].usage).to.equal(undefined);
+        });
+
+        it('fires onUsage once (aborted, no usage) when a non-streaming 200 body read fails after disconnect', async () => {
+            const encoder = new TextEncoder();
+            let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
+            const stream = new ReadableStream<Uint8Array>({
+                start(controller) {
+                    streamController = controller;
+                    controller.enqueue(encoder.encode('{"id":"partial"'));
+                },
+            });
+            const { deps, fetch, usageEvents } = makeDeps({}, []);
+            fetch.push((init) => {
+                init.signal?.addEventListener('abort', () => {
+                    streamController?.error(new Error('aborted'));
+                });
+                return new Response(stream, { status: 200 });
+            });
+            const res = new FakeResponse();
+            const pending = handleInferenceProxyRequest(
+                makeRequest() as unknown as InferenceProxyRequestLike,
+                res as unknown as InferenceProxyResponseLike,
+                deps,
+            );
+            await waitFor(() => fetch.calls.length === 1);
+            res.emit('close');
+            await pending;
+            expect(usageEvents).to.have.lengthOf(1);
+            expect(usageEvents[0].outcome).to.equal('aborted');
+            expect(usageEvents[0].usage).to.equal(undefined);
+            expect(res.jsonBody).to.equal(undefined);
+        });
+
+        it('fires onUsage once (aborted, no usage) and returns 500 when a non-streaming 200 body read fails while connected', async () => {
+            const stream = new ReadableStream<Uint8Array>({
+                pull(controller) {
+                    controller.error(new Error('upstream read broke'));
+                },
+            });
+            const { deps, usageEvents } = makeDeps({}, [new Response(stream, { status: 200 })]);
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(500);
+            expect(res.errorBody().error.code).to.equal('internal');
+            expect(usageEvents).to.have.lengthOf(1);
+            expect(usageEvents[0].outcome).to.equal('aborted');
+            expect(usageEvents[0].usage).to.equal(undefined);
+        });
     });
 
     describe('streaming', () => {
@@ -525,6 +611,54 @@ describe('inferenceProxy (ENC-740)', () => {
             await pending;
             expect(fetch.calls[0].init.signal?.aborted).to.equal(false);
             expect(res.bodyText()).to.include('"content":"he"');
+            expect(res.ended).to.equal(true);
+            expect(usageEvents).to.have.lengthOf(1);
+            expect(usageEvents[0].outcome).to.equal('completed');
+            expect(usageEvents[0].usage).to.deep.equal(usage);
+        });
+
+        it('waits for drain before reading the next chunk when write applies backpressure', async () => {
+            const encoder = new TextEncoder();
+            const usage = { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 };
+            const firstPart = 'data: {"choices":[{"delta":{"content":"he"}}]}\n\n';
+            const secondPart =
+                `data: {"choices":[],"usage":${JSON.stringify(usage)}}\n\n` + 'data: [DONE]\n\n';
+            const stream = new ReadableStream<Uint8Array>({
+                start(controller) {
+                    controller.enqueue(encoder.encode(firstPart));
+                    controller.enqueue(encoder.encode(secondPart));
+                    controller.close();
+                },
+            });
+            const { deps, fetch, usageEvents } = makeDeps({}, []);
+            fetch.push(() => new Response(stream, { status: 200 }));
+            const req = makeRequest({
+                body: {
+                    model: VALID_MODEL,
+                    messages: [{ role: 'user', content: 'hi' }],
+                    stream: true,
+                },
+            });
+            const res = new FakeResponse();
+            let writeCount = 0;
+            res.writeHook = () => {
+                writeCount += 1;
+                return writeCount > 1;
+            };
+            const pending = handleInferenceProxyRequest(
+                req as unknown as InferenceProxyRequestLike,
+                res as unknown as InferenceProxyResponseLike,
+                deps,
+            );
+            await waitFor(() => res.chunks.length === 1);
+            for (let i = 0; i < 5; i++) {
+                await new Promise((resolve) => setImmediate(resolve));
+            }
+            expect(res.chunks).to.have.lengthOf(1);
+            res.emit('drain');
+            await pending;
+            expect(res.chunks).to.have.lengthOf(2);
+            expect(res.bodyText()).to.equal(firstPart + secondPart);
             expect(res.ended).to.equal(true);
             expect(usageEvents).to.have.lengthOf(1);
             expect(usageEvents[0].outcome).to.equal('completed');

@@ -271,6 +271,10 @@ export async function handleInferenceProxyRequest(
             model: catalogModel.upstreamId,
             stream,
         };
+        // Catalog allowlist pins routing; caller-supplied fallback/routing
+        // fields are not forwarded.
+        delete upstreamBody.models;
+        delete upstreamBody.provider;
         if (stream) {
             const callerStreamOptions = isRecord(callerBody.stream_options)
                 ? callerBody.stream_options
@@ -278,16 +282,25 @@ export async function handleInferenceProxyRequest(
             upstreamBody.stream_options = { ...callerStreamOptions, include_usage: true };
         }
 
-        let resolvedKey: ResolvedUpstreamKey;
-        try {
-            resolvedKey = await deps.upstreamKey(uid);
-        } catch (error) {
-            if (error instanceof KeyNotProvisionedError || httpErrorCode(error) === 'key_not_provisioned') {
-                sendError(res, 403, 'key_not_provisioned', 'Inference key not provisioned.');
-                return;
+        const resolveKey = async (
+            forceRefresh: boolean,
+        ): Promise<ResolvedUpstreamKey | undefined> => {
+            try {
+                return await deps.upstreamKey(
+                    uid,
+                    forceRefresh ? { forceRefresh: true } : undefined,
+                );
+            } catch (error) {
+                if (
+                    error instanceof KeyNotProvisionedError ||
+                    httpErrorCode(error) === 'key_not_provisioned'
+                ) {
+                    sendError(res, 403, 'key_not_provisioned', 'Inference key not provisioned.');
+                    return undefined;
+                }
+                throw error;
             }
-            throw error;
-        }
+        };
 
         const callUpstream = (rawKey: string): Promise<Response> =>
             deps.upstreamFetch(OPENROUTER_CHAT_COMPLETIONS_URL, {
@@ -300,47 +313,52 @@ export async function handleInferenceProxyRequest(
                 signal: controller.signal,
             });
 
-        let upstream: Response;
-        try {
-            upstream = await callUpstream(resolvedKey.rawKey);
-        } catch (error) {
-            if (clientDisconnected || controller.signal.aborted) {
-                return;
-            }
-            throw error;
-        }
-
-        // A cached key rejected by upstream may be stale (rotated since it
-        // was cached): evict, re-resolve fresh, and retry exactly once —
-        // only before any response bytes have been written.
-        if ((upstream.status === 401 || upstream.status === 403) && resolvedKey.fromCache) {
+        // Undefined means the handler is done: either the client disconnected
+        // or resolveKey already sent the key_not_provisioned error. A cached
+        // key rejected by upstream may be stale (rotated since it was
+        // cached): evict, re-resolve fresh, and retry exactly once — only
+        // before any response bytes have been written.
+        const callUpstreamWithRetry = async (
+            initialKey: ResolvedUpstreamKey,
+        ): Promise<Response | undefined> => {
+            let upstreamResponse: Response;
             try {
-                await upstream.body?.cancel();
-            } catch {
-                // Discarding the rejected attempt's body is best-effort.
-            }
-            let freshKey: ResolvedUpstreamKey;
-            try {
-                freshKey = await deps.upstreamKey(uid, { forceRefresh: true });
-            } catch (error) {
-                if (
-                    error instanceof KeyNotProvisionedError ||
-                    httpErrorCode(error) === 'key_not_provisioned'
-                ) {
-                    sendError(res, 403, 'key_not_provisioned', 'Inference key not provisioned.');
-                    return;
-                }
-                throw error;
-            }
-            resolvedKey = freshKey;
-            try {
-                upstream = await callUpstream(resolvedKey.rawKey);
+                upstreamResponse = await callUpstream(initialKey.rawKey);
             } catch (error) {
                 if (clientDisconnected || controller.signal.aborted) {
-                    return;
+                    return undefined;
                 }
                 throw error;
             }
+            if ((upstreamResponse.status === 401 || upstreamResponse.status === 403) && initialKey.fromCache) {
+                try {
+                    await upstreamResponse.body?.cancel();
+                } catch {
+                    // Discarding the rejected attempt's body is best-effort.
+                }
+                const freshKey = await resolveKey(true);
+                if (!freshKey) {
+                    return undefined;
+                }
+                try {
+                    upstreamResponse = await callUpstream(freshKey.rawKey);
+                } catch (error) {
+                    if (clientDisconnected || controller.signal.aborted) {
+                        return undefined;
+                    }
+                    throw error;
+                }
+            }
+            return upstreamResponse;
+        };
+
+        const resolvedKey = await resolveKey(false);
+        if (!resolvedKey) {
+            return;
+        }
+        const upstream = await callUpstreamWithRetry(resolvedKey);
+        if (!upstream) {
+            return;
         }
 
         if (upstream.status < 200 || upstream.status >= 300) {
@@ -361,11 +379,21 @@ export async function handleInferenceProxyRequest(
             return;
         }
 
-        const responseText = await upstream.text();
+        let responseText: string;
+        try {
+            responseText = await upstream.text();
+        } catch (error) {
+            await fireUsage('aborted', undefined);
+            if (clientDisconnected || controller.signal.aborted) {
+                return;
+            }
+            throw error;
+        }
         let parsed: unknown;
         try {
             parsed = JSON.parse(responseText);
         } catch {
+            await fireUsage('completed', undefined);
             sendError(res, 500, 'internal', 'Internal error.');
             return;
         }
@@ -412,6 +440,19 @@ async function streamUpstreamResponse(
 
     const reader = upstream.body.getReader();
     const decoder = new TextDecoder();
+    let drainResolve: (() => void) | undefined;
+    const wakeOnDrain = (): void => {
+        const resolve = drainResolve;
+        drainResolve = undefined;
+        resolve?.();
+    };
+    res.on('drain', wakeOnDrain);
+    res.on('close', wakeOnDrain);
+    res.on('error', wakeOnDrain);
+    const waitForDrain = (): Promise<void> =>
+        new Promise<void>((resolve) => {
+            drainResolve = resolve;
+        });
     let readerFailed = false;
     try {
         for (;;) {
@@ -422,7 +463,10 @@ async function streamUpstreamResponse(
             if (value && value.byteLength > 0) {
                 extractor.feed(decoder.decode(value, { stream: true }));
                 if (!hooks.isDisconnected()) {
-                    res.write(value);
+                    const canContinue = res.write(value);
+                    if (!canContinue) {
+                        await waitForDrain();
+                    }
                 }
             }
             if (hooks.isDisconnected()) {
@@ -431,6 +475,10 @@ async function streamUpstreamResponse(
         }
     } catch {
         readerFailed = true;
+    }
+    const tail = decoder.decode();
+    if (tail.length > 0) {
+        extractor.feed(tail);
     }
     extractor.flush();
 
