@@ -8,7 +8,7 @@ import {
     InMemoryCallableRateLimiter,
     OTEL_PROXY_RATE_LIMIT,
 } from '../security/callableGuard';
-import { parseBearerToken, rawBodyFromRequest, runHttpProxyGate } from '../security/httpProxyGuard';
+import { parseBearerToken, rawBodyFromRequest, runHttpProxyGate, verifyIdTokenRevocationChecked } from '../security/httpProxyGuard';
 
 export { parseBearerToken, rawBodyFromRequest };
 
@@ -294,10 +294,7 @@ function defaultOtlpProxyDeps(): OtlpProxyDeps {
             endpointBaseUrl: otlpEndpoint.value(),
             apiKey: grafanaApiKey.value(),
         },
-        verifyIdToken: async (idToken) => {
-            const decoded = await admin.auth().verifyIdToken(idToken);
-            return { uid: decoded.uid };
-        },
+        verifyIdToken: verifyIdTokenRevocationChecked,
         assertEntitled: assertUserEntitled,
         rateLimiter: asOtlpProxyRateLimiter(createFirestoreCallableRateLimiter(admin.firestore())),
         forwarder: new FetchOtlpRawForwarder(),

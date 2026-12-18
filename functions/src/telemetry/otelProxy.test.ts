@@ -119,6 +119,24 @@ describe('otelProxy (ENC-482)', () => {
             expect(forwarder.calls).to.have.lengthOf(0);
         });
 
+        it('rejects a revoked ID token with 401 and never forwards (ENC-1041)', async () => {
+            const forwarder = new RecordingForwarder();
+            const revokedError = new Error('Firebase ID token has been revoked.') as Error & {
+                code: string;
+            };
+            revokedError.code = 'auth/id-token-revoked';
+            const response = await handleOtlpProxyRequest(
+                makeRequest({ authorization: 'Bearer revoked-token' }),
+                makeDeps(forwarder, {
+                    verifyIdToken: async () => {
+                        throw revokedError;
+                    },
+                }),
+            );
+            expect(response.status).to.equal(401);
+            expect(forwarder.calls).to.have.lengthOf(0);
+        });
+
         it('rejects authenticated callers without entitlement with 403', async () => {
             setEntitlementFirestoreGetter(async () => undefined);
             const forwarder = new RecordingForwarder();

@@ -1,4 +1,3 @@
-import * as admin from 'firebase-admin';
 import { randomUUID } from 'node:crypto';
 import { logger } from 'firebase-functions';
 import { onRequest } from 'firebase-functions/v2/https';
@@ -16,6 +15,7 @@ import {
     rawBodyFromRequest,
     runHttpProxyGate,
     sendError,
+    verifyIdTokenRevocationChecked,
 } from '../security/httpProxyGuard';
 import {
     AssertionKeyring,
@@ -562,12 +562,7 @@ function defaultAssertionKeyring(): AssertionKeyring {
 
 function defaultCacGatewayDeps(): CacGatewayDeps {
     return {
-        // Revocation-checked (the `true` argument), a deliberate difference
-        // from inferenceProxy: a revoked token must not reach the daemon.
-        verifyIdToken: async (idToken) => {
-            const decoded = await admin.auth().verifyIdToken(idToken, true);
-            return { uid: decoded.uid };
-        },
+        verifyIdToken: verifyIdTokenRevocationChecked,
         assertEntitled: assertUserEntitled,
         rateLimiter: {
             assertAndRecord: (uid, policy, nowMs) =>
