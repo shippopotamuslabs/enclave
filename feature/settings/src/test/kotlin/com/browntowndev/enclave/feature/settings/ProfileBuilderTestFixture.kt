@@ -17,6 +17,12 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 
 /**
  * Shared scaffolding for [ProfileBuilderViewModel] test suites (ENC-895):
@@ -51,3 +57,12 @@ class ProfileBuilderTestFixture {
             displayName = "Config $id",
         )
 }
+
+/**
+ * Shared uiState subscription for [ProfileBuilderViewModel] tests: collects
+ * the state flow in the background so its derived pipelines stay active for
+ * the duration of the test, mirroring [subscribeSettingsUiState].
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+fun TestScope.collectUiState(viewModel: ProfileBuilderViewModel): Job =
+    backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }

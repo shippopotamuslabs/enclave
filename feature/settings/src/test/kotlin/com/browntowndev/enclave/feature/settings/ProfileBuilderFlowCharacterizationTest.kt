@@ -3,9 +3,6 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.profile.ProfileAnalysisProgress
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -42,7 +39,7 @@ class ProfileBuilderFlowCharacterizationTest {
     @Test
     fun `configured models start empty, appear on emission, and latest emission replaces the list`() =
         runTest {
-            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+            collectUiState(viewModel)
             advanceUntilIdle()
             assertEquals(emptyList<ConfiguredModelUi>(), viewModel.uiState.value.configuredModels)
 
@@ -60,7 +57,7 @@ class ProfileBuilderFlowCharacterizationTest {
     @Test
     fun `analysis progress is not observed before startAnalysis and its initial emission is applied on start`() =
         runTest {
-            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+            collectUiState(viewModel)
             advanceUntilIdle()
 
             // The progress flow already holds a running emission, but nothing
@@ -82,7 +79,7 @@ class ProfileBuilderFlowCharacterizationTest {
     @Test
     fun `progress error emission is mirrored into analysisError and clears the running flag`() =
         runTest {
-            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+            collectUiState(viewModel)
             viewModel.onModelSelected("config-abc")
             viewModel.startAnalysis()
             advanceUntilIdle()
