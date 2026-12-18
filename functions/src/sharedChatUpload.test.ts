@@ -10,29 +10,16 @@ import {
     SHARE_RATE_LIMIT_WINDOW_MS,
     SHARE_TTL_MS,
 } from './sharedChatUpload';
+import {
+    expectHttpsError,
+    VALID_IV,
+    VALID_PAYLOAD,
+    VALID_SALT,
+    VALID_SHARE_ID,
+    VALID_SHARE_ID_2,
+} from './sharedChatTestHelpers';
 
-const VALID_SHARE_ID = '550e8400-e29b-41d4-a716-446655440000';
-const VALID_SHARE_ID_2 = '6ba7b810-9dad-41d1-80b4-00c04fd430c8';
-const VALID_PAYLOAD = Buffer.from('encrypted-chat-payload').toString('base64');
-const VALID_IV = Buffer.alloc(12, 7).toString('base64');
-const VALID_SALT = Buffer.alloc(16, 3).toString('base64');
 
-async function expectHttpsError(
-    fn: () => Promise<unknown>,
-    expectedCode: string,
-    messageSubstring?: string,
-): Promise<void> {
-    try {
-        await fn();
-        expect.fail(`Expected HttpsError(${expectedCode}) to be thrown`);
-    } catch (e: unknown) {
-        const error = e as { code?: string; message?: string };
-        expect(error.code).to.equal(expectedCode);
-        if (messageSubstring) {
-            expect(error.message).to.include(messageSubstring);
-        }
-    }
-}
 
 describe('handleUploadSharedChat & handleInitSharedChatUpload', () => {
     it('initSharedChatUpload creates pending doc with server-generated UUIDv4 and short TTL', async () => {

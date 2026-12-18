@@ -1,22 +1,24 @@
 import { expect } from 'chai';
 import 'mocha';
 import type { CallableRequest } from 'firebase-functions/v2/https';
+import { CORE_FUNCTIONS_SERVICE_ACCOUNT } from './coreFunctionsRuntime';
 import {
-    CORE_FUNCTIONS_SERVICE_ACCOUNT,
     runInitSharedChatUpload,
     runUploadSharedChat,
     sharedChatCallOptions,
     SharedChatCallableDeps,
 } from './sharedChatCallables';
 import {
+    expectHttpsError,
+    VALID_IV,
+    VALID_PAYLOAD,
+    VALID_SALT,
+    VALID_SHARE_ID,
+} from './sharedChatTestHelpers';
+import {
     InMemorySharedChatRepository,
     UploadSharedChatRequest,
 } from './sharedChatUpload';
-
-const VALID_SHARE_ID = '550e8400-e29b-41d4-a716-446655440000';
-const VALID_PAYLOAD = Buffer.from('encrypted-chat-payload').toString('base64');
-const VALID_IV = Buffer.alloc(12, 7).toString('base64');
-const VALID_SALT = Buffer.alloc(16, 3).toString('base64');
 
 function makeDeps(
     overrides: Partial<SharedChatCallableDeps> = {},
@@ -39,18 +41,6 @@ function makeRequest(
         auth: uid === null ? undefined : { uid, token: {} },
         rawRequest: {},
     } as unknown as CallableRequest<UploadSharedChatRequest>;
-}
-
-async function expectHttpsError(
-    fn: () => Promise<unknown>,
-    expectedCode: string,
-): Promise<void> {
-    try {
-        await fn();
-        expect.fail(`Expected HttpsError(${expectedCode}) to be thrown`);
-    } catch (e: unknown) {
-        expect((e as { code?: string }).code).to.equal(expectedCode);
-    }
 }
 
 describe('sharedChatCallables (Gen 2, ENC-1036 slice 1)', () => {
