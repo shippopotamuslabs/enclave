@@ -16,24 +16,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.SignalWifiOff
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -45,11 +39,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,20 +54,12 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.ShimmerText
-import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDivider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
-import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveScaffold
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwitch
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveGlassBarColor
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveGlassEffect
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.util.FeatureFlags
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.util.formatBytes
@@ -350,131 +334,6 @@ private fun Context.findActivity(): Activity? {
         context = context.baseContext
     }
     return null
-}
-
-@Composable
-internal fun DownloadHeader(
-    status: DownloadStatusUi,
-    progress: () -> Float,
-    postProcessProgress: Float?,
-    modelsComplete: Int,
-    modelsTotal: Int,
-    speedMBs: Double?,
-    eta: String?,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        // Icon
-        Icon(
-            imageVector = Icons.Default.CloudDownload,
-            contentDescription = "Download status",
-            modifier = Modifier.size(64.dp),
-            tint = EnclaveThemeAccessor.colors.accent,
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Title
-        Text(
-            text =
-                when (status) {
-                    DownloadStatusUi.CHECKING -> "Checking for models..."
-                    DownloadStatusUi.WIFI_BLOCKED -> "Waiting for Wi-Fi..."
-                    DownloadStatusUi.DOWNLOADING -> "Downloading Models"
-                    DownloadStatusUi.FINALIZING -> "Extracting model files..."
-                    DownloadStatusUi.PAUSED -> "Downloads Paused"
-                    DownloadStatusUi.ERROR -> "Download Error"
-                    DownloadStatusUi.IDLE -> "Models Ready"
-                    DownloadStatusUi.READY -> "Models Ready"
-                },
-            style = EnclaveThemeAccessor.spec.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        val headerProgress =
-            if (status == DownloadStatusUi.FINALIZING) {
-                postProcessProgress ?: progress()
-            } else {
-                progress()
-            }
-
-        // Progress
-        if (status == DownloadStatusUi.CHECKING || status == DownloadStatusUi.WIFI_BLOCKED) {
-            LinearProgressIndicator(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(12.dp)
-                        .clip(EnclaveThemeAccessor.shapes.pillShape),
-                trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
-            )
-        } else {
-            DownloadProgressBar(
-                progress = headerProgress,
-                modifier = Modifier.height(12.dp),
-                animationLabel = "progress",
-            )
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Stats row
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = "$modelsComplete of $modelsTotal models",
-                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                color = EnclaveThemeAccessor.colors.textMuted,
-            )
-
-            Text(
-                text = "${(headerProgress * 100).toInt()}%",
-                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color = EnclaveThemeAccessor.colors.accent,
-            )
-        }
-
-        // Speed and ETA
-        if (status == DownloadStatusUi.DOWNLOADING && (speedMBs != null || eta != null)) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                speedMBs?.let {
-                    Text(
-                        text = String.format(Locale.US, "%.1f MB/s", it),
-                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                        color = EnclaveThemeAccessor.colors.textMuted,
-                    )
-                }
-                if (speedMBs != null && eta != null) {
-                    Text(
-                        text = " • ",
-                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                        color = EnclaveThemeAccessor.colors.textMuted,
-                    )
-                }
-                eta?.let {
-                    Text(
-                        text = "ETA: $it",
-                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                        color = EnclaveThemeAccessor.colors.textMuted,
-                    )
-                }
-            }
-        }
-    }
 }
 
 @Stable
@@ -757,254 +616,6 @@ private fun fileProgressHeaderLabel(file: FileProgressUiModel): String =
         FileStatusUi.QUEUED -> "Waiting..."
     }
 
-@Composable
-internal fun DownloadControls(
-    status: DownloadStatusUi,
-    wifiOnly: Boolean,
-    canContinue: Boolean = false,
-    onPause: () -> Unit,
-    onResume: () -> Unit,
-    onCancel: () -> Unit,
-    onRetry: () -> Unit,
-    onWifiOnlyChange: (Boolean) -> Unit,
-    onDownloadOnMobileData: () -> Unit = {},
-    onContinue: () -> Unit = {},
-) {
-    val allowCancel = FeatureFlags.ALLOW_CANCEL_DOWNLOAD
-    val spec = EnclaveThemeAccessor.spec
-
-    // Glass bottom chrome (ENC-441, Glass Bars Gospel §8.7 bottom-bar
-    // style): under an active glass host + Tonal the bar blurs the content
-    // scrolling beneath it (spec bottomBar: 20.dp blur, surfaceRaised @75%,
-    // noise 0.5); solid `surfaceRaised` otherwise (Neo carve-out, no host).
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .enclaveGlassEffect(spec.glass.bottomBar)
-                .background(enclaveGlassBarColor(spec.colors.surfaceRaised))
-                .navigationBarsPadding() // Ensure controls sit above system navigation bar in edge-to-edge mode
-                .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // WiFi-only toggle (Always visible) - Full row is clickable with 48dp min touch target
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .toggleable(
-                        value = wifiOnly,
-                        onValueChange = onWifiOnlyChange,
-                        role = Role.Switch,
-                    ).padding(vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = "Download on Wi-Fi only",
-                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            EnclaveSwitch(
-                checked = wifiOnly,
-                onCheckedChange = null, // Handled by parent toggleable
-            )
-        }
-
-        // Action buttons
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            when {
-                canContinue -> {
-                    EnclavePrimaryButton(
-                        text = "Continue",
-                        onClick = onContinue,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                status == DownloadStatusUi.DOWNLOADING ||
-                    status == DownloadStatusUi.FINALIZING
-                -> {
-                    if (allowCancel) {
-                        EnclaveSecondaryButton(
-                            text = "Cancel",
-                            onClick = onCancel,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    EnclavePrimaryButton(
-                        text = "Pause",
-                        onClick = onPause,
-                        modifier = Modifier.weight(1f),
-                        icon = Icons.Default.Pause,
-                    )
-                }
-                status == DownloadStatusUi.PAUSED -> {
-                    if (allowCancel) {
-                        EnclaveSecondaryButton(
-                            text = "Cancel",
-                            onClick = onCancel,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    EnclavePrimaryButton(
-                        text = "Resume",
-                        onClick = onResume,
-                        modifier = Modifier.weight(1f),
-                        icon = Icons.Default.PlayArrow,
-                    )
-                }
-                status == DownloadStatusUi.WIFI_BLOCKED -> {
-                    if (allowCancel) {
-                        EnclaveSecondaryButton(
-                            text = "Cancel",
-                            onClick = onCancel,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    EnclavePrimaryButton(
-                        text = "Use Mobile Data",
-                        onClick = onDownloadOnMobileData,
-                        modifier = Modifier.weight(1f),
-                        icon = Icons.Default.SignalWifiOff,
-                    )
-                }
-                status == DownloadStatusUi.ERROR -> {
-                    EnclavePrimaryButton(
-                        text = "Retry All",
-                        onClick = onRetry,
-                        modifier = Modifier.fillMaxWidth(),
-                        icon = Icons.Default.Refresh,
-                    )
-                }
-                else -> {
-                    if (status != DownloadStatusUi.READY &&
-                        status != DownloadStatusUi.FINALIZING &&
-                        allowCancel
-                    ) {
-                        EnclaveSecondaryButton(
-                            text = "Cancel",
-                            onClick = onCancel,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun ErrorBanner(
-    message: String,
-    onRetry: () -> Unit,
-) {
-    EnclavePanel(
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Default.Error,
-                contentDescription = "Error",
-                tint = EnclaveThemeAccessor.colors.error,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = message,
-                style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                color = EnclaveThemeAccessor.colors.error,
-                modifier = Modifier.weight(1f),
-            )
-            EnclaveTextButton(text = "Retry", onClick = onRetry)
-        }
-    }
-}
-
-@Composable
-internal fun BackgroundNotice(hasPermission: Boolean) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = Icons.Default.CloudDownload,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            tint =
-                if (hasPermission) {
-                    EnclaveThemeAccessor.colors.textMuted
-                } else {
-                    EnclaveThemeAccessor.colors.error
-                },
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text =
-                if (hasPermission) {
-                    "Downloads continue in background via notification"
-                } else {
-                    "Enable notifications for background download progress"
-                },
-            style = EnclaveThemeAccessor.spec.typography.bodySmall,
-            color =
-                if (hasPermission) {
-                    EnclaveThemeAccessor.colors.textMuted
-                } else {
-                    EnclaveThemeAccessor.colors.error
-                },
-        )
-    }
-}
-
-/**
- * Dialog shown when user has previously denied notification permission.
- * Explains why the permission is needed for background download progress.
- */
-@Composable
-internal fun NotificationPermissionRationaleDialog(
-    onRequestPermission: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    EnclaveAlertDialog(
-        onDismissRequest = onDismiss,
-        icon = {
-            Icon(
-                imageVector = Icons.Default.CloudDownload,
-                contentDescription = "Notifications",
-                tint = EnclaveThemeAccessor.colors.accent,
-            )
-        },
-        title = {
-            Text("Enable Download Notifications")
-        },
-        text = {
-            Text(
-                "Enclave needs notification permission to show download progress when the app is " +
-                    "in the background. This allows you to monitor AI model downloads even when you switch " +
-                    "to other apps.\n\nYour notification will show real-time progress, speed, and ETA for the download.",
-            )
-        },
-        confirmButton = {
-            EnclavePrimaryButton(text = "Enable Notifications", onClick = onRequestPermission)
-        },
-        dismissButton = {
-            EnclaveTextButton(text = "Not Now", onClick = onDismiss)
-        },
-    )
-}
 // ==================== PREVIEWS ====================
 
 private val fakeFilesAllDownloading =
