@@ -24,6 +24,7 @@ export { deleteUserAccount } from './deleteUserAccount';
 export { ensureInferenceKey, rotateInferenceKey, revokeInferenceKey } from './inference/keyProvisioningCallables';
 export { reconcileOpenRouterKeys } from './inference/keyReconciliation';
 export { inferenceProxy } from './inference/inferenceProxy';
+export { cacGateway } from './cac/cacGateway';
 export { usageLedgerApi } from './inference/usageLedgerApi';
 
 admin.initializeApp();
