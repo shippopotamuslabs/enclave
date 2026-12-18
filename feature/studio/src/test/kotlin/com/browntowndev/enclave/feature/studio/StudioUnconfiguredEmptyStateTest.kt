@@ -16,7 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 import kotlinx.coroutines.test.TestResult
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
@@ -52,7 +52,7 @@ class StudioUnconfiguredEmptyStateTest {
                                     id = "asset-1",
                                     localUri = "file:///missing.jpg",
                                     prompt = "mountain sunrise",
-                                    mediaType = MediaCapability.IMAGE,
+                                    mediaType = AlbumMediaTypeUi.IMAGE,
                                     createdAt = 1L,
                                 ),
                             ),

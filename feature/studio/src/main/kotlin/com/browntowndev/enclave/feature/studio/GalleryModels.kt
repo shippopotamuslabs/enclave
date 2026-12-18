@@ -1,9 +1,7 @@
 package com.browntowndev.enclave.feature.studio
 
 import androidx.compose.runtime.Immutable
-import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 import com.browntowndev.enclave.core.ui.model.AlbumSelectionItem
-import com.browntowndev.enclave.domain.model.config.MediaCapability
 
 @Immutable
 data class GalleryUiState(
@@ -27,7 +25,7 @@ data class GalleryAlbumUi(
             name = name,
             itemCount = itemCount,
             coverUri = coverItems.firstOrNull()?.localUri,
-            coverMediaType = coverItems.firstOrNull()?.mediaType?.toAlbumMediaTypeUi(),
+            coverMediaType = coverItems.firstOrNull()?.mediaType,
         )
 }
 
@@ -35,10 +33,3 @@ internal data class GalleryAlbumDraft(
     val id: String,
     val name: String,
 )
-
-private fun MediaCapability.toAlbumMediaTypeUi(): AlbumMediaTypeUi =
-    when (this) {
-        MediaCapability.IMAGE -> AlbumMediaTypeUi.IMAGE
-        MediaCapability.VIDEO -> AlbumMediaTypeUi.VIDEO
-        MediaCapability.MUSIC -> AlbumMediaTypeUi.MUSIC
-    }

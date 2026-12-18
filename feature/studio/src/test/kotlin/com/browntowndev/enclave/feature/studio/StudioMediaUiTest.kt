@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.feature.studio
 
-import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -18,7 +18,7 @@ class StudioMediaUiTest {
                 id = "asset-1",
                 localUri = "file://${file.absolutePath}",
                 prompt = "Prompt",
-                mediaType = MediaCapability.IMAGE,
+                mediaType = AlbumMediaTypeUi.IMAGE,
                 createdAt = 1L,
             )
 
@@ -34,7 +34,7 @@ class StudioMediaUiTest {
                 localUri = "file:///tmp/does-not-exist.jpg",
                 remoteUrl = "https://cdn.example.com/image.jpg",
                 prompt = "Prompt",
-                mediaType = MediaCapability.IMAGE,
+                mediaType = AlbumMediaTypeUi.IMAGE,
                 createdAt = 1L,
             )
 
@@ -48,7 +48,7 @@ class StudioMediaUiTest {
                 id = "asset-1",
                 localUri = "file:///tmp/does-not-exist.jpg",
                 prompt = "Prompt",
-                mediaType = MediaCapability.IMAGE,
+                mediaType = AlbumMediaTypeUi.IMAGE,
                 createdAt = 1L,
             )
 
@@ -63,7 +63,7 @@ class StudioMediaUiTest {
                 localUri = "https://cdn.example.com/image.jpg",
                 remoteUrl = "https://cdn.example.com/image.jpg",
                 prompt = "Prompt",
-                mediaType = MediaCapability.IMAGE,
+                mediaType = AlbumMediaTypeUi.IMAGE,
                 createdAt = 1L,
             )
 
@@ -81,7 +81,7 @@ class StudioMediaUiTest {
                 localUri = "file://${file.absolutePath}",
                 remoteUrl = "https://cdn.example.com/image.jpg",
                 prompt = "Prompt",
-                mediaType = MediaCapability.IMAGE,
+                mediaType = AlbumMediaTypeUi.IMAGE,
                 createdAt = 1L,
                 hasLocalFile = true,
             )
@@ -97,7 +97,7 @@ class StudioMediaUiTest {
                 id = "asset-1",
                 localUri = "file:///tmp/does-not-exist.jpg",
                 prompt = "Prompt",
-                mediaType = MediaCapability.IMAGE,
+                mediaType = AlbumMediaTypeUi.IMAGE,
                 createdAt = 1L,
             )
 

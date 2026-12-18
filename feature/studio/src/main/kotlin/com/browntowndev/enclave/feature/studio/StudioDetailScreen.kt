@@ -31,7 +31,7 @@ import com.browntowndev.enclave.core.ui.component.FullscreenMediaViewer
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.component.sheet.CustomAnimationPromptPane
-import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -186,12 +186,10 @@ private fun DetailMedia(
         FullscreenMediaViewer(
             localUri = generatedVideoUri ?: asset.effectiveLocalUri(),
             mediaType =
-                if (generatedVideoUri != null || asset.mediaType == MediaCapability.VIDEO) {
-                    MediaCapability.VIDEO
-                } else if (asset.mediaType == MediaCapability.MUSIC) {
-                    MediaCapability.MUSIC
+                if (generatedVideoUri != null) {
+                    AlbumMediaTypeUi.VIDEO
                 } else {
-                    MediaCapability.IMAGE
+                    asset.mediaType
                 },
             contentDescription = asset.prompt,
             modifier = Modifier.fillMaxSize(),
@@ -293,6 +291,6 @@ private fun previewAsset(): StudioMediaUi =
         id = "asset-1",
         localUri = "file:///preview.png",
         prompt = "Cinematic mountain lake at sunrise",
-        mediaType = MediaCapability.IMAGE,
+        mediaType = AlbumMediaTypeUi.IMAGE,
         createdAt = 1L,
     )

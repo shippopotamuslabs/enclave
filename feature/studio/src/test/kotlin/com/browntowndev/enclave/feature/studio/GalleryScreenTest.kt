@@ -10,7 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
 import org.junit.Rule
 import org.junit.Test
@@ -42,7 +42,7 @@ class GalleryScreenTest {
                                                     id = "video-1",
                                                     localUri = "file:///missing-preview.mp4",
                                                     prompt = "Video prompt",
-                                                    mediaType = MediaCapability.VIDEO,
+                                                    mediaType = AlbumMediaTypeUi.VIDEO,
                                                     createdAt = 1L,
                                                 ),
                                             ),

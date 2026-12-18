@@ -2,7 +2,7 @@ package com.browntowndev.enclave.feature.studio
 
 import com.browntowndev.enclave.core.ui.component.FULLSCREEN_MEDIA_ANIMATE_DISABLED_TOOLTIP
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaActionPlacement
-import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test
 
 class GalleryDetailActionsTest {
     private fun actions(
-        mediaType: MediaCapability = MediaCapability.IMAGE,
+        mediaType: AlbumMediaTypeUi = AlbumMediaTypeUi.IMAGE,
         hasImageToVideoModel: Boolean = true,
     ) = galleryDetailActions(
         asset =
@@ -78,7 +78,7 @@ class GalleryDetailActionsTest {
 
     @Test
     fun animateActions_absentForVideo() {
-        val labels = actions(mediaType = MediaCapability.VIDEO).map { it.label }
+        val labels = actions(mediaType = AlbumMediaTypeUi.VIDEO).map { it.label }
 
         assertFalse("Animate" in labels)
         assertFalse("Quick Animate" in labels)

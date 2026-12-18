@@ -23,7 +23,7 @@ class FullscreenMediaSaveViewModel
 
         fun saveToGallery(asset: StudioMediaUi) {
             viewModelScope.launch {
-                saveMediaToGalleryUseCase(asset.effectiveLocalUri(), asset.mediaType)
+                saveMediaToGalleryUseCase(asset.effectiveLocalUri(), asset.mediaType.toMediaCapability())
                     .onSuccess { _saveFeedback.trySend(SAVE_SUCCESS_MESSAGE) }
                     .onFailure { error ->
                         errorHandler.handleExpected(

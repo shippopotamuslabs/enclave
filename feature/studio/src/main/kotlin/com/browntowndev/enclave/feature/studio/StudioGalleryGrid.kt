@@ -68,7 +68,7 @@ import com.browntowndev.enclave.core.ui.component.shimmerEffect
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 import com.browntowndev.enclave.feature.studio.components.PromptHeaderDivider
 
 internal const val GRID_COLUMNS = 2
@@ -658,7 +658,7 @@ private fun GalleryItem(
                     },
                 ),
     ) {
-        if (asset.mediaType == MediaCapability.VIDEO) {
+        if (asset.mediaType == AlbumMediaTypeUi.VIDEO) {
             VideoPlayer(
                 localUri = asset.localUri,
                 contentDescription = asset.prompt,
@@ -670,7 +670,7 @@ private fun GalleryItem(
                         .fillMaxSize()
                         .clip(tileShape),
             )
-        } else if (asset.mediaType == MediaCapability.MUSIC) {
+        } else if (asset.mediaType == AlbumMediaTypeUi.MUSIC) {
             MusicPlaceholder(
                 iconSize = 48.dp,
                 modifier =

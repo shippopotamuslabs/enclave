@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.feature.studio
 
 import androidx.compose.runtime.Immutable
-import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
+import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 
 @Immutable
 data class StudioMediaUi(
@@ -10,7 +10,7 @@ data class StudioMediaUi(
     val localUri: String,
     val remoteUrl: String? = null,
     val prompt: String,
-    val mediaType: MediaCapability,
+    val mediaType: AlbumMediaTypeUi,
     val createdAt: Long,
     val albumId: String? = null,
     val aspectRatio: Float? = null,
@@ -20,9 +20,9 @@ data class StudioMediaUi(
 fun StudioMediaAsset.toUi(): StudioMediaUi {
     val resolvedMediaType =
         when (mediaType) {
-            MediaCapability.VIDEO.name -> MediaCapability.VIDEO
-            MediaCapability.MUSIC.name -> MediaCapability.MUSIC
-            else -> MediaCapability.IMAGE
+            AlbumMediaTypeUi.VIDEO.name -> AlbumMediaTypeUi.VIDEO
+            AlbumMediaTypeUi.MUSIC.name -> AlbumMediaTypeUi.MUSIC
+            else -> AlbumMediaTypeUi.IMAGE
         }
     return StudioMediaUi(
         id = id,
