@@ -143,17 +143,17 @@ describe('callable entitlement boundary (wrap)', () => {
 
     it('uploadSharedChat rejects unauthenticated callers', async () => {
         await expectUnauthenticated(() =>
-            wrappedUpload({ shareId: 's', encryptedPayload: 'p', iv: 'v' }, {} as never),
+            wrappedUpload({ data: { shareId: 's', encryptedPayload: 'p', iv: 'v' } } as never),
         );
     });
 
     it('initSharedChatUpload rejects unauthenticated callers', async () => {
-        await expectUnauthenticated(() => wrappedInit({}, {} as never));
+        await expectUnauthenticated(() => wrappedInit({ data: {} } as never));
     });
 
     it('initSharedChatUpload rejects authenticated callers without entitlement', async () => {
         setEntitlementFirestoreGetter(async () => undefined);
-        await expectSubscriptionRequired(() => wrappedInit({}, authed('alice') as never));
+        await expectSubscriptionRequired(() => wrappedInit({ data: {}, auth: { uid: 'alice' } } as never));
     });
 
     it('initSharedChatUpload proceeds for entitled callers and creates a pending doc with a server UUIDv4', async () => {
@@ -163,7 +163,7 @@ describe('callable entitlement boundary (wrap)', () => {
         const saved: Array<{ collection: string; id: string }> = [];
         stubAdminFirestore(() => fakeTransactionalFirestore(saved));
 
-        const result = (await wrappedInit({}, authed('alice') as never)) as { shareId: string };
+        const result = (await wrappedInit({ data: {}, auth: { uid: 'alice' } } as never)) as { shareId: string };
         expect(result.shareId).to.match(
             /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
         );
@@ -181,10 +181,10 @@ describe('callable entitlement boundary (wrap)', () => {
     it('uploadSharedChat rejects authenticated callers without entitlement', async () => {
         setEntitlementFirestoreGetter(async () => undefined);
         await expectSubscriptionRequired(() =>
-            wrappedUpload(
-                { shareId: 's', encryptedPayload: 'p', iv: 'v' },
-                authed('alice') as never,
-            ),
+            wrappedUpload({
+                data: { shareId: 's', encryptedPayload: 'p', iv: 'v' },
+                auth: { uid: 'alice' },
+            } as never),
         );
     });
 
@@ -212,10 +212,10 @@ describe('callable entitlement boundary (wrap)', () => {
         stubAdminFirestore(() => fakeTransactionalFirestore(saved));
 
         const shareId = '550e8400-e29b-41d4-a716-446655440000';
-        const result = (await wrappedUpload(
-            { shareId, ...VALID_SHARE_PAYLOAD },
-            authed('alice') as never,
-        )) as { shareId: string };
+        const result = (await wrappedUpload({
+            data: { shareId, ...VALID_SHARE_PAYLOAD },
+            auth: { uid: 'alice' },
+        } as never)) as { shareId: string };
         expect(result.shareId).to.equal(shareId);
         expect(saved).to.deep.equal([{ collection: 'shared_chats', id: shareId }]);
     });
@@ -227,10 +227,10 @@ describe('callable entitlement boundary (wrap)', () => {
         stubAdminFirestore(() => fakeTransactionalFirestore());
 
         const shareId = '6ba7b810-9dad-41d1-80b4-00c04fd430c8';
-        const result = (await wrappedUpload(
-            { shareId, ...VALID_SHARE_PAYLOAD },
-            authed('alice') as never,
-        )) as { shareId: string };
+        const result = (await wrappedUpload({
+            data: { shareId, ...VALID_SHARE_PAYLOAD },
+            auth: { uid: 'alice' },
+        } as never)) as { shareId: string };
         expect(result.shareId).to.equal(shareId);
     });
 
