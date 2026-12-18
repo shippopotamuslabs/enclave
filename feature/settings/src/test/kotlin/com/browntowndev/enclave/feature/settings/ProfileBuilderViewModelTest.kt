@@ -23,6 +23,9 @@ import com.browntowndev.enclave.application.usecase.profile.SavePsychProfileUseC
 import com.browntowndev.enclave.application.usecase.profile.StartProfileAnalysisUseCase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -72,6 +75,7 @@ class ProfileBuilderViewModelTest {
     @Test
     fun `initial state loads configurations`() =
         runTest {
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
             val config =
                 ApiModelConfiguration(
                     id = ApiModelConfigurationId("config-1"),
@@ -88,6 +92,7 @@ class ProfileBuilderViewModelTest {
     @Test
     fun `onProceedFromFiles invokes prepareCorpus and updates estimate`() =
         runTest {
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
             val uris = listOf("file://export.zip")
             val names = listOf("export.zip")
             viewModel.onFilesSelected(uris, names)
@@ -114,6 +119,7 @@ class ProfileBuilderViewModelTest {
     @Test
     fun `startAnalysis starts analysis and registers observer`() =
         runTest {
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
             val configId = ApiModelConfigurationId("config-abc")
             viewModel.onModelSelected(configId.value)
 
@@ -130,6 +136,7 @@ class ProfileBuilderViewModelTest {
     @Test
     fun `double-start is protected by run guard`() =
         runTest {
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
             val configId = ApiModelConfigurationId("config-abc")
             viewModel.onModelSelected(configId.value)
 
@@ -151,6 +158,7 @@ class ProfileBuilderViewModelTest {
     @Test
     fun `progress updates are collected and fetch synthesis on complete`() =
         runTest {
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
             val configId = ApiModelConfigurationId("config-abc")
             viewModel.onModelSelected(configId.value)
 
@@ -196,6 +204,7 @@ class ProfileBuilderViewModelTest {
     @Test
     fun `saveProfile upserts core memory and purges raw data`() =
         runTest {
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
             viewModel.onProfileContentEdited("Refined profile content.")
 
             // 1. Test Insert (no core memories seeded)
@@ -220,6 +229,7 @@ class ProfileBuilderViewModelTest {
     @Test
     fun `onProceedFromFiles failure clears loading, returns to files step, and records handler error`() =
         runTest {
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
             viewModel.onFilesSelected(listOf("file://export.zip"), listOf("export.zip"))
             analysisPort.prepareCorpusFailure = IllegalStateException("corpus boom")
 

@@ -20,7 +20,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -41,22 +47,28 @@ class ProfileBuilderViewModel
         // application scope instead of a raw CoroutineScope.
         @ApplicationScope private val applicationScope: CoroutineScope,
     ) : ViewModel() {
-        private val _uiState = MutableStateFlow(ProfileBuilderUiState())
-        val uiState = _uiState.asStateFlow()
+        private val initialState = ProfileBuilderUiState()
+        private val _uiState = MutableStateFlow(initialState)
+
+        private val configuredModels: StateFlow<List<ConfiguredModelUi>> =
+            observeApiModelConfigurations()
+                .map { configs -> configs.map { config -> config.toUi() } }
+                .stateIn(
+                    scope = viewModelScope,
+                    started = SharingStarted.WhileSubscribed(5_000),
+                    initialValue = emptyList(),
+                )
+
+        val uiState: StateFlow<ProfileBuilderUiState> =
+            combine(_uiState, configuredModels) { state, configs ->
+                state.copy(configuredModels = configs)
+            }.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = initialState,
+            )
 
         private var progressJob: Job? = null
-
-        init {
-            loadModels()
-        }
-
-        private fun loadModels() {
-            viewModelScope.launch {
-                observeApiModelConfigurations().collect { configs ->
-                    _uiState.update { it.copy(configuredModels = configs.map { config -> config.toUi() }) }
-                }
-            }
-        }
 
         fun onModelSelected(configId: String) {
             _uiState.update { it.copy(selectedConfigId = configId) }
@@ -166,8 +178,8 @@ class ProfileBuilderViewModel
             // Cancel prior job to prevent stacking collectors
             progressJob?.cancel()
             progressJob =
-                viewModelScope.launch {
-                    observeProfileAnalysisProgress(_uiState.value.corpusRunId).collect { progress ->
+                observeProfileAnalysisProgress(_uiState.value.corpusRunId)
+                    .onEach { progress ->
                         _uiState.update {
                             it.copy(
                                 currentPass = progress.currentPass,
@@ -182,8 +194,7 @@ class ProfileBuilderViewModel
                         if (progress.isComplete) {
                             loadProfileContent()
                         }
-                    }
-                }
+                    }.launchIn(viewModelScope)
         }
 
         private fun loadProfileContent() {
