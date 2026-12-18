@@ -83,19 +83,17 @@ export function resolveAllowance(
                   typeof doc?.stripePriceId === 'string' ? doc.stripePriceId : undefined,
               );
     const expiry = doc?.expiryTimeMillis;
-    if (typeof expiry === 'number' && Number.isFinite(expiry)) {
-        return {
-            planKey,
-            allowanceUsd: PLANS[planKey].allowanceUsd,
-            periodKey: `s_${expiry}`,
-            periodEndMillis: expiry,
-        };
+    if (typeof expiry !== 'number' || !Number.isFinite(expiry)) {
+        // Allowance resolution is deliberately stricter than
+        // isEntitledFromDocs (which still treats missing expiry as
+        // non-expiring for sync): a Stripe doc without a finite period end
+        // gets no allowance until a webhook writes one.
+        return undefined;
     }
-    const period = utcMonthPeriod(nowMs);
     return {
         planKey,
         allowanceUsd: PLANS[planKey].allowanceUsd,
-        periodKey: period.periodKey,
-        periodEndMillis: period.periodEndMillis,
+        periodKey: `s_${expiry}`,
+        periodEndMillis: expiry,
     };
 }

@@ -83,17 +83,12 @@ describe('resolveAllowance', () => {
         expect(resolved?.allowanceUsd).to.equal(FREE_ACCESS_ALLOWANCE_USD);
     });
 
-    it('falls back to the UTC month period when the stripe doc has no expiry', () => {
+    it('returns undefined when the stripe doc has no expiry', () => {
         const nowMs = Date.UTC(2026, 0, 3, 0, 0, 0);
 
         const resolved = resolveAllowance({ stripe: { active: true } }, nowMs);
 
-        expect(resolved).to.deep.equal({
-            planKey: STANDARD_PLAN_KEY,
-            allowanceUsd: STANDARD_PLAN_ALLOWANCE_USD,
-            periodKey: 'm_2026-01',
-            periodEndMillis: Date.UTC(2026, 1, 1),
-        });
+        expect(resolved).to.equal(undefined);
     });
 
     it('returns undefined when not entitled', () => {
