@@ -1,6 +1,19 @@
 import { expect } from 'chai';
 import 'mocha';
-import { buildPublicStorageMediaUrl } from './index';
+import {
+    buildPublicStorageMediaUrl,
+    ensureInferenceKey,
+    revokeInferenceKey,
+    rotateInferenceKey,
+} from './index';
+
+describe('inference key provisioning exports', () => {
+    it('exports the ENC-980 callable functions', () => {
+        expect(ensureInferenceKey).to.be.a('function');
+        expect(rotateInferenceKey).to.be.a('function');
+        expect(revokeInferenceKey).to.be.a('function');
+    });
+});
 
 describe('buildPublicStorageMediaUrl', () => {
     it('uses the Firebase Storage bucket name, not legacy appspot.com', () => {

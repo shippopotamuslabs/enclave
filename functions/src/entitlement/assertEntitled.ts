@@ -65,18 +65,19 @@ export function resetEntitlementFirestoreGetter(): void {
     entitlementFirestoreGetter = defaultEntitlementDocGetter;
 }
 
-export async function isUserEntitled(uid: string, nowMs: number = Date.now()): Promise<boolean> {
+export async function getEntitlementDocs(uid: string): Promise<EntitlementDocs> {
     const [stripe, override] = await Promise.all([
         entitlementFirestoreGetter(uid, STRIPE_ENTITLEMENT_DOC_ID),
         entitlementFirestoreGetter(uid, OVERRIDE_ENTITLEMENT_DOC_ID),
     ]);
-    return isEntitledFromDocs(
-        {
-            stripe: stripe as StripeEntitlementDoc | undefined,
-            override: override as OverrideEntitlementDoc | undefined,
-        },
-        nowMs,
-    );
+    return {
+        stripe: stripe as StripeEntitlementDoc | undefined,
+        override: override as OverrideEntitlementDoc | undefined,
+    };
+}
+
+export async function isUserEntitled(uid: string, nowMs: number = Date.now()): Promise<boolean> {
+    return isEntitledFromDocs(await getEntitlementDocs(uid), nowMs);
 }
 
 export async function assertUserEntitled(

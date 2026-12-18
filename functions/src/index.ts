@@ -21,6 +21,7 @@ export { stripeWebhook } from './billing/stripeWebhook';
 export { createCheckoutSession, createPortalSession } from './billing/checkoutSessions';
 export { resolveGemmaDownloadUrl } from './models/gemmaDownloadUrl';
 export { deleteUserAccount } from './deleteUserAccount';
+export { ensureInferenceKey, rotateInferenceKey, revokeInferenceKey } from './inference/keyProvisioningCallables';
 
 admin.initializeApp();
 

@@ -63,6 +63,13 @@ export const OTEL_PROXY_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze({
     errorMessage: 'Telemetry upload rate limit exceeded. Please try again later.',
 });
 
+export const KEY_PROVISIONING_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze({
+    bucket: 'keyProvisioning',
+    windowMs: RATE_LIMIT_WINDOW_MS,
+    maxRequests: 10,
+    errorMessage: 'Key provisioning rate limit exceeded. Please try again later.',
+});
+
 export const SHARE_UPLOAD_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze({
     bucket: 'uploadSharedChat',
     windowMs: RATE_LIMIT_WINDOW_MS,
@@ -79,16 +86,20 @@ export const SHARE_UPLOAD_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze({
  * and per-uid rate limits as primary abuse controls unless an attestation provider
  * for sideloaded builds is configured.
  */
-export function assertAppCheckIfEnforced(
-    context: functions.https.CallableContext,
-    env: NodeJS.ProcessEnv = process.env,
-): void {
-    if (env.ENFORCE_APP_CHECK === 'true' && !context.app) {
+function assertAppCheckIfEnforcedCore(app: unknown, env: NodeJS.ProcessEnv): void {
+    if (env.ENFORCE_APP_CHECK === 'true' && !app) {
         throw new functions.https.HttpsError(
             'failed-precondition',
             'App Check token required.',
         );
     }
+}
+
+export function assertAppCheckIfEnforced(
+    context: functions.https.CallableContext,
+    env: NodeJS.ProcessEnv = process.env,
+): void {
+    assertAppCheckIfEnforcedCore(context.app, env);
 }
 
 export interface GuardedCallableOptions {
@@ -100,15 +111,23 @@ export interface GuardedCallableOptions {
     ) => Promise<void>;
 }
 
-/**
- * Centralized callable guard: enforces optional App Check, authenticated uid,
- * optional authorization/entitlement hook, and optional per-uid sliding-window rate limit.
- */
-export async function requireGuardedCaller(
-    context: functions.https.CallableContext,
-    options: GuardedCallableOptions,
+interface GuardedCallerRequestLike {
+    auth?: { uid: string } | null;
+    app?: unknown;
+}
+
+interface GuardedCallerCoreOptions<C> {
+    unauthenticatedMessage: string;
+    rateLimitPolicy?: CallableRateLimitPolicy;
+    beforeRateLimit?: (uid: string, context: C) => Promise<void>;
+    env?: NodeJS.ProcessEnv;
+}
+
+async function requireGuardedCallerCore<C extends GuardedCallerRequestLike>(
+    context: C,
+    options: GuardedCallerCoreOptions<C>,
 ): Promise<string> {
-    assertAppCheckIfEnforced(context);
+    assertAppCheckIfEnforcedCore(context.app, options.env ?? process.env);
     if (!context.auth?.uid) {
         throw new functions.https.HttpsError(
             'unauthenticated',
@@ -123,6 +142,41 @@ export async function requireGuardedCaller(
         await enforceCallableRateLimit(uid, options.rateLimitPolicy);
     }
     return uid;
+}
+
+/**
+ * Centralized callable guard: enforces optional App Check, authenticated uid,
+ * optional authorization/entitlement hook, and optional per-uid sliding-window rate limit.
+ */
+export async function requireGuardedCaller(
+    context: functions.https.CallableContext,
+    options: GuardedCallableOptions,
+): Promise<string> {
+    return requireGuardedCallerCore(context, options);
+}
+
+/** Structural Gen2 callable request shape (auth/app only); avoids a v2 type import here. */
+export interface GuardedCallableV2Request {
+    auth?: { uid: string } | null;
+    app?: unknown;
+}
+
+export interface GuardedCallableV2Options {
+    unauthenticatedMessage: string;
+    rateLimitPolicy?: CallableRateLimitPolicy;
+    beforeRateLimit?: (
+        uid: string,
+        req: GuardedCallableV2Request,
+    ) => Promise<void>;
+    env?: NodeJS.ProcessEnv;
+}
+
+/** Gen2 counterpart of {@link requireGuardedCaller} with identical check order. */
+export async function requireGuardedCallerV2(
+    req: GuardedCallableV2Request,
+    options: GuardedCallableV2Options,
+): Promise<string> {
+    return requireGuardedCallerCore(req, options);
 }
 
 export function pruneRateLimitWindow(
