@@ -68,7 +68,7 @@ private fun DownloadSurfacesSample() {
         Column(modifier = Modifier.padding(16.dp)) {
             DownloadHeader(
                 status = DownloadStatusUi.DOWNLOADING,
-                progress = { 0.65f },
+                progress = 0.65f,
                 postProcessProgress = null,
                 modelsComplete = 1,
                 modelsTotal = 3,
