@@ -1,5 +1,6 @@
 import { expect } from 'chai';
 import 'mocha';
+import { InMemoryUsageLedgerRepository } from './inference/usageLedger';
 import {
     buildCleanupFailureSummary,
     cleanupFailureMessage,
@@ -274,5 +275,133 @@ describe('cleanupExpiredShares & orphan sweep (ENC-348)', () => {
         expect(result.failedOrphanFiles).to.deep.equal([]);
         expect(deletedDocs).to.deep.equal(['expired-share']);
         expect(buildCleanupFailureSummary(result)).to.equal(null);
+        expect(result.reapedHolds).to.equal(0);
+        expect(result.failedReapReservationIds).to.deep.equal([]);
+    });
+});
+
+describe('expired usage hold reaper (ENC-741)', () => {
+    const PERIOD = {
+        periodKey: 'm_2026-12',
+        allowanceMicroUsd: 1_000_000,
+        periodEndMillis: Date.UTC(2027, 0, 1),
+    };
+
+    function shareOnlyDeps(): {
+        deps: CleanupDeps;
+    } {
+        const deps: CleanupDeps = {
+            listExpiredShareIds: async () => [],
+            deleteShareDoc: async () => undefined,
+            shareDocExists: async () => false,
+            deletePrefix: async () => undefined,
+            listMediaFilesPage: async () => ({ files: [] }),
+        };
+        return { deps };
+    }
+
+    function wireReaper(
+        deps: CleanupDeps,
+        repo: InMemoryUsageLedgerRepository,
+        nowMs: number,
+    ): void {
+        deps.listExpiredUsageHolds = (at, limit) => repo.listExpiredHolds(at, limit);
+        deps.settleExpiredUsageHold = async (ref) => {
+            await repo.settle({
+                uid: ref.uid,
+                periodKey: ref.periodKey,
+                reservationId: ref.reservationId,
+                outcome: 'aborted',
+                nowMs,
+            });
+        };
+    }
+
+    it('converts an expired hold to an aborted entry and moves reserved to settled; unexpired untouched', async () => {
+        const repo = new InMemoryUsageLedgerRepository();
+        await repo.reserve({
+            uid: 'alice',
+            period: PERIOD,
+            kind: 'tokens',
+            model: 'openai/gpt-5',
+            estimatedMicroUsd: 500,
+            nowMs: 1_000,
+            holdTtlMs: 100,
+            reservationId: 'expired-1',
+        });
+        await repo.reserve({
+            uid: 'alice',
+            period: PERIOD,
+            kind: 'tokens',
+            model: 'openai/gpt-5',
+            estimatedMicroUsd: 700,
+            nowMs: 1_000,
+            holdTtlMs: 100_000,
+            reservationId: 'fresh-1',
+        });
+        const { deps } = shareOnlyDeps();
+        const nowMs = 5_000;
+        wireReaper(deps, repo, nowMs);
+
+        const result = await runCleanupExpiredShares(deps, { nowMs });
+
+        expect(result.reapedHolds).to.equal(1);
+        expect(result.failedReapReservationIds).to.deep.equal([]);
+        const entry = await repo.getEntry('alice', 'm_2026-12', 'expired-1');
+        expect(entry?.status).to.equal('aborted');
+        expect(entry?.costMicroUsd).to.equal(500);
+        expect(entry?.reservedMicroUsd).to.equal(500);
+        expect(await repo.getHold('alice', 'm_2026-12', 'expired-1')).to.equal(undefined);
+        expect(await repo.getHold('alice', 'm_2026-12', 'fresh-1')).to.not.equal(undefined);
+        const summary = await repo.getSummary('alice', 'm_2026-12');
+        expect(summary?.settledTokensMicroUsd).to.equal(500);
+        expect(summary?.reservedTokensMicroUsd).to.equal(700);
+    });
+
+    it('racing settle already done: reaper no-ops on the captured ref', async () => {
+        const repo = new InMemoryUsageLedgerRepository();
+        await repo.reserve({
+            uid: 'alice',
+            period: PERIOD,
+            kind: 'compute',
+            estimatedMicroUsd: 500,
+            nowMs: 1_000,
+            holdTtlMs: 100,
+            reservationId: 'raced-1',
+        });
+        const nowMs = 5_000;
+        const captured = await repo.listExpiredHolds(nowMs, 100);
+        expect(captured).to.have.lengthOf(1);
+        // The real settle lands first with actuals.
+        await repo.settle({
+            uid: 'alice',
+            periodKey: 'm_2026-12',
+            reservationId: 'raced-1',
+            actualMicroUsd: 111,
+            outcome: 'completed',
+            nowMs: 4_000,
+        });
+
+        const { deps } = shareOnlyDeps();
+        deps.listExpiredUsageHolds = async () => captured;
+        deps.settleExpiredUsageHold = async (ref) => {
+            await repo.settle({
+                uid: ref.uid,
+                periodKey: ref.periodKey,
+                reservationId: ref.reservationId,
+                outcome: 'aborted',
+                nowMs,
+            });
+        };
+
+        const result = await runCleanupExpiredShares(deps, { nowMs });
+
+        expect(result.failedReapReservationIds).to.deep.equal([]);
+        const entry = await repo.getEntry('alice', 'm_2026-12', 'raced-1');
+        expect(entry?.status).to.equal('completed');
+        expect(entry?.costMicroUsd).to.equal(111);
+        const summary = await repo.getSummary('alice', 'm_2026-12');
+        expect(summary?.settledComputeMicroUsd).to.equal(111);
+        expect(summary?.reservedComputeMicroUsd).to.equal(0);
     });
 });
