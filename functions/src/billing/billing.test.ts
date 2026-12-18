@@ -5,12 +5,14 @@ import {
     BillingRepository,
     CheckoutSessionCreateParams,
     CheckoutSessionObject,
+    entitlementFieldsFor,
     handleCreateCheckoutSession,
     handleCreatePortalSession,
     handleStripeWebhookEvent,
     InMemoryBillingRepository,
     StripeClient,
     SubscriptionObject,
+    subscriptionPriceId,
     verifyAndHandleWebhook,
 } from './billing';
 import { isEntitledFromDocs } from '../entitlement/assertEntitled';
@@ -151,6 +153,7 @@ describe('handleStripeWebhookEvent checkout.session.completed', () => {
             expiryTimeMillis: PERIOD_END_SEC * 1000,
             stripeCustomerId: 'cus_123',
             stripeSubscriptionId: 'sub_123',
+            planKey: 'standard',
             updatedAt: NOW_MS,
         });
         expect(repo.mappings.get('cus_123')).to.deep.equal({ uid: 'alice', updatedAt: NOW_MS });
@@ -301,6 +304,7 @@ describe('handleStripeWebhookEvent checkout.session.completed', () => {
             active: false,
             stripeCustomerId: 'cus_123',
             stripeSubscriptionId: 'sub_123',
+            planKey: 'standard',
             updatedAt: NOW_MS,
         });
         expect(repo.entitlements.get('alice')).to.not.have.property('expiryTimeMillis');
@@ -462,6 +466,7 @@ describe('handleStripeWebhookEvent subscription lifecycle', () => {
             active: false,
             stripeCustomerId: 'cus_123',
             stripeSubscriptionId: 'sub_123',
+            planKey: 'standard',
             updatedAt: NOW_MS,
         });
         expect(repo.entitlements.get('alice')).to.not.have.property('expiryTimeMillis');
@@ -657,5 +662,130 @@ describe('handleCreatePortalSession', () => {
         expect(stripe.portalParams).to.deep.equal([
             { customer: 'cus_123', return_url: 'https://example.test/subscribe' },
         ]);
+    });
+});
+
+describe('entitlementFieldsFor plan identity', () => {
+    it('records stripePriceId and standard planKey when items carry a price id', () => {
+        const sub = liveSubscription({
+            items: { data: [{ current_period_end: PERIOD_END_SEC, price: { id: 'price_123' } }] },
+        });
+
+        const write = entitlementFieldsFor(sub, 'cus_123', NOW_MS);
+
+        expect(subscriptionPriceId(sub)).to.equal('price_123');
+        expect(write).to.include({ stripePriceId: 'price_123', planKey: 'standard' });
+    });
+
+    it('records an unknown price id with the standard planKey fallback', () => {
+        const sub = liveSubscription({
+            items: { data: [{ price: { id: 'price_unknown' } }] },
+        });
+
+        const write = entitlementFieldsFor(sub, 'cus_123', NOW_MS);
+
+        expect(write).to.include({ stripePriceId: 'price_unknown', planKey: 'standard' });
+    });
+
+    it('omits stripePriceId but records the standard planKey when no items or price are present', () => {
+        const write = entitlementFieldsFor(liveSubscription(), 'cus_123', NOW_MS);
+
+        expect(write).to.not.have.property('stripePriceId');
+        expect(write.planKey).to.equal('standard');
+    });
+
+    it('records price identity regardless of active', () => {
+        const sub = liveSubscription({
+            status: 'canceled',
+            items: { data: [{ price: { id: 'price_123' } }] },
+        });
+
+        const write = entitlementFieldsFor(sub, 'cus_123', NOW_MS);
+
+        expect(write).to.include({
+            active: false,
+            stripePriceId: 'price_123',
+            planKey: 'standard',
+        });
+    });
+
+    it('picks the price from the item with the maximum period end', () => {
+        const sub = liveSubscription({
+            items: {
+                data: [
+                    { current_period_end: 10, price: { id: 'price_early' } },
+                    { current_period_end: 42, price: { id: 'price_late' } },
+                ],
+            },
+        });
+
+        expect(subscriptionPriceId(sub)).to.equal('price_late');
+        expect(entitlementFieldsFor(sub, 'cus_123', NOW_MS).stripePriceId).to.equal('price_late');
+    });
+
+    it('falls back to a later priced item when the first item has no price', () => {
+        const sub = liveSubscription({
+            items: {
+                data: [{ current_period_end: 10 }, { price: { id: 'price_second' } }],
+            },
+        });
+
+        expect(subscriptionPriceId(sub)).to.equal('price_second');
+        expect(entitlementFieldsFor(sub, 'cus_123', NOW_MS).stripePriceId).to.equal('price_second');
+    });
+
+    it('clears a stored stripePriceId when a price-less write follows a priced write', async () => {
+        const repo = new InMemoryBillingRepository();
+        const priced = liveSubscription({
+            items: { data: [{ current_period_end: PERIOD_END_SEC, price: { id: 'price_123' } }] },
+        });
+
+        await repo.writeStripeEntitlement('alice', entitlementFieldsFor(priced, 'cus_123', NOW_MS));
+        expect(repo.entitlements.get('alice')).to.include({
+            stripePriceId: 'price_123',
+            planKey: 'standard',
+        });
+
+        await repo.writeStripeEntitlement(
+            'alice',
+            entitlementFieldsFor(liveSubscription(), 'cus_123', NOW_MS + 1000),
+        );
+
+        const stored = repo.entitlements.get('alice');
+        expect(stored).to.not.have.property('stripePriceId');
+        expect(stored?.planKey).to.equal('standard');
+    });
+
+    it('clears stripePriceId and planKey when a subscription is deleted after a priced write', async () => {
+        const repo = new InMemoryBillingRepository();
+        const stripe = new FakeStripeClient();
+        stripe.subscriptionsById.set(
+            'sub_123',
+            liveSubscription({
+                items: { data: [{ current_period_end: PERIOD_END_SEC, price: { id: 'price_123' } }] },
+            }),
+        );
+        await handleStripeWebhookEvent(
+            checkoutCompletedEvent({ client_reference_id: 'alice', subscription: 'sub_123' }),
+            repo,
+            stripe,
+            NOW_MS,
+        );
+        expect(repo.entitlements.get('alice')).to.include({
+            stripePriceId: 'price_123',
+            planKey: 'standard',
+        });
+
+        const result = await handleStripeWebhookEvent(
+            subscriptionEvent('customer.subscription.deleted', liveSubscription()),
+            repo,
+            stripe,
+            NOW_MS + 1000,
+        );
+
+        expect(result.outcome).to.equal('applied');
+        const stored = repo.entitlements.get('alice');
+        expect(stored).to.not.have.property('stripePriceId');
+        expect(stored).to.not.have.property('planKey');
     });
 });

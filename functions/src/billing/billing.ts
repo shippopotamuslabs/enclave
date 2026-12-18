@@ -1,6 +1,7 @@
 import * as admin from 'firebase-admin';
 import * as functions from 'firebase-functions/v1';
 import Stripe from 'stripe';
+import { planKeyForStripePriceId } from '../inference/plans';
 
 export const DEFAULT_SUBSCRIBE_URL = 'https://shippopotamuslabs.com/enclave/subscribe';
 export const DEFAULT_CHECKOUT_SUCCESS_URL = `${DEFAULT_SUBSCRIBE_URL}?checkout=success`;
@@ -8,11 +9,15 @@ export const DEFAULT_CHECKOUT_CANCEL_URL = `${DEFAULT_SUBSCRIBE_URL}?checkout=ca
 
 export const STRIPE_CUSTOMER_MAPPINGS_COLLECTION = 'stripe_customers';
 
+// The entitlement doc is a full-snapshot mirror: an absent stripePriceId or
+// planKey in a write means clear any stored value for that field.
 export interface StripeEntitlementWrite {
     active: boolean;
     expiryTimeMillis?: number;
     stripeCustomerId: string;
     stripeSubscriptionId: string;
+    stripePriceId?: string;
+    planKey?: string;
     updatedAt: number;
 }
 
@@ -34,7 +39,14 @@ export class InMemoryBillingRepository implements BillingRepository {
 
     async writeStripeEntitlement(uid: string, doc: StripeEntitlementWrite): Promise<void> {
         const previous = this.entitlements.get(uid) ?? {};
-        this.entitlements.set(uid, { ...previous, ...doc });
+        const merged: Record<string, unknown> = { ...previous, ...doc };
+        if (doc.stripePriceId === undefined) {
+            delete merged.stripePriceId;
+        }
+        if (doc.planKey === undefined) {
+            delete merged.planKey;
+        }
+        this.entitlements.set(uid, merged);
     }
 
     async writeStripeCustomerMapping(
@@ -60,7 +72,14 @@ export function createFirestoreBillingRepository(
 ): BillingRepository {
     return {
         async writeStripeEntitlement(uid: string, doc: StripeEntitlementWrite): Promise<void> {
-            await db.doc(`users/${uid}/entitlement/stripe`).set(doc, { merge: true });
+            const write: Record<string, unknown> = { ...doc };
+            if (doc.stripePriceId === undefined) {
+                write.stripePriceId = admin.firestore.FieldValue.delete();
+            }
+            if (doc.planKey === undefined) {
+                write.planKey = admin.firestore.FieldValue.delete();
+            }
+            await db.doc(`users/${uid}/entitlement/stripe`).set(write, { merge: true });
         },
         async writeStripeCustomerMapping(
             customerId: string,
@@ -101,7 +120,7 @@ export interface CheckoutSessionObject {
 }
 
 export interface SubscriptionItemsObject {
-    data?: Array<{ current_period_end?: number }>;
+    data?: Array<{ current_period_end?: number; price?: { id?: string } }>;
 }
 
 export interface SubscriptionObject {
@@ -186,6 +205,35 @@ export function subscriptionPeriodEndSec(sub: SubscriptionObject): number | unde
     return undefined;
 }
 
+export function subscriptionPriceId(sub: SubscriptionObject): string | undefined {
+    const items = sub.items?.data;
+    if (!Array.isArray(items)) {
+        return undefined;
+    }
+    let firstPriced: string | undefined;
+    let bestPriceId: string | undefined;
+    let bestPeriodEnd: number | undefined;
+    for (const item of items) {
+        const priceId = item?.price?.id;
+        if (typeof priceId !== 'string' || priceId.length === 0) {
+            continue;
+        }
+        if (firstPriced === undefined) {
+            firstPriced = priceId;
+        }
+        const periodEnd = item?.current_period_end;
+        if (
+            typeof periodEnd === 'number' &&
+            Number.isFinite(periodEnd) &&
+            (bestPeriodEnd === undefined || periodEnd > bestPeriodEnd)
+        ) {
+            bestPeriodEnd = periodEnd;
+            bestPriceId = priceId;
+        }
+    }
+    return bestPriceId ?? firstPriced;
+}
+
 const ACTIVE_SUBSCRIPTION_STATUSES = new Set(['active', 'trialing', 'past_due']);
 
 /**
@@ -214,11 +262,14 @@ export function entitlementFieldsFor(
         ACTIVE_SUBSCRIPTION_STATUSES.has(subscription.status) &&
         hasPeriodEnd &&
         options.paymentStatus !== 'unpaid';
+    const priceId = subscriptionPriceId(subscription);
     return {
         active,
         ...(hasPeriodEnd ? { expiryTimeMillis: periodEndSec * 1000 } : {}),
         stripeCustomerId: customerId,
         stripeSubscriptionId: subscription.id,
+        ...(priceId !== undefined ? { stripePriceId: priceId } : {}),
+        planKey: planKeyForStripePriceId(priceId),
         updatedAt: nowMs,
     };
 }
@@ -416,9 +467,15 @@ function toSubscriptionObject(sub: Stripe.Subscription): SubscriptionObject {
     const legacy = sub as unknown as { current_period_end?: unknown };
     const items = sub.items?.data?.map((item) => {
         const raw = item as unknown as { current_period_end?: unknown };
-        return typeof raw.current_period_end === 'number'
-            ? { current_period_end: raw.current_period_end }
-            : {};
+        const priceId = item.price?.id;
+        return {
+            ...(typeof raw.current_period_end === 'number'
+                ? { current_period_end: raw.current_period_end }
+                : {}),
+            ...(typeof priceId === 'string' && priceId.length > 0
+                ? { price: { id: priceId } }
+                : {}),
+        };
     });
     return {
         id: sub.id,

@@ -13,6 +13,8 @@ export interface StripeEntitlementDoc {
     expiryTimeMillis?: unknown;
     stripeCustomerId?: unknown;
     stripeSubscriptionId?: unknown;
+    stripePriceId?: unknown;
+    planKey?: unknown;
     updatedAt?: unknown;
 }
 
