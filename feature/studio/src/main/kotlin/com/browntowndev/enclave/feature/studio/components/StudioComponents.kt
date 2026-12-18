@@ -21,20 +21,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveNavRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
-import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.studio.ModelPickerPane
-import com.browntowndev.enclave.feature.studio.R
 import com.browntowndev.enclave.feature.studio.StudioAspectRatioUi
 import com.browntowndev.enclave.feature.studio.StudioCapabilitiesUi
 import com.browntowndev.enclave.feature.studio.StudioCapablePresetsUi
@@ -48,89 +42,6 @@ import com.browntowndev.enclave.feature.studio.StudioSheetView
 import com.browntowndev.enclave.feature.studio.StudioTemplateUi
 import com.browntowndev.enclave.feature.studio.StudioUiState
 import com.browntowndev.enclave.feature.studio.StudioVideoSettingsUi
-
-@Composable
-fun StudioTemplateRow(
-    templates: List<StudioTemplateUi>,
-    selectedTemplateId: String?,
-    onTemplateSelected: (StudioTemplateUi) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    LazyRow(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(horizontal = 4.dp),
-    ) {
-        items(templates, key = { template -> template.id }) { template ->
-            TemplateChip(
-                template = template,
-                isSelected = template.id == selectedTemplateId,
-                onClick = { onTemplateSelected(template) },
-            )
-        }
-    }
-}
-
-@Composable
-fun TemplateChip(
-    template: StudioTemplateUi,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val imageModel =
-        remember(template.exampleUri) {
-            when (template.exampleUri) {
-                "cyberpunk" -> R.drawable.cyberpunk
-                "oil_painting" -> R.drawable.oil_painting
-                "anime" -> R.drawable.anime
-                "cinematic" -> R.drawable.cinematic
-                else -> template.exampleUri.takeIf { it.isNotEmpty() }
-            }
-        }
-
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier =
-            modifier
-                .width(80.dp)
-                .clickable(onClick = onClick),
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(64.dp)
-                    .clip(EnclaveThemeAccessor.shapes.panel)
-                    .border(
-                        width = EnclaveThemeAccessor.spec.surfacePolicy.outlinedBorderWidth,
-                        color = if (isSelected) EnclaveThemeAccessor.colors.accent else enclaveBorderColor(),
-                        shape = EnclaveThemeAccessor.shapes.panel,
-                    ),
-        ) {
-            AsyncImage(
-                model = imageModel,
-                contentDescription = template.name,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-            )
-            if (isSelected) {
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .background(EnclaveThemeAccessor.colors.accent.copy(alpha = 0.2f)),
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = template.name,
-            style = EnclaveThemeAccessor.spec.typography.labelSmall,
-            color = if (isSelected) EnclaveThemeAccessor.colors.accent else EnclaveThemeAccessor.colors.textPrimary,
-            maxLines = 1,
-        )
-    }
-}
 
 @Composable
 fun SettingRow(
@@ -391,7 +302,7 @@ fun AspectRatioSelector(
     }
 }
 
-private val previewImageTemplates =
+internal val previewImageTemplates =
     listOf(
         StudioTemplateUi("1", "Cyberpunk", "cyberpunk", "Neon lighting, ", " 8k"),
         StudioTemplateUi("2", "Oil Painting", "oil_painting", "Oil painting of ", " canvas"),
@@ -399,7 +310,7 @@ private val previewImageTemplates =
         StudioTemplateUi("4", "Cinematic", "cinematic", "Cinematic shot ", " dramatic"),
     )
 
-private val previewStudioCapabilities =
+internal val previewStudioCapabilities =
     StudioCapabilitiesUi(
         supportedAspectRatios =
             listOf(
@@ -418,7 +329,7 @@ private val previewStudioCapabilities =
         supportsVideo = true,
     )
 
-private val previewPickerAssets =
+internal val previewPickerAssets =
     StudioCapablePresetsUi(
         mediaAssets =
             listOf(
@@ -426,149 +337,3 @@ private val previewPickerAssets =
                 StudioModelOptionUi("fal-2", "Fal Flux", "Image", StudioOverrideKind.MEDIA_PROVIDER, "Fal Flux"),
             ),
     )
-
-@Preview(showBackground = true, name = "Studio Options - Image (Light)", heightDp = 920)
-@Composable
-fun PreviewStudioOptionsImage() {
-    val state =
-        StudioUiState(
-            mediaType = StudioMediaTypeUi.IMAGE,
-            templates = previewImageTemplates,
-            selectedTemplateId = "1",
-            settings = StudioImageSettingsUi(),
-            capabilities = previewStudioCapabilities,
-            continualMode = false,
-            resolvedModelTypeLabel = "Image Generation",
-        )
-    EnclaveTheme(darkTheme = false) {
-        Box(modifier = Modifier.background(EnclaveThemeAccessor.colors.surfaceRaised)) {
-            StudioOptionsSheetContent(
-                state = state,
-                onDismiss = {},
-                onUpdateSettings = {},
-                onContinualModeChange = {},
-                onMediaTypeChange = {},
-                onTemplateSelected = {},
-                onOpenModelPicker = {},
-                onStageModelSelection = {},
-                onConfirmModelSelection = {},
-                onCancelModelPicker = {},
-            )
-        }
-    }
-}
-
-@Preview(showBackground = true, name = "Studio Options - Image (Dark)", heightDp = 920)
-@Composable
-fun PreviewStudioOptionsImageDark() {
-    val state =
-        StudioUiState(
-            mediaType = StudioMediaTypeUi.IMAGE,
-            templates = previewImageTemplates,
-            selectedTemplateId = "1",
-            settings = StudioImageSettingsUi(),
-            capabilities = previewStudioCapabilities,
-            continualMode = false,
-            resolvedModelTypeLabel = "Image Generation",
-        )
-    EnclaveTheme(darkTheme = true) {
-        Box(modifier = Modifier.background(EnclaveThemeAccessor.colors.surfaceRaised)) {
-            StudioOptionsSheetContent(
-                state = state,
-                onDismiss = {},
-                onUpdateSettings = {},
-                onContinualModeChange = {},
-                onMediaTypeChange = {},
-                onTemplateSelected = {},
-                onOpenModelPicker = {},
-                onStageModelSelection = {},
-                onConfirmModelSelection = {},
-                onCancelModelPicker = {},
-            )
-        }
-    }
-}
-
-@Preview(showBackground = true, name = "Studio Options - Music", heightDp = 520)
-@Composable
-fun PreviewStudioOptionsMusic() {
-    val state =
-        StudioUiState(
-            mediaType = StudioMediaTypeUi.MUSIC,
-        )
-    EnclaveTheme {
-        Box(modifier = Modifier.background(EnclaveThemeAccessor.colors.surfaceRaised)) {
-            StudioOptionsSheetContent(
-                state = state,
-                onDismiss = {},
-                onUpdateSettings = {},
-                onContinualModeChange = {},
-                onMediaTypeChange = {},
-                onTemplateSelected = {},
-                onOpenModelPicker = {},
-                onStageModelSelection = {},
-                onConfirmModelSelection = {},
-                onCancelModelPicker = {},
-            )
-        }
-    }
-}
-
-@Preview(showBackground = true, name = "Studio Options - Model Picker", heightDp = 920)
-@Composable
-fun PreviewStudioOptionsModelPicker() {
-    val state =
-        StudioUiState(
-            mediaType = StudioMediaTypeUi.IMAGE,
-            isModelPickerVisible = true,
-            selectedModelIdInPicker = "fal-2",
-            modelPickerAssets = previewPickerAssets,
-            activeModelDisplayName = "Default Image",
-            resolvedModelTypeLabel = "Image Generation",
-        )
-    EnclaveTheme {
-        Box(modifier = Modifier.background(EnclaveThemeAccessor.colors.surfaceRaised)) {
-            StudioOptionsSheetContent(
-                state = state,
-                onDismiss = {},
-                onUpdateSettings = {},
-                onContinualModeChange = {},
-                onMediaTypeChange = {},
-                onTemplateSelected = {},
-                onOpenModelPicker = {},
-                onStageModelSelection = {},
-                onConfirmModelSelection = {},
-                onCancelModelPicker = {},
-            )
-        }
-    }
-}
-
-@Preview(showBackground = true, name = "Studio Options - Empty Catalog", heightDp = 760)
-@Composable
-fun PreviewStudioOptionsEmptyCatalog() {
-    val state =
-        StudioUiState(
-            mediaType = StudioMediaTypeUi.IMAGE,
-            isModelPickerVisible = true,
-            selectedModelIdInPicker = null,
-            modelPickerAssets = StudioCapablePresetsUi.EMPTY,
-            resolvedModelTypeLabel = "Image Generation",
-        )
-    EnclaveTheme {
-        Box(modifier = Modifier.background(EnclaveThemeAccessor.colors.surfaceRaised)) {
-            StudioOptionsSheetContent(
-                state = state,
-                onDismiss = {},
-                onUpdateSettings = {},
-                onContinualModeChange = {},
-                onMediaTypeChange = {},
-                onTemplateSelected = {},
-                onOpenModelPicker = {},
-                onStageModelSelection = {},
-                onConfirmModelSelection = {},
-                onCancelModelPicker = {},
-            )
-        }
-    }
-}
