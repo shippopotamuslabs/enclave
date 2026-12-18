@@ -8,9 +8,15 @@ import {
     INFERENCE_PROXY_RATE_LIMIT,
 } from '../security/callableGuard';
 import { httpErrorCode, rawBodyFromRequest, runHttpProxyGate } from '../security/httpProxyGuard';
-import { resolveCatalogModel } from './catalog';
+import { CatalogModel, resolveCatalogModel } from './catalog';
+import {
+    InferenceProxyErrorCode,
+    InferenceProxyRequestLike,
+    InferenceProxyResponseLike,
+    InferenceUsageEvent,
+    sendError,
+} from './inferenceProxyContract';
 import { createFirestoreKeyProvisioningRepository } from './keyProvisioning';
-import { createSecretManagerUserKeyStore } from './userKeyStore';
 import { SseUsageExtractor } from './sseUsage';
 import {
     createDefaultUpstreamKeyResolver,
@@ -18,6 +24,8 @@ import {
     ResolvedUpstreamKey,
     UpstreamKeyResolver,
 } from './upstreamKeyResolver';
+import { createSecretManagerUserKeyStore } from './userKeyStore';
+import { defaultOnUsage } from './usageLogging';
 
 /**
  * ENC-740: authenticated per-user-key inference proxy.
@@ -35,50 +43,8 @@ import {
 export const PROXY_SERVICE_ACCOUNT =
     'enclave-inference-proxy@enclave-497101.iam.gserviceaccount.com';
 
-// Frozen error vocabulary: every non-2xx body is exactly {error:{code,message}}.
-// allowance_exhausted (402) is contracted for ENC-741 and deliberately not
-// emitted by this ticket.
-export const INFERENCE_PROXY_ERROR_CODES = [
-    'unauthenticated',
-    'entitlement_required',
-    'key_not_provisioned',
-    'rate_limited',
-    'invalid_request',
-    'model_not_in_catalog',
-    'method_not_allowed',
-    'upstream_error',
-    'internal',
-    'allowance_exhausted',
-] as const;
-export type InferenceProxyErrorCode = (typeof INFERENCE_PROXY_ERROR_CODES)[number];
-
 const OPENROUTER_CHAT_COMPLETIONS_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const UPSTREAM_ERROR_MESSAGE = 'Upstream provider error.';
-
-export interface InferenceUsageEvent {
-    uid: string;
-    model: string;
-    usage?: Record<string, unknown>;
-    latencyMs: number;
-    outcome: 'completed' | 'aborted';
-}
-
-export interface InferenceProxyRequestLike {
-    method?: string;
-    headers: { authorization?: string | string[] };
-    body?: unknown;
-    rawBody?: unknown;
-}
-
-export interface InferenceProxyResponseLike {
-    status(code: number): InferenceProxyResponseLike;
-    json(body: unknown): void;
-    writeHead(status: number, headers: Record<string, string>): void;
-    write(chunk: Uint8Array | string): boolean;
-    end(): void;
-    on(event: string, listener: (...args: unknown[]) => void): void;
-    headersSent: boolean;
-}
 
 export interface InferenceProxyDeps {
     verifyIdToken: (idToken: string) => Promise<{ uid: string }>;
@@ -92,18 +58,6 @@ export interface InferenceProxyDeps {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function sendError(
-    res: InferenceProxyResponseLike,
-    status: number,
-    code: InferenceProxyErrorCode,
-    message: string,
-): void {
-    if (res.headersSent) {
-        return;
-    }
-    res.status(status).json({ error: { code, message } });
 }
 
 function parseRequestJson(req: InferenceProxyRequestLike): Record<string, unknown> | undefined {
@@ -136,28 +90,157 @@ function upstreamErrorMessage(bodyText: string): string {
     return UPSTREAM_ERROR_MESSAGE;
 }
 
-function defaultOnUsage(event: InferenceUsageEvent): void {
-    const fields: Record<string, unknown> = {
-        uid: event.uid,
-        model: event.model,
-        latencyMs: event.latencyMs,
-        outcome: event.outcome,
+export type ValidateCatalogRequestResult =
+    | {
+          ok: true;
+          model: string;
+          catalogModel: CatalogModel;
+          stream: boolean;
+          upstreamBody: Record<string, unknown>;
+      }
+    | { ok: false; status: 400; code: InferenceProxyErrorCode; message: string };
+
+/**
+ * Pure request validation and upstream-body construction: checks the
+ * caller's model/messages shape, resolves the model against the catalog,
+ * and builds the upstream body (routing fields stripped, streaming usage
+ * requested). Never touches the response; the handler sends failures.
+ */
+export function validateCatalogRequest(
+    callerBody: Record<string, unknown> | undefined,
+): ValidateCatalogRequestResult {
+    if (
+        !callerBody ||
+        typeof callerBody.model !== 'string' ||
+        callerBody.model.length === 0 ||
+        callerBody.messages === undefined ||
+        callerBody.messages === null
+    ) {
+        return { ok: false, status: 400, code: 'invalid_request', message: 'Invalid request.' };
+    }
+    const model = callerBody.model;
+    const catalogModel = resolveCatalogModel(model);
+    if (!catalogModel) {
+        return {
+            ok: false,
+            status: 400,
+            code: 'model_not_in_catalog',
+            message: 'Model not in catalog.',
+        };
+    }
+
+    const stream = callerBody.stream === true;
+    const upstreamBody: Record<string, unknown> = {
+        ...callerBody,
+        model: catalogModel.upstreamId,
+        stream,
     };
-    if (event.usage) {
-        if (typeof event.usage.prompt_tokens === 'number') {
-            fields.promptTokens = event.usage.prompt_tokens;
+    // Catalog allowlist pins routing; caller-supplied fallback/routing
+    // fields are not forwarded.
+    delete upstreamBody.models;
+    delete upstreamBody.provider;
+    if (stream) {
+        const callerStreamOptions = isRecord(callerBody.stream_options)
+            ? callerBody.stream_options
+            : {};
+        upstreamBody.stream_options = { ...callerStreamOptions, include_usage: true };
+    }
+
+    return { ok: true, model, catalogModel, stream, upstreamBody };
+}
+
+export type CallUpstreamOutcome =
+    | { kind: 'response'; response: Response }
+    | { kind: 'key_not_provisioned' }
+    | { kind: 'disconnected' };
+
+interface CallUpstreamWithRetryParams {
+    upstreamKey: UpstreamKeyResolver;
+    upstreamFetch: typeof fetch;
+    uid: string;
+    serializedUpstreamBody: string;
+    signal: AbortSignal;
+    isDisconnected: () => boolean;
+}
+
+/**
+ * Resolves the caller's key and calls upstream, retrying exactly once with
+ * a force-refreshed key when a cached key is rejected with 401/403 (the
+ * cached secret may be stale after rotation). A cached-key rejection's
+ * body is cancelled best-effort before the retry. Never touches the
+ * response: key-not-provisioned and disconnect-aware failures return as
+ * discriminated outcomes for the handler to map; unexpected errors throw.
+ */
+async function callUpstreamWithRetry(
+    params: CallUpstreamWithRetryParams,
+): Promise<CallUpstreamOutcome> {
+    const resolveKey = async (
+        forceRefresh: boolean,
+    ): Promise<ResolvedUpstreamKey | undefined> => {
+        try {
+            return await params.upstreamKey(
+                params.uid,
+                forceRefresh ? { forceRefresh: true } : undefined,
+            );
+        } catch (error) {
+            if (
+                error instanceof KeyNotProvisionedError ||
+                httpErrorCode(error) === 'key_not_provisioned'
+            ) {
+                return undefined;
+            }
+            throw error;
         }
-        if (typeof event.usage.completion_tokens === 'number') {
-            fields.completionTokens = event.usage.completion_tokens;
+    };
+
+    const callUpstream = (rawKey: string): Promise<Response> =>
+        params.upstreamFetch(OPENROUTER_CHAT_COMPLETIONS_URL, {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${rawKey}`,
+                'Content-Type': 'application/json',
+            },
+            body: params.serializedUpstreamBody,
+            signal: params.signal,
+        });
+
+    const initialKey = await resolveKey(false);
+    if (!initialKey) {
+        return { kind: 'key_not_provisioned' };
+    }
+
+    let upstreamResponse: Response;
+    try {
+        upstreamResponse = await callUpstream(initialKey.rawKey);
+    } catch (error) {
+        if (params.isDisconnected() || params.signal.aborted) {
+            return { kind: 'disconnected' };
         }
-        if (typeof event.usage.total_tokens === 'number') {
-            fields.totalTokens = event.usage.total_tokens;
+        throw error;
+    }
+    if (
+        (upstreamResponse.status === 401 || upstreamResponse.status === 403) &&
+        initialKey.fromCache
+    ) {
+        try {
+            await upstreamResponse.body?.cancel();
+        } catch {
+            // Discarding the rejected attempt's body is best-effort.
         }
-        if (typeof event.usage.cost === 'number') {
-            fields.cost = event.usage.cost;
+        const freshKey = await resolveKey(true);
+        if (!freshKey) {
+            return { kind: 'key_not_provisioned' };
+        }
+        try {
+            upstreamResponse = await callUpstream(freshKey.rawKey);
+        } catch (error) {
+            if (params.isDisconnected() || params.signal.aborted) {
+                return { kind: 'disconnected' };
+            }
+            throw error;
         }
     }
-    logger.info('inference proxy: usage', fields);
+    return { kind: 'response', response: upstreamResponse };
 }
 
 /**
@@ -247,119 +330,29 @@ export async function handleInferenceProxyRequest(
         }
         uid = gate.uid;
 
-        const callerBody = parseRequestJson(req);
-        if (
-            !callerBody ||
-            typeof callerBody.model !== 'string' ||
-            callerBody.model.length === 0 ||
-            callerBody.messages === undefined ||
-            callerBody.messages === null
-        ) {
-            sendError(res, 400, 'invalid_request', 'Invalid request.');
+        const validated = validateCatalogRequest(parseRequestJson(req));
+        if (!validated.ok) {
+            sendError(res, validated.status, validated.code, validated.message);
             return;
         }
-        model = callerBody.model;
-        const catalogModel = resolveCatalogModel(model);
-        if (!catalogModel) {
-            sendError(res, 400, 'model_not_in_catalog', 'Model not in catalog.');
+        model = validated.model;
+
+        const upstreamOutcome = await callUpstreamWithRetry({
+            upstreamKey: deps.upstreamKey,
+            upstreamFetch: deps.upstreamFetch,
+            uid,
+            serializedUpstreamBody: JSON.stringify(validated.upstreamBody),
+            signal: controller.signal,
+            isDisconnected: () => clientDisconnected,
+        });
+        if (upstreamOutcome.kind === 'key_not_provisioned') {
+            sendError(res, 403, 'key_not_provisioned', 'Inference key not provisioned.');
             return;
         }
-
-        const stream = callerBody.stream === true;
-        const upstreamBody: Record<string, unknown> = {
-            ...callerBody,
-            model: catalogModel.upstreamId,
-            stream,
-        };
-        // Catalog allowlist pins routing; caller-supplied fallback/routing
-        // fields are not forwarded.
-        delete upstreamBody.models;
-        delete upstreamBody.provider;
-        if (stream) {
-            const callerStreamOptions = isRecord(callerBody.stream_options)
-                ? callerBody.stream_options
-                : {};
-            upstreamBody.stream_options = { ...callerStreamOptions, include_usage: true };
-        }
-
-        const resolveKey = async (
-            forceRefresh: boolean,
-        ): Promise<ResolvedUpstreamKey | undefined> => {
-            try {
-                return await deps.upstreamKey(
-                    uid,
-                    forceRefresh ? { forceRefresh: true } : undefined,
-                );
-            } catch (error) {
-                if (
-                    error instanceof KeyNotProvisionedError ||
-                    httpErrorCode(error) === 'key_not_provisioned'
-                ) {
-                    sendError(res, 403, 'key_not_provisioned', 'Inference key not provisioned.');
-                    return undefined;
-                }
-                throw error;
-            }
-        };
-
-        const callUpstream = (rawKey: string): Promise<Response> =>
-            deps.upstreamFetch(OPENROUTER_CHAT_COMPLETIONS_URL, {
-                method: 'POST',
-                headers: {
-                    Authorization: `Bearer ${rawKey}`,
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify(upstreamBody),
-                signal: controller.signal,
-            });
-
-        // Undefined means the handler is done: either the client disconnected
-        // or resolveKey already sent the key_not_provisioned error. A cached
-        // key rejected by upstream may be stale (rotated since it was
-        // cached): evict, re-resolve fresh, and retry exactly once — only
-        // before any response bytes have been written.
-        const callUpstreamWithRetry = async (
-            initialKey: ResolvedUpstreamKey,
-        ): Promise<Response | undefined> => {
-            let upstreamResponse: Response;
-            try {
-                upstreamResponse = await callUpstream(initialKey.rawKey);
-            } catch (error) {
-                if (clientDisconnected || controller.signal.aborted) {
-                    return undefined;
-                }
-                throw error;
-            }
-            if ((upstreamResponse.status === 401 || upstreamResponse.status === 403) && initialKey.fromCache) {
-                try {
-                    await upstreamResponse.body?.cancel();
-                } catch {
-                    // Discarding the rejected attempt's body is best-effort.
-                }
-                const freshKey = await resolveKey(true);
-                if (!freshKey) {
-                    return undefined;
-                }
-                try {
-                    upstreamResponse = await callUpstream(freshKey.rawKey);
-                } catch (error) {
-                    if (clientDisconnected || controller.signal.aborted) {
-                        return undefined;
-                    }
-                    throw error;
-                }
-            }
-            return upstreamResponse;
-        };
-
-        const resolvedKey = await resolveKey(false);
-        if (!resolvedKey) {
+        if (upstreamOutcome.kind === 'disconnected') {
             return;
         }
-        const upstream = await callUpstreamWithRetry(resolvedKey);
-        if (!upstream) {
-            return;
-        }
+        const upstream = upstreamOutcome.response;
 
         if (upstream.status < 200 || upstream.status >= 300) {
             const bodyText = await upstream.text();
@@ -368,7 +361,7 @@ export async function handleInferenceProxyRequest(
             return;
         }
 
-        if (stream) {
+        if (validated.stream) {
             await streamUpstreamResponse(upstream, res, {
                 fireUsage,
                 isDisconnected: () => clientDisconnected,
@@ -379,35 +372,56 @@ export async function handleInferenceProxyRequest(
             return;
         }
 
-        let responseText: string;
-        try {
-            responseText = await upstream.text();
-        } catch (error) {
-            await fireUsage('aborted', undefined);
-            if (clientDisconnected || controller.signal.aborted) {
-                return;
-            }
-            throw error;
-        }
-        let parsed: unknown;
-        try {
-            parsed = JSON.parse(responseText);
-        } catch {
-            await fireUsage('completed', undefined);
-            sendError(res, 500, 'internal', 'Internal error.');
-            return;
-        }
-        const usage = isRecord(parsed) && isRecord(parsed.usage) ? parsed.usage : undefined;
-        await fireUsage('completed', usage);
-        if (!res.headersSent && !clientDisconnected) {
-            res.status(upstream.status).json(parsed);
-        }
+        await forwardBuffered(upstream, res, {
+            fireUsage,
+            isDisconnected: () => clientDisconnected,
+            isAborted: () => controller.signal.aborted,
+        });
     } catch (error) {
         if (clientDisconnected || controller.signal.aborted || res.headersSent) {
             return;
         }
         logger.warn('inference proxy: unexpected error', { uid });
         sendError(res, 500, 'internal', 'Internal error.');
+    }
+}
+
+interface BufferedForwardingHooks {
+    fireUsage: (
+        outcome: 'completed' | 'aborted',
+        usage?: Record<string, unknown>,
+    ) => Promise<void>;
+    isDisconnected: () => boolean;
+    isAborted: () => boolean;
+}
+
+async function forwardBuffered(
+    upstream: Response,
+    res: InferenceProxyResponseLike,
+    hooks: BufferedForwardingHooks,
+): Promise<void> {
+    let responseText: string;
+    try {
+        responseText = await upstream.text();
+    } catch (error) {
+        await hooks.fireUsage('aborted', undefined);
+        if (hooks.isDisconnected() || hooks.isAborted()) {
+            return;
+        }
+        throw error;
+    }
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(responseText);
+    } catch {
+        await hooks.fireUsage('completed', undefined);
+        sendError(res, 500, 'internal', 'Internal error.');
+        return;
+    }
+    const usage = isRecord(parsed) && isRecord(parsed.usage) ? parsed.usage : undefined;
+    await hooks.fireUsage('completed', usage);
+    if (!res.headersSent && !hooks.isDisconnected()) {
+        res.status(upstream.status).json(parsed);
     }
 }
 

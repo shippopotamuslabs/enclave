@@ -3,13 +3,12 @@ import { EventEmitter } from 'node:events';
 import 'mocha';
 import { InMemoryCallableRateLimiter } from '../security/callableGuard';
 import { InMemoryKeyProvisioningRepository } from './keyProvisioning';
+import { handleInferenceProxyRequest, InferenceProxyDeps } from './inferenceProxy';
 import {
-    handleInferenceProxyRequest,
-    InferenceProxyDeps,
     InferenceProxyRequestLike,
     InferenceProxyResponseLike,
     InferenceUsageEvent,
-} from './inferenceProxy';
+} from './inferenceProxyContract';
 import { createDefaultUpstreamKeyResolver, KeyNotProvisionedError } from './upstreamKeyResolver';
 import { InMemoryUserKeySecretStore } from './userKeyStore';
 
