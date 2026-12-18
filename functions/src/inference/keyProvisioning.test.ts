@@ -8,10 +8,8 @@ import {
     InMemoryKeyProvisioningRepository,
     KeyProvisioningDeps,
 } from './keyProvisioning';
-import {
-    OpenRouterManagementClient,
-    OpenRouterManagementError,
-} from './openRouterKeysClient';
+import { FakeManagementClient } from './inferenceTestFakes';
+import { OpenRouterManagementError } from './openRouterKeysClient';
 import { InMemoryUserKeySecretStore } from './userKeyStore';
 
 const NOW_MS = Date.UTC(2026, 11, 17, 12, 0, 0);
@@ -29,43 +27,6 @@ async function expectErrorCode(promise: Promise<unknown>, code: ErrorCode): Prom
     }
     expect(caught, `expected HttpsError(${code})`).to.not.equal(undefined);
     expect((caught as { code?: unknown }).code).to.equal(code);
-}
-
-class FakeManagementClient implements OpenRouterManagementClient {
-    log: string[] = [];
-    mintCount = 0;
-    failCreate = false;
-    failDeleteOld = false;
-    updateKeyError: Error | undefined;
-    createGate: Promise<void> | undefined;
-    private sequence = 0;
-
-    async createKey(params: { name: string; limitUsd: number }): Promise<{ rawKey: string; hash: string }> {
-        this.log.push(`create:${params.name}:${params.limitUsd}`);
-        if (this.createGate) {
-            await this.createGate;
-        }
-        if (this.failCreate) {
-            throw new Error('upstream create failed with secret body');
-        }
-        this.mintCount += 1;
-        this.sequence += 1;
-        return { rawKey: `sk-or-raw-${this.sequence}`, hash: `hash_${this.sequence}` };
-    }
-
-    async updateKey(hash: string, patch: { limitUsd?: number; disabled?: boolean }): Promise<void> {
-        this.log.push(`update:${hash}:disabled=${String(patch.disabled)}`);
-        if (this.updateKeyError) {
-            throw this.updateKeyError;
-        }
-    }
-
-    async deleteKey(hash: string): Promise<void> {
-        this.log.push(`delete:${hash}`);
-        if (this.failDeleteOld) {
-            throw new Error('delete failed');
-        }
-    }
 }
 
 class LoggingSecretStore extends InMemoryUserKeySecretStore {
@@ -358,7 +319,7 @@ describe('handleRevokeInferenceKey', () => {
         const result = await handleRevokeInferenceKey('alice', deps);
 
         expect(result).to.deep.equal({ status: 'revoked' });
-        expect(management.log).to.deep.equal(['update:hash_1:disabled=true', 'delete:hash_1']);
+        expect(management.log).to.deep.equal(['update:hash_1:limit=undefined:disabled=true', 'delete:hash_1']);
         expect(await secretStore.get('alice', 'hash_1')).to.equal(undefined);
         expect((await repo.get('alice'))?.status).to.equal('revoked');
     });
@@ -376,7 +337,7 @@ describe('handleRevokeInferenceKey', () => {
         const result = await handleRevokeInferenceKey('alice', deps);
 
         expect(result).to.deep.equal({ status: 'revoked' });
-        expect(management.log).to.deep.equal(['update:hash_1:disabled=true', 'delete:hash_1']);
+        expect(management.log).to.deep.equal(['update:hash_1:limit=undefined:disabled=true', 'delete:hash_1']);
         expect(await secretStore.get('alice', 'hash_1')).to.equal(undefined);
         expect((await repo.get('alice'))?.status).to.equal('revoked');
     });
@@ -415,5 +376,28 @@ describe('handleRevokeInferenceKey', () => {
         expect(await secretStore.get('alice', 'hash_2')).to.equal('sk-or-raw-2');
         const finalMetadata = await repo.get('alice');
         expect(finalMetadata?.status === 'active' ? finalMetadata.keyHash : undefined).to.equal('hash_2');
+    });
+});
+
+describe('InMemoryKeyProvisioningRepository.listProvisioned', () => {
+    it('returns every seeded user with its metadata', async () => {
+        const repo = new InMemoryKeyProvisioningRepository();
+        for (const uid of ['alice', 'bob', 'carol']) {
+            const token = `seed-${uid}`;
+            await repo.claim(uid, token, NOW_MS);
+            await repo.finalize(uid, token, { keyHash: `hash-${uid}`, limitUsd: 50, nowMs: NOW_MS });
+        }
+        await repo.claim('dave', 'seed-dave', NOW_MS);
+
+        const entries = await repo.listProvisioned();
+
+        expect(entries.map((entry) => entry.uid)).to.deep.equal(['alice', 'bob', 'carol', 'dave']);
+        expect(entries[0].metadata).to.deep.equal({
+            status: 'active',
+            keyHash: 'hash-alice',
+            limitUsd: 50,
+            updatedAt: NOW_MS,
+        });
+        expect(entries[3].metadata.status).to.equal('provisioning');
     });
 });

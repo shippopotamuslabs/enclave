@@ -5,7 +5,10 @@ import {
     EntitlementDocs,
     isEntitledFromDocs,
 } from '../entitlement/assertEntitled';
-import { OpenRouterManagementClient } from './openRouterKeysClient';
+import {
+    managementErrorStatus,
+    OpenRouterManagementClient,
+} from './openRouterKeysClient';
 import { resolveAllowance, ResolvedAllowance } from './plans';
 import { UserKeySecretStore } from './userKeyStore';
 
@@ -26,7 +29,7 @@ const HttpsError = functions.https.HttpsError;
  * raw key, and never falls back to a shared key.
  */
 
-const CLAIM_TTL_MS = 120_000;
+export const CLAIM_TTL_MS = 120_000;
 const PROVISIONING_FAILED_MESSAGE = 'Key provisioning failed. Please try again later.';
 const ROTATION_FAILED_MESSAGE = 'Key rotation failed. Please try again later.';
 const REVOCATION_FAILED_MESSAGE = 'Key revocation failed. Please try again later.';
@@ -41,6 +44,27 @@ export type ProvisioningMetadata =
     | { status: 'revoked'; updatedAt: number };
 
 export type ClaimOutcome = 'claimed' | 'active' | 'contended';
+
+export interface ProvisionedUser {
+    uid: string;
+    metadata: ProvisioningMetadata;
+}
+
+/** Minted upstream key names are `enclave-<uid>` (see mintAndStore). */
+export function enclaveKeyName(uid: string): string {
+    return `enclave-${uid}`;
+}
+
+export function parseEnclaveKeyName(name: string | undefined): string | undefined {
+    if (!name || !name.startsWith('enclave-')) {
+        return undefined;
+    }
+    const uid = name.slice('enclave-'.length);
+    if (uid.length === 0 || uid.includes('/') || /\s/.test(uid)) {
+        return undefined;
+    }
+    return uid;
+}
 
 export interface KeyProvisioningRepository {
     get(uid: string): Promise<ProvisioningMetadata | undefined>;
@@ -58,6 +82,7 @@ export interface KeyProvisioningRepository {
         nowMs: number,
     ): Promise<boolean>;
     markRevoked(uid: string, nowMs: number): Promise<void>;
+    listProvisioned(): Promise<ProvisionedUser[]>;
 }
 
 function isClaimable(metadata: ProvisioningMetadata | undefined, nowMs: number): boolean {
@@ -126,9 +151,16 @@ export class InMemoryKeyProvisioningRepository implements KeyProvisioningReposit
     async markRevoked(uid: string, nowMs: number): Promise<void> {
         this.docs.set(uid, { status: 'revoked', updatedAt: nowMs });
     }
+
+    async listProvisioned(): Promise<ProvisionedUser[]> {
+        return [...this.docs.entries()].map(([uid, metadata]) => ({
+            uid,
+            metadata: { ...metadata },
+        }));
+    }
 }
 
-function parseProvisioningMetadata(
+export function parseProvisioningMetadata(
     data: Record<string, unknown> | undefined,
 ): ProvisioningMetadata | undefined {
     if (!data) {
@@ -254,6 +286,39 @@ export function createFirestoreKeyProvisioningRepository(
                 { merge: true },
             );
         },
+        async listProvisioned() {
+            const PAGE_SIZE = 200;
+            const MAX_PAGES = 100;
+            const entries: ProvisionedUser[] = [];
+            let lastDoc: admin.firestore.QueryDocumentSnapshot | undefined;
+            for (let page = 0; page < MAX_PAGES; page += 1) {
+                let query = db.collectionGroup('inferenceKey').limit(PAGE_SIZE);
+                if (lastDoc) {
+                    query = query.startAfter(lastDoc);
+                }
+                const snap = await query.get();
+                for (const doc of snap.docs) {
+                    const parts = doc.ref.path.split('/');
+                    // users/{uid}/inferenceKey/openrouter
+                    if (parts.length !== 4 || parts[0] !== 'users' || parts[2] !== 'inferenceKey') {
+                        continue;
+                    }
+                    const metadata = parseProvisioningMetadata(doc.data());
+                    if (!metadata) {
+                        continue;
+                    }
+                    entries.push({ uid: parts[1], metadata });
+                }
+                if (snap.docs.length < PAGE_SIZE) {
+                    return entries;
+                }
+                lastDoc = snap.docs[snap.docs.length - 1];
+            }
+            logger.warn('key provisioning: provisioned-user listing truncated at page cap', {
+                maxPages: MAX_PAGES,
+            });
+            return entries;
+        },
     };
 }
 
@@ -305,7 +370,7 @@ async function mintAndStore(
     deps: Pick<KeyProvisioningDeps, 'management' | 'secretStore'>,
 ): Promise<{ rawKey: string; hash: string }> {
     const minted = await deps.management.createKey({
-        name: `enclave-${uid}`,
+        name: enclaveKeyName(uid),
         limitUsd,
     });
     try {
@@ -315,11 +380,6 @@ async function mintAndStore(
         throw error;
     }
     return minted;
-}
-
-function managementErrorStatus(error: unknown): number | undefined {
-    const status = (error as { status?: unknown } | null | undefined)?.status;
-    return typeof status === 'number' ? status : undefined;
 }
 
 export async function handleEnsureInferenceKey(

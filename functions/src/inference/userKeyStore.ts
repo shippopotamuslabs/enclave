@@ -1,4 +1,5 @@
 import { SecretManagerServiceClient } from '@google-cloud/secret-manager';
+import { logger } from 'firebase-functions';
 
 /**
  * ENC-980: per-user OpenRouter key storage. One immutable GCP Secret Manager
@@ -12,25 +13,108 @@ export function openRouterUserSecretId(uid: string, keyHash: string): string {
     return `openrouter-key-${uid}-${keyHash}`;
 }
 
+const USER_SECRET_PREFIX = 'openrouter-key-';
+
+export interface UserKeySecretSummary {
+    uid: string;
+    keyHash: string;
+    createTimeMillis?: number;
+}
+
+/**
+ * Parses a secret id `openrouter-key-<uid>-<keyHash>` by splitting at the
+ * LAST hyphen (Firebase uids and OpenRouter hex hashes contain no hyphens).
+ * Returns undefined for names outside the Enclave format; callers skip them.
+ */
+export function parseOpenRouterUserSecretId(
+    secretId: string,
+): { uid: string; keyHash: string } | undefined {
+    if (!secretId.startsWith(USER_SECRET_PREFIX)) {
+        return undefined;
+    }
+    const remainder = secretId.slice(USER_SECRET_PREFIX.length);
+    const split = remainder.lastIndexOf('-');
+    if (split <= 0 || split === remainder.length - 1) {
+        return undefined;
+    }
+    const uid = remainder.slice(0, split);
+    const keyHash = remainder.slice(split + 1);
+    if (uid.includes('/') || keyHash.includes('/')) {
+        return undefined;
+    }
+    return { uid, keyHash };
+}
+
+/**
+ * Fails loudly at first use when the Secret Manager project is unconfigured,
+ * instead of silently addressing secrets under an empty project id.
+ */
+export function assertSecretManagerProjectId(projectId: string | undefined): string {
+    if (!projectId) {
+        throw new Error(
+            'GCLOUD_PROJECT is not set: cannot address Secret Manager user-key secrets.',
+        );
+    }
+    return projectId;
+}
+
+function timestampToMillis(timestamp: unknown): number | undefined {
+    if (timestamp === null || typeof timestamp !== 'object') {
+        return undefined;
+    }
+    const { seconds, nanos } = timestamp as { seconds?: unknown; nanos?: unknown };
+    const secondsNumber =
+        typeof seconds === 'string' ? Number(seconds) : typeof seconds === 'number' ? seconds : undefined;
+    if (secondsNumber === undefined || !Number.isFinite(secondsNumber)) {
+        return undefined;
+    }
+    const nanosNumber =
+        typeof nanos === 'number' && Number.isFinite(nanos) ? nanos : 0;
+    return secondsNumber * 1000 + Math.floor(nanosNumber / 1_000_000);
+}
+
 export interface UserKeySecretStore {
     get(uid: string, keyHash: string): Promise<string | undefined>;
     put(uid: string, keyHash: string, rawKey: string): Promise<void>;
     delete(uid: string, keyHash: string): Promise<void>;
+    listUserKeySecrets(): Promise<UserKeySecretSummary[]>;
 }
 
 export class InMemoryUserKeySecretStore implements UserKeySecretStore {
     private readonly secrets = new Map<string, string>();
+    private readonly createTimes = new Map<string, number>();
 
     async get(uid: string, keyHash: string): Promise<string | undefined> {
         return this.secrets.get(openRouterUserSecretId(uid, keyHash));
     }
 
     async put(uid: string, keyHash: string, rawKey: string): Promise<void> {
-        this.secrets.set(openRouterUserSecretId(uid, keyHash), rawKey);
+        const secretId = openRouterUserSecretId(uid, keyHash);
+        this.secrets.set(secretId, rawKey);
+        this.createTimes.set(secretId, Date.now());
     }
 
     async delete(uid: string, keyHash: string): Promise<void> {
-        this.secrets.delete(openRouterUserSecretId(uid, keyHash));
+        const secretId = openRouterUserSecretId(uid, keyHash);
+        this.secrets.delete(secretId);
+        this.createTimes.delete(secretId);
+    }
+
+    async listUserKeySecrets(): Promise<UserKeySecretSummary[]> {
+        const summaries: UserKeySecretSummary[] = [];
+        for (const secretId of this.secrets.keys()) {
+            const parsed = parseOpenRouterUserSecretId(secretId);
+            if (!parsed) {
+                continue;
+            }
+            const summary: UserKeySecretSummary = { ...parsed };
+            const createTimeMillis = this.createTimes.get(secretId);
+            if (createTimeMillis !== undefined) {
+                summary.createTimeMillis = createTimeMillis;
+            }
+            summaries.push(summary);
+        }
+        return summaries;
     }
 }
 
@@ -107,6 +191,32 @@ export function createSecretManagerUserKeyStore(deps: {
                     throw error;
                 }
             }
+        },
+        async listUserKeySecrets() {
+            const summaries: UserKeySecretSummary[] = [];
+            for await (const secret of client.listSecretsAsync({ parent })) {
+                const secretId = secret.name?.split('/').pop();
+                if (!secretId || !secretId.startsWith(USER_SECRET_PREFIX)) {
+                    // Another project's secret (e.g. the management key):
+                    // not ours to warn about daily.
+                    continue;
+                }
+                const parsed = parseOpenRouterUserSecretId(secretId);
+                if (!parsed) {
+                    // Never acted on; log only an 8-char suffix for correlation.
+                    logger.warn('key reconciliation: unparseable secret name skipped', {
+                        secretIdSuffix: secretId.slice(-8),
+                    });
+                    continue;
+                }
+                const summary: UserKeySecretSummary = { ...parsed };
+                const createTimeMillis = timestampToMillis(secret.createTime);
+                if (createTimeMillis !== undefined) {
+                    summary.createTimeMillis = createTimeMillis;
+                }
+                summaries.push(summary);
+            }
+            return summaries;
         },
     };
 }
