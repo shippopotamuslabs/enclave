@@ -1,0 +1,806 @@
+package com.browntowndev.enclave.feature.studio.components
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.component.PersistentTooltip
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDivider
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveStepper
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwitch
+import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
+import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
+import com.browntowndev.enclave.core.ui.component.shimmerEffect
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
+import com.browntowndev.enclave.feature.studio.StudioAspectRatioUi
+import com.browntowndev.enclave.feature.studio.StudioCapabilitiesUi
+import com.browntowndev.enclave.feature.studio.StudioGenerationSettingsUi
+import com.browntowndev.enclave.feature.studio.StudioImageSettingsUi
+import com.browntowndev.enclave.feature.studio.StudioMediaTypeUi
+import com.browntowndev.enclave.feature.studio.StudioMusicSettingsUi
+import com.browntowndev.enclave.feature.studio.StudioTemplateUi
+import com.browntowndev.enclave.feature.studio.StudioUiState
+import com.browntowndev.enclave.feature.studio.StudioVideoSettingsUi
+import kotlin.math.roundToInt
+
+@Composable
+internal fun SettingsPane(
+    state: StudioUiState,
+    onUpdateSettings: (StudioGenerationSettingsUi) -> Unit,
+    onContinualModeChange: (Boolean) -> Unit,
+    onMediaTypeChange: (StudioMediaTypeUi) -> Unit,
+    onTemplateSelected: (StudioTemplateUi) -> Unit,
+) {
+    val scrollState = rememberScrollState()
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(scrollState),
+        horizontalAlignment = Alignment.Start,
+    ) {
+        EnclaveSegmentedControl(
+            options =
+                listOf(
+                    StudioMediaTypeUi.IMAGE.displayName,
+                    StudioMediaTypeUi.VIDEO.displayName,
+                    StudioMediaTypeUi.MUSIC.displayName,
+                ),
+            selectedIndex =
+                when (state.mediaType) {
+                    StudioMediaTypeUi.IMAGE -> 0
+                    StudioMediaTypeUi.VIDEO -> 1
+                    StudioMediaTypeUi.MUSIC -> 2
+                },
+            onOptionSelected = { index ->
+                val type =
+                    when (index) {
+                        0 -> StudioMediaTypeUi.IMAGE
+                        1 -> StudioMediaTypeUi.VIDEO
+                        else -> StudioMediaTypeUi.MUSIC
+                    }
+                onMediaTypeChange(type)
+            },
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = ShippopotamusSpacing.s16),
+        )
+
+        when (state.mediaType) {
+            StudioMediaTypeUi.IMAGE,
+            StudioMediaTypeUi.VIDEO,
+            -> {
+                VisualSettingsSection(
+                    state = state,
+                    onUpdateSettings = onUpdateSettings,
+                    onContinualModeChange = onContinualModeChange,
+                    onTemplateSelected = onTemplateSelected,
+                )
+            }
+            StudioMediaTypeUi.MUSIC -> {
+                MusicSettingsSection(
+                    settings = state.settings as? StudioMusicSettingsUi ?: StudioMusicSettingsUi(),
+                    capabilities = state.capabilities,
+                    isCapabilitiesLoading = state.isCapabilitiesLoading,
+                    onUpdateSettings = onUpdateSettings,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VisualSettingsSection(
+    state: StudioUiState,
+    onUpdateSettings: (StudioGenerationSettingsUi) -> Unit,
+    onContinualModeChange: (Boolean) -> Unit,
+    onTemplateSelected: (StudioTemplateUi) -> Unit,
+) {
+    VisualStylePresetsSection(
+        templates = state.templates,
+        selectedTemplateId = state.selectedTemplateId,
+        onTemplateSelected = onTemplateSelected,
+    )
+
+    EnclaveSectionHeader(text = "General")
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s4))
+
+    AspectRatioSettingsCard(
+        settings = state.settings,
+        capabilities = state.capabilities,
+        isCapabilitiesLoading = state.isCapabilitiesLoading,
+        onUpdateSettings = onUpdateSettings,
+    )
+
+    Spacer(modifier = Modifier.height(24.dp))
+
+    when (state.mediaType) {
+        StudioMediaTypeUi.VIDEO -> {
+            VideoSettingsSection(
+                settings = state.settings as? StudioVideoSettingsUi ?: StudioVideoSettingsUi(),
+                capabilities = state.capabilities,
+                isCapabilitiesLoading = state.isCapabilitiesLoading,
+                onUpdateSettings = onUpdateSettings,
+            )
+        }
+        StudioMediaTypeUi.IMAGE -> {
+            ImageSettingsSection(
+                settings = state.settings as? StudioImageSettingsUi ?: StudioImageSettingsUi(),
+                capabilities = state.capabilities,
+                isCapabilitiesLoading = state.isCapabilitiesLoading,
+                continualMode = state.continualMode,
+                onUpdateSettings = onUpdateSettings,
+                onContinualModeChange = onContinualModeChange,
+            )
+        }
+        StudioMediaTypeUi.MUSIC -> Unit
+    }
+}
+
+@Composable
+private fun VisualStylePresetsSection(
+    templates: List<StudioTemplateUi>,
+    selectedTemplateId: String?,
+    onTemplateSelected: (StudioTemplateUi) -> Unit,
+) {
+    EnclaveSectionHeader(text = "Visual Style Presets")
+    Spacer(modifier = Modifier.height(8.dp))
+    StudioTemplateRow(
+        templates = templates,
+        selectedTemplateId = selectedTemplateId,
+        onTemplateSelected = onTemplateSelected,
+    )
+    Spacer(modifier = Modifier.height(24.dp))
+}
+
+@Composable
+private fun AspectRatioSettingsCard(
+    settings: StudioGenerationSettingsUi,
+    capabilities: StudioCapabilitiesUi?,
+    isCapabilitiesLoading: Boolean,
+    onUpdateSettings: (StudioGenerationSettingsUi) -> Unit,
+) {
+    SettingsCard {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "Aspect Ratio",
+                style = EnclaveThemeAccessor.spec.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = "For text-to-video and text-to-image generations",
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.textMuted,
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            AspectRatioSettingsContent(
+                settings = settings,
+                capabilities = capabilities,
+                isCapabilitiesLoading = isCapabilitiesLoading,
+                onUpdateSettings = onUpdateSettings,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AspectRatioSettingsContent(
+    settings: StudioGenerationSettingsUi,
+    capabilities: StudioCapabilitiesUi?,
+    isCapabilitiesLoading: Boolean,
+    onUpdateSettings: (StudioGenerationSettingsUi) -> Unit,
+) {
+    if (isCapabilitiesLoading) {
+        StudioAspectRatioShimmer()
+        return
+    }
+
+    if (capabilities == null) {
+        return
+    }
+
+    if (capabilities.supportedAspectRatios.isEmpty()) {
+        Text(
+            text = "No aspect ratios supported",
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.textMuted,
+        )
+        return
+    }
+
+    val currentRatio =
+        when (settings) {
+            is StudioImageSettingsUi -> settings.aspectRatio
+            is StudioVideoSettingsUi -> settings.aspectRatio
+            is StudioMusicSettingsUi -> StudioAspectRatioUi.ONE_ONE
+        }
+
+    AspectRatioSelector(
+        selected = currentRatio,
+        options = capabilities.supportedAspectRatios,
+        onSelected = { ratio ->
+            val updated =
+                when (settings) {
+                    is StudioImageSettingsUi -> settings.copy(aspectRatio = ratio)
+                    is StudioVideoSettingsUi -> settings.copy(aspectRatio = ratio)
+                    is StudioMusicSettingsUi -> settings
+                }
+            onUpdateSettings(updated)
+        },
+    )
+}
+
+@Composable
+private fun VideoSettingsSection(
+    settings: StudioVideoSettingsUi,
+    capabilities: StudioCapabilitiesUi?,
+    isCapabilitiesLoading: Boolean,
+    onUpdateSettings: (StudioGenerationSettingsUi) -> Unit,
+) {
+    EnclaveSectionHeader(text = "Video")
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s4))
+
+    if (isCapabilitiesLoading) {
+        CapabilitiesLoadingShimmer(rowCount = 2)
+        return
+    }
+
+    capabilities?.let { caps ->
+        GroupedSettingsCard {
+            val durationOptions =
+                caps.supportedVideoDurationTokens.ifEmpty {
+                    caps.supportedVideoDurations.map { "${it}s" }
+                }
+            if (durationOptions.isNotEmpty()) {
+                SettingRow(
+                    label = "Duration",
+                    controlFullWidth = true,
+                ) {
+                    VideoDurationControl(
+                        settings = settings,
+                        durationOptions = durationOptions,
+                        onUpdateSettings = { updated -> onUpdateSettings(updated) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            if (durationOptions.isNotEmpty() && caps.supportedVideoResolutions.isNotEmpty()) {
+                SettingsGroupDivider()
+            }
+            if (caps.supportedVideoResolutions.isNotEmpty()) {
+                SettingRow(
+                    label = "Resolution",
+                    controlFullWidth = true,
+                ) {
+                    PillSelector(
+                        selected = settings.videoResolution,
+                        options = caps.supportedVideoResolutions,
+                        onSelected = { res ->
+                            onUpdateSettings(settings.copy(videoResolution = res))
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImageSettingsSection(
+    settings: StudioImageSettingsUi,
+    capabilities: StudioCapabilitiesUi?,
+    isCapabilitiesLoading: Boolean,
+    continualMode: Boolean,
+    onUpdateSettings: (StudioGenerationSettingsUi) -> Unit,
+    onContinualModeChange: (Boolean) -> Unit,
+) {
+    EnclaveSectionHeader(text = "Image")
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s4))
+
+    if (isCapabilitiesLoading) {
+        CapabilitiesLoadingShimmer(rowCount = 1)
+        return
+    }
+
+    capabilities?.let { caps ->
+        val qualityOptions = caps.supportedImageQualities.map { it.displayName }
+        val resolutionOptions = caps.supportedImageResolutions
+        GroupedSettingsCard {
+            if (qualityOptions.isNotEmpty()) {
+                SettingRow(
+                    label = "Quality",
+                    subLabel = "Speed for faster generations; Quality for higher fidelity.",
+                    controlFullWidth = true,
+                ) {
+                    PillSelector(
+                        selected = settings.quality.displayName,
+                        options = qualityOptions,
+                        onSelected = { qualityDisplayName ->
+                            val quality =
+                                caps.supportedImageQualities.first {
+                                    it.displayName == qualityDisplayName
+                                }
+                            onUpdateSettings(settings.copy(quality = quality))
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                SettingsGroupDivider()
+            }
+            if (resolutionOptions.isNotEmpty()) {
+                SettingRow(
+                    label = "Resolution",
+                    controlFullWidth = true,
+                ) {
+                    PillSelector(
+                        selected =
+                            settings.imageResolution?.takeIf { it in resolutionOptions }
+                                ?: resolutionOptions.first(),
+                        options = resolutionOptions,
+                        onSelected = { resolution ->
+                            onUpdateSettings(settings.copy(imageResolution = resolution))
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                SettingsGroupDivider()
+            }
+            if (caps.supportedImageSteps.isNotEmpty()) {
+                val stepOptions = caps.supportedImageSteps.map(Int::toString)
+                val selectedStep =
+                    (settings.diffusionSteps ?: caps.defaultImageStep ?: caps.supportedImageSteps.first())
+                        .toString()
+                SettingRow(
+                    label = "Diffusion Steps",
+                    controlFullWidth = true,
+                ) {
+                    PillSelector(
+                        selected = selectedStep,
+                        options = stepOptions,
+                        onSelected = { step ->
+                            onUpdateSettings(settings.copy(diffusionSteps = step.toInt()))
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                SettingsGroupDivider()
+            }
+            if (settings.referenceImageUri != null) {
+                Img2ImgDenoiseSetting(
+                    settings = settings,
+                    onUpdateSettings = onUpdateSettings,
+                )
+                SettingsGroupDivider()
+            }
+            SettingRow(label = "Generation Count") {
+                GenerationCountPicker(
+                    count = settings.generationCount,
+                    onCountChange = { newValue ->
+                        onUpdateSettings(settings.copy(generationCount = newValue))
+                    },
+                )
+            }
+            SettingsGroupDivider()
+            SettingRow(
+                label = "Generative Scrolling",
+                subLabel = "Generate new images as you scroll.",
+            ) {
+                EnclaveSwitch(
+                    checked = continualMode,
+                    onCheckedChange = onContinualModeChange,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MusicSettingsSection(
+    settings: StudioMusicSettingsUi,
+    capabilities: StudioCapabilitiesUi?,
+    isCapabilitiesLoading: Boolean,
+    onUpdateSettings: (StudioGenerationSettingsUi) -> Unit,
+) {
+    val durationRange =
+        capabilities?.let { it.musicDurationStart.toFloat()..it.musicDurationEnd.toFloat() }
+            ?: 5f..120f
+    val tempoRange =
+        capabilities?.let { it.musicTempoStart.toFloat()..it.musicTempoEnd.toFloat() }
+            ?: 60f..200f
+    EnclaveSectionHeader(text = "Music Configuration")
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s4))
+
+    if (isCapabilitiesLoading) {
+        CapabilitiesLoadingShimmer(rowCount = 2)
+        return
+    }
+
+    SettingsCard {
+        Column(modifier = Modifier.padding(16.dp)) {
+            MusicSliderSetting(
+                label = "Duration",
+                valueText = "${settings.duration}s",
+                value = settings.duration.toFloat().coerceIn(durationRange),
+                valueRange = durationRange,
+                onValueChange = { onUpdateSettings(settings.copy(duration = it.toInt())) },
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            MusicSliderSetting(
+                label = "Tempo",
+                valueText = "${settings.tempo} BPM",
+                value = settings.tempo.toFloat().coerceIn(tempoRange),
+                valueRange = tempoRange,
+                onValueChange = { onUpdateSettings(settings.copy(tempo = it.toInt())) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CapabilitiesLoadingShimmer(rowCount: Int) {
+    SettingsCard {
+        StudioSettingsShimmerBlock(
+            rowCount = rowCount,
+            modifier = Modifier.padding(16.dp),
+        )
+    }
+}
+
+private const val MAX_DURATION_PILL_OPTIONS = 6
+
+@Composable
+private fun StudioShimmerColors(): Pair<Color, Color> =
+    EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.05f) to
+        EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.15f)
+
+@Composable
+private fun StudioSettingsShimmerBar(
+    progressState: State<Float>,
+    baseColor: Color,
+    highlightColor: Color,
+    modifier: Modifier = Modifier,
+    height: androidx.compose.ui.unit.Dp = 40.dp,
+) {
+    Box(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .height(height)
+                .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.smallCorner))
+                .shimmerEffect(
+                    progressState = progressState,
+                    baseColor = baseColor,
+                    highlightColor = highlightColor,
+                ),
+    )
+}
+
+@Composable
+private fun StudioSettingsShimmerBlock(
+    rowCount: Int,
+    modifier: Modifier = Modifier,
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "studioSettingsShimmer")
+    val progressState =
+        infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec =
+                infiniteRepeatable(
+                    animation = tween(durationMillis = 1500, easing = LinearEasing),
+                    repeatMode = RepeatMode.Restart,
+                ),
+            label = "studioSettingsShimmerProgress",
+        )
+    val (baseColor, highlightColor) = StudioShimmerColors()
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        repeat(rowCount) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                StudioSettingsShimmerBar(
+                    progressState = progressState,
+                    baseColor = baseColor,
+                    highlightColor = highlightColor,
+                    height = 16.dp,
+                    modifier = Modifier.fillMaxWidth(0.35f),
+                )
+                StudioSettingsShimmerBar(
+                    progressState = progressState,
+                    baseColor = baseColor,
+                    highlightColor = highlightColor,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudioAspectRatioShimmer(modifier: Modifier = Modifier) {
+    val infiniteTransition = rememberInfiniteTransition(label = "studioAspectShimmer")
+    val progressState =
+        infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec =
+                infiniteRepeatable(
+                    animation = tween(durationMillis = 1500, easing = LinearEasing),
+                    repeatMode = RepeatMode.Restart,
+                ),
+            label = "studioAspectShimmerProgress",
+        )
+    val (baseColor, highlightColor) = StudioShimmerColors()
+    LazyRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items(5, key = { index -> "template-skeleton-$index" }) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier =
+                        Modifier
+                            .size(width = 48.dp, height = 64.dp)
+                            .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner))
+                            .shimmerEffect(
+                                progressState = progressState,
+                                baseColor = baseColor,
+                                highlightColor = highlightColor,
+                            ),
+                )
+                Box(
+                    modifier =
+                        Modifier
+                            .width(32.dp)
+                            .height(12.dp)
+                            .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner))
+                            .shimmerEffect(
+                                progressState = progressState,
+                                baseColor = baseColor,
+                                highlightColor = highlightColor,
+                            ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoDurationControl(
+    settings: StudioVideoSettingsUi,
+    durationOptions: List<String>,
+    onUpdateSettings: (StudioVideoSettingsUi) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (durationOptions.size > MAX_DURATION_PILL_OPTIONS) {
+        val selectedLabel =
+            settings.apiDuration
+                ?: durationOptions.firstOrNull { token ->
+                    token.removeSuffix("s").toIntOrNull() == settings.videoDuration
+                }
+                ?: "${settings.videoDuration}s"
+        val selectedIndex = durationOptions.indexOf(selectedLabel).coerceAtLeast(0)
+        val sliderSteps = (durationOptions.size - 2).coerceAtLeast(0)
+        Column(modifier = modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = selectedLabel,
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = "${selectedIndex + 1} / ${durationOptions.size}",
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Slider(
+                value = selectedIndex.toFloat(),
+                onValueChange = { raw ->
+                    val index = raw.roundToInt().coerceIn(0, durationOptions.lastIndex)
+                    val durationStr = durationOptions[index]
+                    val seconds = durationStr.removeSuffix("s").toIntOrNull() ?: settings.videoDuration
+                    onUpdateSettings(
+                        settings.copy(
+                            videoDuration = seconds,
+                            apiDuration = durationStr,
+                        ),
+                    )
+                },
+                valueRange = 0f..durationOptions.lastIndex.toFloat(),
+                steps = sliderSteps,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    } else {
+        PillSelector(
+            selected =
+                settings.apiDuration
+                    ?: durationOptions.firstOrNull { token ->
+                        token.removeSuffix("s").toIntOrNull() == settings.videoDuration
+                    }
+                    ?: "${settings.videoDuration}s",
+            options = durationOptions,
+            onSelected = { durationStr ->
+                val seconds = durationStr.removeSuffix("s").toIntOrNull() ?: settings.videoDuration
+                onUpdateSettings(
+                    settings.copy(
+                        videoDuration = seconds,
+                        apiDuration = durationStr,
+                    ),
+                )
+            },
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun GenerationCountPicker(
+    count: Int,
+    onCountChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    EnclaveStepper(
+        value = count,
+        onValueChange = onCountChange,
+        modifier = modifier,
+        min = StudioImageSettingsUi.MIN_GENERATION_COUNT,
+        max = StudioImageSettingsUi.MAX_GENERATION_COUNT,
+    )
+}
+
+private const val IMG2IMG_DENOISE_TOOLTIP =
+    "Controls how much the model changes your reference photo. " +
+        "Lower values preserve more of the original image; higher values follow the prompt more freely."
+
+@Composable
+private fun Img2ImgDenoiseSetting(
+    settings: StudioImageSettingsUi,
+    onUpdateSettings: (StudioImageSettingsUi) -> Unit,
+) {
+    val denoiseRange =
+        StudioImageSettingsUi.MIN_IMG2IMG_DENOISE_STRENGTH..StudioImageSettingsUi.MAX_IMG2IMG_DENOISE_STRENGTH
+    val value = settings.img2ImgDenoiseStrength.coerceIn(denoiseRange)
+    val valueLabel = "${(value * 100).roundToInt()}%"
+
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "Edit Strength",
+                    style = EnclaveThemeAccessor.spec.typography.titleMedium,
+                )
+                PersistentTooltip(description = IMG2IMG_DENOISE_TOOLTIP)
+            }
+            Text(
+                text = valueLabel,
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = { newValue ->
+                onUpdateSettings(settings.copy(img2ImgDenoiseStrength = newValue.coerceIn(denoiseRange)))
+            },
+            valueRange = denoiseRange,
+        )
+    }
+}
+
+@Composable
+private fun MusicSliderSetting(
+    label: String,
+    valueText: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = EnclaveThemeAccessor.spec.typography.titleMedium)
+        Text(valueText, style = EnclaveThemeAccessor.spec.typography.bodyMedium)
+    }
+    Slider(
+        value = value,
+        onValueChange = onValueChange,
+        valueRange = valueRange,
+    )
+}
+
+@Composable
+private fun GroupedSettingsCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    SettingsCard(modifier = modifier) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SettingsGroupDivider() {
+    EnclaveDivider(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        thickness = EnclaveThemeAccessor.spec.surfacePolicy.outlinedBorderWidth,
+        color = enclaveBorderColor(),
+    )
+}
+
+@Composable
+private fun SettingsCard(
+    shape: Shape = EnclaveThemeAccessor.shapes.panel,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val borderColor = enclaveBorderColor()
+    Box(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .enclaveSurface(
+                    backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
+                    borderColor = borderColor,
+                    withShadow = false,
+                    shape = shape,
+                ).clip(shape),
+    ) {
+        content()
+    }
+}
+
