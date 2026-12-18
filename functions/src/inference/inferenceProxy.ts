@@ -1,8 +1,7 @@
-import { randomUUID } from 'node:crypto';
 import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
 import { onRequest } from 'firebase-functions/v2/https';
-import { assertUserEntitled, getEntitlementDocs } from '../entitlement/assertEntitled';
+import { assertUserEntitled } from '../entitlement/assertEntitled';
 import {
     CallableRateLimiter,
     enforceCallableRateLimit,
@@ -27,11 +26,9 @@ import {
 } from './upstreamKeyResolver';
 import { createSecretManagerUserKeyStore } from './userKeyStore';
 import {
-    createFirestoreUsageLedgerRepository,
-    createUsageMeter,
     estimateTokensRequestMicroUsd,
+    getDefaultUsageMeter,
     UsageMeter,
-    USAGE_HOLD_TTL_MS,
     usdToMicro,
 } from './usageLedger';
 import { defaultOnUsage } from './usageLogging';
@@ -643,21 +640,6 @@ function getDefaultUpstreamKeyResolver(): UpstreamKeyResolver {
         });
     }
     return defaultUpstreamKeyResolver;
-}
-
-let defaultUsageMeter: UsageMeter | undefined;
-
-function getDefaultUsageMeter(): UsageMeter {
-    if (!defaultUsageMeter) {
-        defaultUsageMeter = createUsageMeter({
-            repo: createFirestoreUsageLedgerRepository(admin.firestore()),
-            getEntitlementDocs,
-            nowMs: () => Date.now(),
-            newReservationId: () => randomUUID(),
-            holdTtlMs: USAGE_HOLD_TTL_MS,
-        });
-    }
-    return defaultUsageMeter;
 }
 
 function defaultInferenceProxyDeps(): InferenceProxyDeps {
