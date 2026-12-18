@@ -1,6 +1,9 @@
 import { expect } from 'chai';
 import 'mocha';
-import { createOpenRouterManagementClient } from './openRouterKeysClient';
+import {
+    createOpenRouterManagementClient,
+    OpenRouterManagementError,
+} from './openRouterKeysClient';
 
 interface CapturedCall {
     url: string;
@@ -89,27 +92,6 @@ describe('createOpenRouterManagementClient', () => {
         expect(hashError).to.be.instanceOf(Error);
     });
 
-    it('getKey parses limit, usage, remaining, and disabled from the data envelope', async () => {
-        const { fetchFn, calls } = fakeFetch(() =>
-            jsonResponse(200, {
-                data: { hash: 'hash_abc', limit: 50, usage: 3.25, limit_remaining: 46.75, disabled: true },
-            }),
-        );
-        const client = createOpenRouterManagementClient({ managementApiKey: 'mgmt_test', fetchFn });
-
-        const info = await client.getKey('hash_abc');
-
-        expect(info).to.deep.equal({
-            hash: 'hash_abc',
-            limitUsd: 50,
-            usageUsd: 3.25,
-            limitRemainingUsd: 46.75,
-            disabled: true,
-        });
-        expect(calls[0].url).to.equal('https://openrouter.ai/api/v1/keys/hash_abc');
-        expect(calls[0].method).to.equal('GET');
-    });
-
     it('updateKey PATCHes only the provided fields', async () => {
         const { fetchFn, calls } = fakeFetch(() => jsonResponse(200, { data: { hash: 'hash_abc' } }));
         const client = createOpenRouterManagementClient({ managementApiKey: 'mgmt_test', fetchFn });
@@ -142,10 +124,30 @@ describe('createOpenRouterManagementClient', () => {
         } catch (error) {
             caught = error;
         }
-        expect(caught).to.be.instanceOf(Error);
+        expect(caught).to.be.instanceOf(OpenRouterManagementError);
+        expect((caught as OpenRouterManagementError).status).to.equal(401);
         const message = (caught as Error).message;
         expect(message).to.contain('401');
         expect(message).to.not.contain('super-secret-body');
         expect(message).to.not.contain('mgmt_test');
+    });
+
+    it('network failure throws OpenRouterManagementError without a status', async () => {
+        const client = createOpenRouterManagementClient({
+            managementApiKey: 'mgmt_test',
+            fetchFn: (async () => {
+                throw new Error('socket reset mgmt_test');
+            }) as unknown as typeof fetch,
+        });
+
+        let caught: unknown;
+        try {
+            await client.deleteKey('hash_abc');
+        } catch (error) {
+            caught = error;
+        }
+        expect(caught).to.be.instanceOf(OpenRouterManagementError);
+        expect((caught as OpenRouterManagementError).status).to.equal(undefined);
+        expect((caught as Error).message).to.equal('OpenRouter management request failed.');
     });
 });

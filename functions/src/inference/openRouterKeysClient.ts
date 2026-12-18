@@ -17,17 +17,18 @@
  * management key or the upstream response body.
  */
 
-export interface OpenRouterKeyInfo {
-    hash: string;
-    limitUsd: number | undefined;
-    usageUsd: number | undefined;
-    limitRemainingUsd: number | undefined;
-    disabled: boolean;
+export class OpenRouterManagementError extends Error {
+    readonly status?: number;
+
+    constructor(message: string, status?: number) {
+        super(message);
+        this.name = 'OpenRouterManagementError';
+        this.status = status;
+    }
 }
 
 export interface OpenRouterManagementClient {
     createKey(params: { name: string; limitUsd: number }): Promise<{ rawKey: string; hash: string }>;
-    getKey(hash: string): Promise<OpenRouterKeyInfo>;
     updateKey(hash: string, patch: { limitUsd?: number; disabled?: boolean }): Promise<void>;
     deleteKey(hash: string): Promise<void>;
 }
@@ -39,10 +40,6 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
     return value !== null && typeof value === 'object' && !Array.isArray(value)
         ? (value as Record<string, unknown>)
         : undefined;
-}
-
-function finiteNumber(value: unknown): number | undefined {
-    return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
 function nonEmptyString(value: unknown): string | undefined {
@@ -79,10 +76,13 @@ export function createOpenRouterManagementClient(deps: {
                 signal: AbortSignal.timeout(OPENROUTER_REQUEST_TIMEOUT_MS),
             });
         } catch {
-            throw new Error('OpenRouter management request failed.');
+            throw new OpenRouterManagementError('OpenRouter management request failed.');
         }
         if (!response.ok) {
-            throw new Error(`OpenRouter management request failed (status ${response.status}).`);
+            throw new OpenRouterManagementError(
+                `OpenRouter management request failed (status ${response.status}).`,
+                response.status,
+            );
         }
         if (init.method === 'DELETE') {
             return undefined;
@@ -90,7 +90,7 @@ export function createOpenRouterManagementClient(deps: {
         try {
             return (await response.json()) as unknown;
         } catch {
-            throw new Error('OpenRouter management request failed (invalid response).');
+            throw new OpenRouterManagementError('OpenRouter management request failed (invalid response).');
         }
     }
 
@@ -104,23 +104,9 @@ export function createOpenRouterManagementClient(deps: {
             const rawKey = nonEmptyString(record?.key);
             const hash = nonEmptyString(keyPayload(body)?.hash);
             if (!rawKey || !hash) {
-                throw new Error('OpenRouter management request failed (invalid response).');
+                throw new OpenRouterManagementError('OpenRouter management request failed (invalid response).');
             }
             return { rawKey, hash };
-        },
-        async getKey(hash) {
-            const body = await request(`/keys/${encodeURIComponent(hash)}`, { method: 'GET' });
-            const payload = keyPayload(body);
-            if (!payload) {
-                throw new Error('OpenRouter management request failed (invalid response).');
-            }
-            return {
-                hash: nonEmptyString(payload.hash) ?? hash,
-                limitUsd: finiteNumber(payload.limit),
-                usageUsd: finiteNumber(payload.usage),
-                limitRemainingUsd: finiteNumber(payload.limit_remaining),
-                disabled: payload.disabled === true,
-            };
         },
         async updateKey(hash, patch) {
             const body: Record<string, unknown> = {};

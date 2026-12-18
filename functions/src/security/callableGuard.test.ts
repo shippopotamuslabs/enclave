@@ -7,6 +7,7 @@ import {
     createFirestoreCallableRateLimiter,
     InMemoryCallableRateLimiter,
     requireGuardedCaller,
+    requireGuardedCallerV2,
     resetCallableRateLimiterFactory,
     setCallableRateLimiterFactory,
 } from './callableGuard';
@@ -171,6 +172,91 @@ describe('callableGuard (ENC-355)', () => {
                 () =>
                     requireGuardedCaller({ auth: { uid: 'alice' } } as never, {
                         unauthenticatedMessage: 'Auth required.',
+                        rateLimitPolicy: policy,
+                    }),
+                'resource-exhausted',
+            );
+        });
+    });
+
+    describe('requireGuardedCallerV2', () => {
+        afterEach(() => {
+            resetCallableRateLimiterFactory();
+        });
+
+        it('rejects unauthenticated requests with the caller message', async () => {
+            let caught: unknown;
+            try {
+                await requireGuardedCallerV2({}, {
+                    unauthenticatedMessage: 'Auth required.',
+                    env: {},
+                });
+            } catch (error) {
+                caught = error;
+            }
+            expect((caught as { code?: string }).code).to.equal('unauthenticated');
+            expect((caught as Error).message).to.equal('Auth required.');
+            await expectCode(
+                () =>
+                    requireGuardedCallerV2({ auth: null }, {
+                        unauthenticatedMessage: 'Auth required.',
+                        env: {},
+                    }),
+                'unauthenticated',
+            );
+        });
+
+        it('does not require App Check when enforcement is off', async () => {
+            const uid = await requireGuardedCallerV2({ auth: { uid: 'alice' } }, {
+                unauthenticatedMessage: 'Auth required.',
+                env: {},
+            });
+            expect(uid).to.equal('alice');
+        });
+
+        it('requires App Check when ENFORCE_APP_CHECK=true and allows it when present', async () => {
+            await expectCode(
+                () =>
+                    requireGuardedCallerV2({ auth: { uid: 'alice' } }, {
+                        unauthenticatedMessage: 'Auth required.',
+                        env: { ENFORCE_APP_CHECK: 'true' },
+                    }),
+                'failed-precondition',
+            );
+            const uid = await requireGuardedCallerV2(
+                { auth: { uid: 'alice' }, app: { appId: 'app-1' } },
+                {
+                    unauthenticatedMessage: 'Auth required.',
+                    env: { ENFORCE_APP_CHECK: 'true' },
+                },
+            );
+            expect(uid).to.equal('alice');
+        });
+
+        it('delegates rate limiting and runs beforeRateLimit first', async () => {
+            const limiter = new InMemoryCallableRateLimiter();
+            setCallableRateLimiterFactory(() => limiter);
+            const policy: CallableRateLimitPolicy = {
+                bucket: 'guardedV2',
+                windowMs: 60_000,
+                maxRequests: 1,
+            };
+            let hookUid: string | undefined;
+            const uid = await requireGuardedCallerV2({ auth: { uid: 'alice' } }, {
+                unauthenticatedMessage: 'Auth required.',
+                env: {},
+                rateLimitPolicy: policy,
+                beforeRateLimit: async (callerUid) => {
+                    hookUid = callerUid;
+                },
+            });
+            expect(uid).to.equal('alice');
+            expect(hookUid).to.equal('alice');
+            await expectCode(
+                () =>
+                    requireGuardedCallerV2({ auth: { uid: 'alice' } }, {
+                        unauthenticatedMessage: 'Auth required.',
+                        env: {},
                         rateLimitPolicy: policy,
                     }),
                 'resource-exhausted',

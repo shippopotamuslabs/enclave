@@ -1,22 +1,15 @@
 import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
-import { defineSecret } from 'firebase-functions/params';
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
-import { randomUUID } from 'node:crypto';
+import * as functions from 'firebase-functions/v1';
 import {
     EntitlementDocs,
-    entitlementDocPath,
     isEntitledFromDocs,
-    OVERRIDE_ENTITLEMENT_DOC_ID,
-    STRIPE_ENTITLEMENT_DOC_ID,
 } from '../entitlement/assertEntitled';
-import {
-    createFirestoreCallableRateLimiter,
-    KEY_PROVISIONING_RATE_LIMIT,
-} from '../security/callableGuard';
-import { createOpenRouterManagementClient, OpenRouterManagementClient } from './openRouterKeysClient';
+import { OpenRouterManagementClient } from './openRouterKeysClient';
 import { resolveAllowance, ResolvedAllowance } from './plans';
-import { createSecretManagerUserKeyStore, UserKeySecretStore } from './userKeyStore';
+import { UserKeySecretStore } from './userKeyStore';
+
+const HttpsError = functions.https.HttpsError;
 
 /**
  * ENC-980: per-user OpenRouter API key provisioning.
@@ -33,11 +26,6 @@ import { createSecretManagerUserKeyStore, UserKeySecretStore } from './userKeySt
  * raw key, and never falls back to a shared key.
  */
 
-export const PROVISIONER_SERVICE_ACCOUNT =
-    'enclave-key-provisioner@enclave-497101.iam.gserviceaccount.com';
-export const INFERENCE_PROXY_SERVICE_ACCOUNT =
-    'enclave-inference-proxy@enclave-497101.iam.gserviceaccount.com';
-
 const CLAIM_TTL_MS = 120_000;
 const PROVISIONING_FAILED_MESSAGE = 'Key provisioning failed. Please try again later.';
 const ROTATION_FAILED_MESSAGE = 'Key rotation failed. Please try again later.';
@@ -47,13 +35,10 @@ function metadataDocPath(uid: string): string {
     return `users/${uid}/inferenceKey/openrouter`;
 }
 
-export interface ProvisioningMetadata {
-    keyHash?: string;
-    status: 'provisioning' | 'active' | 'revoked';
-    claimToken?: string;
-    limitUsd?: number;
-    updatedAt: number;
-}
+export type ProvisioningMetadata =
+    | { status: 'provisioning'; claimToken: string; updatedAt: number }
+    | { status: 'active'; keyHash: string; limitUsd: number; updatedAt: number }
+    | { status: 'revoked'; updatedAt: number };
 
 export type ClaimOutcome = 'claimed' | 'active' | 'contended';
 
@@ -65,7 +50,13 @@ export interface KeyProvisioningRepository {
         claimToken: string,
         fields: { keyHash: string; limitUsd: number; nowMs: number },
     ): Promise<boolean>;
-    updateHash(uid: string, keyHash: string, limitUsd: number, nowMs: number): Promise<void>;
+    updateHash(
+        uid: string,
+        expectedOldHash: string,
+        newHash: string,
+        limitUsd: number,
+        nowMs: number,
+    ): Promise<boolean>;
     markRevoked(uid: string, nowMs: number): Promise<void>;
 }
 
@@ -117,9 +108,19 @@ export class InMemoryKeyProvisioningRepository implements KeyProvisioningReposit
         return true;
     }
 
-    async updateHash(uid: string, keyHash: string, limitUsd: number, nowMs: number): Promise<void> {
-        const existing = this.docs.get(uid) ?? { status: 'provisioning' as const, updatedAt: nowMs };
-        this.docs.set(uid, { ...existing, keyHash, limitUsd, updatedAt: nowMs });
+    async updateHash(
+        uid: string,
+        expectedOldHash: string,
+        newHash: string,
+        limitUsd: number,
+        nowMs: number,
+    ): Promise<boolean> {
+        const existing = this.docs.get(uid);
+        if (!existing || existing.status !== 'active' || existing.keyHash !== expectedOldHash) {
+            return false;
+        }
+        this.docs.set(uid, { status: 'active', keyHash: newHash, limitUsd, updatedAt: nowMs });
+        return true;
     }
 
     async markRevoked(uid: string, nowMs: number): Promise<void> {
@@ -133,23 +134,30 @@ function parseProvisioningMetadata(
     if (!data) {
         return undefined;
     }
-    const status = data.status;
-    if (status !== 'provisioning' && status !== 'active' && status !== 'revoked') {
+    const updatedAt =
+        typeof data.updatedAt === 'number' && Number.isFinite(data.updatedAt)
+            ? data.updatedAt
+            : undefined;
+    if (updatedAt === undefined) {
         return undefined;
     }
-    return {
-        ...(typeof data.keyHash === 'string' && data.keyHash.length > 0
-            ? { keyHash: data.keyHash }
-            : {}),
-        status,
-        ...(typeof data.claimToken === 'string' && data.claimToken.length > 0
-            ? { claimToken: data.claimToken }
-            : {}),
-        ...(typeof data.limitUsd === 'number' && Number.isFinite(data.limitUsd)
-            ? { limitUsd: data.limitUsd }
-            : {}),
-        updatedAt: typeof data.updatedAt === 'number' && Number.isFinite(data.updatedAt) ? data.updatedAt : 0,
-    };
+    if (data.status === 'provisioning') {
+        return typeof data.claimToken === 'string' && data.claimToken.length > 0
+            ? { status: 'provisioning', claimToken: data.claimToken, updatedAt }
+            : undefined;
+    }
+    if (data.status === 'active') {
+        return typeof data.keyHash === 'string' &&
+            data.keyHash.length > 0 &&
+            typeof data.limitUsd === 'number' &&
+            Number.isFinite(data.limitUsd)
+            ? { status: 'active', keyHash: data.keyHash, limitUsd: data.limitUsd, updatedAt }
+            : undefined;
+    }
+    if (data.status === 'revoked') {
+        return { status: 'revoked', updatedAt };
+    }
+    return undefined;
 }
 
 export function createFirestoreKeyProvisioningRepository(
@@ -174,7 +182,7 @@ export function createFirestoreKeyProvisioningRepository(
                     outcome = 'active';
                     return;
                 }
-                if (!snapshot.exists || isClaimable(metadata, nowMs)) {
+                if (!snapshot.exists || (metadata && isClaimable(metadata, nowMs))) {
                     tx.set(ref, { status: 'provisioning', claimToken, updatedAt: nowMs });
                     outcome = 'claimed';
                     return;
@@ -209,8 +217,31 @@ export function createFirestoreKeyProvisioningRepository(
             });
             return finalized;
         },
-        async updateHash(uid, keyHash, limitUsd, nowMs) {
-            await refFor(uid).set({ keyHash, limitUsd, updatedAt: nowMs }, { merge: true });
+        async updateHash(uid, expectedOldHash, newHash, limitUsd, nowMs) {
+            const ref = refFor(uid);
+            let updated = false;
+            await db.runTransaction(async (tx) => {
+                const snapshot = await tx.get(ref);
+                const metadata = snapshot.exists
+                    ? parseProvisioningMetadata(snapshot.data())
+                    : undefined;
+                if (!metadata || metadata.status !== 'active' || metadata.keyHash !== expectedOldHash) {
+                    return;
+                }
+                tx.set(
+                    ref,
+                    {
+                        status: 'active',
+                        keyHash: newHash,
+                        limitUsd,
+                        claimToken: admin.firestore.FieldValue.delete(),
+                        updatedAt: nowMs,
+                    },
+                    { merge: true },
+                );
+                updated = true;
+            });
+            return updated;
         },
         async markRevoked(uid, nowMs) {
             await refFor(uid).set(
@@ -251,13 +282,31 @@ async function resolveEntitledAllowance(
     return resolved;
 }
 
-function activeLimit(metadata: ProvisioningMetadata | undefined): number | undefined {
-    if (!metadata || metadata.status !== 'active' || !metadata.keyHash) {
-        return undefined;
+async function mintAndStore(
+    uid: string,
+    limitUsd: number,
+    deps: Pick<KeyProvisioningDeps, 'management' | 'secretStore'>,
+): Promise<{ rawKey: string; hash: string }> {
+    const minted = await deps.management.createKey({
+        name: `enclave-${uid}`,
+        limitUsd,
+    });
+    try {
+        await deps.secretStore.put(uid, minted.rawKey);
+    } catch (error) {
+        try {
+            await deps.management.deleteKey(minted.hash);
+        } catch {
+            logger.warn('key provisioning: minted key cleanup failed after secret store failure', { uid });
+        }
+        throw error;
     }
-    return typeof metadata.limitUsd === 'number' && Number.isFinite(metadata.limitUsd)
-        ? metadata.limitUsd
-        : undefined;
+    return minted;
+}
+
+function managementErrorStatus(error: unknown): number | undefined {
+    const status = (error as { status?: unknown } | null | undefined)?.status;
+    return typeof status === 'number' ? status : undefined;
 }
 
 export async function handleEnsureInferenceKey(
@@ -266,17 +315,17 @@ export async function handleEnsureInferenceKey(
 ): Promise<{ status: 'provisioned' | 'already-provisioned'; limitUsd: number }> {
     const resolved = await resolveEntitledAllowance(uid, deps);
 
-    const existingLimit = activeLimit(await deps.repo.get(uid));
-    if (existingLimit !== undefined) {
-        return { status: 'already-provisioned', limitUsd: existingLimit };
+    const existing = await deps.repo.get(uid);
+    if (existing?.status === 'active') {
+        return { status: 'already-provisioned', limitUsd: existing.limitUsd };
     }
 
     const claimToken = deps.newClaimToken();
     const claim = await deps.repo.claim(uid, claimToken, deps.nowMs());
     if (claim === 'active') {
-        const rereadLimit = activeLimit(await deps.repo.get(uid));
-        if (rereadLimit !== undefined) {
-            return { status: 'already-provisioned', limitUsd: rereadLimit };
+        const reread = await deps.repo.get(uid);
+        if (reread?.status === 'active') {
+            return { status: 'already-provisioned', limitUsd: reread.limitUsd };
         }
         throw new HttpsError('aborted', 'Key provisioning already in progress. Please try again shortly.');
     }
@@ -286,11 +335,7 @@ export async function handleEnsureInferenceKey(
 
     let minted: { rawKey: string; hash: string };
     try {
-        minted = await deps.management.createKey({
-            name: `enclave-${uid}`,
-            limitUsd: resolved.allowanceUsd,
-        });
-        await deps.secretStore.put(uid, minted.rawKey);
+        minted = await mintAndStore(uid, resolved.allowanceUsd, deps);
     } catch {
         throw new HttpsError('internal', PROVISIONING_FAILED_MESSAGE);
     }
@@ -325,21 +370,56 @@ export async function handleRotateInferenceKey(
     const resolved = await resolveEntitledAllowance(uid, deps);
 
     const metadata = await deps.repo.get(uid);
-    const oldHash = metadata?.status === 'active' ? metadata.keyHash : undefined;
-    if (!oldHash) {
+    if (metadata?.status !== 'active') {
         throw new HttpsError('failed-precondition', 'No active inference key to rotate.');
+    }
+    const oldHash = metadata.keyHash;
+
+    let previousRaw: string | undefined;
+    try {
+        previousRaw = await deps.secretStore.get(uid);
+    } catch {
+        throw new HttpsError('internal', ROTATION_FAILED_MESSAGE);
     }
 
     let minted: { rawKey: string; hash: string };
     try {
-        minted = await deps.management.createKey({
-            name: `enclave-${uid}`,
-            limitUsd: resolved.allowanceUsd,
-        });
-        await deps.secretStore.put(uid, minted.rawKey);
-        await deps.repo.updateHash(uid, minted.hash, resolved.allowanceUsd, deps.nowMs());
+        minted = await mintAndStore(uid, resolved.allowanceUsd, deps);
     } catch {
         throw new HttpsError('internal', ROTATION_FAILED_MESSAGE);
+    }
+
+    const restoreAfterFailedRotate = async (): Promise<void> => {
+        if (previousRaw !== undefined) {
+            try {
+                await deps.secretStore.put(uid, previousRaw);
+            } catch {
+                logger.warn('key rotation: previous secret restore failed', { uid });
+            }
+        }
+        try {
+            await deps.management.deleteKey(minted.hash);
+        } catch {
+            logger.warn('key rotation: minted key cleanup failed after failed rotation', { uid });
+        }
+    };
+
+    let updated: boolean;
+    try {
+        updated = await deps.repo.updateHash(
+            uid,
+            oldHash,
+            minted.hash,
+            resolved.allowanceUsd,
+            deps.nowMs(),
+        );
+    } catch {
+        await restoreAfterFailedRotate();
+        throw new HttpsError('internal', ROTATION_FAILED_MESSAGE);
+    }
+    if (!updated) {
+        await restoreAfterFailedRotate();
+        throw new HttpsError('aborted', 'Key rotation already in progress. Please try again shortly.');
     }
 
     try {
@@ -356,15 +436,18 @@ export async function handleRevokeInferenceKey(
     deps: KeyProvisioningDeps,
 ): Promise<{ status: 'revoked' | 'not-provisioned' }> {
     const metadata = await deps.repo.get(uid);
-    const hash = metadata?.status === 'active' ? metadata.keyHash : undefined;
-    if (!hash) {
+    if (metadata?.status !== 'active') {
         return { status: 'not-provisioned' };
     }
+    const hash = metadata.keyHash;
 
     try {
         await deps.management.updateKey(hash, { disabled: true });
-    } catch {
-        throw new HttpsError('internal', REVOCATION_FAILED_MESSAGE);
+    } catch (error) {
+        if (managementErrorStatus(error) !== 404) {
+            throw new HttpsError('internal', REVOCATION_FAILED_MESSAGE);
+        }
+        logger.warn('key revocation: upstream key not found on disable; continuing', { uid });
     }
     try {
         await deps.management.deleteKey(hash);
@@ -384,74 +467,3 @@ export async function handleRevokeInferenceKey(
     logger.info('key revocation: inference key revoked', { uid });
     return { status: 'revoked' };
 }
-
-const openRouterManagementKey = defineSecret('OPENROUTER_MANAGEMENT_API_KEY');
-
-function defaultKeyProvisioningDeps(): KeyProvisioningDeps {
-    const db = admin.firestore();
-    return {
-        management: createOpenRouterManagementClient({
-            managementApiKey: openRouterManagementKey.value(),
-        }),
-        secretStore: createSecretManagerUserKeyStore({
-            projectId: process.env.GCLOUD_PROJECT ?? '',
-        }),
-        repo: createFirestoreKeyProvisioningRepository(db),
-        getEntitlementDocs: async (uid) => {
-            const [stripe, override] = await Promise.all([
-                db.doc(entitlementDocPath(uid, STRIPE_ENTITLEMENT_DOC_ID)).get(),
-                db.doc(entitlementDocPath(uid, OVERRIDE_ENTITLEMENT_DOC_ID)).get(),
-            ]);
-            return {
-                stripe: stripe.data() as EntitlementDocs['stripe'],
-                override: override.data() as EntitlementDocs['override'],
-            };
-        },
-        nowMs: () => Date.now(),
-        newClaimToken: () => randomUUID(),
-    };
-}
-
-async function runGuardedKeyOperation<T>(
-    req: { auth?: { uid: string } },
-    operation: (uid: string, deps: KeyProvisioningDeps) => Promise<T>,
-): Promise<T> {
-    const uid = req.auth?.uid;
-    if (!uid) {
-        throw new HttpsError('unauthenticated', 'User must be logged in to manage inference keys.');
-    }
-    const deps = defaultKeyProvisioningDeps();
-    await createFirestoreCallableRateLimiter(admin.firestore()).assertAndRecord(
-        uid,
-        KEY_PROVISIONING_RATE_LIMIT,
-        deps.nowMs(),
-    );
-    return operation(uid, deps);
-}
-
-export const ensureInferenceKey = onCall(
-    {
-        region: 'us-central1',
-        serviceAccount: PROVISIONER_SERVICE_ACCOUNT,
-        secrets: [openRouterManagementKey],
-    },
-    (req) => runGuardedKeyOperation(req, (uid, deps) => handleEnsureInferenceKey(uid, deps)),
-);
-
-export const rotateInferenceKey = onCall(
-    {
-        region: 'us-central1',
-        serviceAccount: PROVISIONER_SERVICE_ACCOUNT,
-        secrets: [openRouterManagementKey],
-    },
-    (req) => runGuardedKeyOperation(req, (uid, deps) => handleRotateInferenceKey(uid, deps)),
-);
-
-export const revokeInferenceKey = onCall(
-    {
-        region: 'us-central1',
-        serviceAccount: PROVISIONER_SERVICE_ACCOUNT,
-        secrets: [openRouterManagementKey],
-    },
-    (req) => runGuardedKeyOperation(req, (uid, deps) => handleRevokeInferenceKey(uid, deps)),
-);

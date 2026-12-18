@@ -8,7 +8,10 @@ import {
     InMemoryKeyProvisioningRepository,
     KeyProvisioningDeps,
 } from './keyProvisioning';
-import { OpenRouterKeyInfo, OpenRouterManagementClient } from './openRouterKeysClient';
+import {
+    OpenRouterManagementClient,
+    OpenRouterManagementError,
+} from './openRouterKeysClient';
 import { InMemoryUserKeySecretStore } from './userKeyStore';
 
 const NOW_MS = Date.UTC(2026, 11, 17, 12, 0, 0);
@@ -33,6 +36,7 @@ class FakeManagementClient implements OpenRouterManagementClient {
     mintCount = 0;
     failCreate = false;
     failDeleteOld = false;
+    updateKeyError: Error | undefined;
     createGate: Promise<void> | undefined;
     private sequence = 0;
 
@@ -49,13 +53,11 @@ class FakeManagementClient implements OpenRouterManagementClient {
         return { rawKey: `sk-or-raw-${this.sequence}`, hash: `hash_${this.sequence}` };
     }
 
-    async getKey(hash: string): Promise<OpenRouterKeyInfo> {
-        this.log.push(`get:${hash}`);
-        return { hash, limitUsd: 50, usageUsd: 0, limitRemainingUsd: 50, disabled: false };
-    }
-
     async updateKey(hash: string, patch: { limitUsd?: number; disabled?: boolean }): Promise<void> {
         this.log.push(`update:${hash}:disabled=${String(patch.disabled)}`);
+        if (this.updateKeyError) {
+            throw this.updateKeyError;
+        }
     }
 
     async deleteKey(hash: string): Promise<void> {
@@ -83,13 +85,24 @@ class LoggingSecretStore extends InMemoryUserKeySecretStore {
 }
 
 class LoggingRepo extends InMemoryKeyProvisioningRepository {
+    failUpdateHash = false;
+
     constructor(private readonly log: string[]) {
         super();
     }
 
-    override async updateHash(uid: string, keyHash: string, limitUsd: number, nowMs: number): Promise<void> {
+    override async updateHash(
+        uid: string,
+        expectedOldHash: string,
+        newHash: string,
+        limitUsd: number,
+        nowMs: number,
+    ): Promise<boolean> {
         this.log.push('updateHash');
-        await super.updateHash(uid, keyHash, limitUsd, nowMs);
+        if (this.failUpdateHash) {
+            throw new Error('updateHash failed');
+        }
+        return super.updateHash(uid, expectedOldHash, newHash, limitUsd, nowMs);
     }
 }
 
@@ -144,8 +157,8 @@ describe('handleEnsureInferenceKey', () => {
         expect(await secretStore.get('alice')).to.equal('sk-or-raw-1');
         const metadata = await repo.get('alice');
         expect(metadata?.status).to.equal('active');
-        expect(metadata?.keyHash).to.equal('hash_1');
-        expect(metadata?.limitUsd).to.equal(50);
+        expect(metadata?.status === 'active' ? metadata.keyHash : undefined).to.equal('hash_1');
+        expect(metadata?.status === 'active' ? metadata.limitUsd : undefined).to.equal(50);
         expect(JSON.stringify(metadata)).to.not.contain('sk-or-raw');
         expect(JSON.stringify(result)).to.not.contain('sk-or-raw');
     });
@@ -194,6 +207,7 @@ describe('handleEnsureInferenceKey', () => {
         await expectErrorCode(handleEnsureInferenceKey('alice', deps), 'internal');
 
         expect(management.mintCount).to.equal(1);
+        expect(management.log).to.include('delete:hash_1');
         expect((await repo.get('alice'))?.status).to.not.equal('active');
     });
 
@@ -240,13 +254,68 @@ describe('handleRotateInferenceKey', () => {
         expect(await secretStore.get('alice')).to.equal('sk-or-raw-2');
         const metadata = await repo.get('alice');
         expect(metadata?.status).to.equal('active');
-        expect(metadata?.keyHash).to.equal('hash_2');
+        expect(metadata?.status === 'active' ? metadata.keyHash : undefined).to.equal('hash_2');
     });
 
     it('rotate without an active key fails precondition', async () => {
         const { deps } = makeDeps({});
 
         await expectErrorCode(handleRotateInferenceKey('alice', deps), 'failed-precondition');
+    });
+
+    it('updateHash failure after put restores the previous secret, deletes the minted key, and leaves metadata unchanged', async () => {
+        const { deps, management, secretStore, repo } = makeDeps({});
+        await handleEnsureInferenceKey('alice', deps);
+        const originalRaw = await secretStore.get('alice');
+        management.log.length = 0;
+        repo.failUpdateHash = true;
+
+        await expectErrorCode(handleRotateInferenceKey('alice', deps), 'internal');
+
+        expect(await secretStore.get('alice')).to.equal(originalRaw);
+        expect(management.log).to.include('delete:hash_2');
+        const metadata = await repo.get('alice');
+        expect(metadata?.status).to.equal('active');
+        expect(metadata?.status === 'active' ? metadata.keyHash : undefined).to.equal('hash_1');
+    });
+
+    it('concurrent rotates: exactly one wins and the loser aborts with its minted key deleted', async () => {
+        const management = new FakeManagementClient();
+        const { deps, secretStore, repo } = makeDeps({ management });
+        await handleEnsureInferenceKey('alice', deps);
+        const originalRaw = await secretStore.get('alice');
+        management.log.length = 0;
+        const gate = deferred();
+        management.createGate = gate.promise;
+
+        const first = handleRotateInferenceKey('alice', deps);
+        await new Promise((resolve) => setImmediate(resolve));
+        await new Promise((resolve) => setImmediate(resolve));
+        const second = handleRotateInferenceKey('alice', deps);
+        await new Promise((resolve) => setImmediate(resolve));
+        await new Promise((resolve) => setImmediate(resolve));
+
+        gate.resolve();
+        management.createGate = undefined;
+        const results = await Promise.allSettled([first, second]);
+
+        const fulfilled = results.filter((r) => r.status === 'fulfilled');
+        const rejected = results.filter((r) => r.status === 'rejected');
+        expect(fulfilled).to.have.lengthOf(1);
+        expect(rejected).to.have.lengthOf(1);
+        expect((rejected[0] as PromiseRejectedResult).reason.code).to.equal('aborted');
+
+        const metadata = await repo.get('alice');
+        expect(metadata?.status).to.equal('active');
+        const winnerHash = metadata?.status === 'active' ? metadata.keyHash : undefined;
+        expect(['hash_2', 'hash_3']).to.include(winnerHash);
+        const loserHash = winnerHash === 'hash_2' ? 'hash_3' : 'hash_2';
+        expect(management.log).to.include(`delete:${loserHash}`);
+        const finalRaw = await secretStore.get('alice');
+        // The loser restores its pre-mint snapshot, so the secret ends on
+        // the original key rather than the loser's minted key.
+        expect(finalRaw).to.equal(originalRaw);
+        expect(management.log).to.not.include(`delete:${winnerHash}`);
     });
 });
 
@@ -262,6 +331,38 @@ describe('handleRevokeInferenceKey', () => {
         expect(management.log).to.deep.equal(['update:hash_1:disabled=true', 'delete:hash_1']);
         expect(await secretStore.get('alice')).to.equal(undefined);
         expect((await repo.get('alice'))?.status).to.equal('revoked');
+    });
+
+    it('revoke completes when upstream updateKey reports 404', async () => {
+        const management = new FakeManagementClient();
+        const { deps, secretStore, repo } = makeDeps({ management });
+        await handleEnsureInferenceKey('alice', deps);
+        management.log.length = 0;
+        management.updateKeyError = new OpenRouterManagementError(
+            'OpenRouter management request failed (status 404).',
+            404,
+        );
+
+        const result = await handleRevokeInferenceKey('alice', deps);
+
+        expect(result).to.deep.equal({ status: 'revoked' });
+        expect(management.log).to.deep.equal(['update:hash_1:disabled=true', 'delete:hash_1']);
+        expect(await secretStore.get('alice')).to.equal(undefined);
+        expect((await repo.get('alice'))?.status).to.equal('revoked');
+    });
+
+    it('revoke aborts on a non-404 updateKey failure and keeps metadata active', async () => {
+        const management = new FakeManagementClient();
+        const { deps, repo } = makeDeps({ management });
+        await handleEnsureInferenceKey('alice', deps);
+        management.updateKeyError = new OpenRouterManagementError(
+            'OpenRouter management request failed (status 500).',
+            500,
+        );
+
+        await expectErrorCode(handleRevokeInferenceKey('alice', deps), 'internal');
+
+        expect((await repo.get('alice'))?.status).to.equal('active');
     });
 
     it('revoke when never provisioned returns not-provisioned', async () => {
@@ -282,6 +383,7 @@ describe('handleRevokeInferenceKey', () => {
         expect(result).to.deep.equal({ status: 'provisioned', limitUsd: 50 });
         expect(management.mintCount).to.equal(2);
         expect(await secretStore.get('alice')).to.equal('sk-or-raw-2');
-        expect((await repo.get('alice'))?.keyHash).to.equal('hash_2');
+        const finalMetadata = await repo.get('alice');
+        expect(finalMetadata?.status === 'active' ? finalMetadata.keyHash : undefined).to.equal('hash_2');
     });
 });
