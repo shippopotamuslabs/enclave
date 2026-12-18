@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -31,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -43,6 +45,7 @@ import com.browntowndev.enclave.core.ui.component.shimmerEffect
 import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
 private const val GENERATING_SHIMMER_DURATION_MS = 1_400
 
@@ -80,24 +83,6 @@ internal fun GalleryGridRow(
 }
 
 @Composable
-internal fun PlaceholderGridRow(
-    placeholderCount: Int,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(0.dp),
-    ) {
-        repeat(placeholderCount) {
-            Box(modifier = Modifier.weight(1f)) {
-                GeneratingPlaceholderItem()
-            }
-        }
-        GridRemainderSpacer(itemCount = placeholderCount)
-    }
-}
-
-@Composable
 private fun RowScope.GridRemainderSpacer(itemCount: Int) {
     if (itemCount < GRID_COLUMNS) {
         repeat(GRID_COLUMNS - itemCount) {
@@ -108,16 +93,21 @@ private fun RowScope.GridRemainderSpacer(itemCount: Int) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun GalleryItem(
-    asset: StudioMediaUi,
+internal fun SelectableMediaTile(
     isSelected: Boolean,
-    selectionModeActive: Boolean,
-    onMediaClick: (String) -> Unit,
-    onMediaLongClick: (String) -> Unit,
+    aspectRatio: Float,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    selectionMarkVisible: Boolean,
     modifier: Modifier = Modifier,
+    overlay: @Composable BoxScope.() -> Unit = {},
+    content: @Composable BoxScope.(Shape) -> Unit,
 ) {
+    // ShippopotamusSpacing.s12 is 12.dp and ShippopotamusSpacing.s8 is 8.dp, so the
+    // shared scaffold uses the tokens where the two tiles previously used a token
+    // (AlbumMediaItem) and the identical literal values (GalleryItem).
     val padding by animateDpAsState(
-        targetValue = if (isSelected) 12.dp else 0.dp,
+        targetValue = if (isSelected) ShippopotamusSpacing.s12 else 0.dp,
         label = "selection_padding",
     )
     val cornerRadius by animateDpAsState(
@@ -129,11 +119,11 @@ private fun GalleryItem(
     Box(
         modifier =
             modifier
-                .aspectRatio(1f)
+                .aspectRatio(aspectRatio)
                 .fillMaxWidth()
                 .combinedClickable(
-                    onClick = { onMediaClick(asset.id) },
-                    onLongClick = { onMediaLongClick(asset.id) },
+                    onClick = onClick,
+                    onLongClick = onLongClick,
                 ).padding(padding)
                 .then(
                     if (isSelected) {
@@ -147,6 +137,61 @@ private fun GalleryItem(
                     },
                 ),
     ) {
+        content(tileShape)
+        overlay()
+        if (selectionMarkVisible) {
+            EnclaveSelectionMark(
+                selected = isSelected,
+                modifier =
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(ShippopotamusSpacing.s8),
+            )
+        }
+    }
+}
+
+@Composable
+private fun GalleryItem(
+    asset: StudioMediaUi,
+    isSelected: Boolean,
+    selectionModeActive: Boolean,
+    onMediaClick: (String) -> Unit,
+    onMediaLongClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SelectableMediaTile(
+        isSelected = isSelected,
+        aspectRatio = 1f,
+        onClick = { onMediaClick(asset.id) },
+        onLongClick = { onMediaLongClick(asset.id) },
+        selectionMarkVisible = selectionModeActive && asset.albumId == null,
+        modifier = modifier,
+        overlay = {
+            if (asset.albumId != null) {
+                Box(
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .enclaveSurface(
+                                backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
+                                borderColor = enclaveBorderColor(),
+                                withShadow = false,
+                            ),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Folder,
+                        contentDescription = "Saved to album",
+                        tint = EnclaveThemeAccessor.colors.textPrimary,
+                        modifier =
+                            Modifier
+                                .padding(4.dp)
+                                .size(16.dp),
+                    )
+                }
+            }
+        },
+    ) { tileShape ->
         if (asset.mediaType == AlbumMediaTypeUi.VIDEO) {
             VideoPlayer(
                 localUri = asset.localUri,
@@ -185,39 +230,6 @@ private fun GalleryItem(
                         .fillMaxSize()
                         .clip(tileShape),
                 contentScale = ContentScale.Crop,
-            )
-        }
-
-        if (asset.albumId != null) {
-            Box(
-                modifier =
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .enclaveSurface(
-                            backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
-                            borderColor = enclaveBorderColor(),
-                            withShadow = false,
-                        ),
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Folder,
-                    contentDescription = "Saved to album",
-                    tint = EnclaveThemeAccessor.colors.textPrimary,
-                    modifier =
-                        Modifier
-                            .padding(4.dp)
-                            .size(16.dp),
-                )
-            }
-        }
-
-        if (selectionModeActive && asset.albumId == null) {
-            EnclaveSelectionMark(
-                selected = isSelected,
-                modifier =
-                    Modifier
-                        .align(Alignment.TopStart)
-                        .padding(8.dp),
             )
         }
     }

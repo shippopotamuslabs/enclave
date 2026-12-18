@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -315,7 +314,6 @@ internal fun AlbumItemGrid(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AlbumMediaItem(
     item: StudioMediaUi,
@@ -327,45 +325,49 @@ private fun AlbumMediaItem(
     onSelectionToggled: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val padding by animateDpAsState(
-        targetValue = if (isSelected) ShippopotamusSpacing.s12 else 0.dp,
-        label = "selection_padding",
-    )
-    val cornerRadius by animateDpAsState(
-        targetValue = if (isSelected) EnclaveThemeAccessor.shapes.extraSmallCorner else 0.dp,
-        label = "selection_corner_radius",
-    )
-    val tileShape = RoundedCornerShape(cornerRadius)
-
-    Box(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .aspectRatio(item.aspectRatio ?: 1.0f)
-                .combinedClickable(
-                    onClick = {
-                        if (selectionModeActive) {
-                            onSelectionToggled()
-                        } else {
-                            onClick()
-                        }
-                    },
-                    onLongClick = {
-                        onSelectionToggled()
-                    },
-                ).padding(padding)
-                .then(
-                    if (isSelected) {
-                        Modifier.border(
-                            width = EnclaveThemeAccessor.spec.surfacePolicy.outlinedBorderWidth,
-                            color = enclaveBorderColor(),
-                            shape = tileShape,
-                        )
-                    } else {
+    SelectableMediaTile(
+        isSelected = isSelected,
+        aspectRatio = item.aspectRatio ?: 1.0f,
+        onClick = {
+            if (selectionModeActive) {
+                onSelectionToggled()
+            } else {
+                onClick()
+            }
+        },
+        onLongClick = { onSelectionToggled() },
+        selectionMarkVisible = selectionModeActive,
+        modifier = modifier,
+        overlay = {
+            if (item.mediaType != AlbumMediaTypeUi.IMAGE) {
+                Box(
+                    modifier =
                         Modifier
-                    },
-                ),
-    ) {
+                            .padding(ShippopotamusSpacing.s8)
+                            .align(Alignment.BottomEnd)
+                            .enclaveSurface(
+                                backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
+                                borderColor = enclaveBorderColor(),
+                                withShadow = false,
+                            ),
+                ) {
+                    Icon(
+                        imageVector =
+                            when (item.mediaType) {
+                                AlbumMediaTypeUi.VIDEO -> Icons.Default.Videocam
+                                else -> Icons.Default.MusicNote
+                            },
+                        contentDescription = null,
+                        tint = EnclaveThemeAccessor.colors.textPrimary,
+                        modifier =
+                            Modifier
+                                .padding(4.dp)
+                                .size(16.dp),
+                    )
+                }
+            }
+        },
+    ) { tileShape ->
         if (item.isAwaitingDownload) {
             DownloadingTile(
                 modifier =
@@ -411,43 +413,6 @@ private fun AlbumMediaItem(
                         }
                     }
                 },
-            )
-        }
-        if (item.mediaType != AlbumMediaTypeUi.IMAGE) {
-            Box(
-                modifier =
-                    Modifier
-                        .padding(ShippopotamusSpacing.s8)
-                        .align(Alignment.BottomEnd)
-                        .enclaveSurface(
-                            backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
-                            borderColor = enclaveBorderColor(),
-                            withShadow = false,
-                        ),
-            ) {
-                Icon(
-                    imageVector =
-                        when (item.mediaType) {
-                            AlbumMediaTypeUi.VIDEO -> Icons.Default.Videocam
-                            else -> Icons.Default.MusicNote
-                        },
-                    contentDescription = null,
-                    tint = EnclaveThemeAccessor.colors.textPrimary,
-                    modifier =
-                        Modifier
-                            .padding(4.dp)
-                            .size(16.dp),
-                )
-            }
-        }
-
-        if (selectionModeActive) {
-            EnclaveSelectionMark(
-                selected = isSelected,
-                modifier =
-                    Modifier
-                        .align(Alignment.TopStart)
-                        .padding(ShippopotamusSpacing.s8),
             )
         }
     }

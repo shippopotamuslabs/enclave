@@ -32,30 +32,7 @@ import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPack
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.studio.components.PromptHeaderDivider
 
-internal const val GRID_COLUMNS = 2
 private const val PLACEHOLDER_ROW_KEY_PREFIX = "studio_placeholder_row_"
-
-internal data class StudioGalleryRow(
-    val mediaItems: List<StudioMediaUi>,
-    val placeholderCount: Int = 0,
-)
-
-internal data class StudioPromptHeaderInfo(
-    val key: String,
-    val prompt: String,
-    val itemIndex: Int,
-)
-
-internal data class StudioVisibleListItemInfo(
-    val key: Any,
-    val offset: Int,
-)
-
-internal data class StudioStickyHeaderLayout(
-    val key: String,
-    val prompt: String,
-    val yOffset: Int,
-)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -226,8 +203,12 @@ internal fun StudioGalleryList(
                     items = remainingPlaceholderRows,
                     key = { rowIndex, _ -> "$PLACEHOLDER_ROW_KEY_PREFIX${index}_$rowIndex" },
                 ) { _, row ->
-                    PlaceholderGridRow(
+                    GalleryGridRow(
+                        rowItems = emptyList(),
+                        selectedIds = emptySet(),
                         placeholderCount = row.placeholderCount,
+                        onMediaClick = onMediaClick,
+                        onMediaLongClick = onMediaLongClick,
                     )
                 }
             }
@@ -268,8 +249,12 @@ internal fun StudioGalleryList(
                 items = (0 until generationPlaceholderCount).chunked(GRID_COLUMNS),
                 key = { row -> "$PLACEHOLDER_ROW_KEY_PREFIX${row.first()}" },
             ) { row ->
-                PlaceholderGridRow(
+                GalleryGridRow(
+                    rowItems = emptyList(),
+                    selectedIds = emptySet(),
                     placeholderCount = row.size,
+                    onMediaClick = onMediaClick,
+                    onMediaLongClick = onMediaLongClick,
                 )
             }
         }

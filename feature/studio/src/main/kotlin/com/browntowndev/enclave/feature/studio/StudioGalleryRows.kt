@@ -1,5 +1,29 @@
 package com.browntowndev.enclave.feature.studio
 
+internal const val GRID_COLUMNS = 2
+
+internal data class StudioGalleryRow(
+    val mediaItems: List<StudioMediaUi>,
+    val placeholderCount: Int = 0,
+)
+
+internal data class StudioPromptHeaderInfo(
+    val key: String,
+    val prompt: String,
+    val itemIndex: Int,
+)
+
+internal data class StudioVisibleListItemInfo(
+    val key: Any,
+    val offset: Int,
+)
+
+internal data class StudioStickyHeaderLayout(
+    val key: String,
+    val prompt: String,
+    val yOffset: Int,
+)
+
 private const val GALLERY_HEADER_KEY_PREFIX = "studio_header_"
 private const val GALLERY_ROW_KEY_PREFIX = "studio_gallery_row_"
 
