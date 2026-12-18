@@ -1,8 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
-import com.browntowndev.enclave.application.port.repository.SettingsPort
-import com.browntowndev.enclave.application.port.security.CacCredentialPort
 import com.browntowndev.enclave.domain.model.cac.CacCreatedSession
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
 import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
@@ -10,8 +8,6 @@ import com.browntowndev.enclave.domain.model.cac.CacProcessInfo
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacTodoItem
-import com.browntowndev.enclave.domain.model.cac.normalizeCacMcpUrl
-import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -23,10 +19,10 @@ import javax.inject.Singleton
 /**
  * [CacSessionPort] implementation over [CacMcpClient] (ENC-386).
  *
- * Configuration is resolved per call: the daemon URL comes from the
- * persisted CAC settings and the bearer password from [CacCredentialPort],
- * so edits in the configure screen (or a cleared credential) take effect
- * immediately without restarting the client.
+ * The endpoint is resolved per call by [CacEndpointResolver], so edits
+ * in the configure screen (or a cleared credential) take effect
+ * immediately without restarting the client; see the resolver for the
+ * direct-daemon vs ENC-1030 gateway modes.
  */
 @Singleton
 @Suppress("TooManyFunctions")
@@ -34,8 +30,7 @@ class CacSessionPortImpl
     @Inject
     constructor(
         private val client: CacMcpClient,
-        private val settingsPort: SettingsPort,
-        private val credentialPort: CacCredentialPort,
+        private val endpointResolver: CacEndpointResolver,
     ) : CacSessionPort {
         override suspend fun createSession(
             environment: String?,
@@ -221,15 +216,14 @@ class CacSessionPortImpl
                 client.callTool(endpoint(), "env.list", buildJsonObject {}),
             ).map { it.toDomain() }
 
-        /** Resolves the current daemon endpoint, or throws [CacRemoteException.NotConfigured]. */
-        private suspend fun endpoint(): CacEndpoint {
-            val config = settingsPort.settingsFlow.first().cacConfig
-            val password = credentialPort.getCacMcpPassword()
-            if (config.daemonUrl.isBlank() || password.isNullOrBlank()) {
-                throw CacRemoteException.NotConfigured
-            }
-            return CacEndpoint(mcpUrl = normalizeCacMcpUrl(config.daemonUrl), password = password)
-        }
+        /**
+         * Resolves the current endpoint via [CacEndpointResolver], or
+         * throws [CacRemoteException.NotConfigured]. A configured
+         * daemon URL selects the direct-daemon mode; otherwise the
+         * ENC-1030 gateway is the default and the ID token is the
+         * credential.
+         */
+        private suspend fun endpoint(): CacEndpoint = endpointResolver.resolveEndpoint()
 
         /**
          * Calls a session-scoped tool, translating the daemon's

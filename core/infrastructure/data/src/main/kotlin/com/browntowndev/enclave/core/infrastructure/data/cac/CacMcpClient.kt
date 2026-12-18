@@ -26,10 +26,15 @@ import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Resolved CAC daemon endpoint: normalized MCP URL plus the bearer password. */
+/**
+ * Resolved CAC endpoint: MCP URL plus the bearer credential. The
+ * credential is the daemon MCP password in direct-daemon mode, or the
+ * Firebase ID token when the endpoint is the ENC-1030 gateway; it is
+ * sent only as an `Authorization: Bearer` header.
+ */
 internal data class CacEndpoint(
     val mcpUrl: String,
-    val password: String,
+    val bearerToken: String,
 )
 
 /**
@@ -40,7 +45,7 @@ internal data class CacEndpoint(
  * handshake plus `notifications/initialized` once per endpoint, then issues
  * `tools/call` requests gated by a compile-time allowlist. Transport, HTTP,
  * and JSON-RPC failures are mapped onto [CacRemoteException] subtypes; the
- * bearer password is sent as a header and never logged or included in any
+ * bearer token is sent as a header and never logged or included in any
  * exception message.
  */
 @Singleton
@@ -200,7 +205,7 @@ class CacMcpClient
                     Request
                         .Builder()
                         .url(endpoint.mcpUrl)
-                        .header(HEADER_AUTHORIZATION, "Bearer ${endpoint.password}")
+                        .header(HEADER_AUTHORIZATION, "Bearer ${endpoint.bearerToken}")
                         .header(HEADER_ACCEPT, MEDIA_TYPE_JSON)
                         .post(body.toRequestBody(MEDIA_TYPE_JSON.toMediaType()))
                         .build()

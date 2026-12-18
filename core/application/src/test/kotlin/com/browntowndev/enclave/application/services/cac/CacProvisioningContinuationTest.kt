@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.usecase.cac.CacCodingToolExecutor
 import com.browntowndev.enclave.application.usecase.cac.CacProgressOutcome
 import com.browntowndev.enclave.application.usecase.cac.CacSessionProgressUseCase
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
+import com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort
 import com.browntowndev.enclave.core.testing.FakeCacPendingStopSchedulerPort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
@@ -51,7 +52,7 @@ class CacProvisioningContinuationTest {
                 CacSessionLifecycleService(
                     sessionPort,
                     store,
-                    settingsPort,
+                    FakeCacEffectiveEndpointPort(endpointUrl = "https://daemon.example.com/mcp"),
                     FakeCacPendingStopSchedulerPort(),
                     pollIntervalMs = 10L,
                     pollTimeoutMs = 50L,

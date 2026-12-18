@@ -1,23 +1,20 @@
 package com.browntowndev.enclave.application.services.cac
 
 import com.browntowndev.enclave.application.port.cac.CacChatBindingStorePort
+import com.browntowndev.enclave.application.port.cac.CacEffectiveEndpointPort
 import com.browntowndev.enclave.application.port.cac.CacPendingStopSchedulerPort
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
-import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
 import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
-import com.browntowndev.enclave.domain.model.cac.normalizeCacMcpUrl
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.SystemClock
-import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -29,9 +26,11 @@ import javax.inject.Singleton
  * service observes, so it survives process death and reattach is a single
  * session.get_state call. Stops that cannot be delivered (daemon
  * unreachable at chat-delete or terminal marking) leave a tombstone binding
- * and enqueue a deferred stop. Bindings are pinned to the normalized daemon
- * URL at creation: a changed config is reported as a mismatch and never
- * silently reattached against another daemon.
+ * and enqueue a deferred stop. Bindings are pinned to the effective
+ * endpoint URL at creation — the configured daemon URL, or the ENC-1030
+ * gateway URL when no daemon is configured, resolved through
+ * [CacEffectiveEndpointPort]: a changed config is reported as a mismatch
+ * and never silently reattached against another endpoint.
  *
  * [createAndBind] polls provisioning only for an initial synchronous
  * window. When that window expires the binding stays PROVISIONING — it is
@@ -50,7 +49,7 @@ class CacSessionLifecycleService
     constructor(
         private val cacSessionPort: CacSessionPort,
         private val bindingStore: CacChatBindingStorePort,
-        private val settingsPort: SettingsPort,
+        private val effectiveEndpointPort: CacEffectiveEndpointPort,
         private val pendingStopScheduler: CacPendingStopSchedulerPort,
         private val clock: Clock,
     ) : CacSessionLifecyclePort {
@@ -62,12 +61,12 @@ class CacSessionLifecycleService
         internal constructor(
             cacSessionPort: CacSessionPort,
             bindingStore: CacChatBindingStorePort,
-            settingsPort: SettingsPort,
+            effectiveEndpointPort: CacEffectiveEndpointPort,
             pendingStopScheduler: CacPendingStopSchedulerPort,
             pollIntervalMs: Long,
             pollTimeoutMs: Long,
             nowMillis: () -> Long,
-        ) : this(cacSessionPort, bindingStore, settingsPort, pendingStopScheduler, SystemClock()) {
+        ) : this(cacSessionPort, bindingStore, effectiveEndpointPort, pendingStopScheduler, SystemClock()) {
             this.pollIntervalMs = pollIntervalMs
             this.pollTimeoutMs = pollTimeoutMs
             this.nowMillis = nowMillis
@@ -78,7 +77,7 @@ class CacSessionLifecycleService
             environment: String?,
             project: String?,
         ): CacChatBinding {
-            val daemonUrl = currentDaemonUrlOrThrow()
+            val daemonUrl = currentEndpointUrlOrThrow()
             val created = cacSessionPort.createSession(environment, project)
             val now = nowMillis()
             val binding =
@@ -99,7 +98,7 @@ class CacSessionLifecycleService
 
         override suspend fun reattach(chatId: String): CacReattachOutcome {
             val binding = bindingStore.get(chatId) ?: return CacReattachOutcome.NoBinding
-            if (currentDaemonUrlOrNull() != binding.daemonUrl) {
+            if (currentEndpointUrlOrNull() != binding.daemonUrl) {
                 return CacReattachOutcome.DaemonMismatch(binding)
             }
             if (binding.pendingStop) return CacReattachOutcome.Ended(binding, null)
@@ -130,7 +129,7 @@ class CacSessionLifecycleService
 
         override suspend fun stop(chatId: String) {
             val binding = bindingStore.get(chatId) ?: return
-            if (currentDaemonUrlOrNull() != binding.daemonUrl) {
+            if (currentEndpointUrlOrNull() != binding.daemonUrl) {
                 tombstone(binding)
                 return
             }
@@ -140,7 +139,7 @@ class CacSessionLifecycleService
         override suspend fun onChatDeleted(chatId: String) {
             val binding = bindingStore.get(chatId) ?: return
             try {
-                if (currentDaemonUrlOrNull() != binding.daemonUrl) {
+                if (currentEndpointUrlOrNull() != binding.daemonUrl) {
                     tombstone(binding)
                     return
                 }
@@ -198,7 +197,7 @@ class CacSessionLifecycleService
         override suspend fun processPendingStop(chatId: String): CacPendingStopOutcome {
             val binding = bindingStore.get(chatId) ?: return CacPendingStopOutcome.Cleared
             if (!binding.pendingStop) return CacPendingStopOutcome.Cleared
-            if (currentDaemonUrlOrNull() != binding.daemonUrl) return CacPendingStopOutcome.Mismatch
+            if (currentEndpointUrlOrNull() != binding.daemonUrl) return CacPendingStopOutcome.Mismatch
             return try {
                 cacSessionPort.stop(binding.sessionId)
                 bindingStore.delete(chatId)
@@ -326,17 +325,17 @@ class CacSessionLifecycleService
             pendingStopScheduler.enqueue(binding.chatId)
         }
 
-        private suspend fun currentDaemonUrlOrThrow(): String {
-            val cacConfig = settingsPort.settingsFlow.first().cacConfig
-            if (cacConfig.daemonUrl.isBlank()) throw CacRemoteException.NotConfigured
-            return normalizeCacMcpUrl(cacConfig.daemonUrl)
-        }
+        /**
+         * The effective endpoint URL bindings are pinned to and compared
+         * against: the configured daemon URL, or the ENC-1030 gateway
+         * URL when no daemon is configured (ENC-1030). Resolution lives
+         * behind [CacEffectiveEndpointPort] so the lifecycle and the
+         * session port's transport can never disagree about the current
+         * endpoint.
+         */
+        private suspend fun currentEndpointUrlOrThrow(): String = effectiveEndpointPort.effectiveEndpointUrl()
 
-        private suspend fun currentDaemonUrlOrNull(): String? {
-            val cacConfig = settingsPort.settingsFlow.first().cacConfig
-            if (cacConfig.daemonUrl.isBlank()) return null
-            return suspendRunCatching { normalizeCacMcpUrl(cacConfig.daemonUrl) }.getOrNull()
-        }
+        private suspend fun currentEndpointUrlOrNull(): String? = effectiveEndpointPort.effectiveEndpointUrlOrNull()
 
         private fun outcomeFor(
             binding: CacChatBinding,

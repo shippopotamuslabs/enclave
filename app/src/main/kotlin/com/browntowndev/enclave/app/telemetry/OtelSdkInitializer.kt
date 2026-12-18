@@ -10,7 +10,6 @@ import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementS
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
-import com.google.firebase.FirebaseApp
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.opentelemetry.android.Incubating
 import io.opentelemetry.android.agent.OpenTelemetryRumInitializer
@@ -55,10 +54,7 @@ class OtelSdkInitializer
             if (!FirebaseAvailability.isConfigBacked(context)) {
                 return
             }
-            val projectId = FirebaseApp.getInstance().options.projectId.orEmpty()
-            if (projectId.isBlank()) {
-                return
-            }
+            val projectId = FirebaseAvailability.configBackedProjectId(context) ?: return
             try {
                 OpenTelemetryRumInitializer.initialize(context) {
                     disableTracing()

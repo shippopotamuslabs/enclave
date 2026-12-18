@@ -1,17 +1,15 @@
 package com.browntowndev.enclave.application.services.cac
 
-import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
+import com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort
 import com.browntowndev.enclave.core.testing.FakeCacPendingStopSchedulerPort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
-import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
 import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
-import com.browntowndev.enclave.domain.model.settings.CacConfig
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -27,26 +25,28 @@ import org.junit.jupiter.api.Test
 class CacSessionLifecycleServiceTest {
     private lateinit var store: FakeCacChatBindingStorePort
     private lateinit var sessionPort: FakeCacSessionPort
-    private lateinit var settingsPort: FakeSettingsPort
+    private lateinit var endpointPort: FakeCacEffectiveEndpointPort
     private lateinit var scheduler: FakeCacPendingStopSchedulerPort
 
     @BeforeEach
     fun setup() {
         store = FakeCacChatBindingStorePort()
         sessionPort = FakeCacSessionPort()
-        settingsPort = FakeSettingsPort()
+        endpointPort = FakeCacEffectiveEndpointPort()
         scheduler = FakeCacPendingStopSchedulerPort()
-        seedSettings(DAEMON_URL)
+        seedEndpointUrl(NORMALIZED_DAEMON_URL)
     }
 
     private fun newService(
         pollIntervalMs: Long = 10L,
         pollTimeoutMs: Long = 50L,
     ): CacSessionLifecycleService =
-        CacSessionLifecycleService(sessionPort, store, settingsPort, scheduler, pollIntervalMs, pollTimeoutMs) { TEST_NOW }
+        CacSessionLifecycleService(sessionPort, store, endpointPort, scheduler, pollIntervalMs, pollTimeoutMs) { TEST_NOW }
 
-    private fun seedSettings(url: String) {
-        settingsPort.seed(SettingsData(cacConfig = CacConfig(daemonUrl = url)))
+    /** Points the effective-endpoint fake at [url] (already in pinned, normalized form). */
+    private fun seedEndpointUrl(url: String?) {
+        endpointPort.endpointUrl = url
+        endpointPort.endpointError = null
     }
 
     private suspend fun seedBinding(
@@ -55,12 +55,13 @@ class CacSessionLifecycleServiceTest {
         status: CacSessionStatus = CacSessionStatus.RUNNING,
         environment: String = "stratum",
         pendingStop: Boolean = false,
+        daemonUrl: String = NORMALIZED_DAEMON_URL,
     ) {
         store.upsert(
             CacChatBinding(
                 chatId = chatId,
                 sessionId = sessionId,
-                daemonUrl = NORMALIZED_DAEMON_URL,
+                daemonUrl = daemonUrl,
                 environment = environment,
                 project = "enclave",
                 status = status,
@@ -121,7 +122,7 @@ class CacSessionLifecycleServiceTest {
     @Test
     fun `createAndBind without a configured daemon throws NotConfigured and persists nothing`() =
         runTest {
-            seedSettings("")
+            seedEndpointUrl(null)
 
             var thrown: CacRemoteException? = null
             try {
@@ -138,7 +139,7 @@ class CacSessionLifecycleServiceTest {
     @Test
     fun `createAndBind with an http daemon URL throws InvalidUrl`() =
         runTest {
-            seedSettings("http://daemon.example.com:8734")
+            endpointPort.endpointError = CacRemoteException.InvalidUrl
 
             var thrown: CacRemoteException? = null
             try {
@@ -213,7 +214,7 @@ class CacSessionLifecycleServiceTest {
         runTest {
             seedBinding()
             seedDaemonState()
-            seedSettings("https://other.example.com")
+            seedEndpointUrl("https://other.example.com/mcp")
 
             val outcome = newService().reattach("chat-1")
 
@@ -274,7 +275,7 @@ class CacSessionLifecycleServiceTest {
         runTest {
             seedBinding()
             seedDaemonState()
-            seedSettings("https://other.example.com")
+            seedEndpointUrl("https://other.example.com/mcp")
 
             newService().stop("chat-1")
 
@@ -361,13 +362,80 @@ class CacSessionLifecycleServiceTest {
         runTest {
             seedBinding(pendingStop = true)
             seedDaemonState()
-            seedSettings("https://other.example.com")
+            seedEndpointUrl("https://other.example.com/mcp")
 
             val outcome = newService().processPendingStop("chat-1")
 
             assertEquals(CacPendingStopOutcome.Mismatch, outcome)
             assertTrue(sessionPort.calls.isEmpty())
             assertTrue(store.stored("chat-1")!!.pendingStop)
+        }
+
+    @Test
+    fun `createAndBind via the gateway pins the gateway url and polls to running`() =
+        runTest {
+            seedEndpointUrl(GATEWAY_URL)
+            sessionPort.createStatus = CacSessionStatus.PROVISIONING
+            sessionPort.provisioningGetStateResponses = 1
+
+            val binding = newService().createAndBind("chat-1", environment = "stratum", project = "enclave")
+
+            assertEquals(CacSessionStatus.RUNNING, binding.status)
+            assertEquals(GATEWAY_URL, binding.daemonUrl)
+            assertEquals(GATEWAY_URL, store.stored("chat-1")!!.daemonUrl)
+        }
+
+    @Test
+    fun `reattach via the gateway restores folded state`() =
+        runTest {
+            seedEndpointUrl(GATEWAY_URL)
+            seedBinding(daemonUrl = GATEWAY_URL)
+            seedDaemonState()
+
+            val outcome = newService().reattach("chat-1")
+
+            assertTrue(outcome is CacReattachOutcome.Active)
+            assertEquals(GATEWAY_URL, store.stored("chat-1")!!.daemonUrl)
+        }
+
+    @Test
+    fun `stop via the gateway stops the session without tombstoning`() =
+        runTest {
+            seedEndpointUrl(GATEWAY_URL)
+            seedBinding(daemonUrl = GATEWAY_URL)
+            seedDaemonState()
+
+            newService().stop("chat-1")
+
+            assertEquals(listOf("stop:session-1"), sessionPort.calls)
+            assertEquals(CacSessionStatus.STOPPED, store.stored("chat-1")!!.status)
+            assertTrue(scheduler.enqueued.isEmpty())
+        }
+
+    @Test
+    fun `onChatDeleted via the gateway stops the session and removes the binding`() =
+        runTest {
+            seedEndpointUrl(GATEWAY_URL)
+            seedBinding(daemonUrl = GATEWAY_URL)
+            seedDaemonState()
+
+            newService().onChatDeleted("chat-1")
+
+            assertEquals(listOf("stop:session-1"), sessionPort.calls)
+            assertNull(store.stored("chat-1"))
+        }
+
+    @Test
+    fun `processPendingStop via the gateway clears the binding`() =
+        runTest {
+            seedEndpointUrl(GATEWAY_URL)
+            seedBinding(pendingStop = true, daemonUrl = GATEWAY_URL)
+            seedDaemonState()
+
+            val outcome = newService().processPendingStop("chat-1")
+
+            assertEquals(CacPendingStopOutcome.Cleared, outcome)
+            assertNull(store.stored("chat-1"))
         }
 
     @Test
@@ -467,7 +535,7 @@ class CacSessionLifecycleServiceTest {
 
     private companion object {
         const val TEST_NOW = 1_000L
-        const val DAEMON_URL = "https://daemon.example.com"
         const val NORMALIZED_DAEMON_URL = "https://daemon.example.com/mcp"
+        const val GATEWAY_URL = "https://us-central1-test-project.cloudfunctions.net/cacGateway"
     }
 }

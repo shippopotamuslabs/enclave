@@ -14,7 +14,7 @@ import java.io.IOException
 
 internal const val CAC_TEST_PASSWORD = "test-password-do-not-leak"
 
-internal val CAC_TEST_ENDPOINT = CacEndpoint(mcpUrl = "https://daemon.example.com/mcp", password = CAC_TEST_PASSWORD)
+internal val CAC_TEST_ENDPOINT = CacEndpoint(mcpUrl = "https://daemon.example.com/mcp", bearerToken = CAC_TEST_PASSWORD)
 
 internal data class RecordedCacRequest(
     val method: String?,
