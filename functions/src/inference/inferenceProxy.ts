@@ -25,12 +25,9 @@ import {
     UpstreamKeyResolver,
 } from './upstreamKeyResolver';
 import { createSecretManagerUserKeyStore } from './userKeyStore';
-import {
-    estimateTokensRequestMicroUsd,
-    getDefaultUsageMeter,
-    UsageMeter,
-    usdToMicro,
-} from './usageLedger';
+import { estimateTokensRequestMicroUsd } from './reserveEstimator';
+import { usdToMicro } from './usageLedger';
+import { getDefaultUsageMeter, UsageMeter } from './usageMeter';
 import { defaultOnUsage } from './usageLogging';
 
 /**

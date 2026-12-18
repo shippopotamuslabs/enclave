@@ -5,7 +5,7 @@ import {
     UsageLedgerApiDeps,
     UsageLedgerApiRequest,
 } from './usageLedgerApi';
-import { InMemoryUsageLedgerRepository } from './usageLedger';
+import { createInMemoryUsageLedgerRepository, UsageLedgerRepository } from './usageLedger';
 
 const SECRET = 'test-service-token';
 const NOW = Date.UTC(2026, 11, 15);
@@ -13,8 +13,8 @@ const PERIOD_KEY = 'm_2026-12';
 
 function makeDeps(
     overrides: Partial<UsageLedgerApiDeps> = {},
-): UsageLedgerApiDeps & { repo: InMemoryUsageLedgerRepository } {
-    const repo = new InMemoryUsageLedgerRepository();
+): UsageLedgerApiDeps & { repo: UsageLedgerRepository } {
+    const repo = createInMemoryUsageLedgerRepository();
     return {
         secretValue: () => SECRET,
         getEntitlementDocs: async () => ({ override: { freeAccess: true } }),

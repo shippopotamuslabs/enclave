@@ -10,10 +10,10 @@ import {
     InferenceUsageEvent,
 } from './inferenceProxyContract';
 import {
-    createUsageMeter,
-    InMemoryUsageLedgerRepository,
-    UsageMeter,
+    createInMemoryUsageLedgerRepository,
+    UsageLedgerRepository,
 } from './usageLedger';
+import { createUsageMeter, UsageMeter } from './usageMeter';
 import { createDefaultUpstreamKeyResolver, KeyNotProvisionedError } from './upstreamKeyResolver';
 import { InMemoryUserKeySecretStore } from './userKeyStore';
 
@@ -149,7 +149,7 @@ interface Harness {
     deps: InferenceProxyDeps;
     usageEvents: InferenceUsageEvent[];
     fetch: FakeFetch;
-    ledger: InMemoryUsageLedgerRepository;
+    ledger: UsageLedgerRepository;
 }
 
 function makeDeps(
@@ -158,7 +158,7 @@ function makeDeps(
 ): Harness {
     const fakeFetch = new FakeFetch(fetchResponses);
     const usageEvents: InferenceUsageEvent[] = [];
-    const ledger = new InMemoryUsageLedgerRepository();
+    const ledger = createInMemoryUsageLedgerRepository();
     let reservationCounter = 0;
     const usageMeter: UsageMeter = createUsageMeter({
         repo: ledger,
@@ -770,6 +770,11 @@ describe('inferenceProxy (ENC-740)', () => {
                     ok: false,
                     code: 'allowance_exhausted',
                     periodKey: PERIOD_KEY,
+                    period: {
+                        periodKey: PERIOD_KEY,
+                        allowanceMicroUsd: 0,
+                        periodEndMillis: 0,
+                    },
                 }),
                 settleUsage: async () => {
                     throw new Error('settle must not be called');
@@ -809,7 +814,7 @@ describe('inferenceProxy (ENC-740)', () => {
         });
 
         it('unresolved allowance fails closed at 500 before upstream', async () => {
-            const ledger = new InMemoryUsageLedgerRepository();
+            const ledger = createInMemoryUsageLedgerRepository();
             const usageMeter = createUsageMeter({
                 repo: ledger,
                 getEntitlementDocs: async () => ({ stripe: { active: true } }),
@@ -820,7 +825,7 @@ describe('inferenceProxy (ENC-740)', () => {
             const res = await run(makeRequest(), deps);
             expect(res.statusCode).to.equal(500);
             expect(fetch.calls).to.have.lengthOf(0);
-            expect(ledger.holds.size).to.equal(0);
+            expect(await ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
         });
 
         it('happy streaming request settles once with terminal-chunk cost and tokens', async () => {
@@ -857,9 +862,9 @@ describe('inferenceProxy (ENC-740)', () => {
             );
             expect(res.writeHeadStatus).to.equal(200);
             expect(usageEvents).to.have.lengthOf(1);
-            expect(ledger.holds.size).to.equal(0);
-            expect(ledger.entries.size).to.equal(1);
+            expect(await ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
             const entry = await ledger.getEntry('alice', PERIOD_KEY, 'res-1');
+            expect(entry).to.not.equal(undefined);
             // Estimate for gpt-5, 'hi' (1 prompt token), reasoning cap 16384:
             // ceil(1.25 * (1*1.25 + 16384*10)) = 204802.
             expect(entry).to.deep.include({
@@ -911,7 +916,7 @@ describe('inferenceProxy (ENC-740)', () => {
             await waitFor(() => res.chunks.length === 1);
             res.emit('close');
             await pending;
-            expect(ledger.holds.size).to.equal(0);
+            expect(await ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
             const entry = await ledger.getEntry('alice', PERIOD_KEY, 'res-1');
             expect(entry?.status).to.equal('aborted');
             expect(entry?.costMicroUsd).to.equal(entry?.reservedMicroUsd);
@@ -924,8 +929,8 @@ describe('inferenceProxy (ENC-740)', () => {
             ]);
             const res = await run(makeRequest(), deps);
             expect(res.statusCode).to.equal(402);
-            expect(ledger.holds.size).to.equal(0);
-            expect(ledger.entries.size).to.equal(0);
+            expect(await ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+            expect(await ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
             const summary = await ledger.getSummary('alice', PERIOD_KEY);
             expect(summary?.reservedTokensMicroUsd).to.equal(0);
             expect(summary?.settledTokensMicroUsd).to.equal(0);
@@ -939,8 +944,8 @@ describe('inferenceProxy (ENC-740)', () => {
             });
             const res = await run(makeRequest(), deps);
             expect(res.statusCode).to.equal(403);
-            expect(ledger.holds.size).to.equal(0);
-            expect(ledger.entries.size).to.equal(0);
+            expect(await ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+            expect(await ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
         });
 
         it('disconnect before upstream 2xx releases the hold', async () => {
@@ -956,8 +961,8 @@ describe('inferenceProxy (ENC-740)', () => {
                 deps,
             );
             expect(fetch.calls).to.have.lengthOf(1);
-            expect(ledger.holds.size).to.equal(0);
-            expect(ledger.entries.size).to.equal(0);
+            expect(await ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+            expect(await ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
         });
 
         it('completed 200 without numeric cost settles at the estimate, never zero', async () => {
@@ -994,8 +999,8 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(res.statusCode).to.equal(200);
             expect(res.jsonBody).to.deep.equal(upstreamBody);
             // Hold remains for the reaper to convert.
-            expect(ledger.holds.size).to.equal(1);
-            expect(ledger.entries.size).to.equal(0);
+            expect(await ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.not.equal(undefined);
+            expect(await ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
         });
     });
 

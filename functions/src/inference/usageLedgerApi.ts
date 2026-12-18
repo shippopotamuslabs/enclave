@@ -8,17 +8,16 @@ import { EntitlementDocs, getEntitlementDocs } from '../entitlement/assertEntitl
 import { PROXY_SERVICE_ACCOUNT } from './inferenceProxy';
 import {
     computeRemainingMicroUsd,
-    createFirestoreUsageLedgerRepository,
     LedgerEntry,
-    resolveUsagePeriod,
     SettleUsageResult,
     UsageKind,
     UsageOutcome,
     UsagePeriodRef,
-    USAGE_HOLD_TTL_MS,
     UsageLedgerRepository,
     UsageSummary,
 } from './usageLedger';
+import { createFirestoreUsageLedgerRepository } from './usageLedgerFirestore';
+import { resolveUsagePeriod, USAGE_HOLD_TTL_MS } from './usageMeter';
 
 /**
  * ENC-741: internal usage-ledger endpoint for the future CAC client
