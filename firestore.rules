@@ -130,6 +130,22 @@ service cloud.firestore {
       match /inferenceKey/{docId} {
         allow read, write: if false;
       }
+
+      // Usage ledger (ENC-741): owners may read their own period summary;
+      // all writes are server-only via the Admin SDK, and holds/ledger
+      // entries are never client-readable.
+      match /usage/{periodKey} {
+        allow read: if isOwner(uid);
+        allow write: if false;
+
+        match /holds/{holdId} {
+          allow read, write: if false;
+        }
+
+        match /ledger/{entryId} {
+          allow read, write: if false;
+        }
+      }
     }
 
     // Single-document get by exact shareId only for non-pending shares; collection listing is denied.
