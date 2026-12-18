@@ -1,7 +1,10 @@
 import * as functions from 'firebase-functions/v1';
 import * as admin from 'firebase-admin';
+import { ExpiredUsageHold } from './inference/usageLedger';
+import { createFirestoreUsageLedgerRepository } from './inference/usageLedgerFirestore';
 
 export const ORPHAN_GRACE_MS = 60 * 60 * 1000;
+export const EXPIRED_USAGE_HOLDS_BATCH_LIMIT = 100;
 export const SHARED_MEDIA_PREFIX = 'shared_chat_media/';
 
 export function shareMediaPrefix(shareId: string): string {
@@ -26,6 +29,10 @@ export interface CleanupDeps {
         files: CleanupStorageFile[];
         nextPageToken?: string;
     }>;
+    // ENC-741 hold reaper step (optional so share-only callers/tests are
+    // unchanged). Production wiring always provides both.
+    listExpiredUsageHolds?(nowMs: number, limit: number): Promise<ExpiredUsageHold[]>;
+    settleExpiredUsageHold?(ref: ExpiredUsageHold): Promise<void>;
 }
 
 export interface CleanupResult {
@@ -34,6 +41,8 @@ export interface CleanupResult {
     attemptedShares: number;
     failedShareIds: string[];
     failedOrphanFiles: string[];
+    reapedHolds: number;
+    failedReapReservationIds: string[];
 }
 
 export interface CleanupFailureSummary {
@@ -148,8 +157,41 @@ export async function runCleanupExpiredShares(
         pageToken = page.nextPageToken;
     } while (pageToken);
 
+    // ENC-741: reap expired usage holds by settling each aborted at its
+    // estimate. A hold whose settle already landed races to a no-op here.
+    let reapedHolds = 0;
+    const failedReapReservationIds: string[] = [];
+    if (deps.listExpiredUsageHolds && deps.settleExpiredUsageHold) {
+        const expiredHolds = await deps.listExpiredUsageHolds(
+            nowMs,
+            EXPIRED_USAGE_HOLDS_BATCH_LIMIT,
+        );
+        for (const ref of expiredHolds) {
+            try {
+                await deps.settleExpiredUsageHold(ref);
+                reapedHolds += 1;
+                console.log(
+                    'reaped expired usage hold',
+                    JSON.stringify({
+                        uid: ref.uid,
+                        periodKey: ref.periodKey,
+                        reservationId: ref.reservationId,
+                        kind: ref.hold.kind,
+                        reservedMicroUsd: ref.hold.reservedMicroUsd,
+                    }),
+                );
+            } catch (e) {
+                console.error(
+                    `Failed to reap expired usage hold ${ref.reservationId}`,
+                    e,
+                );
+                failedReapReservationIds.push(ref.reservationId);
+            }
+        }
+    }
+
     console.log(
-        `Cleaned up ${expiredSharesDeleted} expired shares and ${orphanedFilesDeleted} orphaned media files.`,
+        `Cleaned up ${expiredSharesDeleted} expired shares and ${orphanedFilesDeleted} orphaned media files. Reaped ${reapedHolds} expired usage holds.`,
     );
     return {
         expiredSharesDeleted,
@@ -157,12 +199,18 @@ export async function runCleanupExpiredShares(
         attemptedShares: expiredIds.length,
         failedShareIds,
         failedOrphanFiles,
+        reapedHolds,
+        failedReapReservationIds,
     };
 }
 
-export const cleanupExpiredShares = functions.pubsub.schedule('every 24 hours').onRun(async () => {
+// Hourly, not daily: usage holds expire after 20 minutes, so an hourly sweep
+// bounds an orphaned hold's allowance squat to ~1h instead of ~24h; the
+// expired-share cleanup simply runs more often with identical behavior.
+export const cleanupExpiredShares = functions.pubsub.schedule('every 60 minutes').onRun(async () => {
     const firestore = admin.firestore();
     const bucket = admin.storage().bucket();
+    const usageLedger = createFirestoreUsageLedgerRepository(firestore);
 
     const result = await runCleanupExpiredShares({
         listExpiredShareIds: async (nowMs) => {
@@ -200,6 +248,16 @@ export const cleanupExpiredShares = functions.pubsub.schedule('every 24 hours').
                 })),
                 nextPageToken: nextToken,
             };
+        },
+        listExpiredUsageHolds: (nowMs, limit) => usageLedger.listExpiredHolds(nowMs, limit),
+        settleExpiredUsageHold: async (ref) => {
+            await usageLedger.settle({
+                uid: ref.uid,
+                periodKey: ref.periodKey,
+                reservationId: ref.reservationId,
+                outcome: 'aborted',
+                nowMs: Date.now(),
+            });
         },
     });
     const summary = buildCleanupFailureSummary(result);
