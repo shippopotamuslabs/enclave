@@ -1,14 +1,9 @@
 import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { randomUUID } from 'node:crypto';
-import {
-    getEntitlementDocs,
-    isEntitledFromDocs,
-} from '../entitlement/assertEntitled';
+import { isEntitledFromDocs } from '../entitlement/assertEntitled';
 import {
     CLAIM_TTL_MS,
-    createFirestoreKeyProvisioningRepository,
     handleRevokeInferenceKey,
     KeyProvisioningDeps,
     parseEnclaveKeyName,
@@ -16,19 +11,15 @@ import {
     ProvisioningMetadata,
 } from './keyProvisioning';
 import {
+    createDefaultKeyProvisioningDeps,
     openRouterManagementKey,
     PROVISIONER_SERVICE_ACCOUNT,
 } from './keyProvisioningRuntime';
 import {
-    createOpenRouterManagementClient,
     managementErrorStatus,
     OpenRouterKeyInfo,
 } from './openRouterKeysClient';
 import { resolveAllowance } from './plans';
-import {
-    assertSecretManagerProjectId,
-    createSecretManagerUserKeyStore,
-} from './userKeyStore';
 import { UsageSummary, usdToMicro } from './usageLedger';
 import { createFirestoreUsageLedgerRepository } from './usageLedgerFirestore';
 
@@ -38,8 +29,8 @@ import { createFirestoreUsageLedgerRepository } from './usageLedgerFirestore';
  * Per active user: entitlement loss tears the key down (via the landed
  * revoke handler), plan changes patch the upstream limit only, and
  * month-aligned usage drift / cap-pin anomalies are logged for operators.
- * Orphaned upstream keys and secrets (e.g. account-deletion leftovers —
- * deleteUserAccount recurses Firestore only) are deleted only past a
+ * Orphaned upstream keys and secrets (e.g. leftovers from a failed inline
+ * revoke during account deletion, ENC-1043) are deleted only past a
  * one-hour grace age; unknown ages are warned about, never acted on.
  * Fail closed everywhere: unparseable money data skips the user with an
  * error log, never an action on a guess. The provisioned-user listing pages
@@ -111,8 +102,7 @@ async function reconcileUser(
         const result = await handleRevokeInferenceKey(uid, deps);
         if (result.status === 'revoked') {
             summary.tornDown += 1;
-            // Orphan phases must not treat the torn-down hash as active
-            // (a secret whose delete failed inside revoke is still reapable).
+            // Orphan phases must not treat the torn-down hash as active.
             metadataCache.delete(uid);
         }
         return;
@@ -416,17 +406,8 @@ function createDefaultKeyReconciliationDeps(): KeyReconciliationDeps {
     const db = admin.firestore();
     const usageLedger = createFirestoreUsageLedgerRepository(db);
     return {
-        management: createOpenRouterManagementClient({
-            managementApiKey: openRouterManagementKey.value(),
-        }),
-        secretStore: createSecretManagerUserKeyStore({
-            projectId: assertSecretManagerProjectId(process.env.GCLOUD_PROJECT),
-        }),
-        repo: createFirestoreKeyProvisioningRepository(db),
-        getEntitlementDocs,
+        ...createDefaultKeyProvisioningDeps(db),
         getLedgerSummary: (uid, periodKey) => usageLedger.getSummary(uid, periodKey),
-        nowMs: () => Date.now(),
-        newClaimToken: () => randomUUID(),
     };
 }
 

@@ -45,6 +45,12 @@ class LoggingSecretStore extends InMemoryUserKeySecretStore {
     }
 }
 
+class FailDeleteSecretStore extends LoggingSecretStore {
+    override async delete(): Promise<void> {
+        throw new Error('secret delete failed');
+    }
+}
+
 class LoggingRepo extends InMemoryKeyProvisioningRepository {
     failUpdateHash = false;
     failFinalize = false;
@@ -350,6 +356,31 @@ describe('handleRevokeInferenceKey', () => {
             'OpenRouter management request failed (status 500).',
             500,
         );
+
+        await expectErrorCode(handleRevokeInferenceKey('alice', deps), 'internal');
+
+        expect((await repo.get('alice'))?.status).to.equal('active');
+    });
+
+    it('revoke aborts when the upstream delete fails and keeps metadata active', async () => {
+        const management = new FakeManagementClient();
+        const { deps, secretStore, repo } = makeDeps({ management });
+        await handleEnsureInferenceKey('alice', deps);
+        management.failDeleteOld = true;
+
+        await expectErrorCode(handleRevokeInferenceKey('alice', deps), 'internal');
+
+        // Not reported as revoked: metadata stays active for a retry, and
+        // the secret is untouched (the upstream key is disabled, not deleted).
+        expect((await repo.get('alice'))?.status).to.equal('active');
+        expect(await secretStore.get('alice', 'hash_1')).to.equal('sk-or-raw-1');
+    });
+
+    it('revoke aborts when the secret delete fails and keeps metadata active', async () => {
+        const management = new FakeManagementClient();
+        const secretStore = new FailDeleteSecretStore(management.log);
+        const { deps, repo } = makeDeps({ management, secretStore });
+        await handleEnsureInferenceKey('alice', deps);
 
         await expectErrorCode(handleRevokeInferenceKey('alice', deps), 'internal');
 

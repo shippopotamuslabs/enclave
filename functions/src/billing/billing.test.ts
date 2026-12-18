@@ -395,6 +395,37 @@ describe('handleStripeWebhookEvent subscription lifecycle', () => {
         });
     });
 
+    it('drops subscription events for a deleted account instead of recreating its entitlement doc (ENC-1043)', async () => {
+        const repo = new InMemoryBillingRepository();
+        const stripe = new FakeStripeClient();
+        await repo.markAccountDeleted('alice', NOW_MS);
+
+        const result = await handleStripeWebhookEvent(
+            subscriptionEvent(
+                'customer.subscription.updated',
+                liveSubscription({ status: 'active' }),
+            ),
+            repo,
+            stripe,
+            NOW_MS,
+        );
+
+        expect(result.outcome).to.equal('unresolvable');
+        expect(repo.entitlements.has('alice')).to.equal(false);
+        expect(repo.mappings.size).to.equal(0);
+    });
+
+    it('deleteCustomerMappingsByUid removes only that user\u2019s mappings (ENC-1043)', async () => {
+        const repo = new InMemoryBillingRepository();
+        await repo.writeStripeCustomerMapping('cus_alice', 'alice', NOW_MS);
+        await repo.writeStripeCustomerMapping('cus_bob', 'bob', NOW_MS);
+
+        await repo.deleteCustomerMappingsByUid('alice');
+
+        expect(await repo.findUidByCustomerId('cus_alice')).to.equal(undefined);
+        expect(await repo.findUidByCustomerId('cus_bob')).to.equal('bob');
+    });
+
     it('marks trialing subscriptions active', async () => {
         const repo = new InMemoryBillingRepository();
         const stripe = new FakeStripeClient();

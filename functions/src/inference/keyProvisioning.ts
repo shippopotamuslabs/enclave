@@ -486,7 +486,7 @@ export async function handleRotateInferenceKey(
 
 export async function handleRevokeInferenceKey(
     uid: string,
-    deps: KeyProvisioningDeps,
+    deps: Pick<KeyProvisioningDeps, 'management' | 'secretStore' | 'repo' | 'nowMs'>,
 ): Promise<{ status: 'revoked' | 'not-provisioned' }> {
     const metadata = await deps.repo.get(uid);
     if (metadata?.status !== 'active') {
@@ -502,15 +502,20 @@ export async function handleRevokeInferenceKey(
         }
         logger.warn('key revocation: upstream key not found on disable; continuing', { uid });
     }
+    // Delete failures propagate as internal errors (metadata stays 'active',
+    // so the caller/reconciler can retry): reporting 'revoked' while the
+    // upstream key or the raw-key secret still exists would record a cleanup
+    // that did not happen. The key is already disabled at this point, so a
+    // retry starts from a safe state.
     try {
         await deps.management.deleteKey(hash);
     } catch {
-        logger.warn('key revocation: upstream delete failed after disable', { uid });
+        throw new HttpsError('internal', REVOCATION_FAILED_MESSAGE);
     }
     try {
         await deps.secretStore.delete(uid, hash);
     } catch {
-        logger.warn('key revocation: secret delete failed', { uid });
+        throw new HttpsError('internal', REVOCATION_FAILED_MESSAGE);
     }
     try {
         await deps.repo.markRevoked(uid, deps.nowMs());
