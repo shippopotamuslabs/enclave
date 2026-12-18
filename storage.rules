@@ -39,12 +39,29 @@ service firebase.storage {
       allow delete: if request.auth != null && request.auth.uid == userId;
     }
 
+    // A share's media is public only while the share itself exists and is
+    // unexpired. Without this cross-check, media stayed public after expiry
+    // until the hourly cleanup deleted it (ENC-1042, mirroring the
+    // firestore.rules get). Fail closed on a missing doc: no legitimate flow
+    // reads media without a doc (uploads create the pending doc first, and
+    // the share page fetches media only after an unexpired doc lookup), so a
+    // missing doc means the share was deleted or expired and swept.
+    // expiresAt is epoch millis; an existing legacy doc without the field
+    // keeps the previous behaviour via the far-future default, and pending
+    // shares stay readable (the client reads media back during upload).
+    // Keep the expiry semantics in sync with firestore.rules isUnexpiredShare.
+    function isUnexpiredShare(shareId) {
+      return firestore.exists(/databases/(default)/documents/shared_chats/$(shareId))
+        ? firestore.get(/databases/(default)/documents/shared_chats/$(shareId)).data.get('expiresAt', 9999999999999) > request.time.toMillis()
+        : false;
+    }
+
     // 2. Shared chat media (encrypted blobs; public get for share web page, no listing)
     // Upload order: initSharedChatUpload creates the pending Firestore doc first,
     // then the entitled owner uploads application/octet-stream blobs while the doc
     // is pending, then uploadSharedChat finalizes the share doc (ENC-348).
     match /shared_chat_media/{shareId}/{mediaId} {
-      allow get: if true;
+      allow get: if isUnexpiredShare(shareId);
       allow list: if false;
       allow create, update: if request.auth != null
         && isEntitled(request.auth.uid)
