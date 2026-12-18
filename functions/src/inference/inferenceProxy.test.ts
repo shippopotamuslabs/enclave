@@ -4,15 +4,14 @@ import 'mocha';
 import { InMemoryCallableRateLimiter } from '../security/callableGuard';
 import { InMemoryKeyProvisioningRepository } from './keyProvisioning';
 import {
-    createDefaultUpstreamKeyResolver,
     handleInferenceProxyRequest,
     InferenceProxyDeps,
     InferenceProxyRequestLike,
     InferenceProxyResponseLike,
     InferenceUsageEvent,
-    KeyNotProvisionedError,
 } from './inferenceProxy';
-import { openRouterUserSecretId, UserKeySecretStore } from './userKeyStore';
+import { createDefaultUpstreamKeyResolver, KeyNotProvisionedError } from './upstreamKeyResolver';
+import { InMemoryUserKeySecretStore } from './userKeyStore';
 
 const RAW_KEY = 'sk-test-raw-key-do-not-leak';
 const VALID_TOKEN = 'valid-' + 'token';
@@ -93,21 +92,12 @@ class FakeResponse extends EventEmitter {
     }
 }
 
-class CountingSecretStore implements UserKeySecretStore {
+class CountingSecretStore extends InMemoryUserKeySecretStore {
     readonly gets: Array<{ uid: string; keyHash: string }> = [];
-    private readonly secrets = new Map<string, string>();
 
-    async get(uid: string, keyHash: string): Promise<string | undefined> {
+    override async get(uid: string, keyHash: string): Promise<string | undefined> {
         this.gets.push({ uid, keyHash });
-        return this.secrets.get(openRouterUserSecretId(uid, keyHash));
-    }
-
-    async put(uid: string, keyHash: string, rawKey: string): Promise<void> {
-        this.secrets.set(openRouterUserSecretId(uid, keyHash), rawKey);
-    }
-
-    async delete(uid: string, keyHash: string): Promise<void> {
-        this.secrets.delete(openRouterUserSecretId(uid, keyHash));
+        return super.get(uid, keyHash);
     }
 }
 
@@ -118,24 +108,25 @@ interface FetchCall {
 
 class FakeFetch {
     readonly calls: FetchCall[] = [];
-    private readonly queue: Array<() => Response>;
+    private readonly queue: Array<(init: FetchCall['init']) => Response>;
 
     constructor(responses: Response[] = []) {
         this.queue = responses.map((response) => () => response);
     }
 
-    push(factory: () => Response): void {
+    push(factory: (init: FetchCall['init']) => Response): void {
         this.queue.push(factory);
     }
 
     readonly fetch: typeof fetch = async (input, init) => {
         const url = typeof input === 'string' ? input : (input as { url: string }).url;
-        this.calls.push({ url, init: (init ?? {}) as FetchCall['init'] });
+        const callInit = (init ?? {}) as FetchCall['init'];
+        this.calls.push({ url, init: callInit });
         const next = this.queue.shift();
         if (!next) {
             throw new Error('FakeFetch: no queued response');
         }
-        return next();
+        return next(callInit);
     };
 }
 
@@ -460,18 +451,13 @@ describe('inferenceProxy (ENC-740)', () => {
                     // Stream stays open: the next read hangs until aborted.
                 },
             });
-            const { deps, usageEvents } = makeDeps({}, []);
-            const signals: AbortSignal[] = [];
-            deps.upstreamFetch = (async (_url: unknown, init?: unknown) => {
-                const signal = (init as { signal?: AbortSignal }).signal;
-                if (signal) {
-                    signals.push(signal);
-                    signal.addEventListener('abort', () => {
-                        streamController?.error(new Error('aborted'));
-                    });
-                }
+            const { deps, fetch, usageEvents } = makeDeps({}, []);
+            fetch.push((init) => {
+                init.signal?.addEventListener('abort', () => {
+                    streamController?.error(new Error('aborted'));
+                });
                 return new Response(stream, { status: 200 });
-            }) as unknown as typeof fetch;
+            });
 
             const req = makeRequest({
                 body: {
@@ -489,8 +475,8 @@ describe('inferenceProxy (ENC-740)', () => {
             await waitFor(() => res.chunks.length === 1);
             res.emit('close');
             await pending;
-            expect(signals).to.have.lengthOf(1);
-            expect(signals[0].aborted).to.equal(true);
+            expect(fetch.calls).to.have.lengthOf(1);
+            expect(fetch.calls[0].init.signal?.aborted).to.equal(true);
             expect(usageEvents).to.have.lengthOf(1);
             expect(usageEvents[0].outcome).to.equal('aborted');
             expect(usageEvents[0].usage).to.equal(undefined);
@@ -511,15 +497,8 @@ describe('inferenceProxy (ENC-740)', () => {
                     );
                 },
             });
-            const { deps, usageEvents } = makeDeps({}, []);
-            const signals: AbortSignal[] = [];
-            deps.upstreamFetch = (async (_url: unknown, init?: unknown) => {
-                const signal = (init as { signal?: AbortSignal }).signal;
-                if (signal) {
-                    signals.push(signal);
-                }
-                return new Response(stream, { status: 200 });
-            }) as unknown as typeof fetch;
+            const { deps, fetch, usageEvents } = makeDeps({}, []);
+            fetch.push(() => new Response(stream, { status: 200 }));
 
             const req = makeRequest({
                 body: {
@@ -536,15 +515,15 @@ describe('inferenceProxy (ENC-740)', () => {
             );
             await waitFor(() => res.chunks.length === 1);
             req.emit('close');
-            expect(signals).to.have.lengthOf(1);
-            expect(signals[0].aborted).to.equal(false);
+            expect(fetch.calls).to.have.lengthOf(1);
+            expect(fetch.calls[0].init.signal?.aborted).to.equal(false);
             streamController?.enqueue(
                 encoder.encode(`data: {"choices":[],"usage":${JSON.stringify(usage)}}\n\n`),
             );
             streamController?.enqueue(encoder.encode('data: [DONE]\n\n'));
             streamController?.close();
             await pending;
-            expect(signals[0].aborted).to.equal(false);
+            expect(fetch.calls[0].init.signal?.aborted).to.equal(false);
             expect(res.bodyText()).to.include('"content":"he"');
             expect(res.ended).to.equal(true);
             expect(usageEvents).to.have.lengthOf(1);
@@ -601,7 +580,7 @@ describe('inferenceProxy (ENC-740)', () => {
             await secretStore.put('alice', 'hash-1', 'sk-old-value');
             const resolver = createDefaultUpstreamKeyResolver({ repo, secretStore });
             // Prime the instance cache with the old value.
-            const primed = await resolver('alice', 'openrouter');
+            const primed = await resolver('alice');
             expect(primed.fromCache).to.equal(false);
             expect(secretStore.gets).to.have.lengthOf(1);
             // The secret behind the same hash is replaced upstream.
@@ -653,7 +632,7 @@ describe('inferenceProxy (ENC-740)', () => {
             const resolver = createDefaultUpstreamKeyResolver({ repo, secretStore });
             let caught: unknown;
             try {
-                await resolver('alice', 'openrouter');
+                await resolver('alice');
             } catch (error) {
                 caught = error;
             }
@@ -669,7 +648,7 @@ describe('inferenceProxy (ENC-740)', () => {
             });
             let caught: unknown;
             try {
-                await resolver('alice', 'openrouter');
+                await resolver('alice');
             } catch (error) {
                 caught = error;
             }
@@ -683,16 +662,16 @@ describe('inferenceProxy (ENC-740)', () => {
             await secretStore.put('alice', 'hash-2', 'sk-hash-2');
             const resolver = createDefaultUpstreamKeyResolver({ repo, secretStore });
 
-            const first = await resolver('alice', 'openrouter');
+            const first = await resolver('alice');
             expect(first).to.deep.equal({ rawKey: 'sk-hash-1', fromCache: false });
             expect(secretStore.gets).to.deep.equal([{ uid: 'alice', keyHash: 'hash-1' }]);
 
-            const second = await resolver('alice', 'openrouter');
+            const second = await resolver('alice');
             expect(second).to.deep.equal({ rawKey: 'sk-hash-1', fromCache: true });
             expect(secretStore.gets).to.have.lengthOf(1);
 
             await repo.updateHash('alice', 'hash-1', 'hash-2', 10, 4_000);
-            const third = await resolver('alice', 'openrouter');
+            const third = await resolver('alice');
             expect(third).to.deep.equal({ rawKey: 'sk-hash-2', fromCache: false });
             expect(secretStore.gets).to.deep.equal([
                 { uid: 'alice', keyHash: 'hash-1' },

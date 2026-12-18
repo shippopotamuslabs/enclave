@@ -9,8 +9,15 @@ import {
 } from '../security/callableGuard';
 import { httpErrorCode, rawBodyFromRequest, runHttpProxyGate } from '../security/httpProxyGuard';
 import { resolveCatalogModel } from './catalog';
-import { createFirestoreKeyProvisioningRepository, KeyProvisioningRepository } from './keyProvisioning';
-import { createSecretManagerUserKeyStore, UserKeySecretStore } from './userKeyStore';
+import { createFirestoreKeyProvisioningRepository } from './keyProvisioning';
+import { createSecretManagerUserKeyStore } from './userKeyStore';
+import { SseUsageExtractor } from './sseUsage';
+import {
+    createDefaultUpstreamKeyResolver,
+    KeyNotProvisionedError,
+    ResolvedUpstreamKey,
+    UpstreamKeyResolver,
+} from './upstreamKeyResolver';
 
 /**
  * ENC-740: authenticated per-user-key inference proxy.
@@ -48,32 +55,6 @@ export type InferenceProxyErrorCode = (typeof INFERENCE_PROXY_ERROR_CODES)[numbe
 const OPENROUTER_CHAT_COMPLETIONS_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const UPSTREAM_ERROR_MESSAGE = 'Upstream provider error.';
 
-export type InferenceProvider = 'openrouter';
-
-export interface ResolvedUpstreamKey {
-    rawKey: string;
-    fromCache: boolean;
-}
-
-export interface UpstreamKeyOptions {
-    forceRefresh?: boolean;
-}
-
-export type UpstreamKeyResolver = (
-    uid: string,
-    provider: InferenceProvider,
-    options?: UpstreamKeyOptions,
-) => Promise<ResolvedUpstreamKey>;
-
-export class KeyNotProvisionedError extends Error {
-    readonly code: InferenceProxyErrorCode = 'key_not_provisioned';
-
-    constructor() {
-        super('Inference key not provisioned.');
-        this.name = 'KeyNotProvisionedError';
-    }
-}
-
 export interface InferenceUsageEvent {
     uid: string;
     model: string;
@@ -107,37 +88,6 @@ export interface InferenceProxyDeps {
     upstreamFetch: typeof fetch;
     onUsage: (event: InferenceUsageEvent) => void | Promise<void>;
     nowMs: () => number;
-}
-
-/**
- * Default per-user key resolver: metadata is read on every call (revoke and
- * rotation propagate immediately); only the Secret Manager fetch is skipped
- * while the instance-memory cache still matches the metadata keyHash.
- * `forceRefresh` evicts that cache entry and re-reads the secret.
- */
-export function createDefaultUpstreamKeyResolver(deps: {
-    repo: KeyProvisioningRepository;
-    secretStore: UserKeySecretStore;
-}): UpstreamKeyResolver {
-    const cache = new Map<string, { keyHash: string; rawKey: string }>();
-    return async (uid, _provider, options) => {
-        const metadata = await deps.repo.get(uid);
-        if (!metadata || metadata.status !== 'active') {
-            throw new KeyNotProvisionedError();
-        }
-        const cached = cache.get(uid);
-        if (!options?.forceRefresh && cached && cached.keyHash === metadata.keyHash) {
-            return { rawKey: cached.rawKey, fromCache: true };
-        }
-        const rawKey = await deps.secretStore.get(uid, metadata.keyHash);
-        if (rawKey === undefined) {
-            cache.delete(uid);
-            logger.warn('inference proxy: provisioned key secret missing', { uid });
-            throw new Error('Upstream key unavailable.');
-        }
-        cache.set(uid, { keyHash: metadata.keyHash, rawKey });
-        return { rawKey, fromCache: false };
-    };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -184,53 +134,6 @@ function upstreamErrorMessage(bodyText: string): string {
         // Non-JSON upstream body: fall through to the generic message.
     }
     return UPSTREAM_ERROR_MESSAGE;
-}
-
-/**
- * Incremental SSE usage extractor: consumes decoded text as it arrives,
- * splits on newlines, parses `data:` lines (ignoring `[DONE]` and
- * unparseable lines), and retains the last object carrying a usage field.
- */
-class SseUsageExtractor {
-    usage?: Record<string, unknown>;
-    private buffer = '';
-
-    feed(text: string): void {
-        this.buffer += text;
-        let newline = this.buffer.indexOf('\n');
-        while (newline >= 0) {
-            this.processLine(this.buffer.slice(0, newline));
-            this.buffer = this.buffer.slice(newline + 1);
-            newline = this.buffer.indexOf('\n');
-        }
-    }
-
-    flush(): void {
-        if (this.buffer.length > 0) {
-            this.processLine(this.buffer);
-            this.buffer = '';
-        }
-    }
-
-    private processLine(line: string): void {
-        const trimmed = line.trim();
-        if (!trimmed.startsWith('data:')) {
-            return;
-        }
-        const payload = trimmed.slice('data:'.length).trim();
-        if (payload === '[DONE]' || payload.length === 0) {
-            return;
-        }
-        let parsed: unknown;
-        try {
-            parsed = JSON.parse(payload);
-        } catch {
-            return;
-        }
-        if (isRecord(parsed) && isRecord(parsed.usage)) {
-            this.usage = parsed.usage;
-        }
-    }
 }
 
 function defaultOnUsage(event: InferenceUsageEvent): void {
@@ -377,7 +280,7 @@ export async function handleInferenceProxyRequest(
 
         let resolvedKey: ResolvedUpstreamKey;
         try {
-            resolvedKey = await deps.upstreamKey(uid, 'openrouter');
+            resolvedKey = await deps.upstreamKey(uid);
         } catch (error) {
             if (error instanceof KeyNotProvisionedError || httpErrorCode(error) === 'key_not_provisioned') {
                 sendError(res, 403, 'key_not_provisioned', 'Inference key not provisioned.');
@@ -418,7 +321,7 @@ export async function handleInferenceProxyRequest(
             }
             let freshKey: ResolvedUpstreamKey;
             try {
-                freshKey = await deps.upstreamKey(uid, 'openrouter', { forceRefresh: true });
+                freshKey = await deps.upstreamKey(uid, { forceRefresh: true });
             } catch (error) {
                 if (
                     error instanceof KeyNotProvisionedError ||
