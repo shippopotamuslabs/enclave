@@ -30,14 +30,10 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.studio.ModelPickerPane
 import com.browntowndev.enclave.feature.studio.StudioAspectRatioUi
-import com.browntowndev.enclave.feature.studio.StudioCapabilitiesUi
-import com.browntowndev.enclave.feature.studio.StudioCapablePresetsUi
 import com.browntowndev.enclave.feature.studio.StudioGenerationSettingsUi
 import com.browntowndev.enclave.feature.studio.StudioImageSettingsUi
 import com.browntowndev.enclave.feature.studio.StudioMediaTypeUi
 import com.browntowndev.enclave.feature.studio.StudioModelOptionUi
-import com.browntowndev.enclave.feature.studio.StudioOverrideKind
-import com.browntowndev.enclave.feature.studio.StudioQualityUi
 import com.browntowndev.enclave.feature.studio.StudioSheetView
 import com.browntowndev.enclave.feature.studio.StudioTemplateUi
 import com.browntowndev.enclave.feature.studio.StudioUiState
@@ -301,39 +297,3 @@ fun AspectRatioSelector(
         }
     }
 }
-
-internal val previewImageTemplates =
-    listOf(
-        StudioTemplateUi("1", "Cyberpunk", "cyberpunk", "Neon lighting, ", " 8k"),
-        StudioTemplateUi("2", "Oil Painting", "oil_painting", "Oil painting of ", " canvas"),
-        StudioTemplateUi("3", "Anime", "anime", "Anime style ", " vibrant"),
-        StudioTemplateUi("4", "Cinematic", "cinematic", "Cinematic shot ", " dramatic"),
-    )
-
-internal val previewStudioCapabilities =
-    StudioCapabilitiesUi(
-        supportedAspectRatios =
-            listOf(
-                StudioAspectRatioUi.ONE_ONE,
-                StudioAspectRatioUi.THREE_FOUR,
-                StudioAspectRatioUi.FOUR_THREE,
-                StudioAspectRatioUi.NINE_SIXTEEN,
-                StudioAspectRatioUi.SIXTEEN_NINE,
-                StudioAspectRatioUi.TWO_THREE,
-                StudioAspectRatioUi.THREE_TWO,
-            ),
-        supportedImageQualities = listOf(StudioQualityUi.SPEED, StudioQualityUi.QUALITY),
-        supportedVideoQualities = listOf(StudioQualityUi.SPEED, StudioQualityUi.QUALITY),
-        supportedVideoResolutions = listOf("720p", "1080p"),
-        supportedVideoDurations = listOf(5, 10),
-        supportsVideo = true,
-    )
-
-internal val previewPickerAssets =
-    StudioCapablePresetsUi(
-        mediaAssets =
-            listOf(
-                StudioModelOptionUi("fal-1", "Fal Aura", "Image", StudioOverrideKind.MEDIA_PROVIDER, "Fal Aura"),
-                StudioModelOptionUi("fal-2", "Fal Flux", "Image", StudioOverrideKind.MEDIA_PROVIDER, "Fal Flux"),
-            ),
-    )
