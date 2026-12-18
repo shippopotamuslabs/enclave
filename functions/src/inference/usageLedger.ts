@@ -2,25 +2,14 @@ import { logger } from 'firebase-functions';
 
 /**
  * ENC-741: reserve/settle usage ledger for the Provided inference proxy.
- *
- * Money is integer micro-USD everywhere in Firestore (1 USD = 1_000_000
- * micro-USD). The two helpers below are the only USD<->micro conversion
- * points: `usdToMicro` rounds half-up (settle actuals) and
- * `usdToMicroCeil` rounds up (estimates).
- *
- * Layout per user and allowance period:
- * - summary: users/{uid}/usage/{periodKey}
- * - holds:   users/{uid}/usage/{periodKey}/holds/{reservationId}
- * - entries: users/{uid}/usage/{periodKey}/ledger/{reservationId}
- *   (doc id == reservationId, which is what makes settle idempotent).
- *
- * The summary is one unified tokens+compute pool:
- * remaining = allowance - (settledTokens + settledCompute)
- *             - (reservedTokens + reservedCompute).
- * Every mutating op is a single transaction over {summary, hold, ledger},
- * written once in `createUsageLedgerRepository` over a `LedgerStore`;
- * `usageLedgerFirestore.ts` is the Firestore adapter and the in-memory
- * adapter below serves tests.
+ * Money is integer micro-USD (1 USD = 1_000_000 micro); `usdToMicro`
+ * rounds half-up (settle actuals), `usdToMicroCeil` rounds up (estimates).
+ * Layout: summary users/{uid}/usage/{periodKey}; holds and ledger entries
+ * below it keyed by reservationId (entry doc id == reservationId makes
+ * settle idempotent). One unified tokens+compute pool. Every mutating op
+ * is one transaction over {summary, hold, ledger}, orchestrated once in
+ * `createUsageLedgerRepository` over a `LedgerStore` (Firestore adapter in
+ * `usageLedgerFirestore.ts`; in-memory adapter below for tests).
  */
 export const MICRO_USD_PER_USD = 1_000_000;
 
@@ -154,16 +143,8 @@ export interface UsageLedgerRepository {
     settle(input: SettleUsageInput): Promise<SettleUsageResult>;
     release(input: ReleaseUsageInput): Promise<ReleaseUsageResult>;
     getSummary(uid: string, periodKey: string): Promise<UsageSummary | undefined>;
-    getHold(
-        uid: string,
-        periodKey: string,
-        reservationId: string,
-    ): Promise<UsageHold | undefined>;
-    getEntry(
-        uid: string,
-        periodKey: string,
-        reservationId: string,
-    ): Promise<LedgerEntry | undefined>;
+    getHold(uid: string, periodKey: string, reservationId: string): Promise<UsageHold | undefined>;
+    getEntry(uid: string, periodKey: string, reservationId: string): Promise<LedgerEntry | undefined>;
     listExpiredHolds(nowMs: number, limit: number): Promise<ExpiredUsageHold[]>;
 }
 
@@ -176,30 +157,12 @@ export interface UsageLedgerRepository {
  */
 export interface LedgerTx {
     getSummary(uid: string, periodKey: string): Promise<UsageSummary | undefined>;
-    getHold(
-        uid: string,
-        periodKey: string,
-        reservationId: string,
-    ): Promise<UsageHold | undefined>;
-    getEntry(
-        uid: string,
-        periodKey: string,
-        reservationId: string,
-    ): Promise<LedgerEntry | undefined>;
+    getHold(uid: string, periodKey: string, reservationId: string): Promise<UsageHold | undefined>;
+    getEntry(uid: string, periodKey: string, reservationId: string): Promise<LedgerEntry | undefined>;
     setSummary(uid: string, periodKey: string, summary: UsageSummary): Promise<void>;
-    setHold(
-        uid: string,
-        periodKey: string,
-        reservationId: string,
-        hold: UsageHold,
-    ): Promise<void>;
+    setHold(uid: string, periodKey: string, reservationId: string, hold: UsageHold): Promise<void>;
     deleteHold(uid: string, periodKey: string, reservationId: string): Promise<void>;
-    setEntry(
-        uid: string,
-        periodKey: string,
-        reservationId: string,
-        entry: LedgerEntry,
-    ): Promise<void>;
+    setEntry(uid: string, periodKey: string, reservationId: string, entry: LedgerEntry): Promise<void>;
 }
 
 /** Storage port under the shared repository orchestration. */

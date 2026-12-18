@@ -75,37 +75,10 @@ function parseEntry(
     };
     assignIfDefined(entry, 'model', typeof data.model === 'string' ? data.model : undefined);
     assignIfDefined(entry, 'note', typeof data.note === 'string' ? data.note : undefined);
-    assignIfDefined(
-        entry,
-        'inputTokens',
-        typeof data.inputTokens === 'number' ? data.inputTokens : undefined,
-    );
-    assignIfDefined(
-        entry,
-        'outputTokens',
-        typeof data.outputTokens === 'number' ? data.outputTokens : undefined,
-    );
-    assignIfDefined(
-        entry,
-        'reasoningTokens',
-        typeof data.reasoningTokens === 'number' ? data.reasoningTokens : undefined,
-    );
+    assignIfDefined(entry, 'inputTokens', typeof data.inputTokens === 'number' ? data.inputTokens : undefined);
+    assignIfDefined(entry, 'outputTokens', typeof data.outputTokens === 'number' ? data.outputTokens : undefined);
+    assignIfDefined(entry, 'reasoningTokens', typeof data.reasoningTokens === 'number' ? data.reasoningTokens : undefined);
     return entry;
-}
-
-/**
- * Existing-but-unparseable entry docs still count as settled (never settle
- * twice); this stub is only the best-effort return value for that case.
- */
-function unparseableEntryStub(reservationId: string): LedgerEntry {
-    return {
-        kind: 'tokens',
-        costMicroUsd: 0,
-        reservedMicroUsd: 0,
-        status: 'completed',
-        createdAtMillis: 0,
-        reservationId,
-    };
 }
 
 function createFirestoreLedgerStore(db: admin.firestore.Firestore): LedgerStore {
@@ -132,7 +105,12 @@ function createFirestoreLedgerStore(db: admin.firestore.Firestore): LedgerStore 
                         if (!snap.exists) {
                             return undefined;
                         }
-                        return parseEntry(snap.data(), reservationId) ?? unparseableEntryStub(reservationId);
+                        // Existing-but-unparseable entries still count as settled
+                        // (never settle twice); the stub is a best-effort return.
+                        return parseEntry(snap.data(), reservationId) ?? {
+                            kind: 'tokens', costMicroUsd: 0, reservedMicroUsd: 0,
+                            status: 'completed', createdAtMillis: 0, reservationId,
+                        };
                     },
                     async setSummary(uid, periodKey, summary) {
                         tx.set(summaryRef(uid, periodKey), summary);
