@@ -1,10 +1,15 @@
 /**
  * Shared gate helpers for Gen2 `onRequest` HTTP proxies (otelProxy,
- * inferenceProxy): Bearer-token parsing, raw-body extraction, HttpsError
- * code reading, and the verify → entitle → rate-limit sequence. Each proxy
- * maps the gate outcome to its own response vocabulary; observable
- * per-proxy check order is preserved by running structural validation
- * before this gate.
+ * inferenceProxy, cacGateway): Bearer-token parsing, raw-body extraction,
+ * HttpsError code reading, and the verify → entitle → rate-limit
+ * sequence. Each proxy maps the gate outcome to its own response
+ * vocabulary; observable per-proxy check order is preserved by running
+ * structural validation before this gate.
+ *
+ * This module also carries the shared transport contract for those
+ * proxies — the HttpProxyRequestLike/HttpProxyResponseLike shapes and
+ * the generic sendError — so each proxy keeps only its own error-code
+ * vocabulary in its contract module instead of copying the shapes.
  */
 
 export function parseBearerToken(authorization: string | undefined): string | null {
@@ -38,6 +43,49 @@ export function rawBodyFromRequest(req: { rawBody?: unknown; body?: unknown }): 
 
 export function httpErrorCode(error: unknown): string | undefined {
     return (error as { code?: string } | null | undefined)?.code;
+}
+
+/**
+ * The request shape every Gen2 HTTP proxy handler consumes: the subset
+ * of the Express request the handlers and their tests rely on. Proxy
+ * contracts narrow nothing here; per-proxy differences live in headers
+ * and query handling inside each handler.
+ */
+export interface HttpProxyRequestLike {
+    method?: string;
+    headers: Record<string, string | string[] | undefined>;
+    query?: Record<string, unknown>;
+    body?: unknown;
+    rawBody?: unknown;
+}
+
+/** The response shape paired with HttpProxyRequestLike. */
+export interface HttpProxyResponseLike {
+    status(code: number): HttpProxyResponseLike;
+    json(body: unknown): void;
+    writeHead(status: number, headers: Record<string, string>): void;
+    write(chunk: Uint8Array | string): boolean;
+    end(): void;
+    on(event: string, listener: (...args: unknown[]) => void): void;
+    headersSent: boolean;
+}
+
+/**
+ * Sends the frozen proxy error body `{error:{code,message}}` unless the
+ * response has already started. Each proxy passes a code from its own
+ * contract vocabulary; the vocabulary stays per-proxy, the shape and
+ * the headersSent guard are shared here.
+ */
+export function sendError(
+    res: HttpProxyResponseLike,
+    status: number,
+    code: string,
+    message: string,
+): void {
+    if (res.headersSent) {
+        return;
+    }
+    res.status(status).json({ error: { code, message } });
 }
 
 export type HttpProxyGateRejectionCode =
