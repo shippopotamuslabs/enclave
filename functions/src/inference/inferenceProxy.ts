@@ -87,7 +87,6 @@ export interface InferenceProxyRequestLike {
     headers: { authorization?: string | string[] };
     body?: unknown;
     rawBody?: unknown;
-    on?: (event: string, listener: (...args: unknown[]) => void) => void;
 }
 
 export interface InferenceProxyResponseLike {
@@ -321,8 +320,11 @@ export async function handleInferenceProxyRequest(
             controller.abort();
         }
     };
-    req.on?.('close', onDisconnect);
-    req.on?.('error', onDisconnect);
+    // Response close only: on Gen2/Express, req "close" can fire as soon as
+    // the JSON body is consumed (Firebase pre-parses it), which would abort
+    // every streaming request at start. res "close" is the reliable
+    // client-gone signal; streamCompleted/usageFired guards make the
+    // post-end close harmless.
     res.on?.('close', onDisconnect);
     res.on?.('error', onDisconnect);
 

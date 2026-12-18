@@ -495,6 +495,61 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(res.ended).to.equal(true);
         });
 
+        it('ignores request close mid-stream: upstream completes and fires onUsage once (completed)', async () => {
+            // Regression: on Gen2/Express req "close" fires when the
+            // pre-parsed JSON body is consumed, so it must not abort.
+            const encoder = new TextEncoder();
+            const usage = { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 };
+            let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
+            const stream = new ReadableStream<Uint8Array>({
+                start(controller) {
+                    streamController = controller;
+                    controller.enqueue(
+                        encoder.encode('data: {"choices":[{"delta":{"content":"he"}}],"usage":null}\n\n'),
+                    );
+                },
+            });
+            const { deps, usageEvents } = makeDeps({}, []);
+            const signals: AbortSignal[] = [];
+            deps.upstreamFetch = (async (_url: unknown, init?: unknown) => {
+                const signal = (init as { signal?: AbortSignal }).signal;
+                if (signal) {
+                    signals.push(signal);
+                }
+                return new Response(stream, { status: 200 });
+            }) as unknown as typeof fetch;
+
+            const req = makeRequest({
+                body: {
+                    model: VALID_MODEL,
+                    messages: [{ role: 'user', content: 'hi' }],
+                    stream: true,
+                },
+            });
+            const res = new FakeResponse();
+            const pending = handleInferenceProxyRequest(
+                req as unknown as InferenceProxyRequestLike,
+                res as unknown as InferenceProxyResponseLike,
+                deps,
+            );
+            await waitFor(() => res.chunks.length === 1);
+            req.emit('close');
+            expect(signals).to.have.lengthOf(1);
+            expect(signals[0].aborted).to.equal(false);
+            streamController?.enqueue(
+                encoder.encode(`data: {"choices":[],"usage":${JSON.stringify(usage)}}\n\n`),
+            );
+            streamController?.enqueue(encoder.encode('data: [DONE]\n\n'));
+            streamController?.close();
+            await pending;
+            expect(signals[0].aborted).to.equal(false);
+            expect(res.bodyText()).to.include('"content":"he"');
+            expect(res.ended).to.equal(true);
+            expect(usageEvents).to.have.lengthOf(1);
+            expect(usageEvents[0].outcome).to.equal('completed');
+            expect(usageEvents[0].usage).to.deep.equal(usage);
+        });
+
         it('treats a mid-flight upstream stream error as aborted with usage captured so far', async () => {
             const encoder = new TextEncoder();
             const usage = { prompt_tokens: 2, completion_tokens: 1, total_tokens: 3 };
