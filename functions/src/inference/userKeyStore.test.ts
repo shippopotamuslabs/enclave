@@ -9,20 +9,10 @@ import {
     openRouterUserSecretId,
     parseOpenRouterUserSecretId,
     SECRET_ACCESSOR_ROLE,
+    SecretIamPolicy,
 } from './userKeyStore';
 
-interface FakeIamBinding {
-    role?: string | null;
-    members?: string[] | null;
-}
-
-interface FakeIamPolicy {
-    bindings?: FakeIamBinding[] | null;
-    etag?: string | null;
-    version?: number | null;
-}
-
-function copyPolicy(policy: FakeIamPolicy): FakeIamPolicy {
+function copyPolicy(policy: SecretIamPolicy): SecretIamPolicy {
     return {
         ...policy,
         bindings: (policy.bindings ?? []).map((binding) => ({
@@ -81,18 +71,19 @@ class FakeSecretManagerClient {
     }
 
     failCreateAlreadyExists = false;
-    policyOnCreate: FakeIamPolicy | undefined;
+    policyOnCreate: SecretIamPolicy | undefined;
     failGetIamPolicy = false;
     failSetIamPolicy = false;
+    abortedSetFailuresRemaining = 0;
     getIamPolicyCalls: string[] = [];
-    setIamPolicyCalls: { resource: string; policy: FakeIamPolicy }[] = [];
-    private readonly policies = new Map<string, FakeIamPolicy>();
+    setIamPolicyCalls: { resource: string; policy: SecretIamPolicy }[] = [];
+    private readonly policies = new Map<string, SecretIamPolicy>();
 
-    policyFor(name: string): FakeIamPolicy {
+    policyFor(name: string): SecretIamPolicy {
         return copyPolicy(this.policies.get(name) ?? { bindings: [] });
     }
 
-    async getIamPolicy(request: { resource: string }): Promise<[FakeIamPolicy]> {
+    async getIamPolicy(request: { resource: string }): Promise<[SecretIamPolicy]> {
         this.getIamPolicyCalls.push(request.resource);
         if (this.failGetIamPolicy) {
             throw Object.assign(new Error('getIamPolicy failed'), { code: 13 });
@@ -105,12 +96,16 @@ class FakeSecretManagerClient {
 
     async setIamPolicy(request: {
         resource: string;
-        policy: FakeIamPolicy;
-    }): Promise<[FakeIamPolicy]> {
+        policy: SecretIamPolicy;
+    }): Promise<[SecretIamPolicy]> {
         this.setIamPolicyCalls.push({
             resource: request.resource,
             policy: copyPolicy(request.policy),
         });
+        if (this.abortedSetFailuresRemaining > 0) {
+            this.abortedSetFailuresRemaining -= 1;
+            throw Object.assign(new Error('etag mismatch'), { code: 10 });
+        }
         if (this.failSetIamPolicy) {
             throw Object.assign(new Error('setIamPolicy failed'), { code: 13 });
         }
@@ -256,7 +251,8 @@ describe('createSecretManagerUserKeyStore', () => {
         await store.put('alice', 'hash_1', 'sk-or-raw-1');
 
         const name = 'projects/test-project/secrets/openrouter-key-alice-hash_1';
-        expect(client.getIamPolicyCalls).to.deep.equal([name]);
+        // One probe (secret does not exist yet) plus the post-create ensure.
+        expect(client.getIamPolicyCalls).to.deep.equal([name, name]);
         expect(client.setIamPolicyCalls).to.have.lengthOf(1);
         expect(client.setIamPolicyCalls[0].resource).to.equal(name);
         expect(client.setIamPolicyCalls[0].policy.etag).to.equal('etag-1');
@@ -288,12 +284,12 @@ describe('createSecretManagerUserKeyStore', () => {
 
         await store.put('alice', 'hash_1', 'sk-or-raw-1');
 
-        expect(client.getIamPolicyCalls).to.have.lengthOf(1);
+        expect(client.getIamPolicyCalls).to.have.lengthOf(2);
         expect(client.setIamPolicyCalls).to.deep.equal([]);
         expect(await store.get('alice', 'hash_1')).to.equal('sk-or-raw-1');
     });
 
-    it('does not re-add or clobber the binding on the existing-secret path', async () => {
+    it('checks but does not re-add or clobber the binding on the existing-secret path', async () => {
         const client = new FakeSecretManagerClient();
         const store = createSecretManagerUserKeyStore({ projectId: 'test-project', client: client as never });
         await store.put('alice', 'hash_1', 'sk-or-raw-1');
@@ -303,7 +299,10 @@ describe('createSecretManagerUserKeyStore', () => {
 
         await store.put('alice', 'hash_1', 'sk-or-raw-2');
 
-        expect(client.getIamPolicyCalls).to.have.lengthOf(1);
+        // The second put re-checks the policy (so an unbound leftover would
+        // self-heal) but, finding the binding present, never re-sets it.
+        // (First put: one probe plus the post-create ensure = 2 gets.)
+        expect(client.getIamPolicyCalls).to.have.lengthOf(3);
         expect(client.setIamPolicyCalls).to.have.lengthOf(1);
         expect(
             client.policyFor('projects/test-project/secrets/openrouter-key-alice-hash_1'),
@@ -311,19 +310,50 @@ describe('createSecretManagerUserKeyStore', () => {
         expect(await store.get('alice', 'hash_1')).to.equal('sk-or-raw-2');
     });
 
-    it('does not add a binding when create loses the already-exists race', async () => {
+    it('heals a pre-existing secret that is missing the binding', async () => {
+        const client = new FakeSecretManagerClient();
+        const store = createSecretManagerUserKeyStore({ projectId: 'test-project', client: client as never });
+        await store.put('alice', 'hash_1', 'sk-or-raw-1');
+        // Simulate a secret created before the binding existed: strip it.
+        const name = 'projects/test-project/secrets/openrouter-key-alice-hash_1';
+        await client.setIamPolicy({ resource: name, policy: { bindings: [] } });
+        const setsBefore = client.setIamPolicyCalls.length;
+
+        await store.put('alice', 'hash_1', 'sk-or-raw-2');
+
+        expect(client.setIamPolicyCalls.length).to.equal(setsBefore + 1);
+        expect(client.policyFor(name).bindings).to.deep.equal([
+            { role: SECRET_ACCESSOR_ROLE, members: [INFERENCE_PROXY_ACCESSOR_MEMBER] },
+        ]);
+        expect(await store.get('alice', 'hash_1')).to.equal('sk-or-raw-2');
+    });
+
+    it('ensures the binding before adding a version when create loses the already-exists race', async () => {
         const client = new FakeSecretManagerClient();
         client.failCreateAlreadyExists = true;
         const store = createSecretManagerUserKeyStore({ projectId: 'test-project', client: client as never });
 
         await store.put('alice', 'hash_1', 'sk-or-raw-1');
 
-        expect(client.getIamPolicyCalls).to.deep.equal([]);
-        expect(client.setIamPolicyCalls).to.deep.equal([]);
+        const name = 'projects/test-project/secrets/openrouter-key-alice-hash_1';
+        expect(client.policyFor(name).bindings).to.deep.equal([
+            { role: SECRET_ACCESSOR_ROLE, members: [INFERENCE_PROXY_ACCESSOR_MEMBER] },
+        ]);
         expect(await store.get('alice', 'hash_1')).to.equal('sk-or-raw-1');
     });
 
-    it('fails the put and removes the empty secret when the binding call fails', async () => {
+    it('retries the policy merge on an etag conflict (ABORTED)', async () => {
+        const client = new FakeSecretManagerClient();
+        client.abortedSetFailuresRemaining = 1;
+        const store = createSecretManagerUserKeyStore({ projectId: 'test-project', client: client as never });
+
+        await store.put('alice', 'hash_1', 'sk-or-raw-1');
+
+        expect(client.setIamPolicyCalls).to.have.lengthOf(2);
+        expect(await store.get('alice', 'hash_1')).to.equal('sk-or-raw-1');
+    });
+
+    it('fails the put without a version when the binding call fails, and a retry self-heals', async () => {
         const client = new FakeSecretManagerClient();
         client.failSetIamPolicy = true;
         const store = createSecretManagerUserKeyStore({ projectId: 'test-project', client: client as never });
@@ -337,32 +367,39 @@ describe('createSecretManagerUserKeyStore', () => {
 
         expect(caught).to.be.an('error');
         expect((caught as Error).message).to.equal('setIamPolicy failed');
-        // No version was ever added, so no key is live without its binding,
-        // and the empty secret was cleaned up so a retry recreates it.
+        // No version was ever added, so no key is live without its binding.
+        // The empty secret is NOT deleted (Secret Manager soft-deletes
+        // reserve the id for 30 days); a retry heals it in place instead.
         expect(client.added).to.deep.equal([]);
-        expect(client.deleted).to.deep.equal([
-            'projects/test-project/secrets/openrouter-key-alice-hash_1',
-        ]);
+        expect(client.deleted).to.deep.equal([]);
         expect(await store.get('alice', 'hash_1')).to.equal(undefined);
+
+        client.failSetIamPolicy = false;
+        await store.put('alice', 'hash_1', 'sk-or-raw-1');
+
+        const name = 'projects/test-project/secrets/openrouter-key-alice-hash_1';
+        expect(client.policyFor(name).bindings).to.deep.equal([
+            { role: SECRET_ACCESSOR_ROLE, members: [INFERENCE_PROXY_ACCESSOR_MEMBER] },
+        ]);
+        expect(await store.get('alice', 'hash_1')).to.equal('sk-or-raw-1');
     });
 
-    it('fails the put when getIamPolicy fails on the create path', async () => {
+    it('fails the put when getIamPolicy fails on an existing secret', async () => {
         const client = new FakeSecretManagerClient();
-        client.failGetIamPolicy = true;
         const store = createSecretManagerUserKeyStore({ projectId: 'test-project', client: client as never });
+        await store.put('alice', 'hash_1', 'sk-or-raw-1');
+        client.failGetIamPolicy = true;
 
         let caught: unknown;
         try {
-            await store.put('alice', 'hash_1', 'sk-or-raw-1');
+            await store.put('alice', 'hash_1', 'sk-or-raw-2');
         } catch (error) {
             caught = error;
         }
 
         expect((caught as Error | undefined)?.message).to.equal('getIamPolicy failed');
-        expect(client.added).to.deep.equal([]);
-        expect(client.deleted).to.deep.equal([
-            'projects/test-project/secrets/openrouter-key-alice-hash_1',
-        ]);
+        expect(client.added).to.have.lengthOf(1);
+        expect(client.deleted).to.deep.equal([]);
     });
 
     it('delete targets only the addressed hash and tolerates a missing secret', async () => {

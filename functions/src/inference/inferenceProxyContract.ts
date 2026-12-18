@@ -1,3 +1,11 @@
+/**
+ * The inference proxy's dedicated service account (ENC-1038): the single
+ * definition of this identity. inferenceProxy.ts runs as it, and
+ * userKeyStore.ts grants it per-secret accessor bindings.
+ */
+export const INFERENCE_PROXY_SERVICE_ACCOUNT =
+    'enclave-inference-proxy@enclave-497101.iam.gserviceaccount.com';
+
 // Frozen error vocabulary: every non-2xx body is exactly {error:{code,message}}.
 // allowance_exhausted (402) is emitted by the ENC-741 usage meter reserve.
 export const INFERENCE_PROXY_ERROR_CODES = [
