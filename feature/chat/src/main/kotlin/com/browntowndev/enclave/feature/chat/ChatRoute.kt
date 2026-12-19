@@ -7,16 +7,25 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.window.Dialog
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.cac.GITHUB_INSTALLATIONS_URL
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
+import com.browntowndev.enclave.core.ui.cac.ProviderAuthCard
+import com.browntowndev.enclave.core.ui.cac.ProviderAuthCardActions
+import com.browntowndev.enclave.core.ui.cac.ProviderAuthCardCopy
+import com.browntowndev.enclave.core.ui.cac.ProviderAuthCardUiState
 import com.browntowndev.enclave.core.ui.cac.openGitHubUrl
 import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackActions
@@ -110,6 +119,57 @@ fun ChatRoute(
                 )
             },
         )
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val hasProviderAuthCard = uiState.cacSession.providerAuthCard != null
+    DisposableEffect(lifecycleOwner, hasProviderAuthCard) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME && hasProviderAuthCard) {
+                    viewModel.onProviderAuthResume()
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    uiState.cacSession.providerAuthCard?.let { authCard ->
+        val cardState =
+            if (authCard is ProviderAuthCardUiState.Failed && authCard.message.isBlank()) {
+                authCard.copy(message = stringResource(R.string.provider_auth_github_failed))
+            } else {
+                authCard
+            }
+        Dialog(onDismissRequest = viewModel::onProviderAuthCancel) {
+            ProviderAuthCard(
+                state = cardState,
+                copy =
+                    ProviderAuthCardCopy(
+                        title = stringResource(R.string.provider_auth_github_title),
+                        waitingBody = stringResource(R.string.provider_auth_github_waiting),
+                        waitingBrowserBody = stringResource(R.string.provider_auth_github_waiting_browser),
+                        connectAction = stringResource(R.string.provider_auth_github_connect),
+                        retryAction = stringResource(R.string.provider_auth_github_retry),
+                        cancelAction = stringResource(R.string.provider_auth_github_cancel),
+                        continueAction = stringResource(R.string.provider_auth_github_continue),
+                        connectedSummary = { login, count ->
+                            resources.getString(R.string.provider_auth_github_connected, login, count)
+                        },
+                    ),
+                actions =
+                    ProviderAuthCardActions(
+                        onConnect = {
+                            viewModel.onProviderAuthConnectClick { url ->
+                                openGitHubUrl(context, url, viewModel::onProviderAuthBrowserOpenFailed)
+                            }
+                        },
+                        onRetry = viewModel::onProviderAuthRetry,
+                        onCancel = viewModel::onProviderAuthCancel,
+                        onContinue = viewModel::onProviderAuthContinue,
+                    ),
+            )
+        }
     }
 
     uiState.pendingOutboundToolConfirmation?.let { pending ->
