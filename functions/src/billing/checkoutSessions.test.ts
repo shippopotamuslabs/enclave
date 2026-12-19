@@ -22,8 +22,8 @@ import {
     createPortalSession,
     runCreateCheckoutSession,
     runCreatePortalSession,
-    stripeSecretKey,
 } from './checkoutSessions';
+import { stripeSecretKey } from './stripeSecrets';
 
 const FAKE_SECRET = 'sk_test_fake_secret_value';
 const CHECKOUT_URL = 'https://checkout.stripe.test/session-1';

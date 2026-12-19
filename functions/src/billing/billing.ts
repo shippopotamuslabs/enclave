@@ -46,8 +46,10 @@ export class InMemoryBillingRepository implements BillingRepository {
     entitlements = new Map<string, Record<string, unknown>>();
     mappings = new Map<string, { uid: string; updatedAt: number }>();
     accountDeletions = new Map<string, number>();
+    writes = 0;
 
     async writeStripeEntitlement(uid: string, doc: StripeEntitlementWrite): Promise<void> {
+        this.writes += 1;
         const previous = this.entitlements.get(uid) ?? {};
         const merged: Record<string, unknown> = { ...previous, ...doc };
         if (doc.stripePriceId === undefined) {
@@ -64,6 +66,7 @@ export class InMemoryBillingRepository implements BillingRepository {
         uid: string,
         nowMs: number,
     ): Promise<void> {
+        this.writes += 1;
         this.mappings.set(customerId, { uid, updatedAt: nowMs });
     }
 
@@ -77,6 +80,7 @@ export class InMemoryBillingRepository implements BillingRepository {
     }
 
     async deleteCustomerMappingsByUid(uid: string): Promise<void> {
+        this.writes += 1;
         for (const [customerId, mapping] of this.mappings) {
             if (mapping.uid === uid) {
                 this.mappings.delete(customerId);
@@ -85,6 +89,7 @@ export class InMemoryBillingRepository implements BillingRepository {
     }
 
     async markAccountDeleted(uid: string, nowMs: number): Promise<void> {
+        this.writes += 1;
         this.accountDeletions.set(uid, nowMs);
     }
 

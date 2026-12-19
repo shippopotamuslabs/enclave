@@ -9,7 +9,7 @@ export {
     handleSyncEntityWriteTrigger,
 } from './syncEventFeed';
 export { backfillSyncFeedCallable } from './syncBackfillCallable';
-export { stripeWebhook } from './billing/stripeWebhook';
+export { stripeWebhook } from './billing/stripeWebhookFunction';
 export { createCheckoutSession, createPortalSession } from './billing/checkoutSessions';
 export { resolveGemmaDownloadUrl } from './models/gemmaDownloadUrl';
 export { deleteUserAccount } from './deleteUserAccount';

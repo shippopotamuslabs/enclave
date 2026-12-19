@@ -1,4 +1,3 @@
-import { defineSecret } from 'firebase-functions/params';
 import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
 import { CORE_FUNCTIONS_SERVICE_ACCOUNT } from '../coreFunctionsRuntime';
 import {
@@ -19,6 +18,7 @@ import {
     PortalConfig,
     StripeClient,
 } from './billing';
+import { stripeSecretKey } from './stripeSecrets';
 
 function readCheckoutConfig(): CheckoutConfig {
     return {
@@ -43,8 +43,6 @@ function requireStripeSecretKeyValue(raw: string): string {
     }
     return raw;
 }
-
-export const stripeSecretKey = defineSecret('STRIPE_SECRET_KEY');
 
 export const checkoutSessionsCallOptions = {
     region: 'us-central1',
