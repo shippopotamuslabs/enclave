@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.graphics.drawable.Icon
 import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 
 /**
@@ -63,7 +64,7 @@ object ProgressNotifications {
         context: Context,
         spec: Spec,
     ): Notification =
-        if (usesProgressStyle()) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
             createFramework(context, spec)
         } else {
             createCompat(context, spec)
@@ -87,6 +88,7 @@ object ProgressNotifications {
         return scaled.coerceIn(0L, PROGRESS_MAX.toLong()).toInt()
     }
 
+    @RequiresApi(Build.VERSION_CODES.BAKLAVA)
     private fun createFramework(
         context: Context,
         spec: Spec,
