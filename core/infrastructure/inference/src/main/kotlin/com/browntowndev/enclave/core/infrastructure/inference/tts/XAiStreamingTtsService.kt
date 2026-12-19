@@ -7,9 +7,6 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import okhttp3.OkHttpClient
-import okhttp3.Response
-import okhttp3.WebSocket
-import okhttp3.WebSocketListener
 import javax.inject.Inject
 
 /**
@@ -38,7 +35,7 @@ class XAiStreamingTtsService
             callbackFlow {
                 // Build WebSocket URL with configuration parameters
                 // Use PCM format for lowest latency (no decoder overhead)
-                val webSocketUrl = XAiTtsWebSocket.buildUrl(voice = voice, codec = "pcm")
+                val webSocketUrl = XAiTtsWebSocket.buildUrl(voice = voice, codec = XAiTtsCodec.Pcm)
                 val request = XAiTtsWebSocket.buildRequest(webSocketUrl, apiKey)
 
                 // Create WebSocket with extended timeouts for TTS generation
@@ -47,98 +44,56 @@ class XAiStreamingTtsService
                 val webSocket =
                     webSocketClient.newWebSocket(
                         request,
-                        object : WebSocketListener() {
-                            override fun onOpen(
-                                webSocket: WebSocket,
-                                response: Response,
-                            ) {
+                        XAiTtsWebSocket.createListener(
+                            tag = TAG,
+                            logger = logger,
+                            onOpen = { socket ->
                                 logger.debug(TAG, "WebSocket opened for streaming TTS")
 
                                 // Send the text in chunks to the server
                                 // For simplicity, send the entire text as one delta
                                 // In the future, could chunk by sentences for even lower latency
-                                XAiTtsWebSocket.sendText(webSocket, text)
-                            }
-
-                            override fun onMessage(
-                                webSocket: WebSocket,
-                                text: String,
-                            ) {
-                                try {
-                                    val message = XAiTtsWebSocket.decodeServerMessage(text)
-                                    when (message.type) {
-                                        "audio.delta" -> {
-                                            val audioBytes =
-                                                message.delta?.let { delta ->
-                                                    try {
-                                                        java.util.Base64
-                                                            .getDecoder()
-                                                            .decode(delta)
-                                                    } catch (e: IllegalArgumentException) {
-                                                        logger.error(TAG, "Failed to decode base64 audio", e)
-                                                        null
-                                                    }
-                                                }
-                                            if (audioBytes != null && !isClosedForSend) {
-                                                trySend(TtsAudioChunk.Data(audioBytes))
-                                            }
-                                        }
-
-                                        "audio.done" -> {
-                                            logger.debug(TAG, "Audio streaming complete, trace_id: ${message.trace_id}")
-                                            if (!isClosedForSend) {
-                                                trySend(TtsAudioChunk.Done)
-                                                close()
-                                            }
-                                        }
-
-                                        "error" -> {
-                                            logger.error(TAG, "Server error: ${message.message}")
-                                            if (!isClosedForSend) {
-                                                trySend(TtsAudioChunk.Error(message.message ?: "Unknown server error"))
-                                                close()
-                                            }
-                                        }
-
-                                        else -> {
-                                            logger.debug(TAG, "Unknown message type: ${message.type}")
-                                        }
-                                    }
-                                } catch (e: Exception) {
-                                    logger.error(TAG, "Failed to parse server message", e)
-                                    if (!isClosedForSend) {
-                                        trySend(TtsAudioChunk.Error("Failed to parse server message: ${e.message}"))
-                                        close()
-                                    }
+                                XAiTtsWebSocket.sendText(socket, text)
+                            },
+                            onAudioBytes = { audioBytes ->
+                                if (!isClosedForSend) {
+                                    trySend(TtsAudioChunk.Data(audioBytes))
                                 }
-                            }
-
-                            override fun onClosing(
-                                webSocket: WebSocket,
-                                code: Int,
-                                reason: String,
-                            ) {
+                            },
+                            onDone = { message ->
+                                logger.debug(TAG, "Audio streaming complete, trace_id: ${message.trace_id}")
+                                if (!isClosedForSend) {
+                                    trySend(TtsAudioChunk.Done)
+                                    close()
+                                }
+                            },
+                            onError = { message ->
+                                logger.error(TAG, "Server error: ${message.message}")
+                                if (!isClosedForSend) {
+                                    trySend(TtsAudioChunk.Error(message.message ?: "Unknown server error"))
+                                    close()
+                                }
+                            },
+                            onParseError = { e ->
+                                if (!isClosedForSend) {
+                                    trySend(TtsAudioChunk.Error("Failed to parse server message: ${e.message}"))
+                                    close()
+                                }
+                            },
+                            onUnknownMessage = { message ->
+                                logger.debug(TAG, "Unknown message type: ${message.type}")
+                            },
+                            onClosing = { code, reason ->
                                 logger.debug(TAG, "WebSocket closing: $code - $reason")
-                                webSocket.close(code, reason)
-                            }
-
-                            override fun onClosed(
-                                webSocket: WebSocket,
-                                code: Int,
-                                reason: String,
-                            ) {
+                            },
+                            onClosed = { code, reason ->
                                 logger.debug(TAG, "WebSocket closed: $code - $reason")
                                 if (!isClosedForSend) {
                                     trySend(TtsAudioChunk.Done)
                                     close()
                                 }
-                            }
-
-                            override fun onFailure(
-                                webSocket: WebSocket,
-                                t: Throwable,
-                                response: Response?,
-                            ) {
+                            },
+                            onFailure = { t, response ->
                                 val responseInfo =
                                     response?.let { r ->
                                         val code = r.code
@@ -150,8 +105,8 @@ class XAiStreamingTtsService
                                     trySend(TtsAudioChunk.Error("WebSocket connection failed$responseInfo: ${t.message}", t))
                                     close(t)
                                 }
-                            }
-                        },
+                            },
+                        ),
                     )
 
                 // Handle cancellation

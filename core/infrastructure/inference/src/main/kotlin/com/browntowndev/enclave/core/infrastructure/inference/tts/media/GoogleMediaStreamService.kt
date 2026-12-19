@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.tts.media
 
-import com.browntowndev.enclave.core.infrastructure.inference.tts.GeminiPcmWav
+import com.browntowndev.enclave.core.infrastructure.inference.tts.GoogleTtsService
 import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.application.port.media.TtsMediaStream
 import com.browntowndev.enclave.application.port.media.TtsMediaStreamServicePort
@@ -23,7 +23,7 @@ class GoogleMediaStreamService
         private val modelsApiProvider: () -> com.google.genai.Models,
         private val logger: LocalLoggingPort,
     ) : TtsMediaStreamServicePort {
-        private val googleTtsService = GoogleTtsDelegate(modelsApiProvider)
+        private val googleTtsService = GoogleTtsService(modelsApiProvider)
 
         override suspend fun openStream(
             text: String,
@@ -55,55 +55,3 @@ class GoogleMediaStreamService
             private const val BATCH_MODE = "batch"
         }
     }
-
-/**
- * Thin delegate that wraps [com.browntowndev.enclave.core.infrastructure.inference.tts.GoogleTtsService]
- * logic. Kept as a separate class to allow the GoogleMediaStreamService to be constructed
- * without needing all of GoogleTtsService's Hilt dependencies.
- */
-private class GoogleTtsDelegate(
-    private val modelsApiProvider: () -> com.google.genai.Models,
-) {
-    suspend fun synthesizeSpeech(
-        text: String,
-        voice: String,
-        modelId: String?,
-    ): Result<ByteArray> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val resolvedVoice = if (voice.contains(":")) "Puck" else voice
-                val modelsApi = modelsApiProvider()
-                val config =
-                    com.google.genai.types.GenerateContentConfig
-                        .builder()
-                        .responseModalities(listOf("audio"))
-                        .speechConfig(
-                            com.google.genai.types.SpeechConfig
-                                .builder()
-                                .voiceConfig(
-                                    com.google.genai.types.VoiceConfig
-                                        .builder()
-                                        .prebuiltVoiceConfig(
-                                            com.google.genai.types.PrebuiltVoiceConfig
-                                                .builder()
-                                                .voiceName(resolvedVoice)
-                                                .build(),
-                                        ).build(),
-                                ).build(),
-                        ).build()
-
-                val resolvedModelId = modelId?.takeIf { it.isNotBlank() } ?: "gemini-3.1-flash-tts-preview"
-                val response = modelsApi.generateContent(resolvedModelId, text, config)
-                val candidate = response.candidates().get().get(0)
-                val content = candidate.content().get()
-                val part = content.parts().get().get(0)
-                val pcmData =
-                    part
-                        .inlineData()
-                        .get()
-                        .data()
-                        .get()
-                GeminiPcmWav.wrapPcmInWav(pcmData)
-            }
-        }
-}

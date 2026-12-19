@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.tts.media
 
+import com.browntowndev.enclave.core.infrastructure.inference.tts.XAiTtsCodec
 import com.browntowndev.enclave.core.infrastructure.inference.tts.XAiTtsWebSocket
 import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.application.port.media.TtsMediaStream
@@ -7,9 +8,6 @@ import com.browntowndev.enclave.application.port.media.TtsMediaStreamServicePort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import okhttp3.Response
-import okhttp3.WebSocket
-import okhttp3.WebSocketListener
 import java.io.IOException
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
@@ -41,7 +39,7 @@ class XAiMediaStreamService
         ): TtsMediaStream =
             withContext(Dispatchers.IO) {
                 // Use MP3 codec for ExoPlayer compatibility (no PCM config needed)
-                val webSocketUrl = XAiTtsWebSocket.buildUrl(voice = voice, codec = "mp3", bitRate = 128_000)
+                val webSocketUrl = XAiTtsWebSocket.buildUrl(voice = voice, codec = XAiTtsCodec.Mp3(bitRate = 128_000))
                 val request = XAiTtsWebSocket.buildRequest(webSocketUrl, apiKey)
 
                 // Create piped stream for ExoPlayer to read from
@@ -54,77 +52,37 @@ class XAiMediaStreamService
 
                 webSocketClient.newWebSocket(
                     request,
-                    object : WebSocketListener() {
-                        override fun onOpen(
-                            webSocket: WebSocket,
-                            response: Response,
-                        ) {
+                    XAiTtsWebSocket.createListener(
+                        tag = TAG,
+                        logger = logger,
+                        onOpen = { socket ->
                             logger.debug(TAG, "WebSocket opened for MP3 stream")
-                            XAiTtsWebSocket.sendText(webSocket, text)
-                        }
-
-                        override fun onMessage(
-                            webSocket: WebSocket,
-                            text: String,
-                        ) {
-                            try {
-                                val message = XAiTtsWebSocket.decodeServerMessage(text)
-                                when (message.type) {
-                                    "audio.delta" -> {
-                                        message.delta?.let { delta ->
-                                            try {
-                                                val audioBytes =
-                                                    java.util.Base64
-                                                        .getDecoder()
-                                                        .decode(delta)
-                                                pipedOut.write(audioBytes)
-                                                pipedOut.flush()
-                                            } catch (e: IllegalArgumentException) {
-                                                logger.error(TAG, "Failed to decode base64 audio", e)
-                                            }
-                                        }
-                                    }
-                                    "audio.done" -> {
-                                        logger.debug(TAG, "MP3 stream complete")
-                                        closeStream(pipedOut)
-                                    }
-                                    "error" -> {
-                                        streamError.set(IllegalStateException(message.message ?: "xAI stream error"))
-                                        closeStream(pipedOut)
-                                    }
-                                }
-                            } catch (e: Exception) {
-                                logger.error(TAG, "Failed to parse server message", e)
-                                streamError.set(e)
-                                closeStream(pipedOut)
-                            }
-                        }
-
-                        override fun onClosing(
-                            webSocket: WebSocket,
-                            code: Int,
-                            reason: String,
-                        ) {
-                            webSocket.close(code, reason)
-                        }
-
-                        override fun onClosed(
-                            webSocket: WebSocket,
-                            code: Int,
-                            reason: String,
-                        ) {
+                            XAiTtsWebSocket.sendText(socket, text)
+                        },
+                        onAudioBytes = { audioBytes ->
+                            pipedOut.write(audioBytes)
+                            pipedOut.flush()
+                        },
+                        onDone = {
+                            logger.debug(TAG, "MP3 stream complete")
                             closeStream(pipedOut)
-                        }
-
-                        override fun onFailure(
-                            webSocket: WebSocket,
-                            t: Throwable,
-                            response: Response?,
-                        ) {
+                        },
+                        onError = { message ->
+                            streamError.set(IllegalStateException(message.message ?: "xAI stream error"))
+                            closeStream(pipedOut)
+                        },
+                        onParseError = { e ->
+                            streamError.set(e)
+                            closeStream(pipedOut)
+                        },
+                        onClosed = { _, _ ->
+                            closeStream(pipedOut)
+                        },
+                        onFailure = { t, _ ->
                             streamError.set(t)
                             closeStream(pipedOut)
-                        }
-                    },
+                        },
+                    ),
                 )
 
                 TtsMediaStream(

@@ -1,11 +1,15 @@
 package com.browntowndev.enclave.core.infrastructure.inference.tts
 
+import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 import java.net.URLEncoder
+import java.util.Base64
 import java.util.concurrent.TimeUnit
 
 /** Client-to-server message for the xAI WebSocket TTS protocol (ENC-792: shared copy). */
@@ -25,11 +29,32 @@ internal data class XAiTtsServerMessage(
 )
 
 /**
+ * Typed xAI TTS codec variants (ENC-792): the only valid protocol shapes.
+ * Streaming is PCM with no bit rate; media is MP3 with a bit rate. Invalid
+ * combinations (PCM with a bit rate, MP3 without one) are unrepresentable.
+ */
+internal sealed interface XAiTtsCodec {
+    val codecName: String
+    val bitRate: Int?
+
+    data object Pcm : XAiTtsCodec {
+        override val codecName: String = "pcm"
+        override val bitRate: Int? = null
+    }
+
+    data class Mp3(
+        override val bitRate: Int = 128_000,
+    ) : XAiTtsCodec {
+        override val codecName: String = "mp3"
+    }
+}
+
+/**
  * Shared xAI WebSocket TTS framing (ENC-792): URL, Authorization request,
- * client timeouts, Json config, and the text.delta / text.done sequence.
- * Call sites differ only in codec parameters, kept explicit here:
- * streaming is codec=pcm with no bit_rate; media is codec=mp3, bit_rate=128000.
- * Audio-delta handling stays in each service (Flow chunks vs piped stream).
+ * client timeouts, Json config, the text.delta / text.done sequence, and
+ * the server-message listener skeleton. Call sites differ only in the
+ * typed codec variant and in their audio sink / error propagation, which
+ * they supply to [createListener] as callbacks.
  */
 internal object XAiTtsWebSocket {
     val json =
@@ -40,8 +65,7 @@ internal object XAiTtsWebSocket {
 
     fun buildUrl(
         voice: String,
-        codec: String,
-        bitRate: Int? = null,
+        codec: XAiTtsCodec,
     ): String =
         buildString {
             append("wss://api.x.ai/v1/tts")
@@ -49,9 +73,9 @@ internal object XAiTtsWebSocket {
             append("&voice=")
             append(URLEncoder.encode(voice, "UTF-8"))
             append("&codec=")
-            append(codec)
+            append(codec.codecName)
             append("&sample_rate=24000")
-            if (bitRate != null) {
+            codec.bitRate?.let { bitRate ->
                 append("&bit_rate=")
                 append(bitRate)
             }
@@ -98,4 +122,90 @@ internal object XAiTtsWebSocket {
 
     fun decodeServerMessage(text: String): XAiTtsServerMessage =
         json.decodeFromString(XAiTtsServerMessage.serializer(), text)
+
+    /**
+     * Shared server-message listener skeleton: decodes each server message,
+     * dispatches on its type, base64-decodes audio deltas (a failed decode
+     * is logged and dropped), and closes the socket on onClosing. Services
+     * supply only their sink-specific callbacks: [onAudioBytes] receives the
+     * decoded bytes, [onDone] / [onError] handle completion and server
+     * errors, and [onParseError] handles an undecodable server message.
+     * [onOpen], [onUnknownMessage], [onClosing], [onClosed], and [onFailure]
+     * keep each service's existing logging and lifecycle behavior.
+     */
+    fun createListener(
+        tag: String,
+        logger: LocalLoggingPort,
+        onAudioBytes: (ByteArray) -> Unit,
+        onDone: (XAiTtsServerMessage) -> Unit,
+        onError: (XAiTtsServerMessage) -> Unit,
+        onParseError: (Exception) -> Unit,
+        onOpen: (WebSocket) -> Unit = {},
+        onUnknownMessage: (XAiTtsServerMessage) -> Unit = {},
+        onClosing: (Int, String) -> Unit = { _, _ -> },
+        onClosed: (Int, String) -> Unit = { _, _ -> },
+        onFailure: (Throwable, Response?) -> Unit = { _, _ -> },
+    ): WebSocketListener =
+        object : WebSocketListener() {
+            override fun onOpen(
+                webSocket: WebSocket,
+                response: Response,
+            ) {
+                onOpen(webSocket)
+            }
+
+            override fun onMessage(
+                webSocket: WebSocket,
+                text: String,
+            ) {
+                try {
+                    val message = decodeServerMessage(text)
+                    when (message.type) {
+                        "audio.delta" -> {
+                            message.delta?.let { delta ->
+                                try {
+                                    onAudioBytes(Base64.getDecoder().decode(delta))
+                                } catch (e: IllegalArgumentException) {
+                                    logger.error(tag, "Failed to decode base64 audio", e)
+                                }
+                            }
+                        }
+
+                        "audio.done" -> onDone(message)
+
+                        "error" -> onError(message)
+
+                        else -> onUnknownMessage(message)
+                    }
+                } catch (e: Exception) {
+                    logger.error(tag, "Failed to parse server message", e)
+                    onParseError(e)
+                }
+            }
+
+            override fun onClosing(
+                webSocket: WebSocket,
+                code: Int,
+                reason: String,
+            ) {
+                onClosing(code, reason)
+                webSocket.close(code, reason)
+            }
+
+            override fun onClosed(
+                webSocket: WebSocket,
+                code: Int,
+                reason: String,
+            ) {
+                onClosed(code, reason)
+            }
+
+            override fun onFailure(
+                webSocket: WebSocket,
+                t: Throwable,
+                response: Response?,
+            ) {
+                onFailure(t, response)
+            }
+        }
 }
