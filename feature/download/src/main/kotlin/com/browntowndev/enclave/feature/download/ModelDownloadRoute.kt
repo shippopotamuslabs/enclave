@@ -8,8 +8,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
-import com.browntowndev.enclave.domain.model.download.ModelScanResult
 
 /**
  * Route host for the model download destination (ENC-891): the only
@@ -27,7 +25,7 @@ fun ModelDownloadRoute(
         hiltViewModel<DownloadViewModel, DownloadViewModel.Factory>(
             key = modelsResult?.viewModelKey() ?: "no-models-result",
             creationCallback = { factory ->
-                val safeModelsResult = modelsResult?.toDomain() ?: fallbackDownloadModelsResult()
+                val safeModelsResult = modelsResult.toDomainOrFallback()
                 factory.create(
                     safeModelsResult,
                     errorMessage,
@@ -80,16 +78,3 @@ fun ModelDownloadRoute(
             ),
     )
 }
-
-/** Empty scan result used when no models-result argument was supplied (ENC-781). */
-private fun fallbackDownloadModelsResult(): DownloadModelsResult =
-    DownloadModelsResult(
-        allModels = emptyMap(),
-        modelsToDownload = emptyList(),
-        scanResult =
-            ModelScanResult(
-                missingModels = emptyList(),
-                partialDownloads = emptyMap(),
-                allValid = true,
-            ),
-    )

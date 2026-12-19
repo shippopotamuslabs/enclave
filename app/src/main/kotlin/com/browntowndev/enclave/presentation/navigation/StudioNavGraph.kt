@@ -21,6 +21,7 @@ import com.browntowndev.enclave.feature.studio.StudioDetailScreen
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.feature.studio.FullscreenMediaSaveRoute
 import com.browntowndev.enclave.feature.studio.StudioRoute
+import com.browntowndev.enclave.feature.studio.StudioRouteArguments
 import kotlinx.serialization.json.Json
 
 fun NavGraphBuilder.studioNavGraph(
@@ -48,22 +49,25 @@ fun NavGraphBuilder.studioNavGraph(
                 onMediaClick = actions.onNavigateToStudioDetail,
                 onShowSnackbar = actions.onShowSnackbar,
                 onNavigateToSettings = actions.onNavigateToSettings,
-                editAssetId = backStackEntry.arguments?.getString("editAssetId"),
-                animateAssetId = backStackEntry.arguments?.getString("animateAssetId"),
-                animatePrompt = backStackEntry.arguments?.getString("animatePrompt"),
-                autoAnimate = backStackEntry.arguments?.getBoolean("autoAnimate") ?: false,
-                rehydrateIds =
-                    backStackEntry.arguments?.getString("rehydrateIds")
-                        ?.let { Json.decodeFromString<List<String>>(it) },
-                rehydrateUris =
-                    backStackEntry.arguments?.getString("rehydrateUris")
-                        ?.let { Json.decodeFromString<List<String>>(it) },
-                rehydrateTypes =
-                    backStackEntry.arguments?.getString("rehydrateTypes")
-                        ?.let { Json.decodeFromString<List<String>>(it) },
-                rehydratePrompts =
-                    backStackEntry.arguments?.getString("rehydratePrompts")
-                        ?.let { Json.decodeFromString<List<String>>(it) },
+                arguments =
+                    StudioRouteArguments(
+                        editAssetId = backStackEntry.arguments?.getString("editAssetId"),
+                        animateAssetId = backStackEntry.arguments?.getString("animateAssetId"),
+                        animatePrompt = backStackEntry.arguments?.getString("animatePrompt"),
+                        autoAnimate = backStackEntry.arguments?.getBoolean("autoAnimate") ?: false,
+                        rehydrateIds =
+                            backStackEntry.arguments?.getString("rehydrateIds")
+                                ?.let { Json.decodeFromString<List<String>>(it) },
+                        rehydrateUris =
+                            backStackEntry.arguments?.getString("rehydrateUris")
+                                ?.let { Json.decodeFromString<List<String>>(it) },
+                        rehydrateTypes =
+                            backStackEntry.arguments?.getString("rehydrateTypes")
+                                ?.let { Json.decodeFromString<List<String>>(it) },
+                        rehydratePrompts =
+                            backStackEntry.arguments?.getString("rehydratePrompts")
+                                ?.let { Json.decodeFromString<List<String>>(it) },
+                    ),
             )
         }
     }
