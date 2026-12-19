@@ -8,22 +8,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-
-/** Grouped GitHub section actions (ENC-1024): one holder instead of threading four callbacks. */
-@Immutable
-data class GitHubSectionActions(
-    val onConnect: () -> Unit = {},
-    val onDisconnect: () -> Unit = {},
-    val onRetry: () -> Unit = {},
-    val onOpenInstallations: () -> Unit = {},
-)
 
 @Composable
 internal fun GitHubConnectionSection(

@@ -40,6 +40,15 @@ sealed interface GitHubSectionUiState {
         val isBusy: Boolean = false) : GitHubSectionUiState
 }
 
+/** Grouped GitHub section actions (ENC-1024): one holder instead of threading four callbacks. */
+@Immutable
+data class GitHubSectionActions(
+    val onConnect: () -> Unit = {},
+    val onDisconnect: () -> Unit = {},
+    val onRetry: () -> Unit = {},
+    val onOpenInstallations: () -> Unit = {},
+)
+
 /** Signed-in gating (ENC-1017 local-only mode): the section renders only for an authenticated user. */
 internal fun gitHubSectionVisible(auth: AuthStateUi): Boolean = auth is AuthStateUi.Authenticated
 
