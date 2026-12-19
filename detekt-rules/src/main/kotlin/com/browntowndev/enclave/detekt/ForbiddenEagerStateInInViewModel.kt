@@ -260,14 +260,9 @@ class ForbiddenEagerStateInInViewModel(config: Config) : Rule(config) {
         const val RULE_ID = "ForbiddenEagerStateInInViewModel"
 
         /**
-         * Pre-existing `Eagerly` usages on `main` tracked as debt.
-         * Remove `SettingsViewModel.kt` once ENC-886 (PR #439) merges.
+         * Pre-existing `Eagerly` usages tracked as debt. Empty since
+         * ENC-892: every ViewModel now uses `WhileSubscribed(5_000)`.
          */
-        private val ALLOWED_FILE_SUFFIXES =
-            setOf(
-                "/feature/settings/SettingsViewModel.kt",
-                "/feature/chat/ChatViewModel.kt",
-                "/feature/download/DownloadViewModel.kt",
-            )
+        private val ALLOWED_FILE_SUFFIXES = emptySet<String>()
     }
 }

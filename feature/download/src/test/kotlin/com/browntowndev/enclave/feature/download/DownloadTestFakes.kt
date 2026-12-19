@@ -19,6 +19,20 @@ import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.DownloadProgressUpdate
 import com.browntowndev.enclave.domain.model.download.FileProgress
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+
+/**
+ * Keeps [DownloadViewModel.uiState] subscribed for the duration of a test
+ * (ENC-892: `uiState` is shared with `WhileSubscribed(5_000)`, so it only
+ * computes while collected).
+ */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+fun kotlinx.coroutines.test.TestScope.collectDownloadUiState(viewModel: DownloadViewModel) {
+    backgroundScope.launch { viewModel.uiState.collect() }
+    runCurrent()
+}
 
 /** Recording [ViewModelErrorHandler] fake for the download test suites: the canonical :core:support:testing fake. */
 typealias FakeViewModelErrorHandler = com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler

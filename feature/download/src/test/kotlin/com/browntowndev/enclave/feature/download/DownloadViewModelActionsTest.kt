@@ -194,6 +194,7 @@ class DownloadViewModelActionsTest {
     fun `downloadOnMobileData sets wifiOnly to false and calls orchestrator`() =
         runTest {
             val viewModel = createViewModel(autoStartDownloads = false)
+            collectDownloadUiState(viewModel)
             advanceUntilIdle()
 
             assertTrue(viewModel.uiState.value.wifiOnly)
@@ -209,6 +210,7 @@ class DownloadViewModelActionsTest {
     fun `setWifiOnly updates wifiOnly state`() =
         runTest {
             val viewModel = createViewModel(autoStartDownloads = false)
+            collectDownloadUiState(viewModel)
             advanceUntilIdle()
 
             assertTrue(viewModel.uiState.value.wifiOnly)
@@ -284,6 +286,7 @@ class DownloadViewModelActionsTest {
     fun `downloadState reflects orchestrator state`() =
         runTest {
             val viewModel = createViewModel(autoStartDownloads = false)
+            collectDownloadUiState(viewModel)
             advanceUntilIdle()
 
             assertEquals(DownloadStatusUi.IDLE, viewModel.uiState.value.status)
@@ -317,6 +320,7 @@ class DownloadViewModelActionsTest {
                 )
 
             val viewModel = createViewModel(autoStartDownloads = false)
+            collectDownloadUiState(viewModel)
             advanceUntilIdle()
 
             assertEquals(1, viewModel.uiState.value.files.size)

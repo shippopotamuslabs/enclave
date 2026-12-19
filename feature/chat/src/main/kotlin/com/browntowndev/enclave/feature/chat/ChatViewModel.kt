@@ -158,7 +158,7 @@ class ChatViewModel
                 .map { chatIdValue -> chatIdValue?.let { ChatId(it) } }
                 .stateIn(
                     scope = viewModelScope,
-                    started = SharingStarted.Eagerly,
+                    started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
                     initialValue = initialChatId,
                 )
 
@@ -183,14 +183,14 @@ class ChatViewModel
         private val activeChatIdStringStateFlow =
             activeChatIdFlow.map { it?.value }.stateIn(
                 scope = viewModelScope,
-                started = SharingStarted.Eagerly,
+                started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
                 initialValue = initialChatId?.value,
             )
 
         private val settingsStateFlow =
             chatSessionFlows.settings.stateIn(
                 scope = viewModelScope,
-                started = SharingStarted.Eagerly,
+                started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
                 initialValue =
                     com.browntowndev.enclave.application.port.repository
                         .SettingsData(),

@@ -46,18 +46,6 @@ class DownloadEagerSharingCharacterizationTest {
         }
 
     @Test
-    fun `uiState updates with no collector because sharing is eager`() =
-        runTest {
-            val viewModel = fixture.createViewModel(emptyResult(), autoStartDownloads = false)
-            advanceUntilIdle()
-
-            // No subscriber exists, yet the derived state has left its initial
-            // value: the upstream pipeline runs eagerly.
-            assertEquals(DownloadStatusUi.READY, viewModel.uiState.value.status)
-            assertTrue(viewModel.uiState.value.canContinue)
-        }
-
-    @Test
     fun `uiState reflects orchestrator state while collected`() =
         runTest {
             val viewModel = fixture.createViewModel(emptyResult(), autoStartDownloads = false)

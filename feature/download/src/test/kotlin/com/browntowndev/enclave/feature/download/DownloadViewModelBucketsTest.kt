@@ -69,6 +69,7 @@ class DownloadViewModelBucketsTest {
             }
 
             val viewModel = createViewModel(mixed)
+            collectDownloadUiState(viewModel)
             advanceUntilIdle()
 
             assertEquals(1, orchestrator.startCalls.size)
@@ -91,6 +92,7 @@ class DownloadViewModelBucketsTest {
                 )
 
             val viewModel = createViewModel(optionalOnly)
+            collectDownloadUiState(viewModel)
             advanceUntilIdle()
 
             assertTrue(orchestrator.startCalls.isEmpty())
@@ -115,6 +117,7 @@ class DownloadViewModelBucketsTest {
             }
 
             val viewModel = createViewModel(mixed)
+            collectDownloadUiState(viewModel)
             advanceUntilIdle()
 
             viewModel.downloadOptionalPack(LocalImagePackIds.SDXL)
@@ -150,6 +153,7 @@ class DownloadViewModelBucketsTest {
             }
 
             val viewModel = createViewModel(result)
+            collectDownloadUiState(viewModel)
             advanceUntilIdle()
 
             viewModel.downloadOptionalPack(LocalImagePackIds.SDXL)
@@ -210,6 +214,7 @@ class DownloadViewModelBucketsTest {
             }
 
             val viewModel = createViewModel(result)
+            collectDownloadUiState(viewModel)
             advanceUntilIdle()
 
             viewModel.downloadOptionalPack(LocalImagePackIds.SDXL)
@@ -300,6 +305,7 @@ class DownloadViewModelBucketsTest {
             }
 
             val viewModel = createViewModel(result)
+            collectDownloadUiState(viewModel)
             advanceUntilIdle()
 
             // Essentials auto-start alone; optionals are offered, never auto-started.
@@ -357,6 +363,7 @@ class DownloadViewModelBucketsTest {
                 )
 
             val viewModel = createViewModel(result)
+            collectDownloadUiState(viewModel)
             advanceUntilIdle()
 
             // Declined pack produces no row; essentials satisfied so entry is allowed.

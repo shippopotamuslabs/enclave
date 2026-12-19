@@ -51,8 +51,8 @@ class ForbiddenEagerStateInInViewModelTest {
     }
 
     @Test
-    fun allowsAllowlistedDebtAndIgnoresNonViewModel() {
-        val allowlisted =
+    fun flagsFormerlyAllowlistedChatViewModelAndIgnoresNonViewModel() {
+        val formerlyAllowlisted =
             findings(
                 "feature/chat/src/main/kotlin/feature/chat/ChatViewModel.kt",
                 """
@@ -70,7 +70,7 @@ class ForbiddenEagerStateInInViewModelTest {
                 }
                 """.trimIndent(),
             )
-        assertEquals(0, allowlisted)
+        assertEquals(1, formerlyAllowlisted)
         assertEquals(0, nonVm)
     }
 
