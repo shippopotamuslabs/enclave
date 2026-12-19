@@ -51,6 +51,7 @@ class DownloadFlowCharacterizationTest {
     fun `optional packs are derived from runtime state and decisions, starting with the planned pack idle`() =
         runTest {
             val viewModel = createViewModel(optionalOnlyResult())
+            collectDownloadUiState(viewModel)
             advanceUntilIdle()
 
             val packs = viewModel.uiState.value.optionalPacks
@@ -72,6 +73,7 @@ class DownloadFlowCharacterizationTest {
                         ModelScanResult(missingModels = listOf(whisper), partialDownloads = emptyMap(), allValid = false),
                 )
             val viewModel = createViewModel(essentialOnly)
+            collectDownloadUiState(viewModel)
             advanceUntilIdle()
 
             orchestrator.downloadStateFlow.value =
@@ -91,6 +93,7 @@ class DownloadFlowCharacterizationTest {
         runTest {
             scriptedUpdate = DownloadProgressUpdate(status = DownloadStatus.DOWNLOADING)
             val viewModel = createViewModel(optionalOnlyResult())
+            collectDownloadUiState(viewModel)
             advanceUntilIdle()
 
             // The work observer's initial (and only) snapshot is null: the

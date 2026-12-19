@@ -103,6 +103,7 @@ class DownloadViewModelStartupTest {
     fun autoStart_queuesOneSessionAndShowsDownloading() =
         runTest {
             val viewModel = createViewModel(autoStartDownloads = true)
+            collectDownloadUiState(viewModel)
             advanceUntilIdle()
 
             assertEquals(listOf(modelsResult to true), orchestrator.startCalls)
@@ -168,6 +169,7 @@ class DownloadViewModelStartupTest {
                     initialErrorMessage = "boom",
                     autoStartDownloads = false,
                 )
+            collectDownloadUiState(viewModel)
             advanceUntilIdle()
 
             // Re-init must be skipped to avoid cancelling in-flight WorkManager jobs.
@@ -243,6 +245,7 @@ class DownloadViewModelStartupTest {
                 }
 
             val viewModel = createViewModel(autoStartDownloads = false)
+            collectDownloadUiState(viewModel)
             advanceUntilIdle()
 
             assertEquals(DownloadStatusUi.DOWNLOADING, viewModel.uiState.value.status)

@@ -22,8 +22,7 @@ import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
  * Enforces `SharingStarted.WhileSubscribed(5_000)` in ViewModels
  * (`android/presentation.md`, GLO-65). `SharingStarted.Eagerly` (and
  * `Lazily`) keeps upstream repository/DB pipelines active even when no
- * screen is subscribed, unless explicitly allowlisted here with a
- * justification.
+ * screen is subscribed.
  *
  * Every `Eagerly`/`Lazily` reference in a ViewModel is flagged regardless of
  * indirection: qualified forms are normalized (whitespace, optional
@@ -56,7 +55,6 @@ class ForbiddenEagerStateInInViewModel(config: Config) : Rule(config) {
         val path = klass.containingKtFile.virtualFilePath
         if (!EnclavePathFilters.isEnforcedMain(path)) return
         if (!ViewModelDetection.isConcreteViewModelClass(klass)) return
-        if (EnclavePathFilters.isAllowlistedFile(path, ALLOWED_FILE_SUFFIXES)) return
 
         val imports = collectSharingImports(klass)
         val reported = mutableSetOf<KtElement>()
@@ -258,16 +256,5 @@ class ForbiddenEagerStateInInViewModel(config: Config) : Rule(config) {
 
     companion object {
         const val RULE_ID = "ForbiddenEagerStateInInViewModel"
-
-        /**
-         * Pre-existing `Eagerly` usages on `main` tracked as debt.
-         * Remove `SettingsViewModel.kt` once ENC-886 (PR #439) merges.
-         */
-        private val ALLOWED_FILE_SUFFIXES =
-            setOf(
-                "/feature/settings/SettingsViewModel.kt",
-                "/feature/chat/ChatViewModel.kt",
-                "/feature/download/DownloadViewModel.kt",
-            )
     }
 }
