@@ -426,6 +426,8 @@ class CacSessionCoordinatorTest {
             coordinator.openChooser(backgroundScope)
             runCurrent()
             assertEquals(RepoPickerUiState.Disconnected, coordinator.uiState.value.chooser?.repoPicker)
+            coordinator.requestStart()
+            assertEquals(null, coordinator.uiState.value.pendingStartConfirm)
             coordinator.onProjectChange("")
             coordinator.requestStart()
             assertEquals(null, coordinator.uiState.value.pendingStartConfirm)
@@ -445,5 +447,21 @@ class CacSessionCoordinatorTest {
             coordinator.onProjectChange("free/text")
             coordinator.requestStart()
             assertEquals("free/text", coordinator.uiState.value.pendingStartConfirm?.project)
+        }
+
+    @Test
+    fun `repo picker retry supersedes an in-flight load`() =
+        runTest {
+            seedTesterConfig()
+            gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("old/one")))
+            gitHubPort.stateDelayMillis = 1_000
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            coordinator.openChooser(backgroundScope)
+            runCurrent(); gitHubPort.stateDelayMillis = 0
+            gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("new/one")))
+            coordinator.onRepoRetry(backgroundScope)
+            runCurrent()
+            assertEquals(RepoPickerUiState.Ready(listOf("new/one")), coordinator.uiState.value.chooser?.repoPicker)
         }
 }

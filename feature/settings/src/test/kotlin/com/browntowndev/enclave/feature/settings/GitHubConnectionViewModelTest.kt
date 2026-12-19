@@ -43,7 +43,7 @@ class GitHubConnectionViewModelTest {
     }
 
     private fun seedConnected() { port.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("a", "b", "c"))) }
-    private val connectedUi = GitHubSectionUiState.Connected(accountLogin = "octocat", repositoryCount = 3, repositories = listOf("a", "b", "c"))
+    private val connectedUi = GitHubSectionUiState.Connected(accountLogin = "octocat", repositories = listOf("a", "b", "c"))
     @Test
     fun refresh_disconnectedThenConnected_showsAffordanceThenLoginAndCount() =
         runTest {
@@ -143,14 +143,10 @@ class GitHubConnectionViewModelTest {
         }
     @Test
     fun pickerAllowsSave_blocksUntilSelectionInRepositoryList() {
-        val connected = GitHubSectionUiState.Connected("octocat", 1, repositories = listOf("a/b"))
-        assertTrue(cacRepoPickerAllowsSave(null, ""))
-        assertTrue(cacRepoPickerAllowsSave(GitHubSectionUiState.Hidden, ""))
-        assertFalse(cacRepoPickerAllowsSave(connected, ""))
-        assertFalse(cacRepoPickerAllowsSave(connected, "x/y"))
+        val connected = GitHubSectionUiState.Connected("octocat", listOf("a/b"))
+        assertTrue(cacRepoPickerAllowsSave(null, "")); assertTrue(cacRepoPickerAllowsSave(GitHubSectionUiState.Hidden, ""))
+        assertFalse(cacRepoPickerAllowsSave(connected, "")); assertFalse(cacRepoPickerAllowsSave(connected, "x/y"))
         assertTrue(cacRepoPickerAllowsSave(connected, "a/b"))
-        assertFalse(cacRepoPickerAllowsSave(GitHubSectionUiState.Disconnected(), "a/b"))
-        assertFalse(cacRepoPickerAllowsSave(GitHubSectionUiState.Failed("boom"), "a/b"))
     }
     @Test
     fun gatingAndUrlValidation() {

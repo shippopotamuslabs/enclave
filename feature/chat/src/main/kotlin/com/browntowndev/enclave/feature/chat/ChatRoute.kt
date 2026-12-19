@@ -250,11 +250,8 @@ fun ChatRoute(
                     onChooserProjectChange = viewModel::onCacChooserProjectChange,
                     onChooserRepositorySelected = viewModel::onCacChooserRepositorySelected,
                     onChooserRepoRetry = viewModel::onCacChooserRepoRetry,
-                    onChooserRepoConnect = {
-                        viewModel.onCacChooserRepoConnectClick { url ->
-                            openGitHubUrl(context, url, viewModel::onCacChooserRepoBrowserOpenFailed)
-                        }
-                    },
+                    onChooserRepoConnect = { viewModel.onCacRepoConnectClick { url ->
+                        openGitHubUrl(context, url, viewModel::onCacRepoBrowserOpenFailed) } },
                     onChooserRepoOpenInstallations = { openGitHubUrl(context, "https://github.com/settings/installations") {} },
                     onChooserStartClick = viewModel::onCacStartSessionClick,
                     onChooserDismiss = viewModel::onCacChooserDismiss,

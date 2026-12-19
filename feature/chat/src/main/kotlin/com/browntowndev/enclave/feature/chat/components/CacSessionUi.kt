@@ -316,7 +316,6 @@ internal fun CacSessionChooserContent(
             }
         }
 
-        // ENC-1024: signed-in users pick a GitHub repository; local-only (Hidden) keeps free text.
         when (val picker = chooser.repoPicker) {
             RepoPickerUiState.Hidden ->
                 EnclaveOutlinedTextField(
@@ -327,9 +326,8 @@ internal fun CacSessionChooserContent(
                     modifier = Modifier.fillMaxWidth(),
                 )
             RepoPickerUiState.Loading ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     EnclaveCircularProgressIndicator(modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
                     RepoPickerText(R.string.cac_chooser_repo_loading)
                 }
             RepoPickerUiState.Failed ->
@@ -345,8 +343,7 @@ internal fun CacSessionChooserContent(
             }
             is RepoPickerUiState.Ready -> {
                 picker.repositories.forEach { repository ->
-                    val rowMod =
-                        Modifier.fillMaxWidth().clickable { onRepositorySelected(repository) }.padding(vertical = 10.dp)
+                    val rowMod = Modifier.fillMaxWidth().clickable { onRepositorySelected(repository) }.padding(vertical = 10.dp)
                     Row(modifier = rowMod, verticalAlignment = Alignment.CenterVertically) {
                         val textStyle = EnclaveThemeAccessor.spec.typography.bodyMedium
                         Text(text = repository, modifier = Modifier.weight(1f), style = textStyle,
@@ -360,25 +357,23 @@ internal fun CacSessionChooserContent(
                 if (chooser.project.isBlank()) RepoPickerText(R.string.cac_chooser_repo_choose, small = true)
             }
         }
-
         EnclavePrimaryButton(
             text = stringResource(R.string.cac_chooser_start),
             onClick = onStartClick,
             enabled =
                 !chooser.isLoadingEnvironments &&
                 chooser.selectedEnvironment.isNotBlank() &&
-                (chooser.repoPicker == RepoPickerUiState.Hidden || chooser.project.isNotBlank()),
+                (chooser.repoPicker == RepoPickerUiState.Hidden ||
+                    (chooser.repoPicker as? RepoPickerUiState.Ready)?.repositories?.contains(chooser.project) == true),
             modifier = Modifier.fillMaxWidth(),
         )
     }
 }
-
 @Composable
 private fun RepoPickerText(textRes: Int, small: Boolean = false) {
     val style = if (small) EnclaveThemeAccessor.spec.typography.bodySmall else EnclaveThemeAccessor.spec.typography.bodyMedium
     Text(text = stringResource(textRes), style = style, color = EnclaveThemeAccessor.colors.textMuted)
 }
-
 @Composable
 private fun RepoPickerNote(textRes: Int, actionRes: Int, onAction: () -> Unit) {
     RepoPickerText(textRes)

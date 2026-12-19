@@ -36,8 +36,8 @@ sealed interface GitHubSectionUiState {
 
     data class Disconnected(val message: String? = null) : GitHubSectionUiState
 
-    data class Connected(val accountLogin: String, val repositoryCount: Int, val message: String? = null, val isBusy: Boolean = false,
-        val repositories: List<String> = emptyList()) : GitHubSectionUiState
+    data class Connected(val accountLogin: String, val repositories: List<String> = emptyList(), val message: String? = null,
+        val isBusy: Boolean = false) : GitHubSectionUiState
 }
 
 /** Signed-in gating (ENC-1017 local-only mode): the section renders only for an authenticated user. */
@@ -148,6 +148,6 @@ class GitHubConnectionViewModel
             when (this) {
                 is GitHubConnectionState.Disconnected -> GitHubSectionUiState.Disconnected()
                 is GitHubConnectionState.Connected ->
-                    GitHubSectionUiState.Connected(accountLogin, repositories.size, repositories = repositories)
+                    GitHubSectionUiState.Connected(accountLogin, repositories)
             }
     }

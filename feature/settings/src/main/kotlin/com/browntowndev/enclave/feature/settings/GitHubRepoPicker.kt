@@ -31,13 +31,11 @@ internal fun GitHubRepoPicker(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(text = "Repository", color = EnclaveThemeAccessor.colors.textMuted)
         when (state) {
             GitHubSectionUiState.Hidden -> Unit
             GitHubSectionUiState.Loading -> Text(text = "Loading your repositories...")
             is GitHubSectionUiState.Failed -> {
-                Text(text = state.message)
-                EnclaveTextButton(text = "Retry", onClick = actions.onRetry)
+                Text(text = state.message); EnclaveTextButton(text = "Retry", onClick = actions.onRetry)
             }
             is GitHubSectionUiState.Disconnected -> {
                 Text(text = "Connect GitHub to choose a repository.")
@@ -60,7 +58,6 @@ internal fun GitHubRepoPicker(
                             if (repository == selectedRepository) Icon(Icons.Filled.CheckCircle, contentDescription = null)
                         }
                     }
-                    state.message?.let { Text(text = it, color = MaterialTheme.colorScheme.onErrorContainer) }
                     if (selectedRepository !in state.repositories) {
                         Text(text = "Choose a repository to continue.", color = EnclaveThemeAccessor.colors.textMuted)
                     }
@@ -68,4 +65,3 @@ internal fun GitHubRepoPicker(
         }
     }
 }
-

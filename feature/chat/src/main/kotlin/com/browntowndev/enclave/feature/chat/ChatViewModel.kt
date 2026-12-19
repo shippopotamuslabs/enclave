@@ -831,10 +831,10 @@ class ChatViewModel
 
         fun onCacChooserRepoRetry() = cacSessionCoordinator.onRepoRetry(viewModelScope)
 
-        fun onCacChooserRepoConnectClick(openUrl: (String) -> Unit) =
+        fun onCacRepoConnectClick(openUrl: (String) -> Unit) =
             cacSessionCoordinator.onRepoConnectClick(viewModelScope, openUrl)
 
-        fun onCacChooserRepoBrowserOpenFailed(error: Exception) = cacSessionCoordinator.onBrowserOpenFailed(error)
+        fun onCacRepoBrowserOpenFailed(error: Exception) = cacSessionCoordinator.onBrowserOpenFailed(error)
 
         fun onCacChooserDismiss() = cacSessionCoordinator.dismissChooser()
 

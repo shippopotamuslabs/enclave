@@ -83,6 +83,7 @@ class CacSessionCoordinator
         private var derivation = CacBannerDerivation()
         private var lastBinding: CacChatBinding? = null
         private var startJob: Job? = null
+        private var repoLoadJob: Job? = null
         private var pollingChatId: String? = null
 
         fun start(
@@ -196,7 +197,8 @@ class CacSessionCoordinator
         }
 
         private fun loadRepositories(scope: CoroutineScope, savedProject: String) {
-            scope.launch {
+            repoLoadJob?.cancel()
+            repoLoadJob = scope.launch {
                 val picker =
                     try {
                         getGitHubConnectionUseCase().toRepoPicker()
@@ -214,31 +216,22 @@ class CacSessionCoordinator
                 }
             }
         }
-
         fun onRepositorySelected(repository: String) = updateChooser { it.copy(project = repository) }
-
         fun onRepoRetry(scope: CoroutineScope) {
             updateChooser { it.copy(repoPicker = RepoPickerUiState.Loading) }
             loadRepositories(scope, _uiState.value.chooser?.project.orEmpty())
         }
-
-        /** Fresh URL per tap, validated to https://github.com before [openUrl] (ENC-1024, P3-B idiom). */
         fun onRepoConnectClick(scope: CoroutineScope, openUrl: (String) -> Unit) {
             scope.launch {
                 val url = (getGitHubConnectUrlUseCase() as? GitHubConnectionResult.Success)?.value
-                if (url != null && isValidChatGitHubConnectUrl(url)) {
-                    openUrl(url)
-                } else {
+                if (url != null && isValidChatGitHubConnectUrl(url)) openUrl(url) else
                     onBrowserOpenFailed(IllegalArgumentException("Invalid GitHub connect URL"))
-                }
             }
         }
-
         fun onBrowserOpenFailed(error: Exception) {
             loggingPort.debug(TAG, "CAC repo picker browser open failed (" + error.javaClass.simpleName + ")")
             updateChooser { it.copy(repoPicker = RepoPickerUiState.Failed) }
         }
-
         private fun updateChooser(transform: (CacSessionChooserUiState) -> CacSessionChooserUiState) {
             _uiState.update { state -> state.chooser?.let { state.copy(chooser = transform(it)) } ?: state }
         }
@@ -256,14 +249,17 @@ class CacSessionCoordinator
         }
 
         fun dismissChooser() {
+            repoLoadJob?.cancel()
             _uiState.update { it.copy(chooser = null) }
         }
 
         fun requestStart() {
             val chooser = _uiState.value.chooser ?: return
             if (chooser.selectedEnvironment.isBlank()) return
-            // ENC-1024: a visible picker needs a repository; local-only (Hidden) keeps the old optional project.
-            if (chooser.repoPicker != RepoPickerUiState.Hidden && chooser.project.isBlank()) return
+            if (chooser.repoPicker != RepoPickerUiState.Hidden) {
+                val ready = chooser.repoPicker as? RepoPickerUiState.Ready
+                if (ready?.repositories?.contains(chooser.project) != true) return
+            }
             val host = _uiState.value.daemonHost
             if (host.isNullOrBlank()) {
                 // Never ask the user to confirm a destination they were not shown.

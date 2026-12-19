@@ -390,7 +390,6 @@ data class CacSessionBannerUi(
 )
 
 sealed interface RepoPickerUiState {
-    /** Local-only (ENC-1017) or not signed in: picker absent, free-text project field shows. */
     data object Hidden : RepoPickerUiState
     data object Loading : RepoPickerUiState
     data object Failed : RepoPickerUiState
@@ -398,7 +397,6 @@ sealed interface RepoPickerUiState {
     data object Empty : RepoPickerUiState
     data class Ready(val repositories: List<String>) : RepoPickerUiState
 }
-
 data class CacSessionChooserUiState(
     val isLoadingEnvironments: Boolean = false,
     val environments: List<String> = emptyList(),

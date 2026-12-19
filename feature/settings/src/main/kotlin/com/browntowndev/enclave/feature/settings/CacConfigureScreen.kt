@@ -244,8 +244,6 @@ internal fun CacConfigureScreen(
             }
         }
 
-        // ENC-1024: signed-in users pick from GitHub repositories; the free-text
-        // field stays only in local-only mode (picker Hidden).
         repoPickerState?.takeUnless { it is GitHubSectionUiState.Hidden }?.let { pickerState ->
             GitHubRepoPicker(
                 state = pickerState,

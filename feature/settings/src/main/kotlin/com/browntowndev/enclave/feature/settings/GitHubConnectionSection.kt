@@ -64,7 +64,7 @@ internal fun GitHubConnectionSection(
                     is GitHubSectionUiState.Connected -> {
                         Text(text = "GitHub: connected as ${state.accountLogin}")
                         Text(
-                            text = if (state.repositoryCount == 1) "1 repository" else "${state.repositoryCount} repositories",
+                            text = if (state.repositories.size == 1) "1 repository" else "${state.repositories.size} repositories",
                             color = EnclaveThemeAccessor.colors.textMuted,
                         )
                         state.message?.let { GitHubErrorText(it) }

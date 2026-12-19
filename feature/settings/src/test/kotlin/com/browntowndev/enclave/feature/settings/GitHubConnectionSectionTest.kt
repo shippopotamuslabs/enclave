@@ -61,7 +61,7 @@ class GitHubConnectionSectionTest {
         var disconnects = 0
         var installations = 0
         setSection(
-            GitHubSectionUiState.Connected(accountLogin = "octocat", repositoryCount = 3),
+            GitHubSectionUiState.Connected(accountLogin = "octocat", repositories = listOf("a", "b", "c")),
             GitHubSectionActions(
                 onConnect = { reconnects++ },
                 onDisconnect = { disconnects++ },
@@ -84,7 +84,7 @@ class GitHubConnectionSectionTest {
         composeExtension.rule.setContent {
             EnclaveTheme {
                 GitHubRepoPicker(
-                    state = GitHubSectionUiState.Connected("octocat", 2, repositories = listOf("a/one", "b/two")),
+                    state = GitHubSectionUiState.Connected("octocat", listOf("a/one", "b/two")),
                     selectedRepository = "b/two",
                     actions = GitHubRepoPickerActions(onRepositorySelected = { selected = it }),
                 )
@@ -100,7 +100,7 @@ class GitHubConnectionSectionTest {
         composeExtension.rule.setContent {
             EnclaveTheme {
                 GitHubRepoPicker(
-                    state = GitHubSectionUiState.Connected("octocat", 0, repositories = emptyList()),
+                    state = GitHubSectionUiState.Connected("octocat", emptyList()),
                     selectedRepository = "",
                     actions = GitHubRepoPickerActions(onOpenInstallations = { installations++ }),
                 )
