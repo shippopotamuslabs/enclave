@@ -36,7 +36,6 @@
     <string name="shared_chat_import_confirm_action">Import chat</string>
     <string name="shared_chat_import_cancel_action">Cancel</string>
 
-    <string name="cac_remote_session_chip">Remote Session</string>
     <string name="cac_banner_starting">Starting session in %1$s</string>
     <string name="cac_banner_running">Session running</string>
     <string name="cac_banner_unknown">Session status unknown</string>
@@ -67,4 +66,5 @@
     <string name="provider_auth_github_continue">Continue</string>
     <string name="provider_auth_github_connected">Connected as %1$s (%2$d repositories).</string>
     <string name="provider_auth_github_failed">Could not connect GitHub. Try again.</string>
+    <string name="cac_overflow_coding_environment">Coding environment</string>
 </resources>

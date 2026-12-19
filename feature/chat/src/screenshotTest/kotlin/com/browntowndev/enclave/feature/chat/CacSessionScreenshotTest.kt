@@ -11,14 +11,13 @@ import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
-import com.browntowndev.enclave.feature.chat.components.CacRemoteSessionChip
 import com.browntowndev.enclave.feature.chat.components.CacSessionBanner
 import com.browntowndev.enclave.feature.chat.components.CacSessionChooserContent
 
 /**
- * ENC-384 goldens for the CAC remote-session chip, banner, and chooser.
+ * ENC-384 goldens for the CAC remote-session banner and chooser.
  * The chooser is staged via EnclaveStagedSheet (live sheets record blank
- * in the preview harness, ENC-443); chip and banner render live.
+ * in the preview harness, ENC-443); banner renders live.
  */
 @PreviewTest
 @Preview(name = "CacBannerRunning Tonal Light", showBackground = true)
@@ -71,24 +70,6 @@ fun CacBannerCompleteTonalLightPreview() {
 fun CacBannerCompleteNeoDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
         EnclaveGlassHost { CacBannerCompleteSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "CacChip Tonal Light", showBackground = true)
-@Composable
-fun CacChipTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveGlassHost { CacChipSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "CacChip Neo Dark", showBackground = true)
-@Composable
-fun CacChipNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveGlassHost { CacChipSample() }
     }
 }
 
@@ -157,13 +138,6 @@ private fun CacBannerCompleteSample() {
             onStopClick = {},
             onDismiss = {},
         )
-    }
-}
-
-@Composable
-private fun CacChipSample() {
-    Column(modifier = Modifier.width(400.dp)) {
-        CacRemoteSessionChip(onClick = {})
     }
 }
 

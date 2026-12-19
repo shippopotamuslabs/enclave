@@ -18,7 +18,6 @@ import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPack
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
-import com.browntowndev.enclave.feature.chat.components.CacRemoteSessionChip
 import com.browntowndev.enclave.feature.chat.components.CacSessionBanner
 import com.browntowndev.enclave.feature.chat.components.CacSessionChooserBottomSheet
 import com.browntowndev.enclave.feature.chat.components.InputBar
@@ -133,6 +132,8 @@ fun ChatScreen(
                         onMenuClick = onNavigateToHistory,
                         onNewChatClick = onNewChat,
                         onViewChatStatsClick = onViewChatStatsClick,
+                        codingEnvironmentMenu = uiState.codingEnvironmentMenu,
+                        onCodingEnvironmentClick = cacSessionActions.onRemoteSessionClick,
                     )
                 },
                 bottomBar = {
@@ -143,13 +144,6 @@ fun ChatScreen(
                                 onStopClick = cacSessionActions.onSessionStopClick,
                                 onDismiss = cacSessionActions.onSessionBannerDismiss,
                             )
-                            if (
-                                uiState.cacSession.isConfigured &&
-                                uiState.cacSession.banner == null &&
-                                !uiState.cacSession.isStarting
-                            ) {
-                                CacRemoteSessionChip(onClick = cacSessionActions.onRemoteSessionClick)
-                            }
                             InputBar(
                                 modifier = Modifier.fillMaxWidth(),
                                 inputText = uiState.inputText,

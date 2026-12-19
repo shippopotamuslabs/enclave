@@ -7,7 +7,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,7 +32,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveFilterChip
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
@@ -51,25 +49,10 @@ import com.browntowndev.enclave.core.ui.cac.repoPickerAllowsSubmit
 import com.browntowndev.enclave.feature.chat.R
 
 /**
- * CAC remote-session chat surfaces (ENC-384): the Remote Session chip and
- * persistent session banner that ride above the input bar, plus the
- * session chooser sheet. Rendering only; all state and actions flow
- * through CacSessionCoordinator via ChatUiState.
+ * CAC remote-session chat surfaces (ENC-384): the persistent session banner
+ * that rides above the input bar and the session chooser sheet. Rendering only;
+ * all state and actions flow through CacSessionCoordinator via ChatUiState.
  */
-@Composable
-fun CacRemoteSessionChip(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(modifier = modifier.padding(start = 16.dp, top = 8.dp)) {
-        EnclaveFilterChip(
-            label = stringResource(R.string.cac_remote_session_chip),
-            selected = false,
-            onClick = onClick,
-        )
-    }
-}
-
 @Composable
 fun CacSessionBanner(
     banner: CacSessionBannerUi?,
