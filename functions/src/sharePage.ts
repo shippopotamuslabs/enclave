@@ -60,10 +60,12 @@ export function buildShareSecurityHeaders(nonce: string): Record<string, string>
     };
 }
 
-export function extractShareIdFromRequest(req: {
+export interface ShareHttpRequest {
     query?: Record<string, unknown>;
     path?: string;
-}): string | null {
+}
+
+export function extractShareIdFromRequest(req: ShareHttpRequest): string | null {
     const queryId = req.query?.id;
     if (typeof queryId === 'string' && queryId.trim().length > 0) return queryId.trim();
     const parts = (typeof req.path === 'string' ? req.path : '').split('/').filter(Boolean);
@@ -381,7 +383,7 @@ export function renderSharePageHtml(bootstrap: ShareBootstrapData, nonce: string
 }
 
 export async function handleShareHttpRequest(
-    req: { query?: Record<string, unknown>; path?: string },
+    req: ShareHttpRequest,
     lookup: ShareDocumentLookup,
     resolveBucketName: () => string,
     options: { generateNonce?: () => string; nowMs?: number } = {},

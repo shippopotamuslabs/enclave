@@ -1,6 +1,7 @@
 import { expect } from 'chai';
 import 'mocha';
 import {
+    createFirestoreSharedChatDocumentLookup,
     handleInitSharedChatUpload,
     handleUploadSharedChat,
     InMemorySharedChatRepository,
@@ -410,5 +411,46 @@ describe('handleUploadSharedChat & handleInitSharedChatUpload', () => {
             nowMs: baseNow + SHARE_RATE_LIMIT_WINDOW_MS + 1,
         });
         expect(repository.getById(VALID_SHARE_ID_2)?.status).to.equal('pending');
+    });
+});
+
+describe('createFirestoreSharedChatDocumentLookup', () => {
+    function fakeFirestore(doc: Record<string, unknown> | null) {
+        return {
+            collection: (collection: string) => ({
+                doc: (id: string) => ({
+                    collection,
+                    id,
+                    get: async () => ({
+                        exists: doc !== null,
+                        data: () => doc,
+                    }),
+                }),
+            }),
+        };
+    }
+
+    it('returns the typed shared_chats document for an existing share', async () => {
+        const stored = {
+            id: VALID_SHARE_ID,
+            ownerId: 'owner-uid',
+            status: 'ready',
+            createdAt: 1_700_000_000_000,
+            expiresAt: 1_700_000_060_000,
+            shareUrl: `https://enclave-app.com/share/${VALID_SHARE_ID}`,
+            encryptedPayload: VALID_PAYLOAD,
+            iv: VALID_IV,
+            salt: VALID_SALT,
+            mediaPaths: [],
+        };
+        const lookup = createFirestoreSharedChatDocumentLookup(fakeFirestore(stored) as never);
+        const doc = await lookup.getById(VALID_SHARE_ID);
+        expect(doc).to.deep.equal(stored);
+        expect(doc?.encryptedPayload).to.equal(VALID_PAYLOAD);
+    });
+
+    it('returns null for a missing share', async () => {
+        const lookup = createFirestoreSharedChatDocumentLookup(fakeFirestore(null) as never);
+        expect(await lookup.getById(VALID_SHARE_ID)).to.equal(null);
     });
 });

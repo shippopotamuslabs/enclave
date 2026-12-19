@@ -228,6 +228,21 @@ export function createFirestoreSharedChatRepository(
     };
 }
 
+export interface SharedChatDocumentLookup {
+    getById(shareId: string): Promise<SharedChatDocument | null>;
+}
+
+export function createFirestoreSharedChatDocumentLookup(
+    firestore: admin.firestore.Firestore,
+): SharedChatDocumentLookup {
+    return {
+        async getById(shareId: string): Promise<SharedChatDocument | null> {
+            const snap = await firestore.collection('shared_chats').doc(shareId).get();
+            return snap.exists ? (snap.data() as SharedChatDocument) : null;
+        },
+    };
+}
+
 export function validateMediaPaths(shareId: string, mediaPaths: unknown): string[] {
     if (mediaPaths === undefined) return [];
     if (!Array.isArray(mediaPaths)) {
