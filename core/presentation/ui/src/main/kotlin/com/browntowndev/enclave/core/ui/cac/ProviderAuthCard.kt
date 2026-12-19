@@ -20,12 +20,15 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
+import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
 /** Presentation state for the reusable in-chat provider sign-in card (ENC-1024). */
@@ -46,7 +49,7 @@ sealed interface ProviderAuthCardUiState {
 
     data class Failed(
         override val requestId: String,
-        val message: String,
+        val message: String = "",
     ) : ProviderAuthCardUiState
 }
 
@@ -56,6 +59,7 @@ data class ProviderAuthCardCopy(
     val title: String,
     val waitingBody: String,
     val waitingBrowserBody: String,
+    val failedBody: String,
     val connectAction: String,
     val retryAction: String,
     val cancelAction: String,
@@ -98,7 +102,7 @@ fun ProviderAuthCard(
                 if (state.isBrowserOpen) copy.waitingBrowserBody else copy.waitingBody
             is ProviderAuthCardUiState.Connected ->
                 copy.connectedSummary(state.accountLogin, state.repositoryCount)
-            is ProviderAuthCardUiState.Failed -> state.message
+            is ProviderAuthCardUiState.Failed -> state.message.ifBlank { copy.failedBody }
         }
 
     EnclavePanel(modifier = modifier.fillMaxWidth()) {
@@ -149,5 +153,58 @@ fun ProviderAuthCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ProviderAuthCardPreviewSample(state: ProviderAuthCardUiState = ProviderAuthCardUiState.Waiting("preview")) {
+    ProviderAuthCard(
+        state = state,
+        copy =
+            ProviderAuthCardCopy(
+                title = "Connect GitHub",
+                waitingBody = "Authorize GitHub so this action can continue.",
+                waitingBrowserBody = "Finish authorization in your browser to continue.",
+                failedBody = "Could not verify GitHub connection. Try again.",
+                connectAction = "Connect",
+                retryAction = "Retry",
+                cancelAction = "Cancel",
+                continueAction = "Continue",
+                connectedSummary = { login, count -> "Connected as $login ($count repos)." },
+            ),
+        actions = ProviderAuthCardActions(),
+        modifier = Modifier.padding(ShippopotamusSpacing.s16),
+    )
+}
+
+@Preview(name = "Tonal Light", showBackground = true)
+@Composable
+private fun ProviderAuthCardTonalLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        ProviderAuthCardPreviewSample()
+    }
+}
+
+@Preview(name = "Tonal Dark", showBackground = true, backgroundColor = 0xFF0E1117)
+@Composable
+private fun ProviderAuthCardTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        ProviderAuthCardPreviewSample()
+    }
+}
+
+@Preview(name = "Neo Light", showBackground = true)
+@Composable
+private fun ProviderAuthCardNeoLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        ProviderAuthCardPreviewSample()
+    }
+}
+
+@Preview(name = "Neo Dark", showBackground = true, backgroundColor = 0xFF141118)
+@Composable
+private fun ProviderAuthCardNeoDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        ProviderAuthCardPreviewSample()
     }
 }

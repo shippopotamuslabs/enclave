@@ -13,7 +13,6 @@ data class ProviderAuthPromptRequest(
     val requestId: String,
     val chatId: ChatId?,
     val provider: AuthProvider,
-    val reason: String? = null,
 )
 
 /**
@@ -26,7 +25,6 @@ interface ProviderAuthPromptPort {
     suspend fun requestAuth(
         chatId: ChatId?,
         provider: AuthProvider,
-        reason: String? = null,
     ): Boolean
 
     fun resolve(
@@ -42,7 +40,6 @@ object DenyProviderAuthPromptPort : ProviderAuthPromptPort {
     override suspend fun requestAuth(
         chatId: ChatId?,
         provider: AuthProvider,
-        reason: String?,
     ): Boolean = false
 
     override fun resolve(
