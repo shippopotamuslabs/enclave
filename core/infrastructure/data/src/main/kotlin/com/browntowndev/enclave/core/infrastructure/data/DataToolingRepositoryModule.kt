@@ -9,7 +9,7 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.PipelineStat
 import com.browntowndev.enclave.core.infrastructure.data.repository.PipelineStateSerializerImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.RoomTransactionProvider
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodecPortImpl
-import com.browntowndev.enclave.core.infrastructure.data.toolsearch.ToolSearchResolverImpl
+import com.browntowndev.enclave.core.infrastructure.toolsearch.ToolSearchResolverCore
 import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
@@ -42,7 +42,7 @@ abstract class DataToolingRepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindToolSearchResolverPort(impl: ToolSearchResolverImpl): ToolSearchResolverPort
+    abstract fun bindToolSearchResolverPort(impl: ToolSearchResolverCore): ToolSearchResolverPort
 
     @Binds
     @Singleton

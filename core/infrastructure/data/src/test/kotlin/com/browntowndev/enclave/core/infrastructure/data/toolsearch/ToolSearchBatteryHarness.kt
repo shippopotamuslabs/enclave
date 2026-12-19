@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.toolsearch
 
+import com.browntowndev.enclave.core.infrastructure.toolsearch.ToolSearchResolverCore
+
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
@@ -20,13 +22,13 @@ import org.junit.jupiter.api.Assertions.assertTrue
 /**
  * Shared tool-search battery harness (ENC-396/ENC-975): builds the BM25 +
  * embedding snapshot over [definitions] once and resolves queries through
- * the real [ToolSearchResolverImpl] at the shipped thresholds. Batteries
+ * the real [ToolSearchResolverCore] at the shipped thresholds. Batteries
  * keep only catalog setup (which definitions go in) and their case tables.
  */
 internal class ToolSearchBatteryHarness(
     private val definitions: List<ToolDefinition>,
 ) {
-    private val resolver = ToolSearchResolverImpl()
+    private val resolver = ToolSearchResolverCore()
 
     val catalog = definitions.map { it.catalogEntry() }
     private val documents = catalog.map { it.toSearchDocument() }

@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.toolsearch
 
+import com.browntowndev.enclave.core.infrastructure.toolsearch.ToolSearchResolverCore
+
 import com.browntowndev.enclave.application.usecase.chat.ToolSearchTestFixtures
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
@@ -18,8 +20,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-class ToolSearchResolverImplTest {
-    private val resolver = ToolSearchResolverImpl()
+class ToolSearchResolverCoreTest {
+    private val resolver = ToolSearchResolverCore()
 
     @Test
     fun `TSD-04 resolver BM25 ranks append_blocks for name-like query without embedding`() =
