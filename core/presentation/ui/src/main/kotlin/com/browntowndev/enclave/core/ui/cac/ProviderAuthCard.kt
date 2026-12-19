@@ -20,15 +20,12 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
-import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
 /** Presentation state for the reusable in-chat provider sign-in card (ENC-1024). */
@@ -153,118 +150,5 @@ fun ProviderAuthCard(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ProviderAuthCardPreviewSample(state: ProviderAuthCardUiState = ProviderAuthCardUiState.Waiting("preview")) {
-    ProviderAuthCard(
-        state = state,
-        copy =
-            ProviderAuthCardCopy(
-                title = "Connect GitHub",
-                waitingBody = "Authorize GitHub so this action can continue.",
-                waitingBrowserBody = "Finish authorization in your browser to continue.",
-                failedBody = "Could not verify GitHub connection. Try again.",
-                connectAction = "Connect",
-                retryAction = "Retry",
-                cancelAction = "Cancel",
-                continueAction = "Continue",
-                connectedSummary = { login, count -> "Connected as $login ($count repos)." },
-            ),
-        actions = ProviderAuthCardActions(),
-        modifier = Modifier.padding(ShippopotamusSpacing.s16),
-    )
-}
-
-@Preview(name = "Tonal Light - Waiting", showBackground = true)
-@Composable
-private fun ProviderAuthCardTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        ProviderAuthCardPreviewSample()
-    }
-}
-
-@Preview(name = "Tonal Dark - Waiting", showBackground = true, backgroundColor = 0xFF0E1117)
-@Composable
-private fun ProviderAuthCardTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        ProviderAuthCardPreviewSample()
-    }
-}
-
-@Preview(name = "Neo Light - Waiting", showBackground = true)
-@Composable
-private fun ProviderAuthCardNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ProviderAuthCardPreviewSample()
-    }
-}
-
-@Preview(name = "Neo Dark - Waiting", showBackground = true, backgroundColor = 0xFF141118)
-@Composable
-private fun ProviderAuthCardNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ProviderAuthCardPreviewSample()
-    }
-}
-
-@Preview(name = "Tonal Light - Browser Open", showBackground = true)
-@Composable
-private fun ProviderAuthCardBrowserOpenTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        ProviderAuthCardPreviewSample(
-            state = ProviderAuthCardUiState.Waiting(requestId = "preview", isBrowserOpen = true),
-        )
-    }
-}
-
-@Preview(name = "Tonal Dark - Connected", showBackground = true, backgroundColor = 0xFF0E1117)
-@Composable
-private fun ProviderAuthCardConnectedTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        ProviderAuthCardPreviewSample(
-            state =
-                ProviderAuthCardUiState.Connected(
-                    requestId = "preview",
-                    accountLogin = "octocat",
-                    repositoryCount = 3,
-                ),
-        )
-    }
-}
-
-@Preview(name = "Neo Light - Connected", showBackground = true)
-@Composable
-private fun ProviderAuthCardConnectedNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ProviderAuthCardPreviewSample(
-            state =
-                ProviderAuthCardUiState.Connected(
-                    requestId = "preview",
-                    accountLogin = "octocat",
-                    repositoryCount = 3,
-                ),
-        )
-    }
-}
-
-@Preview(name = "Tonal Light - Failed", showBackground = true)
-@Composable
-private fun ProviderAuthCardFailedTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        ProviderAuthCardPreviewSample(
-            state = ProviderAuthCardUiState.Failed(requestId = "preview"),
-        )
-    }
-}
-
-@Preview(name = "Neo Dark - Failed", showBackground = true, backgroundColor = 0xFF141118)
-@Composable
-private fun ProviderAuthCardFailedNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ProviderAuthCardPreviewSample(
-            state = ProviderAuthCardUiState.Failed(requestId = "preview"),
-        )
     }
 }
