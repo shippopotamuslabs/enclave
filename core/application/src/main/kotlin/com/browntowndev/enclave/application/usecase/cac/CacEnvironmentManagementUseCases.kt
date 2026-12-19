@@ -3,61 +3,76 @@ package com.browntowndev.enclave.application.usecase.cac
 import com.browntowndev.enclave.application.port.cac.CacEnvironmentManagementPort
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentApprovalSummary
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentDraft
-import com.browntowndev.enclave.domain.model.cac.CacEnvironmentDraftError
+import com.browntowndev.enclave.domain.model.cac.CacEnvironmentValidationError
+import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.validateEnvironmentDraft
 import javax.inject.Inject
-import javax.inject.Singleton
 
-/** Outcome for saving a Workbench environment draft (ENC-814). */
-sealed interface SaveCacEnvironmentResult {
-    data class Saved(
-        val summary: CacEnvironmentApprovalSummary,
-    ) : SaveCacEnvironmentResult
+/**
+ * Unified typed outcome for CAC environment management operations (ENC-814).
+ */
+sealed interface CacEnvironmentResult<out T> {
+    data class Success<out T>(
+        val value: T,
+    ) : CacEnvironmentResult<T>
 
     data class Invalid(
-        val error: CacEnvironmentDraftError,
-    ) : SaveCacEnvironmentResult
+        val errors: List<CacEnvironmentValidationError>,
+    ) : CacEnvironmentResult<Nothing>
+
+    data object InvalidInput : CacEnvironmentResult<Nothing>
+
+    data object NotFound : CacEnvironmentResult<Nothing>
+
+    data object RevisionMismatch : CacEnvironmentResult<Nothing>
+
+    data class RemoteFailure(
+        val error: CacRemoteException,
+    ) : CacEnvironmentResult<Nothing>
 }
 
-/** Validates and persists an environment draft via [CacEnvironmentManagementPort]. */
-@Singleton
-class SaveCacEnvironmentUseCase
+class SaveCacEnvironmentDraftUseCase
     @Inject
     constructor(
         private val port: CacEnvironmentManagementPort,
     ) {
-        suspend operator fun invoke(draft: CacEnvironmentDraft): SaveCacEnvironmentResult {
-            val validationError = validateEnvironmentDraft(draft)
-            if (validationError != null) {
-                return SaveCacEnvironmentResult.Invalid(validationError)
+        suspend operator fun invoke(draft: CacEnvironmentDraft): CacEnvironmentResult<CacEnvironmentApprovalSummary> {
+            val normalized = draft.normalized()
+            val errors = validateEnvironmentDraft(normalized)
+            if (errors.isNotEmpty()) {
+                return CacEnvironmentResult.Invalid(errors)
             }
-            return SaveCacEnvironmentResult.Saved(
-                port.saveEnvironment(
-                    draft.copy(
-                        name = draft.name.trim(),
-                        repoSlug = draft.repoSlug.trim(),
-                    ),
-                ),
-            )
+            return try {
+                CacEnvironmentResult.Success(port.saveEnvironmentDraft(normalized))
+            } catch (error: CacRemoteException) {
+                CacEnvironmentResult.RemoteFailure(error)
+            }
         }
     }
 
-/** Fetches an environment revision (script, hash, compute size, status) for Workbench review. */
-@Singleton
 class GetCacEnvironmentForApprovalUseCase
     @Inject
     constructor(
         private val port: CacEnvironmentManagementPort,
     ) {
-        suspend operator fun invoke(name: String): CacEnvironmentApprovalSummary? {
-            val trimmed = name.trim()
-            if (trimmed.isEmpty()) return null
-            return port.getEnvironmentForApproval(trimmed)
+        suspend operator fun invoke(name: String): CacEnvironmentResult<CacEnvironmentApprovalSummary> {
+            val normalizedName = name.trim()
+            if (normalizedName.isEmpty()) {
+                return CacEnvironmentResult.InvalidInput
+            }
+            return try {
+                val summary = port.getEnvironmentForApproval(normalizedName)
+                if (summary != null) {
+                    CacEnvironmentResult.Success(summary)
+                } else {
+                    CacEnvironmentResult.NotFound
+                }
+            } catch (error: CacRemoteException) {
+                CacEnvironmentResult.RemoteFailure(error)
+            }
         }
     }
 
-/** Approves a reviewed environment revision bound to its exact [expectedScriptHash]. */
-@Singleton
 class ApproveCacEnvironmentUseCase
     @Inject
     constructor(
@@ -65,12 +80,24 @@ class ApproveCacEnvironmentUseCase
     ) {
         suspend operator fun invoke(
             name: String,
-            expectedScriptHash: String,
-        ): CacEnvironmentApprovalSummary {
-            val trimmedName = name.trim()
-            val trimmedHash = expectedScriptHash.trim()
-            require(trimmedName.isNotEmpty()) { "Environment name must not be blank" }
-            require(trimmedHash.isNotEmpty()) { "Expected script hash must not be blank" }
-            return port.approveEnvironment(trimmedName, trimmedHash)
+            expectedRevisionToken: String,
+        ): CacEnvironmentResult<CacEnvironmentApprovalSummary> {
+            val normalizedName = name.trim()
+            val normalizedToken = expectedRevisionToken.trim()
+            if (normalizedName.isEmpty() || normalizedToken.isEmpty()) {
+                return CacEnvironmentResult.InvalidInput
+            }
+            return try {
+                CacEnvironmentResult.Success(
+                    port.approveEnvironment(
+                        name = normalizedName,
+                        expectedRevisionToken = normalizedToken,
+                    ),
+                )
+            } catch (_: IllegalStateException) {
+                CacEnvironmentResult.RevisionMismatch
+            } catch (error: CacRemoteException) {
+                CacEnvironmentResult.RemoteFailure(error)
+            }
         }
     }

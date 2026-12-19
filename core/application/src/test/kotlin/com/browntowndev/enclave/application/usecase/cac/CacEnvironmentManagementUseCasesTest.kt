@@ -1,92 +1,128 @@
 package com.browntowndev.enclave.application.usecase.cac
 
 import com.browntowndev.enclave.core.testing.FakeCacEnvironmentManagementPort
+import com.browntowndev.enclave.domain.model.cac.CacComputeSpec
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentDraft
-import com.browntowndev.enclave.domain.model.cac.CacEnvironmentDraftError
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
+import com.browntowndev.enclave.domain.model.cac.CacEnvironmentValidationError
+import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNotNull
-import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertThrows
-import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Test
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 class CacEnvironmentManagementUseCasesTest {
     @Test
-    fun `save trims inputs and returns pending approval summary`() =
+    fun `save get and approve succeed when revision token matches`() =
         runTest {
             val port = FakeCacEnvironmentManagementPort()
-            val save = SaveCacEnvironmentUseCase(port)
-
-            val result =
-                save(
-                    CacEnvironmentDraft(
-                        name = "  enclave-dev  ",
-                        repoSlug = " shippopotamuslabs/enclave ",
-                        setupScript = "./gradlew --version",
-                    ),
-                )
-
-            assertTrue(result is SaveCacEnvironmentResult.Saved)
-            val saved = (result as SaveCacEnvironmentResult.Saved).summary
-            assertEquals("enclave-dev", saved.name)
-            assertEquals("shippopotamuslabs/enclave", saved.repoSlug)
-            assertEquals(CacEnvironmentStatus.PENDING_APPROVAL, saved.status)
-            assertEquals(1, port.savedDrafts.size)
-        }
-
-    @Test
-    fun `invalid draft returns Invalid without calling port`() =
-        runTest {
-            val port = FakeCacEnvironmentManagementPort()
-            val save = SaveCacEnvironmentUseCase(port)
-
-            val result =
-                save(
-                    CacEnvironmentDraft(
-                        name = "bad",
-                        repoSlug = "invalid",
-                        setupScript = "echo hi",
-                    ),
-                )
-
-            assertEquals(SaveCacEnvironmentResult.Invalid(CacEnvironmentDraftError.INVALID_REPO_SLUG), result)
-            assertTrue(port.savedDrafts.isEmpty())
-        }
-
-    @Test
-    fun `get returns null for blank name and fetches saved summary otherwise`() =
-        runTest {
-            val port = FakeCacEnvironmentManagementPort()
-            val save = SaveCacEnvironmentUseCase(port)
+            val save = SaveCacEnvironmentDraftUseCase(port)
             val get = GetCacEnvironmentForApprovalUseCase(port)
-
-            save(CacEnvironmentDraft(name = "env-1", repoSlug = "org/repo", setupScript = "true"))
-            assertNull(get("  "))
-            assertNotNull(get(" env-1 "))
-        }
-
-    @Test
-    fun `approve enforces non-blank hash and transitions status to APPROVED`() =
-        runTest {
-            val port = FakeCacEnvironmentManagementPort()
-            val save = SaveCacEnvironmentUseCase(port)
             val approve = ApproveCacEnvironmentUseCase(port)
 
             val saved =
+                save(
+                    CacEnvironmentDraft(
+                        name = "  my-env  ",
+                        repoSlug = "  org/repo  ",
+                        computeSpec = CacComputeSpec.Custom(vcpu = 4, ramGb = 12),
+                        setupScript = "echo setup",
+                    ),
+                )
+            assertTrue(saved is CacEnvironmentResult.Success)
+            val summary = (saved as CacEnvironmentResult.Success).value
+            assertEquals("my-env", summary.name)
+            assertEquals("org/repo", summary.repoSlug)
+            assertEquals(CacComputeSpec.Custom(vcpu = 4, ramGb = 12), summary.computeSpec)
+            assertEquals(CacEnvironmentStatus.PENDING_APPROVAL, summary.status)
+
+            val fetched = get("my-env")
+            assertEquals(CacEnvironmentResult.Success(summary), fetched)
+
+            val approved = approve("my-env", summary.revisionToken)
+            assertTrue(approved is CacEnvironmentResult.Success)
+            assertEquals(CacEnvironmentStatus.APPROVED, (approved as CacEnvironmentResult.Success).value.status)
+        }
+
+    @Test
+    fun `same-length script change produces distinct hash and invalidates stale token`() =
+        runTest {
+            val port = FakeCacEnvironmentManagementPort()
+            val save = SaveCacEnvironmentDraftUseCase(port)
+            val get = GetCacEnvironmentForApprovalUseCase(port)
+            val approve = ApproveCacEnvironmentUseCase(port)
+
+            val first =
                 (
                     save(
-                        CacEnvironmentDraft(name = "env-1", repoSlug = "org/repo", setupScript = "true"),
-                    ) as SaveCacEnvironmentResult.Saved
-                ).summary
+                        CacEnvironmentDraft(
+                            name = "env",
+                            repoSlug = "org/repo",
+                            setupScript = "echo aaaa",
+                        ),
+                    ) as CacEnvironmentResult.Success
+                ).value
+            val second =
+                (
+                    save(
+                        CacEnvironmentDraft(
+                            name = "env",
+                            repoSlug = "org/repo",
+                            setupScript = "echo bbbb",
+                        ),
+                    ) as CacEnvironmentResult.Success
+                ).value
 
-            assertThrows(IllegalArgumentException::class.java) {
-                kotlinx.coroutines.runBlocking { approve("env-1", "   ") }
-            }
+            assertNotEquals(first.scriptHash, second.scriptHash)
+            assertNotEquals(first.revisionToken, second.revisionToken)
 
-            val approved = approve("env-1", saved.scriptHash)
-            assertEquals(CacEnvironmentStatus.APPROVED, approved.status)
-            assertEquals(listOf("env-1" to saved.scriptHash), port.approvedCalls)
+            assertEquals(CacEnvironmentResult.RevisionMismatch, approve("env", first.revisionToken))
+            val current = (get("env") as CacEnvironmentResult.Success).value
+            assertEquals(CacEnvironmentStatus.PENDING_APPROVAL, current.status)
+        }
+
+    @Test
+    fun `save returns Invalid for invalid draft`() =
+        runTest {
+            val save = SaveCacEnvironmentDraftUseCase(FakeCacEnvironmentManagementPort())
+            val result = save(CacEnvironmentDraft(name = "", repoSlug = "../..", setupScript = ""))
+            assertEquals(
+                CacEnvironmentResult.Invalid(
+                    listOf(
+                        CacEnvironmentValidationError.BLANK_NAME,
+                        CacEnvironmentValidationError.INVALID_REPO_SLUG,
+                        CacEnvironmentValidationError.BLANK_SETUP_SCRIPT,
+                    ),
+                ),
+                result,
+            )
+        }
+
+    @Test
+    fun `get and approve return InvalidInput on blank arguments`() =
+        runTest {
+            val port = FakeCacEnvironmentManagementPort()
+            val get = GetCacEnvironmentForApprovalUseCase(port)
+            val approve = ApproveCacEnvironmentUseCase(port)
+
+            assertEquals(CacEnvironmentResult.InvalidInput, get("  "))
+            assertEquals(CacEnvironmentResult.InvalidInput, approve("env", " "))
+            assertEquals(CacEnvironmentResult.InvalidInput, approve(" ", "token"))
+        }
+
+    @Test
+    fun `remote exceptions map to RemoteFailure across all use cases`() =
+        runTest {
+            val port = FakeCacEnvironmentManagementPort().apply { remoteError = CacRemoteException.Unreachable() }
+            val save = SaveCacEnvironmentDraftUseCase(port)
+            val get = GetCacEnvironmentForApprovalUseCase(port)
+            val approve = ApproveCacEnvironmentUseCase(port)
+
+            assertTrue(
+                save(CacEnvironmentDraft(name = "e", repoSlug = "o/r", setupScript = "s")) is CacEnvironmentResult.RemoteFailure,
+            )
+            assertTrue(get("e") is CacEnvironmentResult.RemoteFailure)
+            assertTrue(approve("e", "t") is CacEnvironmentResult.RemoteFailure)
         }
 }

@@ -1,59 +1,77 @@
 package com.browntowndev.enclave.domain.model.cac
 
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Test
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 class CacEnvironmentDraftTest {
-    private val validDraft =
-        CacEnvironmentDraft(
-            name = "node-ts",
-            repoSlug = "shippopotamuslabs/enclave",
-            setupScript = "npm ci",
-            computeSize = CacComputeSize.MEDIUM,
-        )
-
     @Test
-    fun `valid draft returns null error`() {
-        assertNull(validateEnvironmentDraft(validDraft))
+    fun `valid draft returns no validation errors`() {
+        val draft =
+            CacEnvironmentDraft(
+                name = "enclave-dev",
+                repoSlug = "shippopotamuslabs/enclave",
+                computeSpec = CacComputeSpec.Medium,
+                setupScript = "#!/usr/bin/env bash\necho ok",
+            )
+        assertTrue(validateEnvironmentDraft(draft).isEmpty())
     }
 
     @Test
-    fun `blank name returns BLANK_NAME`() {
-        assertEquals(
-            CacEnvironmentDraftError.BLANK_NAME,
-            validateEnvironmentDraft(validDraft.copy(name = "   ")),
-        )
+    fun `normalized trims name and repoSlug`() {
+        val draft =
+            CacEnvironmentDraft(
+                name = "  enclave-dev  ",
+                repoSlug = "  shippopotamuslabs/enclave  ",
+                computeSpec = CacComputeSpec.Small,
+                setupScript = "echo ok",
+            ).normalized()
+        assertEquals("enclave-dev", draft.name)
+        assertEquals("shippopotamuslabs/enclave", draft.repoSlug)
     }
 
     @Test
-    fun `malformed repo slug returns INVALID_REPO_SLUG`() {
+    fun `blank name and setup script are rejected`() {
+        val draft =
+            CacEnvironmentDraft(
+                name = "   ",
+                repoSlug = "owner/repo",
+                setupScript = "",
+            )
         assertEquals(
-            CacEnvironmentDraftError.INVALID_REPO_SLUG,
-            validateEnvironmentDraft(validDraft.copy(repoSlug = "just-a-name")),
-        )
-    }
-
-    @Test
-    fun `blank setup script returns BLANK_SCRIPT`() {
-        assertEquals(
-            CacEnvironmentDraftError.BLANK_SCRIPT,
-            validateEnvironmentDraft(validDraft.copy(setupScript = "")),
-        )
-    }
-
-    @Test
-    fun `custom compute size requires positive cpu and ram`() {
-        assertEquals(
-            CacEnvironmentDraftError.INVALID_CUSTOM_COMPUTE,
-            validateEnvironmentDraft(
-                validDraft.copy(computeSize = CacComputeSize.CUSTOM, customCpu = 0, customRamGb = 8),
+            listOf(
+                CacEnvironmentValidationError.BLANK_NAME,
+                CacEnvironmentValidationError.BLANK_SETUP_SCRIPT,
             ),
+            validateEnvironmentDraft(draft),
         )
-        assertNull(
-            validateEnvironmentDraft(
-                validDraft.copy(computeSize = CacComputeSize.CUSTOM, customCpu = 4, customRamGb = 12),
-            ),
-        )
+    }
+
+    @Test
+    fun `dot-segment and malformed repo slugs are rejected`() {
+        val invalidSlugs = listOf("../..", "a/..", "./repo", "owner/-repo", "owner/repo.", "no-slash", "")
+        invalidSlugs.forEach { slug ->
+            val draft =
+                CacEnvironmentDraft(
+                    name = "env",
+                    repoSlug = slug,
+                    setupScript = "echo ok",
+                )
+            assertEquals(
+                "Expected INVALID_REPO_SLUG for '$slug'",
+                listOf(CacEnvironmentValidationError.INVALID_REPO_SLUG),
+                validateEnvironmentDraft(draft),
+            )
+        }
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `custom compute spec rejects non-positive vcpu`() {
+        CacComputeSpec.Custom(vcpu = 0, ramGb = 4)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `custom compute spec rejects non-positive ram`() {
+        CacComputeSpec.Custom(vcpu = 2, ramGb = 0)
     }
 }
