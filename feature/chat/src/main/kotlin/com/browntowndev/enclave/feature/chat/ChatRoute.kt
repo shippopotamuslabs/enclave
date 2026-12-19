@@ -25,7 +25,6 @@ import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
 import com.browntowndev.enclave.core.ui.cac.ProviderAuthCard
 import com.browntowndev.enclave.core.ui.cac.ProviderAuthCardActions
 import com.browntowndev.enclave.core.ui.cac.ProviderAuthCardCopy
-import com.browntowndev.enclave.core.ui.cac.ProviderAuthCardUiState
 import com.browntowndev.enclave.core.ui.cac.openGitHubUrl
 import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackActions
@@ -135,20 +134,15 @@ fun ChatRoute(
     }
 
     uiState.cacSession.providerAuthCard?.let { authCard ->
-        val cardState =
-            if (authCard is ProviderAuthCardUiState.Failed && authCard.message.isBlank()) {
-                authCard.copy(message = stringResource(R.string.provider_auth_github_failed))
-            } else {
-                authCard
-            }
-        Dialog(onDismissRequest = viewModel::onProviderAuthCancel) {
+        Dialog(onDismissRequest = viewModel::onProviderAuthDismiss) {
             ProviderAuthCard(
-                state = cardState,
+                state = authCard,
                 copy =
                     ProviderAuthCardCopy(
                         title = stringResource(R.string.provider_auth_github_title),
                         waitingBody = stringResource(R.string.provider_auth_github_waiting),
                         waitingBrowserBody = stringResource(R.string.provider_auth_github_waiting_browser),
+                        failedBody = stringResource(R.string.provider_auth_github_failed),
                         connectAction = stringResource(R.string.provider_auth_github_connect),
                         retryAction = stringResource(R.string.provider_auth_github_retry),
                         cancelAction = stringResource(R.string.provider_auth_github_cancel),
