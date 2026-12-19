@@ -1,5 +1,5 @@
-import * as functions from 'firebase-functions/v1';
 import * as admin from 'firebase-admin';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { randomUUID } from 'node:crypto';
 
 export interface SyncEntityWriteInput {
@@ -377,7 +377,7 @@ function isBackfillLeaseActive(meta: SyncFeedState, nowMillis: number): boolean 
 
 type ApplySyncEntityTriggerResult = "applied" | "deferred" | "duplicate" | "skipped";
 
-async function applySyncEntityTrigger(
+export async function applySyncEntityTrigger(
     firestore: admin.firestore.Firestore,
     input: DeferredSyncTrigger & { deferredDocId?: string },
 ): Promise<ApplySyncEntityTriggerResult> {
@@ -445,7 +445,7 @@ async function applySyncEntityTrigger(
     });
 }
 
-async function drainDeferredSyncTriggersFromFirestore(
+export async function drainDeferredSyncTriggersFromFirestore(
     firestore: admin.firestore.Firestore,
     uid: string,
     limitCount: number = 500,
@@ -478,30 +478,6 @@ async function drainDeferredSyncTriggersFromFirestore(
     }
     return drained;
 }
-
-export const handleSyncEntityWriteTrigger = functions.firestore
-    .document("users/{uid}/{collectionPath}/{entityId}")
-    .onWrite(async (change, context) => {
-        const uid = context.params.uid as string;
-        const collectionPath = context.params.collectionPath as string;
-        const entityId = context.params.entityId as string;
-        if (!SYNC_FEED_ALLOWLIST.includes(collectionPath)) {
-            return;
-        }
-        const firestore = admin.firestore();
-        // Replay anything deferred by an earlier backfill lease (ENC-638)
-        // before handling this write, keeping sequences contiguous.
-        await drainDeferredSyncTriggersFromFirestore(firestore, uid);
-        await applySyncEntityTrigger(firestore, {
-            uid,
-            collectionPath,
-            entityId,
-            triggerEventId: context.eventId,
-            before: change.before.exists ? (change.before.data() as Record<string, unknown>) : null,
-            after: change.after.exists ? (change.after.data() as Record<string, unknown>) : null,
-            deferredAtMillis: Date.now(),
-        });
-    });
 
 export interface SyncFeedDocumentReader {
     listCollectionPage(
@@ -801,7 +777,7 @@ export async function runProductionBackfillSyncFeed(
                 typeof activeLeaseExpires === 'number' &&
                 activeLeaseExpires > now
             ) {
-                throw new functions.https.HttpsError(
+                throw new HttpsError(
                     'aborted',
                     'Sync feed backfill is already in progress.',
                 );
@@ -903,13 +879,13 @@ export async function runProductionBackfillSyncFeed(
             const snap = await tx.get(metaRef);
             const current = snap.data() as Partial<SyncFeedState> | undefined;
             if (current?.backfillLeaseId !== leaseId) {
-                throw new functions.https.HttpsError(
+                throw new HttpsError(
                     'aborted',
                     'Sync feed backfill lease was lost.',
                 );
             }
             if ((current?.nextSequence ?? 0) !== expectedBaseSequence) {
-                throw new functions.https.HttpsError(
+                throw new HttpsError(
                     'aborted',
                     'Sync feed state changed concurrently during backfill.',
                 );
