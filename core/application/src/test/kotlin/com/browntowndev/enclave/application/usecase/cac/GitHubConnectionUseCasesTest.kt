@@ -30,15 +30,12 @@ class GitHubConnectionUseCasesTest {
         }
 
     @Test
-    fun getConnectUrl_urlPassthrough_blankIsFailure() =
+    fun getConnectUrl_urlPassthrough_failurePassthrough() =
         runTest {
             fake.seededConnectUrl = GitHubConnectionResult.Success("https://example.com/connect")
             assertEquals(GitHubConnectionResult.Success("https://example.com/connect"), getConnectUrl())
-            fake.seededConnectUrl = GitHubConnectionResult.Success("")
-            assertEquals(
-                GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO),
-                getConnectUrl(),
-            )
+            fake.failWith = CacConnectionDiagnostic.UNREACHABLE
+            assertEquals(GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNREACHABLE), getConnectUrl())
         }
 
     @Test

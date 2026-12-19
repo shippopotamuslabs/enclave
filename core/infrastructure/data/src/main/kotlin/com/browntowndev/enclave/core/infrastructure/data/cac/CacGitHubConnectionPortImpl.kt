@@ -1,29 +1,26 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 
 import com.browntowndev.enclave.application.port.cac.GitHubConnectionPort
-import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
+import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
+import com.browntowndev.enclave.domain.model.cac.toConnectionDiagnostic
 import com.browntowndev.enclave.domain.qualifier.CacHttpClient
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
-import java.net.ConnectException
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -46,45 +43,40 @@ internal data class GitHubInstallationSummaryDto(
     }
 }
 
-/** Tolerant summary parse: missing/null fields degrade; malformed JSON throws. */
+/** Tolerant summary parse: non-object/non-primitive fields degrade to missing; malformed JSON throws. */
 internal fun parseGitHubInstallationSummary(body: String): GitHubInstallationSummaryDto {
     val root = Json.parseToJsonElement(body) as? JsonObject ?: throw SerializationException("not an object")
     val repositories =
-        (root["repositories"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
+        (root["repositories"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList()
     return GitHubInstallationSummaryDto(
-        accountLogin = root["accountLogin"]?.jsonPrimitive?.contentOrNull,
+        accountLogin = (root["accountLogin"] as? JsonPrimitive)?.contentOrNull,
         repositories = repositories,
-        connected = root["connected"]?.jsonPrimitive?.booleanOrNull ?: false,
+        connected = (root["connected"] as? JsonPrimitive)?.booleanOrNull ?: false,
     )
 }
 
-/**
- * [GitHubConnectionPort] over the CAC dashboard account routes (ENC-1024),
- * mirroring [CacEndpointResolver]'s gateway credential: Firebase ID token
- * as Bearer (dashboard accepts a JWT-shaped Bearer as tenant principal);
- * signed-out is NOT_CONFIGURED. No OkHttp/JSON exception crosses the port.
- */
+/** [GitHubConnectionPort] over the CAC dashboard routes (ENC-1024); credential via [CacEndpointResolver]. */
 @Singleton
 class CacGitHubConnectionPortImpl
     @Inject
     constructor(
         @param:CacHttpClient private val okHttpClient: OkHttpClient,
-        private val idTokenProvider: FirebaseIdTokenProvider,
+        private val endpointResolver: CacEndpointResolver,
     ) : GitHubConnectionPort {
         private var baseUrl: String = CAC_DASHBOARD_BASE_URL
 
         internal constructor(
             okHttpClient: OkHttpClient,
-            idTokenProvider: FirebaseIdTokenProvider,
+            endpointResolver: CacEndpointResolver,
             baseUrl: String,
-        ) : this(okHttpClient, idTokenProvider) {
+        ) : this(okHttpClient, endpointResolver) {
             this.baseUrl = baseUrl
         }
 
         override suspend fun getConnectionState(): GitHubConnectionResult<GitHubConnectionState> {
             val body = when (val o = execute("GET", "/api/account/github-installation")) {
-                is CallOutcome.Success -> o.body
-                is CallOutcome.Failure -> return GitHubConnectionResult.Failure(o.diagnostic)
+                is GitHubConnectionResult.Success -> o.value
+                is GitHubConnectionResult.Failure -> return o
             }
             return try {
                 GitHubConnectionResult.Success(parseGitHubInstallationSummary(body).toDomain())
@@ -95,12 +87,12 @@ class CacGitHubConnectionPortImpl
 
         override suspend fun getConnectUrl(): GitHubConnectionResult<String> {
             val body = when (val o = execute("POST", "/api/account/github/connect")) {
-                is CallOutcome.Success -> o.body
-                is CallOutcome.Failure -> return GitHubConnectionResult.Failure(o.diagnostic)
+                is GitHubConnectionResult.Success -> o.value
+                is GitHubConnectionResult.Failure -> return o
             }
             val url =
                 try {
-                    (Json.parseToJsonElement(body) as? JsonObject)?.get("url")?.jsonPrimitive?.contentOrNull
+                    ((Json.parseToJsonElement(body) as? JsonObject)?.get("url") as? JsonPrimitive)?.contentOrNull
                 } catch (_: SerializationException) {
                     null
                 }
@@ -113,8 +105,8 @@ class CacGitHubConnectionPortImpl
 
         override suspend fun disconnect(): GitHubConnectionResult<Unit> =
             when (val o = execute("POST", "/api/account/github-installation/unregister", notFoundAsSuccess = true)) {
-                is CallOutcome.Success -> GitHubConnectionResult.Success(Unit)
-                is CallOutcome.Failure -> GitHubConnectionResult.Failure(o.diagnostic)
+                is GitHubConnectionResult.Success -> GitHubConnectionResult.Success(Unit)
+                is GitHubConnectionResult.Failure -> o
             }
 
         private companion object {
@@ -122,26 +114,17 @@ class CacGitHubConnectionPortImpl
             const val HTTP_NOT_FOUND = 404
         }
 
-        private sealed interface CallOutcome {
-            data class Success(val body: String) : CallOutcome
-
-            data class Failure(val diagnostic: CacConnectionDiagnostic) : CallOutcome
-        }
-
         private suspend fun execute(
             method: String,
             path: String,
             notFoundAsSuccess: Boolean = false,
-        ): CallOutcome {
+        ): GitHubConnectionResult<String> {
             val token =
                 try {
-                    idTokenProvider.idToken()
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (_: Throwable) {
-                    null
+                    endpointResolver.dashboardBearerToken()
+                } catch (error: CacRemoteException) {
+                    return GitHubConnectionResult.Failure(error.toConnectionDiagnostic())
                 }
-            if (token.isNullOrBlank()) return CallOutcome.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
             return withContext(Dispatchers.IO) {
                 val builder =
                     Request.Builder().url(baseUrl.trimEnd('/') + path)
@@ -152,25 +135,19 @@ class CacGitHubConnectionPortImpl
                     } else {
                         builder.get().build()
                     }
-                val response =
-                    try {
-                        okHttpClient.newCall(request).execute()
-                    } catch (_: UnknownHostException) {
-                        return@withContext CallOutcome.Failure(CacConnectionDiagnostic.UNREACHABLE)
-                    } catch (_: ConnectException) {
-                        return@withContext CallOutcome.Failure(CacConnectionDiagnostic.UNREACHABLE)
-                    } catch (_: SocketTimeoutException) {
-                        return@withContext CallOutcome.Failure(CacConnectionDiagnostic.UNREACHABLE)
-                    } catch (_: IOException) {
-                        return@withContext CallOutcome.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
+                try {
+                    okHttpClient.newCall(request).execute().use { http ->
+                        when {
+                            http.isSuccessful -> GitHubConnectionResult.Success(http.body.string())
+                            http.code == HTTP_UNAUTHORIZED ->
+                                GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED)
+                            http.code == HTTP_NOT_FOUND && notFoundAsSuccess ->
+                                GitHubConnectionResult.Success("")
+                            else -> GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
+                        }
                     }
-                response.use { http ->
-                    when {
-                        http.isSuccessful -> CallOutcome.Success(http.body.string())
-                        http.code == HTTP_UNAUTHORIZED -> CallOutcome.Failure(CacConnectionDiagnostic.UNAUTHORIZED)
-                        http.code == HTTP_NOT_FOUND && notFoundAsSuccess -> CallOutcome.Success("")
-                        else -> CallOutcome.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
-                    }
+                } catch (error: IOException) {
+                    GitHubConnectionResult.Failure(cacIoDiagnostic(error))
                 }
             }
         }

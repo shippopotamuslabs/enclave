@@ -3,14 +3,7 @@ package com.browntowndev.enclave.application.port.cac
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
 
-/**
- * Outbound port for the tenant's GitHub connection on CAC (ENC-1024):
- * read the connection state, mint a fresh connect URL for the browser
- * launch (later slices), and unregister. Implementations return
- * [GitHubConnectionResult.Failure] for every transport/configuration
- * failure instead of throwing, mirroring [CacConnectionTesterPort].
- * No installation id or token material crosses this port.
- */
+/** CAC GitHub connection port (ENC-1024); failures return typed Failure, never throw. */
 interface GitHubConnectionPort {
     suspend fun getConnectionState(): GitHubConnectionResult<GitHubConnectionState>
 

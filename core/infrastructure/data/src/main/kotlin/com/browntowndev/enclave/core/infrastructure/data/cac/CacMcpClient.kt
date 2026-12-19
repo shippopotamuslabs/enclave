@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 
+import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.qualifier.CacHttpClient
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +26,14 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
+
+// Shared CAC IOException → diagnostic mapping (ENC-1024).
+internal fun cacIoDiagnostic(error: IOException): CacConnectionDiagnostic =
+    if (error is UnknownHostException || error is ConnectException || error is SocketTimeoutException) {
+        CacConnectionDiagnostic.UNREACHABLE
+    } else {
+        CacConnectionDiagnostic.TRANSPORT_IO
+    }
 
 /**
  * Resolved CAC endpoint: MCP URL plus the bearer credential. The
@@ -216,14 +225,12 @@ class CacMcpClient
                 val response =
                     try {
                         call.execute()
-                    } catch (error: UnknownHostException) {
-                        throw CacRemoteException.Unreachable(error)
-                    } catch (error: ConnectException) {
-                        throw CacRemoteException.Unreachable(error)
-                    } catch (error: SocketTimeoutException) {
-                        throw CacRemoteException.Unreachable(error)
                     } catch (error: IOException) {
-                        throw CacRemoteException.TransportIo(error)
+                        throw if (cacIoDiagnostic(error) == CacConnectionDiagnostic.UNREACHABLE) {
+                            CacRemoteException.Unreachable(error)
+                        } else {
+                            CacRemoteException.TransportIo(error)
+                        }
                     }
                 response.use { httpResponse ->
                     when {

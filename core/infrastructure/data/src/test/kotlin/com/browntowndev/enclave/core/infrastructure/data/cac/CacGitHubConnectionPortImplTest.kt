@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
+import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
@@ -12,8 +14,13 @@ import org.junit.jupiter.api.Test
 /** ENC-1024: dashboard account routes over the scripted interceptor stub. */
 class CacGitHubConnectionPortImplTest {
     private val server = StubCacServer()
-    private val port =
-        CacGitHubConnectionPortImpl(server.okHttpClient, FirebaseIdTokenProvider { "test-id-token" }, BASE)
+    private fun portWith(provider: FirebaseIdTokenProvider) = CacGitHubConnectionPortImpl(
+        server.okHttpClient,
+        CacEndpointResolver(FakeSettingsPort(), FakeCacCredentialPort(), provider, CacGatewayUrlProvider { null }),
+        BASE,
+    )
+
+    private val port = portWith(FirebaseIdTokenProvider { "test-id-token" })
 
     private fun enqueueSummary(login: String? = "octocat", repos: String = "[\"a/repo\"]", connected: Boolean = true) {
         val loginJson = login?.let { "\"$it\"" } ?: "null"
@@ -69,15 +76,18 @@ class CacGitHubConnectionPortImplTest {
         runTest {
             server.enqueue(StubResponse(200, "not json"))
             assertTrue(port.getConnectionState() is GitHubConnectionResult.Failure)
+            server.enqueue(StubResponse(200, """{"accountLogin":{},"repositories":[{}],"connected":true}"""))
+            assertEquals(GitHubConnectionResult.Success(GitHubConnectionState.Disconnected), port.getConnectionState())
         }
 
     @Test
     fun signedOut_isNotConfiguredAndNoRequestSent() =
         runTest {
-            val signedOut =
-                CacGitHubConnectionPortImpl(server.okHttpClient, FirebaseIdTokenProvider { null }, BASE)
+            val signedOut = portWith(FirebaseIdTokenProvider { null })
             assertEquals(GitHubConnectionResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED), signedOut.getConnectionState())
             assertTrue(server.requests.isEmpty())
+            val failing = portWith(FirebaseIdTokenProvider { throw java.io.IOException("net") })
+            assertEquals(GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO), failing.getConnectionState())
         }
 
     @Test

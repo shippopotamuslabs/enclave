@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.application.usecase.cac
 
 import com.browntowndev.enclave.application.port.cac.GitHubConnectionPort
-import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
@@ -24,20 +23,13 @@ class GetGitHubConnectionUseCase
             runGitHub { gitHubConnectionPort.getConnectionState() }
     }
 
-/** Mints a fresh connect URL; a blank URL is a typed failure, never launchable. */
+/** Mints a fresh connect URL; blankness is the port impl's contract, enforced there. */
 @Singleton
 class GetGitHubConnectUrlUseCase
     @Inject
     constructor(private val gitHubConnectionPort: GitHubConnectionPort) {
         suspend operator fun invoke(): GitHubConnectionResult<String> =
-            runGitHub {
-                val result = gitHubConnectionPort.getConnectUrl()
-                if (result is GitHubConnectionResult.Success && result.value.isBlank()) {
-                    GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
-                } else {
-                    result
-                }
-            }
+            runGitHub { gitHubConnectionPort.getConnectUrl() }
     }
 
 /** Unregisters the tenant's GitHub installation on CAC. */
