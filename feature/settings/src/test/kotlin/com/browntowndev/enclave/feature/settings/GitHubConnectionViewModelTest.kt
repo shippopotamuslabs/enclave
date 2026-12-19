@@ -36,12 +36,8 @@ class GitHubConnectionViewModelTest {
             )
     }
 
-    private fun seedConnected() {
-        port.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("a", "b", "c")))
-    }
-
+    private fun seedConnected() { port.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("a", "b", "c"))) }
     private val connectedUi = GitHubSectionUiState.Connected(accountLogin = "octocat", repositoryCount = 3)
-
     @Test
     fun refresh_disconnectedThenConnected_showsAffordanceThenLoginAndCount() =
         runTest {
@@ -55,7 +51,6 @@ class GitHubConnectionViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
-
     @Test
     fun connectClick_fetchesFreshUrlPerTap() =
         runTest {
@@ -74,7 +69,6 @@ class GitHubConnectionViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
-
     @Test
     fun connectUrlFailureAndUntrustedHost_surfaceErrorAndDoNotOpenBrowser() =
         runTest {
@@ -95,7 +89,6 @@ class GitHubConnectionViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
-
     @Test
     fun disconnectFailureKeepsConnected_thenSuccessFlipsToDisconnected() =
         runTest {
@@ -115,7 +108,6 @@ class GitHubConnectionViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
-
     @Test
     fun loadFailure_showsFailedStateThenRefreshRecovers() =
         runTest {
@@ -131,7 +123,6 @@ class GitHubConnectionViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
-
     @Test
     fun gatingAndUrlValidation() {
         assertTrue(gitHubSectionVisible(AuthStateUi.Authenticated(UserProfileUi("1", null, null, null))))

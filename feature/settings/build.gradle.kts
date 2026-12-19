@@ -85,6 +85,7 @@ dependencies {
     // test-suite convention in root build.gradle.kts.
     testImplementation(project(":core:support:testing"))
     testImplementation(libs.robolectric)
+    testImplementation(libs.robolectric.junit.platform)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)

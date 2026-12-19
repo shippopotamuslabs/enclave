@@ -30,12 +30,8 @@ sealed interface GitHubSectionUiState {
 
     data class Disconnected(val message: String? = null) : GitHubSectionUiState
 
-    data class Connected(
-        val accountLogin: String,
-        val repositoryCount: Int,
-        val message: String? = null,
-        val isBusy: Boolean = false,
-    ) : GitHubSectionUiState
+    data class Connected(val accountLogin: String, val repositoryCount: Int, val message: String? = null, val isBusy: Boolean = false) :
+        GitHubSectionUiState
 }
 
 /** Signed-in gating (ENC-1017 local-only mode): the section renders only for an authenticated user. */
@@ -59,8 +55,7 @@ class GitHubConnectionViewModel
         private val mutableUiState = MutableStateFlow<GitHubSectionUiState>(GitHubSectionUiState.Loading)
         val uiState: StateFlow<GitHubSectionUiState> = mutableUiState.asStateFlow()
 
-        // Refresh, connect, and disconnect serialize through this flag, set synchronously
-        // on tap so a second tap cannot start a duplicate operation on any dispatcher.
+        // Serializes refresh/connect/disconnect; set synchronously on tap for any dispatcher.
         private var lastOpenError: Exception? = null
         private var operationInFlight = false
 

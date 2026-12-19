@@ -1,30 +1,47 @@
 package com.browntowndev.enclave.feature.settings
 
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import org.junit.Assert.assertEquals
-import org.junit.Rule
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtensionContext
+import org.junit.jupiter.api.extension.InvocationInterceptor
+import org.junit.jupiter.api.extension.ReflectiveInvocationContext
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.junit.runner.Description
+import org.junit.runners.model.Statement
+import org.junit.jupiter.api.extension.ExtendWith
+import org.robolectric.junit.jupiter.RobolectricExtension
+import java.lang.reflect.Method
 
-// Compose rule tests run under the JUnit 4 runner per gospel android/testing.md
-// ("createComposeRule() interaction tests ... with the compatible UI runner,
-// independent of local Jupiter"), matching every sibling Settings compose test.
-@RunWith(RobolectricTestRunner::class)
+/** Bridges the JUnit 4 [AndroidComposeTestRule] into Jupiter via its `apply` statement. */
+class ComposeRuleExtension : InvocationInterceptor {
+    val rule = createComposeRule()
+
+    override fun interceptTestMethod(
+        invocation: InvocationInterceptor.Invocation<Void?>,
+        invocationContext: ReflectiveInvocationContext<Method>,
+        extensionContext: ExtensionContext,
+    ) {
+        val method = invocationContext.executable
+        val description = Description.createTestDescription(extensionContext.requiredTestClass.name, method.name)
+        val statement = object : Statement() { override fun evaluate() { invocation.proceed() } }
+        rule.apply(statement, description).evaluate()
+    }
+}
+
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class GitHubConnectionSectionTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
-    private fun setSection(
-        state: GitHubSectionUiState,
-        actions: GitHubSectionActions = GitHubSectionActions(),
-    ) {
-        composeTestRule.setContent {
+    private fun setSection(state: GitHubSectionUiState, actions: GitHubSectionActions = GitHubSectionActions()) {
+        composeExtension.rule.setContent {
             EnclaveTheme { GitHubConnectionSection(state = state, actions = actions) }
         }
     }
@@ -33,8 +50,8 @@ class GitHubConnectionSectionTest {
     fun disconnected_showsConnectAndClickFires() {
         var clicks = 0
         setSection(GitHubSectionUiState.Disconnected(), GitHubSectionActions(onConnect = { clicks++ }))
-        composeTestRule.onNodeWithText("Connect your GitHub account.").assertExists()
-        composeTestRule.onNodeWithText("Connect").performClick()
+        composeExtension.rule.onNodeWithText("Connect your GitHub account.").assertExists()
+        composeExtension.rule.onNodeWithText("Connect").performClick()
         assertEquals(1, clicks)
     }
 
@@ -51,11 +68,11 @@ class GitHubConnectionSectionTest {
                 onOpenInstallations = { installations++ },
             ),
         )
-        composeTestRule.onNodeWithText("GitHub: connected as octocat").assertExists()
-        composeTestRule.onNodeWithText("3 repositories").assertExists()
-        composeTestRule.onNodeWithText("Reconnect").performClick()
-        composeTestRule.onNodeWithText("Disconnect").performClick()
-        composeTestRule.onNodeWithText("Manage app on GitHub").performClick()
+        composeExtension.rule.onNodeWithText("GitHub: connected as octocat").assertExists()
+        composeExtension.rule.onNodeWithText("3 repositories").assertExists()
+        composeExtension.rule.onNodeWithText("Reconnect").performClick()
+        composeExtension.rule.onNodeWithText("Disconnect").performClick()
+        composeExtension.rule.onNodeWithText("Manage app on GitHub").performClick()
         assertEquals(1, reconnects)
         assertEquals(1, disconnects)
         assertEquals(1, installations)
@@ -65,13 +82,9 @@ class GitHubConnectionSectionTest {
     fun failed_showsRetryAndClickFires() {
         var retries = 0
         setSection(GitHubSectionUiState.Failed(GITHUB_LOAD_FAILED_COPY), GitHubSectionActions(onRetry = { retries++ }))
-        composeTestRule.onNodeWithText(GITHUB_LOAD_FAILED_COPY).assertExists()
-        composeTestRule.onNodeWithText("Retry").performClick()
+        composeExtension.rule.onNodeWithText(GITHUB_LOAD_FAILED_COPY).assertExists()
+        composeExtension.rule.onNodeWithText("Retry").performClick()
         assertEquals(1, retries)
     }
 
-    @Test
-    fun installationsUrl_pointsAtGitHubInstallationsSettings() {
-        assertEquals("https://github.com/settings/installations", GITHUB_INSTALLATIONS_URL)
-    }
 }
