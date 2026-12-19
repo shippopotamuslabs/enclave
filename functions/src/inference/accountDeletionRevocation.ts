@@ -1,8 +1,10 @@
 import { logger } from 'firebase-functions';
+import { defineString } from 'firebase-functions/params';
 import { onRequest } from 'firebase-functions/v2/https';
 import { OAuth2Client } from 'google-auth-library';
 import { ACCOUNT_DELETION_SERVICE_ACCOUNT } from '../coreFunctionsRuntime';
 import {
+    CLAIM_TTL_MS,
     handleRevokeInferenceKey,
     KeyProvisioningDeps,
     parseEnclaveKeyName,
@@ -12,26 +14,20 @@ import {
     openRouterManagementKey,
     PROVISIONER_SERVICE_ACCOUNT,
 } from './keyProvisioningRuntime';
-import {
-    isValidRevocationUid,
-    RevocationTombstoneStore,
-} from './revocationTombstones';
+import { managementErrorStatus } from './openRouterKeysClient';
+import { isValidRevocationUid, RevocationTombstoneStore } from './revocationTombstones';
 
 /**
- * ENC-1036 slice 9: private revocation endpoint on the key provisioner.
- *
- * deleteUserAccount's SA (enclave-account-deletion) holds no OpenRouter
- * management secret and no Secret Manager access, so it cannot revoke
- * inline. It writes a revocation tombstone, then POSTs {uid} here with a
- * Google OIDC ID token minted for this endpoint's URL. The function is
- * not public: its invoker is pinned to the account-deletion SA, and the
- * handler additionally verifies the caller token's email is exactly that
- * SA (defense in depth if invoker config drifts). Revocation reuses the
- * provisioner-internal handleRevokeInferenceKey; when the users/{uid}
- * metadata doc is already gone (endpoint call failed during deletion and
- * the reconciler drains later) the uid's upstream keys (named
- * enclave-<uid>) and per-user secrets are swept directly.
+ * ENC-1036 slice 9 (staged): private revocation endpoint on the provisioner.
+ * This endpoint + drain have landed; wiring deleteUserAccount to write the
+ * tombstone and POST here as enclave-account-deletion is follow-up Part B,
+ * so the eventual-revocation guarantee applies only once that is wired.
+ * Until then only the pinned invoker can reach it; the handler also verifies
+ * the caller token's email is exactly that SA. Revocation reuses the
+ * provisioner-internal handleRevokeInferenceKey; when users/{uid} metadata
+ * is gone the uid's upstream keys (enclave-<uid>) and secrets are swept.
  */
+export const accountDeletionRevocationUrl = defineString('ACCOUNT_DELETION_REVOCATION_URL');
 
 export class InferenceKeyProvisioningInFlightError extends Error {
     constructor(uid: string) {
@@ -41,41 +37,73 @@ export class InferenceKeyProvisioningInFlightError extends Error {
 }
 
 type RevocationDeps = Pick<KeyProvisioningDeps, 'management' | 'secretStore' | 'repo' | 'nowMs'>;
+type SweepSnapshot = {
+    keys: Awaited<ReturnType<RevocationDeps['management']['listKeys']>>;
+    secrets: Awaited<ReturnType<RevocationDeps['secretStore']['listUserKeySecrets']>>;
+};
+
+/** Abort a sweep if provisioning became active/fresh mid-sweep (F4 race guard). */
+async function assertNotProvisioned(uid: string, deps: RevocationDeps, hash: string): Promise<void> {
+    const m = await deps.repo.get(uid);
+    if (m?.status === 'active' && m.keyHash === hash) throw new InferenceKeyProvisioningInFlightError(uid);
+    if (m?.status === 'provisioning' && deps.nowMs() - m.updatedAt <= CLAIM_TTL_MS) {
+        throw new InferenceKeyProvisioningInFlightError(uid);
+    }
+}
+
+async function sweepUid(uid: string, deps: RevocationDeps, snap: SweepSnapshot): Promise<void> {
+    for (const key of snap.keys.filter((k) => parseEnclaveKeyName(k.name) === uid)) {
+        await assertNotProvisioned(uid, deps, key.hash);
+        try {
+            await deps.management.updateKey(key.hash, { disabled: true });
+        } catch (error) {
+            if (managementErrorStatus(error) !== 404) throw error;
+        }
+        await deps.management.deleteKey(key.hash);
+    }
+    for (const secret of snap.secrets.filter((s) => s.uid === uid)) {
+        await assertNotProvisioned(uid, deps, secret.keyHash);
+        await deps.secretStore.delete(secret.uid, secret.keyHash);
+    }
+}
 
 export async function revokeInferenceKeyForDeletion(
     uid: string,
     deps: RevocationDeps,
+    snap?: SweepSnapshot,
 ): Promise<'revoked' | 'not-provisioned'> {
     const metadata = await deps.repo.get(uid);
-    if (metadata?.status === 'provisioning') {
+    if (metadata?.status === 'provisioning' && deps.nowMs() - metadata.updatedAt <= CLAIM_TTL_MS) {
         throw new InferenceKeyProvisioningInFlightError(uid);
     }
-    if (metadata?.status === 'active') {
-        return (await handleRevokeInferenceKey(uid, deps)).status;
-    }
-    for (const key of await deps.management.listKeys()) {
-        if (parseEnclaveKeyName(key.name) === uid) {
-            await deps.management.deleteKey(key.hash);
-        }
-    }
-    for (const secret of await deps.secretStore.listUserKeySecrets()) {
-        if (secret.uid === uid) {
-            await deps.secretStore.delete(secret.uid, secret.keyHash);
-        }
-    }
+    if (metadata?.status === 'active') return (await handleRevokeInferenceKey(uid, deps)).status;
+    await sweepUid(uid, deps, snap ?? {
+        keys: await deps.management.listKeys(),
+        secrets: await deps.secretStore.listUserKeySecrets(),
+    });
     return 'not-provisioned';
 }
 
-/** Drains tombstones for the reconciler; failures keep their tombstone. */
+/** Drains tombstones for the reconciler; failures keep their tombstone. Lists once (F6). */
 export async function drainRevocationTombstones(
     tombstones: RevocationTombstoneStore,
     deps: RevocationDeps,
 ): Promise<{ drained: number; failures: number }> {
+    const uids = await tombstones.list();
+    let snap: SweepSnapshot;
+    try {
+        snap = { keys: await deps.management.listKeys(), secrets: await deps.secretStore.listUserKeySecrets() };
+    } catch (error) {
+        logger.error('revocation tombstone drain: listing failed; tombstones kept', {
+            error: error instanceof Error ? error.message : String(error),
+        });
+        return { drained: 0, failures: uids.length };
+    }
     let drained = 0;
     let failures = 0;
-    for (const uid of await tombstones.list()) {
+    for (const uid of uids) {
         try {
-            await revokeInferenceKeyForDeletion(uid, deps);
+            await revokeInferenceKeyForDeletion(uid, deps, snap);
             await tombstones.delete(uid);
             drained += 1;
         } catch (error) {
@@ -93,14 +121,12 @@ export interface RevokeKeyForAccountDeletionDeps {
     verifyCallerIdToken(idToken: string, audience: string): Promise<{ email?: string }>;
     provisioning: RevocationDeps;
 }
-
 export interface RevokeKeyRequestLike {
     method?: string;
     authorization?: string;
     body?: unknown;
     audience: string;
 }
-
 export interface RevokeKeyResponse {
     status: number;
     body: Record<string, unknown>;
@@ -110,29 +136,20 @@ export async function handleRevokeKeyForAccountDeletion(
     req: RevokeKeyRequestLike,
     deps: RevokeKeyForAccountDeletionDeps,
 ): Promise<RevokeKeyResponse> {
-    if (req.method !== 'POST') {
-        return { status: 405, body: { error: 'method-not-allowed' } };
-    }
+    if (req.method !== 'POST') return { status: 405, body: { error: 'method-not-allowed' } };
     const match = /^Bearer (.+)$/.exec(req.authorization ?? '');
-    if (!match) {
-        return { status: 401, body: { error: 'unauthenticated' } };
-    }
+    if (!match || !req.audience) return { status: 401, body: { error: 'unauthenticated' } }; // fail closed: no pinned audience (F2)
     let email: string | undefined;
     try {
         email = (await deps.verifyCallerIdToken(match[1], req.audience)).email;
     } catch {
         return { status: 401, body: { error: 'unauthenticated' } };
     }
-    if (email !== ACCOUNT_DELETION_SERVICE_ACCOUNT) {
-        return { status: 403, body: { error: 'forbidden' } };
-    }
+    if (email !== ACCOUNT_DELETION_SERVICE_ACCOUNT) return { status: 403, body: { error: 'forbidden' } };
     const uid = (req.body as { uid?: unknown } | undefined)?.uid;
-    if (!isValidRevocationUid(uid)) {
-        return { status: 400, body: { error: 'invalid-uid' } };
-    }
+    if (!isValidRevocationUid(uid)) return { status: 400, body: { error: 'invalid-uid' } };
     try {
-        const status = await revokeInferenceKeyForDeletion(uid, deps.provisioning);
-        return { status: 200, body: { status } };
+        return { status: 200, body: { status: await revokeInferenceKeyForDeletion(uid, deps.provisioning) } };
     } catch (error) {
         if (error instanceof InferenceKeyProvisioningInFlightError) {
             return { status: 409, body: { error: 'provisioning-in-flight' } };
@@ -153,30 +170,15 @@ export const revokeKeyForAccountDeletionOptions = {
 };
 
 const oauth2Client = new OAuth2Client();
-
-async function verifyGoogleIdToken(
-    idToken: string,
-    audience: string,
-): Promise<{ email?: string }> {
+async function verifyGoogleIdToken(idToken: string, audience: string): Promise<{ email?: string }> {
     const ticket = await oauth2Client.verifyIdToken({ idToken, audience });
     return { email: ticket.getPayload()?.email };
 }
 
-export const revokeKeyForAccountDeletion = onRequest(
-    revokeKeyForAccountDeletionOptions,
-    async (req, res) => {
-        const response = await handleRevokeKeyForAccountDeletion(
-            {
-                method: req.method,
-                authorization: req.headers.authorization,
-                body: req.body,
-                audience: `${req.protocol}://${req.get('host')}`,
-            },
-            {
-                verifyCallerIdToken: verifyGoogleIdToken,
-                provisioning: createDefaultKeyProvisioningDeps(),
-            },
-        );
-        res.status(response.status).json(response.body);
-    },
-);
+export const revokeKeyForAccountDeletion = onRequest(revokeKeyForAccountDeletionOptions, async (req, res) => {
+    const response = await handleRevokeKeyForAccountDeletion(
+        { method: req.method, authorization: req.headers.authorization, body: req.body, audience: accountDeletionRevocationUrl.value() },
+        { verifyCallerIdToken: verifyGoogleIdToken, provisioning: createDefaultKeyProvisioningDeps() },
+    );
+    res.status(response.status).json(response.body);
+});
