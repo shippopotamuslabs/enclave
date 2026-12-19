@@ -1,0 +1,236 @@
+name: CI Failure Comment
+
+# Posts or updates a single sticky PR comment summarizing failed CI jobs
+# and concise log excerpts so failures are visible directly on the PR.
+# Runs via workflow_run with no checkout, keeping fork PRs isolated from
+# pull-requests: write.
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  actions: read
+  pull-requests: write
+
+concurrency:
+  group: ci-failure-comment-${{ github.event.workflow_run.head_branch || github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  report-ci-status:
+    name: Update sticky CI comment
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      ${{
+        github.event.workflow_run.event == 'pull_request' &&
+        (
+          github.event.workflow_run.conclusion == 'failure' ||
+          github.event.workflow_run.conclusion == 'timed_out' ||
+          github.event.workflow_run.conclusion == 'success'
+        )
+      }}
+    steps:
+      - name: Post or update sticky PR comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+
+          MARKER = "<!-- ci-failure-summary -->"
+          MAX_JOB_LINES = 25
+          MAX_JOB_CHARS = 2200
+          MAX_BODY_CHARS = 55000
+          MAX_JOBS = 12
+
+          ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+          TS_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\s?")
+          ERROR_RE = re.compile(
+              r"(##\[error\]|"
+              r"FAILURE:|"
+              r"BUILD FAILED|"
+              r">\s*Task\s+\S+\s+FAILED|"
+              r"^e:\s+file://|"
+              r"\b(?:AssertionError|ComparisonFailure|NullPointerException|IllegalStateException)\b|"
+              r"\b\d+\s+tests?\s+completed,\s+\d+\s+failed\b|"
+              r"Tests?\s+run:.*Failures?:\s*[1-9]|"
+              r"weighted issues? found|detekt.*failed|"
+              r"\berror\[E\d+\]:|"
+              r"\b(?:ERR!|error TS\d+:)\b|"
+              r"^\s*✖\s+|"
+              r"^\s*FAIL\b)",
+              re.IGNORECASE,
+          )
+
+
+          def gh_api(path: str, *, method: str = "GET", body: dict | None = None, paginate: bool = False):
+              cmd = ["gh", "api", "-X", method]
+              if paginate:
+                  cmd.append("--paginate")
+              cmd.append(path)
+              input_bytes = None
+              if body is not None:
+                  cmd.extend(["--input", "-"])
+                  input_bytes = json.dumps(body).encode("utf-8")
+              proc = subprocess.run(cmd, input=input_bytes, capture_output=True, check=False)
+              if proc.returncode != 0:
+                  err = proc.stderr.decode("utf-8", errors="replace").strip()
+                  print(f"Warning: gh api {method} {path} failed ({proc.returncode}): {err}", file=sys.stderr)
+                  return None
+              return proc.stdout.decode("utf-8", errors="replace")
+
+
+          def gh_json(path: str, *, method: str = "GET", body: dict | None = None):
+              raw = gh_api(path, method=method, body=body)
+              if not raw:
+                  return None
+              try:
+                  return json.loads(raw)
+              except json.JSONDecodeError:
+                  return None
+
+
+          def find_pr_number(repo: str, event: dict) -> int | None:
+              wr = event.get("workflow_run") or {}
+              prs = wr.get("pull_requests") or []
+              if prs and isinstance(prs[0], dict) and prs[0].get("number"):
+                  return int(prs[0]["number"])
+              head_sha = wr.get("head_sha") or os.environ.get("HEAD_SHA", "")
+              if head_sha:
+                  data = gh_json(f"repos/{repo}/commits/{head_sha}/pulls")
+                  if isinstance(data, list):
+                      for pr in data:
+                          if pr.get("state") == "open" and pr.get("number"):
+                              return int(pr["number"])
+              return None
+
+
+          def find_sticky_comment(repo: str, pr_number: int) -> int | None:
+              page = 1
+              while page <= 10:
+                  comments = gh_json(f"repos/{repo}/issues/{pr_number}/comments?per_page=100&page={page}")
+                  if not isinstance(comments, list) or not comments:
+                      return None
+                  for comment in comments:
+                      if MARKER in (comment.get("body") or ""):
+                          return int(comment["id"])
+                  if len(comments) < 100:
+                      return None
+                  page += 1
+              return None
+
+
+          def upsert_comment(repo: str, pr_number: int, comment_id: int | None, body: str) -> None:
+              if comment_id is not None:
+                  res = gh_json(f"repos/{repo}/issues/comments/{comment_id}", method="PATCH", body={"body": body})
+              else:
+                  res = gh_json(f"repos/{repo}/issues/{pr_number}/comments", method="POST", body={"body": body})
+              if res is None:
+                  sys.exit(1)
+
+
+          def clean_line(line: str) -> str:
+              return TS_RE.sub("", ANSI_RE.sub("", line)).rstrip()
+
+
+          def extract_excerpt(raw_log: str) -> str:
+              non_empty = [clean_line(l) for l in raw_log.splitlines() if clean_line(l).strip()]
+              if not non_empty:
+                  return "No log output captured."
+              selected, seen = [], set()
+              for idx, line in enumerate(non_empty):
+                  if ERROR_RE.search(line):
+                      for j in range(max(0, idx - 1), min(len(non_empty), idx + 2)):
+                          if j not in seen:
+                              seen.add(j)
+                              selected.append(non_empty[j])
+              selected = (selected or non_empty)[-MAX_JOB_LINES:]
+              snippet = "\n".join(selected).replace("````", "''''")
+              if len(snippet) > MAX_JOB_CHARS:
+                  snippet = "... (truncated)\n" + snippet[-MAX_JOB_CHARS:]
+              return snippet
+
+
+          def list_failed_jobs(repo: str, run_id: str) -> list[dict]:
+              failed, page = [], 1
+              while page <= 10:
+                  data = gh_json(f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100&page={page}")
+                  if not isinstance(data, dict):
+                      break
+                  jobs = data.get("jobs") or []
+                  failed.extend(j for j in jobs if j.get("conclusion") in ("failure", "timed_out"))
+                  if len(jobs) < 100:
+                      break
+                  page += 1
+              return failed
+
+
+          def main() -> None:
+              repo = os.environ["GITHUB_REPOSITORY"]
+              run_id = os.environ["RUN_ID"]
+              run_url = os.environ["RUN_URL"]
+              short_sha = os.environ["HEAD_SHA"][:7]
+              conclusion = os.environ["CONCLUSION"]
+              with open(os.environ["GITHUB_EVENT_PATH"], "r", encoding="utf-8") as fh:
+                  event = json.load(fh)
+              pr_number = find_pr_number(repo, event)
+              if pr_number is None:
+                  print("No open PR found for workflow_run; skipping comment.")
+                  return
+              existing_id = find_sticky_comment(repo, pr_number)
+              if conclusion == "success":
+                  if existing_id is None:
+                      print("CI succeeded and no prior sticky failure comment exists; skipping.")
+                      return
+                  body = f"{MARKER}\n### CI passing\n\nAll checks in [this run]({run_url}) succeeded on `{short_sha}`."
+                  upsert_comment(repo, pr_number, existing_id, body)
+                  return
+              failed_jobs = list_failed_jobs(repo, run_id)
+              lines = [MARKER, "### CI failed", "", f"Commit `{short_sha}` failed in [workflow run]({run_url}).", ""]
+              if not failed_jobs:
+                  lines.append("No failed job details were returned by the API. Open the run link above for logs.")
+              else:
+                  for job in failed_jobs[:MAX_JOBS]:
+                      job_name = job.get("name") or "unknown-job"
+                      job_url = job.get("html_url") or run_url
+                      job_id = job.get("id")
+                      failed_steps = [s.get("name", "step") for s in (job.get("steps") or []) if s.get("conclusion") in ("failure", "timed_out")]
+                      steps_label = ", ".join(failed_steps) if failed_steps else job.get("conclusion", "failed")
+                      raw_log = gh_api(f"repos/{repo}/actions/jobs/{job_id}/logs") if job_id else None
+                      excerpt = extract_excerpt(raw_log) if raw_log else "Log excerpt unavailable. Open the job link for details."
+                      section = "\n".join([
+                          "<details open>",
+                          f"<summary><strong>{job_name}</strong> ({steps_label}) · <a href=\"{job_url}\">job log</a></summary>",
+                          "",
+                          "````text",
+                          excerpt,
+                          "````",
+                          "",
+                          "</details>",
+                          "",
+                      ])
+                      if sum(len(x) + 1 for x in lines) + len(section) > MAX_BODY_CHARS:
+                          lines.append("_Additional failed jobs omitted to stay within GitHub comment size limits._")
+                          break
+                      lines.append(section)
+                  if len(failed_jobs) > MAX_JOBS:
+                      lines.append(f"_Showing {MAX_JOBS} of {len(failed_jobs)} failed jobs. See [run logs]({run_url}) for the rest._")
+              upsert_comment(repo, pr_number, existing_id, "\n".join(lines).strip())
+
+
+          if __name__ == "__main__":
+              main()
+          PY
