@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.profile.analysis
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
@@ -21,6 +20,7 @@ import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailure
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.genericOperationErrorType
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.notifications.ForegroundNotificationChannels
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -125,8 +125,13 @@ class ProfileAnalysisWorker
         private fun ensureNotificationChannel() {
             val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (mgr.getNotificationChannel(CHANNEL_ID) == null) {
-                mgr.createNotificationChannel(
-                    NotificationChannel(CHANNEL_ID, "Profile Analysis", NotificationManager.IMPORTANCE_LOW),
+                ForegroundNotificationChannels.create(
+                    mgr,
+                    ForegroundNotificationChannels.Spec(
+                        id = CHANNEL_ID,
+                        name = "Profile Analysis",
+                        importance = NotificationManager.IMPORTANCE_LOW,
+                    ),
                 )
             }
         }

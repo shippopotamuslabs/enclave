@@ -1,13 +1,15 @@
 package com.browntowndev.enclave.feature.moa.service
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.core.app.NotificationCompat
+import com.browntowndev.enclave.core.notifications.ForegroundNotificationChannels
+import com.browntowndev.enclave.core.notifications.ProgressNotifications
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.core.ui.R as CoreUiR
 
@@ -22,28 +24,27 @@ internal object CouncilPipelineNotifications {
     private const val PROGRESS_FINAL = 100
 
     fun createNotificationChannels(notificationManager: NotificationManager) {
-        val progressChannel =
-            NotificationChannel(
-                PROGRESS_CHANNEL_ID,
-                "Crew Progress",
-                NotificationManager.IMPORTANCE_LOW,
-            ).apply {
-                description = "Shows progress when Crew is thinking"
-                setShowBadge(false)
-            }
-        notificationManager.createNotificationChannel(progressChannel)
-
-        val completionChannel =
-            NotificationChannel(
-                COMPLETION_CHANNEL_ID,
-                "Crew Complete",
-                NotificationManager.IMPORTANCE_HIGH,
-            ).apply {
-                description = "Shows when Crew finishes thinking"
-                setShowBadge(true)
-            }
-        notificationManager.createNotificationChannel(completionChannel)
+        ForegroundNotificationChannels.create(
+            notificationManager,
+            ForegroundNotificationChannels.Spec(
+                id = PROGRESS_CHANNEL_ID,
+                name = "Crew Progress",
+                importance = NotificationManager.IMPORTANCE_LOW,
+                description = "Shows progress when Crew is thinking",
+                showBadge = false,
+            ),
+            ForegroundNotificationChannels.Spec(
+                id = COMPLETION_CHANNEL_ID,
+                name = "Crew Complete",
+                importance = NotificationManager.IMPORTANCE_HIGH,
+                description = "Shows when Crew finishes thinking",
+                showBadge = true,
+            ),
+        )
     }
+
+    /** API 36 (Baklava) is the first level with `Notification.ProgressStyle`; the guard lives in [ProgressNotifications]. */
+    fun usesProgressStyle(sdkInt: Int = Build.VERSION.SDK_INT): Boolean = ProgressNotifications.usesProgressStyle(sdkInt)
 
     fun createCancelPendingIntent(service: Service): PendingIntent {
         val cancelIntent =
@@ -83,20 +84,30 @@ internal object CouncilPipelineNotifications {
             }
 
         val pendingIntent = chatDeepLinkPendingIntent(service, chatId)
+        val fullText = "$contentText - $nextStepText"
 
-        return NotificationCompat
-            .Builder(service, PROGRESS_CHANNEL_ID)
-            .setContentTitle(contentTitle)
-            .setContentText("$contentText - $nextStepText")
-            .setSmallIcon(CoreUiR.drawable.ic_notification)
-            .setOngoing(true)
-            .setProgress(100, progress, false)
-            .setContentIntent(pendingIntent)
-            .addAction(
-                android.R.drawable.ic_menu_close_clear_cancel,
-                "Cancel",
-                cancelPendingIntent,
-            ).build()
+        // API 36 guard and both builder chains live in the shared
+        // ProgressNotifications helper (ENC-792): active progress uses
+        // Notification.ProgressStyle on API 36+; older levels keep the
+        // NotificationCompat setProgress shape pinned by the
+        // characterization tests.
+        return ProgressNotifications.create(
+            service,
+            ProgressNotifications.Spec(
+                channelId = PROGRESS_CHANNEL_ID,
+                title = contentTitle,
+                text = fullText,
+                smallIconRes = CoreUiR.drawable.ic_notification,
+                progress = progress,
+                contentIntent = pendingIntent,
+                action =
+                    ProgressNotifications.Action(
+                        iconRes = android.R.drawable.ic_menu_close_clear_cancel,
+                        title = "Cancel",
+                        intent = cancelPendingIntent,
+                    ),
+            ),
+        )
     }
 
     fun showCompletionNotification(

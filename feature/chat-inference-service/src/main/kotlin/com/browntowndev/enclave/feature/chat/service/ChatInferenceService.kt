@@ -17,6 +17,7 @@ import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressP
 import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressSession
 import com.browntowndev.enclave.application.usecase.chat.PublishActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.notifications.ForegroundNotificationChannels
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
@@ -429,14 +430,20 @@ class ChatInferenceService : Service() {
 
     private fun createNotificationChannels() {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        createChatNotificationChannels(
-            manager = manager,
-            ongoingChannelId = CHANNEL_ID,
-            ongoingName = "Chat Inference",
-            ongoingDescription = "Shows ongoing AI generation status",
-            completionChannelId = COMPLETION_CHANNEL_ID,
-            completionName = "Inference Completion",
-            completionDescription = "Notifies when AI response is ready",
+        ForegroundNotificationChannels.create(
+            manager,
+            ForegroundNotificationChannels.Spec(
+                id = CHANNEL_ID,
+                name = "Chat Inference",
+                importance = NotificationManager.IMPORTANCE_LOW,
+                description = "Shows ongoing AI generation status",
+            ),
+            ForegroundNotificationChannels.Spec(
+                id = COMPLETION_CHANNEL_ID,
+                name = "Inference Completion",
+                importance = NotificationManager.IMPORTANCE_HIGH,
+                description = "Notifies when AI response is ready",
+            ),
         )
     }
 

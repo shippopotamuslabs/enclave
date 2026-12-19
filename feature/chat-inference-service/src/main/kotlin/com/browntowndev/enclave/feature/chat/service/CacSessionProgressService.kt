@@ -13,6 +13,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.browntowndev.enclave.application.usecase.cac.CacProgressOutcome
 import com.browntowndev.enclave.application.usecase.cac.CacSessionProgressUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.notifications.ForegroundNotificationChannels
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -222,14 +223,20 @@ class CacSessionProgressService : Service() {
     private fun notificationManager(): NotificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     private fun createNotificationChannels() {
-        createChatNotificationChannels(
-            manager = notificationManager(),
-            ongoingChannelId = CHANNEL_ID,
-            ongoingName = "Remote Session Progress",
-            ongoingDescription = "Shows ongoing remote coding session status",
-            completionChannelId = COMPLETION_CHANNEL_ID,
-            completionName = "Remote Session Completion",
-            completionDescription = "Notifies when a remote coding session finishes",
+        ForegroundNotificationChannels.create(
+            notificationManager(),
+            ForegroundNotificationChannels.Spec(
+                id = CHANNEL_ID,
+                name = "Remote Session Progress",
+                importance = NotificationManager.IMPORTANCE_LOW,
+                description = "Shows ongoing remote coding session status",
+            ),
+            ForegroundNotificationChannels.Spec(
+                id = COMPLETION_CHANNEL_ID,
+                name = "Remote Session Completion",
+                importance = NotificationManager.IMPORTANCE_HIGH,
+                description = "Notifies when a remote coding session finishes",
+            ),
         )
     }
 

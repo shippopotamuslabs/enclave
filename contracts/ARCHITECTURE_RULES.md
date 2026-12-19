@@ -14,10 +14,12 @@ graph and local decisions. Telemetry also enforces `TELEMETRY_POLICY.md`.
 :app                              -> core:domain, core:application, core:infrastructure:*,
                                      core:presentation:ui, feature:*
 :feature:*                        -> core:domain, core:application, core:presentation:ui
-                                     (+ core:infrastructure:logging where declared) — nothing else
+                                     (+ core:infrastructure:logging and
+                                     core:support:notifications where declared) — nothing else
 :core:application                 -> core:domain
 :core:infrastructure:data         -> core:application, core:domain,
-                                     core:infrastructure:docgen, core:infrastructure:logging
+                                     core:infrastructure:docgen, core:infrastructure:logging,
+                                     core:support:notifications
 :core:infrastructure:inference    -> core:application, core:domain, core:infrastructure:logging,
                                      llama-android, local-image-gen-android
 :core:infrastructure:agent        -> core:application, core:domain, core:infrastructure:logging
@@ -26,6 +28,8 @@ graph and local decisions. Telemetry also enforces `TELEMETRY_POLICY.md`.
 :core:presentation:ui             -> core:application, core:domain, core:infrastructure:logging
 :core:support:testing             -> core:domain, core:application, core:presentation:ui,
                                      core:infrastructure:logging
+:core:support:notifications       -> Android platform notification helpers only
+                                     (no layer dependencies)
 :llama-android / :local-image-gen-android -> native wrappers (standalone); their only
                                      consumer above is :core:infrastructure:inference
 :whisper-android                  -> composite included build (see settings.gradle.kts);

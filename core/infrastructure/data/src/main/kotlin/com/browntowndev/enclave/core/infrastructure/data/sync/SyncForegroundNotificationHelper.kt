@@ -1,15 +1,14 @@
 package com.browntowndev.enclave.core.infrastructure.data.sync
 
-import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
-import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import com.browntowndev.enclave.core.infrastructure.data.R
+import com.browntowndev.enclave.core.notifications.ForegroundNotificationChannels
+import com.browntowndev.enclave.core.notifications.ProgressNotifications
 import com.browntowndev.enclave.core.logging.LoggingPort
 import kotlinx.coroutines.CancellationException
 
@@ -23,11 +22,12 @@ internal object SyncForegroundNotificationHelper {
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         if (manager.getNotificationChannel(CHANNEL_ID) == null) {
-            manager.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_ID,
-                    CHANNEL_NAME,
-                    NotificationManager.IMPORTANCE_LOW,
+            ForegroundNotificationChannels.create(
+                manager,
+                ForegroundNotificationChannels.Spec(
+                    id = CHANNEL_ID,
+                    name = CHANNEL_NAME,
+                    importance = NotificationManager.IMPORTANCE_LOW,
                 ),
             )
         }
@@ -40,47 +40,21 @@ internal object SyncForegroundNotificationHelper {
         text: String,
         progressFraction: Float? = null,
     ): ForegroundInfo {
+        val percent =
+            progressFraction?.let { (it.coerceIn(0f, 1f) * PROGRESS_PERCENT_SCALE).toInt() }
         val notification =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
-                val progressStyle =
-                    if (progressFraction != null) {
-                        val percent = (progressFraction.coerceIn(0f, 1f) * PROGRESS_PERCENT_SCALE).toInt()
-                        Notification
-                            .ProgressStyle()
-                            .setProgress(percent)
-                            .setStyledByProgress(true)
-                    } else {
-                        Notification
-                            .ProgressStyle()
-                            .setProgressIndeterminate(true)
-                    }
-                Notification
-                    .Builder(context, CHANNEL_ID)
-                    .setContentTitle(title)
-                    .setContentText(text)
-                    .setSmallIcon(R.drawable.ic_notification)
-                    .setOngoing(true)
-                    .setOnlyAlertOnce(true)
-                    .setStyle(progressStyle)
-                    .build()
-            } else {
-                val builder =
-                    NotificationCompat
-                        .Builder(context, CHANNEL_ID)
-                        .setContentTitle(title)
-                        .setContentText(text)
-                        .setSmallIcon(R.drawable.ic_notification)
-                        .setOngoing(true)
-                        .setSilent(true)
-                        .setOnlyAlertOnce(true)
-                if (progressFraction != null) {
-                    val percent = (progressFraction.coerceIn(0f, 1f) * PROGRESS_PERCENT_SCALE).toInt()
-                    builder.setProgress(PROGRESS_PERCENT_SCALE, percent, false)
-                } else {
-                    builder.setProgress(0, 0, true)
-                }
-                builder.build()
-            }
+            ProgressNotifications.create(
+                context,
+                ProgressNotifications.Spec(
+                    channelId = CHANNEL_ID,
+                    title = title,
+                    text = text,
+                    smallIconRes = R.drawable.ic_notification,
+                    progress = percent,
+                    onlyAlertOnce = true,
+                    silentOnCompat = true,
+                ),
+            )
 
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ForegroundInfo(notificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
