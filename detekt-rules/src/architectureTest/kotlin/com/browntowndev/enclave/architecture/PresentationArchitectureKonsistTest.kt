@@ -812,6 +812,12 @@ class PresentationArchitectureKonsistTest {
                         "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/ModelConfigurationScreen.kt:ModelConfigurationRoute(()->Unit,SettingsViewModel)",
                         "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/SettingsRoute.kt:SettingsRoute(()->Unit,()->Unit,(ModelTypeUi)->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,(()->Unit)?,SettingsViewModel,GitHubConnectionViewModel)",
                     ),
+                // ENC-1024: Settings GitHub section + CAC configure repo picker share one VM instance type
+                "com.browntowndev.enclave.feature.settings.GitHubConnectionViewModel" to
+                    setOf(
+                        "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/CacConfigureScreen.kt:CacConfigureRoute(()->Unit,CacConfigureViewModel,GitHubConnectionViewModel)",
+                        "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/SettingsRoute.kt:SettingsRoute(()->Unit,()->Unit,(ModelTypeUi)->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,(()->Unit)?,SettingsViewModel,GitHubConnectionViewModel)",
+                    ),
                 // Single Chat screen + its ChatNavGraph host/shared wrappers
                 "com.browntowndev.enclave.feature.chat.ChatViewModel" to
                     setOf(

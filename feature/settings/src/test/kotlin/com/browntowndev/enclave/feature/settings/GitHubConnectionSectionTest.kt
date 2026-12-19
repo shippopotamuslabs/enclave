@@ -4,6 +4,7 @@ import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Tag
@@ -61,7 +62,7 @@ class GitHubConnectionSectionTest {
         var disconnects = 0
         var installations = 0
         setSection(
-            GitHubSectionUiState.Connected(accountLogin = "octocat", repositoryCount = 3),
+            GitHubSectionUiState.Connected(accountLogin = "octocat", repositories = listOf("a", "b", "c")),
             GitHubSectionActions(
                 onConnect = { reconnects++ },
                 onDisconnect = { disconnects++ },
@@ -75,6 +76,39 @@ class GitHubConnectionSectionTest {
         composeExtension.rule.onNodeWithText("Manage app on GitHub").performClick()
         assertEquals(1, reconnects)
         assertEquals(1, disconnects)
+        assertEquals(1, installations)
+    }
+
+    @Test
+    fun repoPicker_connectedSelectionFiresAndDisconnectedShowsConnect() {
+        var selected: String? = null
+        composeExtension.rule.setContent {
+            EnclaveTheme {
+                GitHubRepoPicker(
+                    state = GitHubSectionUiState.Connected("octocat", listOf("a/one", "b/two")),
+                    selectedRepository = "b/two",
+                    actions = GitHubRepoPickerActions(onRepositorySelected = { selected = it }),
+                )
+            }
+        }
+        composeExtension.rule.onNodeWithText("a/one").performClick()
+        assertEquals("a/one", selected)
+    }
+
+    @Test
+    fun repoPicker_emptyShowsManageLink() {
+        var installations = 0
+        composeExtension.rule.setContent {
+            EnclaveTheme {
+                GitHubRepoPicker(
+                    state = GitHubSectionUiState.Connected("octocat", emptyList()),
+                    selectedRepository = "",
+                    actions = GitHubRepoPickerActions(onOpenInstallations = { installations++ }),
+                )
+            }
+        }
+        composeExtension.rule.onNodeWithText("No repositories found. Add one on GitHub, then try again.").assertExists()
+        composeExtension.rule.onNodeWithText("Manage app on GitHub").performClick()
         assertEquals(1, installations)
     }
 

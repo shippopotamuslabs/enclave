@@ -43,6 +43,11 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPicker
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerCopy
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
+import com.browntowndev.enclave.core.ui.cac.repoPickerAllowsSubmit
 import com.browntowndev.enclave.feature.chat.R
 
 /**
@@ -210,6 +215,7 @@ fun CacSessionChooserBottomSheet(
     onProjectChange: (String) -> Unit,
     onStartClick: () -> Unit,
     onDismiss: () -> Unit,
+    repoPickerActions: GitHubRepoPickerActions = GitHubRepoPickerActions(),
 ) {
     EnclaveModalBottomSheet(onDismissRequest = onDismiss) {
         CacSessionChooserContent(
@@ -217,6 +223,7 @@ fun CacSessionChooserBottomSheet(
             onEnvironmentSelected = onEnvironmentSelected,
             onProjectChange = onProjectChange,
             onStartClick = onStartClick,
+            repoPickerActions = repoPickerActions,
         )
     }
 }
@@ -227,6 +234,7 @@ internal fun CacSessionChooserContent(
     onEnvironmentSelected: (String) -> Unit,
     onProjectChange: (String) -> Unit,
     onStartClick: () -> Unit,
+    repoPickerActions: GitHubRepoPickerActions = GitHubRepoPickerActions(),
 ) {
     Column(
         modifier =
@@ -303,19 +311,44 @@ internal fun CacSessionChooserContent(
             }
         }
 
-        EnclaveOutlinedTextField(
-            value = chooser.project,
-            onValueChange = onProjectChange,
-            label = { Text(stringResource(R.string.cac_chooser_project)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
+        if (chooser.repoPicker == GitHubRepoPickerUiState.Hidden) {
+            EnclaveOutlinedTextField(
+                value = chooser.project,
+                onValueChange = onProjectChange,
+                label = { Text(stringResource(R.string.cac_chooser_project)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            GitHubRepoPicker(
+                state = chooser.repoPicker,
+                selectedRepository = chooser.project,
+                actions = repoPickerActions,
+                copy = chatRepoPickerCopy(),
+            )
+        }
         EnclavePrimaryButton(
             text = stringResource(R.string.cac_chooser_start),
             onClick = onStartClick,
-            enabled = !chooser.isLoadingEnvironments && chooser.selectedEnvironment.isNotBlank(),
+            enabled =
+                !chooser.isLoadingEnvironments &&
+                chooser.selectedEnvironment.isNotBlank() &&
+                repoPickerAllowsSubmit(chooser.repoPicker, chooser.project),
             modifier = Modifier.fillMaxWidth(),
         )
     }
 }
+
+@Composable
+private fun chatRepoPickerCopy(): GitHubRepoPickerCopy =
+    GitHubRepoPickerCopy(
+        loading = stringResource(R.string.cac_chooser_repo_loading),
+        failed = stringResource(R.string.cac_chooser_repo_failed),
+        connectPrompt = stringResource(R.string.cac_chooser_repo_connect),
+        connectAction = stringResource(R.string.cac_chooser_repo_connect_action),
+        empty = stringResource(R.string.cac_chooser_repo_empty),
+        manageApp = stringResource(R.string.cac_chooser_repo_manage),
+        retry = stringResource(R.string.cac_chooser_repo_retry),
+        choosePrompt = stringResource(R.string.cac_chooser_repo_choose),
+        showLoadingSpinner = true,
+    )

@@ -3,6 +3,8 @@ package com.browntowndev.enclave.feature.chat
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackPromptUi
 import com.browntowndev.enclave.feature.chat.stats.ChatStatsSheetUiState
 import com.browntowndev.enclave.feature.chat.stats.ResponseStatsSheetUiState
@@ -395,6 +397,7 @@ data class CacSessionChooserUiState(
     val selectedEnvironment: String = "",
     val project: String = "",
     val envLoadFailed: Boolean = false,
+    val repoPicker: GitHubRepoPickerUiState = GitHubRepoPickerUiState.Hidden,
 )
 
 data class CacSessionStartConfirmUi(
@@ -413,6 +416,7 @@ data class CacSessionActions(
     val onSessionBannerDismiss: () -> Unit = {},
     val onChooserEnvironmentSelected: (String) -> Unit = {},
     val onChooserProjectChange: (String) -> Unit = {},
+    val repoPickerActions: GitHubRepoPickerActions = GitHubRepoPickerActions(),
     val onChooserStartClick: () -> Unit = {},
     val onChooserDismiss: () -> Unit = {},
 )

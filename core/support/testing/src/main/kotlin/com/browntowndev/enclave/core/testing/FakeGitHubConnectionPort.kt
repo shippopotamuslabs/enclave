@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.cac.GitHubConnectionPort
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
+import kotlinx.coroutines.delay
 
 /** In-memory [GitHubConnectionPort] fake (ENC-1024): seeded results, failure toggle, call counts. */
 class FakeGitHubConnectionPort : GitHubConnectionPort {
@@ -11,6 +12,7 @@ class FakeGitHubConnectionPort : GitHubConnectionPort {
     var seededConnectUrl: GitHubConnectionResult<String> = GitHubConnectionResult.Success("")
     var seededDisconnect: GitHubConnectionResult<Unit> = GitHubConnectionResult.Success(Unit)
     var failWith: CacConnectionDiagnostic? = null
+    var stateDelayMillis: Long = 0
     var stateCalls = 0
         private set
     var connectUrlCalls = 0
@@ -23,6 +25,7 @@ class FakeGitHubConnectionPort : GitHubConnectionPort {
 
     override suspend fun getConnectionState(): GitHubConnectionResult<GitHubConnectionState> {
         stateCalls++
+        if (stateDelayMillis > 0) delay(stateDelayMillis)
         return respond(seededState)
     }
 

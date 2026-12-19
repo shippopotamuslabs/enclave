@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,13 +31,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.browntowndev.enclave.core.ui.cac.GITHUB_INSTALLATIONS_URL
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
 import com.browntowndev.enclave.core.ui.cac.cacDiagnosticCopy
+import com.browntowndev.enclave.core.ui.cac.openGitHubUrl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveApiKeyField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
@@ -56,9 +64,20 @@ private const val CAC_MCP_PASSWORD_HINT =
 internal fun CacConfigureRoute(
     onNavigateBack: () -> Unit,
     viewModel: CacConfigureViewModel = hiltViewModel(),
+    gitHubViewModel: GitHubConnectionViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val gitHubState by gitHubViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+
+    LaunchedEffect(gitHubViewModel) { gitHubViewModel.refresh() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, gitHubViewModel) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) gitHubViewModel.refresh() }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.snackbarMessages.collect { message ->
@@ -80,6 +99,14 @@ internal fun CacConfigureRoute(
         },
         onSaveCacSettings = viewModel::onSaveCacSettings,
         snackbarHostState = snackbarHostState,
+        repoPickerState = gitHubState.takeUnless { it is GitHubSectionUiState.Hidden },
+        repoPickerActions =
+            GitHubRepoPickerActions(
+                onRepositorySelected = viewModel::onCacProjectChange,
+                onConnect = { gitHubViewModel.onConnectClick { url -> openGitHubUrl(context, url, gitHubViewModel::onBrowserOpenFailed) } },
+                onRetry = gitHubViewModel::refresh,
+                onOpenInstallations = { openGitHubUrl(context, GITHUB_INSTALLATIONS_URL) {} },
+            ),
     )
 }
 
@@ -97,6 +124,8 @@ internal fun CacConfigureScreen(
     onRemoveCacSettings: (onSuccess: () -> Unit) -> Unit,
     onSaveCacSettings: (onSuccess: () -> Unit) -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    repoPickerState: GitHubSectionUiState? = null,
+    repoPickerActions: GitHubRepoPickerActions = GitHubRepoPickerActions(),
 ) {
     var environmentDropdownExpanded by remember { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
@@ -107,7 +136,7 @@ internal fun CacConfigureScreen(
     ProviderConfigureScaffold(
         title = "Remote Coding",
         saveText = "Save connection",
-        saveEnabled = editorState.canSave,
+        saveEnabled = editorState.canSave && cacRepoPickerAllowsSave(repoPickerState, editorState.defaultProject),
         onNavigateBack = onNavigateBack,
         onSave = { onSaveCacSettings(onNavigateBack) },
         snackbarHostState = snackbarHostState,
@@ -214,7 +243,13 @@ internal fun CacConfigureScreen(
             }
         }
 
-        EnclaveOutlinedTextField(
+        repoPickerState?.takeUnless { it is GitHubSectionUiState.Hidden }?.let { pickerState ->
+            GitHubRepoPicker(
+                state = pickerState,
+                selectedRepository = editorState.defaultProject,
+                actions = repoPickerActions,
+            )
+        } ?: EnclaveOutlinedTextField(
             value = editorState.defaultProject,
             onValueChange = onCacProjectChange,
             label = { Text("Default project") },

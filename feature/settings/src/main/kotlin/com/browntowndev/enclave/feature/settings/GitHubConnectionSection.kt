@@ -8,24 +8,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-
-internal const val GITHUB_INSTALLATIONS_URL = "https://github.com/settings/installations"
-
-/** Grouped GitHub section actions (ENC-1024): one holder instead of threading four callbacks. */
-@Immutable
-data class GitHubSectionActions(
-    val onConnect: () -> Unit = {},
-    val onDisconnect: () -> Unit = {},
-    val onRetry: () -> Unit = {},
-    val onOpenInstallations: () -> Unit = {},
-)
 
 @Composable
 internal fun GitHubConnectionSection(
@@ -41,6 +29,7 @@ internal fun GitHubConnectionSection(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 when (state) {
+                    GitHubSectionUiState.Hidden -> Unit
                     GitHubSectionUiState.Loading ->
                         Text(text = "Loading your GitHub connection...")
                     is GitHubSectionUiState.Failed -> {
@@ -55,7 +44,7 @@ internal fun GitHubConnectionSection(
                     is GitHubSectionUiState.Connected -> {
                         Text(text = "GitHub: connected as ${state.accountLogin}")
                         Text(
-                            text = if (state.repositoryCount == 1) "1 repository" else "${state.repositoryCount} repositories",
+                            text = if (state.repositories.size == 1) "1 repository" else "${state.repositories.size} repositories",
                             color = EnclaveThemeAccessor.colors.textMuted,
                         )
                         state.message?.let { GitHubErrorText(it) }

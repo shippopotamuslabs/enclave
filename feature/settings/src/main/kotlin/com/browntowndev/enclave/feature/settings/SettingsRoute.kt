@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.settings
 
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -15,6 +14,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.browntowndev.enclave.core.ui.cac.GITHUB_INSTALLATIONS_URL
+import com.browntowndev.enclave.core.ui.cac.openGitHubUrl
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
@@ -176,23 +177,11 @@ internal fun SettingsRoute(
         gitHubActions =
             GitHubSectionActions(
                 onConnect = {
-                    gitHubViewModel.onConnectClick { url ->
-                        try {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
-                        } catch (error: ActivityNotFoundException) {
-                            gitHubViewModel.onBrowserOpenFailed(error)
-                        }
-                    }
+                    gitHubViewModel.onConnectClick { url -> openGitHubUrl(context, url, gitHubViewModel::onBrowserOpenFailed) }
                 },
                 onDisconnect = gitHubViewModel::onDisconnectClick,
                 onRetry = gitHubViewModel::refresh,
-                onOpenInstallations = {
-                    try {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, GITHUB_INSTALLATIONS_URL.toUri()))
-                    } catch (@Suppress("SwallowedException") error: ActivityNotFoundException) {
-                        // No browser available; the section stays on screen with its current state.
-                    }
-                },
+                onOpenInstallations = { openGitHubUrl(context, GITHUB_INSTALLATIONS_URL) },
             ),
         onOpenSubscription = openSubscription,
         snackbarHostState = snackbarHostState,

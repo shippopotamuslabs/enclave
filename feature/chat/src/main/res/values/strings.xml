@@ -52,6 +52,7 @@
     <string name="cac_chooser_env_load_failed">Couldn’t load environments. Showing your saved default.</string>
     <string name="cac_chooser_no_environments">No environments listed by the daemon.</string>
     <string name="cac_chooser_start">Start session</string>
+    <string name="cac_chooser_repo_loading">Loading repositories…</string><string name="cac_chooser_repo_choose">Choose a repository to continue.</string><string name="cac_chooser_repo_connect">Connect GitHub to choose a repository.</string><string name="cac_chooser_repo_connect_action">Connect GitHub</string><string name="cac_chooser_repo_empty">No repositories found. Add one on GitHub, then try again.</string><string name="cac_chooser_repo_manage">Manage app on GitHub</string><string name="cac_chooser_repo_failed">Could not load your repositories. Try again.</string><string name="cac_chooser_repo_retry">Retry</string>
     <string name="cac_confirm_title">Start CAC session?</string>
     <string name="cac_confirm_body">Connect to %1$s and start a session in environment %2$s, project %3$s.</string>
     <string name="cac_confirm_body_no_project">Connect to %1$s and start a session in environment %2$s.</string>

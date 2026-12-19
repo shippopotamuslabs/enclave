@@ -262,6 +262,7 @@ fun ChatScreen(
                     onProjectChange = cacSessionActions.onChooserProjectChange,
                     onStartClick = cacSessionActions.onChooserStartClick,
                     onDismiss = cacSessionActions.onChooserDismiss,
+                    repoPickerActions = cacSessionActions.repoPickerActions,
                 )
             }
 
