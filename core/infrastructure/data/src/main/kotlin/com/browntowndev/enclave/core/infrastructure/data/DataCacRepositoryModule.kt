@@ -7,11 +7,13 @@ import com.browntowndev.enclave.application.port.cac.CacIdleSessionSchedulerPort
 import com.browntowndev.enclave.application.port.cac.CacPendingStopSchedulerPort
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
+import com.browntowndev.enclave.application.port.cac.GitHubConnectionPort
 import com.browntowndev.enclave.application.port.security.CacCredentialPort
 import com.browntowndev.enclave.application.services.cac.CacSessionLifecycleService
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacChatBindingStore
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacConnectionTesterPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacEndpointResolver
+import com.browntowndev.enclave.core.infrastructure.data.cac.CacGitHubConnectionPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacGatewayUrlProvider
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacSessionPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.FirebaseCacGatewayUrlProvider
@@ -49,6 +51,10 @@ abstract class DataCacRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindCacConnectionTesterPort(impl: CacConnectionTesterPortImpl): CacConnectionTesterPort
+
+    @Binds
+    @Singleton
+    abstract fun bindGitHubConnectionPort(impl: CacGitHubConnectionPortImpl): GitHubConnectionPort
 
     @Binds
     @Singleton

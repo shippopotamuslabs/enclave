@@ -64,6 +64,15 @@ class CacEndpointResolver
             return gatewayEndpoint()
         }
 
+        /** Dashboard bearer (ENC-1024): fetch failure → TransportIo, signed-out → NotConfigured. */
+        internal suspend fun dashboardBearerToken(): String {
+            val idToken =
+                suspendRunCatching { idTokenProvider.idToken() }
+                    .getOrElse { failure -> throw CacRemoteException.TransportIo(failure) }
+            if (idToken.isNullOrBlank()) throw CacRemoteException.NotConfigured
+            return idToken
+        }
+
         /** Gateway-mode endpoint: the ID token is the credential; see [resolveEndpoint]. */
         private suspend fun gatewayEndpoint(): CacEndpoint {
             val idToken =
