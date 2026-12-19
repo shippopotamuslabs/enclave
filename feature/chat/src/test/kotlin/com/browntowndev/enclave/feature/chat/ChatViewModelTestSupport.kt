@@ -3,11 +3,11 @@ package com.browntowndev.enclave.feature.chat
 import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
-import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.application.port.media.TtsPlaybackControllerPort
 import com.browntowndev.enclave.application.port.repository.ChatPort
+import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.application.port.repository.UiSelectionPort
 import com.browntowndev.enclave.application.telemetry.FakeInferenceTelemetryPort
@@ -202,6 +202,14 @@ object ChatViewModelTestSupport {
                     ),
                 getGitHubConnectionUseCase = com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase(cacGitHubPort),
                 getGitHubConnectUrlUseCase = com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase(cacGitHubPort),
+                observeProviderAuthPromptUseCase =
+                    com.browntowndev.enclave.application.usecase.inference.ObserveProviderAuthPromptUseCase(
+                        com.browntowndev.enclave.application.port.inference.DenyProviderAuthPromptPort,
+                    ),
+                resolveProviderAuthPromptUseCase =
+                    com.browntowndev.enclave.application.usecase.inference.ResolveProviderAuthPromptUseCase(
+                        com.browntowndev.enclave.application.port.inference.DenyProviderAuthPromptPort,
+                    ),
                 stopIdleCacSessionsUseCase =
                     com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase(
                         cacLifecyclePort,
