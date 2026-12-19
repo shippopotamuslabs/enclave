@@ -6,13 +6,11 @@ import {
     deleteUserAccountOptions,
     handleDeleteUserAccount,
     handleDeleteUserAccountCallable,
-    requestRevocationForAccountDeletion,
-    RevocationEndpointError,
 } from './deleteUserAccount';
+import { RevocationEndpointError } from './inference/accountDeletionRevocation';
 import { InMemoryRevocationTombstoneStore } from './inference/revocationTombstones';
 
 const NOW_MS = Date.UTC(2026, 11, 18, 12, 0, 0);
-const REVOCATION_URL = 'https://revokeKeyForAccountDeletion-123-uc.a.run.app';
 
 function baseDeps(overrides: Partial<DeleteUserAccountDeps> = {}): DeleteUserAccountDeps {
     return {
@@ -33,20 +31,16 @@ function baseDeps(overrides: Partial<DeleteUserAccountDeps> = {}): DeleteUserAcc
 
 function recordingTombstones(calls: string[]) {
     const inner = new InMemoryRevocationTombstoneStore();
-    return {
-        inner,
-        store: {
-            write: async (uid: string, nowMs: number) => { calls.push(`tombstoneWrite:${uid}`); await inner.write(uid, nowMs); },
-            list: () => inner.list(),
-            delete: async (uid: string) => { calls.push(`tombstoneDelete:${uid}`); await inner.delete(uid); },
-        },
-    };
+    return { inner, store: {
+        write: async (uid: string, nowMs: number) => { calls.push(`tombstoneWrite:${uid}`); await inner.write(uid, nowMs); },
+        list: () => inner.list(),
+        delete: async (uid: string) => { calls.push(`tombstoneDelete:${uid}`); await inner.delete(uid); },
+    } };
 }
 
 describe('deleteUserAccount (ENC-350)', () => {
     it('pins the account-deletion SA in us-central1 and rejects unauthenticated callers', async () => {
-        expect(deleteUserAccountOptions.region).to.equal('us-central1');
-        expect(deleteUserAccountOptions.serviceAccount).to.equal(ACCOUNT_DELETION_SERVICE_ACCOUNT);
+        expect(deleteUserAccountOptions.region).to.equal('us-central1'); expect(deleteUserAccountOptions.serviceAccount).to.equal(ACCOUNT_DELETION_SERVICE_ACCOUNT);
         let caught: unknown;
         try {
             await handleDeleteUserAccountCallable({ auth: null, data: {} } as never, baseDeps());
@@ -68,9 +62,7 @@ describe('deleteUserAccount (ENC-350)', () => {
         } catch (error) {
             caught = error;
         }
-        expect((caught as { code?: string }).code).to.equal('invalid-argument');
-        expect(calls).to.deep.equal([]);
-        expect(await deps.tombstones.list()).to.deep.equal([]);
+        expect((caught as { code?: string }).code).to.equal('invalid-argument'); expect(calls).to.deep.equal([]); expect(await deps.tombstones.list()).to.deep.equal([]);
     });
 
     it('deletes owned shared chats, revokes the inference key, tombstones the account, deletes stripe mappings and the user subtree, auth user, then rate limits', async () => {
@@ -193,10 +185,8 @@ describe('deleteUserAccount delegated revocation (ENC-1036 slice 9B)', () => {
         const result = await handleDeleteUserAccount('uid-key', deps);
         expect(result.inferenceKeyCleanup).to.equal('revoked');
         // Tombstone first, endpoint second, clear third — record deletion later.
-        expect(calls.indexOf('tombstoneWrite:uid-key')).to.be.lessThan(calls.indexOf('revokeInferenceKey:uid-key'));
-        expect(calls.indexOf('revokeInferenceKey:uid-key')).to.be.lessThan(calls.indexOf('tombstoneDelete:uid-key'));
-        expect(calls.indexOf('tombstoneDelete:uid-key')).to.be.lessThan(calls.indexOf('deleteAuthUser:uid-key'));
-        expect(await inner.list()).to.deep.equal([]);
+        expect(calls.indexOf('tombstoneWrite:uid-key')).to.be.lessThan(calls.indexOf('revokeInferenceKey:uid-key')); expect(calls.indexOf('revokeInferenceKey:uid-key')).to.be.lessThan(calls.indexOf('tombstoneDelete:uid-key'));
+        expect(calls.indexOf('tombstoneDelete:uid-key')).to.be.lessThan(calls.indexOf('deleteAuthUser:uid-key')); expect(await inner.list()).to.deep.equal([]);
     });
 
     it('keeps the tombstone and proceeds with deletion on transient endpoint failure', async () => {
@@ -208,9 +198,7 @@ describe('deleteUserAccount delegated revocation (ENC-1036 slice 9B)', () => {
             deleteAuthUser: async () => { authDeleted = true; },
         });
         const result = await handleDeleteUserAccount('uid-key', deps);
-        expect(result).to.deep.equal({ deleted: true, deletedShareCount: 0, inferenceKeyCleanup: 'failed' });
-        expect(authDeleted).to.equal(true);
-        expect(await tombstones.list()).to.deep.equal(['uid-key']);
+        expect(result).to.deep.equal({ deleted: true, deletedShareCount: 0, inferenceKeyCleanup: 'failed' }); expect(authDeleted).to.equal(true); expect(await tombstones.list()).to.deep.equal(['uid-key']);
     });
 
     it('keeps the tombstone and proceeds with deletion on 409 in-flight', async () => {
@@ -222,40 +210,6 @@ describe('deleteUserAccount delegated revocation (ENC-1036 slice 9B)', () => {
             deleteAuthUser: async () => { authDeleted = true; },
         });
         const result = await handleDeleteUserAccount('uid-prov', deps);
-        expect(result.inferenceKeyCleanup).to.equal('failed');
-        expect(authDeleted).to.equal(true);
-        expect(await tombstones.list()).to.deep.equal(['uid-prov']);
-    });
-
-    it('POSTs {uid} with an ID token whose audience is exactly the revocation URL', async () => {
-        let audience = '';
-        let sentUrl = '';
-        let sentBody = '';
-        let sentAuth = '';
-        const fetchFn = async (url: string, init: { headers: Record<string, string>; body: string }) => {
-            sentUrl = url; sentBody = init.body; sentAuth = init.headers.Authorization;
-            return { ok: true, status: 200, json: async () => ({ status: 'revoked' }) } as Response;
-        };
-        const outcome = await requestRevocationForAccountDeletion('uid-key', {
-            url: REVOCATION_URL,
-            fetchIdToken: async (aud) => { audience = aud; return 'id-token'; },
-            fetchFn: fetchFn as typeof fetch,
-        });
-        expect(outcome).to.equal('revoked');
-        expect(audience).to.equal(REVOCATION_URL); expect(sentUrl).to.equal(REVOCATION_URL);
-        expect(sentAuth).to.equal('Bearer id-token'); expect(JSON.parse(sentBody)).to.deep.equal({ uid: 'uid-key' });
-    });
-
-    it('surfaces non-200 endpoint responses as RevocationEndpointError', async () => {
-        let caught: unknown;
-        try {
-            await requestRevocationForAccountDeletion('uid-key', {
-                url: REVOCATION_URL,
-                fetchIdToken: async () => 'id-token',
-                fetchFn: (async () => ({ ok: false, status: 409, json: async () => ({}) })) as unknown as typeof fetch,
-            });
-        } catch (error) { caught = error; }
-        expect(caught).to.be.instanceOf(RevocationEndpointError);
-        expect((caught as RevocationEndpointError).status).to.equal(409);
+        expect(result.inferenceKeyCleanup).to.equal('failed'); expect(authDeleted).to.equal(true); expect(await tombstones.list()).to.deep.equal(['uid-prov']);
     });
 });
