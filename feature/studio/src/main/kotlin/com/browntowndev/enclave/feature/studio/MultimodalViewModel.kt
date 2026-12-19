@@ -197,6 +197,42 @@ class MultimodalViewModel
             mediaActionsCoordinator.shareSingleMedia(assetId)
         }
 
+        /** Whether the route-argument entrypoint has run its first-call branch. */
+        private var studioRouteInitialized = false
+
+        /**
+         * The one entrypoint for the Studio route's navigation
+         * arguments (ENC-1047): an edit argument (or a rehydrate set)
+         * opens the editor, an animate argument opens the animator,
+         * and a plain first entry clears an idle leftover session.
+         * Later argument changes with no edit/animate payload leave
+         * the session alone. The Route only forwards the arguments.
+         */
+        suspend fun onStudioRouteArguments(arguments: StudioRouteArguments) {
+            if (arguments.editAssetId != null || arguments.rehydrateUris != null) {
+                onEditMedia(
+                    assetId = arguments.editAssetId,
+                    rehydrateIds = arguments.rehydrateIds ?: emptyList(),
+                    rehydrateUris = arguments.rehydrateUris ?: emptyList(),
+                    rehydrateTypes = arguments.rehydrateTypes ?: emptyList(),
+                    rehydratePrompts = arguments.rehydratePrompts ?: emptyList(),
+                )
+                studioRouteInitialized = true
+            } else if (arguments.animateAssetId != null) {
+                onAnimateMedia(
+                    assetId = arguments.animateAssetId,
+                    autoAnimate = arguments.autoAnimate,
+                    customPrompt = arguments.animatePrompt,
+                )
+                studioRouteInitialized = true
+            } else if (!studioRouteInitialized) {
+                if (!generationCoordinator.isGenerationActive()) {
+                    clearSession()
+                }
+                studioRouteInitialized = true
+            }
+        }
+
         fun onEditMedia(
             assetId: String?,
             rehydrateIds: List<String> = emptyList(),
@@ -256,12 +292,6 @@ class MultimodalViewModel
         fun clearSession() {
             overrideCoordinator.clearSession()
             promptCoordinator.clearSession(viewModelScope, albumSelectionCoordinator)
-        }
-
-        suspend fun clearSessionIfIdle() {
-            if (!generationCoordinator.isGenerationActive()) {
-                clearSession()
-            }
         }
 
         fun clearError() {

@@ -223,6 +223,29 @@ fun DownloadModelsResult.toUi(): DownloadModelsResultUi =
         imageEditPackMemberSha256s = imageEditPackMemberSha256s,
     )
 
+/**
+ * The domain result a [DownloadModelsResultUi] carries, or the empty
+ * fallback when no result was supplied (ENC-781). This resolution is
+ * the one place the Route's ViewModel factory argument is built, so
+ * the composable host never maps UI models back to domain or
+ * constructs domain results itself (ENC-1047).
+ */
+fun DownloadModelsResultUi?.toDomainOrFallback(): DownloadModelsResult =
+    this?.toDomain() ?: fallbackDownloadModelsResult()
+
+/** Empty scan result used when no models-result argument was supplied (ENC-781). */
+fun fallbackDownloadModelsResult(): DownloadModelsResult =
+    DownloadModelsResult(
+        allModels = emptyMap(),
+        modelsToDownload = emptyList(),
+        scanResult =
+            ModelScanResult(
+                missingModels = emptyList(),
+                partialDownloads = emptyMap(),
+                allValid = true,
+            ),
+    )
+
 fun DownloadModelsResultUi.toDomain(): DownloadModelsResult =
     DownloadModelsResult(
         allModels =

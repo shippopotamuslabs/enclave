@@ -3,18 +3,16 @@ package com.browntowndev.enclave.feature.studio
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
  * Feature route host for the Studio destination (ENC-891): binds its own
  * [MultimodalViewModel] (scoped to the Studio destination entry, as when
- * the app navigation graph bound it), runs the nav-argument init effect
- * from the parsed primitives the graph hands it (the graph decodes
- * the rehydrate JSON strings into lists), collects state and
+ * the app navigation graph bound it), forwards the parsed nav
+ * primitives the graph hands it (the graph decodes the rehydrate
+ * JSON strings into lists) to the ViewModel's route-argument
+ * entrypoint, collects state and
  * one-shot moderation events, and renders the pure [StudioScreen] with
  * state + one [StudioActions] contract.
  */
@@ -37,43 +35,22 @@ fun StudioRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    var isStudioInitialized by rememberSaveable { mutableStateOf(false) }
-
-    LaunchedEffect(
-        editAssetId,
-        animateAssetId,
-        animatePrompt,
-        autoAnimate,
-        rehydrateIds,
-        rehydrateUris,
-        rehydrateTypes,
-        rehydratePrompts,
-    ) {
-        if (editAssetId != null || rehydrateUris != null) {
-            val ids = rehydrateIds ?: emptyList()
-            val uris = rehydrateUris ?: emptyList()
-            val types = rehydrateTypes ?: emptyList()
-            val prompts = rehydratePrompts ?: emptyList()
-
-            viewModel.onEditMedia(
-                assetId = editAssetId,
-                rehydrateIds = ids,
-                rehydrateUris = uris,
-                rehydrateTypes = types,
-                rehydratePrompts = prompts,
-            )
-            isStudioInitialized = true
-        } else if (animateAssetId != null) {
-            viewModel.onAnimateMedia(
-                assetId = animateAssetId,
-                autoAnimate = autoAnimate,
-                customPrompt = animatePrompt,
-            )
-            isStudioInitialized = true
-        } else if (!isStudioInitialized) {
-            viewModel.clearSessionIfIdle()
-            isStudioInitialized = true
-        }
+    // The route forwards its navigation arguments as one value; the
+    // ViewModel owns the edit / animate / idle-clear decision they
+    // imply (ENC-1047).
+    val routeArguments =
+        StudioRouteArguments(
+            editAssetId = editAssetId,
+            animateAssetId = animateAssetId,
+            animatePrompt = animatePrompt,
+            autoAnimate = autoAnimate,
+            rehydrateIds = rehydrateIds,
+            rehydrateUris = rehydrateUris,
+            rehydrateTypes = rehydrateTypes,
+            rehydratePrompts = rehydratePrompts,
+        )
+    LaunchedEffect(routeArguments) {
+        viewModel.onStudioRouteArguments(routeArguments)
     }
 
     LaunchedEffect(viewModel) {
