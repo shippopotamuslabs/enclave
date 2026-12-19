@@ -7,8 +7,7 @@ import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
 
 /** In-memory [GitHubConnectionPort] fake (ENC-1024): seeded results, failure toggle, call counts. */
 class FakeGitHubConnectionPort : GitHubConnectionPort {
-    var seededState: GitHubConnectionResult<GitHubConnectionState> =
-        GitHubConnectionResult.Success(GitHubConnectionState.Disconnected)
+    var seededState: GitHubConnectionResult<GitHubConnectionState> = GitHubConnectionResult.Success(GitHubConnectionState.Disconnected)
     var seededConnectUrl: GitHubConnectionResult<String> = GitHubConnectionResult.Success("")
     var seededDisconnect: GitHubConnectionResult<Unit> = GitHubConnectionResult.Success(Unit)
     var failWith: CacConnectionDiagnostic? = null

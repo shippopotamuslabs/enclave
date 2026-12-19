@@ -8,13 +8,7 @@ import com.browntowndev.enclave.domain.model.cac.toConnectionDiagnostic
 import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 import javax.inject.Singleton
-
-/**
- * GitHub connection use cases (ENC-1024): thin port delegations. An
- * escaping [CacRemoteException] maps onto its diagnostic so callers
- * only ever see [GitHubConnectionResult] (mirrors
- * ListCacEnvironmentsUseCase).
- */
+/** GitHub connection use cases (ENC-1024): thin delegations; escaping CacRemoteException maps to Failure. */
 @Singleton
 class GetGitHubConnectionUseCase
     @Inject
@@ -22,7 +16,6 @@ class GetGitHubConnectionUseCase
         suspend operator fun invoke(): GitHubConnectionResult<GitHubConnectionState> =
             runGitHub { gitHubConnectionPort.getConnectionState() }
     }
-
 /** Mints a fresh connect URL; blankness is the port impl's contract, enforced there. */
 @Singleton
 class GetGitHubConnectUrlUseCase
@@ -31,7 +24,6 @@ class GetGitHubConnectUrlUseCase
         suspend operator fun invoke(): GitHubConnectionResult<String> =
             runGitHub { gitHubConnectionPort.getConnectUrl() }
     }
-
 /** Unregisters the tenant's GitHub installation on CAC. */
 @Singleton
 class DisconnectGitHubUseCase

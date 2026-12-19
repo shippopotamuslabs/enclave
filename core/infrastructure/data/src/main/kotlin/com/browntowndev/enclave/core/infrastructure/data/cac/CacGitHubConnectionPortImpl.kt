@@ -7,8 +7,6 @@ import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
 import com.browntowndev.enclave.domain.model.cac.toConnectionDiagnostic
 import com.browntowndev.enclave.domain.qualifier.CacHttpClient
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -20,13 +18,10 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
-
 /** Dashboard host serving the `/api/account/github*` routes (ENC-1024). */
 internal const val CAC_DASHBOARD_BASE_URL = "https://cac.enclave-app.com"
-
 /** Wire DTO for the summary route; id/account/registered fields are never read. */
 internal data class GitHubInstallationSummaryDto(
     val accountLogin: String?,
@@ -35,14 +30,9 @@ internal data class GitHubInstallationSummaryDto(
 ) {
     fun toDomain(): GitHubConnectionState {
         val login = accountLogin?.takeIf { it.isNotBlank() }
-        return if (connected && login != null) {
-            GitHubConnectionState.Connected(accountLogin = login, repositories = repositories)
-        } else {
-            GitHubConnectionState.Disconnected
-        }
+        return if (connected && login != null) GitHubConnectionState.Connected(login, repositories) else GitHubConnectionState.Disconnected
     }
 }
-
 /** Tolerant summary parse: non-object/non-primitive fields degrade to missing; malformed JSON throws. */
 internal fun parseGitHubInstallationSummary(body: String): GitHubInstallationSummaryDto {
     val root = Json.parseToJsonElement(body) as? JsonObject ?: throw SerializationException("not an object")
@@ -54,7 +44,6 @@ internal fun parseGitHubInstallationSummary(body: String): GitHubInstallationSum
         connected = (root["connected"] as? JsonPrimitive)?.booleanOrNull ?: false,
     )
 }
-
 /** [GitHubConnectionPort] over the CAC dashboard routes (ENC-1024); credential via [CacEndpointResolver]. */
 @Singleton
 class CacGitHubConnectionPortImpl
@@ -125,30 +114,24 @@ class CacGitHubConnectionPortImpl
                 } catch (error: CacRemoteException) {
                     return GitHubConnectionResult.Failure(error.toConnectionDiagnostic())
                 }
-            return withContext(Dispatchers.IO) {
-                val builder =
-                    Request.Builder().url(baseUrl.trimEnd('/') + path)
-                        .header("Authorization", "Bearer $token").header("Accept", "application/json")
-                val request =
-                    if (method == "POST") {
-                        builder.post("".toRequestBody("application/json".toMediaType())).build()
-                    } else {
-                        builder.get().build()
-                    }
-                try {
-                    okHttpClient.newCall(request).execute().use { http ->
-                        when {
-                            http.isSuccessful -> GitHubConnectionResult.Success(http.body.string())
-                            http.code == HTTP_UNAUTHORIZED ->
-                                GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED)
-                            http.code == HTTP_NOT_FOUND && notFoundAsSuccess ->
-                                GitHubConnectionResult.Success("")
-                            else -> GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
-                        }
-                    }
-                } catch (error: IOException) {
-                    GitHubConnectionResult.Failure(cacIoDiagnostic(error))
+            val builder =
+                Request.Builder().url(baseUrl.trimEnd('/') + path)
+                    .header("Authorization", "Bearer $token").header("Accept", "application/json")
+            val request =
+                if (method == "POST") {
+                    builder.post("".toRequestBody("application/json".toMediaType())).build()
+                } else {
+                    builder.get().build()
                 }
+            return when (val result = executeCacHttp(okHttpClient.newCall(request))) {
+                is CacHttpCallResult.Success -> GitHubConnectionResult.Success(result.body)
+                is CacHttpCallResult.HttpError -> when {
+                    result.code == HTTP_UNAUTHORIZED ->
+                        GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED)
+                    result.code == HTTP_NOT_FOUND && notFoundAsSuccess -> GitHubConnectionResult.Success("")
+                    else -> GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
+                }
+                is CacHttpCallResult.Failure -> GitHubConnectionResult.Failure(result.diagnostic)
             }
         }
     }

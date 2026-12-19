@@ -14,6 +14,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -33,6 +34,24 @@ internal fun cacIoDiagnostic(error: IOException): CacConnectionDiagnostic =
         CacConnectionDiagnostic.UNREACHABLE
     } else {
         CacConnectionDiagnostic.TRANSPORT_IO
+    }
+
+internal sealed interface CacHttpCallResult {
+    data class Success(val body: String) : CacHttpCallResult
+    data class HttpError(val code: Int) : CacHttpCallResult
+    data class Failure(val diagnostic: CacConnectionDiagnostic, val cause: IOException) : CacHttpCallResult
+}
+
+/** Shared CAC HTTP execution (ENC-1024): runs [call] on IO, reads a success body, maps IOException once. */
+internal suspend fun executeCacHttp(call: Call): CacHttpCallResult =
+    withContext(Dispatchers.IO) {
+        try {
+            call.execute().use { http ->
+                if (http.isSuccessful) CacHttpCallResult.Success(http.body.string()) else CacHttpCallResult.HttpError(http.code)
+            }
+        } catch (error: IOException) {
+            CacHttpCallResult.Failure(cacIoDiagnostic(error), error)
+        }
     }
 
 /**
@@ -222,28 +241,23 @@ class CacMcpClient
                 if (callTimeoutMs != null && callTimeoutMs > 0L) {
                     call.timeout().timeout(callTimeoutMs, TimeUnit.MILLISECONDS)
                 }
-                val response =
-                    try {
-                        call.execute()
-                    } catch (error: IOException) {
-                        throw if (cacIoDiagnostic(error) == CacConnectionDiagnostic.UNREACHABLE) {
-                            CacRemoteException.Unreachable(error)
-                        } else {
-                            CacRemoteException.TransportIo(error)
-                        }
-                    }
-                response.use { httpResponse ->
-                    when {
-                        httpResponse.code == HTTP_UNAUTHORIZED -> {
+                when (val result = executeCacHttp(call)) {
+                    is CacHttpCallResult.Success -> result.body
+                    is CacHttpCallResult.HttpError -> when {
+                        result.code == HTTP_UNAUTHORIZED -> {
                             initializedUrl = null
                             throw CacRemoteException.Unauthorized
                         }
-                        httpResponse.code == HTTP_METHOD_NOT_ALLOWED -> throw CacRemoteException.NotMcpEndpoint
-                        httpResponse.code == HTTP_PAYLOAD_TOO_LARGE -> throw CacRemoteException.TransportIo()
-                        httpResponse.code in HTTP_REDIRECT_RANGE -> throw CacRemoteException.NotMcpEndpoint
-                        !httpResponse.isSuccessful -> throw CacRemoteException.TransportIo()
+                        result.code == HTTP_METHOD_NOT_ALLOWED -> throw CacRemoteException.NotMcpEndpoint
+                        result.code == HTTP_PAYLOAD_TOO_LARGE -> throw CacRemoteException.TransportIo()
+                        result.code in HTTP_REDIRECT_RANGE -> throw CacRemoteException.NotMcpEndpoint
+                        else -> throw CacRemoteException.TransportIo()
                     }
-                    httpResponse.body.string()
+                    is CacHttpCallResult.Failure -> throw if (result.diagnostic == CacConnectionDiagnostic.UNREACHABLE) {
+                        CacRemoteException.Unreachable(result.cause)
+                    } else {
+                        CacRemoteException.TransportIo(result.cause)
+                    }
                 }
             }
 
