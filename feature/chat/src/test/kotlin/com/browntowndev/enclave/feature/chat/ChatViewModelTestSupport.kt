@@ -57,6 +57,10 @@ import com.browntowndev.enclave.feature.chat.stats.ChatTelemetryUiMapper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 
 object ChatViewModelTestSupport {
     data class Harness(
@@ -347,4 +351,15 @@ object ChatViewModelTestSupport {
                 ),
         )
     }
+}
+
+/**
+ * Keeps [ChatViewModel.uiState] subscribed for the duration of a test
+ * (ENC-892: `uiState` is shared with `WhileSubscribed(5_000)`, so it only
+ * computes while collected).
+ */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+fun TestScope.collectChatUiState(viewModel: ChatViewModel) {
+    backgroundScope.launch { viewModel.uiState.collect() }
+    runCurrent()
 }

@@ -1,17 +1,15 @@
 package com.browntowndev.enclave.feature.download
 
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
-import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 
@@ -27,13 +25,13 @@ import org.junit.jupiter.api.extension.ExtendWith
 class DownloadWhileSubscribedTest {
     private val fixture = DownloadViewModelTestFixture()
 
-    private fun emptyResult(): DownloadModelsResult =
-        DownloadModelsResult(
-            allModels = emptyMap(),
-            utilityAssets = emptyList(),
-            modelsToDownload = emptyList(),
-            scanResult = ModelScanResult(missingModels = emptyList(), partialDownloads = emptyMap(), allValid = true),
-        )
+    @Test
+    fun `uiState placeholder defaults to wifi only`() =
+        runTest {
+            val viewModel = fixture.createViewModel(emptyResult(), autoStartDownloads = false)
+
+            assertTrue(viewModel.uiState.value.wifiOnly)
+        }
 
     @Test
     fun `uiState stays at its initial value with no collector, then settles once collected`() =
@@ -44,12 +42,10 @@ class DownloadWhileSubscribedTest {
             assertEquals(DownloadStatusUi.IDLE, viewModel.uiState.value.status)
             assertFalse(viewModel.uiState.value.canContinue)
 
-            val collector = backgroundScope.launch { viewModel.uiState.collect() }
-            runCurrent()
+            collectDownloadUiState(viewModel)
             advanceUntilIdle()
 
             assertEquals(DownloadStatusUi.READY, viewModel.uiState.value.status)
-            collector.cancel()
         }
 
     @Test
@@ -61,6 +57,9 @@ class DownloadWhileSubscribedTest {
             assertEquals(DownloadStatusUi.READY, viewModel.uiState.value.status)
 
             collector.cancel()
+            advanceTimeBy(1_000)
+            assertEquals(DownloadStatusUi.READY, viewModel.uiState.value.status)
+
             advanceTimeBy(6_000)
             advanceUntilIdle()
 

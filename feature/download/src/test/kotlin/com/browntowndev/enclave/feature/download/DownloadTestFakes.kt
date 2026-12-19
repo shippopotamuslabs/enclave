@@ -17,6 +17,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.DownloadProgressUpdate
+import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.download.FileProgress
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import kotlinx.coroutines.flow.collect
@@ -85,6 +86,15 @@ class DownloadViewModelTestFixture {
             refreshDownloadPlan = refreshDownloadPlan,
         )
 }
+
+/** Shared empty download result used by the download ViewModel suites. */
+fun emptyResult(): DownloadModelsResult =
+    DownloadModelsResult(
+        allModels = emptyMap(),
+        utilityAssets = emptyList(),
+        modelsToDownload = emptyList(),
+        scanResult = ModelScanResult(missingModels = emptyList(), partialDownloads = emptyMap(), allValid = true),
+    )
 
 /** Shared essential Whisper asset used by the download ViewModel suites. */
 fun essentialWhisperAsset(): LocalModelAsset =
