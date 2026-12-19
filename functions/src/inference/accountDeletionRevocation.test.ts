@@ -7,6 +7,8 @@ import {
     InferenceKeyProvisioningInFlightError,
     revokeInferenceKeyForDeletion,
     revokeKeyForAccountDeletionOptions,
+    requestRevocationForAccountDeletion,
+    RevocationEndpointError,
     RevokeKeyForAccountDeletionDeps,
 } from './accountDeletionRevocation';
 import { FakeManagementClient, FakeSecretStore } from './inferenceTestFakes';
@@ -176,5 +178,34 @@ describe('isValidRevocationUid (F7)', () => {
             expect(isValidRevocationUid(bad), JSON.stringify(bad)).to.equal(false);
         }
         expect(isValidRevocationUid('Ab3_-x9')).to.equal(true); expect(isValidRevocationUid('x'.repeat(128))).to.equal(true);
+    });
+});
+
+describe('requestRevocationForAccountDeletion client (ENC-1036 slice 9B)', () => {
+    it('POSTs {uid} with an ID token whose audience is exactly the revocation URL', async () => {
+        let audience = ''; let sentUrl = ''; let sentBody = ''; let sentAuth = '';
+        const fetchFn = async (url: string, init: { headers: Record<string, string>; body: string; signal?: AbortSignal }) => {
+            sentUrl = url; sentBody = init.body; sentAuth = init.headers.Authorization;
+            return { ok: true, status: 200, json: async () => ({ status: 'revoked' }) } as Response;
+        };
+        const outcome = await requestRevocationForAccountDeletion('uid-key', {
+            url: AUDIENCE,
+            fetchIdToken: async (aud) => { audience = aud; return 'id-token'; },
+            fetchFn: fetchFn as typeof fetch,
+        });
+        expect(outcome).to.equal('revoked'); expect(audience).to.equal(AUDIENCE); expect(sentUrl).to.equal(AUDIENCE);
+        expect(sentAuth).to.equal('Bearer id-token'); expect(JSON.parse(sentBody)).to.deep.equal({ uid: 'uid-key' });
+    });
+
+    it('surfaces non-200 endpoint responses as RevocationEndpointError', async () => {
+        let caught: unknown;
+        try {
+            await requestRevocationForAccountDeletion('uid-key', {
+                url: AUDIENCE,
+                fetchIdToken: async () => 'id-token',
+                fetchFn: (async () => ({ ok: false, status: 409, json: async () => ({}) })) as unknown as typeof fetch,
+            });
+        } catch (error) { caught = error; }
+        expect(caught).to.be.instanceOf(RevocationEndpointError); expect((caught as RevocationEndpointError).status).to.equal(409);
     });
 });

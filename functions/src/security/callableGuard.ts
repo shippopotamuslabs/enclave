@@ -1,5 +1,6 @@
 import * as functions from 'firebase-functions/v1';
 import * as admin from 'firebase-admin';
+import { HttpsError as HttpsErrorV2 } from 'firebase-functions/v2/https';
 
 export interface CallableRateLimitPolicy {
     bucket: string;
@@ -193,7 +194,15 @@ export async function requireGuardedCallerV2(
     req: GuardedCallableV2Request,
     options: GuardedCallableV2Options,
 ): Promise<string> {
-    return requireGuardedCallerCore(req, options);
+    try {
+        return await requireGuardedCallerCore(req, options);
+    } catch (error) {
+        // Shared core/rate limiter throw v1 HttpsError; Gen 2 dispatches only on its own class — rethrow as v2 (same code/message) instead of surfacing 'internal'.
+        if (error instanceof functions.https.HttpsError) {
+            throw new HttpsErrorV2(error.code as never, error.message);
+        }
+        throw error;
+    }
 }
 
 export function pruneRateLimitWindow(

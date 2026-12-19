@@ -1,7 +1,7 @@
 import { logger } from 'firebase-functions';
 import { defineString } from 'firebase-functions/params';
 import { onRequest } from 'firebase-functions/v2/https';
-import { OAuth2Client } from 'google-auth-library';
+import { GoogleAuth, OAuth2Client } from 'google-auth-library';
 import { ACCOUNT_DELETION_SERVICE_ACCOUNT } from '../coreFunctionsRuntime';
 import {
     CLAIM_TTL_MS,
@@ -174,6 +174,40 @@ async function verifyGoogleIdToken(idToken: string, audience: string): Promise<{
     const ticket = await oauth2Client.verifyIdToken({ idToken, audience });
     return { email: ticket.getPayload()?.email };
 }
+
+/** Non-200 from this endpoint (409 = provisioning in flight); the caller's tombstone stays for the reconciler drain. */
+export class RevocationEndpointError extends Error {
+    constructor(readonly status: number) {
+        super(`Account-deletion revocation endpoint returned ${status}.`);
+        this.name = 'RevocationEndpointError';
+    }
+}
+
+export interface RevocationRequestDeps {
+    url: string;
+    fetchIdToken(audience: string): Promise<string>;
+    fetchFn: typeof fetch;
+}
+
+const googleAuth = new GoogleAuth();
+async function fetchGoogleIdToken(audience: string): Promise<string> {
+    const client = await googleAuth.getIdTokenClient(audience); const headers = await client.getRequestHeaders();
+    const match = /^Bearer (.+)$/.exec(headers.Authorization ?? '');
+    if (!match) throw new Error('GoogleAuth ID token client returned no bearer token.');
+    return match[1];
+}
+
+/** POST {uid} with an ID token whose audience is exactly `deps.url`; 10s deadline so a hang stays catchable. */
+export async function requestRevocationForAccountDeletion(uid: string, deps: RevocationRequestDeps): Promise<'revoked' | 'not-provisioned'> {
+    const token = await deps.fetchIdToken(deps.url);
+    const res = await deps.fetchFn(deps.url, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ uid }), signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) throw new RevocationEndpointError(res.status);
+    const body = (await res.json()) as { status?: unknown };
+    return body.status === 'revoked' ? 'revoked' : 'not-provisioned';
+}
+
+/** Production client deps for a revocation URL, mirroring createDefaultKeyProvisioningDeps. */
+export function createRevocationRequestDeps(url: string): RevocationRequestDeps { return { url, fetchIdToken: fetchGoogleIdToken, fetchFn: fetch }; }
 
 export const revokeKeyForAccountDeletion = onRequest(revokeKeyForAccountDeletionOptions, async (req, res) => {
     const response = await handleRevokeKeyForAccountDeletion(
