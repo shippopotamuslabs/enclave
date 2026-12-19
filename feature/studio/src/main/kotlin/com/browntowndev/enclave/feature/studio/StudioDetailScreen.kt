@@ -21,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaAction
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaActionPlacement
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaActionsOverlay
@@ -43,17 +42,10 @@ fun StudioDetailScreen(
     onAnimateMedia: (String, Boolean, String?) -> Unit,
     onShareMedia: (String) -> Unit,
     onDeleteMedia: (String) -> Unit,
-    onShowSnackbar: (String, String?) -> Unit,
+    onSaveMedia: (StudioMediaUi) -> Unit,
     videoGenerationState: VideoGenerationState = VideoGenerationState.Idle,
     hasImageToVideoModel: Boolean = false,
-    saveViewModel: FullscreenMediaSaveViewModel = hiltViewModel(),
 ) {
-    LaunchedEffect(saveViewModel) {
-        saveViewModel.saveFeedback.collect { message ->
-            onShowSnackbar(message, null)
-        }
-    }
-
     val initialIndex =
         remember(assets, assetId) {
             assets.indexOfFirst { it.id == assetId }.coerceAtLeast(0)
@@ -74,7 +66,7 @@ fun StudioDetailScreen(
             onAnimate = { asset, autoAnimate, customPrompt ->
                 onAnimateMedia(asset.id, autoAnimate, customPrompt)
             },
-            onSave = saveViewModel::saveToGallery,
+            onSave = onSaveMedia,
             onShare = { asset ->
                 onShareMedia(asset.id)
             },

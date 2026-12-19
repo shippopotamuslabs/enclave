@@ -3,10 +3,7 @@ package com.browntowndev.enclave.presentation.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
@@ -22,7 +19,8 @@ import com.browntowndev.enclave.feature.studio.GalleryViewModel
 import com.browntowndev.enclave.feature.studio.MultimodalViewModel
 import com.browntowndev.enclave.feature.studio.StudioDetailScreen
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
-import com.browntowndev.enclave.feature.studio.StudioScreen
+import com.browntowndev.enclave.feature.studio.FullscreenMediaSaveRoute
+import com.browntowndev.enclave.feature.studio.StudioRoute
 import kotlinx.serialization.json.Json
 
 fun NavGraphBuilder.studioNavGraph(
@@ -43,10 +41,31 @@ fun NavGraphBuilder.studioNavGraph(
         popEnterTransition = { hierarchicalPopEnterTransition() },
         popExitTransition = { hierarchicalPopExitTransition() },
     ) { backStackEntry ->
-        StudioRoute(
-            backStackEntry = backStackEntry,
-            actions = actions,
-        )
+        EnclaveGlassHost {
+            StudioRoute(
+                onNavigateToHistory = actions.onNavigateToHistory,
+                onNavigateToGallery = actions.onNavigateToGallery,
+                onMediaClick = actions.onNavigateToStudioDetail,
+                onShowSnackbar = actions.onShowSnackbar,
+                onNavigateToSettings = actions.onNavigateToSettings,
+                editAssetId = backStackEntry.arguments?.getString("editAssetId"),
+                animateAssetId = backStackEntry.arguments?.getString("animateAssetId"),
+                animatePrompt = backStackEntry.arguments?.getString("animatePrompt"),
+                autoAnimate = backStackEntry.arguments?.getBoolean("autoAnimate") ?: false,
+                rehydrateIds =
+                    backStackEntry.arguments?.getString("rehydrateIds")
+                        ?.let { Json.decodeFromString<List<String>>(it) },
+                rehydrateUris =
+                    backStackEntry.arguments?.getString("rehydrateUris")
+                        ?.let { Json.decodeFromString<List<String>>(it) },
+                rehydrateTypes =
+                    backStackEntry.arguments?.getString("rehydrateTypes")
+                        ?.let { Json.decodeFromString<List<String>>(it) },
+                rehydratePrompts =
+                    backStackEntry.arguments?.getString("rehydratePrompts")
+                        ?.let { Json.decodeFromString<List<String>>(it) },
+            )
+        }
     }
 
     composable(
@@ -162,73 +181,6 @@ private fun studioDetailNavArguments() =
     )
 
 @Composable
-private fun StudioRoute(
-    backStackEntry: NavBackStackEntry,
-    actions: StudioNavActions,
-) {
-    val studioViewModel = hiltViewModel<MultimodalViewModel>()
-    val editAssetId = backStackEntry.arguments?.getString("editAssetId")
-    val animateAssetId = backStackEntry.arguments?.getString("animateAssetId")
-    val animatePrompt = backStackEntry.arguments?.getString("animatePrompt")
-    val autoAnimate = backStackEntry.arguments?.getBoolean("autoAnimate") ?: false
-    val rehydrateIds = backStackEntry.arguments?.getString("rehydrateIds")
-    val rehydrateUris = backStackEntry.arguments?.getString("rehydrateUris")
-    val rehydrateTypes = backStackEntry.arguments?.getString("rehydrateTypes")
-    val rehydratePrompts = backStackEntry.arguments?.getString("rehydratePrompts")
-
-    var isStudioInitialized by rememberSaveable { mutableStateOf(false) }
-
-    LaunchedEffect(
-        editAssetId,
-        animateAssetId,
-        animatePrompt,
-        autoAnimate,
-        rehydrateIds,
-        rehydrateUris,
-        rehydrateTypes,
-        rehydratePrompts,
-    ) {
-        if (editAssetId != null || rehydrateUris != null) {
-            val json = Json
-            val ids = rehydrateIds?.let { json.decodeFromString<List<String>>(it) } ?: emptyList()
-            val uris = rehydrateUris?.let { json.decodeFromString<List<String>>(it) } ?: emptyList()
-            val types = rehydrateTypes?.let { json.decodeFromString<List<String>>(it) } ?: emptyList()
-            val prompts = rehydratePrompts?.let { json.decodeFromString<List<String>>(it) } ?: emptyList()
-
-            studioViewModel.onEditMedia(
-                assetId = editAssetId,
-                rehydrateIds = ids,
-                rehydrateUris = uris,
-                rehydrateTypes = types,
-                rehydratePrompts = prompts,
-            )
-            isStudioInitialized = true
-        } else if (animateAssetId != null) {
-            studioViewModel.onAnimateMedia(
-                assetId = animateAssetId,
-                autoAnimate = autoAnimate,
-                customPrompt = animatePrompt,
-            )
-            isStudioInitialized = true
-        } else if (!isStudioInitialized) {
-            studioViewModel.clearSessionIfIdle()
-            isStudioInitialized = true
-        }
-    }
-
-    EnclaveGlassHost {
-        StudioScreen(
-            viewModel = studioViewModel,
-            onNavigateToHistory = actions.onNavigateToHistory,
-            onNavigateToGallery = actions.onNavigateToGallery,
-            onMediaClick = actions.onNavigateToStudioDetail,
-            onShowSnackbar = actions.onShowSnackbar,
-            onNavigateToSettings = actions.onNavigateToSettings,
-        )
-    }
-}
-
-@Composable
 private fun GalleryDetailRoute(
     navController: NavHostController,
     backStackEntry: NavBackStackEntry,
@@ -246,25 +198,29 @@ private fun GalleryDetailRoute(
     val galleryViewModel = hiltViewModel<GalleryViewModel>(galleryBackStackEntry)
     val galleryUiState by galleryViewModel.uiState.collectAsStateWithLifecycle()
 
-    GalleryDetailScreen(
-        albumId = albumId,
-        assetId = assetId,
-        albums = galleryUiState.albums,
-        hasImageToVideoModel = galleryUiState.hasImageToVideoModel,
-        onNavigateBack = actions.onNavigateBack,
-        onShareMedia = galleryViewModel::shareSingleMedia,
-        onSendToStudio = actions.onSendToStudioFromGallery,
-        onDeleteMedia = { id ->
-            galleryViewModel.deleteMedia(setOf(id))
-            actions.onNavigateBack()
-        },
-        onMoveMedia = { id, targetAlbumId ->
-            galleryViewModel.moveMediaToAlbum(setOf(id), targetAlbumId)
-            actions.onNavigateBack()
-        },
-        onAddAlbum = galleryViewModel::addAlbum,
+    FullscreenMediaSaveRoute(
         onShowSnackbar = { msg, act -> actions.onShowSnackbar(msg, act, null) },
-    )
+    ) { onSaveMedia ->
+        GalleryDetailScreen(
+            albumId = albumId,
+            assetId = assetId,
+            albums = galleryUiState.albums,
+            hasImageToVideoModel = galleryUiState.hasImageToVideoModel,
+            onNavigateBack = actions.onNavigateBack,
+            onShareMedia = galleryViewModel::shareSingleMedia,
+            onSendToStudio = actions.onSendToStudioFromGallery,
+            onDeleteMedia = { id ->
+                galleryViewModel.deleteMedia(setOf(id))
+                actions.onNavigateBack()
+            },
+            onMoveMedia = { id, targetAlbumId ->
+                galleryViewModel.moveMediaToAlbum(setOf(id), targetAlbumId)
+                actions.onNavigateBack()
+            },
+            onAddAlbum = galleryViewModel::addAlbum,
+            onSaveMedia = onSaveMedia,
+        )
+    }
 }
 
 @Composable
@@ -295,27 +251,31 @@ private fun StudioDetailRoute(
         }
     }
 
-    StudioDetailScreen(
-        assetId = assetId,
-        assets = studioUiState.gallery,
-        onNavigateBack = onNavigateBack,
-        onEditMedia = { id ->
-            studioViewModel.onEditMedia(
-                assetId = id,
-                fromUserAction = true,
-            )
-        },
-        onAnimateMedia = { assetId, autoAnimate, customPrompt ->
-            studioViewModel.onAnimateMedia(
-                assetId = assetId,
-                autoAnimate = autoAnimate,
-                customPrompt = customPrompt,
-            )
-        },
-        onShareMedia = studioViewModel::shareSingleMedia,
-        onDeleteMedia = studioViewModel::deleteMedia,
+    FullscreenMediaSaveRoute(
         onShowSnackbar = { msg, act -> actions.onShowSnackbar(msg, act, null) },
-        videoGenerationState = studioUiState.videoGenerationState,
-        hasImageToVideoModel = studioUiState.hasImageToVideoModel,
-    )
+    ) { onSaveMedia ->
+        StudioDetailScreen(
+            assetId = assetId,
+            assets = studioUiState.gallery,
+            onNavigateBack = onNavigateBack,
+            onEditMedia = { id ->
+                studioViewModel.onEditMedia(
+                    assetId = id,
+                    fromUserAction = true,
+                )
+            },
+            onAnimateMedia = { assetId, autoAnimate, customPrompt ->
+                studioViewModel.onAnimateMedia(
+                    assetId = assetId,
+                    autoAnimate = autoAnimate,
+                    customPrompt = customPrompt,
+                )
+            },
+            onShareMedia = studioViewModel::shareSingleMedia,
+            onDeleteMedia = studioViewModel::deleteMedia,
+            onSaveMedia = onSaveMedia,
+            videoGenerationState = studioUiState.videoGenerationState,
+            hasImageToVideoModel = studioUiState.hasImageToVideoModel,
+        )
+    }
 }

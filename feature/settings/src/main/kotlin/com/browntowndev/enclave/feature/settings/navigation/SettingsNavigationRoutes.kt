@@ -3,7 +3,6 @@ package com.browntowndev.enclave.feature.settings.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.ViewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
@@ -65,7 +64,7 @@ internal fun NavGraphBuilder.settingsMainRoute(
                 onNavigateToCacConfigure = {
                     onNavigate(SettingsDestination.CAC_CONFIGURE)
                 },
-                viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
+                viewModel = hiltViewModel(settingsGraphEntry(backStackEntry, graphBackStackEntry)),
             )
         }
     }
@@ -92,7 +91,7 @@ internal fun NavGraphBuilder.settingsByokConfigureRoute(
                 onNavigateToCustomHeaders = {
                     onNavigate(SettingsDestination.BYOK_CUSTOM_HEADERS)
                 },
-                viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
+                viewModel = hiltViewModel(settingsGraphEntry(backStackEntry, graphBackStackEntry)),
             )
         }
     }
@@ -115,7 +114,7 @@ internal fun NavGraphBuilder.settingsTtsConfigureRoute(
         EnclaveGlassHost {
             TtsConfigureRoute(
                 onNavigateBack = { onPopBackStack() },
-                viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
+                viewModel = hiltViewModel(settingsGraphEntry(backStackEntry, graphBackStackEntry)),
             )
         }
     }
@@ -138,7 +137,7 @@ internal fun NavGraphBuilder.settingsLiveVoiceConfigureRoute(
         EnclaveGlassHost {
             LiveVoiceConfigureRoute(
                 onNavigateBack = { onPopBackStack() },
-                viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
+                viewModel = hiltViewModel(settingsGraphEntry(backStackEntry, graphBackStackEntry)),
             )
         }
     }
@@ -162,7 +161,7 @@ internal fun NavGraphBuilder.settingsMediaConfigureRoute(
         EnclaveGlassHost {
             MediaConfigureRoute(
                 onNavigateBack = { onPopBackStack() },
-                viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
+                viewModel = hiltViewModel(settingsGraphEntry(backStackEntry, graphBackStackEntry)),
             )
         }
     }
@@ -185,7 +184,7 @@ internal fun NavGraphBuilder.settingsByokCustomHeadersRoute(
         EnclaveGlassHost {
             ByokCustomHeadersRoute(
                 onNavigateBack = { onPopBackStack() },
-                viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
+                viewModel = hiltViewModel(settingsGraphEntry(backStackEntry, graphBackStackEntry)),
             )
         }
     }
@@ -209,7 +208,7 @@ internal fun NavGraphBuilder.settingsLocalModelConfigureRoute(
         EnclaveGlassHost {
             LocalModelConfigureRoute(
                 onNavigateBack = { onPopBackStack() },
-                viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
+                viewModel = hiltViewModel(settingsGraphEntry(backStackEntry, graphBackStackEntry)),
             )
         }
     }
@@ -260,7 +259,7 @@ internal fun NavGraphBuilder.settingsModelConfigureRoute(
         EnclaveGlassHost {
             ModelConfigurationRoute(
                 onNavigateBack = { onPopBackStack() },
-                viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
+                viewModel = hiltViewModel(settingsGraphEntry(backStackEntry, graphBackStackEntry)),
             )
         }
     }
@@ -284,11 +283,13 @@ internal fun NavGraphBuilder.profileBuilderMainRoute(onBack: () -> Unit) {
     }
 }
 
+/**
+ * Resolves the settings graph parent entry a destination's ViewModel is
+ * scoped to (ENC-891). Binding itself happens at the graph call sites via
+ * `hiltViewModel(entry)`; this helper binds nothing.
+ */
 @Composable
-private inline fun <reified VM : ViewModel> settingsGraphViewModel(
+private fun settingsGraphEntry(
     backStackEntry: NavBackStackEntry,
-    crossinline graphBackStackEntry: (NavBackStackEntry) -> NavBackStackEntry,
-): VM {
-    val parentEntry = remember(backStackEntry) { graphBackStackEntry(backStackEntry) }
-    return hiltViewModel(parentEntry)
-}
+    graphBackStackEntry: (NavBackStackEntry) -> NavBackStackEntry,
+): NavBackStackEntry = remember(backStackEntry) { graphBackStackEntry(backStackEntry) }

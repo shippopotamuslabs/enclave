@@ -412,7 +412,7 @@ fun SettingsScreen(
         }
 
         if (uiState.home.isLocalModelsSheetOpen) {
-            LocalModelsBottomSheet(
+            LocalModelsSheetRoute(
                 uiState = uiState,
                 onDismiss = { onShowLocalModelsSheet(false) },
                 onNavigateToLocalModelConfigure = onNavigateToLocalModelConfigure,

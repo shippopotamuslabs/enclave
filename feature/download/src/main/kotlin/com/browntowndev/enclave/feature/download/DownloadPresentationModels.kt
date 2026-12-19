@@ -17,6 +17,31 @@ import com.browntowndev.enclave.domain.model.download.OptionalPackDownloadStatus
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
+/**
+ * Every [DownloadViewModel] callback the download screens need, grouped
+ * into one required contract (ENC-891, mirroring `DataControlsActions`):
+ * constructed once in `ModelDownloadRoute` and passed through
+ * `ModelDownloadScreen` into `DownloadScreenContent`, so a forgotten
+ * wiring is a compile error instead of a silent no-op default.
+ */
+@Immutable
+data class DownloadActions(
+    val onReady: () -> Unit,
+    val onSchedulePendingDownloadCheck: () -> Unit,
+    val onPauseDownloads: () -> Unit,
+    val onResumeDownloads: () -> Unit,
+    val onCancelDownloads: () -> Unit,
+    val onRetryFailed: () -> Unit,
+    val onWifiOnlyChange: (Boolean) -> Unit,
+    val onDownloadOnMobileData: () -> Unit,
+    val onDownloadOptionalPack: (String) -> Unit,
+    val onRetryOptionalPack: (String) -> Unit,
+    val onSkipOptionalPack: (String) -> Unit,
+    val onSetRememberSkipDecision: (Boolean) -> Unit,
+    val onConfirmSkipOptionalPack: () -> Unit,
+    val onDismissSkipOptionalPackSheet: () -> Unit,
+)
+
 /** Mirror of domain download status for presentation (ENC-651); mapped in the ViewModel. */
 enum class DownloadStatusUi {
     IDLE, CHECKING, DOWNLOADING, FINALIZING, WIFI_BLOCKED, READY, PAUSED, ERROR,

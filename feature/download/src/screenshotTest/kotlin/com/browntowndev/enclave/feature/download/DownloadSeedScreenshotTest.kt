@@ -15,8 +15,8 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * Seed goldens proving the :feature:download harness (ENC-447).
- * ModelDownloadScreen's only public composable requires a Hilt ViewModel
- * and its leaf composables are file-private, so this seed is a themed
+ * ModelDownloadRoute binds a Hilt ViewModel and ModelDownloadScreen's
+ * leaf composables are file-private, so this seed is a themed
  * sample surface until the download screen ticket adds previews.
  */
 @PreviewTest

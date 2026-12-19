@@ -10,14 +10,12 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaAction
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaActionPlacement
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaActionsOverlay
@@ -38,16 +36,10 @@ fun GalleryDetailScreen(
     onDeleteMedia: (String) -> Unit,
     onMoveMedia: (assetId: String, targetAlbumId: String) -> Unit,
     onAddAlbum: (String) -> Unit,
-    onShowSnackbar: (String, String?) -> Unit,
+    onSaveMedia: (StudioMediaUi) -> Unit,
     hasImageToVideoModel: Boolean = false,
-    saveViewModel: FullscreenMediaSaveViewModel = hiltViewModel(),
     modifier: Modifier = Modifier,
 ) {
-    LaunchedEffect(saveViewModel) {
-        saveViewModel.saveFeedback.collect { message ->
-            onShowSnackbar(message, null)
-        }
-    }
     val album =
         remember(albums, albumId) {
             albums.find { it.id == albumId }
@@ -98,7 +90,7 @@ fun GalleryDetailScreen(
                             onEdit = { onSendToStudio(asset.id, "edit", null) },
                             onAnimate = { showCustomPromptInput = true },
                             onQuickAnimate = { onSendToStudio(asset.id, "quick_animate", null) },
-                            onSave = { saveViewModel.saveToGallery(asset) },
+                            onSave = { onSaveMedia(asset) },
                             onShare = { onShareMedia(asset.id) },
                             onMove = { pendingMoveAssetId = asset.id },
                             onDelete = { onDeleteMedia(asset.id) },

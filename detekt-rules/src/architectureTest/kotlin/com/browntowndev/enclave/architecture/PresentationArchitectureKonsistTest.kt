@@ -829,31 +829,17 @@ class PresentationArchitectureKonsistTest {
                 "com.browntowndev.enclave.feature.studio.MultimodalViewModel" to
                     setOf(
                         "app/src/main/kotlin/com/browntowndev/enclave/presentation/navigation/StudioNavGraph.kt:StudioDetailRoute(NavHostController,NavBackStackEntry,()->Unit,StudioNavActions)",
-                        "app/src/main/kotlin/com/browntowndev/enclave/presentation/navigation/StudioNavGraph.kt:StudioRoute(NavBackStackEntry,StudioNavActions)",
-                        "feature/studio/src/main/kotlin/com/browntowndev/enclave/feature/studio/StudioScreen.kt:StudioScreen(()->Unit,()->Unit,(String)->Unit,(String,String?,(()->Unit)?)->Unit,()->Unit,MultimodalViewModel)",
-                    ),
-                // Reusable stateless save-feedback ViewModel shared across detail previews
-                "com.browntowndev.enclave.feature.studio.FullscreenMediaSaveViewModel" to
-                    setOf(
-                        "feature/studio/src/main/kotlin/com/browntowndev/enclave/feature/studio/GalleryDetailScreen.kt:GalleryDetailScreen(String,String,List<GalleryAlbumUi>,()->Unit,(String)->Unit,(String,String,String?)->Unit,(String)->Unit,(assetId:String,targetAlbumId:String)->Unit,(String)->Unit,(String,String?)->Unit,Boolean,FullscreenMediaSaveViewModel,Modifier)",
-                        "feature/studio/src/main/kotlin/com/browntowndev/enclave/feature/studio/StudioDetailScreen.kt:StudioDetailScreen(String,List<StudioMediaUi>,()->Unit,(String)->Unit,(String,Boolean,String?)->Unit,(String)->Unit,(String)->Unit,(String,String?)->Unit,VideoGenerationState,Boolean,FullscreenMediaSaveViewModel)",
+                        "feature/studio/src/main/kotlin/com/browntowndev/enclave/feature/studio/StudioRoute.kt:StudioRoute(()->Unit,()->Unit,(String)->Unit,(String,String?,(()->Unit)?)->Unit,()->Unit,String?,String?,String?,Boolean,List<String>?,List<String>?,List<String>?,List<String>?,MultimodalViewModel)",
                     ),
             )
 
         /**
          * Exact-set ratcheting allowlist for pre-existing entrypoints that bind
-         * a ViewModel directly instead of a `*Route` wrapper, plus the Settings
-         * graph-scoped helper (temporary debt, ENC-887 / ENC-888 / ENC-889).
+         * a ViewModel directly instead of a `*Route` wrapper. Emptied by
+         * ENC-891: every ViewModel binding now lives in a `*Route` host (or
+         * `EnclaveApp`); any new entry needs its own ticket.
          */
-        private val ALLOWED_NON_ROUTE_VIEWMODEL_COMPOSABLES: Set<String> =
-            setOf(
-                "feature/download/src/main/kotlin/com/browntowndev/enclave/feature/download/ModelDownloadScreen.kt:ModelDownloadScreen(DownloadModelsResultUi?,String?,()->Unit,DownloadPlanRefresher?,DownloadViewModel)",
-                "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/LocalModelsBottomSheet.kt:LocalModelsBottomSheet(SettingsUiState,()->Unit,()->Unit,(LocalModelAssetUi?)->Unit,(LocalModelConfigUi?)->Unit,(String)->Unit,(String)->Unit,(String?,String?,String?)->Unit,()->Unit,(String)->Unit,ModelReDownloadViewModel)",
-                "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/navigation/SettingsNavigationRoutes.kt:settingsGraphViewModel(NavBackStackEntry,(NavBackStackEntry)->NavBackStackEntry)",
-                "feature/studio/src/main/kotlin/com/browntowndev/enclave/feature/studio/GalleryDetailScreen.kt:GalleryDetailScreen(String,String,List<GalleryAlbumUi>,()->Unit,(String)->Unit,(String,String,String?)->Unit,(String)->Unit,(assetId:String,targetAlbumId:String)->Unit,(String)->Unit,(String,String?)->Unit,Boolean,FullscreenMediaSaveViewModel,Modifier)",
-                "feature/studio/src/main/kotlin/com/browntowndev/enclave/feature/studio/StudioDetailScreen.kt:StudioDetailScreen(String,List<StudioMediaUi>,()->Unit,(String)->Unit,(String,Boolean,String?)->Unit,(String)->Unit,(String)->Unit,(String,String?)->Unit,VideoGenerationState,Boolean,FullscreenMediaSaveViewModel)",
-                "feature/studio/src/main/kotlin/com/browntowndev/enclave/feature/studio/StudioScreen.kt:StudioScreen(()->Unit,()->Unit,(String)->Unit,(String,String?,(()->Unit)?)->Unit,()->Unit,MultimodalViewModel)",
-            )
+        private val ALLOWED_NON_ROUTE_VIEWMODEL_COMPOSABLES: Set<String> = emptySet()
 
         /**
          * Ratcheted nav-graph entrypoint composables that legitimately receive

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,63 +22,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
-import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
-import com.browntowndev.enclave.domain.model.download.ModelScanResult
 
 /**
- * Full-screen model download status page.
+ * Full-screen model download status page (pure UI, ENC-891): receives
+ * state + callbacks from [ModelDownloadRoute], which owns the
+ * [DownloadViewModel] binding.
  * Automatically shown when models need to be downloaded.
  * Handles POST_NOTIFICATIONS permission for Android 13+ to ensure
  * foreground service notifications appear during background downloads.
  */
 @Composable
 fun ModelDownloadScreen(
-    modelsResult: DownloadModelsResultUi?,
-    errorMessage: String? = null,
-    onReady: () -> Unit = {},
-    refreshDownloadPlan: DownloadPlanRefresher? = null,
-    viewModel: DownloadViewModel =
-        hiltViewModel<DownloadViewModel, DownloadViewModel.Factory>(
-            key = modelsResult?.viewModelKey() ?: "no-models-result",
-            creationCallback = { factory ->
-                val safeModelsResult = modelsResult?.toDomain() ?: fallbackDownloadModelsResult()
-                factory.create(
-                    safeModelsResult,
-                    errorMessage,
-                    autoStartDownloads = true,
-                    refreshDownloadPlan = refreshDownloadPlan,
-                )
-            },
-        ),
+    uiState: DownloadUiState,
+    actions: DownloadActions,
 ) {
+    val onSchedulePendingDownloadCheck = actions.onSchedulePendingDownloadCheck
+    val onReady = actions.onReady
+    val onSetRememberSkipDecision = actions.onSetRememberSkipDecision
+    val onConfirmSkipOptionalPack = actions.onConfirmSkipOptionalPack
+    val onDismissSkipOptionalPackSheet = actions.onDismissSkipOptionalPackSheet
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-
-    // Track lifecycle for foreground state to prevent race condition with WorkManager foreground service
-    DisposableEffect(lifecycleOwner, viewModel) {
-        val observer =
-            LifecycleEventObserver { _, event ->
-                when (event) {
-                    Lifecycle.Event.ON_RESUME -> viewModel.onAppForegrounded()
-                    Lifecycle.Event.ON_PAUSE -> viewModel.onAppBackgrounded()
-                    else -> {}
-                }
-            }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        if (lifecycleOwner.lifecycle.currentState == Lifecycle.State.RESUMED) {
-            viewModel.onAppForegrounded()
-        }
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
-    }
 
     // Permission state for POST_NOTIFICATIONS (Android 13+)
     var hasNotificationPermission by remember {
@@ -102,7 +65,7 @@ fun ModelDownloadScreen(
             hasNotificationPermission = isGranted
             if (isGranted) {
                 // Permission granted - trigger model check and download
-                viewModel.schedulePendingDownloadCheck()
+                onSchedulePendingDownloadCheck()
             } else {
                 // Permission denied - check if we should show rationale
                 val activity = context.findActivity()
@@ -141,9 +104,9 @@ fun ModelDownloadScreen(
     uiState.skipSheet?.let { sheet ->
         SkipOptionalPackBottomSheet(
             sheet = sheet,
-            onRememberChange = viewModel::setRememberSkipDecision,
-            onConfirm = viewModel::confirmSkipOptionalPack,
-            onDismiss = viewModel::dismissSkipOptionalPackSheet,
+            onRememberChange = onSetRememberSkipDecision,
+            onConfirm = onConfirmSkipOptionalPack,
+            onDismiss = onDismissSkipOptionalPackSheet,
         )
     }
 
@@ -157,7 +120,7 @@ fun ModelDownloadScreen(
             onDismiss = {
                 showRationale = false
                 // User dismissed - still try to download but notifications won't show
-                viewModel.schedulePendingDownloadCheck()
+                onSchedulePendingDownloadCheck()
             },
         )
     }
@@ -165,31 +128,9 @@ fun ModelDownloadScreen(
     DownloadScreenContent(
         uiState = uiState,
         hasPermission = hasNotificationPermission,
-        onPause = { viewModel.pauseDownloads() },
-        onResume = { viewModel.resumeDownloads() },
-        onCancel = { viewModel.cancelDownloads() },
-        onRetry = { viewModel.retryFailed() },
-        onWifiOnlyChange = { viewModel.setWifiOnly(it) },
-        onDownloadOnMobileData = { viewModel.downloadOnMobileData() },
-        onDownloadOptionalPack = viewModel::downloadOptionalPack,
-        onRetryOptionalPack = viewModel::retryOptionalPack,
-        onSkipOptionalPack = viewModel::requestSkipOptionalPack,
-        onContinue = onReady,
+        actions = actions,
     )
 }
-
-/** Empty scan result used when no models-result argument was supplied (ENC-781). */
-private fun fallbackDownloadModelsResult(): DownloadModelsResult =
-    DownloadModelsResult(
-        allModels = emptyMap(),
-        modelsToDownload = emptyList(),
-        scanResult =
-            ModelScanResult(
-                missingModels = emptyList(),
-                partialDownloads = emptyMap(),
-                allValid = true,
-            ),
-    )
 
 /**
  * Stateless screen body (ENC-441): the progress header, file list, error
@@ -209,17 +150,18 @@ private fun fallbackDownloadModelsResult(): DownloadModelsResult =
 internal fun DownloadScreenContent(
     uiState: DownloadUiState,
     hasPermission: Boolean,
-    onPause: () -> Unit,
-    onResume: () -> Unit,
-    onCancel: () -> Unit,
-    onRetry: () -> Unit,
-    onWifiOnlyChange: (Boolean) -> Unit,
-    onDownloadOnMobileData: () -> Unit = {},
-    onDownloadOptionalPack: (String) -> Unit = {},
-    onRetryOptionalPack: (String) -> Unit = {},
-    onSkipOptionalPack: (String) -> Unit = {},
-    onContinue: () -> Unit = {},
+    actions: DownloadActions,
 ) {
+    val onPause = actions.onPauseDownloads
+    val onResume = actions.onResumeDownloads
+    val onCancel = actions.onCancelDownloads
+    val onRetry = actions.onRetryFailed
+    val onWifiOnlyChange = actions.onWifiOnlyChange
+    val onDownloadOnMobileData = actions.onDownloadOnMobileData
+    val onDownloadOptionalPack = actions.onDownloadOptionalPack
+    val onRetryOptionalPack = actions.onRetryOptionalPack
+    val onSkipOptionalPack = actions.onSkipOptionalPack
+    val onContinue = actions.onReady
     EnclaveTabScaffold(
         horizontalPadding = 16.dp,
         overlayBottomBar = true,

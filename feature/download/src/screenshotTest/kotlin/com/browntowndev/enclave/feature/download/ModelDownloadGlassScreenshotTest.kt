@@ -274,12 +274,23 @@ private fun DownloadScreenHostedSample() {
                             ),
                     ),
                 hasPermission = true,
-                onPause = {},
-                onResume = {},
-                onCancel = {},
-                onRetry = {},
-                onWifiOnlyChange = {},
-                onDownloadOnMobileData = {},
+                actions =
+                    DownloadActions(
+                        onReady = {},
+                        onSchedulePendingDownloadCheck = {},
+                        onPauseDownloads = {},
+                        onResumeDownloads = {},
+                        onCancelDownloads = {},
+                        onRetryFailed = {},
+                        onWifiOnlyChange = {},
+                        onDownloadOnMobileData = {},
+                        onDownloadOptionalPack = {},
+                        onRetryOptionalPack = {},
+                        onSkipOptionalPack = {},
+                        onSetRememberSkipDecision = {},
+                        onConfirmSkipOptionalPack = {},
+                        onDismissSkipOptionalPackSheet = {},
+                    ),
             )
         }
     }
