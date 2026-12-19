@@ -1,6 +1,8 @@
-import * as functions from 'firebase-functions/v1';
 import * as admin from 'firebase-admin';
+import { HttpsError } from 'firebase-functions/v2/https';
+import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { randomUUID } from 'node:crypto';
+import { CORE_FUNCTIONS_SERVICE_ACCOUNT } from './coreFunctionsRuntime';
 
 export interface SyncEntityWriteInput {
     uid: string;
@@ -479,29 +481,74 @@ async function drainDeferredSyncTriggersFromFirestore(
     return drained;
 }
 
-export const handleSyncEntityWriteTrigger = functions.firestore
-    .document("users/{uid}/{collectionPath}/{entityId}")
-    .onWrite(async (change, context) => {
-        const uid = context.params.uid as string;
-        const collectionPath = context.params.collectionPath as string;
-        const entityId = context.params.entityId as string;
-        if (!SYNC_FEED_ALLOWLIST.includes(collectionPath)) {
+export const handleSyncEntityWriteTriggerOptions = {
+    document: 'users/{uid}/{collectionPath}/{entityId}',
+    serviceAccount: CORE_FUNCTIONS_SERVICE_ACCOUNT,
+    region: 'us-central1',
+};
+
+/** Minimal snapshot/event shapes the Gen 2 trigger mapping reads. */
+export interface SyncEntityWriteSnapshotLike {
+    exists: boolean;
+    data: () => Record<string, unknown> | undefined;
+}
+
+export interface SyncEntityWriteEventLike {
+    id: string;
+    params: Record<string, string>;
+    data?: {
+        before?: SyncEntityWriteSnapshotLike;
+        after?: SyncEntityWriteSnapshotLike;
+    };
+}
+
+function snapshotData(
+    snapshot: SyncEntityWriteSnapshotLike | undefined,
+): Record<string, unknown> | null {
+    return snapshot?.exists ? (snapshot.data() as Record<string, unknown>) : null;
+}
+
+/**
+ * Maps a Gen 2 Firestore write event onto the pure core input: `before` is
+ * absent on create and `after` on delete, so either may become null.
+ * Returns null for collections outside the sync allowlist.
+ */
+export function buildSyncEntityWriteTriggerInput(
+    event: SyncEntityWriteEventLike,
+): (DeferredSyncTrigger & { deferredAtMillis: number }) | null {
+    const uid = event.params.uid as string;
+    const collectionPath = event.params.collectionPath as string;
+    const entityId = event.params.entityId as string;
+    if (!SYNC_FEED_ALLOWLIST.includes(collectionPath)) {
+        return null;
+    }
+    return {
+        uid,
+        collectionPath,
+        entityId,
+        triggerEventId: event.id,
+        before: snapshotData(event.data?.before),
+        after: snapshotData(event.data?.after),
+        deferredAtMillis: Date.now(),
+    };
+}
+
+export const handleSyncEntityWriteTrigger = onDocumentWritten(
+    handleSyncEntityWriteTriggerOptions,
+    async (event) => {
+        const input = buildSyncEntityWriteTriggerInput(
+            event as unknown as SyncEntityWriteEventLike,
+        );
+        if (!input) {
             return;
         }
         const firestore = admin.firestore();
         // Replay anything deferred by an earlier backfill lease (ENC-638)
         // before handling this write, keeping sequences contiguous.
-        await drainDeferredSyncTriggersFromFirestore(firestore, uid);
-        await applySyncEntityTrigger(firestore, {
-            uid,
-            collectionPath,
-            entityId,
-            triggerEventId: context.eventId,
-            before: change.before.exists ? (change.before.data() as Record<string, unknown>) : null,
-            after: change.after.exists ? (change.after.data() as Record<string, unknown>) : null,
-            deferredAtMillis: Date.now(),
-        });
-    });
+        await drainDeferredSyncTriggersFromFirestore(firestore, input.uid);
+        await applySyncEntityTrigger(firestore, input);
+    },
+);
 
 export interface SyncFeedDocumentReader {
     listCollectionPage(
@@ -801,7 +848,7 @@ export async function runProductionBackfillSyncFeed(
                 typeof activeLeaseExpires === 'number' &&
                 activeLeaseExpires > now
             ) {
-                throw new functions.https.HttpsError(
+                throw new HttpsError(
                     'aborted',
                     'Sync feed backfill is already in progress.',
                 );
@@ -903,13 +950,13 @@ export async function runProductionBackfillSyncFeed(
             const snap = await tx.get(metaRef);
             const current = snap.data() as Partial<SyncFeedState> | undefined;
             if (current?.backfillLeaseId !== leaseId) {
-                throw new functions.https.HttpsError(
+                throw new HttpsError(
                     'aborted',
                     'Sync feed backfill lease was lost.',
                 );
             }
             if ((current?.nextSequence ?? 0) !== expectedBaseSequence) {
-                throw new functions.https.HttpsError(
+                throw new HttpsError(
                     'aborted',
                     'Sync feed state changed concurrently during backfill.',
                 );
