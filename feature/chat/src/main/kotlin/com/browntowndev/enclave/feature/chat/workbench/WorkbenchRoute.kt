@@ -1,0 +1,254 @@
+package com.browntowndev.enclave.feature.chat.workbench
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.browntowndev.enclave.core.ui.cac.CacComputeOptionUi
+import com.browntowndev.enclave.core.ui.cac.CacEnvironmentFormErrorUi
+import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewActions
+import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewCard
+import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewCopy
+import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewStatusUi
+import com.browntowndev.enclave.core.ui.cac.CacEnvironmentSetupForm
+import com.browntowndev.enclave.core.ui.cac.CacEnvironmentSetupFormActions
+import com.browntowndev.enclave.core.ui.cac.CacEnvironmentSetupFormCopy
+import com.browntowndev.enclave.core.ui.cac.CacWorkbenchActions
+import com.browntowndev.enclave.core.ui.cac.CacWorkbenchActionsCard
+import com.browntowndev.enclave.core.ui.cac.CacWorkbenchActionsCopy
+import com.browntowndev.enclave.core.ui.cac.CacWorkbenchActionsUiState
+import com.browntowndev.enclave.core.ui.cac.GITHUB_INSTALLATIONS_URL
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPicker
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerCopy
+import com.browntowndev.enclave.core.ui.cac.openGitHubUrl
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
+import com.browntowndev.enclave.feature.chat.R
+
+/**
+ * Workbench route (ENC-814): hosts the environment setup flow. The agent
+ * path hands off to chat via [onNavigateToChat]; the review step is also
+ * the deep-link target for the in-chat approval prompt ([reviewEnvironmentName]).
+ */
+@Composable
+fun WorkbenchRoute(
+    onNavigateBack: () -> Unit,
+    onNavigateToChat: () -> Unit,
+    reviewEnvironmentName: String? = null,
+    viewModel: WorkbenchViewModel = hiltViewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    LaunchedEffect(reviewEnvironmentName) {
+        reviewEnvironmentName?.takeIf { it.isNotBlank() }?.let(viewModel::openReview)
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is WorkbenchEvent.NavigateToChat -> onNavigateToChat()
+            }
+        }
+    }
+
+    WorkbenchScreen(
+        uiState = uiState,
+        onNavigateBack = onNavigateBack,
+        repoPickerActions =
+            GitHubRepoPickerActions(
+                onRepositorySelected = viewModel::onRepositorySelected,
+                onRetry = viewModel::loadRepositories,
+                onConnect = {
+                    // The connect flow lives in chat/settings (ENC-1024); the picker
+                    // only surfaces the prompt state here.
+                },
+                onOpenInstallations = { openGitHubUrl(context, GITHUB_INSTALLATIONS_URL) },
+            ),
+        onSetupWithAgent = viewModel::onSetupWithAgent,
+        onManualConfigure = viewModel::onManualConfigure,
+        formActions =
+            CacEnvironmentSetupFormActions(
+                onNameChange = viewModel::onNameChange,
+                onSetupScriptChange = viewModel::onSetupScriptChange,
+                onComputeOptionSelected = viewModel::onComputeOptionSelected,
+                onCustomVcpuChange = viewModel::onCustomVcpuChange,
+                onCustomRamGbChange = viewModel::onCustomRamGbChange,
+                onSave = viewModel::onSave,
+            ),
+        onApprove = viewModel::onApprove,
+    )
+}
+
+@Composable
+fun WorkbenchScreen(
+    uiState: WorkbenchUiState,
+    onNavigateBack: () -> Unit,
+    repoPickerActions: GitHubRepoPickerActions,
+    onSetupWithAgent: () -> Unit,
+    onManualConfigure: () -> Unit,
+    formActions: CacEnvironmentSetupFormActions,
+    onApprove: () -> Unit,
+) {
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    Scaffold(
+        topBar = {
+            EnclaveBackScreenHeader(
+                title = stringResource(R.string.workbench_title),
+                onBackClick = onNavigateBack,
+            )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(ShippopotamusSpacing.s16),
+            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
+        ) {
+            when (uiState.step) {
+                WorkbenchStepUi.Setup -> {
+                    GitHubRepoPicker(
+                        state = uiState.repoPicker,
+                        selectedRepository = uiState.selectedRepository.orEmpty(),
+                        actions = repoPickerActions,
+                        copy = workbenchRepoPickerCopy(),
+                    )
+                    CacWorkbenchActionsCard(
+                        state = CacWorkbenchActionsUiState(selectedRepository = uiState.selectedRepository),
+                        copy =
+                            CacWorkbenchActionsCopy(
+                                title = stringResource(R.string.workbench_actions_title),
+                                noRepositoryBody = stringResource(R.string.workbench_actions_no_repo),
+                                repositoryBody = { repo ->
+                                    resources.getString(R.string.workbench_actions_repo, repo)
+                                },
+                                setupWithAgentAction = stringResource(R.string.workbench_setup_with_agent),
+                                manualConfigureAction = stringResource(R.string.workbench_manual_configure),
+                            ),
+                        actions =
+                            CacWorkbenchActions(
+                                onSetupWithAgent = onSetupWithAgent,
+                                onManualConfigure = onManualConfigure,
+                            ),
+                    )
+                }
+                WorkbenchStepUi.ManualForm -> {
+                    CacEnvironmentSetupForm(
+                        state = uiState.form,
+                        copy = workbenchFormCopy(),
+                        actions = formActions,
+                    )
+                }
+                WorkbenchStepUi.Review -> {
+                    val review = uiState.review
+                    if (review != null) {
+                        CacEnvironmentReviewCard(
+                            state = review,
+                            copy = workbenchReviewCopy(),
+                            actions = CacEnvironmentReviewActions(onApprove = onApprove),
+                        )
+                    } else {
+                        Text(
+                            text = uiState.reviewErrorMessage.orEmpty(),
+                            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                            color = EnclaveThemeAccessor.colors.error,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun workbenchRepoPickerCopy(): GitHubRepoPickerCopy =
+    GitHubRepoPickerCopy(
+        loading = stringResource(R.string.workbench_repo_loading),
+        failed = stringResource(R.string.workbench_repo_failed),
+        connectPrompt = stringResource(R.string.workbench_repo_connect),
+        connectAction = stringResource(R.string.workbench_repo_connect_action),
+        empty = stringResource(R.string.workbench_repo_empty),
+        manageApp = stringResource(R.string.workbench_repo_manage),
+        retry = stringResource(R.string.workbench_repo_retry),
+        choosePrompt = stringResource(R.string.workbench_repo_choose),
+        showLoadingSpinner = true,
+    )
+
+@Composable
+private fun workbenchFormCopy(): CacEnvironmentSetupFormCopy {
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    return CacEnvironmentSetupFormCopy(
+        title = stringResource(R.string.workbench_form_title),
+        nameLabel = stringResource(R.string.workbench_form_name),
+        setupScriptLabel = stringResource(R.string.workbench_form_script),
+        setupScriptPlaceholder = stringResource(R.string.workbench_form_script_placeholder),
+        computeLabel = stringResource(R.string.workbench_form_compute),
+        computeOptionLabel = { option ->
+            resources.getString(
+                when (option) {
+                    CacComputeOptionUi.Small -> R.string.workbench_compute_small
+                    CacComputeOptionUi.Medium -> R.string.workbench_compute_medium
+                    CacComputeOptionUi.Large -> R.string.workbench_compute_large
+                    CacComputeOptionUi.Custom -> R.string.workbench_compute_custom
+                },
+            )
+        },
+        customVcpuLabel = stringResource(R.string.workbench_form_vcpu),
+        customRamLabel = stringResource(R.string.workbench_form_ram),
+        saveAction = stringResource(R.string.workbench_form_save),
+        errorText = { error ->
+            resources.getString(
+                when (error) {
+                    CacEnvironmentFormErrorUi.BlankName -> R.string.workbench_error_blank_name
+                    CacEnvironmentFormErrorUi.InvalidRepository -> R.string.workbench_error_invalid_repo
+                    CacEnvironmentFormErrorUi.BlankSetupScript -> R.string.workbench_error_blank_script
+                    CacEnvironmentFormErrorUi.InvalidCustomCompute -> R.string.workbench_error_invalid_custom
+                },
+            )
+        },
+    )
+}
+
+@Composable
+private fun workbenchReviewCopy(): CacEnvironmentReviewCopy {
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    return CacEnvironmentReviewCopy(
+        title = stringResource(R.string.workbench_review_title),
+        nameLabel = stringResource(R.string.workbench_review_name),
+        repositoryLabel = stringResource(R.string.workbench_review_repo),
+        computeLabel = stringResource(R.string.workbench_review_compute),
+        setupScriptLabel = stringResource(R.string.workbench_form_script),
+        scriptHashLabel = stringResource(R.string.workbench_review_hash),
+        statusLabel = stringResource(R.string.workbench_review_status),
+        approveAction = stringResource(R.string.workbench_review_approve),
+        approvedAction = stringResource(R.string.workbench_review_approved),
+        statusText = { status ->
+            resources.getString(
+                when (status) {
+                    CacEnvironmentReviewStatusUi.Draft -> R.string.workbench_status_draft
+                    CacEnvironmentReviewStatusUi.PendingApproval -> R.string.workbench_status_pending
+                    CacEnvironmentReviewStatusUi.Approved -> R.string.workbench_review_approved
+                    CacEnvironmentReviewStatusUi.Publishing -> R.string.workbench_status_publishing
+                    CacEnvironmentReviewStatusUi.Published -> R.string.workbench_status_published
+                    CacEnvironmentReviewStatusUi.Unknown -> R.string.workbench_status_unknown
+                },
+            )
+        },
+    )
+}
