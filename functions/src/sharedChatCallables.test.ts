@@ -1,6 +1,5 @@
 import { expect } from 'chai';
 import 'mocha';
-import type { CallableRequest } from 'firebase-functions/v2/https';
 import { CORE_FUNCTIONS_SERVICE_ACCOUNT } from './coreFunctionsRuntime';
 import {
     runInitSharedChatUpload,
@@ -10,6 +9,7 @@ import {
 } from './sharedChatCallables';
 import {
     expectHttpsError,
+    makeCallableRequest,
     VALID_IV,
     VALID_PAYLOAD,
     VALID_SALT,
@@ -32,17 +32,6 @@ function makeDeps(
     } as SharedChatCallableDeps & { repository: InMemorySharedChatRepository };
 }
 
-function makeRequest(
-    uid: string | null,
-    data: unknown = {},
-): CallableRequest<UploadSharedChatRequest> {
-    return {
-        data,
-        auth: uid === null ? undefined : { uid, token: {} },
-        rawRequest: {},
-    } as unknown as CallableRequest<UploadSharedChatRequest>;
-}
-
 describe('sharedChatCallables (Gen 2, ENC-1036 slice 1)', () => {
     it('pins the core service account and region in the callable options', () => {
         expect(CORE_FUNCTIONS_SERVICE_ACCOUNT).to.equal(
@@ -57,7 +46,7 @@ describe('sharedChatCallables (Gen 2, ENC-1036 slice 1)', () => {
     it('init rejects an unauthenticated v2 request', async () => {
         const deps = makeDeps();
         await expectHttpsError(
-            () => runInitSharedChatUpload(makeRequest(null), deps),
+            () => runInitSharedChatUpload(makeCallableRequest<UploadSharedChatRequest>(null, {}), deps),
             'unauthenticated',
         );
         expect(deps.repository.saved).to.have.length(0);
@@ -70,7 +59,10 @@ describe('sharedChatCallables (Gen 2, ENC-1036 slice 1)', () => {
                 entitledFor.push(uid);
             },
         });
-        const res = await runInitSharedChatUpload(makeRequest('owner-uid'), deps);
+        const res = await runInitSharedChatUpload(
+            makeCallableRequest<UploadSharedChatRequest>('owner-uid', {}),
+            deps,
+        );
         expect(res.shareId).to.equal(VALID_SHARE_ID);
         expect(entitledFor).to.deep.equal(['owner-uid']);
         const doc = deps.repository.getById(VALID_SHARE_ID)!;
@@ -87,7 +79,11 @@ describe('sharedChatCallables (Gen 2, ENC-1036 slice 1)', () => {
             },
         });
         await expectHttpsError(
-            () => runInitSharedChatUpload(makeRequest('owner-uid'), deps),
+            () =>
+                runInitSharedChatUpload(
+                    makeCallableRequest<UploadSharedChatRequest>('owner-uid', {}),
+                    deps,
+                ),
             'permission-denied',
         );
         expect(deps.repository.saved).to.have.length(0);
@@ -98,7 +94,7 @@ describe('sharedChatCallables (Gen 2, ENC-1036 slice 1)', () => {
         await expectHttpsError(
             () =>
                 runUploadSharedChat(
-                    makeRequest(null, {
+                    makeCallableRequest<UploadSharedChatRequest>(null, {
                         encryptedPayload: VALID_PAYLOAD,
                         iv: VALID_IV,
                         salt: VALID_SALT,
@@ -113,7 +109,7 @@ describe('sharedChatCallables (Gen 2, ENC-1036 slice 1)', () => {
     it('upload finalizes a share from req.data for the v2 caller uid', async () => {
         const deps = makeDeps();
         const res = await runUploadSharedChat(
-            makeRequest('owner-uid', {
+            makeCallableRequest<UploadSharedChatRequest>('owner-uid', {
                 encryptedPayload: VALID_PAYLOAD,
                 iv: VALID_IV,
                 salt: VALID_SALT,

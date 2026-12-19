@@ -1,9 +1,11 @@
-import * as functions from 'firebase-functions/v1';
+import { defineSecret } from 'firebase-functions/params';
+import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
 import * as https from 'https';
+import { CORE_FUNCTIONS_SERVICE_ACCOUNT } from '../coreFunctionsRuntime';
 import { assertUserEntitled } from '../entitlement/assertEntitled';
 import {
     GEMMA_DOWNLOAD_RATE_LIMIT,
-    requireGuardedCaller,
+    requireGuardedCallerV2,
 } from '../security/callableGuard';
 
 /** Hugging Face repository holding the entitlement-gated Gemma build. */
@@ -61,13 +63,13 @@ export interface ResolveGemmaDownloadUrlDeps {
  */
 export function validateGemmaFileName(fileName: unknown): string {
     if (typeof fileName !== 'string' || fileName.length === 0) {
-        throw new functions.https.HttpsError(
+        throw new HttpsError(
             'invalid-argument',
             'fileName must be a non-empty string.',
         );
     }
     if (!GEMMA_DOWNLOAD_ALLOWED_FILES.has(fileName)) {
-        throw new functions.https.HttpsError(
+        throw new HttpsError(
             'invalid-argument',
             'fileName is not an allowed Gemma model file.',
         );
@@ -75,15 +77,10 @@ export function validateGemmaFileName(fileName: unknown): string {
     return fileName;
 }
 
-/**
- * Reads the server-held Hugging Face token from the environment (populated
- * from GCP Secret Manager via `runWith({ secrets: ['HF_TOKEN'] })`).
- * Fails closed: without a token no signed URL is produced.
- */
-export function readHfToken(env: NodeJS.ProcessEnv = process.env): string {
-    const token = (env.HF_TOKEN ?? '').trim();
+function requireHfTokenValue(raw: string): string {
+    const token = raw.trim();
     if (token === '') {
-        throw new functions.https.HttpsError(
+        throw new HttpsError(
             'failed-precondition',
             'Model downloads are not configured.',
         );
@@ -158,7 +155,7 @@ export class HttpsGemmaSignedUrlResolver implements GemmaSignedUrlResolver {
         return new Promise<string>((resolve, reject) => {
             const fail = () =>
                 reject(
-                    new functions.https.HttpsError(
+                    new HttpsError(
                         'internal',
                         'Hugging Face download is not available.',
                     ),
@@ -205,35 +202,53 @@ export class HttpsGemmaSignedUrlResolver implements GemmaSignedUrlResolver {
     }
 }
 
-type ResolverFactory = () => GemmaSignedUrlResolver;
+export const hfToken = defineSecret('HF_TOKEN');
 
-let resolverFactory: ResolverFactory = () => new HttpsGemmaSignedUrlResolver();
+export const gemmaDownloadCallOptions = {
+    region: 'us-central1',
+    serviceAccount: CORE_FUNCTIONS_SERVICE_ACCOUNT,
+    secrets: [hfToken],
+};
 
-/** Test seam: swap the resolver constructed by the callable wrapper. */
-export function setGemmaSignedUrlResolverFactory(factory: ResolverFactory): void {
-    resolverFactory = factory;
+export interface ResolveGemmaDownloadUrlRequest {
+    fileName?: unknown;
 }
 
-export function resetGemmaSignedUrlResolverFactory(): void {
-    resolverFactory = () => new HttpsGemmaSignedUrlResolver();
+export interface ResolveGemmaDownloadUrlCallableDeps {
+    resolver: GemmaSignedUrlResolver;
+    token: string;
+    nowMs: number;
+    assertEntitled: (uid: string) => Promise<void>;
 }
 
-const HF_SECRETS = ['HF_TOKEN'];
+function defaultResolveGemmaDownloadUrlDeps(): ResolveGemmaDownloadUrlCallableDeps {
+    return {
+        resolver: new HttpsGemmaSignedUrlResolver(),
+        token: hfToken.value(),
+        nowMs: Date.now(),
+        assertEntitled: assertUserEntitled,
+    };
+}
 
-export const resolveGemmaDownloadUrl = functions
-    .runWith({ secrets: HF_SECRETS })
-    .https.onCall(async (data, context) => {
-        await requireGuardedCaller(context, {
-            unauthenticatedMessage: 'User must be logged in to download models.',
-            beforeRateLimit: (uid) => assertUserEntitled(uid),
-            rateLimitPolicy: GEMMA_DOWNLOAD_RATE_LIMIT,
-        });
-        const fileName = validateGemmaFileName(
-            (data as { fileName?: unknown } | null | undefined)?.fileName,
-        );
-        return handleResolveGemmaDownloadUrl(fileName, {
-            resolver: resolverFactory(),
-            token: readHfToken(),
-            nowMs: Date.now(),
-        });
+export async function runResolveGemmaDownloadUrl(
+    req: CallableRequest<ResolveGemmaDownloadUrlRequest>,
+    deps: ResolveGemmaDownloadUrlCallableDeps,
+): Promise<ResolveGemmaDownloadUrlResult> {
+    await requireGuardedCallerV2(req, {
+        unauthenticatedMessage: 'User must be logged in to download models.',
+        beforeRateLimit: (uid) => deps.assertEntitled(uid),
+        rateLimitPolicy: GEMMA_DOWNLOAD_RATE_LIMIT,
     });
+    const fileName = validateGemmaFileName(req.data?.fileName);
+    const token = requireHfTokenValue(deps.token);
+    return handleResolveGemmaDownloadUrl(fileName, {
+        resolver: deps.resolver,
+        token,
+        nowMs: deps.nowMs,
+    });
+}
+
+export const resolveGemmaDownloadUrl = onCall<ResolveGemmaDownloadUrlRequest>(
+    gemmaDownloadCallOptions,
+    (req) => runResolveGemmaDownloadUrl(req, defaultResolveGemmaDownloadUrlDeps()),
+);
