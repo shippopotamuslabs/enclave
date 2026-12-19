@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
+import com.browntowndev.enclave.application.port.inference.AuthProvider
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
@@ -10,24 +11,29 @@ import com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacProgressPollingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase
+import com.browntowndev.enclave.application.usecase.inference.ObserveProviderAuthPromptUseCase
+import com.browntowndev.enclave.application.usecase.inference.ResolveProviderAuthPromptUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
+import com.browntowndev.enclave.core.ui.cac.ProviderAuthCardUiState
 import com.browntowndev.enclave.core.ui.cac.cacRemoteExceptionCopy
+import com.browntowndev.enclave.core.ui.cac.isValidGitHubConnectUrl
+import com.browntowndev.enclave.core.ui.cac.repoPickerAllowsSubmit
+import com.browntowndev.enclave.core.ui.cac.toRepoPickerUiState
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacConnectionTestResult
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
+import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
 import com.browntowndev.enclave.domain.model.cac.cacDaemonHost
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import com.browntowndev.enclave.feature.chat.CacSessionStartConfirmUi
 import com.browntowndev.enclave.feature.chat.CacSessionUiState
-import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
-import com.browntowndev.enclave.core.ui.cac.isValidGitHubConnectUrl
-import com.browntowndev.enclave.core.ui.cac.repoPickerAllowsSubmit
-import com.browntowndev.enclave.core.ui.cac.toRepoPickerUiState
 import com.browntowndev.enclave.feature.chat.ChatOperationNames
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -40,7 +46,6 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 /**
  * Owns CAC remote-session UI state for chat (ENC-384): configuration
@@ -70,6 +75,8 @@ class CacSessionCoordinator
         private val listCacEnvironmentsUseCase: ListCacEnvironmentsUseCase,
         private val getGitHubConnectionUseCase: GetGitHubConnectionUseCase,
         private val getGitHubConnectUrlUseCase: GetGitHubConnectUrlUseCase,
+        private val observeProviderAuthPromptUseCase: ObserveProviderAuthPromptUseCase,
+        private val resolveProviderAuthPromptUseCase: ResolveProviderAuthPromptUseCase,
         private val stopIdleCacSessionsUseCase: StopIdleCacSessionsUseCase,
         private val startCacProgressPollingUseCase: StartCacProgressPollingUseCase,
         private val stopCacProgressPollingUseCase: StopCacProgressPollingUseCase,
@@ -86,6 +93,7 @@ class CacSessionCoordinator
         private var lastBinding: CacChatBinding? = null
         private var startJob: Job? = null
         private var repoLoadJob: Job? = null
+        private var authCheckJob: Job? = null
         private var pollingChatId: String? = null
 
         fun start(
@@ -136,6 +144,129 @@ class CacSessionCoordinator
                     if (chatId == null) flowOf(null) else observeCacBindingUseCase(chatId)
                 }.onEach { binding -> onBinding(binding) }
                 .launchIn(scope)
+            observeProviderAuthPromptUseCase()
+                .onEach { request ->
+                    if (request == null || request.provider != AuthProvider.GITHUB) {
+                        _uiState.update { it.copy(providerAuthCard = null) }
+                    } else if (_uiState.value.providerAuthCard?.requestId != request.requestId) {
+                        _uiState.update {
+                            it.copy(providerAuthCard = ProviderAuthCardUiState.Waiting(request.requestId))
+                        }
+                        checkProviderAuthConnection(scope, request.requestId)
+                    }
+                }.launchIn(scope)
+        }
+
+        fun onProviderAuthConnectClick(
+            scope: CoroutineScope,
+            openUrl: (String) -> Unit,
+        ) {
+            val requestId = _uiState.value.providerAuthCard?.requestId ?: return
+            scope.launch {
+                val url = (getGitHubConnectUrlUseCase() as? GitHubConnectionResult.Success)?.value
+                if (url != null && isValidGitHubConnectUrl(url)) {
+                    _uiState.update {
+                        it.copy(
+                            providerAuthCard =
+                                ProviderAuthCardUiState.Waiting(requestId, isBrowserOpen = true),
+                        )
+                    }
+                    openUrl(url)
+                } else {
+                    onProviderAuthBrowserOpenFailed(IllegalArgumentException("Invalid GitHub connect URL"))
+                }
+            }
+        }
+
+        fun onProviderAuthBrowserOpenFailed(error: Exception) {
+            val requestId = _uiState.value.providerAuthCard?.requestId ?: return
+            loggingPort.debug(TAG, "Provider auth browser open failed (" + error.javaClass.simpleName + ")")
+            _uiState.update {
+                it.copy(providerAuthCard = ProviderAuthCardUiState.Failed(requestId, ""))
+            }
+        }
+
+        fun onProviderAuthResume(scope: CoroutineScope) {
+            val card = _uiState.value.providerAuthCard ?: return
+            if (card is ProviderAuthCardUiState.Waiting && card.isBrowserOpen) {
+                checkProviderAuthConnection(scope, card.requestId)
+            }
+        }
+
+        fun onProviderAuthRetry(scope: CoroutineScope) {
+            val requestId = _uiState.value.providerAuthCard?.requestId ?: return
+            _uiState.update { it.copy(providerAuthCard = ProviderAuthCardUiState.Waiting(requestId)) }
+            checkProviderAuthConnection(scope, requestId)
+        }
+
+        fun onProviderAuthContinue() {
+            val requestId = _uiState.value.providerAuthCard?.requestId ?: return
+            _uiState.update { it.copy(providerAuthCard = null) }
+            resolveProviderAuthPromptUseCase(requestId = requestId, connected = true)
+        }
+
+        fun onProviderAuthCancel() {
+            val requestId = _uiState.value.providerAuthCard?.requestId ?: return
+            authCheckJob?.cancel()
+            _uiState.update { it.copy(providerAuthCard = null) }
+            resolveProviderAuthPromptUseCase(requestId = requestId, connected = false)
+        }
+
+        private fun checkProviderAuthConnection(
+            scope: CoroutineScope,
+            requestId: String,
+        ) {
+            authCheckJob?.cancel()
+            authCheckJob =
+                scope.launch {
+                    val result =
+                        try {
+                            getGitHubConnectionUseCase()
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            loggingPort.debug(TAG, "Provider auth check failed (" + error.javaClass.simpleName + ")")
+                            _uiState.update {
+                                it.copy(providerAuthCard = ProviderAuthCardUiState.Failed(requestId, ""))
+                            }
+                            return@launch
+                        }
+                    if (_uiState.value.providerAuthCard?.requestId != requestId) return@launch
+                    when (result) {
+                        is GitHubConnectionResult.Failure ->
+                            if (result.diagnostic == CacConnectionDiagnostic.NOT_CONFIGURED) {
+                                _uiState.update { it.copy(providerAuthCard = null) }
+                                resolveProviderAuthPromptUseCase(requestId = requestId, connected = false)
+                            } else {
+                                _uiState.update {
+                                    it.copy(providerAuthCard = ProviderAuthCardUiState.Failed(requestId, ""))
+                                }
+                            }
+                        is GitHubConnectionResult.Success ->
+                            when (val state = result.value) {
+                                is GitHubConnectionState.Connected -> {
+                                    _uiState.update {
+                                        it.copy(
+                                            providerAuthCard =
+                                                ProviderAuthCardUiState.Connected(
+                                                    requestId = requestId,
+                                                    accountLogin = state.accountLogin,
+                                                    repositoryCount = state.repositories.size,
+                                                ),
+                                        )
+                                    }
+                                    resolveProviderAuthPromptUseCase(requestId = requestId, connected = true)
+                                }
+                                is GitHubConnectionState.Disconnected ->
+                                    _uiState.update {
+                                        it.copy(
+                                            providerAuthCard =
+                                                ProviderAuthCardUiState.Waiting(requestId, isBrowserOpen = false),
+                                        )
+                                    }
+                            }
+                    }
+                }
         }
 
         fun openChooser(scope: CoroutineScope) {

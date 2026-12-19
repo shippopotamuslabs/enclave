@@ -836,6 +836,20 @@ class ChatViewModel
 
         fun onCacRepoBrowserOpenFailed(error: Exception) = cacSessionCoordinator.onBrowserOpenFailed(error)
 
+        fun onProviderAuthConnectClick(openUrl: (String) -> Unit) =
+            cacSessionCoordinator.onProviderAuthConnectClick(viewModelScope, openUrl)
+
+        fun onProviderAuthBrowserOpenFailed(error: Exception) =
+            cacSessionCoordinator.onProviderAuthBrowserOpenFailed(error)
+
+        fun onProviderAuthResume() = cacSessionCoordinator.onProviderAuthResume(viewModelScope)
+
+        fun onProviderAuthRetry() = cacSessionCoordinator.onProviderAuthRetry(viewModelScope)
+
+        fun onProviderAuthContinue() = cacSessionCoordinator.onProviderAuthContinue()
+
+        fun onProviderAuthCancel() = cacSessionCoordinator.onProviderAuthCancel()
+
         fun onCacChooserDismiss() = cacSessionCoordinator.dismissChooser()
 
         fun onCacStartSessionClick() = cacSessionCoordinator.requestStart()
