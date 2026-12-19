@@ -13,6 +13,7 @@ import {
     KeyReconciliationDeps,
     runKeyReconciliation,
 } from './keyReconciliation';
+import { InMemoryRevocationTombstoneStore } from './revocationTombstones';
 import {
     OpenRouterKeyInfo,
     OpenRouterManagementError,
@@ -53,6 +54,7 @@ interface Harness {
     management: FakeManagementClient;
     secretStore: FakeSecretStore;
     repo: InMemoryKeyProvisioningRepository;
+    tombstones: InMemoryRevocationTombstoneStore;
     log: string[];
     ledgerCalls: string[];
 }
@@ -62,6 +64,7 @@ function makeHarness(options: {
     docsByUid?: Record<string, EntitlementDocs>;
     ledgerByKey?: Record<string, UsageSummary | undefined>;
     repo?: InMemoryKeyProvisioningRepository;
+    tombstones?: InMemoryRevocationTombstoneStore;
 }): Harness {
     const log: string[] = [];
     const management = new FakeManagementClient(log);
@@ -78,10 +81,12 @@ function makeHarness(options: {
     }
     const docsByUid = options.docsByUid ?? {};
     const ledgerByKey = options.ledgerByKey ?? {};
+    const tombstones = options.tombstones ?? new InMemoryRevocationTombstoneStore();
     const deps: KeyReconciliationDeps = {
         management,
         secretStore,
         repo,
+        tombstones,
         getEntitlementDocs: async (uid) => docsByUid[uid] ?? FREE_ACCESS_DOCS,
         getLedgerSummary: async (uid, periodKey) => {
             ledgerCalls.push(`${uid}/${periodKey}`);
@@ -90,7 +95,7 @@ function makeHarness(options: {
         nowMs: () => NOW_MS,
         newClaimToken: () => 'sweep-claim',
     };
-    return { deps, management, secretStore, repo, log, ledgerCalls };
+    return { deps, management, secretStore, repo, tombstones, log, ledgerCalls };
 }
 
 function activeEntry(uid: string, keyHash: string): ProvisionedUser {
@@ -617,5 +622,39 @@ describe('runKeyReconciliation orphan reaping', () => {
         expect(summary.failures).to.equal(1);
         expect(summary.orphanSecretsDeleted).to.equal(1);
         expect(await secretStore.get('ghost', 'secretHash')).to.equal(undefined);
+    });
+});
+
+describe('runKeyReconciliation revocation tombstone drain (ENC-1036 slice 9)', () => {
+    it('drains a tombstone during the sweep: revokes key, deletes secret, clears tombstone', async () => {
+        const repo = new InMemoryKeyProvisioningRepository();
+        await seedActive(repo, 'ghost', 'hashG');
+        const tombstones = new InMemoryRevocationTombstoneStore();
+        await tombstones.write('ghost', NOW_MS);
+        const { deps, management, secretStore } = makeHarness({ provisioned: [], repo, tombstones });
+        management.infos.set('hashG', keyInfo('hashG'));
+        secretStore.seed('ghost', 'hashG', NOW_MS - 2 * HOUR_MS);
+
+        const summary = await runKeyReconciliation(deps);
+
+        expect(summary.failures).to.equal(0);
+        expect(await tombstones.list()).to.deep.equal([]);
+        expect(management.infos.has('hashG')).to.equal(false);
+        expect(await secretStore.get('ghost', 'hashG')).to.equal(undefined);
+    });
+
+    it('keeps the tombstone and counts a failure when the drain revocation fails', async () => {
+        const repo = new InMemoryKeyProvisioningRepository();
+        await seedActive(repo, 'ghost', 'hashG');
+        const tombstones = new InMemoryRevocationTombstoneStore();
+        await tombstones.write('ghost', NOW_MS);
+        const { deps, management } = makeHarness({ provisioned: [], repo, tombstones });
+        management.infos.set('hashG', keyInfo('hashG'));
+        management.updateKeyError = new Error('upstream unavailable');
+
+        const summary = await runKeyReconciliation(deps);
+
+        expect(summary.failures).to.equal(1);
+        expect(await tombstones.list()).to.deep.equal(['ghost']);
     });
 });

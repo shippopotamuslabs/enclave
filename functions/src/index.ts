@@ -13,6 +13,7 @@ export { resolveGemmaDownloadUrl } from './models/gemmaDownloadUrl';
 export { deleteUserAccount } from './deleteUserAccount';
 export { ensureInferenceKey, rotateInferenceKey, revokeInferenceKey } from './inference/keyProvisioningCallables';
 export { reconcileOpenRouterKeys } from './inference/keyReconciliation';
+export { revokeKeyForAccountDeletion } from './inference/accountDeletionRevocation';
 export { inferenceProxy } from './inference/inferenceProxy';
 export { cacGateway } from './cac/cacGateway';
 export { usageLedgerApi } from './inference/usageLedgerApi';

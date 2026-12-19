@@ -19,7 +19,12 @@ import {
     managementErrorStatus,
     OpenRouterKeyInfo,
 } from './openRouterKeysClient';
+import { drainRevocationTombstones } from './accountDeletionRevocation';
 import { resolveAllowance } from './plans';
+import {
+    createFirestoreRevocationTombstoneStore,
+    RevocationTombstoneStore,
+} from './revocationTombstones';
 import { UsageSummary, usdToMicro } from './usageLedger';
 import { createFirestoreUsageLedgerRepository } from './usageLedgerFirestore';
 
@@ -49,6 +54,7 @@ const CAP_PIN_LIMIT_FRACTION = 0.99;
 const CAP_PIN_LEDGER_FRACTION = 0.8;
 
 export type KeyReconciliationDeps = KeyProvisioningDeps & {
+    tombstones: RevocationTombstoneStore;
     getLedgerSummary(uid: string, periodKey: string): Promise<UsageSummary | undefined>;
 };
 
@@ -364,6 +370,23 @@ export async function runKeyReconciliation(
         failures: 0,
     };
 
+    // ENC-1036 slice 9: drain account-deletion revocation tombstones first
+    // so a drained user is already 'revoked' (or metadata-gone) when the
+    // per-user checks below run. Failures keep their tombstone for the
+    // next sweep and count as failures; the rest of the sweep proceeds.
+    try {
+        const drained = await drainRevocationTombstones(deps.tombstones, deps);
+        summary.failures += drained.failures;
+        if (drained.drained > 0) {
+            logger.info('key reconciliation: revocation tombstones drained', {
+                drained: drained.drained,
+            });
+        }
+    } catch {
+        summary.failures += 1;
+        logger.error('key reconciliation: revocation tombstone drain failed');
+    }
+
     const provisioned = await deps.repo.listProvisioned();
     summary.checked = provisioned.length;
     const cache = await metadataByUid(deps, provisioned);
@@ -407,6 +430,7 @@ function createDefaultKeyReconciliationDeps(): KeyReconciliationDeps {
     const usageLedger = createFirestoreUsageLedgerRepository(db);
     return {
         ...createDefaultKeyProvisioningDeps(db),
+        tombstones: createFirestoreRevocationTombstoneStore(db),
         getLedgerSummary: (uid, periodKey) => usageLedger.getSummary(uid, periodKey),
     };
 }
