@@ -6,14 +6,10 @@ import com.browntowndev.enclave.application.port.inference.StreamingTtsServicePo
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
 /**
@@ -34,20 +30,6 @@ class XAiStreamingTtsService
         private val apiKey: String,
         private val logger: LoggingPort,
     ) : StreamingTtsServicePort {
-        @Serializable
-        internal data class ClientMessage(
-            val type: String,
-            val delta: String? = null,
-        )
-
-        @Serializable
-        internal data class ServerMessage(
-            val type: String,
-            val delta: String? = null,
-            val message: String? = null,
-            val trace_id: String? = null,
-        )
-
         override fun synthesizeSpeechStreaming(
             text: String,
             voice: String,
@@ -56,32 +38,11 @@ class XAiStreamingTtsService
             callbackFlow {
                 // Build WebSocket URL with configuration parameters
                 // Use PCM format for lowest latency (no decoder overhead)
-                val webSocketUrl =
-                    buildString {
-                        append("wss://api.x.ai/v1/tts")
-                        append("?language=auto")
-                        append("&voice=")
-                        append(java.net.URLEncoder.encode(voice, "UTF-8"))
-                        append("&codec=pcm")
-                        append("&sample_rate=24000")
-                        append("&optimize_streaming_latency=1")
-                    }
-
-                val request =
-                    Request
-                        .Builder()
-                        .url(webSocketUrl)
-                        .header("Authorization", "Bearer $apiKey")
-                        .build()
+                val webSocketUrl = XAiTtsWebSocket.buildUrl(voice = voice, codec = "pcm")
+                val request = XAiTtsWebSocket.buildRequest(webSocketUrl, apiKey)
 
                 // Create WebSocket with extended timeouts for TTS generation
-                val webSocketClient =
-                    httpClient
-                        .newBuilder()
-                        .readTimeout(60, TimeUnit.SECONDS)
-                        .writeTimeout(60, TimeUnit.SECONDS)
-                        .pingInterval(30, TimeUnit.SECONDS)
-                        .build()
+                val webSocketClient = XAiTtsWebSocket.webSocketClient(httpClient)
 
                 val webSocket =
                     webSocketClient.newWebSocket(
@@ -96,20 +57,7 @@ class XAiStreamingTtsService
                                 // Send the text in chunks to the server
                                 // For simplicity, send the entire text as one delta
                                 // In the future, could chunk by sentences for even lower latency
-                                val textMessage =
-                                    json.encodeToString(
-                                        ClientMessage.serializer(),
-                                        ClientMessage(type = "text.delta", delta = text),
-                                    )
-                                webSocket.send(textMessage)
-
-                                // Signal that all text has been sent
-                                val doneMessage =
-                                    json.encodeToString(
-                                        ClientMessage.serializer(),
-                                        ClientMessage(type = "text.done"),
-                                    )
-                                webSocket.send(doneMessage)
+                                XAiTtsWebSocket.sendText(webSocket, text)
                             }
 
                             override fun onMessage(
@@ -117,7 +65,7 @@ class XAiStreamingTtsService
                                 text: String,
                             ) {
                                 try {
-                                    val message = json.decodeFromString(ServerMessage.serializer(), text)
+                                    val message = XAiTtsWebSocket.decodeServerMessage(text)
                                     when (message.type) {
                                         "audio.delta" -> {
                                             val audioBytes =
@@ -214,12 +162,6 @@ class XAiStreamingTtsService
             }
 
         private companion object {
-            // ENC-782: singleton Json (identical config to the former per-instance property).
-            private val json =
-                Json {
-                    ignoreUnknownKeys = true
-                    encodeDefaults = true
-                }
             const val TAG = "XAiStreamingTtsService"
             const val MAX_ERROR_BODY_LENGTH = 200
         }

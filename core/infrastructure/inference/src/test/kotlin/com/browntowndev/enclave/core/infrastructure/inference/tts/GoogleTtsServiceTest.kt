@@ -132,12 +132,9 @@ class GoogleTtsServiceTest {
 
     @Test
     fun `wrapPcmInWav produces a valid WAV header`() {
-        // Use reflection to test the private helper
+        // ENC-792: the builder is the shared GeminiPcmWav used by both Google TTS call sites.
         val pcmData = byteArrayOf(0x01, 0x02, 0x03, 0x04)
-        val service = GoogleTtsService { mockk() }
-        val method = GoogleTtsService::class.java.getDeclaredMethod("wrapPcmInWav", ByteArray::class.java)
-        method.isAccessible = true
-        val wavBytes = method.invoke(service, pcmData) as ByteArray
+        val wavBytes = GeminiPcmWav.wrapPcmInWav(pcmData)
 
         assertEquals(44 + pcmData.size, wavBytes.size)
         assertEquals("RIFF", String(wavBytes.copyOfRange(0, 4), Charsets.US_ASCII))

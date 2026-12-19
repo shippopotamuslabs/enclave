@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.tts.media
 
+import com.browntowndev.enclave.core.infrastructure.inference.tts.GeminiPcmWav
 import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.application.port.media.TtsMediaStream
 import com.browntowndev.enclave.application.port.media.TtsMediaStreamServicePort
@@ -63,12 +64,6 @@ class GoogleMediaStreamService
 private class GoogleTtsDelegate(
     private val modelsApiProvider: () -> com.google.genai.Models,
 ) {
-    private companion object {
-        const val TTS_SAMPLE_RATE = 24_000
-        const val WAV_HEADER_SIZE = 44
-        const val WAV_FMT_CHUNK_SIZE = 36
-    }
-
     suspend fun synthesizeSpeech(
         text: String,
         voice: String,
@@ -108,36 +103,7 @@ private class GoogleTtsDelegate(
                         .get()
                         .data()
                         .get()
-                wrapPcmInWav(pcmData)
+                GeminiPcmWav.wrapPcmInWav(pcmData)
             }
         }
-
-    private fun wrapPcmInWav(pcmData: ByteArray): ByteArray {
-        val sampleRate = TTS_SAMPLE_RATE
-        val channels = 1
-        val bitsPerSample = 16
-        val byteRate = sampleRate * channels * bitsPerSample / 8
-        val blockAlign = channels * bitsPerSample / 8
-        val header = ByteArray(WAV_HEADER_SIZE)
-        val buffer =
-            java.nio.ByteBuffer
-                .wrap(header)
-                .order(java.nio.ByteOrder.LITTLE_ENDIAN)
-
-        buffer.put("RIFF".toByteArray(Charsets.US_ASCII))
-        buffer.putInt(WAV_FMT_CHUNK_SIZE + pcmData.size)
-        buffer.put("WAVE".toByteArray(Charsets.US_ASCII))
-        buffer.put("fmt ".toByteArray(Charsets.US_ASCII))
-        buffer.putInt(16)
-        buffer.putShort(1.toShort())
-        buffer.putShort(channels.toShort())
-        buffer.putInt(sampleRate)
-        buffer.putInt(byteRate)
-        buffer.putShort(blockAlign.toShort())
-        buffer.putShort(bitsPerSample.toShort())
-        buffer.put("data".toByteArray(Charsets.US_ASCII))
-        buffer.putInt(pcmData.size)
-
-        return header + pcmData
-    }
 }
