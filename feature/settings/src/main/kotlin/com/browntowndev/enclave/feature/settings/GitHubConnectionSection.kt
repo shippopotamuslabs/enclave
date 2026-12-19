@@ -18,6 +18,14 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 internal const val GITHUB_INSTALLATIONS_URL = "https://github.com/settings/installations"
 
+@Immutable
+data class GitHubRepoPickerActions(
+    val onRepositorySelected: (String) -> Unit = {},
+    val onConnect: () -> Unit = {},
+    val onRetry: () -> Unit = {},
+    val onOpenInstallations: () -> Unit = {},
+)
+
 /** Grouped GitHub section actions (ENC-1024): one holder instead of threading four callbacks. */
 @Immutable
 data class GitHubSectionActions(
@@ -41,6 +49,7 @@ internal fun GitHubConnectionSection(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 when (state) {
+                    GitHubSectionUiState.Hidden -> Unit
                     GitHubSectionUiState.Loading ->
                         Text(text = "Loading your GitHub connection...")
                     is GitHubSectionUiState.Failed -> {
@@ -55,7 +64,7 @@ internal fun GitHubConnectionSection(
                     is GitHubSectionUiState.Connected -> {
                         Text(text = "GitHub: connected as ${state.accountLogin}")
                         Text(
-                            text = if (state.repositoryCount == 1) "1 repository" else "${state.repositoryCount} repositories",
+                            text = if (state.repositories.size == 1) "1 repository" else "${state.repositories.size} repositories",
                             color = EnclaveThemeAccessor.colors.textMuted,
                         )
                         state.message?.let { GitHubErrorText(it) }

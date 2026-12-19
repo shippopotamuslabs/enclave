@@ -389,12 +389,21 @@ data class CacSessionBannerUi(
     val project: String,
 )
 
+sealed interface RepoPickerUiState {
+    data object Hidden : RepoPickerUiState
+    data object Loading : RepoPickerUiState
+    data object Failed : RepoPickerUiState
+    data object Disconnected : RepoPickerUiState
+    data object Empty : RepoPickerUiState
+    data class Ready(val repositories: List<String>) : RepoPickerUiState
+}
 data class CacSessionChooserUiState(
     val isLoadingEnvironments: Boolean = false,
     val environments: List<String> = emptyList(),
     val selectedEnvironment: String = "",
     val project: String = "",
     val envLoadFailed: Boolean = false,
+    val repoPicker: RepoPickerUiState = RepoPickerUiState.Hidden,
 )
 
 data class CacSessionStartConfirmUi(
@@ -413,6 +422,10 @@ data class CacSessionActions(
     val onSessionBannerDismiss: () -> Unit = {},
     val onChooserEnvironmentSelected: (String) -> Unit = {},
     val onChooserProjectChange: (String) -> Unit = {},
+    val onChooserRepositorySelected: (String) -> Unit = {},
+    val onChooserRepoRetry: () -> Unit = {},
+    val onChooserRepoConnect: () -> Unit = {},
+    val onChooserRepoOpenInstallations: () -> Unit = {},
     val onChooserStartClick: () -> Unit = {},
     val onChooserDismiss: () -> Unit = {},
 )

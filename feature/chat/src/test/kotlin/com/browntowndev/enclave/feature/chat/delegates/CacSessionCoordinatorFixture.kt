@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
+import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
 import com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentsUseCase
 import com.browntowndev.enclave.application.usecase.cac.ObserveCacBindingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StartCacProgressPollingUseCase
@@ -13,6 +15,9 @@ import com.browntowndev.enclave.core.testing.FakeCacConnectionTesterPort
 import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
+import com.browntowndev.enclave.core.testing.FakeGitHubConnectionPort
+import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
+import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.core.testing.FakeCacSessionProgressStarterPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
@@ -40,6 +45,9 @@ class CacSessionCoordinatorFixture {
     val bindingStore = FakeCacChatBindingStorePort()
     val starterPort = FakeCacSessionProgressStarterPort()
     val sessionPort = FakeCacSessionPort()
+    val gitHubPort = FakeGitHubConnectionPort().apply {
+        seededState = GitHubConnectionResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
+    }
 
     val coordinator =
         CacSessionCoordinator(
@@ -47,6 +55,8 @@ class CacSessionCoordinatorFixture {
             startCacSessionUseCase = StartCacSessionUseCase(lifecyclePort),
             stopCacSessionUseCase = StopCacSessionUseCase(lifecyclePort),
             listCacEnvironmentsUseCase = ListCacEnvironmentsUseCase(testerPort),
+            getGitHubConnectionUseCase = GetGitHubConnectionUseCase(gitHubPort),
+            getGitHubConnectUrlUseCase = GetGitHubConnectUrlUseCase(gitHubPort),
             stopIdleCacSessionsUseCase =
                 StopIdleCacSessionsUseCase(lifecyclePort, sessionPort, bindingStore, settingsPort, SystemClock()),
             startCacProgressPollingUseCase = StartCacProgressPollingUseCase(starterPort),

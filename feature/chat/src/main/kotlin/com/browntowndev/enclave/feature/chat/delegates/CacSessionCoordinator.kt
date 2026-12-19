@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
+import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
 import com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentsUseCase
 import com.browntowndev.enclave.application.usecase.cac.ObserveCacBindingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StartCacProgressPollingUseCase
@@ -15,11 +17,14 @@ import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacConnectionTestResult
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
+import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
 import com.browntowndev.enclave.domain.model.cac.cacDaemonHost
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import com.browntowndev.enclave.feature.chat.CacSessionStartConfirmUi
 import com.browntowndev.enclave.feature.chat.CacSessionUiState
+import com.browntowndev.enclave.feature.chat.RepoPickerUiState
 import com.browntowndev.enclave.feature.chat.ChatOperationNames
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -61,6 +66,8 @@ class CacSessionCoordinator
         private val startCacSessionUseCase: StartCacSessionUseCase,
         private val stopCacSessionUseCase: StopCacSessionUseCase,
         private val listCacEnvironmentsUseCase: ListCacEnvironmentsUseCase,
+        private val getGitHubConnectionUseCase: GetGitHubConnectionUseCase,
+        private val getGitHubConnectUrlUseCase: GetGitHubConnectUrlUseCase,
         private val stopIdleCacSessionsUseCase: StopIdleCacSessionsUseCase,
         private val startCacProgressPollingUseCase: StartCacProgressPollingUseCase,
         private val stopCacProgressPollingUseCase: StopCacProgressPollingUseCase,
@@ -76,6 +83,7 @@ class CacSessionCoordinator
         private var derivation = CacBannerDerivation()
         private var lastBinding: CacChatBinding? = null
         private var startJob: Job? = null
+        private var repoLoadJob: Job? = null
         private var pollingChatId: String? = null
 
         fun start(
@@ -154,6 +162,7 @@ class CacSessionCoordinator
                             isLoadingEnvironments = true,
                             selectedEnvironment = savedEnvironment,
                             project = savedProject,
+                            repoPicker = RepoPickerUiState.Loading,
                         ),
                 )
             }
@@ -184,6 +193,47 @@ class CacSessionCoordinator
                     } ?: state
                 }
             }
+            loadRepositories(scope, savedProject)
+        }
+
+        private fun loadRepositories(scope: CoroutineScope, savedProject: String) {
+            repoLoadJob?.cancel()
+            repoLoadJob = scope.launch {
+                val picker =
+                    try {
+                        getGitHubConnectionUseCase().toRepoPicker()
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        RepoPickerUiState.Failed
+                    }
+                _uiState.update { state ->
+                    state.chooser?.let { chooser ->
+                        val stale = picker is RepoPickerUiState.Ready && chooser.project !in picker.repositories
+                        val project = if (stale) savedProject.takeIf { it in picker.repositories }.orEmpty() else chooser.project
+                        state.copy(chooser = chooser.copy(repoPicker = picker, project = project))
+                    } ?: state
+                }
+            }
+        }
+        fun onRepositorySelected(repository: String) = updateChooser { it.copy(project = repository) }
+        fun onRepoRetry(scope: CoroutineScope) {
+            updateChooser { it.copy(repoPicker = RepoPickerUiState.Loading) }
+            loadRepositories(scope, _uiState.value.chooser?.project.orEmpty())
+        }
+        fun onRepoConnectClick(scope: CoroutineScope, openUrl: (String) -> Unit) {
+            scope.launch {
+                val url = (getGitHubConnectUrlUseCase() as? GitHubConnectionResult.Success)?.value
+                if (url != null && isValidChatGitHubConnectUrl(url)) openUrl(url) else
+                    onBrowserOpenFailed(IllegalArgumentException("Invalid GitHub connect URL"))
+            }
+        }
+        fun onBrowserOpenFailed(error: Exception) {
+            loggingPort.debug(TAG, "CAC repo picker browser open failed (" + error.javaClass.simpleName + ")")
+            updateChooser { it.copy(repoPicker = RepoPickerUiState.Failed) }
+        }
+        private fun updateChooser(transform: (CacSessionChooserUiState) -> CacSessionChooserUiState) {
+            _uiState.update { state -> state.chooser?.let { state.copy(chooser = transform(it)) } ?: state }
         }
 
         fun onEnvironmentSelected(environment: String) {
@@ -199,12 +249,17 @@ class CacSessionCoordinator
         }
 
         fun dismissChooser() {
+            repoLoadJob?.cancel()
             _uiState.update { it.copy(chooser = null) }
         }
 
         fun requestStart() {
             val chooser = _uiState.value.chooser ?: return
             if (chooser.selectedEnvironment.isBlank()) return
+            if (chooser.repoPicker != RepoPickerUiState.Hidden) {
+                val ready = chooser.repoPicker as? RepoPickerUiState.Ready
+                if (ready?.repositories?.contains(chooser.project) != true) return
+            }
             val host = _uiState.value.daemonHost
             if (host.isNullOrBlank()) {
                 // Never ask the user to confirm a destination they were not shown.
@@ -404,3 +459,22 @@ class CacSessionCoordinator
             const val TAG = "CacSessionCoordinator"
         }
     }
+
+internal fun GitHubConnectionResult<GitHubConnectionState>.toRepoPicker(): RepoPickerUiState =
+    when (this) {
+        is GitHubConnectionResult.Failure ->
+            if (diagnostic == CacConnectionDiagnostic.NOT_CONFIGURED) RepoPickerUiState.Hidden else RepoPickerUiState.Failed
+        is GitHubConnectionResult.Success ->
+            when (val state = value) {
+                is GitHubConnectionState.Disconnected -> RepoPickerUiState.Disconnected
+                is GitHubConnectionState.Connected ->
+                    if (state.repositories.isEmpty()) RepoPickerUiState.Empty else RepoPickerUiState.Ready(state.repositories)
+            }
+    }
+
+/** Accepts only https URLs on github.com; mirrors the Settings picker validation (ENC-1024). */
+internal fun isValidChatGitHubConnectUrl(url: String): Boolean {
+    val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return false
+    val host = uri.host ?: return false
+    return uri.scheme == "https" && (host == "github.com" || host.endsWith(".github.com"))
+}

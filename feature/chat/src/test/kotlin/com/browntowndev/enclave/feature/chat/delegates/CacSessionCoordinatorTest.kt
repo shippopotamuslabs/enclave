@@ -7,7 +7,10 @@ import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.settings.CacConfig
+import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
+import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
+import com.browntowndev.enclave.feature.chat.RepoPickerUiState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -24,6 +27,7 @@ class CacSessionCoordinatorTest {
     private val bindingStore = fixture.bindingStore
     private val starterPort = fixture.starterPort
     private val sessionPort = fixture.sessionPort
+    private val gitHubPort get() = fixture.gitHubPort
     private val coordinator = fixture.coordinator
 
     private val chatIdFlow = fixture.chatIdFlow
@@ -392,5 +396,72 @@ class CacSessionCoordinatorTest {
             lifecyclePort.seed(binding(status = CacSessionStatus.STOPPED))
             runCurrent()
             assertEquals(listOf("chat-1"), starterPort.stops)
+        }
+
+    @Test
+    fun `repo picker connected lists repositories and selection binds the start payload`() =
+        runTest {
+            seedTesterConfig()
+            testerPort.nextResult = CacConnectionTestResult.Success(environments = listOf(env("stratum")))
+            gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("a/one", "cac-live-test")))
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+            assertEquals(RepoPickerUiState.Ready(listOf("a/one", "cac-live-test")), coordinator.uiState.value.chooser?.repoPicker)
+            assertEquals("cac-live-test", coordinator.uiState.value.chooser?.project)
+            coordinator.onRepositorySelected("a/one")
+            coordinator.requestStart()
+            assertEquals("a/one", coordinator.uiState.value.pendingStartConfirm?.project)
+        }
+
+    @Test
+    fun `repo picker disconnected empty failure block start and local-only stays hidden`() =
+        runTest {
+            seedTesterConfig()
+            testerPort.nextResult = CacConnectionTestResult.Success(environments = listOf(env("stratum")))
+            gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Disconnected)
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+            assertEquals(RepoPickerUiState.Disconnected, coordinator.uiState.value.chooser?.repoPicker)
+            coordinator.requestStart()
+            assertEquals(null, coordinator.uiState.value.pendingStartConfirm)
+            coordinator.onProjectChange("")
+            coordinator.requestStart()
+            assertEquals(null, coordinator.uiState.value.pendingStartConfirm)
+            gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", emptyList()))
+            coordinator.onRepoRetry(backgroundScope)
+            runCurrent()
+            assertEquals(RepoPickerUiState.Empty, coordinator.uiState.value.chooser?.repoPicker)
+            gitHubPort.failWith = CacConnectionDiagnostic.TRANSPORT_IO
+            coordinator.onRepoRetry(backgroundScope)
+            runCurrent()
+            assertEquals(RepoPickerUiState.Failed, coordinator.uiState.value.chooser?.repoPicker)
+            gitHubPort.failWith = null
+            gitHubPort.seededState = GitHubConnectionResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
+            coordinator.onRepoRetry(backgroundScope)
+            runCurrent()
+            assertEquals(RepoPickerUiState.Hidden, coordinator.uiState.value.chooser?.repoPicker)
+            coordinator.onProjectChange("free/text")
+            coordinator.requestStart()
+            assertEquals("free/text", coordinator.uiState.value.pendingStartConfirm?.project)
+        }
+
+    @Test
+    fun `repo picker retry supersedes an in-flight load`() =
+        runTest {
+            seedTesterConfig()
+            gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("old/one")))
+            gitHubPort.stateDelayMillis = 1_000
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            coordinator.openChooser(backgroundScope)
+            runCurrent(); gitHubPort.stateDelayMillis = 0
+            gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("new/one")))
+            coordinator.onRepoRetry(backgroundScope)
+            runCurrent()
+            assertEquals(RepoPickerUiState.Ready(listOf("new/one")), coordinator.uiState.value.chooser?.repoPicker)
         }
 }
