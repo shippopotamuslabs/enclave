@@ -51,7 +51,10 @@ verify against authoritative docs or resolved dependencies.
   `core/application/` use cases + `*Port` interfaces.
 - `core/infrastructure/data|inference|agent|docgen|logging` implement ports
   (Room/sync/WorkManager; inference engines; UniFFI bridges; logging port).
-- `core/presentation/ui/` shared Compose/theme; `core/support/testing/` fakes.
+- `core/presentation/ui/` shared Compose/theme; `core/support/testing/` fakes;
+  `core/support/toolsearch/` shared tool-search resolver core (the data adapter
+  and the testing fake both delegate to it); `core/support/notifications/`
+  shared notification helpers.
 - `feature/*` chat, settings, history, download, studio, onboarding + inference/
   generation/moa worker services. `detekt-rules/` custom Detekt (JVM-only).
 - `desktop/` Rust/Iced crates; `llama-android/`, `local-image-gen-android/` native
