@@ -4,10 +4,8 @@ export { share } from './shareFunction';
 export { cleanupExpiredShares } from './scheduledCleanup';
 export { rebuildProviderDailyRollups } from './telemetry/providerDailyRollup';
 export { otelProxy } from './telemetry/otelProxy';
-export {
-    handleSyncEntityWrite,
-    handleSyncEntityWriteTrigger,
-} from './syncEventFeed';
+export { handleSyncEntityWrite } from './syncEventFeed';
+export { handleSyncEntityWriteTrigger } from './syncEventFeedTrigger';
 export { backfillSyncFeedCallable } from './syncBackfillCallable';
 export { stripeWebhook } from './billing/stripeWebhookFunction';
 export { createCheckoutSession, createPortalSession } from './billing/checkoutSessions';

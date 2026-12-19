@@ -2,14 +2,16 @@ import { expect } from 'chai';
 import 'mocha';
 import { CORE_FUNCTIONS_SERVICE_ACCOUNT } from './coreFunctionsRuntime';
 import {
-    buildSyncEntityWriteTriggerInput,
     handleSyncEntityWrite,
+    InMemorySyncFeedFirestore,
+} from './syncEventFeed';
+import {
+    buildSyncEntityWriteTriggerInput,
     handleSyncEntityWriteTrigger,
     handleSyncEntityWriteTriggerOptions,
-    InMemorySyncFeedFirestore,
     SyncEntityWriteEventLike,
     SyncEntityWriteSnapshotLike,
-} from './syncEventFeed';
+} from './syncEventFeedTrigger';
 
 function existingSnapshot(data: Record<string, unknown>): SyncEntityWriteSnapshotLike {
     return { exists: true, data: () => data };
