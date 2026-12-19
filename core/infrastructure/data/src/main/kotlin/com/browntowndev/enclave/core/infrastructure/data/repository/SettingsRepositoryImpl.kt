@@ -13,6 +13,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.logging.NoOpLoggingPort
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
@@ -193,35 +194,6 @@ class SettingsRepositoryImpl
                 TAG,
                 "Sensitive persistence self-heal owner=SettingsRepositoryImpl field=customPromptText action=REPAIRED",
             )
-        }
-
-        private object NoOpLoggingPort : LoggingPort {
-            override fun debug(
-                tag: String,
-                message: String,
-            ) = Unit
-
-            override fun info(
-                tag: String,
-                message: String,
-            ) = Unit
-
-            override fun warning(
-                tag: String,
-                message: String,
-            ) = Unit
-
-            override fun error(
-                tag: String,
-                message: String,
-                throwable: Throwable?,
-            ) = Unit
-
-            override fun recordExceptionalFailure(
-                tag: String,
-                message: String,
-                throwable: Throwable,
-            ) = Unit
         }
 
         override suspend fun updateAllowMemories(allowed: Boolean) {

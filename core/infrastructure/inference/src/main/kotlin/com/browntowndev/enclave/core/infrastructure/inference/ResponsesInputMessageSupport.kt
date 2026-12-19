@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.openai.models.responses.EasyInputMessage
+import com.openai.models.responses.ResponseInputImage
 import com.openai.models.responses.ResponseInputItem
 
 /**
@@ -21,6 +22,36 @@ internal object ResponsesInputMessageSupport {
             Role.USER -> typedUserOrSystemMessage(ResponseInputItem.Message.Role.of("user"), content)
             Role.SYSTEM -> typedUserOrSystemMessage(ResponseInputItem.Message.Role.of("system"), content)
         }
+
+    /**
+     * Builds the Responses API user message for [prompt] plus any image payloads
+     * resolved from [imageUris] (ENC-792: single shared copy for the OpenAI, xAI,
+     * and agent-loop request mappers).
+     */
+    fun userMessageWithImages(
+        prompt: String,
+        imageUris: List<String>,
+        decryptBytes: ((ByteArray) -> ByteArray?)? = null,
+    ): ResponseInputItem.Message {
+        val builder =
+            ResponseInputItem.Message
+                .builder()
+                .role(ResponseInputItem.Message.Role.of("user"))
+                .addInputTextContent(prompt)
+
+        ImagePayloads.fromUris(imageUris, decryptBytes).forEach { payload ->
+            ImagePayloads.validate(payload)
+            builder.addContent(
+                ResponseInputImage
+                    .builder()
+                    .detail(ResponseInputImage.Detail.AUTO)
+                    .imageUrl(payload.dataUrl)
+                    .build(),
+            )
+        }
+
+        return builder.build()
+    }
 
     private fun assistantEasyMessage(content: String): ResponseInputItem =
         ResponseInputItem.ofEasyInputMessage(

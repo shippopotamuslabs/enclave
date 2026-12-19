@@ -11,7 +11,6 @@ import com.openai.models.FunctionParameters
 import com.openai.models.chat.completions.ChatCompletionFunctionTool
 import com.openai.models.responses.FunctionTool
 import com.openai.models.responses.ResponseCreateParams
-import com.openai.models.responses.ResponseInputImage
 import com.browntowndev.enclave.core.infrastructure.inference.JsonSchemaWireSupport.toWireMap
 import com.openai.models.responses.ResponseInputItem
 import kotlinx.serialization.json.JsonObject
@@ -54,7 +53,7 @@ object OpenAiRequestMapper {
         val messages = mutableListOf<ResponseInputItem>()
         val systemMessages = mutableListOf<String>()
 
-        history.filterNot(::isSyntheticAssistantError).forEach { msg ->
+        history.filterNot { it.isSyntheticAssistantError() }.forEach { msg ->
             if (msg.role == Role.SYSTEM) {
                 systemMessages += ImagePayloads.stripBase64DataUris(msg.content)
                 return@forEach
@@ -64,7 +63,11 @@ object OpenAiRequestMapper {
             messages.add(ResponsesInputMessageSupport.textInputItem(msg.role, sanitizedContent))
         }
 
-        messages.add(ResponseInputItem.ofMessage(buildResponseUserMessage(prompt, options.imageUris, decryptBytes)))
+        messages.add(
+            ResponseInputItem.ofMessage(
+                ResponsesInputMessageSupport.userMessageWithImages(prompt, options.imageUris, decryptBytes),
+            ),
+        )
 
         return buildResponseParams(
             modelId = modelId,
@@ -136,9 +139,6 @@ object OpenAiRequestMapper {
         return builder.build()
     }
 
-    private fun isSyntheticAssistantError(message: ChatMessage): Boolean =
-        message.role == Role.ASSISTANT &&
-            message.content.startsWith(ProviderInferenceConstants.SYNTHETIC_API_ERROR_PREFIX)
 
     private fun ToolDefinition.toResponsesTool(): FunctionTool {
         val paramsBuilder =
@@ -167,30 +167,6 @@ object OpenAiRequestMapper {
             .build()
     }
 
-    private fun buildResponseUserMessage(
-        prompt: String,
-        imageUris: List<String>,
-        decryptBytes: ((ByteArray) -> ByteArray?)? = null,
-    ): ResponseInputItem.Message {
-        val builder =
-            ResponseInputItem.Message
-                .builder()
-                .role(ResponseInputItem.Message.Role.of("user"))
-                .addInputTextContent(prompt)
-
-        ImagePayloads.fromUris(imageUris, decryptBytes).forEach { payload ->
-            ImagePayloads.validate(payload)
-            builder.addContent(
-                ResponseInputImage
-                    .builder()
-                    .detail(ResponseInputImage.Detail.AUTO)
-                    .imageUrl(payload.dataUrl)
-                    .build(),
-            )
-        }
-
-        return builder.build()
-    }
 }
 
 internal fun ToolDefinition.toChatCompletionTool(strict: Boolean = false): ChatCompletionFunctionTool {

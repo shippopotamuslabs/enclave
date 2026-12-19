@@ -22,8 +22,6 @@ import com.google.genai.types.ToolConfig
 import com.google.genai.types.Type
 
 object GoogleRequestMapper {
-    private const val SYNTHETIC_API_ERROR_PREFIX = "Error: API Error"
-
     data class Request(
         val contents: List<Content>,
         val config: GenerateContentConfig,
@@ -37,7 +35,7 @@ object GoogleRequestMapper {
     ): Request {
         val contents =
             history
-                .filterNot(::isSyntheticAssistantError)
+                .filterNot { it.isSyntheticAssistantError() }
                 .filter { it.role != Role.SYSTEM }
                 .map(::toContent)
                 .toMutableList()
@@ -192,7 +190,7 @@ object GoogleRequestMapper {
             buildList {
                 systemPrompt?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
                 history
-                    .filterNot(::isSyntheticAssistantError)
+                    .filterNot { it.isSyntheticAssistantError() }
                     .filter { it.role == Role.SYSTEM }
                     .mapNotNull { it.content.trim().takeIf(String::isNotEmpty) }
                     .forEach(::add)
@@ -236,8 +234,6 @@ object GoogleRequestMapper {
         )
     }
 
-    private fun isSyntheticAssistantError(message: ChatMessage): Boolean =
-        message.role == Role.ASSISTANT && message.content.startsWith(SYNTHETIC_API_ERROR_PREFIX)
 
     private fun buildUserParts(
         prompt: String,

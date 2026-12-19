@@ -8,6 +8,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.domain.model.inference.PipelineState
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.logging.NoOpLoggingPort
 import com.browntowndev.enclave.application.port.inference.PipelineStateSerializer
 import com.browntowndev.enclave.application.port.repository.PipelineStatePort
 import com.browntowndev.enclave.domain.qualifier.PipelineDataStore
@@ -104,34 +105,5 @@ class PipelineStateRepositoryImpl
             dataStore.edit { preferences ->
                 preferences.remove(key)
             }
-        }
-
-        private object NoOpLoggingPort : LoggingPort {
-            override fun debug(
-                tag: String,
-                message: String,
-            ) = Unit
-
-            override fun info(
-                tag: String,
-                message: String,
-            ) = Unit
-
-            override fun warning(
-                tag: String,
-                message: String,
-            ) = Unit
-
-            override fun error(
-                tag: String,
-                message: String,
-                throwable: Throwable?,
-            ) = Unit
-
-            override fun recordExceptionalFailure(
-                tag: String,
-                message: String,
-                throwable: Throwable,
-            ) = Unit
         }
     }
