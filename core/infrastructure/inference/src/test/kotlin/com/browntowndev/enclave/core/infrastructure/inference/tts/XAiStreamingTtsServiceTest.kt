@@ -8,9 +8,9 @@ import org.junit.jupiter.api.Test
 import java.util.Base64
 
 /**
- * Wire-format tests for [XAiStreamingTtsService]: the production
- * [XAiStreamingTtsService.ServerMessage] / [XAiStreamingTtsService.ClientMessage]
- * classes (internal, so module tests exercise the real definitions) against the
+ * Wire-format tests for the xAI streaming TTS protocol: the production
+ * [XAiTtsServerMessage] / [XAiTtsClientMessage] shared classes
+ * (ENC-792; internal, so module tests exercise the real definitions) against the
  * JSON payloads the xAI streaming TTS protocol sends and accepts.
  */
 class XAiStreamingTtsServiceTest {
@@ -30,7 +30,7 @@ class XAiStreamingTtsServiceTest {
 
         val message =
             json.decodeFromString(
-                XAiStreamingTtsService.ServerMessage.serializer(),
+                XAiTtsServerMessage.serializer(),
                 jsonMessage,
             )
         assertEquals("audio.delta", message.type)
@@ -43,7 +43,7 @@ class XAiStreamingTtsServiceTest {
 
         val message =
             json.decodeFromString(
-                XAiStreamingTtsService.ServerMessage.serializer(),
+                XAiTtsServerMessage.serializer(),
                 jsonMessage,
             )
         assertEquals("audio.done", message.type)
@@ -56,7 +56,7 @@ class XAiStreamingTtsServiceTest {
 
         val message =
             json.decodeFromString(
-                XAiStreamingTtsService.ServerMessage.serializer(),
+                XAiTtsServerMessage.serializer(),
                 jsonMessage,
             )
         assertEquals("error", message.type)
@@ -69,7 +69,7 @@ class XAiStreamingTtsServiceTest {
 
         val message =
             json.decodeFromString(
-                XAiStreamingTtsService.ServerMessage.serializer(),
+                XAiTtsServerMessage.serializer(),
                 jsonMessage,
             )
         assertEquals("error", message.type)
@@ -84,7 +84,7 @@ class XAiStreamingTtsServiceTest {
         // Should not throw because ignoreUnknownKeys = true
         val message =
             json.decodeFromString(
-                XAiStreamingTtsService.ServerMessage.serializer(),
+                XAiTtsServerMessage.serializer(),
                 jsonMessage,
             )
         assertEquals("audio.delta", message.type)
@@ -97,7 +97,7 @@ class XAiStreamingTtsServiceTest {
 
         val message =
             json.decodeFromString(
-                XAiStreamingTtsService.ServerMessage.serializer(),
+                XAiTtsServerMessage.serializer(),
                 jsonMessage,
             )
         assertEquals("audio.delta", message.type)
@@ -110,7 +110,7 @@ class XAiStreamingTtsServiceTest {
 
         val message =
             json.decodeFromString(
-                XAiStreamingTtsService.ServerMessage.serializer(),
+                XAiTtsServerMessage.serializer(),
                 jsonMessage,
             )
         assertEquals("unknown.type", message.type)
@@ -121,13 +121,13 @@ class XAiStreamingTtsServiceTest {
     @Test
     fun `ClientMessage serialization produces correct text delta`() {
         val clientMessage =
-            XAiStreamingTtsService.ClientMessage(
+            XAiTtsClientMessage(
                 type = "text.delta",
                 delta = "Hello world",
             )
         val jsonString =
             json.encodeToString(
-                XAiStreamingTtsService.ClientMessage.serializer(),
+                XAiTtsClientMessage.serializer(),
                 clientMessage,
             )
 
@@ -138,12 +138,12 @@ class XAiStreamingTtsServiceTest {
     @Test
     fun `ClientMessage serialization produces correct text done`() {
         val clientMessage =
-            XAiStreamingTtsService.ClientMessage(
+            XAiTtsClientMessage(
                 type = "text.done",
             )
         val jsonString =
             json.encodeToString(
-                XAiStreamingTtsService.ClientMessage.serializer(),
+                XAiTtsClientMessage.serializer(),
                 clientMessage,
             )
 

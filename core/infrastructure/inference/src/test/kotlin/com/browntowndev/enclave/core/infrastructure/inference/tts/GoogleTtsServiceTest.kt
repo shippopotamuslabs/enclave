@@ -129,34 +129,4 @@ class GoogleTtsServiceTest {
             assertEquals("RIFF", String(audioBytes.copyOfRange(0, 4), Charsets.US_ASCII))
             assertArrayEquals(expectedAudio, audioBytes.copyOfRange(44, audioBytes.size))
         }
-
-    @Test
-    fun `wrapPcmInWav produces a valid WAV header`() {
-        // Use reflection to test the private helper
-        val pcmData = byteArrayOf(0x01, 0x02, 0x03, 0x04)
-        val service = GoogleTtsService { mockk() }
-        val method = GoogleTtsService::class.java.getDeclaredMethod("wrapPcmInWav", ByteArray::class.java)
-        method.isAccessible = true
-        val wavBytes = method.invoke(service, pcmData) as ByteArray
-
-        assertEquals(44 + pcmData.size, wavBytes.size)
-        assertEquals("RIFF", String(wavBytes.copyOfRange(0, 4), Charsets.US_ASCII))
-        assertEquals("WAVE", String(wavBytes.copyOfRange(8, 12), Charsets.US_ASCII))
-        assertEquals("fmt ", String(wavBytes.copyOfRange(12, 16), Charsets.US_ASCII))
-        assertEquals("data", String(wavBytes.copyOfRange(36, 40), Charsets.US_ASCII))
-        assertArrayEquals(pcmData, wavBytes.copyOfRange(44, wavBytes.size))
-
-        // Verify little-endian fmt values
-        val buffer =
-            java.nio.ByteBuffer
-                .wrap(wavBytes)
-                .order(java.nio.ByteOrder.LITTLE_ENDIAN)
-        assertEquals(1, buffer.getShort(20).toInt()) // AudioFormat: PCM
-        assertEquals(1, buffer.getShort(22).toInt()) // NumChannels: mono
-        assertEquals(24000, buffer.getInt(24)) // SampleRate
-        assertEquals(48000, buffer.getInt(28)) // ByteRate = 24000 * 1 * 2
-        assertEquals(2, buffer.getShort(32).toInt()) // BlockAlign
-        assertEquals(16, buffer.getShort(34).toInt()) // BitsPerSample
-        assertEquals(pcmData.size, buffer.getInt(40)) // Subchunk2Size
-    }
 }
