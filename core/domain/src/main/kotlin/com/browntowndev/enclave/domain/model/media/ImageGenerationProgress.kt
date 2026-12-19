@@ -4,6 +4,9 @@ package com.browntowndev.enclave.domain.model.media
  * Progress events emitted by the on-device image-generation pipeline.
  *
  * The transport stays out of Room and off the main thread; remote providers do not emit these.
+ * Display labels for these events live in the presentation layer
+ * (`ImageGenerationProgressLabels.kt` in `:core:presentation:ui`, ENC-1046):
+ * the domain carries the events, never user-facing copy.
  */
 sealed interface ImageGenerationProgress {
     data object PreparingModel : ImageGenerationProgress
@@ -17,27 +20,3 @@ sealed interface ImageGenerationProgress {
 
     data object SavingOutput : ImageGenerationProgress
 }
-
-/** The one base label mapping; the two public variants differ only by the trailing ellipsis. */
-private fun ImageGenerationProgress.baseLabel(): String =
-    when (this) {
-        ImageGenerationProgress.PreparingModel -> "Preparing model"
-        ImageGenerationProgress.LoadingModel -> "Loading model"
-        is ImageGenerationProgress.Generating -> "Generating image"
-        ImageGenerationProgress.SavingOutput -> "Saving output"
-    }
-
-/**
- * Shared label for the Studio presentation surface (no trailing ellipsis).
- * Single source for the strings previously duplicated in
- * `StudioGenerationCoordinator` (ENC-792).
- */
-fun ImageGenerationProgress.presentationLabel(): String = baseLabel()
-
-/**
- * Shared label for the foreground-service notification (trailing ellipsis).
- * Single source for the strings previously duplicated in
- * `MultimediaGenerationService` (ENC-792). The ellipsis difference from
- * [presentationLabel] is intentional and pinned by characterization tests.
- */
-fun ImageGenerationProgress.notificationLabel(): String = baseLabel() + "..."
