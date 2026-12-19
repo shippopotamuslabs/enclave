@@ -2,7 +2,6 @@ package com.browntowndev.enclave.feature.studio.service
 
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -18,7 +17,9 @@ import com.browntowndev.enclave.application.usecase.studio.ReportStudioGeneratio
 import com.browntowndev.enclave.application.usecase.studio.ReportStudioGenerationProgressUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.core.ui.util.ForegroundNotificationChannels
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
+import com.browntowndev.enclave.domain.model.media.notificationLabel
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.MusicGenerationSettings
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
@@ -197,14 +198,15 @@ class MultimediaGenerationService : Service() {
         }
 
     private fun createNotificationChannel() {
-        val channel =
-            NotificationChannel(
-                CHANNEL_ID,
-                "Multimedia Generation",
-                NotificationManager.IMPORTANCE_LOW,
-            )
         val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(channel)
+        ForegroundNotificationChannels.create(
+            manager,
+            ForegroundNotificationChannels.Spec(
+                id = CHANNEL_ID,
+                name = "Multimedia Generation",
+                importance = NotificationManager.IMPORTANCE_LOW,
+            ),
+        )
     }
 
     private fun createNotification(content: String): Notification =
@@ -242,11 +244,4 @@ class MultimediaGenerationService : Service() {
         super.onDestroy()
     }
 
-    private fun ImageGenerationProgress.notificationLabel(): String =
-        when (this) {
-            ImageGenerationProgress.PreparingModel -> "Preparing model..."
-            ImageGenerationProgress.LoadingModel -> "Loading model..."
-            is ImageGenerationProgress.Generating -> "Generating image..."
-            ImageGenerationProgress.SavingOutput -> "Saving output..."
-        }
 }

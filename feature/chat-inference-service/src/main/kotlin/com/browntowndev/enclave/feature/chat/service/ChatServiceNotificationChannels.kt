@@ -1,14 +1,15 @@
 package com.browntowndev.enclave.feature.chat.service
 
-import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.os.Build
+import com.browntowndev.enclave.core.ui.util.ForegroundNotificationChannels
 
 /**
  * Shared ongoing+completion channel creation for chat foreground services
  * (ENC-390 review): both services own different channel ids/names, but the
- * creation mechanics (API gate, importance mapping) live in exactly one
- * place so they cannot drift.
+ * creation mechanics (importance mapping) live in exactly one place so they
+ * cannot drift. The mechanics are the shared foreground-channel helper in
+ * `:core:presentation:ui` (ENC-792), also used by the Council and multimedia
+ * generation services.
  */
 internal fun createChatNotificationChannels(
     manager: NotificationManager,
@@ -19,16 +20,19 @@ internal fun createChatNotificationChannels(
     completionName: String,
     completionDescription: String,
 ) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        manager.createNotificationChannel(
-            NotificationChannel(ongoingChannelId, ongoingName, NotificationManager.IMPORTANCE_LOW).apply {
-                description = ongoingDescription
-            },
-        )
-        manager.createNotificationChannel(
-            NotificationChannel(completionChannelId, completionName, NotificationManager.IMPORTANCE_HIGH).apply {
-                description = completionDescription
-            },
-        )
-    }
+    ForegroundNotificationChannels.create(
+        manager,
+        ForegroundNotificationChannels.Spec(
+            id = ongoingChannelId,
+            name = ongoingName,
+            importance = NotificationManager.IMPORTANCE_LOW,
+            description = ongoingDescription,
+        ),
+        ForegroundNotificationChannels.Spec(
+            id = completionChannelId,
+            name = completionName,
+            importance = NotificationManager.IMPORTANCE_HIGH,
+            description = completionDescription,
+        ),
+    )
 }

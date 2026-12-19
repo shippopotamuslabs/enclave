@@ -11,6 +11,7 @@ import com.browntowndev.enclave.domain.model.media.AspectRatio
 import com.browntowndev.enclave.domain.model.media.GenerationQuality
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
+import com.browntowndev.enclave.domain.model.media.presentationLabel
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
 import com.browntowndev.enclave.feature.studio.MODERATION_REJECTED_MESSAGE
@@ -84,7 +85,7 @@ class StudioGenerationCoordinator
                 }.launchIn(scope)
             session.generationProgress
                 .onEach { progress ->
-                    _generationProgressLabel.value = progress?.toPresentationLabel()
+                    _generationProgressLabel.value = progress?.presentationLabel()
                 }.launchIn(scope)
         }
 
@@ -323,12 +324,4 @@ class StudioGenerationCoordinator
             private const val GENERATION_ALREADY_ACTIVE_MESSAGE = "Another media generation is already in progress."
             private const val GENERATION_START_FAILED_MESSAGE = "Failed to start generation. Please try again."
         }
-
-        private fun ImageGenerationProgress.toPresentationLabel(): String =
-            when (this) {
-                ImageGenerationProgress.PreparingModel -> "Preparing model"
-                ImageGenerationProgress.LoadingModel -> "Loading model"
-                is ImageGenerationProgress.Generating -> "Generating image"
-                ImageGenerationProgress.SavingOutput -> "Saving output"
-            }
     }
