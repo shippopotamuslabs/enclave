@@ -15,7 +15,7 @@ import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -50,15 +50,20 @@ class ProviderAuthCoordinatorTest {
                     ),
                 )
             coordinator.start(backgroundScope)
+            runCurrent()
 
             authPort.seedPendingRequest(ProviderAuthPromptRequest("req-1", ChatId("c1"), AuthProvider.GITHUB))
-            advanceUntilIdle()
+            runCurrent()
 
             val card = coordinator.cardState.value
-            assertTrue(card is ProviderAuthCardUiState.Connected)
+            assertTrue(
+                card is ProviderAuthCardUiState.Connected,
+                "Expected Connected card, got $card (stateCalls=${gitHubPort.stateCalls})",
+            )
             assertTrue(authPort.resolvedOutcomes.isEmpty())
 
             coordinator.onContinue()
+            runCurrent()
             assertNull(coordinator.cardState.value)
             assertEquals(listOf("req-1" to true), authPort.resolvedOutcomes)
         }
@@ -69,20 +74,31 @@ class ProviderAuthCoordinatorTest {
             val (coordinator, gitHubPort, authPort) = createCoordinator()
             gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Disconnected)
             coordinator.start(backgroundScope)
+            runCurrent()
 
             authPort.seedPendingRequest(ProviderAuthPromptRequest("req-w", ChatId("c1"), AuthProvider.GITHUB))
-            advanceUntilIdle()
+            runCurrent()
             coordinator.onDismiss()
-            assertEquals(listOf("req-w" to false), authPort.resolvedOutcomes)
+            runCurrent()
+            assertEquals(
+                listOf("req-w" to false),
+                authPort.resolvedOutcomes,
+                "Expected req-w=false (card=${coordinator.cardState.value}, stateCalls=${gitHubPort.stateCalls})",
+            )
 
             gitHubPort.seededState =
                 GitHubConnectionResult.Success(
                     GitHubConnectionState.Connected(accountLogin = "octocat", repositories = emptyList()),
                 )
             authPort.seedPendingRequest(ProviderAuthPromptRequest("req-c", ChatId("c1"), AuthProvider.GITHUB))
-            advanceUntilIdle()
+            runCurrent()
             coordinator.onDismiss()
-            assertEquals(listOf("req-w" to false, "req-c" to true), authPort.resolvedOutcomes)
+            runCurrent()
+            assertEquals(
+                listOf("req-w" to false, "req-c" to true),
+                authPort.resolvedOutcomes,
+                "Expected req-c=true (card=${coordinator.cardState.value}, stateCalls=${gitHubPort.stateCalls})",
+            )
         }
 
     @Test
@@ -91,11 +107,16 @@ class ProviderAuthCoordinatorTest {
             val (coordinator, gitHubPort, authPort) = createCoordinator()
             gitHubPort.seededState = GitHubConnectionResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
             coordinator.start(backgroundScope)
+            runCurrent()
 
             authPort.seedPendingRequest(ProviderAuthPromptRequest("req-local", ChatId("c1"), AuthProvider.GITHUB))
-            advanceUntilIdle()
+            runCurrent()
 
             assertNull(coordinator.cardState.value)
-            assertEquals(listOf("req-local" to false), authPort.resolvedOutcomes)
+            assertEquals(
+                listOf("req-local" to false),
+                authPort.resolvedOutcomes,
+                "Expected req-local=false (stateCalls=${gitHubPort.stateCalls})",
+            )
         }
 }
