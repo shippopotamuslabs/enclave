@@ -7,7 +7,9 @@ import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import java.io.File
 
 class AgentLoopOpenAiResponseMapperTest {
     private val loggingPort = FakeLoggingPort()
@@ -43,6 +45,44 @@ class AgentLoopOpenAiResponseMapperTest {
         assertEquals("web_search", input[1].asFunctionCall().nameOrThrow())
         assertEquals("call_1", input[1].asFunctionCall().callIdOrThrow())
         assertEquals("""{"query":"rust"}""", input[1].asFunctionCall().argumentsOrThrow())
+    }
+
+    @Test
+    @Tag("characterization")
+    fun `mapSession image-bearing user message strips base64 data uri from text part`() {
+        val imageFile = File.createTempFile("agent-loop-char", ".png")
+        val pngSignature =
+            intArrayOf(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A).map { it.toByte() }.toByteArray()
+        imageFile.writeBytes(pngSignature + ByteArray(32))
+
+        val mapped =
+            AgentLoopOpenAiResponseMapper.mapSession(
+                sessionMessages =
+                    listOf(
+                        AgentLoopMessage(
+                            id = "u1",
+                            role = Role.USER,
+                            content = "Look: data:image/png;base64,iVBORw0KGgo=",
+                        ),
+                    ),
+                imageUris = listOf(imageFile.toURI().toString()),
+                imageTargetIndex = 0,
+                loggingPort = loggingPort,
+                tag = "test",
+                modelId = "gpt-4o",
+            )
+
+        val item =
+            mapped.segments
+                .filterIsInstance<ResponseWireSegment.Input>()
+                .map { it.item }
+                .single()
+        assertTrue(item.isMessage())
+        val parts = item.asMessage().contentOrThrow()
+        assertEquals(2, parts.size)
+        assertTrue(parts[0].isInputText())
+        assertEquals("Look: [image]", parts[0].asInputText().textOrThrow())
+        assertTrue(parts[1].isInputImage())
     }
 
     @Test

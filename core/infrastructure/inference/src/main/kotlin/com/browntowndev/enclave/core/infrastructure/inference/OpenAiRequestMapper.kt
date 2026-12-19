@@ -11,7 +11,6 @@ import com.openai.models.FunctionParameters
 import com.openai.models.chat.completions.ChatCompletionFunctionTool
 import com.openai.models.responses.FunctionTool
 import com.openai.models.responses.ResponseCreateParams
-import com.openai.models.responses.ResponseInputImage
 import com.browntowndev.enclave.core.infrastructure.inference.JsonSchemaWireSupport.toWireMap
 import com.openai.models.responses.ResponseInputItem
 import kotlinx.serialization.json.JsonObject
@@ -54,7 +53,7 @@ object OpenAiRequestMapper {
         val messages = mutableListOf<ResponseInputItem>()
         val systemMessages = mutableListOf<String>()
 
-        history.filterNot(::isSyntheticAssistantError).forEach { msg ->
+        history.filterNot { it.isSyntheticAssistantError() }.forEach { msg ->
             if (msg.role == Role.SYSTEM) {
                 systemMessages += ImagePayloads.stripBase64DataUris(msg.content)
                 return@forEach
@@ -64,7 +63,11 @@ object OpenAiRequestMapper {
             messages.add(ResponsesInputMessageSupport.textInputItem(msg.role, sanitizedContent))
         }
 
-        messages.add(ResponseInputItem.ofMessage(buildResponseUserMessage(prompt, options.imageUris, decryptBytes)))
+        messages.add(
+            ResponseInputItem.ofMessage(
+                ResponsesInputMessageSupport.userMessageWithImages(prompt, options.imageUris, decryptBytes),
+            ),
+        )
 
         return buildResponseParams(
             modelId = modelId,

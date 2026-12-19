@@ -35,7 +35,7 @@ object GoogleRequestMapper {
     ): Request {
         val contents =
             history
-                .filterNot(::isSyntheticAssistantError)
+                .filterNot { it.isSyntheticAssistantError() }
                 .filter { it.role != Role.SYSTEM }
                 .map(::toContent)
                 .toMutableList()
@@ -190,7 +190,7 @@ object GoogleRequestMapper {
             buildList {
                 systemPrompt?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
                 history
-                    .filterNot(::isSyntheticAssistantError)
+                    .filterNot { it.isSyntheticAssistantError() }
                     .filter { it.role == Role.SYSTEM }
                     .mapNotNull { it.content.trim().takeIf(String::isNotEmpty) }
                     .forEach(::add)

@@ -5,7 +5,6 @@ import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.infrastructure.inference.wire.toMetadataJsonObject
 import com.openai.models.responses.ResponseFunctionToolCall
-import com.openai.models.responses.ResponseInputImage
 import com.openai.models.responses.ResponseInputItem
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -244,23 +243,13 @@ internal object AgentLoopOpenAiResponseMapper {
             )
         }
 
-        val builder =
-            ResponseInputItem.Message
-                .builder()
-                .role(ResponseInputItem.Message.Role.of("user"))
-                .addInputTextContent(ImagePayloads.stripBase64DataUris(content))
-
-        ImagePayloads.fromUris(imageUris, decryptBytes).forEach { payload ->
-            ImagePayloads.validate(payload)
-            builder.addContent(
-                ResponseInputImage
-                    .builder()
-                    .detail(ResponseInputImage.Detail.AUTO)
-                    .imageUrl(payload.dataUrl)
-                    .build(),
-            )
-        }
-        return ResponseInputItem.ofMessage(builder.build())
+        return ResponseInputItem.ofMessage(
+            ResponsesInputMessageSupport.userMessageWithImages(
+                prompt = ImagePayloads.stripBase64DataUris(content),
+                imageUris = imageUris,
+                decryptBytes = decryptBytes,
+            ),
+        )
     }
 
 

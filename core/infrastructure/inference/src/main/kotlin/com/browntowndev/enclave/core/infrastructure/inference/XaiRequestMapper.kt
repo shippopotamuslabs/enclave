@@ -8,7 +8,6 @@ import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.openai.core.JsonValue
 import com.openai.models.responses.ResponseCreateParams
-import com.openai.models.responses.ResponseInputImage
 import com.browntowndev.enclave.core.infrastructure.inference.JsonSchemaWireSupport.toWireMap
 import com.openai.models.responses.ResponseInputItem
 import kotlinx.serialization.json.JsonObject
@@ -42,12 +41,16 @@ object XaiRequestMapper {
     ): ResponseCreateParams {
         val messages = mutableListOf<ResponseInputItem>()
 
-        history.filterNot(::isSyntheticAssistantError).forEach { msg ->
+        history.filterNot { it.isSyntheticAssistantError() }.forEach { msg ->
             val sanitizedContent = ImagePayloads.stripBase64DataUris(msg.content)
             messages.add(ResponsesInputMessageSupport.textInputItem(msg.role, sanitizedContent))
         }
 
-        messages.add(ResponseInputItem.ofMessage(buildResponseUserMessage(prompt, options.imageUris, decryptBytes)))
+        messages.add(
+            ResponseInputItem.ofMessage(
+                ResponsesInputMessageSupport.userMessageWithImages(prompt, options.imageUris, decryptBytes),
+            ),
+        )
 
         return buildResponseParams(
             modelId = modelId,
