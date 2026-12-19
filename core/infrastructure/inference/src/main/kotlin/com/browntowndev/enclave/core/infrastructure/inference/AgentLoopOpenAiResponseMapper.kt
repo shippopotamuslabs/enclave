@@ -263,9 +263,6 @@ internal object AgentLoopOpenAiResponseMapper {
         return ResponseInputItem.ofMessage(builder.build())
     }
 
-    private fun AgentLoopMessage.isSyntheticAssistantError(): Boolean =
-        role == Role.ASSISTANT &&
-            content.startsWith(ProviderInferenceConstants.SYNTHETIC_API_ERROR_PREFIX)
 
 }
 

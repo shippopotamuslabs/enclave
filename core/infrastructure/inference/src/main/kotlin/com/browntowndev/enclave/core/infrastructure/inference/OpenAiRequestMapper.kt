@@ -136,9 +136,6 @@ object OpenAiRequestMapper {
         return builder.build()
     }
 
-    private fun isSyntheticAssistantError(message: ChatMessage): Boolean =
-        message.role == Role.ASSISTANT &&
-            message.content.startsWith(ProviderInferenceConstants.SYNTHETIC_API_ERROR_PREFIX)
 
     private fun ToolDefinition.toResponsesTool(): FunctionTool {
         val paramsBuilder =
@@ -167,30 +164,6 @@ object OpenAiRequestMapper {
             .build()
     }
 
-    private fun buildResponseUserMessage(
-        prompt: String,
-        imageUris: List<String>,
-        decryptBytes: ((ByteArray) -> ByteArray?)? = null,
-    ): ResponseInputItem.Message {
-        val builder =
-            ResponseInputItem.Message
-                .builder()
-                .role(ResponseInputItem.Message.Role.of("user"))
-                .addInputTextContent(prompt)
-
-        ImagePayloads.fromUris(imageUris, decryptBytes).forEach { payload ->
-            ImagePayloads.validate(payload)
-            builder.addContent(
-                ResponseInputImage
-                    .builder()
-                    .detail(ResponseInputImage.Detail.AUTO)
-                    .imageUrl(payload.dataUrl)
-                    .build(),
-            )
-        }
-
-        return builder.build()
-    }
 }
 
 internal fun ToolDefinition.toChatCompletionTool(strict: Boolean = false): ChatCompletionFunctionTool {
