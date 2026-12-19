@@ -44,6 +44,7 @@ import com.browntowndev.enclave.feature.chat.delegates.ChatTelemetryCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ChatUiStateReducer
 import com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator
 import com.browntowndev.enclave.feature.chat.delegates.LiveVoiceCoordinator
+import com.browntowndev.enclave.feature.chat.delegates.ProviderAuthCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.SpeechInputCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ToolExecutionBannerCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.TtsController
@@ -98,6 +99,7 @@ class ChatViewModel
         private val ttsController: TtsController,
         private val toolExecutionBannerCoordinator: ToolExecutionBannerCoordinator,
         private val cacSessionCoordinator: CacSessionCoordinator,
+        private val providerAuthCoordinator: ProviderAuthCoordinator,
         private val artifactExportCoordinator: ArtifactExportCoordinator,
         private val chatShareCoordinator: ChatShareCoordinator,
         private val chatTelemetryCoordinator: ChatTelemetryCoordinator,
@@ -349,10 +351,11 @@ class ChatViewModel
             combine(
                 uiStateWithPendingConfirmation,
                 cacSessionCoordinator.uiState,
+                providerAuthCoordinator.cardState,
                 optionalPackCoordinator.prompt,
-            ) { state, cacSession, packPrompt ->
+            ) { state, cacSession, providerAuthCard, packPrompt ->
                 state.copy(
-                    cacSession = cacSession,
+                    cacSession = cacSession.copy(providerAuthCard = providerAuthCard),
                     optionalPackPrompt = packPrompt,
                 )
             }.stateIn(
@@ -380,6 +383,7 @@ class ChatViewModel
                 chatIdState = activeChatIdStringStateFlow,
                 settingsFlow = settingsStateFlow,
             )
+            providerAuthCoordinator.start(viewModelScope)
 
             liveVoiceCoordinator.onChatIdPersisted = { chatId ->
                 inferenceOrchestrator.adoptChatId(chatId)
@@ -835,6 +839,22 @@ class ChatViewModel
             cacSessionCoordinator.onRepoConnectClick(viewModelScope, openUrl)
 
         fun onCacRepoBrowserOpenFailed(error: Exception) = cacSessionCoordinator.onBrowserOpenFailed(error)
+
+        fun onProviderAuthConnectClick(openUrl: (String) -> Unit) =
+            providerAuthCoordinator.onConnectClick(viewModelScope, openUrl)
+
+        fun onProviderAuthBrowserOpenFailed(error: Exception) =
+            providerAuthCoordinator.onBrowserOpenFailed(error)
+
+        fun onProviderAuthResume() = providerAuthCoordinator.onResume(viewModelScope)
+
+        fun onProviderAuthRetry() = providerAuthCoordinator.onRetry(viewModelScope)
+
+        fun onProviderAuthContinue() = providerAuthCoordinator.onContinue()
+
+        fun onProviderAuthCancel() = providerAuthCoordinator.onCancel()
+
+        fun onProviderAuthDismiss() = providerAuthCoordinator.onDismiss()
 
         fun onCacChooserDismiss() = cacSessionCoordinator.dismissChooser()
 

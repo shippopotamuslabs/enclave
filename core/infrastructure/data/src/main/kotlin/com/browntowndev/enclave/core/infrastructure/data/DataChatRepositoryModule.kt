@@ -12,6 +12,7 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.InferenceTel
 import com.browntowndev.enclave.core.infrastructure.data.repository.MemoriesRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.MessageRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.OutboundToolConfirmationCoordinator
+import com.browntowndev.enclave.core.infrastructure.data.repository.ProviderAuthPromptCoordinator
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -55,4 +56,10 @@ abstract class DataChatRepositoryModule {
     abstract fun bindOutboundToolConfirmationPort(
         impl: OutboundToolConfirmationCoordinator,
     ): com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
+
+    @Binds
+    @Singleton
+    abstract fun bindProviderAuthPromptPort(
+        impl: ProviderAuthPromptCoordinator,
+    ): com.browntowndev.enclave.application.port.inference.ProviderAuthPromptPort
 }

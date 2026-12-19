@@ -11,23 +11,22 @@ import com.browntowndev.enclave.application.usecase.cac.StopCacProgressPollingUs
 import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.core.ui.cac.cacRemoteExceptionCopy
+import com.browntowndev.enclave.core.ui.cac.repoPickerAllowsSubmit
+import com.browntowndev.enclave.core.ui.cac.toRepoPickerUiState
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacConnectionTestResult
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
-import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.cacDaemonHost
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import com.browntowndev.enclave.feature.chat.CacSessionStartConfirmUi
 import com.browntowndev.enclave.feature.chat.CacSessionUiState
-import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
-import com.browntowndev.enclave.core.ui.cac.isValidGitHubConnectUrl
-import com.browntowndev.enclave.core.ui.cac.repoPickerAllowsSubmit
-import com.browntowndev.enclave.core.ui.cac.toRepoPickerUiState
 import com.browntowndev.enclave.feature.chat.ChatOperationNames
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -40,7 +39,6 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 /**
  * Owns CAC remote-session UI state for chat (ENC-384): configuration
@@ -225,8 +223,8 @@ class CacSessionCoordinator
         }
         fun onRepoConnectClick(scope: CoroutineScope, openUrl: (String) -> Unit) {
             scope.launch {
-                val url = (getGitHubConnectUrlUseCase() as? GitHubConnectionResult.Success)?.value
-                if (url != null && isValidGitHubConnectUrl(url)) openUrl(url) else
+                val url = getGitHubConnectUrlUseCase.fetchValidGitHubConnectUrl()
+                if (url != null) openUrl(url) else
                     onBrowserOpenFailed(IllegalArgumentException("Invalid GitHub connect URL"))
             }
         }

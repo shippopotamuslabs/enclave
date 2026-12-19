@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
+import com.browntowndev.enclave.core.ui.cac.ProviderAuthCardUiState
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackPromptUi
 import com.browntowndev.enclave.feature.chat.stats.ChatStatsSheetUiState
 import com.browntowndev.enclave.feature.chat.stats.ResponseStatsSheetUiState
@@ -374,6 +375,7 @@ data class CacSessionUiState(
     val banner: CacSessionBannerUi? = null,
     val chooser: CacSessionChooserUiState? = null,
     val pendingStartConfirm: CacSessionStartConfirmUi? = null,
+    val providerAuthCard: ProviderAuthCardUiState? = null,
 )
 
 enum class CacSessionPhaseUi {

@@ -58,4 +58,13 @@
     <string name="cac_confirm_body_no_project">Connect to %1$s and start a session in environment %2$s.</string>
     <string name="cac_confirm_action">Start session</string>
     <string name="cac_confirm_cancel">Cancel</string>
+    <string name="provider_auth_github_title">Connect GitHub</string>
+    <string name="provider_auth_github_waiting">Sign in with GitHub to let Enclave access your repositories and continue.</string>
+    <string name="provider_auth_github_waiting_browser">Waiting for GitHub sign-in to finish…</string>
+    <string name="provider_auth_github_connect">Connect GitHub</string>
+    <string name="provider_auth_github_retry">Retry</string>
+    <string name="provider_auth_github_cancel">Cancel</string>
+    <string name="provider_auth_github_continue">Continue</string>
+    <string name="provider_auth_github_connected">Connected as %1$s (%2$d repositories).</string>
+    <string name="provider_auth_github_failed">Could not connect GitHub. Try again.</string>
 </resources>
