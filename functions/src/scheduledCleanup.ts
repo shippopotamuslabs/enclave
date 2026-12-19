@@ -1,7 +1,4 @@
-import * as functions from 'firebase-functions/v1';
-import * as admin from 'firebase-admin';
 import { ExpiredUsageHold } from './inference/usageLedger';
-import { createFirestoreUsageLedgerRepository } from './inference/usageLedgerFirestore';
 
 export const ORPHAN_GRACE_MS = 60 * 60 * 1000;
 export const EXPIRED_USAGE_HOLDS_BATCH_LIMIT = 100;
@@ -203,69 +200,3 @@ export async function runCleanupExpiredShares(
         failedReapReservationIds,
     };
 }
-
-// Hourly, not daily: usage holds expire after 20 minutes, so an hourly sweep
-// bounds an orphaned hold's allowance squat to ~1h instead of ~24h; the
-// expired-share cleanup simply runs more often with identical behavior.
-export const cleanupExpiredShares = functions.pubsub.schedule('every 60 minutes').onRun(async () => {
-    const firestore = admin.firestore();
-    const bucket = admin.storage().bucket();
-    const usageLedger = createFirestoreUsageLedgerRepository(firestore);
-
-    const result = await runCleanupExpiredShares({
-        listExpiredShareIds: async (nowMs) => {
-            const snap = await firestore
-                .collection('shared_chats')
-                .where('expiresAt', '<', nowMs)
-                .get();
-            return snap.docs.map((doc) => doc.id);
-        },
-        deleteShareDoc: async (shareId) => {
-            await firestore.collection('shared_chats').doc(shareId).delete();
-        },
-        shareDocExists: async (shareId) => {
-            const snap = await firestore.collection('shared_chats').doc(shareId).get();
-            return snap.exists;
-        },
-        deletePrefix: async (prefix) => {
-            await bucket.deleteFiles({ prefix });
-        },
-        listMediaFilesPage: async (pageToken) => {
-            const [files, nextQuery] = await bucket.getFiles({
-                prefix: SHARED_MEDIA_PREFIX,
-                autoPaginate: false,
-                pageToken,
-            });
-            const nextToken =
-                nextQuery && typeof (nextQuery as { pageToken?: unknown }).pageToken === 'string'
-                    ? (nextQuery as { pageToken: string }).pageToken
-                    : undefined;
-            return {
-                files: files.map((file) => ({
-                    name: file.name,
-                    metadata: file.metadata as { timeCreated?: string; updated?: string } | undefined,
-                    delete: () => file.delete(),
-                })),
-                nextPageToken: nextToken,
-            };
-        },
-        listExpiredUsageHolds: (nowMs, limit) => usageLedger.listExpiredHolds(nowMs, limit),
-        settleExpiredUsageHold: async (ref) => {
-            await usageLedger.settle({
-                uid: ref.uid,
-                periodKey: ref.periodKey,
-                reservationId: ref.reservationId,
-                outcome: 'aborted',
-                nowMs: Date.now(),
-            });
-        },
-    });
-    const summary = buildCleanupFailureSummary(result);
-    if (summary !== null) {
-        console.error(
-            'scheduledCleanup expired shares summary',
-            JSON.stringify(summary),
-        );
-        throw new Error(cleanupFailureMessage(summary));
-    }
-});
