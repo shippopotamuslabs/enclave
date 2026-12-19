@@ -31,7 +31,7 @@ import {
     setCallableRateLimiterFactory,
 } from './security/callableGuard';
 import { initSharedChatUpload, uploadSharedChat } from './index';
-import { backfillSyncFeedCallable } from './syncEventFeed';
+import { backfillSyncFeedCallable } from './syncBackfillCallable';
 import { rebuildProviderDailyRollups } from './telemetry/providerDailyRollup';
 
 const testEnv = functionsTest();
@@ -40,7 +40,7 @@ const wrappedInit = testEnv.wrap(initSharedChatUpload);
 const wrappedBackfill = testEnv.wrap(backfillSyncFeedCallable);
 const wrappedRollup = testEnv.wrap(rebuildProviderDailyRollups);
 
-const authed = (uid: string): unknown => ({ auth: { uid } });
+const authed = (uid: string): unknown => ({ data: {}, auth: { uid } });
 
 // ENC-345: uploadSharedChat now validates UUIDv4/base64 inputs and saves via
 // createFirestoreSharedChatRepository's transaction (tx.get/tx.set/tx.create),
@@ -171,11 +171,11 @@ describe('callable entitlement boundary (wrap)', () => {
     });
 
     it('backfillSyncFeedCallable rejects unauthenticated callers', async () => {
-        await expectUnauthenticated(() => wrappedBackfill({}, {} as never));
+        await expectUnauthenticated(() => wrappedBackfill({ data: {} } as never));
     });
 
     it('rebuildProviderDailyRollups rejects unauthenticated callers', async () => {
-        await expectUnauthenticated(() => wrappedRollup({}, {} as never));
+        await expectUnauthenticated(() => wrappedRollup({ data: {} } as never));
     });
 
     it('uploadSharedChat rejects authenticated callers without entitlement', async () => {
@@ -190,9 +190,7 @@ describe('callable entitlement boundary (wrap)', () => {
 
     it('backfillSyncFeedCallable rejects authenticated callers without entitlement', async () => {
         setEntitlementFirestoreGetter(async () => undefined);
-        await expectSubscriptionRequired(() =>
-            wrappedBackfill({}, authed('alice') as never),
-        );
+        await expectSubscriptionRequired(() => wrappedBackfill(authed('alice') as never));
     });
 
     it('rebuildProviderDailyRollups rejects stripe-active callers without an override', async () => {
@@ -200,7 +198,10 @@ describe('callable entitlement boundary (wrap)', () => {
             docId === 'stripe' ? { active: true } : undefined,
         );
         await expectSubscriptionRequired(() =>
-            wrappedRollup({}, { auth: { uid: 'alice', token: { admin: true } } } as never),
+            wrappedRollup({
+                data: {},
+                auth: { uid: 'alice', token: { admin: true } },
+            } as never),
         );
     });
 
@@ -240,7 +241,7 @@ describe('callable entitlement boundary (wrap)', () => {
         );
         stubAdminFirestore(() => fakeInitializedSyncFeedFirestore(7));
 
-        const result = await wrappedBackfill({}, authed('alice') as never);
+        const result = await wrappedBackfill(authed('alice') as never);
         expect(result).to.deep.equal({
             status: 'already_initialized',
             eventsWritten: 0,
@@ -253,7 +254,7 @@ describe('callable entitlement boundary (wrap)', () => {
             docId === 'override' ? { freeAccess: true } : undefined,
         );
         try {
-            await wrappedRollup({}, authed('alice') as never);
+            await wrappedRollup(authed('alice') as never);
             expect.fail('Should have thrown');
         } catch (e: unknown) {
             const error = e as { code?: string; message?: string };
@@ -266,10 +267,10 @@ describe('callable entitlement boundary (wrap)', () => {
         setEntitlementFirestoreGetter(async (_uid: string, docId: string) =>
             docId === 'override' ? { freeAccess: true } : undefined,
         );
-        const result = await wrappedRollup(
-            {},
-            { auth: { uid: 'alice', token: { admin: true } } } as never,
-        );
+        const result = await wrappedRollup({
+            data: {},
+            auth: { uid: 'alice', token: { admin: true } },
+        } as never);
         expect(result).to.deep.equal({ status: 'noop' });
     });
 });

@@ -1,5 +1,18 @@
 import { expect } from 'chai';
-import { buildProviderDailyRollups } from './providerDailyRollup';
+import { CORE_FUNCTIONS_SERVICE_ACCOUNT } from '../coreFunctionsRuntime';
+import {
+  InMemoryCallableRateLimiter,
+  resetCallableRateLimiterFactory,
+  setCallableRateLimiterFactory,
+} from '../security/callableGuard';
+import { expectHttpsError, makeCallableRequest } from '../sharedChatTestHelpers';
+import {
+  buildProviderDailyRollups,
+  rebuildProviderDailyRollups,
+  rebuildProviderDailyRollupsCallOptions,
+  RebuildProviderDailyRollupsDeps,
+  runRebuildProviderDailyRollups,
+} from './providerDailyRollup';
 import { RawTelemetryDoc } from './providerDailyRollupTypes';
 
 describe('providerDailyRollup', () => {
@@ -134,5 +147,101 @@ describe('providerDailyRollup', () => {
     const anthropic = rollups.find((rollup) => rollup.providerLabel === 'Anthropic');
 
     expect(anthropic?.cacheHitRatePercent).to.equal(67.3);
+  });
+});
+
+describe('rebuildProviderDailyRollups callable boundary (Gen 2, ENC-1036 slice 3)', () => {
+  beforeEach(() => {
+    const limiter = new InMemoryCallableRateLimiter();
+    setCallableRateLimiterFactory(() => limiter);
+  });
+
+  afterEach(() => {
+    resetCallableRateLimiterFactory();
+  });
+
+  function makeDeps(
+    overrides: Partial<RebuildProviderDailyRollupsDeps> = {},
+  ): { deps: RebuildProviderDailyRollupsDeps; overrideCheckedFor: string[] } {
+    const overrideCheckedFor: string[] = [];
+    const deps: RebuildProviderDailyRollupsDeps = {
+      assertOverrideEntitled: async (uid) => {
+        overrideCheckedFor.push(uid);
+      },
+      ...overrides,
+    };
+    return { deps, overrideCheckedFor };
+  }
+
+  it('pins the core service account and region in the callable options', () => {
+    expect(CORE_FUNCTIONS_SERVICE_ACCOUNT).to.equal(
+      'enclave-functions-core@enclave-497101.iam.gserviceaccount.com',
+    );
+    expect(rebuildProviderDailyRollupsCallOptions.serviceAccount).to.equal(
+      CORE_FUNCTIONS_SERVICE_ACCOUNT,
+    );
+    expect(rebuildProviderDailyRollupsCallOptions.region).to.equal('us-central1');
+    expect(rebuildProviderDailyRollups).to.be.a('function');
+  });
+
+  it('rejects unauthenticated callers', async () => {
+    const { deps, overrideCheckedFor } = makeDeps();
+    await expectHttpsError(
+      () => runRebuildProviderDailyRollups(makeCallableRequest<unknown>(null, {}), deps),
+      'unauthenticated',
+      'User must be logged in.',
+    );
+    expect(overrideCheckedFor).to.have.length(0);
+  });
+
+  it('rejects callers without the admin claim before the override check', async () => {
+    const { deps, overrideCheckedFor } = makeDeps();
+    await expectHttpsError(
+      () => runRebuildProviderDailyRollups(makeCallableRequest<unknown>('alice', {}), deps),
+      'permission-denied',
+      'Admin privileges required.',
+    );
+    await expectHttpsError(
+      () =>
+        runRebuildProviderDailyRollups(
+          makeCallableRequest<unknown>('alice', {}, { admin: false }),
+          deps,
+        ),
+      'permission-denied',
+      'Admin privileges required.',
+    );
+    expect(overrideCheckedFor).to.have.length(0);
+  });
+
+  it('returns noop for admin claim holders with an override entitlement', async () => {
+    const { deps, overrideCheckedFor } = makeDeps();
+    const result = await runRebuildProviderDailyRollups(
+      makeCallableRequest<unknown>('alice', {}, { admin: true }),
+      deps,
+    );
+    expect(result).to.deep.equal({ status: 'noop' });
+    expect(overrideCheckedFor).to.deep.equal(['alice']);
+  });
+
+  it('propagates an override entitlement failure for admin claim holders', async () => {
+    const overrideCheckedFor: string[] = [];
+    const deps: RebuildProviderDailyRollupsDeps = {
+      assertOverrideEntitled: async (uid) => {
+        overrideCheckedFor.push(uid);
+        const err = new Error('Enclave subscription required.') as Error & { code?: string };
+        err.code = 'permission-denied';
+        throw err;
+      },
+    };
+    await expectHttpsError(
+      () =>
+        runRebuildProviderDailyRollups(
+          makeCallableRequest<unknown>('alice', {}, { admin: true }),
+          deps,
+        ),
+      'permission-denied',
+      'Enclave subscription required.',
+    );
+    expect(overrideCheckedFor).to.deep.equal(['alice']);
   });
 });

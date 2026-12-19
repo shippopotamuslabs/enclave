@@ -171,7 +171,10 @@ export async function requireGuardedCaller(
 
 /** Structural Gen2 callable request shape (auth/app only); avoids a v2 type import here. */
 export interface GuardedCallableV2Request {
-    auth?: { uid: string } | null;
+    auth?: {
+        uid: string;
+        token?: { admin?: unknown } & Record<string, unknown>;
+    } | null;
     app?: unknown;
 }
 

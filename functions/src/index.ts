@@ -8,8 +8,8 @@ export { otelProxy } from './telemetry/otelProxy';
 export {
     handleSyncEntityWrite,
     handleSyncEntityWriteTrigger,
-    backfillSyncFeedCallable,
 } from './syncEventFeed';
+export { backfillSyncFeedCallable } from './syncBackfillCallable';
 export { stripeWebhook } from './billing/stripeWebhook';
 export { createCheckoutSession, createPortalSession } from './billing/checkoutSessions';
 export { resolveGemmaDownloadUrl } from './models/gemmaDownloadUrl';

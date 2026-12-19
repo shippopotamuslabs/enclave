@@ -1,11 +1,6 @@
 import * as functions from 'firebase-functions/v1';
 import * as admin from 'firebase-admin';
 import { randomUUID } from 'node:crypto';
-import { assertUserEntitled } from './entitlement/assertEntitled';
-import {
-    BACKFILL_SYNC_FEED_RATE_LIMIT,
-    requireGuardedCaller,
-} from './security/callableGuard';
 
 export interface SyncEntityWriteInput {
     uid: string;
@@ -977,13 +972,3 @@ export async function runProductionBackfillSyncFeed(
         throw error;
     }
 }
-
-export const backfillSyncFeedCallable = functions.https.onCall(async (data, context) => {
-    const uid = await requireGuardedCaller(context, {
-        unauthenticatedMessage: 'User must be logged in.',
-        beforeRateLimit: (callerUid) => assertUserEntitled(callerUid),
-        rateLimitPolicy: BACKFILL_SYNC_FEED_RATE_LIMIT,
-    });
-    const migrationOnly = data?.migrationOnly === true;
-    return runProductionBackfillSyncFeed(admin.firestore(), uid, { migrationOnly });
-});

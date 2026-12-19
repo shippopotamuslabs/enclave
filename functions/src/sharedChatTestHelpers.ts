@@ -7,10 +7,14 @@ export const VALID_PAYLOAD = Buffer.from('encrypted-chat-payload').toString('bas
 export const VALID_IV = Buffer.alloc(12, 7).toString('base64');
 export const VALID_SALT = Buffer.alloc(16, 3).toString('base64');
 
-export function makeCallableRequest<T>(uid: string | null, data: unknown): CallableRequest<T> {
+export function makeCallableRequest<T>(
+    uid: string | null,
+    data: unknown,
+    token: Record<string, unknown> = {},
+): CallableRequest<T> {
     return {
         data,
-        auth: uid === null ? undefined : { uid, token: {} },
+        auth: uid === null ? undefined : { uid, token },
         rawRequest: {},
     } as unknown as CallableRequest<T>;
 }
