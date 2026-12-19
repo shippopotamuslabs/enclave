@@ -89,16 +89,6 @@ function requireHfTokenValue(raw: string): string {
 }
 
 /**
- * Reads the server-held Hugging Face token from the environment.
- * Fails closed: without a token no signed URL is produced.
- * Kept as a pure helper for tests; the Gen 2 wrapper reads the
- * `defineSecret('HF_TOKEN')` value at call time instead of `process.env`.
- */
-export function readHfToken(env: NodeJS.ProcessEnv = process.env): string {
-    return requireHfTokenValue(env.HF_TOKEN ?? '');
-}
-
-/**
  * Extracts the expiry stamped on HF's CDN signed URL: its `Expires` query
  * param is epoch seconds (observed TTL ~1h from mint). Falls back to
  * now + fallback TTL when the param is absent or unparseable.
@@ -212,19 +202,6 @@ export class HttpsGemmaSignedUrlResolver implements GemmaSignedUrlResolver {
     }
 }
 
-type ResolverFactory = () => GemmaSignedUrlResolver;
-
-let resolverFactory: ResolverFactory = () => new HttpsGemmaSignedUrlResolver();
-
-/** Test seam: swap the resolver constructed by the callable wrapper. */
-export function setGemmaSignedUrlResolverFactory(factory: ResolverFactory): void {
-    resolverFactory = factory;
-}
-
-export function resetGemmaSignedUrlResolverFactory(): void {
-    resolverFactory = () => new HttpsGemmaSignedUrlResolver();
-}
-
 export const hfToken = defineSecret('HF_TOKEN');
 
 export const gemmaDownloadCallOptions = {
@@ -246,7 +223,7 @@ export interface ResolveGemmaDownloadUrlCallableDeps {
 
 function defaultResolveGemmaDownloadUrlDeps(): ResolveGemmaDownloadUrlCallableDeps {
     return {
-        resolver: resolverFactory(),
+        resolver: new HttpsGemmaSignedUrlResolver(),
         token: hfToken.value(),
         nowMs: Date.now(),
         assertEntitled: assertUserEntitled,

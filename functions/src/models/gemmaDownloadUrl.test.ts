@@ -1,13 +1,12 @@
 import { expect } from 'chai';
 import 'mocha';
-import type { CallableRequest } from 'firebase-functions/v2/https';
 import { CORE_FUNCTIONS_SERVICE_ACCOUNT } from '../coreFunctionsRuntime';
 import {
     InMemoryCallableRateLimiter,
     resetCallableRateLimiterFactory,
     setCallableRateLimiterFactory,
 } from '../security/callableGuard';
-import { expectHttpsError } from '../sharedChatTestHelpers';
+import { expectHttpsError, makeCallableRequest } from '../sharedChatTestHelpers';
 import {
     GEMMA_DOWNLOAD_FALLBACK_TTL_MILLIS,
     GEMMA_HF_REPO,
@@ -16,8 +15,6 @@ import {
     handleResolveGemmaDownloadUrl,
     hfToken,
     parseSignedUrlExpiryMillis,
-    readHfToken,
-    resetGemmaSignedUrlResolverFactory,
     resolveGemmaDownloadUrl,
     ResolveGemmaDownloadUrlCallableDeps,
     ResolveGemmaDownloadUrlRequest,
@@ -61,34 +58,6 @@ function makeDeps(
     return { deps, calls };
 }
 
-function makeRequest(
-    uid: string | null,
-    data: unknown = { fileName: GEMMA_FILE },
-): CallableRequest<ResolveGemmaDownloadUrlRequest> {
-    return {
-        data,
-        auth: uid === null ? undefined : { uid, token: {} },
-        rawRequest: {},
-    } as unknown as CallableRequest<ResolveGemmaDownloadUrlRequest>;
-}
-
-async function expectCode(
-    call: () => Promise<unknown>,
-    code: string,
-    message?: string,
-): Promise<void> {
-    try {
-        await call();
-        expect.fail('Should have thrown');
-    } catch (e: unknown) {
-        const error = e as { code?: string; message?: string };
-        expect(error.code).to.equal(code);
-        if (message !== undefined) {
-            expect(error.message).to.equal(message);
-        }
-    }
-}
-
 describe('validateGemmaFileName', () => {
     it('accepts the allowlisted Gemma file', () => {
         expect(validateGemmaFileName(GEMMA_FILE)).to.equal(GEMMA_FILE);
@@ -96,7 +65,7 @@ describe('validateGemmaFileName', () => {
 
     it('rejects empty, missing, and non-string file names', async () => {
         for (const bad of [undefined, null, '', 42, {}]) {
-            await expectCode(async () => validateGemmaFileName(bad), 'invalid-argument');
+            await expectHttpsError(async () => validateGemmaFileName(bad), 'invalid-argument');
         }
     });
 
@@ -109,22 +78,8 @@ describe('validateGemmaFileName', () => {
             'chat_title_generator/tokenizer.json',
             'gemma-4-E4B-it.litertlm.bak',
         ]) {
-            await expectCode(async () => validateGemmaFileName(bad), 'invalid-argument');
+            await expectHttpsError(async () => validateGemmaFileName(bad), 'invalid-argument');
         }
-    });
-});
-
-describe('readHfToken', () => {
-    it('returns the trimmed token when configured', () => {
-        expect(readHfToken({ HF_TOKEN: '  tok  ' } as NodeJS.ProcessEnv)).to.equal('tok');
-    });
-
-    it('throws failed-precondition when the token is missing or blank', async () => {
-        await expectCode(async () => readHfToken({} as NodeJS.ProcessEnv), 'failed-precondition');
-        await expectCode(
-            async () => readHfToken({ HF_TOKEN: '   ' } as NodeJS.ProcessEnv),
-            'failed-precondition',
-        );
     });
 });
 
@@ -179,7 +134,6 @@ describe('resolveGemmaDownloadUrl callable boundary (Gen 2, ENC-1036 slice 2)', 
 
     afterEach(() => {
         resetCallableRateLimiterFactory();
-        resetGemmaSignedUrlResolverFactory();
     });
 
     it('pins the core service account, region, and HF_TOKEN secret in the callable options', () => {
@@ -198,7 +152,11 @@ describe('resolveGemmaDownloadUrl callable boundary (Gen 2, ENC-1036 slice 2)', 
     it('rejects unauthenticated callers', async () => {
         const { deps, calls } = makeDeps();
         await expectHttpsError(
-            () => runResolveGemmaDownloadUrl(makeRequest(null), deps),
+            () =>
+                runResolveGemmaDownloadUrl(
+                    makeCallableRequest<ResolveGemmaDownloadUrlRequest>(null, { fileName: GEMMA_FILE }),
+                    deps,
+                ),
             'unauthenticated',
             'User must be logged in to download models.',
         );
@@ -216,7 +174,11 @@ describe('resolveGemmaDownloadUrl callable boundary (Gen 2, ENC-1036 slice 2)', 
             },
         });
         await expectHttpsError(
-            () => runResolveGemmaDownloadUrl(makeRequest('alice'), deps),
+            () =>
+                runResolveGemmaDownloadUrl(
+                    makeCallableRequest<ResolveGemmaDownloadUrlRequest>('alice', { fileName: GEMMA_FILE }),
+                    deps,
+                ),
             'permission-denied',
             'Enclave subscription required.',
         );
@@ -230,7 +192,10 @@ describe('resolveGemmaDownloadUrl callable boundary (Gen 2, ENC-1036 slice 2)', 
                 entitledFor.push(uid);
             },
         });
-        const result = await runResolveGemmaDownloadUrl(makeRequest('alice'), deps);
+        const result = await runResolveGemmaDownloadUrl(
+            makeCallableRequest<ResolveGemmaDownloadUrlRequest>('alice', { fileName: GEMMA_FILE }),
+            deps,
+        );
         expect(result.url).to.equal(FAKE_URL);
         expect(result.expiresAtMillis).to.equal(1796843902 * 1000);
         expect(JSON.stringify(result)).to.not.contain(FAKE_TOKEN);
@@ -245,7 +210,7 @@ describe('resolveGemmaDownloadUrl callable boundary (Gen 2, ENC-1036 slice 2)', 
         await expectHttpsError(
             () =>
                 runResolveGemmaDownloadUrl(
-                    makeRequest('alice', { fileName: 'model_q4.onnx' }),
+                    makeCallableRequest<ResolveGemmaDownloadUrlRequest>('alice', { fileName: 'model_q4.onnx' }),
                     deps,
                 ),
             'invalid-argument',
@@ -254,9 +219,13 @@ describe('resolveGemmaDownloadUrl callable boundary (Gen 2, ENC-1036 slice 2)', 
     });
 
     it('throws failed-precondition when HF_TOKEN is not configured', async () => {
-        const { deps, calls } = makeDeps({ token: '' });
+        const { deps, calls } = makeDeps({ token: '   ' });
         await expectHttpsError(
-            () => runResolveGemmaDownloadUrl(makeRequest('alice'), deps),
+            () =>
+                runResolveGemmaDownloadUrl(
+                    makeCallableRequest<ResolveGemmaDownloadUrlRequest>('alice', { fileName: GEMMA_FILE }),
+                    deps,
+                ),
             'failed-precondition',
             'Model downloads are not configured.',
         );
