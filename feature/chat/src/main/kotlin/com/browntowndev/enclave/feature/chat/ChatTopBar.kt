@@ -17,7 +17,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,16 +35,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-
-/**
- * Presentation model for the deterministic coding environment entry in the chat
- * top bar overflow menu (ENC-815). Null keeps general chats free of coding chrome.
- */
-@Immutable
-data class CodingEnvironmentMenuUi(
-    val activeEnvironment: String? = null,
-    val onClick: () -> Unit = {},
-)
 
 @Composable
 fun ChatTopBar(
