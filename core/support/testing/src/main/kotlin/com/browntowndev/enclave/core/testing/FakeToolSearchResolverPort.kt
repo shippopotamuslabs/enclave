@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.ToolSearchResolverPort
-import com.browntowndev.enclave.core.toolsearch.ToolSearchResolverCore
+import com.browntowndev.enclave.core.infrastructure.toolsearch.ToolSearchResolverCore
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
@@ -11,19 +11,19 @@ import com.browntowndev.enclave.domain.model.inference.ToolSearchResult
 
 /**
  * [ToolSearchResolverPort] fake (ENC-694). Delegates to the production
- * [ToolSearchResolverCore] (`:core:support:toolsearch`), the same logic
- * `ToolSearchResolverImpl` runs, so host-loop integration tests in modules
+ * [ToolSearchResolverCore] (`:core:infrastructure:toolsearch`), the class
+ * bound directly as the production port, so host-loop integration tests in modules
  * that cannot depend on :core:infrastructure:data exercise real BM25/
  * embedding ranking and the byte-identical wire format (ENC-792; the fake
  * previously ran a simplified exact-name-only copy that had diverged from
  * production in ranking, scores, limit handling, embedding fallback, and
  * LiteRT strategy filtering). Production behavior is pinned by
- * `ToolSearchResolverImplTest` and `FakeToolSearchResolverPortParityTest`
+ * `ToolSearchResolverCoreTest` and `FakeToolSearchResolverPortParityTest`
  * in :core:infrastructure:data. Seed [resultOverride] to script an exact
  * result, or [failure] to throw. Records every queried capability text.
  */
 class FakeToolSearchResolverPort(
-    private val delegate: ToolSearchResolverPort = ToolSearchResolverCore(),
+    private val delegate: ToolSearchResolverCore = ToolSearchResolverCore(),
 ) : ToolSearchResolverPort {
     val queries = mutableListOf<String>()
 

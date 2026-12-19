@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.core.toolsearch
+package com.browntowndev.enclave.core.infrastructure.toolsearch
 
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.ToolSearchResolverPort
@@ -12,6 +12,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolSearchMatch
 import com.browntowndev.enclave.domain.model.inference.ToolSearchResult
 import com.browntowndev.enclave.domain.model.inference.ToolSearchThresholds
 import com.browntowndev.enclave.domain.search.ToolCosineSimilarity
+import javax.inject.Inject
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -28,17 +29,19 @@ import kotlinx.serialization.json.put
  * `tool_discovery_tool` result JSON rendering (status/query/matches/
  * activated/already-active/tools and the empty-query error payload).
  *
- * It lives in `:core:support:toolsearch` so both the production adapter
- * (`ToolSearchResolverImpl` in `:core:infrastructure:data`, a thin Hilt
- * delegate) and the test fake (`FakeToolSearchResolverPort` in
- * `:core:support:testing`) run this exact logic instead of maintaining
- * copies; the support module is the only home both consumers may depend
- * on (the fake's consumers cannot depend on `:core:infrastructure:data`).
- * Rendering stays byte-identical to the former data-layer implementation;
- * `ToolSearchResolverImplTest` in `:core:infrastructure:data` pins the
- * exact payload strings.
+ * It lives in `:core:infrastructure:toolsearch`, a leaf infrastructure
+ * module, and is bound directly to [ToolSearchResolverPort] by
+ * `DataToolingRepositoryModule` in `:core:infrastructure:data` (no
+ * pass-through adapter). The test fake (`FakeToolSearchResolverPort` in
+ * `:core:support:testing`) delegates to this same class, typed as the
+ * concrete core, so the fake cannot drift from production or have its
+ * delegate substituted away. Rendering stays byte-identical to the former
+ * data-layer implementation; `ToolSearchResolverCoreTest` in
+ * `:core:infrastructure:data` pins the exact payload strings.
  */
-class ToolSearchResolverCore : ToolSearchResolverPort {
+class ToolSearchResolverCore
+    @Inject
+    constructor() : ToolSearchResolverPort {
     override suspend fun resolve(
         query: String,
         limit: Int,

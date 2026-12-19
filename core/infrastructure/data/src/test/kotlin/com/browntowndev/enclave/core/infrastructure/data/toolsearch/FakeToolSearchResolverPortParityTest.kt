@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.toolsearch
 
+import com.browntowndev.enclave.core.infrastructure.toolsearch.ToolSearchResolverCore
+
 import com.browntowndev.enclave.application.usecase.chat.ToolSearchTestFixtures
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
@@ -21,7 +23,7 @@ import org.junit.jupiter.api.Test
  * strategy filtering; these cases pin the production behavior for both.
  */
 class FakeToolSearchResolverPortParityTest {
-    private val production = ToolSearchResolverImpl()
+    private val production = ToolSearchResolverCore()
     private val fake = FakeToolSearchResolverPort()
 
     private suspend fun assertParity(

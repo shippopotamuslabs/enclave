@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.toolsearch
 
+import com.browntowndev.enclave.core.infrastructure.toolsearch.ToolSearchResolverCore
+
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.usecase.chat.ToolSearchTestFixtures
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -19,15 +21,15 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 
 /**
- * Characterization pins for [ToolSearchResolverImpl] behavior the existing
+ * Characterization pins for [ToolSearchResolverCore] behavior the existing
  * suite is silent on (ENC-792 slice 5b). Written before the resolver core
- * was extracted to `:core:support:toolsearch` and shared with
+ * was extracted to `:core:infrastructure:toolsearch` and shared with
  * `FakeToolSearchResolverPort`; they must stay green across that move so
  * the shared path keeps production semantics.
  */
 @Tag("characterization")
 class ToolSearchResolverCharacterizationTest {
-    private val resolver = ToolSearchResolverImpl()
+    private val resolver = ToolSearchResolverCore()
 
     private suspend fun resolve(
         query: String,

@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test
 
 /**
  * ENC-396 discovery battery: fixed capability queries through the real
- * ToolSearchResolverImpl over a coding-family catalog built from the actual
+ * ToolSearchResolverCore over a coding-family catalog built from the actual
  * ToolDefinition descriptions (the same entries the preparer ships). Every
  * query must activate its expected tool at the shipped thresholds
  * (TAU_BM25 1.5 / TAU_EMBED 0.55, domain ToolSearchThresholds) — a threshold

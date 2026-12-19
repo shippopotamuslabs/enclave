@@ -53,7 +53,7 @@ class SearchToolsHostCoordinatorTest {
                 ToolSessionActivationRegistry(monotonicToolActivation = monotonic)
             registry.seedTurn(listOf(ToolDefinition.SEARCH_TOOLS.name))
             // Scripted resolver result: search behavior itself is pinned by
-            // ToolSearchResolverImplTest in :core:infrastructure:data (ENC-694).
+            // ToolSearchResolverCoreTest in :core:infrastructure:data (ENC-694).
             val toolSearchResolver =
                 FakeToolSearchResolverPort().apply {
                     resultOverride =

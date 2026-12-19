@@ -66,10 +66,10 @@ include(":core:infrastructure:inference")
 include(":core:infrastructure:agent")
 include(":core:infrastructure:docgen")
 include(":core:infrastructure:logging")
+include(":core:infrastructure:toolsearch")
 include(":core:presentation:ui")
 include(":core:support:testing")
 include(":core:support:notifications")
-include(":core:support:toolsearch")
 include(":detekt-rules")
 
 // Feature modules

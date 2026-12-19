@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.browntowndev.enclave.core.toolsearch"
+    namespace = "com.browntowndev.enclave.core.infrastructure.toolsearch"
     compileSdk = 37
     compileSdkMinor = 2
 
@@ -27,6 +27,7 @@ android {
 dependencies {
     implementation(project(":core:domain"))
     implementation(project(":core:application"))
+    api(libs.javax.inject)
     implementation(libs.kotlinx.serialization.json)
 
     testImplementation(libs.junit.jupiter)
