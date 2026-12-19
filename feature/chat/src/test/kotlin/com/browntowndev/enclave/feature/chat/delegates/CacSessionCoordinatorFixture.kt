@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
-import com.browntowndev.enclave.application.port.inference.DenyProviderAuthPromptPort
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
@@ -11,8 +10,6 @@ import com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacProgressPollingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase
-import com.browntowndev.enclave.application.usecase.inference.ObserveProviderAuthPromptUseCase
-import com.browntowndev.enclave.application.usecase.inference.ResolveProviderAuthPromptUseCase
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
 import com.browntowndev.enclave.core.testing.FakeCacConnectionTesterPort
 import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
@@ -60,8 +57,6 @@ class CacSessionCoordinatorFixture {
             listCacEnvironmentsUseCase = ListCacEnvironmentsUseCase(testerPort),
             getGitHubConnectionUseCase = GetGitHubConnectionUseCase(gitHubPort),
             getGitHubConnectUrlUseCase = GetGitHubConnectUrlUseCase(gitHubPort),
-            observeProviderAuthPromptUseCase = ObserveProviderAuthPromptUseCase(DenyProviderAuthPromptPort),
-            resolveProviderAuthPromptUseCase = ResolveProviderAuthPromptUseCase(DenyProviderAuthPromptPort),
             stopIdleCacSessionsUseCase =
                 StopIdleCacSessionsUseCase(lifecyclePort, sessionPort, bindingStore, settingsPort, SystemClock()),
             startCacProgressPollingUseCase = StartCacProgressPollingUseCase(starterPort),
