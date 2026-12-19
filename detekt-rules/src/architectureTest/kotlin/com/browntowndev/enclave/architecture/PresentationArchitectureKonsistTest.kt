@@ -810,7 +810,7 @@ class PresentationArchitectureKonsistTest {
                         "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/CacConfigureScreen.kt:CacConfigureRoute(()->Unit,SettingsViewModel)",
                         "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/MediaConfigureScreen.kt:MediaConfigureRoute(()->Unit,SettingsViewModel)",
                         "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/ModelConfigurationScreen.kt:ModelConfigurationRoute(()->Unit,SettingsViewModel)",
-                        "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/SettingsRoute.kt:SettingsRoute(()->Unit,()->Unit,(ModelTypeUi)->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,(()->Unit)?,SettingsViewModel)",
+                        "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/SettingsRoute.kt:SettingsRoute(()->Unit,()->Unit,(ModelTypeUi)->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,(()->Unit)?,SettingsViewModel,GitHubConnectionViewModel)",
                     ),
                 // Single Chat screen + its ChatNavGraph host/shared wrappers
                 "com.browntowndev.enclave.feature.chat.ChatViewModel" to

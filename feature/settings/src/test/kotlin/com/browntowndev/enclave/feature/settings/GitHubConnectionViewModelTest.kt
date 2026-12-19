@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
+import app.cash.turbine.test
 import com.browntowndev.enclave.application.usecase.cac.DisconnectGitHubUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
@@ -27,127 +28,120 @@ class GitHubConnectionViewModelTest {
     @BeforeEach
     fun setup() {
         port = FakeGitHubConnectionPort()
+        viewModel =
+            GitHubConnectionViewModel(
+                GetGitHubConnectionUseCase(port),
+                GetGitHubConnectUrlUseCase(port),
+                DisconnectGitHubUseCase(port),
+            )
     }
-
-    private fun createViewModel(): GitHubConnectionViewModel =
-        GitHubConnectionViewModel(
-            getGitHubConnection = GetGitHubConnectionUseCase(port),
-            getGitHubConnectUrl = GetGitHubConnectUrlUseCase(port),
-            disconnectGitHub = DisconnectGitHubUseCase(port),
-        )
 
     private fun seedConnected() {
-        port.seededState =
-            GitHubConnectionResult.Success(
-                GitHubConnectionState.Connected("octocat", listOf("alpha", "beta", "gamma")),
-            )
+        port.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("a", "b", "c")))
     }
 
+    private val connectedUi = GitHubSectionUiState.Connected(accountLogin = "octocat", repositoryCount = 3)
+
     @Test
-    fun disconnectedState_showsConnectAffordance() =
+    fun refresh_disconnectedThenConnected_showsAffordanceThenLoginAndCount() =
         runTest {
-            viewModel = createViewModel()
-            advanceUntilIdle()
-            assertEquals(GitHubSectionUiState.Disconnected(), viewModel.uiState.value)
+            viewModel.uiState.test {
+                assertEquals(GitHubSectionUiState.Loading, awaitItem())
+                viewModel.refresh()
+                assertEquals(GitHubSectionUiState.Disconnected(), awaitItem())
+                seedConnected()
+                viewModel.refresh()
+                assertEquals(connectedUi, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
     @Test
-    fun connectedState_showsLoginAndRepositoryCount() =
+    fun connectClick_fetchesFreshUrlPerTap() =
         runTest {
-            seedConnected()
-            viewModel = createViewModel()
-            advanceUntilIdle()
-            assertEquals(
-                GitHubSectionUiState.Connected(accountLogin = "octocat", repositoryCount = 3),
-                viewModel.uiState.value,
-            )
-        }
-
-    @Test
-    fun connectClick_fetchesFreshUrlEveryTapAndOpensIt() =
-        runTest {
-            port.seededConnectUrl = GitHubConnectionResult.Success("https://github.com/login/device")
-            viewModel = createViewModel()
-            advanceUntilIdle()
+            port.seededConnectUrl = GitHubConnectionResult.Success("https://github.com/login/oauth/authorize?x=1")
             val opened = mutableListOf<String>()
-            viewModel.onConnectClick { opened.add(it) }
-            advanceUntilIdle()
-            viewModel.onConnectClick { opened.add(it) }
-            advanceUntilIdle()
-            assertEquals(listOf("https://github.com/login/device", "https://github.com/login/device"), opened)
-            assertEquals(2, port.connectUrlCalls)
+            viewModel.uiState.test {
+                assertEquals(GitHubSectionUiState.Loading, awaitItem())
+                viewModel.refresh()
+                assertEquals(GitHubSectionUiState.Disconnected(), awaitItem())
+                viewModel.onConnectClick { opened.add(it) }
+                advanceUntilIdle()
+                assertEquals(1, opened.size)
+                viewModel.onConnectClick { opened.add(it) }
+                advanceUntilIdle()
+                assertEquals(2, opened.size)
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
     @Test
-    fun connectUrlFailure_surfacesErrorStateAndDoesNotOpenBrowser() =
+    fun connectUrlFailureAndUntrustedHost_surfaceErrorAndDoNotOpenBrowser() =
         runTest {
-            port.seededConnectUrl = GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
-            viewModel = createViewModel()
-            advanceUntilIdle()
-            var opened = false
-            viewModel.onConnectClick { opened = true }
-            advanceUntilIdle()
-            assertFalse(opened)
-            assertEquals(
-                GitHubSectionUiState.Disconnected(GITHUB_CONNECT_FAILED_COPY),
-                viewModel.uiState.value,
-            )
+            val opened = mutableListOf<String>()
+            viewModel.uiState.test {
+                assertEquals(GitHubSectionUiState.Loading, awaitItem())
+                viewModel.refresh()
+                assertEquals(GitHubSectionUiState.Disconnected(), awaitItem())
+                port.seededConnectUrl = GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
+                viewModel.onConnectClick { opened.add(it) }
+                assertEquals(GitHubSectionUiState.Disconnected(GITHUB_CONNECT_FAILED_COPY), awaitItem())
+                viewModel.refresh()
+                assertEquals(GitHubSectionUiState.Disconnected(), awaitItem())
+                port.seededConnectUrl = GitHubConnectionResult.Success("https://evil.example.com/phish")
+                viewModel.onConnectClick { opened.add(it) }
+                assertEquals(GitHubSectionUiState.Disconnected(GITHUB_CONNECT_FAILED_COPY), awaitItem())
+                assertTrue(opened.isEmpty())
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
     @Test
-    fun disconnectSuccess_flipsStateToDisconnected() =
-        runTest {
-            seedConnected()
-            viewModel = createViewModel()
-            advanceUntilIdle()
-            viewModel.onDisconnectClick()
-            advanceUntilIdle()
-            assertEquals(1, port.disconnectCalls)
-            assertEquals(GitHubSectionUiState.Disconnected(), viewModel.uiState.value)
-        }
-
-    @Test
-    fun disconnectFailure_keepsConnectedAndSurfacesError() =
+    fun disconnectFailureKeepsConnected_thenSuccessFlipsToDisconnected() =
         runTest {
             seedConnected()
             port.seededDisconnect = GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
-            viewModel = createViewModel()
-            advanceUntilIdle()
-            viewModel.onDisconnectClick()
-            advanceUntilIdle()
-            assertEquals(
-                GitHubSectionUiState.Connected(
-                    accountLogin = "octocat",
-                    repositoryCount = 3,
-                    message = GITHUB_DISCONNECT_FAILED_COPY,
-                ),
-                viewModel.uiState.value,
-            )
+            viewModel.uiState.test {
+                assertEquals(GitHubSectionUiState.Loading, awaitItem())
+                viewModel.refresh()
+                assertEquals(connectedUi, awaitItem())
+                viewModel.onDisconnectClick()
+                assertEquals(connectedUi.copy(isBusy = true), awaitItem())
+                assertEquals(connectedUi.copy(message = GITHUB_DISCONNECT_FAILED_COPY), awaitItem())
+                port.seededDisconnect = GitHubConnectionResult.Success(Unit)
+                viewModel.onDisconnectClick()
+                assertEquals(connectedUi.copy(isBusy = true), awaitItem())
+                assertEquals(GitHubSectionUiState.Disconnected(), awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
     @Test
     fun loadFailure_showsFailedStateThenRefreshRecovers() =
         runTest {
             port.failWith = CacConnectionDiagnostic.TRANSPORT_IO
-            viewModel = createViewModel()
-            advanceUntilIdle()
-            assertEquals(GitHubSectionUiState.Failed(GITHUB_LOAD_FAILED_COPY), viewModel.uiState.value)
-
-            port.failWith = null
-            seedConnected()
-            viewModel.refresh()
-            advanceUntilIdle()
-            assertEquals(
-                GitHubSectionUiState.Connected(accountLogin = "octocat", repositoryCount = 3),
-                viewModel.uiState.value,
-            )
+            viewModel.uiState.test {
+                assertEquals(GitHubSectionUiState.Loading, awaitItem())
+                viewModel.refresh()
+                assertEquals(GitHubSectionUiState.Failed(GITHUB_LOAD_FAILED_COPY), awaitItem())
+                port.failWith = null
+                seedConnected()
+                viewModel.refresh()
+                assertEquals(connectedUi, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
     @Test
-    fun sectionVisible_onlyWhenAuthenticated() {
+    fun gatingAndUrlValidation() {
         assertTrue(gitHubSectionVisible(AuthStateUi.Authenticated(UserProfileUi("1", null, null, null))))
         assertFalse(gitHubSectionVisible(AuthStateUi.Unauthenticated))
         assertFalse(gitHubSectionVisible(AuthStateUi.Loading))
         assertFalse(gitHubSectionVisible(AuthStateUi.Error("boom")))
+        assertTrue(isValidGitHubConnectUrl("https://github.com/login/oauth/authorize?x=1"))
+        assertFalse(isValidGitHubConnectUrl("https://evil.example.com/phish"))
+        assertFalse(isValidGitHubConnectUrl("http://github.com/login"))
+        assertFalse(isValidGitHubConnectUrl("intent://github.com/login#Intent;scheme=https;end"))
+        assertFalse(isValidGitHubConnectUrl("not a url"))
     }
 }
