@@ -10,7 +10,7 @@ import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
-import com.browntowndev.enclave.feature.chat.RepoPickerUiState
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -408,7 +408,7 @@ class CacSessionCoordinatorTest {
             runCurrent()
             coordinator.openChooser(backgroundScope)
             runCurrent()
-            assertEquals(RepoPickerUiState.Ready(listOf("a/one", "cac-live-test")), coordinator.uiState.value.chooser?.repoPicker)
+            assertEquals(GitHubRepoPickerUiState.Ready(listOf("a/one", "cac-live-test")), coordinator.uiState.value.chooser?.repoPicker)
             assertEquals("cac-live-test", coordinator.uiState.value.chooser?.project)
             coordinator.onRepositorySelected("a/one")
             coordinator.requestStart()
@@ -425,7 +425,7 @@ class CacSessionCoordinatorTest {
             runCurrent()
             coordinator.openChooser(backgroundScope)
             runCurrent()
-            assertEquals(RepoPickerUiState.Disconnected, coordinator.uiState.value.chooser?.repoPicker)
+            assertEquals(GitHubRepoPickerUiState.Disconnected(), coordinator.uiState.value.chooser?.repoPicker)
             coordinator.requestStart()
             assertEquals(null, coordinator.uiState.value.pendingStartConfirm)
             coordinator.onProjectChange("")
@@ -434,16 +434,16 @@ class CacSessionCoordinatorTest {
             gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", emptyList()))
             coordinator.onRepoRetry(backgroundScope)
             runCurrent()
-            assertEquals(RepoPickerUiState.Empty, coordinator.uiState.value.chooser?.repoPicker)
+            assertEquals(GitHubRepoPickerUiState.Empty, coordinator.uiState.value.chooser?.repoPicker)
             gitHubPort.failWith = CacConnectionDiagnostic.TRANSPORT_IO
             coordinator.onRepoRetry(backgroundScope)
             runCurrent()
-            assertEquals(RepoPickerUiState.Failed, coordinator.uiState.value.chooser?.repoPicker)
+            assertEquals(GitHubRepoPickerUiState.Failed(), coordinator.uiState.value.chooser?.repoPicker)
             gitHubPort.failWith = null
             gitHubPort.seededState = GitHubConnectionResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
             coordinator.onRepoRetry(backgroundScope)
             runCurrent()
-            assertEquals(RepoPickerUiState.Hidden, coordinator.uiState.value.chooser?.repoPicker)
+            assertEquals(GitHubRepoPickerUiState.Hidden, coordinator.uiState.value.chooser?.repoPicker)
             coordinator.onProjectChange("free/text")
             coordinator.requestStart()
             assertEquals("free/text", coordinator.uiState.value.pendingStartConfirm?.project)
@@ -462,6 +462,6 @@ class CacSessionCoordinatorTest {
             gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("new/one")))
             coordinator.onRepoRetry(backgroundScope)
             runCurrent()
-            assertEquals(RepoPickerUiState.Ready(listOf("new/one")), coordinator.uiState.value.chooser?.repoPicker)
+            assertEquals(GitHubRepoPickerUiState.Ready(listOf("new/one")), coordinator.uiState.value.chooser?.repoPicker)
         }
 }

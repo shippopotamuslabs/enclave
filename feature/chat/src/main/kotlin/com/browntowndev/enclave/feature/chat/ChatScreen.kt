@@ -262,10 +262,7 @@ fun ChatScreen(
                     onProjectChange = cacSessionActions.onChooserProjectChange,
                     onStartClick = cacSessionActions.onChooserStartClick,
                     onDismiss = cacSessionActions.onChooserDismiss,
-                    onRepositorySelected = cacSessionActions.onChooserRepositorySelected,
-                    onRepoRetry = cacSessionActions.onChooserRepoRetry,
-                    onRepoConnect = cacSessionActions.onChooserRepoConnect,
-                    onRepoOpenInstallations = cacSessionActions.onChooserRepoOpenInstallations,
+                    repoPickerActions = cacSessionActions.repoPickerActions,
                 )
             }
 

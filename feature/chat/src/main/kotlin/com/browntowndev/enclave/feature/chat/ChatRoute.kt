@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.feature.chat
 
-import android.content.ActivityNotFoundException
-import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,9 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.browntowndev.enclave.core.ui.cac.GITHUB_INSTALLATIONS_URL
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
+import com.browntowndev.enclave.core.ui.cac.openGitHubUrl
 import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackActions
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
@@ -248,22 +248,20 @@ fun ChatRoute(
                     onSessionBannerDismiss = viewModel::onCacSessionBannerDismiss,
                     onChooserEnvironmentSelected = viewModel::onCacChooserEnvironmentSelected,
                     onChooserProjectChange = viewModel::onCacChooserProjectChange,
-                    onChooserRepositorySelected = viewModel::onCacChooserRepositorySelected,
-                    onChooserRepoRetry = viewModel::onCacChooserRepoRetry,
-                    onChooserRepoConnect = { viewModel.onCacRepoConnectClick { url ->
-                        openGitHubUrl(context, url, viewModel::onCacRepoBrowserOpenFailed) } },
-                    onChooserRepoOpenInstallations = { openGitHubUrl(context, "https://github.com/settings/installations") {} },
+                    repoPickerActions =
+                        GitHubRepoPickerActions(
+                            onRepositorySelected = viewModel::onCacChooserRepositorySelected,
+                            onRetry = viewModel::onCacChooserRepoRetry,
+                            onConnect = {
+                                viewModel.onCacRepoConnectClick { url ->
+                                    openGitHubUrl(context, url, viewModel::onCacRepoBrowserOpenFailed)
+                                }
+                            },
+                            onOpenInstallations = { openGitHubUrl(context, GITHUB_INSTALLATIONS_URL) },
+                        ),
                     onChooserStartClick = viewModel::onCacStartSessionClick,
                     onChooserDismiss = viewModel::onCacChooserDismiss,
                 ),
         )
-    }
-}
-
-private fun openGitHubUrl(context: Context, url: String, onFail: (Exception) -> Unit) {
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
-    } catch (error: ActivityNotFoundException) {
-        onFail(error)
     }
 }
