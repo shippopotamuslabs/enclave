@@ -1,10 +1,13 @@
-import * as functions from 'firebase-functions/v1';
+import { defineSecret } from 'firebase-functions/params';
+import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CORE_FUNCTIONS_SERVICE_ACCOUNT } from '../coreFunctionsRuntime';
 import {
     CHECKOUT_SESSION_RATE_LIMIT,
     PORTAL_SESSION_RATE_LIMIT,
-    requireGuardedCaller,
+    requireGuardedCallerV2,
 } from '../security/callableGuard';
 import {
+    BillingRepository,
     CheckoutConfig,
     createFirestoreBillingRepository,
     createStripeClient,
@@ -14,9 +17,8 @@ import {
     handleCreateCheckoutSession,
     handleCreatePortalSession,
     PortalConfig,
+    StripeClient,
 } from './billing';
-
-const STRIPE_SECRET = ['STRIPE_SECRET_KEY'];
 
 function readCheckoutConfig(): CheckoutConfig {
     return {
@@ -32,43 +34,96 @@ function readPortalConfig(): PortalConfig {
     };
 }
 
-function readStripeSecretKey(): string {
-    const key = process.env.STRIPE_SECRET_KEY;
-    if (!key) {
-        throw new functions.https.HttpsError(
+function requireStripeSecretKeyValue(raw: string): string {
+    if (!raw) {
+        throw new HttpsError(
             'failed-precondition',
             'Stripe is not configured.',
         );
     }
-    return key;
+    return raw;
 }
 
-export const createCheckoutSession = functions
-    .runWith({ secrets: STRIPE_SECRET })
-    .https.onCall(async (_data, context) => {
-        const uid = await requireGuardedCaller(context, {
-            unauthenticatedMessage: 'User must be logged in to start checkout.',
-            rateLimitPolicy: CHECKOUT_SESSION_RATE_LIMIT,
-        });
-        return handleCreateCheckoutSession(
-            uid,
-            createFirestoreBillingRepository(),
-            createStripeClient(readStripeSecretKey()),
-            readCheckoutConfig(),
-        );
-    });
+export const stripeSecretKey = defineSecret('STRIPE_SECRET_KEY');
 
-export const createPortalSession = functions
-    .runWith({ secrets: STRIPE_SECRET })
-    .https.onCall(async (_data, context) => {
-        const uid = await requireGuardedCaller(context, {
-            unauthenticatedMessage: 'User must be logged in to manage billing.',
-            rateLimitPolicy: PORTAL_SESSION_RATE_LIMIT,
-        });
-        return handleCreatePortalSession(
-            uid,
-            createFirestoreBillingRepository(),
-            createStripeClient(readStripeSecretKey()),
-            readPortalConfig(),
-        );
+export const checkoutSessionsCallOptions = {
+    region: 'us-central1',
+    serviceAccount: CORE_FUNCTIONS_SERVICE_ACCOUNT,
+    secrets: [stripeSecretKey],
+};
+
+export interface CreateCheckoutSessionCallableDeps {
+    repository: BillingRepository;
+    createStripeClient: (secretKey: string) => StripeClient;
+    stripeSecretKey: string;
+    checkoutConfig: CheckoutConfig;
+}
+
+export interface CreatePortalSessionCallableDeps {
+    repository: BillingRepository;
+    createStripeClient: (secretKey: string) => StripeClient;
+    stripeSecretKey: string;
+    portalConfig: PortalConfig;
+}
+
+function defaultCreateCheckoutSessionCallableDeps(): CreateCheckoutSessionCallableDeps {
+    return {
+        repository: createFirestoreBillingRepository(),
+        createStripeClient,
+        stripeSecretKey: stripeSecretKey.value(),
+        checkoutConfig: readCheckoutConfig(),
+    };
+}
+
+function defaultCreatePortalSessionCallableDeps(): CreatePortalSessionCallableDeps {
+    return {
+        repository: createFirestoreBillingRepository(),
+        createStripeClient,
+        stripeSecretKey: stripeSecretKey.value(),
+        portalConfig: readPortalConfig(),
+    };
+}
+
+export async function runCreateCheckoutSession(
+    req: CallableRequest<unknown>,
+    deps: CreateCheckoutSessionCallableDeps,
+): Promise<{ url: string }> {
+    const uid = await requireGuardedCallerV2(req, {
+        unauthenticatedMessage: 'User must be logged in to start checkout.',
+        rateLimitPolicy: CHECKOUT_SESSION_RATE_LIMIT,
     });
+    const secretKey = requireStripeSecretKeyValue(deps.stripeSecretKey);
+    return handleCreateCheckoutSession(
+        uid,
+        deps.repository,
+        deps.createStripeClient(secretKey),
+        deps.checkoutConfig,
+    );
+}
+
+export async function runCreatePortalSession(
+    req: CallableRequest<unknown>,
+    deps: CreatePortalSessionCallableDeps,
+): Promise<{ url: string }> {
+    const uid = await requireGuardedCallerV2(req, {
+        unauthenticatedMessage: 'User must be logged in to manage billing.',
+        rateLimitPolicy: PORTAL_SESSION_RATE_LIMIT,
+    });
+    const secretKey = requireStripeSecretKeyValue(deps.stripeSecretKey);
+    return handleCreatePortalSession(
+        uid,
+        deps.repository,
+        deps.createStripeClient(secretKey),
+        deps.portalConfig,
+    );
+}
+
+export const createCheckoutSession = onCall<unknown>(
+    checkoutSessionsCallOptions,
+    (req) => runCreateCheckoutSession(req, defaultCreateCheckoutSessionCallableDeps()),
+);
+
+export const createPortalSession = onCall<unknown>(
+    checkoutSessionsCallOptions,
+    (req) => runCreatePortalSession(req, defaultCreatePortalSessionCallableDeps()),
+);
