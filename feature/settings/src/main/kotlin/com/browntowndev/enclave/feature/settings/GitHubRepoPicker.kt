@@ -1,28 +1,38 @@
 package com.browntowndev.enclave.feature.settings
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-internal fun cacRepoPickerAllowsSave(state: GitHubSectionUiState?, selectedRepository: String): Boolean =
-    when (state) {
-        null, GitHubSectionUiState.Hidden -> true
-        is GitHubSectionUiState.Connected -> selectedRepository in state.repositories
-        else -> false
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPicker as SharedGitHubRepoPicker
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerCopy
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
+import com.browntowndev.enclave.core.ui.cac.repoPickerAllowsSubmit
+
+private val SETTINGS_REPO_PICKER_COPY =
+    GitHubRepoPickerCopy(
+        loading = "Loading your repositories...",
+        failed = GITHUB_LOAD_FAILED_COPY,
+        connectPrompt = "Connect GitHub to choose a repository.",
+        connectAction = "Connect GitHub",
+        empty = "No repositories found. Add one on GitHub, then try again.",
+        manageApp = "Manage app on GitHub",
+        retry = "Retry",
+        choosePrompt = "Choose a repository to continue.",
+    )
+
+internal fun GitHubSectionUiState.toRepoPickerUiState(): GitHubRepoPickerUiState =
+    when (this) {
+        GitHubSectionUiState.Hidden -> GitHubRepoPickerUiState.Hidden
+        GitHubSectionUiState.Loading -> GitHubRepoPickerUiState.Loading
+        is GitHubSectionUiState.Failed -> GitHubRepoPickerUiState.Failed(message)
+        is GitHubSectionUiState.Disconnected -> GitHubRepoPickerUiState.Disconnected(message)
+        is GitHubSectionUiState.Connected ->
+            if (repositories.isEmpty()) GitHubRepoPickerUiState.Empty else GitHubRepoPickerUiState.Ready(repositories)
     }
+
+internal fun cacRepoPickerAllowsSave(state: GitHubSectionUiState?, selectedRepository: String): Boolean =
+    repoPickerAllowsSubmit(state?.toRepoPickerUiState(), selectedRepository)
+
 @Composable
 internal fun GitHubRepoPicker(
     state: GitHubSectionUiState,
@@ -30,38 +40,11 @@ internal fun GitHubRepoPicker(
     actions: GitHubRepoPickerActions,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        when (state) {
-            GitHubSectionUiState.Hidden -> Unit
-            GitHubSectionUiState.Loading -> Text(text = "Loading your repositories...")
-            is GitHubSectionUiState.Failed -> {
-                Text(text = state.message); EnclaveTextButton(text = "Retry", onClick = actions.onRetry)
-            }
-            is GitHubSectionUiState.Disconnected -> {
-                Text(text = "Connect GitHub to choose a repository.")
-                state.message?.let { Text(text = it, color = MaterialTheme.colorScheme.onErrorContainer) }
-                EnclaveTextButton(text = "Connect GitHub", onClick = actions.onConnect)
-            }
-            is GitHubSectionUiState.Connected ->
-                if (state.repositories.isEmpty()) {
-                    Text(text = "No repositories found. Add one on GitHub, then try again.")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        EnclaveTextButton(text = "Retry", onClick = actions.onRetry)
-                        EnclaveTextButton(text = "Manage app on GitHub", onClick = actions.onOpenInstallations)
-                    }
-                } else {
-                    state.repositories.forEach { repository ->
-                        val rowMod =
-                            Modifier.fillMaxWidth().clickable { actions.onRepositorySelected(repository) }.padding(vertical = 10.dp)
-                        Row(modifier = rowMod, verticalAlignment = Alignment.CenterVertically) {
-                            Text(text = repository, modifier = Modifier.weight(1f), color = EnclaveThemeAccessor.colors.textPrimary)
-                            if (repository == selectedRepository) Icon(Icons.Filled.CheckCircle, contentDescription = null)
-                        }
-                    }
-                    if (selectedRepository !in state.repositories) {
-                        Text(text = "Choose a repository to continue.", color = EnclaveThemeAccessor.colors.textMuted)
-                    }
-                }
-        }
-    }
+    SharedGitHubRepoPicker(
+        state = state.toRepoPickerUiState(),
+        selectedRepository = selectedRepository,
+        actions = actions,
+        copy = SETTINGS_REPO_PICKER_COPY,
+        modifier = modifier,
+    )
 }

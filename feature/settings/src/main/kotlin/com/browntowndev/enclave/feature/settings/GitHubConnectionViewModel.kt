@@ -8,6 +8,7 @@ import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
 import com.browntowndev.enclave.application.usecase.cac.DisconnectGitHubUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
+import com.browntowndev.enclave.core.ui.cac.isValidGitHubConnectUrl
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
@@ -17,7 +18,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.net.URI
 import javax.inject.Inject
 
 internal const val GITHUB_LOAD_FAILED_COPY = "Could not load your GitHub connection. Try again."
@@ -42,13 +42,6 @@ sealed interface GitHubSectionUiState {
 
 /** Signed-in gating (ENC-1017 local-only mode): the section renders only for an authenticated user. */
 internal fun gitHubSectionVisible(auth: AuthStateUi): Boolean = auth is AuthStateUi.Authenticated
-
-/** Accepts only https URLs on github.com; the server-supplied URL never reaches the browser unchecked. */
-internal fun isValidGitHubConnectUrl(url: String): Boolean {
-    val uri = runCatching { URI(url) }.getOrNull() ?: return false
-    val host = uri.host ?: return false
-    return uri.scheme == "https" && (host == "github.com" || host.endsWith(".github.com"))
-}
 
 @HiltViewModel
 class GitHubConnectionViewModel

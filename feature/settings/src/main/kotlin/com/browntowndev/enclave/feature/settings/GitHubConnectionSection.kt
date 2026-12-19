@@ -16,16 +16,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
-internal const val GITHUB_INSTALLATIONS_URL = "https://github.com/settings/installations"
-
-@Immutable
-data class GitHubRepoPickerActions(
-    val onRepositorySelected: (String) -> Unit = {},
-    val onConnect: () -> Unit = {},
-    val onRetry: () -> Unit = {},
-    val onOpenInstallations: () -> Unit = {},
-)
-
 /** Grouped GitHub section actions (ENC-1024): one holder instead of threading four callbacks. */
 @Immutable
 data class GitHubSectionActions(
