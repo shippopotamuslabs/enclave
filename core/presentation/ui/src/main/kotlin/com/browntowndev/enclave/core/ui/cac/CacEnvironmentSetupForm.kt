@@ -1,21 +1,17 @@
 package com.browntowndev.enclave.core.ui.cac
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
-import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
@@ -50,7 +46,7 @@ data class CacEnvironmentSetupFormUiState(
     val saveErrorMessage: String? = null,
 )
 
-/** Caller-supplied copy for [CacEnvironmentSetupForm]. */
+/** Caller-supplied copy for [CacEnvironmentSetupForm]. Labels resolve per enum value. */
 @Immutable
 data class CacEnvironmentSetupFormCopy(
     val title: String,
@@ -58,7 +54,7 @@ data class CacEnvironmentSetupFormCopy(
     val setupScriptLabel: String,
     val setupScriptPlaceholder: String,
     val computeLabel: String,
-    val computeOptions: List<String>,
+    val computeOptionLabel: (CacComputeOptionUi) -> String,
     val customVcpuLabel: String,
     val customRamLabel: String,
     val saveAction: String,
@@ -81,6 +77,8 @@ data class CacEnvironmentSetupFormActions(
  * size (preconfigured Small/Medium/Large or Custom CPU/RAM). The repository
  * is chosen separately with [GitHubRepoPicker]; this form only reports the
  * repository validation error the caller maps into [CacEnvironmentFormErrorUi].
+ * All inputs stay disabled while a save is in flight, so edits cannot
+ * diverge from the saved snapshot.
  */
 @Composable
 fun CacEnvironmentSetupForm(
@@ -89,90 +87,88 @@ fun CacEnvironmentSetupForm(
     actions: CacEnvironmentSetupFormActions,
     modifier: Modifier = Modifier,
 ) {
-    EnclavePanel(modifier = modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(ShippopotamusSpacing.s16)) {
-            Text(
-                text = copy.title,
-                style = EnclaveThemeAccessor.spec.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = EnclaveThemeAccessor.colors.textPrimary,
-            )
-            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
-            EnclaveOutlinedTextField(
-                value = state.name,
-                onValueChange = actions.onNameChange,
-                label = { Text(text = copy.nameLabel) },
-            )
-            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
-            EnclaveOutlinedTextField(
-                value = state.setupScript,
-                onValueChange = actions.onSetupScriptChange,
-                label = { Text(text = copy.setupScriptLabel) },
-                placeholder = { Text(text = copy.setupScriptPlaceholder) },
-                singleLine = false,
-                minLines = 4,
-                maxLines = 8,
-            )
-            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
-            Text(
-                text = copy.computeLabel,
-                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                color = EnclaveThemeAccessor.colors.textMuted,
-            )
-            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
-            EnclaveSegmentedControl(
-                options = copy.computeOptions,
-                selectedIndex = state.computeOption.ordinal,
-                onOptionSelected = { index ->
+    CacCardPanel(title = copy.title, modifier = modifier) {
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
+        EnclaveOutlinedTextField(
+            value = state.name,
+            onValueChange = actions.onNameChange,
+            enabled = !state.isSaving,
+            label = { Text(text = copy.nameLabel) },
+        )
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
+        EnclaveOutlinedTextField(
+            value = state.setupScript,
+            onValueChange = actions.onSetupScriptChange,
+            enabled = !state.isSaving,
+            label = { Text(text = copy.setupScriptLabel) },
+            placeholder = { Text(text = copy.setupScriptPlaceholder) },
+            singleLine = false,
+            minLines = 4,
+            maxLines = 8,
+        )
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
+        Text(
+            text = copy.computeLabel,
+            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+            color = EnclaveThemeAccessor.colors.textMuted,
+        )
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
+        EnclaveSegmentedControl(
+            options = CacComputeOptionUi.entries.map(copy.computeOptionLabel),
+            selectedIndex = CacComputeOptionUi.entries.indexOf(state.computeOption),
+            onOptionSelected = { index ->
+                if (!state.isSaving) {
                     actions.onComputeOptionSelected(CacComputeOptionUi.entries[index])
-                },
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (state.computeOption == CacComputeOptionUi.Custom) {
+            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-            )
-            if (state.computeOption == CacComputeOptionUi.Custom) {
-                Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
-                ) {
-                    EnclaveOutlinedTextField(
-                        value = state.customVcpu,
-                        onValueChange = actions.onCustomVcpuChange,
-                        modifier = Modifier.weight(1f),
-                        label = { Text(text = copy.customVcpuLabel) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    )
-                    EnclaveOutlinedTextField(
-                        value = state.customRamGb,
-                        onValueChange = actions.onCustomRamGbChange,
-                        modifier = Modifier.weight(1f),
-                        label = { Text(text = copy.customRamLabel) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    )
-                }
+                horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
+            ) {
+                EnclaveOutlinedTextField(
+                    value = state.customVcpu,
+                    onValueChange = actions.onCustomVcpuChange,
+                    enabled = !state.isSaving,
+                    modifier = Modifier.weight(1f),
+                    label = { Text(text = copy.customVcpuLabel) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                EnclaveOutlinedTextField(
+                    value = state.customRamGb,
+                    onValueChange = actions.onCustomRamGbChange,
+                    enabled = !state.isSaving,
+                    modifier = Modifier.weight(1f),
+                    label = { Text(text = copy.customRamLabel) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
             }
-            if (state.errors.isNotEmpty() || state.saveErrorMessage != null) {
-                Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
-                state.errors.forEach { error ->
-                    Text(
-                        text = copy.errorText(error),
-                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                        color = EnclaveThemeAccessor.colors.error,
-                    )
-                }
-                state.saveErrorMessage?.let { message ->
-                    Text(
-                        text = message,
-                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                        color = EnclaveThemeAccessor.colors.error,
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
-            EnclavePrimaryButton(
-                text = copy.saveAction,
-                onClick = actions.onSave,
-                enabled = !state.isSaving,
-            )
         }
+        if (state.errors.isNotEmpty() || state.saveErrorMessage != null) {
+            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
+            state.errors.forEach { error ->
+                Text(
+                    text = copy.errorText(error),
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.error,
+                )
+            }
+            state.saveErrorMessage?.let { message ->
+                Text(
+                    text = message,
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.error,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
+        EnclavePrimaryButton(
+            text = copy.saveAction,
+            onClick = actions.onSave,
+            enabled = !state.isSaving,
+        )
     }
 }
