@@ -827,6 +827,15 @@ class ChatViewModel
 
         fun onCacChooserProjectChange(project: String) = cacSessionCoordinator.onProjectChange(project)
 
+        fun onCacChooserRepositorySelected(repository: String) = cacSessionCoordinator.onRepositorySelected(repository)
+
+        fun onCacChooserRepoRetry() = cacSessionCoordinator.onRepoRetry(viewModelScope)
+
+        fun onCacChooserRepoConnectClick(openUrl: (String) -> Unit) =
+            cacSessionCoordinator.onRepoConnectClick(viewModelScope, openUrl)
+
+        fun onCacChooserRepoBrowserOpenFailed(error: Exception) = cacSessionCoordinator.onBrowserOpenFailed(error)
+
         fun onCacChooserDismiss() = cacSessionCoordinator.dismissChooser()
 
         fun onCacStartSessionClick() = cacSessionCoordinator.requestStart()

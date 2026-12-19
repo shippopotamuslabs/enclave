@@ -79,6 +79,39 @@ class GitHubConnectionSectionTest {
     }
 
     @Test
+    fun repoPicker_connectedSelectionFiresAndDisconnectedShowsConnect() {
+        var selected: String? = null
+        composeExtension.rule.setContent {
+            EnclaveTheme {
+                GitHubRepoPicker(
+                    state = GitHubSectionUiState.Connected("octocat", 2, repositories = listOf("a/one", "b/two")),
+                    selectedRepository = "b/two",
+                    actions = GitHubRepoPickerActions(onRepositorySelected = { selected = it }),
+                )
+            }
+        }
+        composeExtension.rule.onNodeWithText("a/one").performClick()
+        assertEquals("a/one", selected)
+    }
+
+    @Test
+    fun repoPicker_emptyShowsManageLink() {
+        var installations = 0
+        composeExtension.rule.setContent {
+            EnclaveTheme {
+                GitHubRepoPicker(
+                    state = GitHubSectionUiState.Connected("octocat", 0, repositories = emptyList()),
+                    selectedRepository = "",
+                    actions = GitHubRepoPickerActions(onOpenInstallations = { installations++ }),
+                )
+            }
+        }
+        composeExtension.rule.onNodeWithText("No repositories found. Add one on GitHub, then try again.").assertExists()
+        composeExtension.rule.onNodeWithText("Manage app on GitHub").performClick()
+        assertEquals(1, installations)
+    }
+
+    @Test
     fun failed_showsRetryAndClickFires() {
         var retries = 0
         setSection(GitHubSectionUiState.Failed(GITHUB_LOAD_FAILED_COPY), GitHubSectionActions(onRetry = { retries++ }))

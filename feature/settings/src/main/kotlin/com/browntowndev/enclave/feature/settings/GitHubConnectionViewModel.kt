@@ -3,9 +3,12 @@ package com.browntowndev.enclave.feature.settings
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
 import com.browntowndev.enclave.application.usecase.cac.DisconnectGitHubUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
+import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -24,14 +27,17 @@ internal const val GITHUB_DISCONNECT_FAILED_COPY = "Disconnect failed. Your conn
 /** Presentation state for the signed-in-only GitHub section (ENC-1024). Carries no tokens or ids. */
 @Immutable
 sealed interface GitHubSectionUiState {
+    /** Local-only (ENC-1017): GitHub surfaces stay absent. */
+    data object Hidden : GitHubSectionUiState
+
     data object Loading : GitHubSectionUiState
 
     data class Failed(val message: String) : GitHubSectionUiState
 
     data class Disconnected(val message: String? = null) : GitHubSectionUiState
 
-    data class Connected(val accountLogin: String, val repositoryCount: Int, val message: String? = null, val isBusy: Boolean = false) :
-        GitHubSectionUiState
+    data class Connected(val accountLogin: String, val repositoryCount: Int, val message: String? = null, val isBusy: Boolean = false,
+        val repositories: List<String> = emptyList()) : GitHubSectionUiState
 }
 
 /** Signed-in gating (ENC-1017 local-only mode): the section renders only for an authenticated user. */
@@ -51,6 +57,7 @@ class GitHubConnectionViewModel
         private val getGitHubConnection: GetGitHubConnectionUseCase,
         private val getGitHubConnectUrl: GetGitHubConnectUrlUseCase,
         private val disconnectGitHub: DisconnectGitHubUseCase,
+        private val getAuthState: GetAuthStateUseCase,
     ) : ViewModel() {
         private val mutableUiState = MutableStateFlow<GitHubSectionUiState>(GitHubSectionUiState.Loading)
         val uiState: StateFlow<GitHubSectionUiState> = mutableUiState.asStateFlow()
@@ -61,6 +68,10 @@ class GitHubConnectionViewModel
 
         fun refresh() {
             if (operationInFlight) return
+            if (getAuthState().value !is AuthState.Authenticated) {
+                mutableUiState.value = GitHubSectionUiState.Hidden
+                return
+            }
             operationInFlight = true
             viewModelScope.launch {
                 try {
@@ -68,7 +79,12 @@ class GitHubConnectionViewModel
                     mutableUiState.value =
                         when (val result = getGitHubConnection()) {
                             is GitHubConnectionResult.Success -> result.value.toUiState()
-                            is GitHubConnectionResult.Failure -> GitHubSectionUiState.Failed(GITHUB_LOAD_FAILED_COPY)
+                            is GitHubConnectionResult.Failure ->
+                                if (result.diagnostic == CacConnectionDiagnostic.NOT_CONFIGURED) {
+                                    GitHubSectionUiState.Hidden
+                                } else {
+                                    GitHubSectionUiState.Failed(GITHUB_LOAD_FAILED_COPY)
+                                }
                         }
                 } finally {
                     operationInFlight = false
@@ -132,6 +148,6 @@ class GitHubConnectionViewModel
             when (this) {
                 is GitHubConnectionState.Disconnected -> GitHubSectionUiState.Disconnected()
                 is GitHubConnectionState.Connected ->
-                    GitHubSectionUiState.Connected(accountLogin, repositories.size)
+                    GitHubSectionUiState.Connected(accountLogin, repositories.size, repositories = repositories)
             }
     }

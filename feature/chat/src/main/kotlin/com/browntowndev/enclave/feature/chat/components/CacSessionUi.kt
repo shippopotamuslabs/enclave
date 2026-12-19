@@ -43,6 +43,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
+import com.browntowndev.enclave.feature.chat.RepoPickerUiState
 import com.browntowndev.enclave.feature.chat.R
 
 /**
@@ -210,6 +211,10 @@ fun CacSessionChooserBottomSheet(
     onProjectChange: (String) -> Unit,
     onStartClick: () -> Unit,
     onDismiss: () -> Unit,
+    onRepositorySelected: (String) -> Unit = {},
+    onRepoRetry: () -> Unit = {},
+    onRepoConnect: () -> Unit = {},
+    onRepoOpenInstallations: () -> Unit = {},
 ) {
     EnclaveModalBottomSheet(onDismissRequest = onDismiss) {
         CacSessionChooserContent(
@@ -217,6 +222,10 @@ fun CacSessionChooserBottomSheet(
             onEnvironmentSelected = onEnvironmentSelected,
             onProjectChange = onProjectChange,
             onStartClick = onStartClick,
+            onRepositorySelected = onRepositorySelected,
+            onRepoRetry = onRepoRetry,
+            onRepoConnect = onRepoConnect,
+            onRepoOpenInstallations = onRepoOpenInstallations,
         )
     }
 }
@@ -227,6 +236,10 @@ internal fun CacSessionChooserContent(
     onEnvironmentSelected: (String) -> Unit,
     onProjectChange: (String) -> Unit,
     onStartClick: () -> Unit,
+    onRepositorySelected: (String) -> Unit = {},
+    onRepoRetry: () -> Unit = {},
+    onRepoConnect: () -> Unit = {},
+    onRepoOpenInstallations: () -> Unit = {},
 ) {
     Column(
         modifier =
@@ -303,19 +316,71 @@ internal fun CacSessionChooserContent(
             }
         }
 
-        EnclaveOutlinedTextField(
-            value = chooser.project,
-            onValueChange = onProjectChange,
-            label = { Text(stringResource(R.string.cac_chooser_project)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        // ENC-1024: signed-in users pick a GitHub repository; local-only (Hidden) keeps free text.
+        when (val picker = chooser.repoPicker) {
+            RepoPickerUiState.Hidden ->
+                EnclaveOutlinedTextField(
+                    value = chooser.project,
+                    onValueChange = onProjectChange,
+                    label = { Text(stringResource(R.string.cac_chooser_project)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            RepoPickerUiState.Loading ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    EnclaveCircularProgressIndicator(modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    RepoPickerText(R.string.cac_chooser_repo_loading)
+                }
+            RepoPickerUiState.Failed ->
+                RepoPickerNote(R.string.cac_chooser_repo_failed, R.string.cac_chooser_repo_retry, onRepoRetry)
+            RepoPickerUiState.Disconnected ->
+                RepoPickerNote(R.string.cac_chooser_repo_connect, R.string.cac_chooser_repo_connect_action, onRepoConnect)
+            RepoPickerUiState.Empty -> {
+                RepoPickerText(R.string.cac_chooser_repo_empty)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    EnclaveTextButton(text = stringResource(R.string.cac_chooser_repo_retry), onClick = onRepoRetry)
+                    EnclaveTextButton(text = stringResource(R.string.cac_chooser_repo_manage), onClick = onRepoOpenInstallations)
+                }
+            }
+            is RepoPickerUiState.Ready -> {
+                picker.repositories.forEach { repository ->
+                    val rowMod =
+                        Modifier.fillMaxWidth().clickable { onRepositorySelected(repository) }.padding(vertical = 10.dp)
+                    Row(modifier = rowMod, verticalAlignment = Alignment.CenterVertically) {
+                        val textStyle = EnclaveThemeAccessor.spec.typography.bodyMedium
+                        Text(text = repository, modifier = Modifier.weight(1f), style = textStyle,
+                            color = EnclaveThemeAccessor.colors.textPrimary)
+                        if (repository == chooser.project) {
+                            Icon(Icons.Filled.CheckCircle, contentDescription = null,
+                                tint = EnclaveThemeAccessor.colors.textPrimary, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+                if (chooser.project.isBlank()) RepoPickerText(R.string.cac_chooser_repo_choose, small = true)
+            }
+        }
 
         EnclavePrimaryButton(
             text = stringResource(R.string.cac_chooser_start),
             onClick = onStartClick,
-            enabled = !chooser.isLoadingEnvironments && chooser.selectedEnvironment.isNotBlank(),
+            enabled =
+                !chooser.isLoadingEnvironments &&
+                chooser.selectedEnvironment.isNotBlank() &&
+                (chooser.repoPicker == RepoPickerUiState.Hidden || chooser.project.isNotBlank()),
             modifier = Modifier.fillMaxWidth(),
         )
     }
+}
+
+@Composable
+private fun RepoPickerText(textRes: Int, small: Boolean = false) {
+    val style = if (small) EnclaveThemeAccessor.spec.typography.bodySmall else EnclaveThemeAccessor.spec.typography.bodyMedium
+    Text(text = stringResource(textRes), style = style, color = EnclaveThemeAccessor.colors.textMuted)
+}
+
+@Composable
+private fun RepoPickerNote(textRes: Int, actionRes: Int, onAction: () -> Unit) {
+    RepoPickerText(textRes)
+    EnclaveTextButton(text = stringResource(actionRes), onClick = onAction)
 }

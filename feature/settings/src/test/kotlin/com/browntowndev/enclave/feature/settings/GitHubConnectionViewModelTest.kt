@@ -1,9 +1,13 @@
 package com.browntowndev.enclave.feature.settings
 
 import app.cash.turbine.test
+import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.port.auth.UserProfile
+import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
 import com.browntowndev.enclave.application.usecase.cac.DisconnectGitHubUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
+import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeGitHubConnectionPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
@@ -23,6 +27,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 @OptIn(ExperimentalCoroutinesApi::class)
 class GitHubConnectionViewModelTest {
     private lateinit var port: FakeGitHubConnectionPort
+    private val authManager = FakeAuthManager(AuthState.Authenticated(UserProfile("1", null, null, null)))
     private lateinit var viewModel: GitHubConnectionViewModel
 
     @BeforeEach
@@ -33,11 +38,12 @@ class GitHubConnectionViewModelTest {
                 GetGitHubConnectionUseCase(port),
                 GetGitHubConnectUrlUseCase(port),
                 DisconnectGitHubUseCase(port),
+                GetAuthStateUseCase(authManager),
             )
     }
 
     private fun seedConnected() { port.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("a", "b", "c"))) }
-    private val connectedUi = GitHubSectionUiState.Connected(accountLogin = "octocat", repositoryCount = 3)
+    private val connectedUi = GitHubSectionUiState.Connected(accountLogin = "octocat", repositoryCount = 3, repositories = listOf("a", "b", "c"))
     @Test
     fun refresh_disconnectedThenConnected_showsAffordanceThenLoginAndCount() =
         runTest {
@@ -123,6 +129,29 @@ class GitHubConnectionViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
+    @Test
+    fun refresh_localOnly_hidesPickerWithoutCallingPort() =
+        runTest {
+            authManager.setAuthState(AuthState.Unauthenticated)
+            viewModel.uiState.test {
+                assertEquals(GitHubSectionUiState.Loading, awaitItem())
+                viewModel.refresh()
+                assertEquals(GitHubSectionUiState.Hidden, awaitItem())
+                assertEquals(0, port.stateCalls)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+    @Test
+    fun pickerAllowsSave_blocksUntilSelectionInRepositoryList() {
+        val connected = GitHubSectionUiState.Connected("octocat", 1, repositories = listOf("a/b"))
+        assertTrue(cacRepoPickerAllowsSave(null, ""))
+        assertTrue(cacRepoPickerAllowsSave(GitHubSectionUiState.Hidden, ""))
+        assertFalse(cacRepoPickerAllowsSave(connected, ""))
+        assertFalse(cacRepoPickerAllowsSave(connected, "x/y"))
+        assertTrue(cacRepoPickerAllowsSave(connected, "a/b"))
+        assertFalse(cacRepoPickerAllowsSave(GitHubSectionUiState.Disconnected(), "a/b"))
+        assertFalse(cacRepoPickerAllowsSave(GitHubSectionUiState.Failed("boom"), "a/b"))
+    }
     @Test
     fun gatingAndUrlValidation() {
         assertTrue(gitHubSectionVisible(AuthStateUi.Authenticated(UserProfileUi("1", null, null, null))))

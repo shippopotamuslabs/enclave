@@ -180,6 +180,7 @@ object ChatViewModelTestSupport {
         val cacLifecyclePort =
             com.browntowndev.enclave.core.testing
                 .FakeCacSessionLifecyclePort()
+        val cacGitHubPort = com.browntowndev.enclave.core.testing.FakeGitHubConnectionPort()
         val cacSessionCoordinator =
             com.browntowndev.enclave.feature.chat.delegates.CacSessionCoordinator(
                 observeCacBindingUseCase =
@@ -199,6 +200,8 @@ object ChatViewModelTestSupport {
                         com.browntowndev.enclave.core.testing
                             .FakeCacConnectionTesterPort(),
                     ),
+                getGitHubConnectionUseCase = com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase(cacGitHubPort),
+                getGitHubConnectUrlUseCase = com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase(cacGitHubPort),
                 stopIdleCacSessionsUseCase =
                     com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase(
                         cacLifecyclePort,
