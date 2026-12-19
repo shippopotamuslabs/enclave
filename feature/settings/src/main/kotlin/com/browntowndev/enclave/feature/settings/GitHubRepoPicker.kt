@@ -8,7 +8,7 @@ import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerCopy
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.core.ui.cac.repoPickerAllowsSubmit
 
-private val SETTINGS_REPO_PICKER_COPY =
+private val settingsRepoPickerCopy =
     GitHubRepoPickerCopy(
         loading = "Loading your repositories...",
         failed = GITHUB_LOAD_FAILED_COPY,
@@ -44,7 +44,7 @@ internal fun GitHubRepoPicker(
         state = state.toRepoPickerUiState(),
         selectedRepository = selectedRepository,
         actions = actions,
-        copy = SETTINGS_REPO_PICKER_COPY,
+        copy = settingsRepoPickerCopy,
         modifier = modifier,
     )
 }

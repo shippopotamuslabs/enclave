@@ -1,10 +1,10 @@
 package com.browntowndev.enclave.feature.chat
 
 import androidx.annotation.DrawableRes
-import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
-import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackPromptUi
 import com.browntowndev.enclave.feature.chat.stats.ChatStatsSheetUiState
 import com.browntowndev.enclave.feature.chat.stats.ResponseStatsSheetUiState

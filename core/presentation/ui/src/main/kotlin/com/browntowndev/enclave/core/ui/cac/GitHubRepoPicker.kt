@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -100,7 +99,7 @@ fun GitHubRepoPicker(
             }
             is GitHubRepoPickerUiState.Disconnected -> {
                 RepoPickerMutedText(copy.connectPrompt)
-                state.message?.let { Text(text = it, color = MaterialTheme.colorScheme.onErrorContainer) }
+                state.message?.let { Text(text = it, color = EnclaveThemeAccessor.colors.error) }
                 EnclaveTextButton(text = copy.connectAction, onClick = actions.onConnect)
             }
             GitHubRepoPickerUiState.Empty -> {
