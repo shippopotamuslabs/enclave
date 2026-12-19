@@ -1,7 +1,7 @@
 import * as admin from 'firebase-admin';
 export { initSharedChatUpload, uploadSharedChat } from './sharedChatCallables';
 export { share } from './shareFunction';
-export { cleanupExpiredShares } from './scheduledCleanup';
+export { cleanupExpiredShares } from './scheduledCleanupTrigger';
 export { rebuildProviderDailyRollups } from './telemetry/providerDailyRollup';
 export { otelProxy } from './telemetry/otelProxy';
 export { handleSyncEntityWrite } from './syncEventFeed';
