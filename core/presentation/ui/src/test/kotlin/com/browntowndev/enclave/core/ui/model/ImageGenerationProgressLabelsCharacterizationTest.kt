@@ -1,16 +1,18 @@
-package com.browntowndev.enclave.domain.model.media
+package com.browntowndev.enclave.core.ui.model
 
+import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 
 /**
- * ENC-792 characterization: pin both pre-dedup label variants exactly.
+ * ENC-792 characterization, moved with the labels to the presentation
+ * layer in ENC-1046: pin both pre-dedup label variants exactly.
  *
  * Before this extraction, `MultimediaGenerationService.notificationLabel()`
  * used trailing ellipses and `StudioGenerationCoordinator.toPresentationLabel()`
- * did not. Both ignored the Generating step/total. The shared functions on
- * [ImageGenerationProgress] must keep both spellings byte-for-byte.
+ * did not. Both ignored the Generating step/total. The label functions
+ * must keep both spellings byte-for-byte.
  */
 @Tag("characterization")
 class ImageGenerationProgressLabelsCharacterizationTest {

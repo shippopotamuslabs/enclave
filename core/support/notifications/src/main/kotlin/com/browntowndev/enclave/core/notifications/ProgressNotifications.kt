@@ -34,6 +34,11 @@ object ProgressNotifications {
     /**
      * One ongoing progress notification to build.
      *
+     * [progress] is measured on the 0..[progressMax] scale. The compat
+     * branch passes that scale to `setProgress` directly; the framework
+     * branch rescales onto its fixed 0..100 scale (see
+     * [frameworkProgress]), so both branches render the same fraction.
+     *
      * A null [progress] means indeterminate progress. Null [subText],
      * [contentIntent], and [action] leave those fields unset, so callers
      * that never set them keep their exact prior behavior. [silentOnCompat]
@@ -64,13 +69,31 @@ object ProgressNotifications {
             createCompat(context, spec)
         }
 
+    /**
+     * The framework `ProgressStyle` progress scale is fixed at
+     * 0..[PROGRESS_MAX], so a spec progress on a different
+     * [Spec.progressMax] scale is rescaled onto it (ENC-1046); the
+     * compat branch passes the caller's max through natively. A
+     * non-positive max cannot define a scale and reads as complete
+     * only when the progress reaches it, matching `setProgress`
+     * clamping on the compat side; out-of-range progress clamps.
+     */
+    internal fun frameworkProgress(
+        progress: Int,
+        progressMax: Int,
+    ): Int {
+        if (progressMax <= 0) return if (progress >= progressMax) PROGRESS_MAX else 0
+        val scaled = progress.toLong() * PROGRESS_MAX / progressMax
+        return scaled.coerceIn(0L, PROGRESS_MAX.toLong()).toInt()
+    }
+
     private fun createFramework(
         context: Context,
         spec: Spec,
     ): Notification {
         val style = Notification.ProgressStyle()
         if (spec.progress != null) {
-            style.setProgress(spec.progress).setStyledByProgress(true)
+            style.setProgress(frameworkProgress(spec.progress, spec.progressMax)).setStyledByProgress(true)
         } else {
             style.setProgressIndeterminate(true)
         }
