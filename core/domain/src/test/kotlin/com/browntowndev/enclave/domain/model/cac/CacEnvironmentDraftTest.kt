@@ -1,8 +1,9 @@
 package com.browntowndev.enclave.domain.model.cac
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 class CacEnvironmentDraftTest {
     @Test
@@ -58,20 +59,20 @@ class CacEnvironmentDraftTest {
                     setupScript = "echo ok",
                 )
             assertEquals(
-                "Expected INVALID_REPO_SLUG for '$slug'",
                 listOf(CacEnvironmentValidationError.INVALID_REPO_SLUG),
                 validateEnvironmentDraft(draft),
+                "Expected INVALID_REPO_SLUG for '$slug'",
             )
         }
     }
 
-    @Test(expected = IllegalArgumentException::class)
+    @Test
     fun `custom compute spec rejects non-positive vcpu`() {
-        CacComputeSpec.Custom(vcpu = 0, ramGb = 4)
+        assertThrows<IllegalArgumentException> { CacComputeSpec.Custom(vcpu = 0, ramGb = 4) }
     }
 
-    @Test(expected = IllegalArgumentException::class)
+    @Test
     fun `custom compute spec rejects non-positive ram`() {
-        CacComputeSpec.Custom(vcpu = 2, ramGb = 0)
+        assertThrows<IllegalArgumentException> { CacComputeSpec.Custom(vcpu = 2, ramGb = 0) }
     }
 }
