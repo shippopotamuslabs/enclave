@@ -5,8 +5,12 @@ import com.browntowndev.enclave.domain.model.media.LocalImageGenerationError
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationMemoryPolicy
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelPolicy
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.domain.util.telemetry.CorrelationIdGenerator
 import com.browntowndev.enclave.localimagegen.LocalImageGenConstants
+import com.browntowndev.enclave.localimagegen.NativeImageGenGenerateParams
+import com.browntowndev.enclave.localimagegen.NativeLocalImageGenRuntime
+import java.io.File
 
 enum class LocalImageGenerationMode {
     TXT2IMG,
@@ -45,6 +49,68 @@ interface LocalImageGenerationBackend {
     fun cancel() {}
 
     suspend fun generate(request: LocalImageGenerationNativeRequest): Result<LocalImageGenerationNativeResult>
+}
+
+/**
+ * The generate path shared by the native Stable Diffusion backends
+ * (ENC-792): build the native params from the request, run the native
+ * generation, map a nonzero result code, and verify the output file. The
+ * backends differ only in their runtime-packaging preflight, which each
+ * subclass supplies via [checkRuntimePackaged], and in [backendLabel],
+ * which names the backend in the shared failure messages.
+ */
+abstract class NativeStableDiffusionBackend(
+    protected val nativeRuntime: NativeLocalImageGenRuntime,
+    private val backendLabel: String,
+) : LocalImageGenerationBackend {
+    /** Throws [LocalImageGenerationError.RuntimeNotPackaged] when this backend's runtime is not packaged. */
+    protected abstract fun checkRuntimePackaged(request: LocalImageGenerationNativeRequest)
+
+    override fun cancel() {
+        nativeRuntime.cancel()
+    }
+
+    override suspend fun generate(
+        request: LocalImageGenerationNativeRequest,
+    ): Result<LocalImageGenerationNativeResult> =
+        suspendRunCatching {
+            checkRuntimePackaged(request)
+            val outputPath = "${request.outputPathPrefix}.png"
+            val started = System.currentTimeMillis()
+            val code =
+                nativeRuntime.generate(
+                    NativeImageGenGenerateParams(
+                        backend = kind,
+                        modelDir = request.modelDir,
+                        prompt = request.prompt,
+                        negativePrompt = request.negativePrompt,
+                        width = request.width,
+                        height = request.height,
+                        steps = request.steps,
+                        cfgScale = request.cfgScale,
+                        scheduler = request.scheduler,
+                        seed = request.seed,
+                        outputPath = outputPath,
+                        mode = request.mode.toNative(),
+                        denoiseStrength = request.denoiseStrength,
+                        initImagePath = request.initImagePath,
+                        memoryPolicy = request.memoryPolicy.toNative(),
+                    ),
+                )
+            if (code != 0) {
+                throwForNativeResultCode(code, backendLabel, kind, request.modelId, nativeRuntime.lastGenerationError())
+            }
+            val file = File(outputPath)
+            if (!file.exists()) {
+                throw LocalImageGenerationError.GenerationFailed(kind, "Output file missing after $backendLabel run.")
+            }
+            LocalImageGenerationNativeResult(
+                outputPaths = listOf(file.absolutePath),
+                width = request.width,
+                height = request.height,
+                elapsedMillis = System.currentTimeMillis() - started,
+            )
+        }
 }
 
 /**
