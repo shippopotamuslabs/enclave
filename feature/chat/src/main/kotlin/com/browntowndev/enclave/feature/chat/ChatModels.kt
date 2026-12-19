@@ -131,7 +131,10 @@ data class ChatUiState(
     val pendingOutboundToolConfirmation: OutboundToolConfirmationUi? = null,
     val cacSession: CacSessionUiState = CacSessionUiState(),
     val optionalPackPrompt: InFeatureOptionalPackPromptUi? = null,
-)
+) {
+    val codingEnvironmentMenu: CodingEnvironmentMenuUi?
+        get() = if (isReadOnly) null else cacSession.codingEnvironmentMenu
+}
 
 sealed interface ShareState {
     data object Idle : ShareState
@@ -364,6 +367,16 @@ val typographyPreviewMessages =
     )
 
 /**
+ * Presentation model for the deterministic coding environment entry in the chat
+ * top bar overflow menu (ENC-815). Null keeps general chats free of coding chrome.
+ */
+@Immutable
+data class CodingEnvironmentMenuUi(
+    val activeEnvironment: String? = null,
+    val enabled: Boolean = true,
+)
+
+/**
  * CAC remote-coding session state for chat (ENC-384). Plain UI types only:
  * the domain binding is mapped onto these by the session coordinator, and
  * the daemon session id never reaches the UI layer.
@@ -371,12 +384,24 @@ val typographyPreviewMessages =
 data class CacSessionUiState(
     val isConfigured: Boolean = false,
     val isStarting: Boolean = false,
+    val isPendingStop: Boolean = false,
     val daemonHost: String? = null,
     val banner: CacSessionBannerUi? = null,
     val chooser: CacSessionChooserUiState? = null,
     val pendingStartConfirm: CacSessionStartConfirmUi? = null,
     val providerAuthCard: ProviderAuthCardUiState? = null,
-)
+) {
+    val codingEnvironmentMenu: CodingEnvironmentMenuUi?
+        get() =
+            if (isConfigured) {
+                CodingEnvironmentMenuUi(
+                    activeEnvironment = banner?.environment,
+                    enabled = !isStarting && !isPendingStop && (banner == null || banner.phase.isTerminalPhase()),
+                )
+            } else {
+                null
+            }
+}
 
 enum class CacSessionPhaseUi {
     STARTING,
@@ -386,6 +411,11 @@ enum class CacSessionPhaseUi {
     FAILED,
     STOPPED,
 }
+
+internal fun CacSessionPhaseUi.isTerminalPhase(): Boolean =
+    this == CacSessionPhaseUi.COMPLETE ||
+        this == CacSessionPhaseUi.FAILED ||
+        this == CacSessionPhaseUi.STOPPED
 
 data class CacSessionBannerUi(
     val phase: CacSessionPhaseUi,

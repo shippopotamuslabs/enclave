@@ -26,6 +26,7 @@ import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import com.browntowndev.enclave.feature.chat.CacSessionStartConfirmUi
 import com.browntowndev.enclave.feature.chat.CacSessionUiState
 import com.browntowndev.enclave.feature.chat.ChatOperationNames
+import com.browntowndev.enclave.feature.chat.isTerminalPhase
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -112,7 +113,7 @@ class CacSessionCoordinator
                     startJob?.cancel()
                     startJob = null
                     _uiState.update {
-                        it.copy(banner = null, chooser = null, pendingStartConfirm = null, isStarting = false)
+                        it.copy(banner = null, chooser = null, pendingStartConfirm = null, isStarting = false, isPendingStop = false)
                     }
                     if (chatId != null) {
                         // On-chat-open idle check (ENC-389): silent and
@@ -387,7 +388,7 @@ class CacSessionCoordinator
             val (banner, nextDerivation) = deriveCacBanner(binding, derivation)
             derivation = nextDerivation
             lastBinding = binding
-            _uiState.update { it.copy(banner = banner) }
+            _uiState.update { it.copy(banner = banner, isPendingStop = binding?.pendingStop == true) }
         }
 
         /**
@@ -446,11 +447,6 @@ class CacSessionCoordinator
                         envLoadFailed = true,
                     )
             }
-
-        private fun CacSessionPhaseUi.isTerminalPhase(): Boolean =
-            this == CacSessionPhaseUi.COMPLETE ||
-                this == CacSessionPhaseUi.FAILED ||
-                this == CacSessionPhaseUi.STOPPED
 
         private companion object {
             const val TAG = "CacSessionCoordinator"

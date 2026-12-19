@@ -123,15 +123,6 @@ fun ChatScreen(
             // the same host gate.
             EnclaveTabScaffold(
                 topBar = {
-                    val codingEnvironmentMenu =
-                        if (uiState.cacSession.isConfigured && !uiState.isReadOnly) {
-                            CodingEnvironmentMenuUi(
-                                activeEnvironment = uiState.cacSession.banner?.environment,
-                                onClick = cacSessionActions.onRemoteSessionClick,
-                            )
-                        } else {
-                            null
-                        }
                     ChatTopBar(
                         selectedMode = uiState.selectedMode,
                         selectedModeModelName = uiState.selectedModeModelName,
@@ -141,7 +132,8 @@ fun ChatScreen(
                         onMenuClick = onNavigateToHistory,
                         onNewChatClick = onNewChat,
                         onViewChatStatsClick = onViewChatStatsClick,
-                        codingEnvironmentMenu = codingEnvironmentMenu,
+                        codingEnvironmentMenu = uiState.codingEnvironmentMenu,
+                        onCodingEnvironmentClick = cacSessionActions.onRemoteSessionClick,
                     )
                 },
                 bottomBar = {

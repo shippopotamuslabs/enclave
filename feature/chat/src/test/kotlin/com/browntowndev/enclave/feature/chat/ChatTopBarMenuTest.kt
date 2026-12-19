@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat
 
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -58,8 +59,9 @@ class ChatTopBarMenuTest {
                     codingEnvironmentMenu =
                         CodingEnvironmentMenuUi(
                             activeEnvironment = "node-typescript",
-                            onClick = { codingEnvClicks.incrementAndGet() },
+                            enabled = true,
                         ),
+                    onCodingEnvironmentClick = { codingEnvClicks.incrementAndGet() },
                 )
             }
         }
@@ -69,5 +71,30 @@ class ChatTopBarMenuTest {
         composeTestRule.onNodeWithText("node-typescript").assertExists()
         composeTestRule.onNodeWithText("Coding environment").performClick()
         assertEquals(1, codingEnvClicks.get())
+    }
+
+    @Test
+    fun `coding environment overflow entry is disabled while session is active`() {
+        val codingEnvClicks = AtomicInteger(0)
+
+        composeTestRule.setContent {
+            EnclaveTheme {
+                ChatTopBar(
+                    onMenuClick = {},
+                    onNewChatClick = {},
+                    codingEnvironmentMenu =
+                        CodingEnvironmentMenuUi(
+                            activeEnvironment = "node-typescript",
+                            enabled = false,
+                        ),
+                    onCodingEnvironmentClick = { codingEnvClicks.incrementAndGet() },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithContentDescription("Chat options").performClick()
+        composeTestRule.onNodeWithText("Coding environment").assertIsNotEnabled()
+        composeTestRule.onNodeWithText("node-typescript").assertExists()
+        assertEquals(0, codingEnvClicks.get())
     }
 }

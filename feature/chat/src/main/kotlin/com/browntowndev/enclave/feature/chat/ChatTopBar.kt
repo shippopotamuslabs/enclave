@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -47,6 +48,7 @@ fun ChatTopBar(
     onNewChatClick: () -> Unit,
     onViewChatStatsClick: () -> Unit = {},
     codingEnvironmentMenu: CodingEnvironmentMenuUi? = null,
+    onCodingEnvironmentClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var modeExpanded by remember { mutableStateOf(false) }
@@ -87,13 +89,10 @@ fun ChatTopBar(
                         modifier = Modifier.rotate(chevronRotation),
                     )
                 }
-                selectedModeModelName?.takeIf { it.isNotBlank() }?.let { modelName ->
-                    Text(
-                        text = modelName,
-                        style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                        color = EnclaveThemeAccessor.colors.textMuted,
-                    )
-                }
+                OptionalMutedSubtitle(
+                    text = selectedModeModelName,
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                )
             }
             DropdownMenu(
                 expanded = modeExpanded,
@@ -114,13 +113,10 @@ fun ChatTopBar(
                                     fontWeight = FontWeight.Bold,
                                     color = EnclaveThemeAccessor.colors.textPrimary,
                                 )
-                                modeModelNames[mode]?.takeIf { it.isNotBlank() }?.let { modelName ->
-                                    Text(
-                                        text = modelName,
-                                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                                        color = EnclaveThemeAccessor.colors.textMuted,
-                                    )
-                                }
+                                OptionalMutedSubtitle(
+                                    text = modeModelNames[mode],
+                                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                                )
                             }
                         },
                         onClick = {
@@ -186,15 +182,11 @@ fun ChatTopBar(
                         overflowExpanded = false
                         onViewChatStatsClick()
                     },
-                    codingEnvironmentMenu =
-                        codingEnvironmentMenu?.let { menu ->
-                            menu.copy(
-                                onClick = {
-                                    overflowExpanded = false
-                                    menu.onClick()
-                                },
-                            )
-                        },
+                    codingEnvironmentMenu = codingEnvironmentMenu,
+                    onCodingEnvironmentClick = {
+                        overflowExpanded = false
+                        onCodingEnvironmentClick()
+                    },
                 )
             }
         }
@@ -211,6 +203,7 @@ internal fun ChatTopBarOverflowMenuContent(
     onNewChatClick: () -> Unit,
     onViewChatStatsClick: () -> Unit,
     codingEnvironmentMenu: CodingEnvironmentMenuUi? = null,
+    onCodingEnvironmentClick: () -> Unit = {},
 ) {
     DropdownMenuItem(
         text = {
@@ -239,18 +232,21 @@ internal fun ChatTopBarOverflowMenuContent(
                     Text(
                         text = stringResource(R.string.cac_overflow_coding_environment),
                         style = EnclaveThemeAccessor.spec.typography.bodyLarge,
-                        color = EnclaveThemeAccessor.colors.textPrimary,
+                        color =
+                            if (menu.enabled) {
+                                EnclaveThemeAccessor.colors.textPrimary
+                            } else {
+                                EnclaveThemeAccessor.colors.textMuted
+                            },
                     )
-                    menu.activeEnvironment?.takeIf { it.isNotBlank() }?.let { environment ->
-                        Text(
-                            text = environment,
-                            style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                            color = EnclaveThemeAccessor.colors.textMuted,
-                        )
-                    }
+                    OptionalMutedSubtitle(
+                        text = menu.activeEnvironment,
+                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    )
                 }
             },
-            onClick = menu.onClick,
+            enabled = menu.enabled,
+            onClick = onCodingEnvironmentClick,
             trailingIcon = {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -258,6 +254,20 @@ internal fun ChatTopBarOverflowMenuContent(
                     tint = EnclaveThemeAccessor.colors.textMuted,
                 )
             },
+        )
+    }
+}
+
+@Composable
+private fun OptionalMutedSubtitle(
+    text: String?,
+    style: TextStyle,
+) {
+    text?.takeIf { it.isNotBlank() }?.let { subtitle ->
+        Text(
+            text = subtitle,
+            style = style,
+            color = EnclaveThemeAccessor.colors.textMuted,
         )
     }
 }
