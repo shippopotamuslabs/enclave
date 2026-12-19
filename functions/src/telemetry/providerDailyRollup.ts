@@ -1,8 +1,9 @@
-import * as functions from 'firebase-functions/v1';
+import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CORE_FUNCTIONS_SERVICE_ACCOUNT } from '../coreFunctionsRuntime';
 import { assertOverrideEntitled } from '../entitlement/assertEntitled';
 import {
   REBUILD_ROLLUPS_RATE_LIMIT,
-  requireGuardedCaller,
+  requireGuardedCallerV2,
 } from '../security/callableGuard';
 import { ProviderDailyRollupDoc, RawTelemetryDoc } from './providerDailyRollupTypes';
 
@@ -99,17 +100,37 @@ export function buildProviderDailyRollups(
  * Admin-only maintenance entry point for rollup refresh. Firestore scan wiring
  * is deferred and must never ship without the override gate below.
  */
-export const rebuildProviderDailyRollups = functions.https.onCall(async (data, context) => {
-  void data;
-  await requireGuardedCaller(context, {
+export const rebuildProviderDailyRollupsCallOptions = {
+  region: 'us-central1',
+  serviceAccount: CORE_FUNCTIONS_SERVICE_ACCOUNT,
+};
+
+export interface RebuildProviderDailyRollupsDeps {
+  assertOverrideEntitled: (uid: string) => Promise<void>;
+}
+
+function defaultRebuildProviderDailyRollupsDeps(): RebuildProviderDailyRollupsDeps {
+  return { assertOverrideEntitled };
+}
+
+export async function runRebuildProviderDailyRollups(
+  req: CallableRequest<unknown>,
+  deps: RebuildProviderDailyRollupsDeps,
+): Promise<{ status: 'noop' }> {
+  await requireGuardedCallerV2(req, {
     unauthenticatedMessage: 'User must be logged in.',
-    beforeRateLimit: async (uid, ctx) => {
-      if (ctx.auth?.token?.admin !== true) {
-        throw new functions.https.HttpsError('permission-denied', 'Admin privileges required.');
+    beforeRateLimit: async (uid, r) => {
+      if (r.auth?.token?.admin !== true) {
+        throw new HttpsError('permission-denied', 'Admin privileges required.');
       }
-      await assertOverrideEntitled(uid);
+      await deps.assertOverrideEntitled(uid);
     },
     rateLimitPolicy: REBUILD_ROLLUPS_RATE_LIMIT,
   });
   return { status: 'noop' as const };
-});
+}
+
+export const rebuildProviderDailyRollups = onCall<unknown>(
+  rebuildProviderDailyRollupsCallOptions,
+  (req) => runRebuildProviderDailyRollups(req, defaultRebuildProviderDailyRollupsDeps()),
+);
