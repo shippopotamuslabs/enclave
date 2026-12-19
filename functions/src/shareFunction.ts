@@ -1,9 +1,11 @@
 import * as admin from 'firebase-admin';
 import { onRequest } from 'firebase-functions/v2/https';
 import { CORE_FUNCTIONS_SERVICE_ACCOUNT } from './coreFunctionsRuntime';
+import { createFirestoreSharedChatDocumentLookup } from './sharedChatUpload';
 import {
     handleShareHttpRequest,
     ShareDocumentLookup,
+    ShareHttpRequest,
     ShareHttpResponse,
 } from './sharePage';
 
@@ -18,22 +20,17 @@ export interface ShareFunctionDeps {
     resolveBucketName: () => string;
 }
 
-export interface ShareHttpRequestLike {
+export interface ShareHttpRequestLike extends ShareHttpRequest {
     method?: string;
-    query?: Record<string, unknown>;
-    path?: string;
 }
 
 function defaultShareFunctionDeps(): ShareFunctionDeps {
+    const sharedChatLookup = createFirestoreSharedChatDocumentLookup(admin.firestore());
     return {
         lookup: {
             getById: async (shareId) => {
-                const doc = await admin
-                    .firestore()
-                    .collection('shared_chats')
-                    .doc(shareId)
-                    .get();
-                return doc.exists ? (doc.data() as Record<string, unknown>) : null;
+                const doc = await sharedChatLookup.getById(shareId);
+                return doc ? { ...doc } : null;
             },
         },
         resolveBucketName: () => admin.storage().bucket().name,

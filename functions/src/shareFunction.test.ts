@@ -1,9 +1,9 @@
 import { expect } from 'chai';
 import 'mocha';
 import { CORE_FUNCTIONS_SERVICE_ACCOUNT } from './coreFunctionsRuntime';
-import { share } from './index';
 import {
     runShareHttpRequest,
+    share,
     ShareFunctionDeps,
     shareOptions,
 } from './shareFunction';
@@ -61,47 +61,9 @@ describe('shareFunction wrapper (Gen 2, ENC-1036 slice 5)', () => {
         }
     });
 
-    it('preserves handler behavior: invalid share id returns 400', async () => {
-        const deps = makeDeps(readyDoc());
-        const res = await runShareHttpRequest(
-            { method: 'GET', path: '/share/not-a-uuid', query: {} },
-            deps,
-        );
-        expect(res.status).to.equal(400);
-        expect(res.body).to.equal('Invalid share ID');
-        expect(deps.lookedUp).to.have.length(0);
-    });
-
-    it('preserves handler behavior: pending share returns 404 with strict CSP headers', async () => {
-        const deps = makeDeps({
-            ...readyDoc(),
-            status: 'pending',
-            encryptedPayload: '',
-            iv: '',
-        });
-        const res = await runShareHttpRequest(
-            { method: 'GET', path: `/share/${VALID_SHARE_ID}`, query: {} },
-            deps,
-        );
-        expect(res.status).to.equal(404);
-        expect(res.headers['Content-Security-Policy']).to.include("default-src 'none'");
-        expect(res.headers['Content-Security-Policy']).to.include("script-src 'nonce-");
-        expect(res.headers['Referrer-Policy']).to.equal('no-referrer');
-        expect(res.body).to.include('Shared chat not found');
-        expect(deps.lookedUp).to.deep.equal([VALID_SHARE_ID]);
-    });
-
-    it('preserves handler behavior: expired share returns 404', async () => {
-        const deps = makeDeps({ ...readyDoc(), expiresAt: 1000 });
-        const res = await runShareHttpRequest(
-            { method: 'GET', path: `/share/${VALID_SHARE_ID}`, query: {} },
-            deps,
-        );
-        expect(res.status).to.equal(404);
-        expect(res.body).to.include('Shared chat not found');
-    });
-
-    it('preserves handler behavior: ready share returns 200 page for GET and HEAD', async () => {
+    // Handler semantics (400/404/CSP/200 page) are covered by sharePage.test.ts;
+    // this smoke test only proves GET/HEAD delegate to the handler with the deps.
+    it('delegates GET and HEAD to the share handler', async () => {
         for (const method of ['GET', 'HEAD']) {
             const deps = makeDeps(readyDoc());
             const res = await runShareHttpRequest(
@@ -109,11 +71,6 @@ describe('shareFunction wrapper (Gen 2, ENC-1036 slice 5)', () => {
                 deps,
             );
             expect(res.status, method).to.equal(200);
-            expect(res.headers['Content-Security-Policy']).to.include("default-src 'none'");
-            expect(res.headers['X-Content-Type-Options']).to.equal('nosniff');
-            expect(res.body).to.include('Shared Chat - Enclave');
-            expect(res.body).to.include(VALID_SHARE_ID);
-            expect(res.body).to.include(BUCKET_NAME);
             expect(deps.lookedUp).to.deep.equal([VALID_SHARE_ID]);
         }
     });
