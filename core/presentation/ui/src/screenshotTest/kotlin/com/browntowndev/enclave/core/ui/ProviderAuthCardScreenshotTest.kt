@@ -9,15 +9,14 @@ import com.browntowndev.enclave.core.ui.cac.ProviderAuthCard
 import com.browntowndev.enclave.core.ui.cac.ProviderAuthCardActions
 import com.browntowndev.enclave.core.ui.cac.ProviderAuthCardCopy
 import com.browntowndev.enclave.core.ui.cac.ProviderAuthCardUiState
-import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
 /**
  * Screenshot goldens for [ProviderAuthCard] (ENC-1049, follow-up to ENC-1024):
  * Waiting, Waiting with the browser open, Connected, and Failed states across
- * Tonal / NeoBrutalist x Light / Dark, mirroring the production previews in
- * ProviderAuthCard.kt.
+ * Tonal / NeoBrutalist x Light / Dark. This is the canonical preview matrix
+ * for the card; ProviderAuthCard.kt carries no production previews.
  */
 @Composable
 private fun ProviderAuthCardSample(state: ProviderAuthCardUiState = ProviderAuthCardUiState.Waiting("preview")) {
@@ -44,7 +43,7 @@ private fun ProviderAuthCardSample(state: ProviderAuthCardUiState = ProviderAuth
 @Preview(name = "Tonal Light - Waiting", showBackground = true)
 @Composable
 fun ProviderAuthCardTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
         ProviderAuthCardSample()
     }
 }
@@ -53,7 +52,7 @@ fun ProviderAuthCardTonalLightPreview() {
 @Preview(name = "Tonal Dark - Waiting", showBackground = true, backgroundColor = 0xFF0E1117)
 @Composable
 fun ProviderAuthCardTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
         ProviderAuthCardSample()
     }
 }
@@ -62,7 +61,7 @@ fun ProviderAuthCardTonalDarkPreview() {
 @Preview(name = "Neo Light - Waiting", showBackground = true)
 @Composable
 fun ProviderAuthCardNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
         ProviderAuthCardSample()
     }
 }
@@ -71,7 +70,7 @@ fun ProviderAuthCardNeoLightPreview() {
 @Preview(name = "Neo Dark - Waiting", showBackground = true, backgroundColor = 0xFF141118)
 @Composable
 fun ProviderAuthCardNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
         ProviderAuthCardSample()
     }
 }
@@ -80,7 +79,7 @@ fun ProviderAuthCardNeoDarkPreview() {
 @Preview(name = "Tonal Light - Browser Open", showBackground = true)
 @Composable
 fun ProviderAuthCardBrowserOpenTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
         ProviderAuthCardSample(
             state = ProviderAuthCardUiState.Waiting(requestId = "preview", isBrowserOpen = true),
         )
@@ -91,7 +90,7 @@ fun ProviderAuthCardBrowserOpenTonalLightPreview() {
 @Preview(name = "Tonal Dark - Connected", showBackground = true, backgroundColor = 0xFF0E1117)
 @Composable
 fun ProviderAuthCardConnectedTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
         ProviderAuthCardSample(
             state =
                 ProviderAuthCardUiState.Connected(
@@ -107,7 +106,7 @@ fun ProviderAuthCardConnectedTonalDarkPreview() {
 @Preview(name = "Neo Light - Connected", showBackground = true)
 @Composable
 fun ProviderAuthCardConnectedNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
         ProviderAuthCardSample(
             state =
                 ProviderAuthCardUiState.Connected(
@@ -123,7 +122,7 @@ fun ProviderAuthCardConnectedNeoLightPreview() {
 @Preview(name = "Tonal Light - Failed", showBackground = true)
 @Composable
 fun ProviderAuthCardFailedTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
         ProviderAuthCardSample(
             state = ProviderAuthCardUiState.Failed(requestId = "preview"),
         )
@@ -134,7 +133,7 @@ fun ProviderAuthCardFailedTonalLightPreview() {
 @Preview(name = "Neo Dark - Failed", showBackground = true, backgroundColor = 0xFF141118)
 @Composable
 fun ProviderAuthCardFailedNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
         ProviderAuthCardSample(
             state = ProviderAuthCardUiState.Failed(requestId = "preview"),
         )
