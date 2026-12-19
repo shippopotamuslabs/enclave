@@ -18,12 +18,8 @@ sealed interface ImageGenerationProgress {
     data object SavingOutput : ImageGenerationProgress
 }
 
-/**
- * Shared label for the Studio presentation surface (no trailing ellipsis).
- * Single source for the strings previously duplicated in
- * `StudioGenerationCoordinator` (ENC-792).
- */
-fun ImageGenerationProgress.presentationLabel(): String =
+/** The one base label mapping; the two public variants differ only by the trailing ellipsis. */
+private fun ImageGenerationProgress.baseLabel(): String =
     when (this) {
         ImageGenerationProgress.PreparingModel -> "Preparing model"
         ImageGenerationProgress.LoadingModel -> "Loading model"
@@ -32,15 +28,16 @@ fun ImageGenerationProgress.presentationLabel(): String =
     }
 
 /**
+ * Shared label for the Studio presentation surface (no trailing ellipsis).
+ * Single source for the strings previously duplicated in
+ * `StudioGenerationCoordinator` (ENC-792).
+ */
+fun ImageGenerationProgress.presentationLabel(): String = baseLabel()
+
+/**
  * Shared label for the foreground-service notification (trailing ellipsis).
  * Single source for the strings previously duplicated in
  * `MultimediaGenerationService` (ENC-792). The ellipsis difference from
  * [presentationLabel] is intentional and pinned by characterization tests.
  */
-fun ImageGenerationProgress.notificationLabel(): String =
-    when (this) {
-        ImageGenerationProgress.PreparingModel -> "Preparing model..."
-        ImageGenerationProgress.LoadingModel -> "Loading model..."
-        is ImageGenerationProgress.Generating -> "Generating image..."
-        ImageGenerationProgress.SavingOutput -> "Saving output..."
-    }
+fun ImageGenerationProgress.notificationLabel(): String = baseLabel() + "..."

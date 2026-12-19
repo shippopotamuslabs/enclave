@@ -17,7 +17,7 @@ import com.browntowndev.enclave.application.usecase.studio.ReportStudioGeneratio
 import com.browntowndev.enclave.application.usecase.studio.ReportStudioGenerationProgressUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.core.ui.util.ForegroundNotificationChannels
+import com.browntowndev.enclave.core.notifications.ForegroundNotificationChannels
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.domain.model.media.notificationLabel
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings

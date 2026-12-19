@@ -68,6 +68,7 @@ include(":core:infrastructure:docgen")
 include(":core:infrastructure:logging")
 include(":core:presentation:ui")
 include(":core:support:testing")
+include(":core:support:notifications")
 include(":detekt-rules")
 
 // Feature modules

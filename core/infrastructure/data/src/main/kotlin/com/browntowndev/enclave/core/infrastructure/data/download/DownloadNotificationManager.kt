@@ -1,17 +1,15 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 import android.Manifest
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.graphics.drawable.Icon
-import android.os.Build
-import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.work.ForegroundInfo
+import com.browntowndev.enclave.core.notifications.ForegroundNotificationChannels
+import com.browntowndev.enclave.core.notifications.ProgressNotifications
 import java.util.Locale
 
 class DownloadNotificationManager(
@@ -25,16 +23,16 @@ class DownloadNotificationManager(
     }
 
     fun createNotificationChannel() {
-        val channel =
-            NotificationChannel(
-                CHANNEL_ID,
-                "Model Downloads",
-                NotificationManager.IMPORTANCE_LOW,
-            ).apply {
-                description = "Shows progress when downloading AI models"
-                setShowBadge(false)
-            }
-        notificationManager.createNotificationChannel(channel)
+        ForegroundNotificationChannels.create(
+            notificationManager,
+            ForegroundNotificationChannels.Spec(
+                id = CHANNEL_ID,
+                name = "Model Downloads",
+                importance = NotificationManager.IMPORTANCE_LOW,
+                description = "Shows progress when downloading AI models",
+                showBadge = false,
+            ),
+        )
     }
 
     fun createForegroundInfo(
@@ -166,40 +164,21 @@ class DownloadNotificationManager(
         cancelPendingIntent: PendingIntent?,
         title: String = DEFAULT_TITLE,
     ): Notification =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
-            Notification
-                .Builder(context, CHANNEL_ID)
-                .setContentTitle(title)
-                .setContentText(currentFile)
-                .setSmallIcon(android.R.drawable.stat_sys_download)
-                .setOngoing(true)
-                .setSubText(subText)
-                .setStyle(
-                    Notification
-                        .ProgressStyle()
-                        .setProgress(progress.toFloat().toInt())
-                        .setStyledByProgress(true),
-                ).addAction(
-                    Notification.Action
-                        .Builder(
-                            Icon.createWithResource(context, android.R.drawable.ic_menu_close_clear_cancel),
-                            "Cancel",
-                            cancelPendingIntent,
-                        ).build(),
-                ).build()
-        } else {
-            NotificationCompat
-                .Builder(context, CHANNEL_ID)
-                .setContentTitle(title)
-                .setContentText(currentFile)
-                .setSmallIcon(android.R.drawable.stat_sys_download)
-                .setOngoing(true)
-                .setProgress(100, progress, false)
-                .setSubText(subText)
-                .addAction(
-                    android.R.drawable.ic_menu_close_clear_cancel,
-                    "Cancel",
-                    cancelPendingIntent,
-                ).build()
-        }
+        ProgressNotifications.create(
+            context,
+            ProgressNotifications.Spec(
+                channelId = CHANNEL_ID,
+                title = title,
+                text = currentFile,
+                smallIconRes = android.R.drawable.stat_sys_download,
+                progress = progress,
+                subText = subText,
+                action =
+                    ProgressNotifications.Action(
+                        iconRes = android.R.drawable.ic_menu_close_clear_cancel,
+                        title = "Cancel",
+                        intent = cancelPendingIntent,
+                    ),
+            ),
+        )
 }
