@@ -15,3 +15,13 @@ export const CORE_FUNCTIONS_SERVICE_ACCOUNT =
  */
 export const CLEANUP_FUNCTIONS_SERVICE_ACCOUNT =
     'enclave-cleanup@enclave-497101.iam.gserviceaccount.com';
+
+/**
+ * Dedicated least-privilege identity for deleteUserAccount (ENC-1036
+ * slice 9): Firestore + Storage + Auth account deletion only. It holds
+ * no OpenRouter management secret and no Secret Manager access; key
+ * revocation is delegated to the key provisioner over a private
+ * SA-to-SA endpoint (see inference/accountDeletionRevocation.ts).
+ */
+export const ACCOUNT_DELETION_SERVICE_ACCOUNT =
+    'enclave-account-deletion@enclave-497101.iam.gserviceaccount.com';
