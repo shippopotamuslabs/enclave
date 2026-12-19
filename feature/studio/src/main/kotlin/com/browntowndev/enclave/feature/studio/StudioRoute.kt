@@ -23,14 +23,7 @@ fun StudioRoute(
     onMediaClick: (String) -> Unit,
     onShowSnackbar: (String, String?, (() -> Unit)?) -> Unit,
     onNavigateToSettings: () -> Unit,
-    editAssetId: String? = null,
-    animateAssetId: String? = null,
-    animatePrompt: String? = null,
-    autoAnimate: Boolean = false,
-    rehydrateIds: List<String>? = null,
-    rehydrateUris: List<String>? = null,
-    rehydrateTypes: List<String>? = null,
-    rehydratePrompts: List<String>? = null,
+    arguments: StudioRouteArguments = StudioRouteArguments(),
     viewModel: MultimodalViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -38,19 +31,8 @@ fun StudioRoute(
     // The route forwards its navigation arguments as one value; the
     // ViewModel owns the edit / animate / idle-clear decision they
     // imply (ENC-1047).
-    val routeArguments =
-        StudioRouteArguments(
-            editAssetId = editAssetId,
-            animateAssetId = animateAssetId,
-            animatePrompt = animatePrompt,
-            autoAnimate = autoAnimate,
-            rehydrateIds = rehydrateIds,
-            rehydrateUris = rehydrateUris,
-            rehydrateTypes = rehydrateTypes,
-            rehydratePrompts = rehydratePrompts,
-        )
-    LaunchedEffect(routeArguments) {
-        viewModel.onStudioRouteArguments(routeArguments)
+    LaunchedEffect(arguments) {
+        viewModel.onStudioRouteArguments(arguments)
     }
 
     LaunchedEffect(viewModel) {

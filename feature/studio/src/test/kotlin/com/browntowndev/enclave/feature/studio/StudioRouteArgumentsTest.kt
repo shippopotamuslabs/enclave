@@ -2,18 +2,16 @@ package com.browntowndev.enclave.feature.studio
 
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.core.testing.FakeStudioPort
-import kotlinx.coroutines.Dispatchers
+import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 
 /**
  * ENC-1047: the Studio route forwards its navigation arguments to
@@ -21,6 +19,7 @@ import org.junit.jupiter.api.Test
  * the edit / animate / idle-clear decision and the first-entry guard
  * that used to live in the Route's `rememberSaveable` state.
  */
+@ExtendWith(MainDispatcherRule::class)
 @OptIn(ExperimentalCoroutinesApi::class)
 class StudioRouteArgumentsTest {
     private val studioRepository = FakeStudioPort()
@@ -28,13 +27,7 @@ class StudioRouteArgumentsTest {
 
     @BeforeEach
     fun setup() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
         viewModel = MultimodalViewModelTestSupport.createViewModel(studioRepository = studioRepository)
-    }
-
-    @AfterEach
-    fun tearDown() {
-        Dispatchers.resetMain()
     }
 
     @Test

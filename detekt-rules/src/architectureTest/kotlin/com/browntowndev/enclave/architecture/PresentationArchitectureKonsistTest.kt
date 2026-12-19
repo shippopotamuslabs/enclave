@@ -829,7 +829,7 @@ class PresentationArchitectureKonsistTest {
                 "com.browntowndev.enclave.feature.studio.MultimodalViewModel" to
                     setOf(
                         "app/src/main/kotlin/com/browntowndev/enclave/presentation/navigation/StudioNavGraph.kt:StudioDetailRoute(NavHostController,NavBackStackEntry,()->Unit,StudioNavActions)",
-                        "feature/studio/src/main/kotlin/com/browntowndev/enclave/feature/studio/StudioRoute.kt:StudioRoute(()->Unit,()->Unit,(String)->Unit,(String,String?,(()->Unit)?)->Unit,()->Unit,String?,String?,String?,Boolean,List<String>?,List<String>?,List<String>?,List<String>?,MultimodalViewModel)",
+                        "feature/studio/src/main/kotlin/com/browntowndev/enclave/feature/studio/StudioRoute.kt:StudioRoute(()->Unit,()->Unit,(String)->Unit,(String,String?,(()->Unit)?)->Unit,()->Unit,StudioRouteArguments,MultimodalViewModel)",
                     ),
             )
 

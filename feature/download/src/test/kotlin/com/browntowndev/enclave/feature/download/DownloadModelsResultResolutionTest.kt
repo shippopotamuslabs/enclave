@@ -23,11 +23,6 @@ class DownloadModelsResultResolutionTest {
     }
 
     @Test
-    fun `fallback factory matches the null resolution`() {
-        assertEquals(fallbackDownloadModelsResult(), (null as DownloadModelsResultUi?).toDomainOrFallback())
-    }
-
-    @Test
     fun `ui result resolves through the domain mapper`() {
         val ui =
             DownloadModelsResultUi(

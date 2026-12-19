@@ -217,20 +217,16 @@ class MultimodalViewModel
                     rehydrateTypes = arguments.rehydrateTypes ?: emptyList(),
                     rehydratePrompts = arguments.rehydratePrompts ?: emptyList(),
                 )
-                studioRouteInitialized = true
             } else if (arguments.animateAssetId != null) {
                 onAnimateMedia(
                     assetId = arguments.animateAssetId,
                     autoAnimate = arguments.autoAnimate,
                     customPrompt = arguments.animatePrompt,
                 )
-                studioRouteInitialized = true
-            } else if (!studioRouteInitialized) {
-                if (!generationCoordinator.isGenerationActive()) {
-                    clearSession()
-                }
-                studioRouteInitialized = true
+            } else if (!studioRouteInitialized && !generationCoordinator.isGenerationActive()) {
+                clearSession()
             }
+            studioRouteInitialized = true
         }
 
         fun onEditMedia(

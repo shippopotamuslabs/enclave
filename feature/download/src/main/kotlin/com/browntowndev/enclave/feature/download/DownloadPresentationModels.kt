@@ -234,7 +234,7 @@ fun DownloadModelsResultUi?.toDomainOrFallback(): DownloadModelsResult =
     this?.toDomain() ?: fallbackDownloadModelsResult()
 
 /** Empty scan result used when no models-result argument was supplied (ENC-781). */
-fun fallbackDownloadModelsResult(): DownloadModelsResult =
+private fun fallbackDownloadModelsResult(): DownloadModelsResult =
     DownloadModelsResult(
         allModels = emptyMap(),
         modelsToDownload = emptyList(),
