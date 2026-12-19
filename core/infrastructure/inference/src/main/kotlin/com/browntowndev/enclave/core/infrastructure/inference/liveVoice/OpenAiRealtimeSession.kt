@@ -5,7 +5,6 @@ import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
-import com.browntowndev.enclave.core.infrastructure.inference.OutboundUrlSecurity
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.Request
@@ -13,11 +12,10 @@ import okhttp3.WebSocket
 import java.util.Base64
 
 class OpenAiRealtimeSession(
-    private val asset: LiveVoiceProviderAsset,
-    private val apiKey: String,
-    @get:VisibleForTesting
-    internal val tools: List<ToolDefinition> = emptyList(),
-) : WebSocketLiveVoiceSession() {
+    asset: LiveVoiceProviderAsset,
+    apiKey: String,
+    tools: List<ToolDefinition> = emptyList(),
+) : WebSocketLiveVoiceSession(asset, apiKey, tools) {
     override fun buildRequest(): Request {
         val requestBuilder =
             Request
@@ -32,8 +30,8 @@ class OpenAiRealtimeSession(
 
     override fun parseEvents(text: String): List<LiveVoiceEvent> = parseOpenAiRealtimeEvents(text)
 
-    override fun onSocketOpen(socket: WebSocket) {
-        sendSessionUpdate(socket)
+    override fun onSocketOpen() {
+        sendSessionUpdate()
     }
 
     override suspend fun sendAudio(pcm16: ByteArray) {
@@ -58,30 +56,33 @@ class OpenAiRealtimeSession(
         name: String,
         resultJson: String,
     ) {
-        val socket = currentSocket() ?: return
-        buildOpenAiToolResultMessages(callId, name, resultJson).forEach { message ->
-            socket.send(message)
-        }
+        sendTexts(buildOpenAiToolResultMessages(callId, name, resultJson))
     }
 
     @VisibleForTesting
     internal fun sendSessionUpdateForTest(socket: WebSocket) {
-        sendSessionUpdate(socket)
+        attachWebSocketForTest(socket)
+        sendSessionUpdate()
     }
 
     @VisibleForTesting
     internal fun buildRealtimeWebSocketUrl(): String {
-        val rawBaseUrl = asset.baseUrl ?: asset.provider.defaultBaseUrl() ?: DEFAULT_OPENAI_BASE_URL
-        val wsBase = OutboundUrlSecurity.toWebSocketUrl(rawBaseUrl, "Realtime voice base URL")
+        val wsBase =
+            resolveWebSocketBaseUrl(
+                "Realtime voice base URL",
+                asset.provider.defaultBaseUrl() ?: DEFAULT_OPENAI_BASE_URL,
+            )
         val model =
-            asset.modelName ?: when (asset.provider) {
-                ApiProvider.XAI -> DEFAULT_XAI_MODEL
-                else -> DEFAULT_OPENAI_MODEL
-            }
+            resolveModelName(
+                when (asset.provider) {
+                    ApiProvider.XAI -> DEFAULT_XAI_MODEL
+                    else -> DEFAULT_OPENAI_MODEL
+                },
+            )
         return "$wsBase/realtime?model=$model"
     }
 
-    private fun sendSessionUpdate(webSocket: WebSocket) {
+    private fun sendSessionUpdate() {
         val payload =
             buildJsonObject {
                 put("type", "session.update")
@@ -124,7 +125,7 @@ class OpenAiRealtimeSession(
                     },
                 )
             }
-        webSocket.send(payload.toString())
+        sendText(payload.toString())
     }
 
     private companion object {

@@ -3,7 +3,10 @@ package com.browntowndev.enclave.core.infrastructure.inference.liveVoice
 import androidx.annotation.VisibleForTesting
 import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
 import com.browntowndev.enclave.application.port.media.LiveVoiceSession
+import com.browntowndev.enclave.core.infrastructure.inference.OutboundUrlSecurity
 import com.browntowndev.enclave.core.infrastructure.inference.withRedirectsDisabled
+import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
+import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -16,13 +19,20 @@ import java.util.concurrent.TimeUnit
 
 /**
  * The WebSocket session scaffolding shared by the Live Voice provider
- * sessions (ENC-792): the no-read-timeout HTTP client, the socket holder,
- * the events() listener wiring (Error on failure, Closed on close), and
- * the close/awaitClose teardown. Providers supply only their request,
- * their on-open setup message, and their event parsing via the three
- * hooks; every protocol-specific message stays in the provider session.
+ * sessions (ENC-792): the shared session configuration, the no-read-timeout
+ * HTTP client, the socket holder, the events() listener wiring (Error on
+ * failure, Closed on close), and the close/awaitClose teardown. Providers
+ * supply only their request, their on-open setup message, and their event
+ * parsing via the three hooks; every protocol-specific message stays in
+ * the provider session. The socket lifecycle has exactly one owner (this
+ * class) and one sending surface (sendText/sendTexts).
  */
-abstract class WebSocketLiveVoiceSession : LiveVoiceSession {
+abstract class WebSocketLiveVoiceSession(
+    protected val asset: LiveVoiceProviderAsset,
+    protected val apiKey: String,
+    @get:VisibleForTesting
+    internal val tools: List<ToolDefinition> = emptyList(),
+) : LiveVoiceSession {
     private val httpClient =
         OkHttpClient
             .Builder()
@@ -31,19 +41,28 @@ abstract class WebSocketLiveVoiceSession : LiveVoiceSession {
             .withRedirectsDisabled()
 
     @Volatile
-    protected var webSocket: WebSocket? = null
+    private var webSocket: WebSocket? = null
 
     protected abstract fun buildRequest(): Request
 
     protected abstract fun parseEvents(text: String): List<LiveVoiceEvent>
 
-    protected abstract fun onSocketOpen(socket: WebSocket)
-
-    protected fun currentSocket(): WebSocket? = webSocket
+    protected abstract fun onSocketOpen()
 
     protected fun sendText(text: String) {
         webSocket?.send(text)
     }
+
+    protected fun sendTexts(texts: Iterable<String>) {
+        texts.forEach { sendText(it) }
+    }
+
+    protected fun resolveWebSocketBaseUrl(
+        label: String,
+        fallbackBaseUrl: String,
+    ): String = OutboundUrlSecurity.toWebSocketUrl(asset.baseUrl ?: fallbackBaseUrl, label)
+
+    protected fun resolveModelName(defaultModel: String): String = asset.modelName ?: defaultModel
 
     final override fun events(): Flow<LiveVoiceEvent> =
         callbackFlow {
@@ -53,7 +72,8 @@ abstract class WebSocketLiveVoiceSession : LiveVoiceSession {
                         webSocket: WebSocket,
                         response: Response,
                     ) {
-                        onSocketOpen(webSocket)
+                        this@WebSocketLiveVoiceSession.webSocket = webSocket
+                        onSocketOpen()
                     }
 
                     override fun onMessage(
@@ -85,14 +105,16 @@ abstract class WebSocketLiveVoiceSession : LiveVoiceSession {
             webSocket = httpClient.newWebSocket(buildRequest(), listener)
 
             awaitClose {
-                webSocket?.close(1000, "session closed")
-                webSocket = null
-                shutdownHttpClient()
+                teardownSocket("session closed")
             }
         }
 
     override suspend fun close() {
-        webSocket?.close(1000, "client closed")
+        teardownSocket("client closed")
+    }
+
+    private fun teardownSocket(reason: String) {
+        webSocket?.close(1000, reason)
         webSocket = null
         shutdownHttpClient()
     }
