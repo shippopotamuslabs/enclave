@@ -5,93 +5,36 @@ import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
-import com.browntowndev.enclave.application.port.media.LiveVoiceSession
 import com.browntowndev.enclave.core.infrastructure.inference.OutboundUrlSecurity
-import com.browntowndev.enclave.core.infrastructure.inference.withRedirectsDisabled
-import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.Response
 import okhttp3.WebSocket
-import okhttp3.WebSocketListener
 import java.util.Base64
-import java.util.concurrent.TimeUnit
 
 class OpenAiRealtimeSession(
     private val asset: LiveVoiceProviderAsset,
     private val apiKey: String,
     @get:VisibleForTesting
     internal val tools: List<ToolDefinition> = emptyList(),
-) : LiveVoiceSession {
-    private val httpClient =
-        OkHttpClient
-            .Builder()
-            .readTimeout(0, TimeUnit.MILLISECONDS)
-            .build()
-            .withRedirectsDisabled()
-
-    @Volatile
-    private var webSocket: WebSocket? = null
-
-    override fun events(): Flow<LiveVoiceEvent> =
-        callbackFlow {
-            val requestBuilder =
-                Request
-                    .Builder()
-                    .url(buildRealtimeWebSocketUrl())
-                    .header("Authorization", "Bearer $apiKey")
-            if (asset.provider == ApiProvider.OPENAI) {
-                requestBuilder.header("OpenAI-Beta", "realtime=v1")
-            }
-            val request = requestBuilder.build()
-
-            val listener =
-                object : WebSocketListener() {
-                    override fun onOpen(
-                        webSocket: WebSocket,
-                        response: Response,
-                    ) {
-                        sendSessionUpdate(webSocket)
-                    }
-
-                    override fun onMessage(
-                        webSocket: WebSocket,
-                        text: String,
-                    ) {
-                        parseOpenAiRealtimeEvents(text).forEach { trySend(it) }
-                    }
-
-                    override fun onFailure(
-                        webSocket: WebSocket,
-                        t: Throwable,
-                        response: Response?,
-                    ) {
-                        trySend(LiveVoiceEvent.Error(t.message ?: "WebSocket connection failed"))
-                        close()
-                    }
-
-                    override fun onClosed(
-                        webSocket: WebSocket,
-                        code: Int,
-                        reason: String,
-                    ) {
-                        trySend(LiveVoiceEvent.Closed)
-                        close()
-                    }
-                }
-
-            webSocket = httpClient.newWebSocket(request, listener)
-
-            awaitClose {
-                webSocket?.close(1000, "session closed")
-                webSocket = null
-                shutdownHttpClient()
-            }
+) : WebSocketLiveVoiceSession() {
+    override fun buildRequest(): Request {
+        val requestBuilder =
+            Request
+                .Builder()
+                .url(buildRealtimeWebSocketUrl())
+                .header("Authorization", "Bearer $apiKey")
+        if (asset.provider == ApiProvider.OPENAI) {
+            requestBuilder.header("OpenAI-Beta", "realtime=v1")
         }
+        return requestBuilder.build()
+    }
+
+    override fun parseEvents(text: String): List<LiveVoiceEvent> = parseOpenAiRealtimeEvents(text)
+
+    override fun onSocketOpen(socket: WebSocket) {
+        sendSessionUpdate(socket)
+    }
 
     override suspend fun sendAudio(pcm16: ByteArray) {
         val payload =
@@ -99,21 +42,15 @@ class OpenAiRealtimeSession(
                 put("type", "input_audio_buffer.append")
                 put("audio", Base64.getEncoder().encodeToString(pcm16))
             }
-        webSocket?.send(payload.toString())
+        sendText(payload.toString())
     }
 
     override suspend fun commitTurn() {
-        webSocket?.send("""{"type":"input_audio_buffer.commit"}""")
+        sendText("""{"type":"input_audio_buffer.commit"}""")
     }
 
     override suspend fun cancelAssistantResponse() {
-        webSocket?.send("""{"type":"response.cancel"}""")
-    }
-
-    override suspend fun close() {
-        webSocket?.close(1000, "client closed")
-        webSocket = null
-        shutdownHttpClient()
+        sendText("""{"type":"response.cancel"}""")
     }
 
     override suspend fun sendToolResult(
@@ -121,29 +58,16 @@ class OpenAiRealtimeSession(
         name: String,
         resultJson: String,
     ) {
-        val socket = webSocket ?: return
+        val socket = currentSocket() ?: return
         buildOpenAiToolResultMessages(callId, name, resultJson).forEach { message ->
             socket.send(message)
         }
     }
 
     @VisibleForTesting
-    internal fun attachWebSocketForTest(socket: WebSocket) {
-        webSocket = socket
-    }
-
-    @VisibleForTesting
     internal fun sendSessionUpdateForTest(socket: WebSocket) {
         sendSessionUpdate(socket)
     }
-
-    private fun shutdownHttpClient() {
-        httpClient.dispatcher.executorService.shutdown()
-        httpClient.connectionPool.evictAll()
-    }
-
-    @VisibleForTesting
-    internal fun httpClientForTest(): OkHttpClient = httpClient
 
     @VisibleForTesting
     internal fun buildRealtimeWebSocketUrl(): String {

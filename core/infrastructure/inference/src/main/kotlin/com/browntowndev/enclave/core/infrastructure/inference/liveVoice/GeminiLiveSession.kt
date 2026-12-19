@@ -5,90 +5,31 @@ import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
-import com.browntowndev.enclave.application.port.media.LiveVoiceSession
 import com.browntowndev.enclave.core.infrastructure.inference.OutboundUrlSecurity
-import com.browntowndev.enclave.core.infrastructure.inference.withRedirectsDisabled
-import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.Response
 import okhttp3.WebSocket
-import okhttp3.WebSocketListener
 import java.util.Base64
-import java.util.concurrent.TimeUnit
 
 class GeminiLiveSession(
     private val asset: LiveVoiceProviderAsset,
     private val apiKey: String,
     @get:VisibleForTesting
     internal val tools: List<ToolDefinition> = emptyList(),
-) : LiveVoiceSession {
-    private val httpClient =
-        OkHttpClient
+) : WebSocketLiveVoiceSession() {
+    override fun buildRequest(): Request =
+        Request
             .Builder()
-            .readTimeout(0, TimeUnit.MILLISECONDS)
+            .url(buildGeminiLiveWebSocketUrl())
+            .header("x-goog-api-key", apiKey)
             .build()
-            .withRedirectsDisabled()
 
-    @Volatile
-    private var webSocket: WebSocket? = null
+    override fun parseEvents(text: String): List<LiveVoiceEvent> = parseGeminiLiveEvents(text)
 
-    override fun events(): Flow<LiveVoiceEvent> =
-        callbackFlow {
-            val request =
-                Request
-                    .Builder()
-                    .url(buildGeminiLiveWebSocketUrl())
-                    .header("x-goog-api-key", apiKey)
-                    .build()
-
-            val listener =
-                object : WebSocketListener() {
-                    override fun onOpen(
-                        webSocket: WebSocket,
-                        response: Response,
-                    ) {
-                        sendSetupMessage(webSocket)
-                    }
-
-                    override fun onMessage(
-                        webSocket: WebSocket,
-                        text: String,
-                    ) {
-                        parseGeminiLiveEvents(text).forEach { trySend(it) }
-                    }
-
-                    override fun onFailure(
-                        webSocket: WebSocket,
-                        t: Throwable,
-                        response: Response?,
-                    ) {
-                        trySend(LiveVoiceEvent.Error(t.message ?: "WebSocket connection failed"))
-                        close()
-                    }
-
-                    override fun onClosed(
-                        webSocket: WebSocket,
-                        code: Int,
-                        reason: String,
-                    ) {
-                        trySend(LiveVoiceEvent.Closed)
-                        close()
-                    }
-                }
-
-            webSocket = httpClient.newWebSocket(request, listener)
-
-            awaitClose {
-                webSocket?.close(1000, "session closed")
-                webSocket = null
-                shutdownHttpClient()
-            }
-        }
+    override fun onSocketOpen(socket: WebSocket) {
+        sendSetupMessage(socket)
+    }
 
     override suspend fun sendAudio(pcm16: ByteArray) {
         val payload =
@@ -110,7 +51,7 @@ class GeminiLiveSession(
                     },
                 )
             }
-        webSocket?.send(payload.toString())
+        sendText(payload.toString())
     }
 
     override suspend fun commitTurn() {
@@ -121,33 +62,14 @@ class GeminiLiveSession(
         // Gemini Live relies on new user audio to take the floor; no explicit cancel event.
     }
 
-    override suspend fun close() {
-        webSocket?.close(1000, "client closed")
-        webSocket = null
-        shutdownHttpClient()
-    }
-
     override suspend fun sendToolResult(
         callId: String,
         name: String,
         resultJson: String,
     ) {
-        val socket = webSocket ?: return
+        val socket = currentSocket() ?: return
         socket.send(buildGeminiToolResponseMessage(callId, name, resultJson))
     }
-
-    @VisibleForTesting
-    internal fun attachWebSocketForTest(socket: WebSocket) {
-        webSocket = socket
-    }
-
-    private fun shutdownHttpClient() {
-        httpClient.dispatcher.executorService.shutdown()
-        httpClient.connectionPool.evictAll()
-    }
-
-    @VisibleForTesting
-    internal fun httpClientForTest(): OkHttpClient = httpClient
 
     @VisibleForTesting
     internal fun buildGeminiLiveWebSocketUrl(): String {
