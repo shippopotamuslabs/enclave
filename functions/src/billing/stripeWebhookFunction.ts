@@ -1,5 +1,4 @@
 import { logger } from 'firebase-functions';
-import { defineSecret } from 'firebase-functions/params';
 import { onRequest } from 'firebase-functions/v2/https';
 import { CORE_FUNCTIONS_SERVICE_ACCOUNT } from '../coreFunctionsRuntime';
 import {
@@ -9,15 +8,13 @@ import {
     StripeClient,
     verifyAndHandleWebhook,
 } from './billing';
-
-export const stripeWebhookSecretKey = defineSecret('STRIPE_SECRET_KEY');
-export const stripeWebhookSigningSecret = defineSecret('STRIPE_WEBHOOK_SECRET');
+import { stripeSecretKey, stripeWebhookSigningSecret } from './stripeSecrets';
 
 export const stripeWebhookOptions = {
     region: 'us-central1',
     serviceAccount: CORE_FUNCTIONS_SERVICE_ACCOUNT,
     invoker: 'public',
-    secrets: [stripeWebhookSecretKey, stripeWebhookSigningSecret],
+    secrets: [stripeSecretKey, stripeWebhookSigningSecret],
 };
 
 export interface StripeWebhookRequestLike {
@@ -42,7 +39,7 @@ function defaultStripeWebhookDeps(): StripeWebhookDeps {
     return {
         repo: createFirestoreBillingRepository(),
         createStripeClient,
-        stripeSecretKey: stripeWebhookSecretKey.value(),
+        stripeSecretKey: stripeSecretKey.value(),
         webhookSecret: stripeWebhookSigningSecret.value(),
         nowMs: Date.now(),
     };
