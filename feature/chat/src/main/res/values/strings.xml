@@ -67,4 +67,5 @@
     <string name="provider_auth_github_continue">Continue</string>
     <string name="provider_auth_github_connected">Connected as %1$s (%2$d repositories).</string>
     <string name="provider_auth_github_failed">Could not connect GitHub. Try again.</string>
+    <string name="cac_overflow_coding_environment">Coding environment</string>
 </resources>

@@ -17,6 +17,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +37,16 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
+/**
+ * Presentation model for the deterministic coding environment entry in the chat
+ * top bar overflow menu (ENC-815). Null keeps general chats free of coding chrome.
+ */
+@Immutable
+data class CodingEnvironmentMenuUi(
+    val activeEnvironment: String? = null,
+    val onClick: () -> Unit = {},
+)
+
 @Composable
 fun ChatTopBar(
     selectedMode: ChatModeUi = ChatModeUi.FAST,
@@ -46,6 +57,7 @@ fun ChatTopBar(
     onMenuClick: () -> Unit,
     onNewChatClick: () -> Unit,
     onViewChatStatsClick: () -> Unit = {},
+    codingEnvironmentMenu: CodingEnvironmentMenuUi? = null,
     modifier: Modifier = Modifier,
 ) {
     var modeExpanded by remember { mutableStateOf(false) }
@@ -185,6 +197,15 @@ fun ChatTopBar(
                         overflowExpanded = false
                         onViewChatStatsClick()
                     },
+                    codingEnvironmentMenu =
+                        codingEnvironmentMenu?.let { menu ->
+                            menu.copy(
+                                onClick = {
+                                    overflowExpanded = false
+                                    menu.onClick()
+                                },
+                            )
+                        },
                 )
             }
         }
@@ -200,6 +221,7 @@ fun ChatTopBar(
 internal fun ChatTopBarOverflowMenuContent(
     onNewChatClick: () -> Unit,
     onViewChatStatsClick: () -> Unit,
+    codingEnvironmentMenu: CodingEnvironmentMenuUi? = null,
 ) {
     DropdownMenuItem(
         text = {
@@ -221,6 +243,34 @@ internal fun ChatTopBarOverflowMenuContent(
         },
         onClick = onViewChatStatsClick,
     )
+    codingEnvironmentMenu?.let { menu ->
+        DropdownMenuItem(
+            text = {
+                Column {
+                    Text(
+                        text = stringResource(R.string.cac_overflow_coding_environment),
+                        style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                        color = EnclaveThemeAccessor.colors.textPrimary,
+                    )
+                    menu.activeEnvironment?.takeIf { it.isNotBlank() }?.let { environment ->
+                        Text(
+                            text = environment,
+                            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                            color = EnclaveThemeAccessor.colors.textMuted,
+                        )
+                    }
+                }
+            },
+            onClick = menu.onClick,
+            trailingIcon = {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = EnclaveThemeAccessor.colors.textMuted,
+                )
+            },
+        )
+    }
 }
 
 @Preview(showBackground = true, name = "Chat Top Bar — collapsed")

@@ -37,11 +37,37 @@ class ChatTopBarMenuTest {
         composeTestRule.onNodeWithContentDescription("Chat options").performClick()
         composeTestRule.onNodeWithText("New chat").assertExists()
         composeTestRule.onNodeWithText("View chat stats").assertExists()
+        composeTestRule.onNodeWithText("Coding environment").assertDoesNotExist()
         composeTestRule.onNodeWithText("New chat").performClick()
         assertEquals(1, newChatCount.get())
 
         composeTestRule.onNodeWithContentDescription("Chat options").performClick()
         composeTestRule.onNodeWithText("View chat stats").performClick()
         assertEquals(1, chatStatsCount.get())
+    }
+
+    @Test
+    fun `coding environment overflow entry displays active environment and triggers callback`() {
+        val codingEnvClicks = AtomicInteger(0)
+
+        composeTestRule.setContent {
+            EnclaveTheme {
+                ChatTopBar(
+                    onMenuClick = {},
+                    onNewChatClick = {},
+                    codingEnvironmentMenu =
+                        CodingEnvironmentMenuUi(
+                            activeEnvironment = "node-typescript",
+                            onClick = { codingEnvClicks.incrementAndGet() },
+                        ),
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithContentDescription("Chat options").performClick()
+        composeTestRule.onNodeWithText("Coding environment").assertExists()
+        composeTestRule.onNodeWithText("node-typescript").assertExists()
+        composeTestRule.onNodeWithText("Coding environment").performClick()
+        assertEquals(1, codingEnvClicks.get())
     }
 }
