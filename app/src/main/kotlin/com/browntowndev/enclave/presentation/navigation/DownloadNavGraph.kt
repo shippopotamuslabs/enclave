@@ -5,7 +5,7 @@ import androidx.navigation.compose.composable
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.feature.download.DownloadPlanRefresher
-import com.browntowndev.enclave.feature.download.ModelDownloadScreen
+import com.browntowndev.enclave.feature.download.ModelDownloadRoute
 import com.browntowndev.enclave.feature.download.toUi
 
 fun NavGraphBuilder.downloadGraph(
@@ -23,7 +23,7 @@ fun NavGraphBuilder.downloadGraph(
         // HazeState so the download screen's bottom controls bar glazes
         // under Tonal; under Neo the host is inert (spec carve-out).
         EnclaveGlassHost {
-            ModelDownloadScreen(
+            ModelDownloadRoute(
                 modelsResult = modelsResultProvider()?.toUi(),
                 errorMessage = errorMessage,
                 onReady = onReady,

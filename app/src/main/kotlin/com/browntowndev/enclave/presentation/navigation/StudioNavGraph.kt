@@ -22,7 +22,8 @@ import com.browntowndev.enclave.feature.studio.GalleryViewModel
 import com.browntowndev.enclave.feature.studio.MultimodalViewModel
 import com.browntowndev.enclave.feature.studio.StudioDetailScreen
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
-import com.browntowndev.enclave.feature.studio.StudioScreen
+import com.browntowndev.enclave.feature.studio.FullscreenMediaSaveRoute
+import com.browntowndev.enclave.feature.studio.StudioRoute as FeatureStudioRoute
 import kotlinx.serialization.json.Json
 
 fun NavGraphBuilder.studioNavGraph(
@@ -217,7 +218,7 @@ private fun StudioRoute(
     }
 
     EnclaveGlassHost {
-        StudioScreen(
+        FeatureStudioRoute(
             viewModel = studioViewModel,
             onNavigateToHistory = actions.onNavigateToHistory,
             onNavigateToGallery = actions.onNavigateToGallery,
@@ -246,25 +247,29 @@ private fun GalleryDetailRoute(
     val galleryViewModel = hiltViewModel<GalleryViewModel>(galleryBackStackEntry)
     val galleryUiState by galleryViewModel.uiState.collectAsStateWithLifecycle()
 
-    GalleryDetailScreen(
-        albumId = albumId,
-        assetId = assetId,
-        albums = galleryUiState.albums,
-        hasImageToVideoModel = galleryUiState.hasImageToVideoModel,
-        onNavigateBack = actions.onNavigateBack,
-        onShareMedia = galleryViewModel::shareSingleMedia,
-        onSendToStudio = actions.onSendToStudioFromGallery,
-        onDeleteMedia = { id ->
-            galleryViewModel.deleteMedia(setOf(id))
-            actions.onNavigateBack()
-        },
-        onMoveMedia = { id, targetAlbumId ->
-            galleryViewModel.moveMediaToAlbum(setOf(id), targetAlbumId)
-            actions.onNavigateBack()
-        },
-        onAddAlbum = galleryViewModel::addAlbum,
+    FullscreenMediaSaveRoute(
         onShowSnackbar = { msg, act -> actions.onShowSnackbar(msg, act, null) },
-    )
+    ) { onSaveMedia ->
+        GalleryDetailScreen(
+            albumId = albumId,
+            assetId = assetId,
+            albums = galleryUiState.albums,
+            hasImageToVideoModel = galleryUiState.hasImageToVideoModel,
+            onNavigateBack = actions.onNavigateBack,
+            onShareMedia = galleryViewModel::shareSingleMedia,
+            onSendToStudio = actions.onSendToStudioFromGallery,
+            onDeleteMedia = { id ->
+                galleryViewModel.deleteMedia(setOf(id))
+                actions.onNavigateBack()
+            },
+            onMoveMedia = { id, targetAlbumId ->
+                galleryViewModel.moveMediaToAlbum(setOf(id), targetAlbumId)
+                actions.onNavigateBack()
+            },
+            onAddAlbum = galleryViewModel::addAlbum,
+            onSaveMedia = onSaveMedia,
+        )
+    }
 }
 
 @Composable
@@ -295,27 +300,31 @@ private fun StudioDetailRoute(
         }
     }
 
-    StudioDetailScreen(
-        assetId = assetId,
-        assets = studioUiState.gallery,
-        onNavigateBack = onNavigateBack,
-        onEditMedia = { id ->
-            studioViewModel.onEditMedia(
-                assetId = id,
-                fromUserAction = true,
-            )
-        },
-        onAnimateMedia = { assetId, autoAnimate, customPrompt ->
-            studioViewModel.onAnimateMedia(
-                assetId = assetId,
-                autoAnimate = autoAnimate,
-                customPrompt = customPrompt,
-            )
-        },
-        onShareMedia = studioViewModel::shareSingleMedia,
-        onDeleteMedia = studioViewModel::deleteMedia,
+    FullscreenMediaSaveRoute(
         onShowSnackbar = { msg, act -> actions.onShowSnackbar(msg, act, null) },
-        videoGenerationState = studioUiState.videoGenerationState,
-        hasImageToVideoModel = studioUiState.hasImageToVideoModel,
-    )
+    ) { onSaveMedia ->
+        StudioDetailScreen(
+            assetId = assetId,
+            assets = studioUiState.gallery,
+            onNavigateBack = onNavigateBack,
+            onEditMedia = { id ->
+                studioViewModel.onEditMedia(
+                    assetId = id,
+                    fromUserAction = true,
+                )
+            },
+            onAnimateMedia = { assetId, autoAnimate, customPrompt ->
+                studioViewModel.onAnimateMedia(
+                    assetId = assetId,
+                    autoAnimate = autoAnimate,
+                    customPrompt = customPrompt,
+                )
+            },
+            onShareMedia = studioViewModel::shareSingleMedia,
+            onDeleteMedia = studioViewModel::deleteMedia,
+            onSaveMedia = onSaveMedia,
+            videoGenerationState = studioUiState.videoGenerationState,
+            hasImageToVideoModel = studioUiState.hasImageToVideoModel,
+        )
+    }
 }

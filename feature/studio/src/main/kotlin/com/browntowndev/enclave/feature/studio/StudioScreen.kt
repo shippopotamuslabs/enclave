@@ -27,11 +27,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveAppBarChrome
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
+import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackActions
 import com.browntowndev.enclave.core.ui.component.sheet.MoveToAlbumBottomSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
@@ -41,17 +40,43 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlin.ExperimentalStdlibApi
 
+/**
+ * Pure Studio UI (ENC-891): receives state + callbacks from
+ * `StudioRoute`, which owns the [MultimodalViewModel] binding.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Suppress("LongParameterList")
 @Composable
 fun StudioScreen(
+    uiState: StudioUiState,
     onNavigateToHistory: () -> Unit,
     onNavigateToGallery: () -> Unit,
     onMediaClick: (String) -> Unit,
     onShowSnackbar: (String, String?, (() -> Unit)?) -> Unit,
     onNavigateToSettings: () -> Unit,
-    viewModel: MultimodalViewModel = hiltViewModel(),
+    optionalPackActions: InFeatureOptionalPackActions = InFeatureOptionalPackActions(),
+    onPromptChange: (String) -> Unit = {},
+    onUpdateReferenceImage: (String?) -> Unit = {},
+    onMicClick: () -> Unit = {},
+    onGenerate: () -> Unit = {},
+    onClearError: () -> Unit = {},
+    onGenerativeScrollThresholdVisible: (String) -> Unit = {},
+    onSettingsToggle: () -> Unit = {},
+    onClearMediaSelection: () -> Unit = {},
+    onToggleSaveBottomSheet: () -> Unit = {},
+    onShareMedia: (Set<String>) -> Unit = {},
+    onUpdateSettings: (StudioGenerationSettingsUi) -> Unit = {},
+    onContinualModeChange: (Boolean) -> Unit = {},
+    onMediaTypeChange: (StudioMediaTypeUi) -> Unit = {},
+    onTemplateSelected: (StudioTemplateUi) -> Unit = {},
+    onOpenModelPicker: () -> Unit = {},
+    onStageModelSelection: (StudioModelOptionUi) -> Unit = {},
+    onConfirmModelSelection: () -> Unit = {},
+    onCancelModelPicker: () -> Unit = {},
+    onToggleMediaSelection: (String) -> Unit = {},
+    onSaveSelectedMediaToAlbum: (String) -> Unit = {},
+    onAddAlbum: (String) -> Unit = {},
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val context = LocalContext.current
     val visibleGallery = remember(uiState.gallery) { uiState.gallery }
@@ -68,7 +93,7 @@ fun StudioScreen(
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.GetContent(),
         ) { uri ->
-            uri?.let { viewModel.onUpdateReferenceImage(it.toString()) }
+            uri?.let { onUpdateReferenceImage(it.toString()) }
         }
 
     val permissionLauncher =
@@ -76,7 +101,7 @@ fun StudioScreen(
             ActivityResultContracts.RequestPermission(),
         ) { isGranted ->
             if (isGranted) {
-                viewModel.onMicClick()
+                onMicClick()
             } else {
                 Toast.makeText(context, "Microphone permission is required for speech-to-text", Toast.LENGTH_SHORT).show()
             }
@@ -85,15 +110,7 @@ fun StudioScreen(
     LaunchedEffect(uiState.error) {
         uiState.error?.let {
             onShowSnackbar(it, null, null)
-            viewModel.clearError()
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        viewModel.moderationEvents.collect { event ->
-            if (event is ModerationEvent.Blocked) {
-                onShowSnackbar(MODERATION_REJECTED_MESSAGE, null, null)
-            }
+            onClearError()
         }
     }
 
@@ -134,9 +151,7 @@ fun StudioScreen(
             }.distinctUntilChanged()
             .collect { scrollTrigger ->
                 if (scrollTrigger != null) {
-                    viewModel.onGenerativeScrollThresholdVisible(
-                        anchorAssetId = scrollTrigger.first,
-                    )
+                    onGenerativeScrollThresholdVisible(scrollTrigger.first)
                 }
             }
     }
@@ -148,10 +163,10 @@ fun StudioScreen(
                 mediaType = uiState.mediaType,
                 activeModelDisplayName = uiState.activeModelDisplayName,
                 isSettingsOpen = uiState.isSettingsOpen,
-                onMediaTypeClick = viewModel::onSettingsToggle,
-                onClearSelection = viewModel::clearMediaSelection,
-                onSaveClick = viewModel::onToggleSaveBottomSheet,
-                onShareClick = { viewModel.shareMedia(uiState.selectedMediaItemIds) },
+                onMediaTypeClick = onSettingsToggle,
+                onClearSelection = onClearMediaSelection,
+                onSaveClick = onToggleSaveBottomSheet,
+                onShareClick = { onShareMedia(uiState.selectedMediaItemIds) },
                 onNavigateToHistory = onNavigateToHistory,
                 onNavigateToGallery = onNavigateToGallery,
             )
@@ -170,7 +185,7 @@ fun StudioScreen(
                 hasImageEditModel = uiState.hasImageEditModel,
                 hasImageToVideoModel = uiState.hasImageToVideoModel,
                 isImageGenerationConfigured = uiState.isImageGenerationConfigured,
-                onPromptChange = viewModel::onPromptChange,
+                onPromptChange = onPromptChange,
                 onReferenceImageClick = {
                     val isEnabled = when (uiState.mediaType) {
                         StudioMediaTypeUi.IMAGE -> uiState.hasImageEditModel
@@ -190,10 +205,10 @@ fun StudioScreen(
                         }
                     }
                 },
-                onClearReferenceImage = { viewModel.onUpdateReferenceImage(null) },
+                onClearReferenceImage = { onUpdateReferenceImage(null) },
                 onMicClick = {
                     if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                        viewModel.onMicClick()
+                        onMicClick()
                     } else {
                         permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     }
@@ -202,7 +217,7 @@ fun StudioScreen(
                     if (!uiState.isGenerating && !uiState.isContinualGenerationActive) {
                         scrollOnGenerationStart = true
                     }
-                    viewModel.generate()
+                    onGenerate()
                 },
                 onNavigateToSettings = onNavigateToSettings,
             )
@@ -219,12 +234,12 @@ fun StudioScreen(
             isImageGenerationConfigured = uiState.isImageGenerationConfigured,
             onNavigateToSettings = onNavigateToSettings,
             optionalPackPrompt = uiState.optionalPackPrompt,
-            optionalPackActions = viewModel.optionalPackActions,
+            optionalPackActions = optionalPackActions,
             onMediaClick = { id ->
                 if (uiState.selectedMediaItemIds.isNotEmpty()) {
                     val asset = groupedGallery.flatMap { it.mediaItems }.find { it.id == id }
                     if (asset?.albumId == null) {
-                        viewModel.toggleMediaSelection(id)
+                        onToggleMediaSelection(id)
                     }
                 } else {
                     onMediaClick(id)
@@ -233,7 +248,7 @@ fun StudioScreen(
             onMediaLongClick = { id ->
                 val asset = groupedGallery.flatMap { it.mediaItems }.find { it.id == id }
                 if (asset?.albumId == null) {
-                    viewModel.toggleMediaSelection(id)
+                    onToggleMediaSelection(id)
                 }
             },
             modifier = Modifier.weight(1f),
@@ -243,24 +258,24 @@ fun StudioScreen(
     if (uiState.isSettingsOpen) {
         StudioOptionsBottomSheet(
             state = uiState,
-            onDismiss = viewModel::onSettingsToggle,
-            onUpdateSettings = viewModel::onUpdateSettings,
-            onContinualModeChange = viewModel::onContinualModeToggle,
-            onMediaTypeChange = viewModel::onMediaTypeChange,
-            onTemplateSelected = viewModel::onTemplateSelected,
-            onOpenModelPicker = viewModel::onOpenModelPicker,
-            onStageModelSelection = viewModel::onStageModelSelection,
-            onConfirmModelSelection = viewModel::onConfirmModelSelection,
-            onCancelModelPicker = viewModel::onCancelModelPicker,
+            onDismiss = onSettingsToggle,
+            onUpdateSettings = onUpdateSettings,
+            onContinualModeChange = onContinualModeChange,
+            onMediaTypeChange = onMediaTypeChange,
+            onTemplateSelected = onTemplateSelected,
+            onOpenModelPicker = onOpenModelPicker,
+            onStageModelSelection = onStageModelSelection,
+            onConfirmModelSelection = onConfirmModelSelection,
+            onCancelModelPicker = onCancelModelPicker,
         )
     }
 
     if (uiState.isSaveBottomSheetOpen) {
         MoveToAlbumBottomSheet(
             albums = uiState.albums.map { it.toAlbumSelectionItem() },
-            onDismiss = viewModel::onToggleSaveBottomSheet,
-            onMoveToAlbum = viewModel::onSaveSelectedMediaToAlbum,
-            onAddAlbum = viewModel::onAddAlbum,
+            onDismiss = onToggleSaveBottomSheet,
+            onMoveToAlbum = onSaveSelectedMediaToAlbum,
+            onAddAlbum = onAddAlbum,
         )
     }
 }

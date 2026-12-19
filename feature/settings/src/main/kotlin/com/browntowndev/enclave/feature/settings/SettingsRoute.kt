@@ -33,8 +33,10 @@ internal fun SettingsRoute(
     onNavigateToCacConfigure: () -> Unit,
     onOpenSubscription: (() -> Unit)? = null,
     viewModel: SettingsViewModel = hiltViewModel(),
+    reDownloadViewModel: ModelReDownloadViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val reDownloadUiState by reDownloadViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val openSubscription =
@@ -147,6 +149,10 @@ internal fun SettingsRoute(
         },
         onDismissDeletionSafety = viewModel::onDismissDeletionSafety,
         onDeleteModelPack = viewModel::onDeleteModelPack,
+        reDownloadModelStates = reDownloadUiState.modelStates,
+        packReDownloadStates = reDownloadUiState.packStates,
+        onReDownloadModel = reDownloadViewModel::reDownloadModel,
+        onDownloadModelPack = reDownloadViewModel::reDownloadPack,
         onSubmitVaultReauthPassword = viewModel::onSubmitVaultReauthPassword,
         onConfirmAdoptCloudFromSettings = viewModel::onConfirmAdoptCloudFromSettings,
         onCancelVaultReauth = viewModel::onCancelVaultReauth,

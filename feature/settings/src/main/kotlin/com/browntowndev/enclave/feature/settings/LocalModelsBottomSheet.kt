@@ -2,13 +2,16 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
 
+/**
+ * Pure bottom sheet (ENC-891): re-download state and actions arrive as
+ * state + callbacks from `SettingsRoute`, which owns the
+ * [ModelReDownloadViewModel] binding.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
+@Suppress("LongParameterList")
 @Composable
 fun LocalModelsBottomSheet(
     uiState: SettingsUiState,
@@ -21,12 +24,11 @@ fun LocalModelsBottomSheet(
     onConfirmDeletionWithReassignment: (String?, String?, String?) -> Unit,
     onDismissDeletionSafety: () -> Unit,
     onDeleteModelPack: (String) -> Unit,
-    reDownloadViewModel: ModelReDownloadViewModel = hiltViewModel(),
+    reDownloadStates: Map<String, ReDownloadProgressUi> = emptyMap(),
+    packReDownloadStates: Map<String, ReDownloadProgressUi> = emptyMap(),
+    onReDownloadModel: (String) -> Unit = {},
+    onDownloadModelPack: (String) -> Unit = {},
 ) {
-    val reDownloadUiState by reDownloadViewModel.uiState.collectAsStateWithLifecycle()
-    val reDownloadStates = reDownloadUiState.modelStates
-    val packReDownloadStates = reDownloadUiState.packStates
-
     LocalModelsBottomSheetContent(
         uiState = uiState,
         reDownloadStates = reDownloadStates,
@@ -38,8 +40,8 @@ fun LocalModelsBottomSheet(
         onDeleteLocalModelConfig = onDeleteLocalModelConfig,
         onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
         onDismissDeletionSafety = onDismissDeletionSafety,
-        onReDownloadModel = { modelId -> reDownloadViewModel.reDownloadModel(modelId) },
-        onDownloadModelPack = { packId -> reDownloadViewModel.reDownloadPack(packId) },
+        onReDownloadModel = onReDownloadModel,
+        onDownloadModelPack = onDownloadModelPack,
         onDeleteModelPack = onDeleteModelPack,
         packReDownloadStates = packReDownloadStates,
     )
