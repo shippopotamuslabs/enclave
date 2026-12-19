@@ -158,6 +158,11 @@ fun SettingsScreen(
     onConfirmAdoptCloudFromSettings: () -> Unit = {},
     onCancelVaultReauth: () -> Unit = {},
     onRetrySyncClick: () -> Unit = {},
+    gitHubSectionState: GitHubSectionUiState = GitHubSectionUiState.Hidden,
+    onGitHubConnect: () -> Unit = {},
+    onGitHubDisconnect: () -> Unit = {},
+    onGitHubRetry: () -> Unit = {},
+    onOpenGitHubInstallations: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     // Glass-host route (ENC-430, ENC-421/425 seam): with an EnclaveGlassHost
@@ -205,6 +210,18 @@ fun SettingsScreen(
                     onRetrySyncClick = onRetrySyncClick,
                     onOpenSubscription = onOpenSubscription,
                 )
+            }
+
+            if (gitHubSectionState != GitHubSectionUiState.Hidden) {
+                item {
+                    GitHubConnectionSection(
+                        state = gitHubSectionState,
+                        onConnectClick = onGitHubConnect,
+                        onDisconnectClick = onGitHubDisconnect,
+                        onRetryClick = onGitHubRetry,
+                        onOpenInstallationsClick = onOpenGitHubInstallations,
+                    )
+                }
             }
 
             item {

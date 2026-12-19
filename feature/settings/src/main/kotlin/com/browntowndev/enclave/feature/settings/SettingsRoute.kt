@@ -33,8 +33,16 @@ internal fun SettingsRoute(
     onNavigateToCacConfigure: () -> Unit,
     onOpenSubscription: (() -> Unit)? = null,
     viewModel: SettingsViewModel = hiltViewModel(),
+    gitHubViewModel: GitHubConnectionViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val gitHubUiState by gitHubViewModel.uiState.collectAsStateWithLifecycle()
+    // ENC-1024/ENC-1017: the GitHub section exists only in signed-in mode. Local-only
+    // settings get Hidden, and SettingsScreen renders nothing for Hidden (no placeholder).
+    val gitHubSectionVisible = gitHubSectionVisible(uiState.home.auth)
+    LaunchedEffect(gitHubSectionVisible) {
+        if (gitHubSectionVisible) gitHubViewModel.refresh()
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val openSubscription =
@@ -151,6 +159,17 @@ internal fun SettingsRoute(
         onConfirmAdoptCloudFromSettings = viewModel::onConfirmAdoptCloudFromSettings,
         onCancelVaultReauth = viewModel::onCancelVaultReauth,
         onRetrySyncClick = viewModel::onRetrySyncAndIndexing,
+        gitHubSectionState = if (gitHubSectionVisible) gitHubUiState else GitHubSectionUiState.Hidden,
+        onGitHubConnect = {
+            gitHubViewModel.onConnectClick { url ->
+                context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+            }
+        },
+        onGitHubDisconnect = gitHubViewModel::onDisconnectClick,
+        onGitHubRetry = gitHubViewModel::refresh,
+        onOpenGitHubInstallations = {
+            context.startActivity(Intent(Intent.ACTION_VIEW, GITHUB_INSTALLATIONS_URL.toUri()))
+        },
         onOpenSubscription = openSubscription,
         snackbarHostState = snackbarHostState,
     )
