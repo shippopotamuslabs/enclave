@@ -45,7 +45,6 @@ import kotlin.ExperimentalStdlibApi
  * `StudioRoute`, which owns the [MultimodalViewModel] binding.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
-@Suppress("LongParameterList")
 @Composable
 fun StudioScreen(
     uiState: StudioUiState,
@@ -54,29 +53,30 @@ fun StudioScreen(
     onMediaClick: (String) -> Unit,
     onShowSnackbar: (String, String?, (() -> Unit)?) -> Unit,
     onNavigateToSettings: () -> Unit,
-    optionalPackActions: InFeatureOptionalPackActions = InFeatureOptionalPackActions(),
-    onPromptChange: (String) -> Unit = {},
-    onUpdateReferenceImage: (String?) -> Unit = {},
-    onMicClick: () -> Unit = {},
-    onGenerate: () -> Unit = {},
-    onClearError: () -> Unit = {},
-    onGenerativeScrollThresholdVisible: (String) -> Unit = {},
-    onSettingsToggle: () -> Unit = {},
-    onClearMediaSelection: () -> Unit = {},
-    onToggleSaveBottomSheet: () -> Unit = {},
-    onShareMedia: (Set<String>) -> Unit = {},
-    onUpdateSettings: (StudioGenerationSettingsUi) -> Unit = {},
-    onContinualModeChange: (Boolean) -> Unit = {},
-    onMediaTypeChange: (StudioMediaTypeUi) -> Unit = {},
-    onTemplateSelected: (StudioTemplateUi) -> Unit = {},
-    onOpenModelPicker: () -> Unit = {},
-    onStageModelSelection: (StudioModelOptionUi) -> Unit = {},
-    onConfirmModelSelection: () -> Unit = {},
-    onCancelModelPicker: () -> Unit = {},
-    onToggleMediaSelection: (String) -> Unit = {},
-    onSaveSelectedMediaToAlbum: (String) -> Unit = {},
-    onAddAlbum: (String) -> Unit = {},
+    actions: StudioActions,
 ) {
+    val optionalPackActions = actions.optionalPackActions
+    val onPromptChange = actions.onPromptChange
+    val onUpdateReferenceImage = actions.onUpdateReferenceImage
+    val onMicClick = actions.onMicClick
+    val onGenerate = actions.onGenerate
+    val onClearError = actions.onClearError
+    val onGenerativeScrollThresholdVisible = actions.onGenerativeScrollThresholdVisible
+    val onSettingsToggle = actions.onSettingsToggle
+    val onClearMediaSelection = actions.onClearMediaSelection
+    val onToggleSaveBottomSheet = actions.onToggleSaveBottomSheet
+    val onShareMedia = actions.onShareMedia
+    val onUpdateSettings = actions.onUpdateSettings
+    val onContinualModeChange = actions.onContinualModeChange
+    val onMediaTypeChange = actions.onMediaTypeChange
+    val onTemplateSelected = actions.onTemplateSelected
+    val onOpenModelPicker = actions.onOpenModelPicker
+    val onStageModelSelection = actions.onStageModelSelection
+    val onConfirmModelSelection = actions.onConfirmModelSelection
+    val onCancelModelPicker = actions.onCancelModelPicker
+    val onToggleMediaSelection = actions.onToggleMediaSelection
+    val onSaveSelectedMediaToAlbum = actions.onSaveSelectedMediaToAlbum
+    val onAddAlbum = actions.onAddAlbum
     val listState = rememberLazyListState()
     val context = LocalContext.current
     val visibleGallery = remember(uiState.gallery) { uiState.gallery }

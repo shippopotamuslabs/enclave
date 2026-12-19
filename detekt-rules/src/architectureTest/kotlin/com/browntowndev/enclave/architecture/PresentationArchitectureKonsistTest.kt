@@ -810,7 +810,7 @@ class PresentationArchitectureKonsistTest {
                         "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/CacConfigureScreen.kt:CacConfigureRoute(()->Unit,SettingsViewModel)",
                         "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/MediaConfigureScreen.kt:MediaConfigureRoute(()->Unit,SettingsViewModel)",
                         "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/ModelConfigurationScreen.kt:ModelConfigurationRoute(()->Unit,SettingsViewModel)",
-                        "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/SettingsRoute.kt:SettingsRoute(()->Unit,()->Unit,(ModelTypeUi)->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,(()->Unit)?,SettingsViewModel,ModelReDownloadViewModel)",
+                        "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/SettingsRoute.kt:SettingsRoute(()->Unit,()->Unit,(ModelTypeUi)->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,(()->Unit)?,SettingsViewModel)",
                     ),
                 // Single Chat screen + its ChatNavGraph host/shared wrappers
                 "com.browntowndev.enclave.feature.chat.ChatViewModel" to
@@ -829,7 +829,7 @@ class PresentationArchitectureKonsistTest {
                 "com.browntowndev.enclave.feature.studio.MultimodalViewModel" to
                     setOf(
                         "app/src/main/kotlin/com/browntowndev/enclave/presentation/navigation/StudioNavGraph.kt:StudioDetailRoute(NavHostController,NavBackStackEntry,()->Unit,StudioNavActions)",
-                        "app/src/main/kotlin/com/browntowndev/enclave/presentation/navigation/StudioNavGraph.kt:StudioRoute(NavBackStackEntry,StudioNavActions)",
+                        "feature/studio/src/main/kotlin/com/browntowndev/enclave/feature/studio/StudioRoute.kt:StudioRoute(()->Unit,()->Unit,(String)->Unit,(String,String?,(()->Unit)?)->Unit,()->Unit,String?,String?,String?,Boolean,List<String>?,List<String>?,List<String>?,List<String>?,MultimodalViewModel)",
                     ),
             )
 

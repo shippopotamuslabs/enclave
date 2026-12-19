@@ -61,20 +61,23 @@ fun ModelDownloadRoute(
 
     ModelDownloadScreen(
         uiState = uiState,
-        onReady = onReady,
-        onSchedulePendingDownloadCheck = viewModel::schedulePendingDownloadCheck,
-        onPauseDownloads = viewModel::pauseDownloads,
-        onResumeDownloads = viewModel::resumeDownloads,
-        onCancelDownloads = viewModel::cancelDownloads,
-        onRetryFailed = viewModel::retryFailed,
-        onWifiOnlyChange = viewModel::setWifiOnly,
-        onDownloadOnMobileData = viewModel::downloadOnMobileData,
-        onDownloadOptionalPack = viewModel::downloadOptionalPack,
-        onRetryOptionalPack = viewModel::retryOptionalPack,
-        onSkipOptionalPack = viewModel::requestSkipOptionalPack,
-        onSetRememberSkipDecision = viewModel::setRememberSkipDecision,
-        onConfirmSkipOptionalPack = viewModel::confirmSkipOptionalPack,
-        onDismissSkipOptionalPackSheet = viewModel::dismissSkipOptionalPackSheet,
+        actions =
+            DownloadActions(
+                onReady = onReady,
+                onSchedulePendingDownloadCheck = viewModel::schedulePendingDownloadCheck,
+                onPauseDownloads = viewModel::pauseDownloads,
+                onResumeDownloads = viewModel::resumeDownloads,
+                onCancelDownloads = viewModel::cancelDownloads,
+                onRetryFailed = viewModel::retryFailed,
+                onWifiOnlyChange = viewModel::setWifiOnly,
+                onDownloadOnMobileData = viewModel::downloadOnMobileData,
+                onDownloadOptionalPack = viewModel::downloadOptionalPack,
+                onRetryOptionalPack = viewModel::retryOptionalPack,
+                onSkipOptionalPack = viewModel::requestSkipOptionalPack,
+                onSetRememberSkipDecision = viewModel::setRememberSkipDecision,
+                onConfirmSkipOptionalPack = viewModel::confirmSkipOptionalPack,
+                onDismissSkipOptionalPackSheet = viewModel::dismissSkipOptionalPackSheet,
+            ),
     )
 }
 

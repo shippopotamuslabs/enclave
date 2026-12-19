@@ -1,6 +1,40 @@
 package com.browntowndev.enclave.feature.studio
 
 import androidx.compose.runtime.Immutable
+import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackActions
+
+/**
+ * Every [MultimodalViewModel] callback [StudioScreen] needs, grouped into
+ * one required contract (ENC-891, mirroring `DataControlsActions`):
+ * constructed once in `StudioRoute` from the ViewModel method references,
+ * so a forgotten wiring is a compile error instead of a silent no-op
+ * default.
+ */
+@Immutable
+data class StudioActions(
+    val optionalPackActions: InFeatureOptionalPackActions,
+    val onPromptChange: (String) -> Unit,
+    val onUpdateReferenceImage: (String?) -> Unit,
+    val onMicClick: () -> Unit,
+    val onGenerate: () -> Unit,
+    val onClearError: () -> Unit,
+    val onGenerativeScrollThresholdVisible: (String) -> Unit,
+    val onSettingsToggle: () -> Unit,
+    val onClearMediaSelection: () -> Unit,
+    val onToggleSaveBottomSheet: () -> Unit,
+    val onShareMedia: (Set<String>) -> Unit,
+    val onUpdateSettings: (StudioGenerationSettingsUi) -> Unit,
+    val onContinualModeChange: (Boolean) -> Unit,
+    val onMediaTypeChange: (StudioMediaTypeUi) -> Unit,
+    val onTemplateSelected: (StudioTemplateUi) -> Unit,
+    val onOpenModelPicker: () -> Unit,
+    val onStageModelSelection: (StudioModelOptionUi) -> Unit,
+    val onConfirmModelSelection: () -> Unit,
+    val onCancelModelPicker: () -> Unit,
+    val onToggleMediaSelection: (String) -> Unit,
+    val onSaveSelectedMediaToAlbum: (String) -> Unit,
+    val onAddAlbum: (String) -> Unit,
+)
 
 enum class StudioMediaTypeUi(
     val displayName: String,

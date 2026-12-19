@@ -32,25 +32,16 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
  * Handles POST_NOTIFICATIONS permission for Android 13+ to ensure
  * foreground service notifications appear during background downloads.
  */
-@Suppress("LongParameterList")
 @Composable
 fun ModelDownloadScreen(
     uiState: DownloadUiState,
-    onReady: () -> Unit = {},
-    onSchedulePendingDownloadCheck: () -> Unit = {},
-    onPauseDownloads: () -> Unit = {},
-    onResumeDownloads: () -> Unit = {},
-    onCancelDownloads: () -> Unit = {},
-    onRetryFailed: () -> Unit = {},
-    onWifiOnlyChange: (Boolean) -> Unit = {},
-    onDownloadOnMobileData: () -> Unit = {},
-    onDownloadOptionalPack: (String) -> Unit = {},
-    onRetryOptionalPack: (String) -> Unit = {},
-    onSkipOptionalPack: (String) -> Unit = {},
-    onSetRememberSkipDecision: (Boolean) -> Unit = {},
-    onConfirmSkipOptionalPack: () -> Unit = {},
-    onDismissSkipOptionalPackSheet: () -> Unit = {},
+    actions: DownloadActions,
 ) {
+    val onSchedulePendingDownloadCheck = actions.onSchedulePendingDownloadCheck
+    val onReady = actions.onReady
+    val onSetRememberSkipDecision = actions.onSetRememberSkipDecision
+    val onConfirmSkipOptionalPack = actions.onConfirmSkipOptionalPack
+    val onDismissSkipOptionalPackSheet = actions.onDismissSkipOptionalPackSheet
     val context = LocalContext.current
 
     // Permission state for POST_NOTIFICATIONS (Android 13+)
@@ -137,16 +128,7 @@ fun ModelDownloadScreen(
     DownloadScreenContent(
         uiState = uiState,
         hasPermission = hasNotificationPermission,
-        onPause = onPauseDownloads,
-        onResume = onResumeDownloads,
-        onCancel = onCancelDownloads,
-        onRetry = onRetryFailed,
-        onWifiOnlyChange = onWifiOnlyChange,
-        onDownloadOnMobileData = onDownloadOnMobileData,
-        onDownloadOptionalPack = onDownloadOptionalPack,
-        onRetryOptionalPack = onRetryOptionalPack,
-        onSkipOptionalPack = onSkipOptionalPack,
-        onContinue = onReady,
+        actions = actions,
     )
 }
 
@@ -168,17 +150,18 @@ fun ModelDownloadScreen(
 internal fun DownloadScreenContent(
     uiState: DownloadUiState,
     hasPermission: Boolean,
-    onPause: () -> Unit,
-    onResume: () -> Unit,
-    onCancel: () -> Unit,
-    onRetry: () -> Unit,
-    onWifiOnlyChange: (Boolean) -> Unit,
-    onDownloadOnMobileData: () -> Unit = {},
-    onDownloadOptionalPack: (String) -> Unit = {},
-    onRetryOptionalPack: (String) -> Unit = {},
-    onSkipOptionalPack: (String) -> Unit = {},
-    onContinue: () -> Unit = {},
+    actions: DownloadActions,
 ) {
+    val onPause = actions.onPauseDownloads
+    val onResume = actions.onResumeDownloads
+    val onCancel = actions.onCancelDownloads
+    val onRetry = actions.onRetryFailed
+    val onWifiOnlyChange = actions.onWifiOnlyChange
+    val onDownloadOnMobileData = actions.onDownloadOnMobileData
+    val onDownloadOptionalPack = actions.onDownloadOptionalPack
+    val onRetryOptionalPack = actions.onRetryOptionalPack
+    val onSkipOptionalPack = actions.onSkipOptionalPack
+    val onContinue = actions.onReady
     EnclaveTabScaffold(
         horizontalPadding = 16.dp,
         overlayBottomBar = true,

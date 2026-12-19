@@ -139,11 +139,23 @@ private fun DownloadReworkSample() {
                             ),
                     ),
                 hasPermission = true,
-                onPause = {},
-                onResume = {},
-                onCancel = {},
-                onRetry = {},
-                onWifiOnlyChange = {},
+                actions =
+                    DownloadActions(
+                        onReady = {},
+                        onSchedulePendingDownloadCheck = {},
+                        onPauseDownloads = {},
+                        onResumeDownloads = {},
+                        onCancelDownloads = {},
+                        onRetryFailed = {},
+                        onWifiOnlyChange = {},
+                        onDownloadOnMobileData = {},
+                        onDownloadOptionalPack = {},
+                        onRetryOptionalPack = {},
+                        onSkipOptionalPack = {},
+                        onSetRememberSkipDecision = {},
+                        onConfirmSkipOptionalPack = {},
+                        onDismissSkipOptionalPackSheet = {},
+                    ),
             )
         }
     }

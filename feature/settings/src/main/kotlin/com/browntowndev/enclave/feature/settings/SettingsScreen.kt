@@ -154,10 +154,6 @@ fun SettingsScreen(
     onConfirmDeletionWithReassignment: (String?, String?, String?) -> Unit,
     onDismissDeletionSafety: () -> Unit,
     onDeleteModelPack: (String) -> Unit = {},
-    reDownloadModelStates: Map<String, ReDownloadProgressUi> = emptyMap(),
-    packReDownloadStates: Map<String, ReDownloadProgressUi> = emptyMap(),
-    onReDownloadModel: (String) -> Unit = {},
-    onDownloadModelPack: (String) -> Unit = {},
     onSubmitVaultReauthPassword: (String) -> Unit = {},
     onConfirmAdoptCloudFromSettings: () -> Unit = {},
     onCancelVaultReauth: () -> Unit = {},
@@ -416,7 +412,7 @@ fun SettingsScreen(
         }
 
         if (uiState.home.isLocalModelsSheetOpen) {
-            LocalModelsBottomSheet(
+            LocalModelsSheetRoute(
                 uiState = uiState,
                 onDismiss = { onShowLocalModelsSheet(false) },
                 onNavigateToLocalModelConfigure = onNavigateToLocalModelConfigure,
@@ -427,10 +423,6 @@ fun SettingsScreen(
                 onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
                 onDismissDeletionSafety = onDismissDeletionSafety,
                 onDeleteModelPack = onDeleteModelPack,
-                reDownloadStates = reDownloadModelStates,
-                packReDownloadStates = packReDownloadStates,
-                onReDownloadModel = onReDownloadModel,
-                onDownloadModelPack = onDownloadModelPack,
             )
         }
 

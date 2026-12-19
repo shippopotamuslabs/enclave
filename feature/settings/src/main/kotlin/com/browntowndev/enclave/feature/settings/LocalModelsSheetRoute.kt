@@ -1,19 +1,22 @@
 package com.browntowndev.enclave.feature.settings
 
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
 
 /**
- * Pure bottom sheet (ENC-891): re-download state and actions arrive as
- * state + callbacks from `SettingsRoute`, which owns the
- * [ModelReDownloadViewModel] binding.
+ * Sheet host for the local-models bottom sheet (ENC-891): invoked at the
+ * sheet-open site in `SettingsScreen`, it binds
+ * [ModelReDownloadViewModel] (scoped to the settings destination entry,
+ * the same owner `SettingsRoute` bound it through before), collects its
+ * re-download state, and renders [LocalModelsBottomSheetContent] with the
+ * SettingsViewModel callbacks forwarded from the screen.
  */
-@OptIn(ExperimentalMaterial3Api::class)
-@Suppress("LongParameterList")
 @Composable
-fun LocalModelsBottomSheet(
+fun LocalModelsSheetRoute(
     uiState: SettingsUiState,
     onDismiss: () -> Unit,
     onNavigateToLocalModelConfigure: () -> Unit,
@@ -24,14 +27,13 @@ fun LocalModelsBottomSheet(
     onConfirmDeletionWithReassignment: (String?, String?, String?) -> Unit,
     onDismissDeletionSafety: () -> Unit,
     onDeleteModelPack: (String) -> Unit,
-    reDownloadStates: Map<String, ReDownloadProgressUi> = emptyMap(),
-    packReDownloadStates: Map<String, ReDownloadProgressUi> = emptyMap(),
-    onReDownloadModel: (String) -> Unit = {},
-    onDownloadModelPack: (String) -> Unit = {},
+    reDownloadViewModel: ModelReDownloadViewModel = hiltViewModel(),
 ) {
+    val reDownloadUiState by reDownloadViewModel.uiState.collectAsStateWithLifecycle()
+
     LocalModelsBottomSheetContent(
         uiState = uiState,
-        reDownloadStates = reDownloadStates,
+        reDownloadStates = reDownloadUiState.modelStates,
         onDismiss = onDismiss,
         onNavigateToLocalModelConfigure = onNavigateToLocalModelConfigure,
         onSelectLocalModelAsset = onSelectLocalModelAsset,
@@ -40,9 +42,9 @@ fun LocalModelsBottomSheet(
         onDeleteLocalModelConfig = onDeleteLocalModelConfig,
         onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
         onDismissDeletionSafety = onDismissDeletionSafety,
-        onReDownloadModel = onReDownloadModel,
-        onDownloadModelPack = onDownloadModelPack,
+        onReDownloadModel = reDownloadViewModel::reDownloadModel,
+        onDownloadModelPack = reDownloadViewModel::reDownloadPack,
         onDeleteModelPack = onDeleteModelPack,
-        packReDownloadStates = packReDownloadStates,
+        packReDownloadStates = reDownloadUiState.packStates,
     )
 }
