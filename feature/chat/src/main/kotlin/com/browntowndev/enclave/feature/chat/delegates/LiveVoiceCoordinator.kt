@@ -11,7 +11,6 @@ import com.browntowndev.enclave.domain.model.inference.LiveVoiceToolset
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.media.PcmRmsAnalyzer
 import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
 import com.browntowndev.enclave.application.port.media.RealtimeCaptureEvent
 import com.browntowndev.enclave.application.port.media.StreamingAudioConfig
@@ -32,6 +31,8 @@ import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import com.browntowndev.enclave.feature.chat.mapping.ToolCallBannerMapper
+import com.browntowndev.enclave.domain.util.BargeInDetector
+import com.browntowndev.enclave.domain.util.PcmRms
 import com.browntowndev.enclave.domain.util.RealtimeAudioCaptureGain
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -104,7 +105,7 @@ class LiveVoiceCoordinator
         private var isEchoCancellationActive: Boolean = false
         private var userBargeInActive: Boolean = false
         private var suppressAssistantOutput: Boolean = false
-        private val pcmRmsAnalyzer = PcmRmsAnalyzer()
+        private val bargeInDetector = BargeInDetector()
         private var isAssistantResponseActive: Boolean = false
         private var turnPersisted: Boolean = false
         private var assistantTranscriptFinalized: Boolean = false
@@ -137,7 +138,7 @@ class LiveVoiceCoordinator
                     isEchoCancellationActive = false
                     userBargeInActive = false
                     suppressAssistantOutput = false
-                    pcmRmsAnalyzer.resetBargeInState()
+                    bargeInDetector.resetBargeInState()
                     isAssistantResponseActive = false
                     turnPersisted = false
                     assistantTranscriptFinalized = false
@@ -299,7 +300,7 @@ class LiveVoiceCoordinator
         }
 
         private suspend fun processCaptureFrame(frame: ByteArray) {
-            val micLevel = pcmRmsAnalyzer.level(frame)
+            val micLevel = PcmRms.level(frame)
             latestMicLevel = micLevel
 
             if (_state.value is LiveVoiceUiState.AssistantSpeaking) {
@@ -307,8 +308,8 @@ class LiveVoiceCoordinator
             }
 
             if (isInterruptibleAssistantOutput() && !isMuted) {
-                pcmRmsAnalyzer.updateBaseline(micLevel)
-                if (!userBargeInActive && pcmRmsAnalyzer.observeHighEnergy(micLevel, shouldUseFullDuplexCapture())) {
+                bargeInDetector.updateBaseline(micLevel)
+                if (!userBargeInActive && bargeInDetector.observeHighEnergy(micLevel, shouldUseFullDuplexCapture())) {
                     loggingPort.debug(
                         TAG,
                         "Local barge-in detected at mic level ${"%.3f".format(micLevel)}",
@@ -328,7 +329,7 @@ class LiveVoiceCoordinator
                         // Tail playback can still be draining while UI is Listening; keep counting
                         // consecutive loud frames so local barge-in can stop buffered audio.
                         if (!playbackStarted) {
-                            pcmRmsAnalyzer.resetHighEnergyCount()
+                            bargeInDetector.resetHighEnergyCount()
                         }
                         if (mayUploadMic) {
                             RealtimeAudioCaptureGain.amplifyPcm16Le(frame, LISTENING_MIC_UPLOAD_GAIN)
@@ -357,7 +358,7 @@ class LiveVoiceCoordinator
             responseCompleteAwaitingTranscript = false
             userBargeInActive = false
             suppressAssistantOutput = false
-            pcmRmsAnalyzer.resetBargeInState()
+            bargeInDetector.resetBargeInState()
             assistantCaption = ""
             resetAssistantAudioVisualization()
         }
@@ -409,7 +410,7 @@ class LiveVoiceCoordinator
             streamingAudioPlaybackUseCase.stop()
             playerInitialized = false
             playbackStarted = false
-            pcmRmsAnalyzer.resetBargeInState()
+            bargeInDetector.resetBargeInState()
             _state.value =
                 LiveVoiceUiState.Listening(
                     userCaption = userCaption,
@@ -427,7 +428,7 @@ class LiveVoiceCoordinator
             }
             if (!userBargeInActive) {
                 suppressAssistantOutput = false
-                pcmRmsAnalyzer.resetBargeInState()
+                bargeInDetector.resetBargeInState()
             }
             _state.value =
                 LiveVoiceUiState.Listening(
@@ -443,8 +444,8 @@ class LiveVoiceCoordinator
         private val assistantAudioLevelSamples = ArrayDeque<Float>()
 
         private fun enqueueAssistantAudioLevelSamples(pcm16: ByteArray) {
-            pcmRmsAnalyzer.windowLevels(pcm16).forEach { assistantAudioLevelSamples.addLast(it) }
-            while (assistantAudioLevelSamples.size > PcmRmsAnalyzer.LEVEL_SAMPLE_QUEUE_MAX) {
+            PcmRms.windowLevels(pcm16).forEach { assistantAudioLevelSamples.addLast(it) }
+            while (assistantAudioLevelSamples.size > PcmRms.LEVEL_SAMPLE_QUEUE_MAX) {
                 assistantAudioLevelSamples.removeFirst()
             }
         }
@@ -455,7 +456,7 @@ class LiveVoiceCoordinator
                 if (nextSample != null) {
                     nextSample
                 } else {
-                    pcmRmsAnalyzer.decayedLevel(latestAssistantAudioLevel)
+                    PcmRms.decayedLevel(latestAssistantAudioLevel)
                 }
         }
 
@@ -509,7 +510,7 @@ class LiveVoiceCoordinator
             isEchoCancellationActive = false
             userBargeInActive = false
             suppressAssistantOutput = false
-            pcmRmsAnalyzer.resetBargeInState()
+            bargeInDetector.resetBargeInState()
             isAssistantResponseActive = false
             turnPersisted = false
             assistantTranscriptFinalized = false
@@ -804,7 +805,7 @@ class LiveVoiceCoordinator
                 userBargeInActive = false
                 suppressAssistantOutput = false
                 assistantResponseCancelled = false
-                pcmRmsAnalyzer.resetBargeInState()
+                bargeInDetector.resetBargeInState()
                 transitionToListeningAfterAssistant()
             }
 
