@@ -202,6 +202,7 @@
     <string name="workbench_review_load_failed">Could not load this environment. Try again.</string>
     <string name="workbench_review_not_found">This environment no longer exists.</string>
     <string name="workbench_approve_failed">Could not approve the environment. Try again.</string>
+    <string name="workbench_publish_failed">Could not publish the environment. Try again.</string>
     <string name="workbench_revision_changed">The environment changed after you opened this review. Review the current version and approve again.</string>
     <string name="provider_auth_github_title">Connect GitHub</string>
     <string name="provider_auth_github_waiting">Sign in with GitHub to let Enclave access your repositories and continue.</string>

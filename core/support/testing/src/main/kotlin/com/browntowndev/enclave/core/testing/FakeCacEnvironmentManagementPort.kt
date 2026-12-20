@@ -17,7 +17,33 @@ class FakeCacEnvironmentManagementPort : CacEnvironmentManagementPort {
     private val computeSpecs = linkedMapOf<String, CacComputeSpec>()
     var remoteError: CacRemoteException? = null
 
+    var listCallCount: Int = 0
+        private set
+
+    var getForApprovalCallCount: Int = 0
+        private set
+
     fun computeSpecFor(name: String): CacComputeSpec? = computeSpecs[name.trim()]
+
+    /** Seeds a daemon summary or local draft as if already stored (ENC-1132 tests). */
+    fun seedEnvironment(summary: CacEnvironmentApprovalSummary) {
+        environments[summary.name.trim()] = summary
+        if (summary is CacEnvironmentApprovalSummary.LocalDraft) {
+            computeSpecs[summary.name.trim()] = summary.computeSpec
+        }
+    }
+
+    /** Flips a PUBLISHING daemon environment to PUBLISHED with a checkpoint (ENC-1132 tests). */
+    fun markPublished(name: String) {
+        val key = name.trim()
+        val daemon = environments[key] as? CacEnvironmentApprovalSummary.Daemon ?: return
+        environments[key] =
+            daemon.copy(
+                status = CacEnvironmentStatus.PUBLISHED,
+                publishError = null,
+                checkpointRef = daemon.checkpointRef ?: "checkpoint-1",
+            )
+    }
 
     override suspend fun saveEnvironmentDraft(draft: CacEnvironmentDraft): CacEnvironmentApprovalSummary {
         remoteError?.let { throw it }
@@ -49,6 +75,7 @@ class FakeCacEnvironmentManagementPort : CacEnvironmentManagementPort {
     }
 
     override suspend fun getEnvironmentForApproval(name: String): CacEnvironmentApprovalSummary? {
+        getForApprovalCallCount++
         remoteError?.let { throw it }
         return environments[name.trim()]
     }
@@ -66,6 +93,7 @@ class FakeCacEnvironmentManagementPort : CacEnvironmentManagementPort {
         revisionBoundTransition(name, expectedRevisionToken, CacEnvironmentStatus.PUBLISHING, clearPublishError = true)
 
     override suspend fun listEnvironments(): List<CacEnvironmentApprovalSummary> {
+        listCallCount++
         remoteError?.let { throw it }
         return environments.values.toList()
     }

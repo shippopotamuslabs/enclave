@@ -235,6 +235,7 @@ fun Resources.WorkbenchMessageText(message: WorkbenchMessageUi): String =
             WorkbenchMessageUi.ReviewLoadFailed -> R.string.workbench_review_load_failed
             WorkbenchMessageUi.ReviewNotFound -> R.string.workbench_review_not_found
             WorkbenchMessageUi.ApproveFailed -> R.string.workbench_approve_failed
+            WorkbenchMessageUi.PublishFailed -> R.string.workbench_publish_failed
             WorkbenchMessageUi.RevisionChanged -> R.string.workbench_revision_changed
         },
     )

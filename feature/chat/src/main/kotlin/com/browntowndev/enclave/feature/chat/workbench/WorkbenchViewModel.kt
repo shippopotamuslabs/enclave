@@ -8,6 +8,8 @@ import com.browntowndev.enclave.application.usecase.cac.CacEnvironmentResult
 import com.browntowndev.enclave.application.usecase.cac.GetCacEnvironmentForApprovalUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
+import com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentSummariesUseCase
+import com.browntowndev.enclave.application.usecase.cac.PublishCacEnvironmentUseCase
 import com.browntowndev.enclave.application.usecase.cac.SaveCacEnvironmentDraftUseCase
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.core.ui.cac.CacComputeOptionUi
@@ -16,21 +18,27 @@ import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewStatusUi
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentSetupFormUiState
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.core.ui.cac.isValidGitHubConnectUrl
+import com.browntowndev.enclave.core.ui.cac.reportCacFailure
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacComputeSpec
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentApprovalSummary
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentDraft
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentValidationError
+import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.domain.model.cac.toConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
 import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.toUi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,8 +47,17 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+internal const val WORKBENCH_POLL_INTERVAL_MS = 2_000L
+internal const val WORKBENCH_SAVE_OPERATION = "chat.workbench.save"
+internal const val WORKBENCH_APPROVE_OPERATION = "chat.workbench.approve"
+internal const val WORKBENCH_PUBLISH_OPERATION = "chat.workbench.publish"
+internal const val WORKBENCH_REVIEW_LOAD_OPERATION = "chat.workbench.review.load"
+internal const val WORKBENCH_ENVIRONMENTS_LOAD_OPERATION = "chat.workbench.environments.load"
+internal const val WORKBENCH_POLL_OPERATION = "chat.workbench.poll"
 
 /** User-facing workbench messages (ENC-814): the route resolves these to string resources. */
 enum class WorkbenchMessageUi {
@@ -48,6 +65,7 @@ enum class WorkbenchMessageUi {
     ReviewLoadFailed,
     ReviewNotFound,
     ApproveFailed,
+    PublishFailed,
     RevisionChanged,
 }
 
@@ -67,13 +85,45 @@ data class WorkbenchReviewUi(
     val scriptHash: String,
     val status: CacEnvironmentReviewStatusUi,
     val isApproving: Boolean = false,
+    val scriptRevision: Int? = null,
+    val version: Int? = null,
+    val checkpointRef: String? = null,
+    val publishError: String? = null,
+    val isPublishing: Boolean = false,
 )
+
+/** One environment row in the Setup list (ENC-1132): presentation fields only. */
+@Immutable
+data class WorkbenchEnvironmentRowUi(
+    val name: String,
+    val repoSlug: String,
+    val status: CacEnvironmentReviewStatusUi,
+    val version: Int? = null,
+    val checkpointRef: String? = null,
+    val publishError: String? = null,
+    val isLocalDraft: Boolean = false,
+)
+
+/** Setup environment list state (ENC-1132), mirroring [GitHubRepoPickerUiState]. */
+@Immutable
+sealed interface WorkbenchEnvironmentListUiState {
+    data object Loading : WorkbenchEnvironmentListUiState
+
+    data class Ready(
+        val rows: List<WorkbenchEnvironmentRowUi>,
+    ) : WorkbenchEnvironmentListUiState
+
+    data class Failed(
+        val message: String = "",
+    ) : WorkbenchEnvironmentListUiState
+}
 
 /** The workbench step; each step owns exactly the state it renders (ENC-814). */
 sealed interface WorkbenchStepUi {
     data class Setup(
         val repoPicker: GitHubRepoPickerUiState = GitHubRepoPickerUiState.Loading,
         val selectedRepository: String? = null,
+        val environments: WorkbenchEnvironmentListUiState = WorkbenchEnvironmentListUiState.Loading,
     ) : WorkbenchStepUi
 
     data class ManualForm(
@@ -111,6 +161,8 @@ private enum class WorkbenchOperation {
     Saving,
     LoadingReview,
     Approving,
+    Publishing,
+    SubmittingDraft,
 }
 
 /**
@@ -130,7 +182,10 @@ class WorkbenchViewModel
         private val saveEnvironmentDraft: SaveCacEnvironmentDraftUseCase,
         private val getEnvironmentForApproval: GetCacEnvironmentForApprovalUseCase,
         private val approveEnvironment: ApproveCacEnvironmentUseCase,
+        private val publishEnvironment: PublishCacEnvironmentUseCase,
+        private val listEnvironments: ListCacEnvironmentSummariesUseCase,
         private val observeEntitlementState: ObserveEntitlementStateUseCase,
+        private val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(WorkbenchUiState())
         val uiState: StateFlow<WorkbenchUiState> =
@@ -151,6 +206,8 @@ class WorkbenchViewModel
         private var pendingRevisionToken: String? = null
         private var activeOperation: WorkbenchOperation? = null
         private var reviewJob: Job? = null
+        private var environmentListJob: Job? = null
+        private var pollingJob: Job? = null
 
         private fun beginOperation(operation: WorkbenchOperation): Boolean {
             if (activeOperation != null) return false
@@ -168,6 +225,7 @@ class WorkbenchViewModel
 
         fun loadRepositories() {
             if (!isLive()) return
+            loadEnvironmentList()
             if (!beginOperation(WorkbenchOperation.LoadingRepositories)) return
             _uiState.update { state ->
                 val setup = state.step as? WorkbenchStepUi.Setup ?: return@update state
@@ -223,6 +281,48 @@ class WorkbenchViewModel
             }
         }
 
+        /**
+         * Setup environment list load (ENC-1132): runs in its own job alongside
+         * the repository load so a failure in either list never clobbers the other.
+         */
+        private fun loadEnvironmentList() {
+            environmentListJob?.cancel()
+            _uiState.update { state ->
+                val setup = state.step as? WorkbenchStepUi.Setup ?: return@update state
+                state.copy(step = setup.copy(environments = WorkbenchEnvironmentListUiState.Loading))
+            }
+            environmentListJob =
+                viewModelScope.launch {
+                    when (val result = listEnvironments()) {
+                        is CacEnvironmentResult.Success -> {
+                            val rows = result.value.map { it.toEnvironmentRowUi() }
+                            _uiState.update { state ->
+                                val setup = state.step as? WorkbenchStepUi.Setup ?: return@update state
+                                state.copy(
+                                    step = setup.copy(environments = WorkbenchEnvironmentListUiState.Ready(rows)),
+                                )
+                            }
+                            maybeStartPolling()
+                        }
+                        else -> {
+                            (result as? CacEnvironmentResult.RemoteFailure)?.let { failure ->
+                                reportRemoteFailure(
+                                    WORKBENCH_ENVIRONMENTS_LOAD_OPERATION,
+                                    "Workbench environment list load failed",
+                                    failure.error,
+                                )
+                            }
+                            _uiState.update { state ->
+                                val setup = state.step as? WorkbenchStepUi.Setup ?: return@update state
+                                state.copy(
+                                    step = setup.copy(environments = WorkbenchEnvironmentListUiState.Failed()),
+                                )
+                            }
+                        }
+                    }
+                }
+        }
+
         /** Picker Connect action (ENC-814): mint a connect URL and hand it to the caller's browser opener. */
         fun onConnectGitHub(openUrl: (String) -> Unit) {
             viewModelScope.launch {
@@ -251,6 +351,7 @@ class WorkbenchViewModel
         }
 
         fun onBackToSetup() {
+            stopPolling()
             _uiState.update { state ->
                 when (val step = state.step) {
                     is WorkbenchStepUi.ManualForm ->
@@ -307,12 +408,7 @@ class WorkbenchViewModel
                             setupScript = form.setupScript,
                         )
                     when (val result = saveEnvironmentDraft(draft)) {
-                        is CacEnvironmentResult.Success -> {
-                            pendingRevisionToken = (result.value as? CacEnvironmentApprovalSummary.Daemon)?.revisionToken
-                            _uiState.update {
-                                it.copy(step = WorkbenchStepUi.Review(review = result.value.toReviewUi()))
-                            }
-                        }
+                        is CacEnvironmentResult.Success -> applyReview(result.value)
                         is CacEnvironmentResult.Invalid ->
                             updateForm {
                                 it.copy(
@@ -320,7 +416,10 @@ class WorkbenchViewModel
                                     errors = result.errors.map { error -> error.toUi() },
                                 )
                             }
-                        else ->
+                        else -> {
+                            (result as? CacEnvironmentResult.RemoteFailure)?.let { failure ->
+                                reportRemoteFailure(WORKBENCH_SAVE_OPERATION, "Workbench save failed", failure.error)
+                            }
                             _uiState.update { state ->
                                 val current = state.step as? WorkbenchStepUi.ManualForm ?: return@update state
                                 state.copy(
@@ -331,6 +430,7 @@ class WorkbenchViewModel
                                         ),
                                 )
                             }
+                        }
                     }
                 } finally {
                     endOperation(WorkbenchOperation.Saving)
@@ -360,19 +460,9 @@ class WorkbenchViewModel
             environmentName: String,
             message: WorkbenchMessageUi?,
         ) {
+            stopPolling()
             when (val result = getEnvironmentForApproval(environmentName)) {
-                is CacEnvironmentResult.Success -> {
-                    pendingRevisionToken = (result.value as? CacEnvironmentApprovalSummary.Daemon)?.revisionToken
-                    _uiState.update {
-                        it.copy(
-                            step =
-                                WorkbenchStepUi.Review(
-                                    review = result.value.toReviewUi(),
-                                    message = message,
-                                ),
-                        )
-                    }
-                }
+                is CacEnvironmentResult.Success -> applyReview(result.value, message = message)
                 CacEnvironmentResult.NotFound ->
                     _uiState.update {
                         it.copy(
@@ -382,6 +472,21 @@ class WorkbenchViewModel
                                 ),
                         )
                     }
+                is CacEnvironmentResult.RemoteFailure -> {
+                    reportRemoteFailure(
+                        WORKBENCH_REVIEW_LOAD_OPERATION,
+                        "Workbench review load failed",
+                        result.error,
+                    )
+                    _uiState.update {
+                        it.copy(
+                            step =
+                                WorkbenchStepUi.ReviewFailed(
+                                    message = message ?: WorkbenchMessageUi.ReviewLoadFailed,
+                                ),
+                        )
+                    }
+                }
                 else ->
                     _uiState.update {
                         it.copy(
@@ -405,17 +510,29 @@ class WorkbenchViewModel
             viewModelScope.launch {
                 try {
                     when (val result = approveEnvironment(review.name, token)) {
-                        is CacEnvironmentResult.Success -> {
-                            pendingRevisionToken = (result.value as? CacEnvironmentApprovalSummary.Daemon)?.revisionToken
-                            _uiState.update {
-                                it.copy(step = WorkbenchStepUi.Review(review = result.value.toReviewUi()))
-                            }
-                        }
+                        is CacEnvironmentResult.Success -> applyReview(result.value, fallback = review)
                         CacEnvironmentResult.RevisionMismatch -> {
                             // Reload the current revision, then re-apply the
                             // warning so it survives the reload.
                             endOperation(WorkbenchOperation.Approving)
                             loadReview(review.name, message = WorkbenchMessageUi.RevisionChanged)
+                        }
+                        is CacEnvironmentResult.RemoteFailure -> {
+                            reportRemoteFailure(
+                                WORKBENCH_APPROVE_OPERATION,
+                                "Workbench approve failed",
+                                result.error,
+                            )
+                            _uiState.update { state ->
+                                val current = state.step as? WorkbenchStepUi.Review ?: return@update state
+                                state.copy(
+                                    step =
+                                        current.copy(
+                                            review = current.review.copy(isApproving = false),
+                                            message = WorkbenchMessageUi.ApproveFailed,
+                                        ),
+                                )
+                            }
                         }
                         else ->
                             _uiState.update { state ->
@@ -433,6 +550,201 @@ class WorkbenchViewModel
                     endOperation(WorkbenchOperation.Approving)
                 }
             }
+        }
+
+        fun onPublish() {
+            val step = _uiState.value.step as? WorkbenchStepUi.Review ?: return
+            val review = step.review
+            val token = pendingRevisionToken ?: return
+            if (review.status != CacEnvironmentReviewStatusUi.Approved && review.publishError == null) return
+            if (!beginOperation(WorkbenchOperation.Publishing)) return
+            _uiState.update {
+                it.copy(step = step.copy(review = review.copy(isPublishing = true), message = null))
+            }
+            viewModelScope.launch {
+                try {
+                    when (val result = publishEnvironment(review.name, token)) {
+                        is CacEnvironmentResult.Success -> applyReview(result.value, fallback = review)
+                        CacEnvironmentResult.RevisionMismatch -> {
+                            endOperation(WorkbenchOperation.Publishing)
+                            loadReview(review.name, message = WorkbenchMessageUi.RevisionChanged)
+                        }
+                        is CacEnvironmentResult.RemoteFailure -> {
+                            reportRemoteFailure(
+                                WORKBENCH_PUBLISH_OPERATION,
+                                "Workbench publish failed",
+                                result.error,
+                            )
+                            _uiState.update { state ->
+                                val current = state.step as? WorkbenchStepUi.Review ?: return@update state
+                                state.copy(
+                                    step =
+                                        current.copy(
+                                            review = current.review.copy(isPublishing = false),
+                                            message = WorkbenchMessageUi.PublishFailed,
+                                        ),
+                                )
+                            }
+                        }
+                        else ->
+                            _uiState.update { state ->
+                                val current = state.step as? WorkbenchStepUi.Review ?: return@update state
+                                state.copy(
+                                    step =
+                                        current.copy(
+                                            review = current.review.copy(isPublishing = false),
+                                            message = WorkbenchMessageUi.PublishFailed,
+                                        ),
+                                )
+                            }
+                    }
+                } finally {
+                    endOperation(WorkbenchOperation.Publishing)
+                }
+            }
+        }
+
+        fun onSubmitLocalDraft() {
+            val step = _uiState.value.step as? WorkbenchStepUi.Review ?: return
+            val review = step.review
+            if (pendingRevisionToken != null) return
+            if (review.status != CacEnvironmentReviewStatusUi.Draft || review.computeOption == null) return
+            val computeSpec =
+                review.toComputeSpecOrNull() ?: run {
+                    _uiState.update { state ->
+                        val current = state.step as? WorkbenchStepUi.Review ?: return@update state
+                        state.copy(step = current.copy(message = WorkbenchMessageUi.SaveFailed))
+                    }
+                    return
+                }
+            if (!beginOperation(WorkbenchOperation.SubmittingDraft)) return
+            _uiState.update { it.copy(step = step.copy(message = null)) }
+            viewModelScope.launch {
+                try {
+                    val draft =
+                        CacEnvironmentDraft(
+                            name = review.name,
+                            repoSlug = review.repoSlug,
+                            computeSpec = computeSpec,
+                            setupScript = review.setupScript,
+                        )
+                    when (val result = saveEnvironmentDraft(draft)) {
+                        is CacEnvironmentResult.Success -> applyReview(result.value)
+                        is CacEnvironmentResult.RemoteFailure -> {
+                            reportRemoteFailure(WORKBENCH_SAVE_OPERATION, "Workbench save failed", result.error)
+                            _uiState.update { state ->
+                                val current = state.step as? WorkbenchStepUi.Review ?: return@update state
+                                state.copy(step = current.copy(message = WorkbenchMessageUi.SaveFailed))
+                            }
+                        }
+                        else ->
+                            _uiState.update { state ->
+                                val current = state.step as? WorkbenchStepUi.Review ?: return@update state
+                                state.copy(step = current.copy(message = WorkbenchMessageUi.SaveFailed))
+                            }
+                    }
+                } finally {
+                    endOperation(WorkbenchOperation.SubmittingDraft)
+                }
+            }
+        }
+
+        private fun applyReview(
+            summary: CacEnvironmentApprovalSummary,
+            message: WorkbenchMessageUi? = null,
+            fallback: WorkbenchReviewUi? = null,
+        ) {
+            val preserved = if (fallback != null) summary.preservingBlankFields(fallback) else summary
+            pendingRevisionToken = (preserved as? CacEnvironmentApprovalSummary.Daemon)?.revisionToken
+            _uiState.update {
+                it.copy(step = WorkbenchStepUi.Review(review = preserved.toReviewUi(), message = message))
+            }
+            stopPolling()
+            maybeStartPolling()
+        }
+
+        private fun maybeStartPolling() {
+            if (pollingJob?.isActive == true) return
+            val publishing =
+                when (val step = _uiState.value.step) {
+                    is WorkbenchStepUi.Setup ->
+                        (step.environments as? WorkbenchEnvironmentListUiState.Ready)
+                            ?.rows
+                            ?.any { it.status == CacEnvironmentReviewStatusUi.Publishing } == true
+                    is WorkbenchStepUi.Review -> step.review.status == CacEnvironmentReviewStatusUi.Publishing
+                    else -> false
+                }
+            if (!publishing) return
+            pollingJob =
+                viewModelScope.launch {
+                    while (isActive) {
+                        delay(WORKBENCH_POLL_INTERVAL_MS)
+                        if (!pollOnce()) break
+                    }
+                }
+        }
+
+        private fun stopPolling() {
+            pollingJob?.cancel()
+            pollingJob = null
+        }
+
+        private suspend fun pollOnce(): Boolean {
+            var listPublishing: Boolean? = null
+            var reviewPublishing: Boolean? = null
+            when (val result = listEnvironments()) {
+                is CacEnvironmentResult.Success -> {
+                    val rows = result.value.map { it.toEnvironmentRowUi() }
+                    listPublishing = rows.any { it.status == CacEnvironmentReviewStatusUi.Publishing }
+                    _uiState.update { state ->
+                        val setup = state.step as? WorkbenchStepUi.Setup ?: return@update state
+                        state.copy(step = setup.copy(environments = WorkbenchEnvironmentListUiState.Ready(rows)))
+                    }
+                }
+                is CacEnvironmentResult.RemoteFailure ->
+                    reportRemoteFailure(WORKBENCH_POLL_OPERATION, "Workbench poll failed", result.error)
+                else -> Unit
+            }
+            val reviewStep = _uiState.value.step as? WorkbenchStepUi.Review
+            if (reviewStep != null) {
+                if (activeOperation == null) {
+                    when (val result = getEnvironmentForApproval(reviewStep.review.name)) {
+                        is CacEnvironmentResult.Success -> {
+                            pendingRevisionToken =
+                                (result.value as? CacEnvironmentApprovalSummary.Daemon)?.revisionToken
+                            val refreshed = result.value.toReviewUi()
+                            reviewPublishing = refreshed.status == CacEnvironmentReviewStatusUi.Publishing
+                            _uiState.update { state ->
+                                val current = state.step as? WorkbenchStepUi.Review ?: return@update state
+                                state.copy(step = current.copy(review = refreshed))
+                            }
+                        }
+                        is CacEnvironmentResult.RemoteFailure ->
+                            reportRemoteFailure(WORKBENCH_POLL_OPERATION, "Workbench poll failed", result.error)
+                        else -> Unit
+                    }
+                } else {
+                    reviewPublishing = reviewStep.review.status == CacEnvironmentReviewStatusUi.Publishing
+                }
+            }
+            val stepKnown =
+                _uiState.value.step is WorkbenchStepUi.Setup || _uiState.value.step is WorkbenchStepUi.Review
+            val hasUnknown = listPublishing == null || (reviewStep != null && reviewPublishing == null)
+            val hasPublishing = listPublishing == true || reviewPublishing == true
+            return stepKnown && (hasUnknown || hasPublishing)
+        }
+
+        private fun reportRemoteFailure(
+            operationName: String,
+            label: String,
+            error: CacRemoteException,
+        ) {
+            errorHandler.reportCacFailure(
+                operationName,
+                label,
+                error.toConnectionDiagnostic(),
+                OperationErrorType.fromHttpStatus(null),
+            )
         }
 
         private fun updateForm(transform: (CacEnvironmentSetupFormUiState) -> CacEnvironmentSetupFormUiState) {
@@ -479,6 +791,10 @@ internal fun CacEnvironmentApprovalSummary.toReviewUi(): WorkbenchReviewUi =
                 setupScript = setupScript,
                 scriptHash = scriptHash,
                 status = status.toReviewStatusUi(),
+                scriptRevision = scriptRevision,
+                version = version,
+                checkpointRef = checkpointRef,
+                publishError = publishError,
             )
         is CacEnvironmentApprovalSummary.LocalDraft ->
             WorkbenchReviewUi(
@@ -497,6 +813,59 @@ internal fun CacEnvironmentApprovalSummary.toReviewUi(): WorkbenchReviewUi =
                 scriptHash = "",
                 status = CacEnvironmentReviewStatusUi.Draft,
             )
+    }
+
+/** Maps a domain summary to one Setup environment row (ENC-1132): presentation fields only. */
+internal fun CacEnvironmentApprovalSummary.toEnvironmentRowUi(): WorkbenchEnvironmentRowUi =
+    when (this) {
+        is CacEnvironmentApprovalSummary.Daemon ->
+            WorkbenchEnvironmentRowUi(
+                name = name,
+                repoSlug = repoSlug,
+                status = status.toReviewStatusUi(),
+                version = version,
+                checkpointRef = checkpointRef,
+                publishError = publishError,
+                isLocalDraft = false,
+            )
+        is CacEnvironmentApprovalSummary.LocalDraft ->
+            WorkbenchEnvironmentRowUi(
+                name = name,
+                repoSlug = repoSlug,
+                status = CacEnvironmentReviewStatusUi.Draft,
+                isLocalDraft = true,
+            )
+    }
+
+/**
+ * A daemon refetch may omit repoSlug/setupScript (ENC-1132); blank fields fall
+ * back to the review the user already saw, per-field.
+ */
+internal fun CacEnvironmentApprovalSummary.preservingBlankFields(
+    fallback: WorkbenchReviewUi,
+): CacEnvironmentApprovalSummary =
+    if (this is CacEnvironmentApprovalSummary.Daemon && (repoSlug.isBlank() || setupScript.isBlank())) {
+        copy(
+            repoSlug = repoSlug.ifBlank { fallback.repoSlug },
+            setupScript = setupScript.ifBlank { fallback.setupScript },
+        )
+    } else {
+        this
+    }
+
+/** Rebuilds the local compute spec from a local-draft review (ENC-1132). */
+internal fun WorkbenchReviewUi.toComputeSpecOrNull(): CacComputeSpec? =
+    when (computeOption) {
+        CacComputeOptionUi.Small -> CacComputeSpec.Small
+        CacComputeOptionUi.Medium -> CacComputeSpec.Medium
+        CacComputeOptionUi.Large -> CacComputeSpec.Large
+        CacComputeOptionUi.Custom ->
+            if (vcpu != null && ramGb != null) {
+                CacComputeSpec.Custom(vcpu = vcpu, ramGb = ramGb)
+            } else {
+                null
+            }
+        null -> null
     }
 
 private fun CacEnvironmentStatus.toReviewStatusUi(): CacEnvironmentReviewStatusUi =
