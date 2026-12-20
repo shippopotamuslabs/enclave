@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat.workingdiff
 
+import com.browntowndev.enclave.application.port.cac.CacWorkingDiffPort
 import com.browntowndev.enclave.application.usecase.cac.FetchCacWorkingDiffUseCase
 import com.browntowndev.enclave.application.usecase.cac.FetchChatWorkingDiffUseCase
 import com.browntowndev.enclave.core.testing.CacWorkingDiffFixtures
@@ -10,9 +11,12 @@ import com.browntowndev.enclave.core.ui.cac.CacWorkingDiffLoadUi
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
+import com.browntowndev.enclave.domain.model.cac.CacWorkingDiff
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -81,6 +85,37 @@ class CacWorkingDiffViewModelTest {
                 CacWorkingDiffScreenState.Failed(CacWorkingDiffFailureUi.WorkspaceUnavailable),
                 viewModel.uiState.value,
             )
+        }
+
+    @Test
+    fun overlappingLoad_publishesOnlyLatestChat() =
+        runTest {
+            seedBinding(CacWorkingDiffFixtures.CHAT_ID, CacWorkingDiffFixtures.SESSION_ID)
+            seedBinding(CacWorkingDiffFixtures.CLEAN_CHAT_ID, CacWorkingDiffFixtures.CLEAN_SESSION_ID)
+            val firstGate = CompletableDeferred<Unit>()
+            val delayedPort =
+                object : CacWorkingDiffPort {
+                    override suspend fun fetchWorkingDiff(sessionId: String): CacWorkingDiffResult<CacWorkingDiff> {
+                        if (sessionId == CacWorkingDiffFixtures.SESSION_ID) {
+                            firstGate.await()
+                        }
+                        return port.fetchWorkingDiff(sessionId)
+                    }
+                }
+            viewModel =
+                CacWorkingDiffViewModel(
+                    FetchChatWorkingDiffUseCase(bindingStore, FetchCacWorkingDiffUseCase(delayedPort)),
+                )
+            viewModel.load(CacWorkingDiffFixtures.CHAT_ID)
+            runCurrent()
+            viewModel.load(CacWorkingDiffFixtures.CLEAN_CHAT_ID)
+            advanceUntilIdle()
+            val loaded = viewModel.uiState.value as CacWorkingDiffScreenState.Loaded
+            assertTrue(loaded.load is CacWorkingDiffLoadUi.Clean)
+            firstGate.complete(Unit)
+            advanceUntilIdle()
+            val stillLatest = viewModel.uiState.value as CacWorkingDiffScreenState.Loaded
+            assertTrue(stillLatest.load is CacWorkingDiffLoadUi.Clean)
         }
 
     private fun seedBinding(

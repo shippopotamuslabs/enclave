@@ -22,7 +22,7 @@ object Routes {
     const val GALLERY_DETAIL = "gallery_detail?albumId={albumId}&assetId={assetId}"
     const val WORKBENCH = "workbench"
     const val WORKBENCH_WITH_ARGS = "workbench?environmentName={environmentName}"
-    const val WORKING_DIFF = "working-diff?chatId={chatId}"
+    const val WORKING_DIFF = "working-diff?" + ChatNavArgs.CHAT_ID + "={" + ChatNavArgs.CHAT_ID + "}"
     const val SETTINGS_GRAPH = "settings_graph"
     const val SETTINGS_MAIN = "settings_main"
     const val MODEL_DOWNLOAD = "model_download"

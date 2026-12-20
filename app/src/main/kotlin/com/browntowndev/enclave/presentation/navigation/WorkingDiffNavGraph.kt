@@ -5,6 +5,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
+import com.browntowndev.enclave.domain.model.chat.ChatNavArgs
 import com.browntowndev.enclave.feature.chat.workingdiff.CacWorkingDiffRoute
 
 /** Pre-PR working-diff destination (ENC-1070). */
@@ -13,7 +14,7 @@ fun NavGraphBuilder.workingDiffGraph(onNavigateBack: () -> Unit) {
         route = Routes.WORKING_DIFF,
         arguments =
             listOf(
-                navArgument("chatId") {
+                navArgument(ChatNavArgs.CHAT_ID) {
                     type = NavType.StringType
                     nullable = true
                     defaultValue = null
@@ -24,7 +25,7 @@ fun NavGraphBuilder.workingDiffGraph(onNavigateBack: () -> Unit) {
     ) { backStackEntry ->
         EnclaveGlassHost {
             CacWorkingDiffRoute(
-                chatId = backStackEntry.arguments?.getString("chatId"),
+                chatId = backStackEntry.arguments?.getString(ChatNavArgs.CHAT_ID),
                 onNavigateBack = onNavigateBack,
             )
         }

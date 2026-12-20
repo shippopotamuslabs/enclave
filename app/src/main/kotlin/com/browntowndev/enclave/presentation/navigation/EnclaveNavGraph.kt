@@ -53,7 +53,7 @@ fun EnclaveNavGraph(
             },
             onNavigateToWorkingDiff = { chatId ->
                 navController.navigate(
-                    Routes.WORKING_DIFF.replace("{chatId}", android.net.Uri.encode(chatId)),
+                    Routes.WORKING_DIFF.replace("{${ChatNavArgs.CHAT_ID}}", android.net.Uri.encode(chatId)),
                 )
             },
         )
