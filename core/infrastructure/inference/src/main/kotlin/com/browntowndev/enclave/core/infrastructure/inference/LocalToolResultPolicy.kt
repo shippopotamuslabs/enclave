@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.inference
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
+import com.browntowndev.enclave.domain.util.escapeJson
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import com.browntowndev.enclave.domain.util.NativeToolResultFormatter
 import com.browntowndev.enclave.domain.util.ToolContextBudget
@@ -78,11 +79,6 @@ internal object LocalToolResultPolicy {
 
     private const val CONTEXT_WINDOW_EXCEEDED_MESSAGE =
         "Context window exceeded: Model was warned to stop calling tools but continued. Try simplifying your request."
-
-    private fun escapeJson(value: String): String =
-        value
-            .replace("\\", "\\\\")
-            .replace("\"", "\\\"")
 
     private fun String.hasTopLevelErrorField(): Boolean =
         runCatching {

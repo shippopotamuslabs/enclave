@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.download
 
 import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
 import com.browntowndev.enclave.domain.util.Clock
+import com.browntowndev.enclave.domain.util.formatEta as sharedFormatEta
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.inject.Inject
@@ -129,13 +130,7 @@ class DownloadSpeedTracker
             return Pair(speedMBps, etaSeconds)
         }
 
-        override fun formatEta(seconds: Long): String =
-            when {
-                seconds < 0 -> "Calculating..."
-                seconds < 60 -> "< 1 min"
-                seconds < 3600 -> "${seconds / 60} min"
-                else -> "${seconds / 3600.0} hours"
-            }
+        override fun formatEta(seconds: Long): String = sharedFormatEta(seconds)
 
         override fun clear(filename: String) {
             fileSpeedSamples.remove(filename)

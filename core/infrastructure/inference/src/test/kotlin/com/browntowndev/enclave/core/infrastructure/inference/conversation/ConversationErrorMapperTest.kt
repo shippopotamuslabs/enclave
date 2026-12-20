@@ -1,5 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.inference.conversation
 
+import com.browntowndev.enclave.domain.util.escapeJson
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -40,7 +44,19 @@ class ConversationErrorMapperTest {
     }
 
     @Test
+    fun executionFailed_escapesNewlinesAndTabsInMessage() {
+        val json =
+            ConversationErrorMapper.executionFailed(
+                toolName = "web_search",
+                throwable = IllegalStateException("line one\nline two\tend"),
+            )
+
+        val parsed = Json.parseToJsonElement(json).jsonObject
+        assertEquals("line one\nline two\tend", parsed["message"]?.jsonPrimitive?.content)
+    }
+
+    @Test
     fun escapeJson_escapesQuotesAndBackslashes() {
-        assertEquals("line\\\"break\\\\", ConversationErrorMapper.escapeJson("line\"break\\"))
+        assertEquals("line\\\"break\\\\", escapeJson("line\"break\\"))
     }
 }
