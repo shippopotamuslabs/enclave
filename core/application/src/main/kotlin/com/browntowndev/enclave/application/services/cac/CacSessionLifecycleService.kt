@@ -27,10 +27,11 @@ import javax.inject.Singleton
  * session.get_state call. Stops that cannot be delivered (daemon
  * unreachable at chat-delete or terminal marking) leave a tombstone binding
  * and enqueue a deferred stop. Bindings are pinned to the effective
- * endpoint URL at creation — the configured daemon URL, or the ENC-1030
- * gateway URL when no daemon is configured, resolved through
- * [CacEffectiveEndpointPort]: a changed config is reported as a mismatch
- * and never silently reattached against another endpoint.
+ * endpoint URL at creation — the ENC-1030 gateway URL, or a debug-build
+ * daemon override, resolved through [CacEffectiveEndpointPort]. A
+ * binding pinned to a previous endpoint (including a legacy stored
+ * daemon URL) is cleared locally and never reattached against the new
+ * host.
  *
  * [createAndBind] polls provisioning only for an initial synchronous
  * window. When that window expires the binding stays PROVISIONING — it is
@@ -99,7 +100,8 @@ class CacSessionLifecycleService
         override suspend fun reattach(chatId: String): CacReattachOutcome {
             val binding = bindingStore.get(chatId) ?: return CacReattachOutcome.NoBinding
             if (currentEndpointUrlOrNull() != binding.daemonUrl) {
-                return CacReattachOutcome.DaemonMismatch(binding)
+                bindingStore.delete(chatId)
+                return CacReattachOutcome.NoBinding
             }
             if (binding.pendingStop) return CacReattachOutcome.Ended(binding, null)
             val state = fetchState(binding).getOrNull()
@@ -130,7 +132,7 @@ class CacSessionLifecycleService
         override suspend fun stop(chatId: String) {
             val binding = bindingStore.get(chatId) ?: return
             if (currentEndpointUrlOrNull() != binding.daemonUrl) {
-                tombstone(binding)
+                bindingStore.delete(chatId)
                 return
             }
             stopAndRecord(binding)
@@ -140,7 +142,7 @@ class CacSessionLifecycleService
             val binding = bindingStore.get(chatId) ?: return
             try {
                 if (currentEndpointUrlOrNull() != binding.daemonUrl) {
-                    tombstone(binding)
+                    bindingStore.delete(chatId)
                     return
                 }
                 cacSessionPort.stop(binding.sessionId)
@@ -197,7 +199,10 @@ class CacSessionLifecycleService
         override suspend fun processPendingStop(chatId: String): CacPendingStopOutcome {
             val binding = bindingStore.get(chatId) ?: return CacPendingStopOutcome.Cleared
             if (!binding.pendingStop) return CacPendingStopOutcome.Cleared
-            if (currentEndpointUrlOrNull() != binding.daemonUrl) return CacPendingStopOutcome.Mismatch
+            if (currentEndpointUrlOrNull() != binding.daemonUrl) {
+                bindingStore.delete(chatId)
+                return CacPendingStopOutcome.Cleared
+            }
             return try {
                 cacSessionPort.stop(binding.sessionId)
                 bindingStore.delete(chatId)
@@ -327,11 +332,10 @@ class CacSessionLifecycleService
 
         /**
          * The effective endpoint URL bindings are pinned to and compared
-         * against: the configured daemon URL, or the ENC-1030 gateway
-         * URL when no daemon is configured (ENC-1030). Resolution lives
-         * behind [CacEffectiveEndpointPort] so the lifecycle and the
-         * session port's transport can never disagree about the current
-         * endpoint.
+         * against: the ENC-1030 gateway URL, or a debug-build daemon
+         * override (ENC-1032). Resolution lives behind
+         * [CacEffectiveEndpointPort] so the lifecycle and the session
+         * port's transport can never disagree about the current endpoint.
          */
         private suspend fun currentEndpointUrlOrThrow(): String = effectiveEndpointPort.effectiveEndpointUrl()
 

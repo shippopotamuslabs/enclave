@@ -8,7 +8,6 @@ import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
-import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
 import com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort
 import com.browntowndev.enclave.application.services.cac.CacSessionLifecycleService
 import com.browntowndev.enclave.core.testing.FakeCacPendingStopSchedulerPort
@@ -16,7 +15,6 @@ import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
-import com.browntowndev.enclave.domain.model.settings.CacConfig
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -41,7 +39,6 @@ class CacLifecycleStubDaemonTest {
     private lateinit var dao: CacChatBindingDao
     private lateinit var server: StubCacServer
     private lateinit var settingsPort: FakeSettingsPort
-    private lateinit var credentialPort: FakeCacCredentialPort
     private lateinit var manager: CacSessionLifecycleService
     private lateinit var store: CacChatBindingStore
 
@@ -56,16 +53,14 @@ class CacLifecycleStubDaemonTest {
         dao = database.cacChatBindingDao()
         server = StubCacServer()
         settingsPort = FakeSettingsPort()
-        settingsPort.seed(SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com")))
-        credentialPort = FakeCacCredentialPort()
+        settingsPort.seed(SettingsData())
         val sessionPort =
             CacSessionPortImpl(
                 CacMcpClient(server.okHttpClient),
                 CacEndpointResolver(
-                    settingsPort,
-                    credentialPort,
-                    FirebaseIdTokenProvider { null },
-                    CacGatewayUrlProvider { null },
+                    FirebaseIdTokenProvider { TEST_ID_TOKEN },
+                    CacGatewayUrlProvider { TEST_GATEWAY_URL },
+                    CacDaemonOverrideProvider { null },
                 ),
             )
         store = CacChatBindingStore(dao)
@@ -73,7 +68,7 @@ class CacLifecycleStubDaemonTest {
             CacSessionLifecycleService(
                 sessionPort,
                 store,
-                FakeCacEffectiveEndpointPort(endpointUrl = "https://daemon.example.com/mcp"),
+                FakeCacEffectiveEndpointPort(endpointUrl = TEST_GATEWAY_URL),
                 FakeCacPendingStopSchedulerPort(),
                 clock = SystemClock(),
             )
@@ -85,12 +80,11 @@ class CacLifecycleStubDaemonTest {
     }
 
     private suspend fun seedBinding() {
-        credentialPort.saveCacMcpPassword(CAC_TEST_PASSWORD)
         store.upsert(
             CacChatBinding(
                 chatId = "chat-1",
                 sessionId = "session-1",
-                daemonUrl = "https://daemon.example.com/mcp",
+                daemonUrl = TEST_GATEWAY_URL,
                 environment = "default",
                 project = "default",
                 status = CacSessionStatus.RUNNING,
@@ -118,7 +112,7 @@ class CacLifecycleStubDaemonTest {
             assertTrue(server.requests[0].body.contains("initialize"))
             assertTrue(server.requests[2].body.contains("session.get_state"))
             assertTrue(server.requests[2].body.contains("session_id") && server.requests[2].body.contains("session-1"))
-            assertEquals("Bearer " + CAC_TEST_PASSWORD, server.requests[2].authorization)
+            assertEquals("Bearer $TEST_ID_TOKEN", server.requests[2].authorization)
             val stored = dao.getByChatId("chat-1")!!
             assertEquals("WAITING", stored.status)
             assertEquals("stratum", stored.environment)
@@ -141,6 +135,8 @@ class CacLifecycleStubDaemonTest {
         }
 
     private companion object {
+        const val TEST_ID_TOKEN = "test-firebase-id-token"
+        const val TEST_GATEWAY_URL = "https://us-central1-test-project.cloudfunctions.net/cacGateway"
         val FOLDED_STATE_JSON =
             """
             {

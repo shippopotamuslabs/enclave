@@ -70,7 +70,7 @@ internal suspend fun executeCacHttp(call: Call): CacHttpCallResult =
  * Firebase ID token when the endpoint is the ENC-1030 gateway; it is
  * sent only as an `Authorization: Bearer` header.
  */
-internal data class CacEndpoint(
+data class CacEndpoint(
     val mcpUrl: String,
     val bearerToken: String,
 )

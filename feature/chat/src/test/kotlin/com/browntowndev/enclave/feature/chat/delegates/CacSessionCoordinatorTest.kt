@@ -2,7 +2,6 @@ package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
-import com.browntowndev.enclave.domain.model.cac.CacConnectionTestResult
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
@@ -22,7 +21,6 @@ class CacSessionCoordinatorTest {
     private val fixture = CacSessionCoordinatorFixture()
     private val lifecyclePort = fixture.lifecyclePort
     private val settingsPort = fixture.settingsPort
-    private val testerPort = fixture.testerPort
     private val errorHandler = fixture.errorHandler
     private val bindingStore = fixture.bindingStore
     private val starterPort = fixture.starterPort
@@ -40,12 +38,10 @@ class CacSessionCoordinatorTest {
 
     private fun env(name: String) = fixture.env(name)
 
-    /** Seeds the use case's own settings/credential fakes so its configure check passes. */
-    private suspend fun seedTesterConfig() = fixture.seedTesterConfig()
-
     @Test
-    fun `unconfigured settings surface no chip state and no banner`() =
+    fun `missing effective endpoint surfaces no chip state and no banner`() =
         runTest {
+            fixture.endpointPort.endpointUrl = null
             coordinator.start(backgroundScope, chatIdFlow, MutableStateFlow(SettingsData()))
             runCurrent()
 
@@ -55,11 +51,11 @@ class CacSessionCoordinatorTest {
             coordinator.openChooser(backgroundScope)
             runCurrent()
             assertEquals(null, coordinator.uiState.value.chooser)
-            assertTrue(testerPort.requests.isEmpty())
+            assertTrue(sessionPort.toolCalls.none { it == "listEnvironments" })
         }
 
     @Test
-    fun `configured settings expose the daemon host`() =
+    fun `effective endpoint exposes the gateway host`() =
         runTest {
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
             runCurrent()
@@ -156,11 +152,7 @@ class CacSessionCoordinatorTest {
     @Test
     fun `chooser loads daemon environments and preselects the saved default`() =
         runTest {
-            seedTesterConfig()
-            testerPort.nextResult =
-                CacConnectionTestResult.Success(
-                    environments = listOf(env("stratum"), env("cac-live-test"), env("default")),
-                )
+            sessionPort.environments = listOf(env("stratum"), env("cac-live-test"), env("default"))
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
             runCurrent()
 
@@ -177,8 +169,7 @@ class CacSessionCoordinatorTest {
     @Test
     fun `chooser falls back to the saved default when the daemon is unreachable`() =
         runTest {
-            seedTesterConfig()
-            testerPort.nextResult = CacConnectionTestResult.Failure(CacConnectionDiagnostic.UNREACHABLE)
+            sessionPort.listEnvironmentsFailure = CacRemoteException.Unreachable()
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
             runCurrent()
 
@@ -194,9 +185,7 @@ class CacSessionCoordinatorTest {
     @Test
     fun `confirming start creates the binding and the banner follows`() =
         runTest {
-            seedTesterConfig()
-            testerPort.nextResult =
-                CacConnectionTestResult.Success(environments = listOf(env("stratum"), env("default")))
+            sessionPort.environments = listOf(env("stratum"), env("default"))
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
             runCurrent()
             coordinator.openChooser(backgroundScope)
@@ -223,8 +212,7 @@ class CacSessionCoordinatorTest {
     @Test
     fun `start failure surfaces the typed copy through the error handler`() =
         runTest {
-            seedTesterConfig()
-            testerPort.nextResult = CacConnectionTestResult.Success(environments = listOf(env("stratum")))
+            sessionPort.environments = listOf(env("stratum"))
             lifecyclePort.createAndBindFailure = CacRemoteException.Unauthorized
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
             runCurrent()
@@ -300,14 +288,9 @@ class CacSessionCoordinatorTest {
     @Test
     fun `confirm with an unparseable daemon host is blocked`() =
         runTest {
-            testerPort.nextResult = CacConnectionTestResult.Success(environments = listOf(env("stratum")))
+            sessionPort.environments = listOf(env("stratum"))
+            fixture.endpointPort.endpointUrl = "daemon.example.com"
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
-            runCurrent()
-            settingsFlow.value =
-                SettingsData(
-                    cacConfig = CacConfig(daemonUrl = "daemon.example.com", defaultEnvironment = "stratum"),
-                    cacPasswordPresent = true,
-                )
             runCurrent()
             assertEquals(null, coordinator.uiState.value.daemonHost)
 
@@ -316,13 +299,13 @@ class CacSessionCoordinatorTest {
             coordinator.requestStart()
 
             assertEquals(null, coordinator.uiState.value.pendingStartConfirm)
-            assertTrue(errorHandler.handledUserMessages.any { it.contains("daemon URL") })
+            assertTrue(errorHandler.handledUserMessages.any { it.contains("unavailable") })
         }
 
     @Test
     fun `start in flight blocks a second chooser open until creation settles`() =
         runTest {
-            testerPort.nextResult = CacConnectionTestResult.Success(environments = listOf(env("stratum")))
+            sessionPort.environments = listOf(env("stratum"))
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
             runCurrent()
             coordinator.openChooser(backgroundScope)
@@ -350,7 +333,7 @@ class CacSessionCoordinatorTest {
             runCurrent()
 
             assertEquals(null, coordinator.uiState.value.chooser)
-            assertTrue(testerPort.requests.isEmpty())
+            assertTrue(sessionPort.toolCalls.none { it == "listEnvironments" })
         }
 
     @Test
@@ -401,8 +384,7 @@ class CacSessionCoordinatorTest {
     @Test
     fun `repo picker connected lists repositories and selection binds the start payload`() =
         runTest {
-            seedTesterConfig()
-            testerPort.nextResult = CacConnectionTestResult.Success(environments = listOf(env("stratum")))
+            sessionPort.environments = listOf(env("stratum"))
             gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("a/one", "cac-live-test")))
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
             runCurrent()
@@ -418,8 +400,7 @@ class CacSessionCoordinatorTest {
     @Test
     fun `repo picker disconnected empty failure block start and local-only stays hidden`() =
         runTest {
-            seedTesterConfig()
-            testerPort.nextResult = CacConnectionTestResult.Success(environments = listOf(env("stratum")))
+            sessionPort.environments = listOf(env("stratum"))
             gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Disconnected)
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
             runCurrent()
@@ -452,7 +433,6 @@ class CacSessionCoordinatorTest {
     @Test
     fun `repo picker retry supersedes an in-flight load`() =
         runTest {
-            seedTesterConfig()
             gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("old/one")))
             gitHubPort.stateDelayMillis = 1_000
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
@@ -469,7 +449,7 @@ class CacSessionCoordinatorTest {
 class CacSessionCoordinatorApprovalPromptTest {
     private val fixture = CacSessionCoordinatorFixture()
     private val lifecyclePort = fixture.lifecyclePort
-    private val testerPort = fixture.testerPort
+    private val sessionPort = fixture.sessionPort
     private val environmentPort = fixture.environmentPort
     private val coordinator = fixture.coordinator
 
@@ -483,15 +463,12 @@ class CacSessionCoordinatorApprovalPromptTest {
                     setupScript = "./setup.sh",
                 ),
             )
-            testerPort.nextResult =
-                CacConnectionTestResult.Success(
-                    environments =
-                        listOf(
-                            com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo(
-                                name = "enclave-dev",
-                                status = com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus.PENDING_APPROVAL,
-                            ),
-                        ),
+            sessionPort.environments =
+                listOf(
+                    com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo(
+                        name = "enclave-dev",
+                        status = com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus.PENDING_APPROVAL,
+                    ),
                 )
             coordinator.start(backgroundScope, fixture.chatIdFlow, fixture.settingsFlow)
             runCurrent()

@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.cac.CacEnvironmentResult
+import com.browntowndev.enclave.application.usecase.cac.GetCacEffectiveEndpointUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetCacEnvironmentForApprovalUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
@@ -20,8 +21,7 @@ import com.browntowndev.enclave.core.ui.cac.repoPickerAllowsSubmit
 import com.browntowndev.enclave.core.ui.cac.toRepoPickerUiState
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
-import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
-import com.browntowndev.enclave.domain.model.cac.CacConnectionTestResult
+import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.cacDaemonHost
@@ -77,6 +77,7 @@ class CacSessionCoordinator
         private val stopIdleCacSessionsUseCase: StopIdleCacSessionsUseCase,
         private val startCacProgressPollingUseCase: StartCacProgressPollingUseCase,
         private val stopCacProgressPollingUseCase: StopCacProgressPollingUseCase,
+        private val getCacEffectiveEndpointUrlUseCase: GetCacEffectiveEndpointUrlUseCase,
         private val errorHandler: ViewModelErrorHandler,
         private val loggingPort: LoggingPort,
     ) {
@@ -104,15 +105,15 @@ class CacSessionCoordinator
             coordinatorScope = scope
             this.chatIdState = chatIdState
             this.settingsFlow = settingsFlow
-            settingsFlow
-                .onEach { settings ->
-                    _uiState.update { state ->
-                        state.copy(
-                            isConfigured = settings.isCacConfigured,
-                            daemonHost = cacDaemonHost(settings.cacConfig.daemonUrl),
-                        )
-                    }
-                }.launchIn(scope)
+            scope.launch {
+                val endpointUrl = getCacEffectiveEndpointUrlUseCase()
+                _uiState.update { state ->
+                    state.copy(
+                        isConfigured = !endpointUrl.isNullOrBlank(),
+                        daemonHost = endpointUrl?.let(::cacDaemonHost),
+                    )
+                }
+            }
             chatIdState
                 .onEach { chatId ->
                     stopPollingExcept(chatId)
@@ -279,9 +280,9 @@ class CacSessionCoordinator
                 // Never ask the user to confirm a destination they were not shown.
                 errorHandler.handleExpected(
                     operationName = ChatOperationNames.CAC_SESSION_START,
-                    userMessage = "Set a valid daemon URL in settings first.",
-                    cause = IllegalStateException("Daemon host could not be parsed from the configured URL"),
-                    devMessage = "Missing CAC daemon host",
+                    userMessage = "Remote coding is unavailable. Try again later.",
+                    cause = IllegalStateException("CAC endpoint host could not be parsed"),
+                    devMessage = "Missing CAC endpoint host",
                 )
                 return
             }
@@ -419,10 +420,9 @@ class CacSessionCoordinator
         private fun checkPendingEnvironmentApproval() {
             val scope = coordinatorScope ?: return
             scope.launch {
-                val result = listCacEnvironmentsUseCase()
-                if (result !is CacConnectionTestResult.Success) return@launch
+                val environments = listCacEnvironmentsUseCase().getOrNull() ?: return@launch
                 val pending =
-                    result.environments.firstOrNull { it.status == CacEnvironmentStatus.PENDING_APPROVAL }
+                    environments.firstOrNull { it.status == CacEnvironmentStatus.PENDING_APPROVAL }
                         ?: return@launch
                 val summaryResult = getCacEnvironmentForApprovalUseCase(pending.name)
                 if (summaryResult !is CacEnvironmentResult.Success) return@launch
@@ -476,30 +476,29 @@ class CacSessionCoordinator
         }
 
         private fun CacSessionChooserUiState.withEnvironments(
-            result: CacConnectionTestResult,
+            result: Result<List<CacEnvironmentInfo>>,
             savedEnvironment: String,
-        ): CacSessionChooserUiState =
-            when (result) {
-                is CacConnectionTestResult.Success -> {
-                    val options =
-                        result.environments.map { it.name }.ifEmpty {
-                            listOfNotNull(savedEnvironment.takeIf { it.isNotBlank() })
-                        }
-                    copy(
-                        isLoadingEnvironments = false,
-                        environments = options,
-                        selectedEnvironment =
-                            options.firstOrNull { it == selectedEnvironment } ?: options.firstOrNull().orEmpty(),
-                        envLoadFailed = result.diagnostic == CacConnectionDiagnostic.ENV_LIST_FAILED,
-                    )
-                }
-                is CacConnectionTestResult.Failure ->
-                    copy(
-                        isLoadingEnvironments = false,
-                        environments = listOfNotNull(savedEnvironment.takeIf { it.isNotBlank() }),
-                        envLoadFailed = true,
-                    )
+        ): CacSessionChooserUiState {
+            val environments = result.getOrNull()
+            if (environments == null) {
+                return copy(
+                    isLoadingEnvironments = false,
+                    environments = listOfNotNull(savedEnvironment.takeIf { it.isNotBlank() }),
+                    envLoadFailed = true,
+                )
             }
+            val options =
+                environments.map { it.name }.ifEmpty {
+                    listOfNotNull(savedEnvironment.takeIf { it.isNotBlank() })
+                }
+            return copy(
+                isLoadingEnvironments = false,
+                environments = options,
+                selectedEnvironment =
+                    options.firstOrNull { it == selectedEnvironment } ?: options.firstOrNull().orEmpty(),
+                envLoadFailed = false,
+            )
+        }
 
         private companion object {
             const val TAG = "CacSessionCoordinator"

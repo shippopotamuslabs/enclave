@@ -2,7 +2,6 @@ package com.browntowndev.enclave.core.infrastructure.data.cac
 
 import com.browntowndev.enclave.application.port.cac.CacConnectionTestRequest
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
 import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
@@ -34,13 +33,8 @@ class CacConnectionTesterPortImplTest {
     private val tester =
         CacConnectionTesterPortImpl(
             client = CacMcpClient(server.okHttpClient),
-            endpointResolver =
-                CacEndpointResolver(
-                    settingsPort,
-                    credentialPort,
-                    FirebaseIdTokenProvider { null },
-                    CacGatewayUrlProvider { null },
-                ),
+            settingsPort = settingsPort,
+            credentialPort = credentialPort,
             loggingPort = FakeLoggingPort(),
             telemetryEventPort = telemetryEventPort,
             clock = SystemClock(),
@@ -276,13 +270,8 @@ class CacConnectionTesterPortImplTest {
             val failingTester =
                 CacConnectionTesterPortImpl(
                     client = CacMcpClient(server.okHttpClient),
-                    endpointResolver =
-                        CacEndpointResolver(
-                            settingsPort,
-                            credentialPort,
-                            FirebaseIdTokenProvider { null },
-                            CacGatewayUrlProvider { null },
-                        ),
+                    settingsPort = settingsPort,
+                    credentialPort = credentialPort,
                     loggingPort = loggingPort,
                     telemetryEventPort = FakeTelemetryEventPort().apply { emitFailure = IllegalStateException("db exploded") },
                     clock = SystemClock(),

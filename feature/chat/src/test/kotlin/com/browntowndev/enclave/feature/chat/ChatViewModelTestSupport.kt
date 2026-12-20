@@ -180,6 +180,12 @@ object ChatViewModelTestSupport {
         val cacLifecyclePort =
             com.browntowndev.enclave.core.testing
                 .FakeCacSessionLifecyclePort()
+        val cacSessionPort =
+            com.browntowndev.enclave.core.testing
+                .FakeCacSessionPort()
+        val cacEffectiveEndpointPort =
+            com.browntowndev.enclave.core.testing
+                .FakeCacEffectiveEndpointPort(endpointUrl = "https://daemon.example.com/mcp")
         val cacGitHubPort = com.browntowndev.enclave.core.testing.FakeGitHubConnectionPort()
         val cacSessionCoordinator =
             com.browntowndev.enclave.feature.chat.delegates.CacSessionCoordinator(
@@ -197,8 +203,7 @@ object ChatViewModelTestSupport {
                     ),
                 listCacEnvironmentsUseCase =
                     com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentsUseCase(
-                        com.browntowndev.enclave.core.testing
-                            .FakeCacConnectionTesterPort(),
+                        cacSessionPort,
                     ),
                 getGitHubConnectionUseCase = com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase(cacGitHubPort),
                 getCacEnvironmentForApprovalUseCase =
@@ -210,8 +215,7 @@ object ChatViewModelTestSupport {
                 stopIdleCacSessionsUseCase =
                     com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase(
                         cacLifecyclePort,
-                        com.browntowndev.enclave.core.testing
-                            .FakeCacSessionPort(),
+                        cacSessionPort,
                         com.browntowndev.enclave.core.testing
                             .FakeCacChatBindingStorePort(),
                         com.browntowndev.enclave.core.testing
@@ -228,6 +232,10 @@ object ChatViewModelTestSupport {
                     com.browntowndev.enclave.application.usecase.cac.StopCacProgressPollingUseCase(
                         com.browntowndev.enclave.core.testing
                             .FakeCacSessionProgressStarterPort(),
+                    ),
+                getCacEffectiveEndpointUrlUseCase =
+                    com.browntowndev.enclave.application.usecase.cac.GetCacEffectiveEndpointUrlUseCase(
+                        cacEffectiveEndpointPort,
                     ),
                 errorHandler = errorHandler,
                 loggingPort = loggingPort,

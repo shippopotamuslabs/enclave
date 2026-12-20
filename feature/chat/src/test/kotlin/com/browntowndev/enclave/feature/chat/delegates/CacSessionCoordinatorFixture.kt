@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.cac.GetCacEffectiveEndpointUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetCacEnvironmentForApprovalUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
@@ -12,9 +13,8 @@ import com.browntowndev.enclave.application.usecase.cac.StopCacProgressPollingUs
 import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
-import com.browntowndev.enclave.core.testing.FakeCacConnectionTesterPort
+import com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort
 import com.browntowndev.enclave.core.testing.FakeCacEnvironmentManagementPort
-import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeCacSessionProgressStarterPort
@@ -41,12 +41,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class CacSessionCoordinatorFixture {
     val lifecyclePort = FakeCacSessionLifecyclePort()
     val settingsPort = FakeSettingsPort()
-    val credentialPort = FakeCacCredentialPort()
-    val testerPort = FakeCacConnectionTesterPort()
     val errorHandler = FakeViewModelErrorHandler()
     val bindingStore = FakeCacChatBindingStorePort()
     val starterPort = FakeCacSessionProgressStarterPort()
     val sessionPort = FakeCacSessionPort()
+    val endpointPort = FakeCacEffectiveEndpointPort(endpointUrl = "https://daemon.example.com/mcp")
     val environmentPort = FakeCacEnvironmentManagementPort()
     val gitHubPort = FakeGitHubConnectionPort().apply {
         seededState = GitHubConnectionResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
@@ -57,7 +56,7 @@ class CacSessionCoordinatorFixture {
             observeCacBindingUseCase = ObserveCacBindingUseCase(lifecyclePort),
             startCacSessionUseCase = StartCacSessionUseCase(lifecyclePort),
             stopCacSessionUseCase = StopCacSessionUseCase(lifecyclePort),
-            listCacEnvironmentsUseCase = ListCacEnvironmentsUseCase(testerPort),
+            listCacEnvironmentsUseCase = ListCacEnvironmentsUseCase(sessionPort),
             getGitHubConnectionUseCase = GetGitHubConnectionUseCase(gitHubPort),
             getCacEnvironmentForApprovalUseCase = GetCacEnvironmentForApprovalUseCase(environmentPort),
             getGitHubConnectUrlUseCase = GetGitHubConnectUrlUseCase(gitHubPort),
@@ -65,6 +64,7 @@ class CacSessionCoordinatorFixture {
                 StopIdleCacSessionsUseCase(lifecyclePort, sessionPort, bindingStore, settingsPort, SystemClock()),
             startCacProgressPollingUseCase = StartCacProgressPollingUseCase(starterPort),
             stopCacProgressPollingUseCase = StopCacProgressPollingUseCase(starterPort),
+            getCacEffectiveEndpointUrlUseCase = GetCacEffectiveEndpointUrlUseCase(endpointPort),
             errorHandler = errorHandler,
             loggingPort = FakeLoggingPort(),
         )
@@ -96,10 +96,4 @@ class CacSessionCoordinatorFixture {
     )
 
     fun env(name: String) = CacEnvironmentInfo(name = name, status = CacEnvironmentStatus.PUBLISHED)
-
-    /** Seeds the use case's own settings/credential fakes so its configure check passes. */
-    suspend fun seedTesterConfig() {
-        settingsPort.seed(configuredSettings)
-        credentialPort.saveCacMcpPassword("stored-secret")
-    }
 }

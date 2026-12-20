@@ -2,8 +2,6 @@ package com.browntowndev.enclave.core.infrastructure.data.cac
 
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
 import com.browntowndev.enclave.core.testing.CacWorkingDiffFixtures
-import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
-import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffResult
 import com.browntowndev.enclave.domain.model.cac.GitHubDiffLineKind
@@ -19,7 +17,11 @@ class CacWorkingDiffPortImplTest {
     private fun portWith(provider: FirebaseIdTokenProvider) =
         CacWorkingDiffPortImpl(
             server.okHttpClient,
-            CacEndpointResolver(FakeSettingsPort(), FakeCacCredentialPort(), provider, CacGatewayUrlProvider { null }),
+            CacEndpointResolver(
+                provider,
+                CacGatewayUrlProvider { null },
+                CacDaemonOverrideProvider { null },
+            ),
             BASE,
         )
 
