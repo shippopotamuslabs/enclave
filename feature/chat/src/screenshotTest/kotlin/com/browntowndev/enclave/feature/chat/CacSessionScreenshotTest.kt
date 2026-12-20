@@ -65,6 +65,24 @@ fun CacBannerCompleteTonalLightPreview() {
 }
 
 @PreviewTest
+@Preview(name = "CacBannerComplete Tonal Dark", showBackground = true)
+@Composable
+fun CacBannerCompleteTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        EnclaveGlassHost { CacBannerCompleteSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacBannerComplete Neo Light", showBackground = true)
+@Composable
+fun CacBannerCompleteNeoLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        EnclaveGlassHost { CacBannerCompleteSample() }
+    }
+}
+
+@PreviewTest
 @Preview(name = "CacBannerComplete Neo Dark", showBackground = true)
 @Composable
 fun CacBannerCompleteNeoDarkPreview() {

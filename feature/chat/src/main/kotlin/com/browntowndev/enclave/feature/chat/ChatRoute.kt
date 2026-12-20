@@ -47,6 +47,7 @@ fun ChatRoute(
     onNavigateToWorkbench: () -> Unit = {},
     onNavigateToWorkbenchReview: (String) -> Unit = {},
     onNavigateToWorkingDiff: (String) -> Unit = {},
+    onNavigateToPullRequest: (String) -> Unit = {},
     navigationChatId: String? = null,
     onNavigateToImportedChat: (String) -> Unit = {},
     onSharedChatImportCancelled: () -> Unit = {},
@@ -310,6 +311,9 @@ fun ChatRoute(
                     onSessionBannerDismiss = viewModel::onCacSessionBannerDismiss,
                     onWorkingDiffClick = {
                         viewModel.onCacWorkingDiffClick(uiState.chatId, onNavigateToWorkingDiff)
+                    },
+                    onPullRequestClick = {
+                        uiState.chatId?.let(onNavigateToPullRequest)
                     },
                     onChooserEnvironmentSelected = viewModel::onCacChooserEnvironmentSelected,
                     onChooserProjectChange = viewModel::onCacChooserProjectChange,
