@@ -14,9 +14,6 @@ import com.browntowndev.enclave.core.ui.cac.GitHubPrCheckStatusUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrChecksCopy
 import com.browntowndev.enclave.core.ui.cac.GitHubPrChecksOverallUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrDiffActions
-import com.browntowndev.enclave.core.ui.cac.GitHubPrDiffCopy
-import com.browntowndev.enclave.core.ui.cac.GitHubPrFileListCopy
-import com.browntowndev.enclave.core.ui.cac.GitHubPrFileStatusUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrHeaderCopy
 import com.browntowndev.enclave.core.ui.cac.GitHubPrLifecycleUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrLoadUi
@@ -45,7 +42,8 @@ fun GitHubPrViewerRoute(
     val screenState =
         when (val state = uiState) {
             GitHubPrViewerScreenState.Loading -> GitHubPrLoadUi.Loading
-            is GitHubPrViewerScreenState.Loaded -> state.load
+            GitHubPrViewerScreenState.Empty -> GitHubPrLoadUi.Empty
+            is GitHubPrViewerScreenState.Ready -> GitHubPrLoadUi.Ready(state.content)
             is GitHubPrViewerScreenState.Failed -> GitHubPrLoadUi.Failed(failureMessage(state.reason))
         }
     GitHubPrViewerScreen(
@@ -69,105 +67,87 @@ private fun gitHubPrViewerCopy(): GitHubPrViewerCopy {
         empty = stringResource(R.string.cac_github_pr_empty),
         truncated = stringResource(R.string.cac_github_pr_truncated),
         bodyTruncated = stringResource(R.string.cac_github_pr_body_truncated),
-        header =
-            GitHubPrHeaderCopy(
-                title = stringResource(R.string.cac_github_pr_title),
-                loading = stringResource(R.string.cac_github_pr_loading),
-                empty = stringResource(R.string.cac_github_pr_empty),
-                authorLine = { login -> resources.getString(R.string.cac_github_pr_author, login) },
-                identityLine = { slug, number -> resources.getString(R.string.cac_github_pr_identity, slug, number) },
-                branchLine = { head, base -> resources.getString(R.string.cac_github_pr_branches, head, base) },
-                stateLabel = { state ->
-                    resources.getString(
-                        when (state) {
-                            GitHubPrLifecycleUi.Open -> R.string.cac_github_pr_state_open
-                            GitHubPrLifecycleUi.Closed -> R.string.cac_github_pr_state_closed
-                            GitHubPrLifecycleUi.Merged -> R.string.cac_github_pr_state_merged
-                        },
-                    )
-                },
-            ),
-        checks =
-            GitHubPrChecksCopy(
-                title = stringResource(R.string.cac_github_pr_checks),
-                loading = stringResource(R.string.cac_github_pr_checks_loading),
-                empty = stringResource(R.string.cac_github_pr_checks_empty),
-                overallLabel = { overall ->
-                    resources.getString(
-                        when (overall) {
-                            GitHubPrChecksOverallUi.None -> R.string.cac_github_pr_checks_none
-                            GitHubPrChecksOverallUi.Pending -> R.string.cac_github_pr_checks_pending
-                            GitHubPrChecksOverallUi.Passing -> R.string.cac_github_pr_checks_passing
-                            GitHubPrChecksOverallUi.Failing -> R.string.cac_github_pr_checks_failing
-                        },
-                    )
-                },
-                runLabel = { run ->
-                    resources.getString(R.string.cac_github_pr_check_run, run.name, runStatus(resources, run))
-                },
-            ),
-        review =
-            GitHubPrReviewCopy(
-                title = stringResource(R.string.cac_github_pr_review),
-                loading = stringResource(R.string.cac_github_pr_review_loading),
-                empty = stringResource(R.string.cac_github_pr_review_empty),
-                decisionLabel = { decision ->
-                    resources.getString(
-                        when (decision) {
-                            GitHubPrReviewDecisionUi.None -> R.string.cac_github_pr_review_none
-                            GitHubPrReviewDecisionUi.Approved -> R.string.cac_github_pr_review_approved
-                            GitHubPrReviewDecisionUi.ChangesRequested -> R.string.cac_github_pr_review_changes
-                            GitHubPrReviewDecisionUi.ReviewRequired -> R.string.cac_github_pr_review_required
-                            GitHubPrReviewDecisionUi.Commented -> R.string.cac_github_pr_review_commented
-                        },
-                    )
-                },
-                conversationLine = { total, unresolved ->
-                    resources.getString(R.string.cac_github_pr_conversations, unresolved, total)
-                },
-            ),
-        merge =
-            GitHubPrMergeCopy(
-                title = stringResource(R.string.cac_github_pr_merge),
-                loading = stringResource(R.string.cac_github_pr_merge_loading),
-                empty = stringResource(R.string.cac_github_pr_merge_empty),
-                mergeAction = stringResource(R.string.cac_github_pr_merge_action),
-                blockedLabel = { reason -> resources.getString(blockedReasonRes(reason)) },
-            ),
-        files =
-            GitHubPrFileListCopy(
-                title = stringResource(R.string.cac_working_diff_files),
-                loading = stringResource(R.string.cac_working_diff_loading),
-                empty = stringResource(R.string.cac_github_pr_files_empty),
-                statusLabel = { status ->
-                    resources.getString(
-                        when (status) {
-                            GitHubPrFileStatusUi.Added -> R.string.cac_working_diff_status_added
-                            GitHubPrFileStatusUi.Removed -> R.string.cac_working_diff_status_removed
-                            GitHubPrFileStatusUi.Modified -> R.string.cac_working_diff_status_modified
-                            GitHubPrFileStatusUi.Renamed -> R.string.cac_working_diff_status_renamed
-                            GitHubPrFileStatusUi.Copied -> R.string.cac_working_diff_status_copied
-                            GitHubPrFileStatusUi.Changed -> R.string.cac_working_diff_status_changed
-                            GitHubPrFileStatusUi.Unchanged -> R.string.cac_working_diff_status_unchanged
-                        },
-                    )
-                },
-                countsLine = { additions, deletions ->
-                    resources.getString(R.string.cac_working_diff_counts, additions, deletions)
-                },
-                renamedLine = { previous -> resources.getString(R.string.cac_working_diff_renamed, previous) },
-            ),
-        diffs =
-            GitHubPrDiffCopy(
-                title = stringResource(R.string.cac_working_diff_diff),
-                loading = stringResource(R.string.cac_working_diff_loading),
-                empty = stringResource(R.string.cac_github_pr_diff_empty),
-                expandAction = stringResource(R.string.cac_working_diff_expand),
-                collapseAction = stringResource(R.string.cac_working_diff_collapse),
-                truncated = stringResource(R.string.cac_working_diff_file_truncated),
-            ),
+        header = headerCopy(resources),
+        checks = checksCopy(resources),
+        review = reviewCopy(resources),
+        merge = mergeCopy(resources),
+        files = gitHubPrFileListCopy(stringResource(R.string.cac_github_pr_files_empty)),
+        diffs = gitHubPrDiffCopy(stringResource(R.string.cac_github_pr_diff_empty)),
     )
 }
+
+@Composable
+private fun headerCopy(resources: Resources): GitHubPrHeaderCopy =
+    GitHubPrHeaderCopy(
+        title = stringResource(R.string.cac_github_pr_title),
+        loading = stringResource(R.string.cac_github_pr_loading),
+        empty = stringResource(R.string.cac_github_pr_empty),
+        authorLine = { login -> resources.getString(R.string.cac_github_pr_author, login) },
+        identityLine = { slug, number -> resources.getString(R.string.cac_github_pr_identity, slug, number) },
+        branchLine = { head, base -> resources.getString(R.string.cac_github_pr_branches, head, base) },
+        stateLabel = { state ->
+            resources.getString(
+                when (state) {
+                    GitHubPrLifecycleUi.Open -> R.string.cac_github_pr_state_open
+                    GitHubPrLifecycleUi.Closed -> R.string.cac_github_pr_state_closed
+                    GitHubPrLifecycleUi.Merged -> R.string.cac_github_pr_state_merged
+                },
+            )
+        },
+    )
+
+@Composable
+private fun checksCopy(resources: Resources): GitHubPrChecksCopy =
+    GitHubPrChecksCopy(
+        title = stringResource(R.string.cac_github_pr_checks),
+        loading = stringResource(R.string.cac_github_pr_checks_loading),
+        empty = stringResource(R.string.cac_github_pr_checks_empty),
+        overallLabel = { overall ->
+            resources.getString(
+                when (overall) {
+                    GitHubPrChecksOverallUi.None -> R.string.cac_github_pr_checks_none
+                    GitHubPrChecksOverallUi.Pending -> R.string.cac_github_pr_checks_pending
+                    GitHubPrChecksOverallUi.Passing -> R.string.cac_github_pr_checks_passing
+                    GitHubPrChecksOverallUi.Failing -> R.string.cac_github_pr_checks_failing
+                },
+            )
+        },
+        runLabel = { run ->
+            resources.getString(R.string.cac_github_pr_check_run, run.name, runStatus(resources, run))
+        },
+    )
+
+@Composable
+private fun reviewCopy(resources: Resources): GitHubPrReviewCopy =
+    GitHubPrReviewCopy(
+        title = stringResource(R.string.cac_github_pr_review),
+        loading = stringResource(R.string.cac_github_pr_review_loading),
+        empty = stringResource(R.string.cac_github_pr_review_empty),
+        decisionLabel = { decision ->
+            resources.getString(
+                when (decision) {
+                    GitHubPrReviewDecisionUi.None -> R.string.cac_github_pr_review_none
+                    GitHubPrReviewDecisionUi.Approved -> R.string.cac_github_pr_review_approved
+                    GitHubPrReviewDecisionUi.ChangesRequested -> R.string.cac_github_pr_review_changes
+                    GitHubPrReviewDecisionUi.ReviewRequired -> R.string.cac_github_pr_review_required
+                    GitHubPrReviewDecisionUi.Commented -> R.string.cac_github_pr_review_commented
+                },
+            )
+        },
+        conversationLine = { total, unresolved ->
+            resources.getString(R.string.cac_github_pr_conversations, unresolved, total)
+        },
+    )
+
+@Composable
+private fun mergeCopy(resources: Resources): GitHubPrMergeCopy =
+    GitHubPrMergeCopy(
+        title = stringResource(R.string.cac_github_pr_merge),
+        loading = stringResource(R.string.cac_github_pr_merge_loading),
+        empty = stringResource(R.string.cac_github_pr_merge_empty),
+        mergeAction = stringResource(R.string.cac_github_pr_merge_action),
+        blockedLabel = { reason -> resources.getString(blockedReasonRes(reason)) },
+    )
 
 private fun blockedReasonRes(reason: GitHubPrMergeBlockReasonUi): Int =
     when (reason) {
