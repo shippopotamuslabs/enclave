@@ -37,7 +37,7 @@ class StopIdleCacSessionsUseCaseTest {
         settingsPort.seed(
             SettingsData(
                 cacConfig =
-                    CacConfig(daemonUrl = "https://daemon.example.com", idleStopThresholdMinutes = minutes),
+                    CacConfig(idleStopThresholdMinutes = minutes),
             ),
         )
     }

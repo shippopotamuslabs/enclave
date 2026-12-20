@@ -72,7 +72,7 @@ class CacIdleSessionWorkerTest {
     private suspend fun seedIdleBinding() {
         settingsPort.seed(
             SettingsData(
-                cacConfig = CacConfig(daemonUrl = "https://daemon.example.com", idleStopThresholdMinutes = 30),
+                cacConfig = CacConfig(idleStopThresholdMinutes = 30),
             ),
         )
         bindingStore.upsert(

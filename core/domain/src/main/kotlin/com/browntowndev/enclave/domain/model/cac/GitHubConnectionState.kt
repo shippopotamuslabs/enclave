@@ -15,7 +15,7 @@ sealed interface GitHubConnectionState {
     ) : GitHubConnectionState
 }
 
-/** Typed outcome (ENC-1024), mirroring [CacConnectionTestResult]. */
+/** Typed outcome for a GitHub connection read (ENC-1024). */
 sealed interface GitHubConnectionResult<out T> {
     data class Success<out T>(val value: T) : GitHubConnectionResult<T>
     data class Failure(val diagnostic: CacConnectionDiagnostic) : GitHubConnectionResult<Nothing>

@@ -94,7 +94,6 @@ class SettingsRepositoryImplTest {
             val settings = repository.settingsFlow.first()
 
             assertEquals(CacConfig(), settings.cacConfig)
-            assertEquals("", settings.cacConfig.daemonUrl)
             assertFalse(settings.cacPasswordPresent)
         }
 
@@ -105,7 +104,6 @@ class SettingsRepositoryImplTest {
 
             repository.saveCacConfig(
                 CacConfig(
-                    daemonUrl = "  https://daemon.example.com  ",
                     defaultEnvironment = " stratum ",
                     defaultProject = " cac-live-test ",
                     idleStopThresholdMinutes = 45,
@@ -114,7 +112,6 @@ class SettingsRepositoryImplTest {
 
             assertEquals(
                 CacConfig(
-                    daemonUrl = "",
                     defaultEnvironment = "stratum",
                     defaultProject = "cac-live-test",
                     idleStopThresholdMinutes = 45,
@@ -139,7 +136,6 @@ class SettingsRepositoryImplTest {
 
             val settings = repository.settingsFlow.first()
 
-            assertEquals("", settings.cacConfig.daemonUrl)
             assertEquals("stratum", settings.cacConfig.defaultEnvironment)
             assertFalse(dataStore.data.first().contains(stringPreferencesKey("settings_cac_daemon_url")))
         }

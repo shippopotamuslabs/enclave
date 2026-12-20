@@ -1,12 +1,10 @@
 package com.browntowndev.enclave.domain.model.settings
 
 /**
- * Non-secret CAC remote-coding configuration persisted in settings.
- * The MCP password is never part of this model; it lives behind
- * `CacCredentialPort` in `:core:application` (ENC-380).
+ * Non-secret CAC remote-coding defaults persisted in settings.
+ * The gateway endpoint is a build-time constant, not a stored URL.
  */
 data class CacConfig(
-    val daemonUrl: String = "",
     val defaultEnvironment: String = "",
     val defaultProject: String = "",
     /**

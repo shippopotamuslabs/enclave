@@ -323,7 +323,7 @@ class RustLoopInferenceServiceTest {
             bindingStore.upsert(binding)
             val settingsPort = FakeSettingsPort()
             settingsPort.seed(
-                SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com"), cacPasswordPresent = true),
+                SettingsData(cacConfig = CacConfig(), cacPasswordPresent = true),
             )
             val codingExecutor =
                 CacCodingToolExecutor(

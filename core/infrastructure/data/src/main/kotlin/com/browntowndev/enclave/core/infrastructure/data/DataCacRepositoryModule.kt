@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data
 
 import com.browntowndev.enclave.application.port.cac.CacChatBindingStorePort
-import com.browntowndev.enclave.application.port.cac.CacConnectionTesterPort
 import com.browntowndev.enclave.application.port.cac.CacEffectiveEndpointPort
 import com.browntowndev.enclave.application.port.cac.CacEnvironmentManagementPort
 import com.browntowndev.enclave.application.port.cac.CacIdleSessionSchedulerPort
@@ -13,7 +12,6 @@ import com.browntowndev.enclave.application.port.cac.GitHubConnectionPort
 import com.browntowndev.enclave.application.port.security.CacCredentialPort
 import com.browntowndev.enclave.application.services.cac.CacSessionLifecycleService
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacChatBindingStore
-import com.browntowndev.enclave.core.infrastructure.data.cac.CacConnectionTesterPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacEndpointResolver
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacEnvironmentManagementPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacGitHubConnectionPortImpl
@@ -54,10 +52,6 @@ abstract class DataCacRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindCacEffectiveEndpointPort(impl: CacEndpointResolver): CacEffectiveEndpointPort
-
-    @Binds
-    @Singleton
-    abstract fun bindCacConnectionTesterPort(impl: CacConnectionTesterPortImpl): CacConnectionTesterPort
 
     @Binds
     @Singleton

@@ -359,7 +359,7 @@ class CacSessionCoordinatorTest {
             settingsPort.seed(
                 SettingsData(
                     cacConfig =
-                        CacConfig(daemonUrl = "https://daemon.example.com", idleStopThresholdMinutes = 30),
+                        CacConfig(idleStopThresholdMinutes = 30),
                 ),
             )
             bindingStore.upsert(binding())

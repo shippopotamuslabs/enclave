@@ -127,7 +127,7 @@ class ToolIntentActivationPolicyTest {
 
     private fun cacConfiguredSettings(): SettingsData =
         SettingsData(
-            cacConfig = CacConfig(daemonUrl = "https://daemon.example"),
+            cacConfig = CacConfig(),
             cacPasswordPresent = true,
         )
 

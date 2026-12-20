@@ -457,7 +457,6 @@ class ChatInferenceRequestPreparerToolSearchTest {
                             tavilyKeyPresent = searchEnabled,
                             cacConfig =
                                 CacConfig(
-                                    daemonUrl = if (cacConfigured) "https://daemon.example.com" else "",
                                     defaultEnvironment = "stratum",
                                     defaultProject = "enclave",
                                 ),
