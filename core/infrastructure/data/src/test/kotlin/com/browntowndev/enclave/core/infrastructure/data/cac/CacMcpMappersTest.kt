@@ -152,4 +152,24 @@ class CacMcpMappersTest {
         assertEquals(2, published.toDomain().version)
         assertEquals(CacEnvironmentStatus.UNKNOWN, future.toDomain().status)
     }
+
+    @Test
+    fun `environment payload maps bound repo and published checkpoint`() {
+        val dto =
+            cacMcpJson.decodeFromString<CacEnvironmentDto>(
+                "{\"name\":\"enclave\",\"status\":\"published\",\"version\":3," +
+                    "\"repo\":\"shippopotamuslabs/enclave\"," +
+                    "\"checkpoint_ref\":\"ckpt-current\"," +
+                    "\"published_checkpoint_ref\":\"ckpt-published\"}",
+            )
+        val unbound =
+            cacMcpJson.decodeFromString<CacEnvironmentDto>(
+                "{\"name\":\"default\",\"status\":\"published\",\"version\":1}",
+            )
+
+        assertEquals("shippopotamuslabs/enclave", dto.toDomain().repoSlug)
+        assertEquals("ckpt-published", dto.toDomain().checkpointRef)
+        assertEquals("", unbound.toDomain().repoSlug)
+        assertEquals(null, unbound.toDomain().checkpointRef)
+    }
 }

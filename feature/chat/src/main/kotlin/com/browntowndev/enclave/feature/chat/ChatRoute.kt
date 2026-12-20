@@ -317,6 +317,12 @@ fun ChatRoute(
                     },
                     onChooserEnvironmentSelected = viewModel::onCacChooserEnvironmentSelected,
                     onChooserProjectChange = viewModel::onCacChooserProjectChange,
+                    onChooserSearchQueryChange = viewModel::onCacChooserSearchQueryChange,
+                    onRepoSectionToggled = viewModel::onCacRepoSectionToggled,
+                    onManualEnvironmentClick = {
+                        viewModel.onCacChooserDismiss()
+                        viewModel.onCacWorkbenchClick(onNavigateToWorkbench)
+                    },
                     repoPickerActions =
                         GitHubRepoPickerActions(
                             onRepositorySelected = viewModel::onCacChooserRepositorySelected,

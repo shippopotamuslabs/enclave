@@ -827,6 +827,10 @@ class ChatViewModel
 
         fun onCacChooserProjectChange(project: String) = cacSessionCoordinator.onProjectChange(project)
 
+        fun onCacChooserSearchQueryChange(query: String) = cacSessionCoordinator.onChooserSearchQueryChange(query)
+
+        fun onCacRepoSectionToggled() = cacSessionCoordinator.onRepoSectionToggled()
+
         fun onCacChooserRepositorySelected(repository: String) = cacSessionCoordinator.onRepositorySelected(repository)
 
         fun onCacChooserRepoRetry() = cacSessionCoordinator.onRepoRetry(viewModelScope)

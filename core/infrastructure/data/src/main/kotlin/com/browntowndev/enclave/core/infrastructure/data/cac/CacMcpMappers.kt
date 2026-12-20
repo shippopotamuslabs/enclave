@@ -66,6 +66,10 @@ internal fun CacEnvironmentDto.toDomain(): CacEnvironmentInfo =
         name = name,
         status = CacEnvironmentStatus.fromWire(status),
         version = version,
+        repoSlug = repo?.trim().orEmpty(),
+        checkpointRef =
+            (publishedCheckpointRef ?: checkpointRef)
+                ?.takeIf { it.isNotBlank() },
     )
 
 /**

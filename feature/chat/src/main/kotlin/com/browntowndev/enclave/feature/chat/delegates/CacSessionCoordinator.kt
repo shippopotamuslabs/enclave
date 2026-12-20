@@ -15,6 +15,7 @@ import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCa
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentApprovalPromptUiState
+import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewStatusUi
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.core.ui.cac.cacRemoteExceptionCopy
 import com.browntowndev.enclave.core.ui.cac.repoPickerAllowsSubmit
@@ -27,6 +28,7 @@ import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.feature.chat.CacAccessUi
+import com.browntowndev.enclave.feature.chat.CacEnvironmentRowUi
 import com.browntowndev.enclave.feature.chat.toUi
 import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
@@ -227,7 +229,10 @@ class CacSessionCoordinator
                                 chooser =
                                     chooser.copy(
                                         isLoadingEnvironments = false,
-                                        environments = listOfNotNull(savedEnvironment.takeIf { it.isNotBlank() }),
+                                        environments =
+                                            listOfNotNull(
+                                                savedEnvironment.takeIf { it.isNotBlank() }?.let { savedEnvironmentRow(it) },
+                                            ),
                                         envLoadFailed = true,
                                     ),
                             )
@@ -296,6 +301,12 @@ class CacSessionCoordinator
                 state.chooser?.let { state.copy(chooser = it.copy(project = project)) } ?: state
             }
         }
+
+        /** Whole-sheet search text (ENC-1130): UI-only, applied by the sheet. */
+        fun onChooserSearchQueryChange(query: String) = updateChooser { it.copy(searchQuery = query) }
+
+        /** Reveals or hides the GitHub repo section under the creation options (ENC-1130). */
+        fun onRepoSectionToggled() = updateChooser { it.copy(isRepoSectionExpanded = !it.isRepoSectionExpanded) }
 
         fun dismissChooser() {
             repoLoadJob?.cancel()
@@ -534,6 +545,27 @@ private fun isChooserBlocked(
         (banner != null && !banner.phase.isTerminalPhase())
 }
 
+private fun savedEnvironmentRow(name: String) = CacEnvironmentRowUi(name = name)
+
+private fun CacEnvironmentInfo.toRowUi() =
+    CacEnvironmentRowUi(
+        name = name,
+        repoSlug = repoSlug,
+        status = status.toReviewStatusUi(),
+        version = version,
+        checkpointRef = checkpointRef,
+    )
+
+private fun CacEnvironmentStatus.toReviewStatusUi(): CacEnvironmentReviewStatusUi =
+    when (this) {
+        CacEnvironmentStatus.DRAFT -> CacEnvironmentReviewStatusUi.Draft
+        CacEnvironmentStatus.PENDING_APPROVAL -> CacEnvironmentReviewStatusUi.PendingApproval
+        CacEnvironmentStatus.APPROVED -> CacEnvironmentReviewStatusUi.Approved
+        CacEnvironmentStatus.PUBLISHING -> CacEnvironmentReviewStatusUi.Publishing
+        CacEnvironmentStatus.PUBLISHED -> CacEnvironmentReviewStatusUi.Published
+        CacEnvironmentStatus.UNKNOWN -> CacEnvironmentReviewStatusUi.Unknown
+    }
+
 private fun CacSessionChooserUiState.withEnvironments(
     result: Result<List<CacEnvironmentInfo>>,
     savedEnvironment: String,
@@ -542,19 +574,20 @@ private fun CacSessionChooserUiState.withEnvironments(
     if (environments == null) {
         return copy(
             isLoadingEnvironments = false,
-            environments = listOfNotNull(savedEnvironment.takeIf { it.isNotBlank() }),
+            environments =
+                listOfNotNull(savedEnvironment.takeIf { it.isNotBlank() }?.let { savedEnvironmentRow(it) }),
             envLoadFailed = true,
         )
     }
     val options =
-        environments.map { it.name }.ifEmpty {
-            listOfNotNull(savedEnvironment.takeIf { it.isNotBlank() })
+        environments.map { it.toRowUi() }.ifEmpty {
+            listOfNotNull(savedEnvironment.takeIf { it.isNotBlank() }?.let { savedEnvironmentRow(it) })
         }
     return copy(
         isLoadingEnvironments = false,
         environments = options,
         selectedEnvironment =
-            options.firstOrNull { it == selectedEnvironment } ?: options.firstOrNull().orEmpty(),
+            options.firstOrNull { it.name == selectedEnvironment }?.name ?: options.firstOrNull()?.name.orEmpty(),
         envLoadFailed = false,
     )
 }

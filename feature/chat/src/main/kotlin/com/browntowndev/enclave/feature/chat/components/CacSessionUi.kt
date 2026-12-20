@@ -19,13 +19,17 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Help
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -36,8 +40,11 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewStatusUi
+import com.browntowndev.enclave.feature.chat.CacEnvironmentRowUi
 import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
@@ -221,6 +228,9 @@ fun CacSessionChooserBottomSheet(
     onStartClick: () -> Unit,
     onDismiss: () -> Unit,
     repoPickerActions: GitHubRepoPickerActions = GitHubRepoPickerActions(),
+    onSearchQueryChange: (String) -> Unit = {},
+    onRepoSectionToggled: () -> Unit = {},
+    onManualEnvironmentClick: () -> Unit = {},
 ) {
     EnclaveModalBottomSheet(onDismissRequest = onDismiss) {
         CacSessionChooserContent(
@@ -229,6 +239,9 @@ fun CacSessionChooserBottomSheet(
             onProjectChange = onProjectChange,
             onStartClick = onStartClick,
             repoPickerActions = repoPickerActions,
+            onSearchQueryChange = onSearchQueryChange,
+            onRepoSectionToggled = onRepoSectionToggled,
+            onManualEnvironmentClick = onManualEnvironmentClick,
         )
     }
 }
@@ -240,7 +253,23 @@ internal fun CacSessionChooserContent(
     onProjectChange: (String) -> Unit,
     onStartClick: () -> Unit,
     repoPickerActions: GitHubRepoPickerActions = GitHubRepoPickerActions(),
+    onSearchQueryChange: (String) -> Unit = {},
+    onRepoSectionToggled: () -> Unit = {},
+    onManualEnvironmentClick: () -> Unit = {},
 ) {
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    val filteredEnvironments =
+        remember(chooser.environments, chooser.searchQuery) {
+            if (chooser.searchQuery.isBlank()) {
+                chooser.environments
+            } else {
+                val query = chooser.searchQuery.trim()
+                chooser.environments.filter { environment ->
+                    environment.name.contains(query, ignoreCase = true) ||
+                        environment.repoSlug.contains(query, ignoreCase = true)
+                }
+            }
+        }
     Column(
         modifier =
             Modifier
@@ -255,64 +284,88 @@ internal fun CacSessionChooserContent(
             color = EnclaveThemeAccessor.colors.textPrimary,
         )
 
-        Text(
-            text = stringResource(R.string.cac_chooser_environment),
-            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-            color = EnclaveThemeAccessor.colors.textMuted,
+        EnclaveSearchField(
+            value = chooser.searchQuery,
+            onValueChange = onSearchQueryChange,
+            placeholder = stringResource(R.string.cac_chooser_search),
         )
 
-        if (chooser.isLoadingEnvironments) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                EnclaveCircularProgressIndicator(modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(8.dp))
+        ChooserSectionHeader(text = stringResource(R.string.cac_chooser_new_environment))
+
+        if (chooser.repoPicker != GitHubRepoPickerUiState.Hidden) {
+            ChooserCreationRow(
+                title = stringResource(R.string.cac_chooser_from_github),
+                trailing =
+                    if (chooser.isRepoSectionExpanded) {
+                        Icons.Filled.KeyboardArrowUp
+                    } else {
+                        Icons.Filled.KeyboardArrowDown
+                    },
+                onClick = onRepoSectionToggled,
+            )
+            if (chooser.isRepoSectionExpanded) {
+                GitHubRepoPicker(
+                    state = chooser.repoPicker,
+                    selectedRepository = chooser.project,
+                    actions = repoPickerActions,
+                    copy = chatRepoPickerCopy(),
+                )
+            }
+        }
+
+        ChooserCreationRow(
+            title = stringResource(R.string.cac_chooser_empty_environment),
+            subtitle = stringResource(R.string.cac_chooser_empty_subtitle),
+            onClick = onManualEnvironmentClick,
+        )
+
+        ChooserSectionHeader(text = stringResource(R.string.cac_chooser_existing_title))
+
+        when {
+            chooser.isLoadingEnvironments -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    EnclaveCircularProgressIndicator(modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.cac_chooser_loading),
+                        style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                        color = EnclaveThemeAccessor.colors.textMuted,
+                    )
+                }
+            }
+            chooser.environments.isEmpty() -> {
                 Text(
-                    text = stringResource(R.string.cac_chooser_loading),
+                    text =
+                        stringResource(
+                            if (chooser.envLoadFailed) R.string.cac_chooser_env_load_failed else R.string.cac_chooser_no_environments,
+                        ),
                     style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                     color = EnclaveThemeAccessor.colors.textMuted,
                 )
             }
-        } else if (chooser.environments.isEmpty()) {
-            Text(
-                text =
-                    stringResource(
-                        if (chooser.envLoadFailed) R.string.cac_chooser_env_load_failed else R.string.cac_chooser_no_environments,
-                    ),
-                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                color = EnclaveThemeAccessor.colors.textMuted,
-            )
-        } else {
-            chooser.environments.forEach { environment ->
-                val selected = environment == chooser.selectedEnvironment
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { onEnvironmentSelected(environment) }
-                            .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = environment,
-                        modifier = Modifier.weight(1f),
-                        style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                        color = EnclaveThemeAccessor.colors.textPrimary,
-                    )
-                    if (selected) {
-                        Icon(
-                            imageVector = Icons.Filled.CheckCircle,
-                            contentDescription = null,
-                            tint = EnclaveThemeAccessor.colors.textPrimary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-            }
-            if (chooser.envLoadFailed) {
+            filteredEnvironments.isEmpty() -> {
                 Text(
-                    text = stringResource(R.string.cac_chooser_env_load_failed),
-                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    text = stringResource(R.string.cac_chooser_no_search_results),
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                     color = EnclaveThemeAccessor.colors.textMuted,
                 )
+            }
+            else -> {
+                filteredEnvironments.forEach { environment ->
+                    ChooserEnvironmentRow(
+                        environment = environment,
+                        selected = environment.name == chooser.selectedEnvironment,
+                        statusText = resources.chooserStatusText(environment.status),
+                        onClick = { onEnvironmentSelected(environment.name) },
+                    )
+                }
+                if (chooser.envLoadFailed) {
+                    Text(
+                        text = stringResource(R.string.cac_chooser_env_load_failed),
+                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                        color = EnclaveThemeAccessor.colors.textMuted,
+                    )
+                }
             }
         }
 
@@ -323,13 +376,6 @@ internal fun CacSessionChooserContent(
                 label = { Text(stringResource(R.string.cac_chooser_project)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-            )
-        } else {
-            GitHubRepoPicker(
-                state = chooser.repoPicker,
-                selectedRepository = chooser.project,
-                actions = repoPickerActions,
-                copy = chatRepoPickerCopy(),
             )
         }
         EnclavePrimaryButton(
@@ -343,6 +389,130 @@ internal fun CacSessionChooserContent(
         )
     }
 }
+
+@Composable
+private fun ChooserSectionHeader(text: String) {
+    Text(
+        text = text,
+        style = EnclaveThemeAccessor.spec.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = EnclaveThemeAccessor.colors.textPrimary,
+    )
+}
+
+@Composable
+private fun ChooserCreationRow(
+    title: String,
+    onClick: () -> Unit,
+    subtitle: String? = null,
+    trailing: ImageVector? = null,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color = EnclaveThemeAccessor.colors.textPrimary,
+            )
+            subtitle?.let { text ->
+                Text(
+                    text = text,
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                )
+            }
+        }
+        trailing?.let { icon ->
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = EnclaveThemeAccessor.colors.textMuted,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChooserEnvironmentRow(
+    environment: CacEnvironmentRowUi,
+    selected: Boolean,
+    statusText: String,
+    onClick: () -> Unit,
+) {
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    val details =
+        buildList {
+            if (environment.repoSlug.isNotBlank()) add(environment.repoSlug)
+            if (environment.version > 0) {
+                add(resources.getString(R.string.workbench_env_version, environment.version))
+            }
+            if (!environment.checkpointRef.isNullOrBlank()) {
+                val ref = environment.checkpointRef
+                add(if (ref.length > 12) "${ref.take(12)}…" else ref)
+            }
+        }
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = environment.name,
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color = EnclaveThemeAccessor.colors.textPrimary,
+            )
+            if (details.isNotEmpty()) {
+                Text(
+                    text = details.joinToString(" · "),
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                )
+            }
+        }
+        if (environment.status != CacEnvironmentReviewStatusUi.Unknown) {
+            Text(
+                text = statusText,
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.textMuted,
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+        }
+        if (selected) {
+            Icon(
+                imageVector = Icons.Filled.CheckCircle,
+                contentDescription = null,
+                tint = EnclaveThemeAccessor.colors.textPrimary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+private fun android.content.res.Resources.chooserStatusText(
+    status: CacEnvironmentReviewStatusUi,
+): String =
+    getString(
+        when (status) {
+            CacEnvironmentReviewStatusUi.Draft -> R.string.workbench_status_draft
+            CacEnvironmentReviewStatusUi.PendingApproval -> R.string.workbench_status_pending
+            CacEnvironmentReviewStatusUi.Approved -> R.string.workbench_review_approved
+            CacEnvironmentReviewStatusUi.Publishing -> R.string.workbench_status_publishing
+            CacEnvironmentReviewStatusUi.Published -> R.string.workbench_status_published
+            CacEnvironmentReviewStatusUi.Unknown -> R.string.workbench_status_unknown
+        },
+    )
 
 @Composable
 private fun chatRepoPickerCopy(): GitHubRepoPickerCopy =

@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentApprovalPromptUiState
+import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewStatusUi
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.core.ui.cac.ProviderAuthCardUiState
@@ -442,13 +443,24 @@ data class CacSessionBannerUi(
     val project: String,
 )
 
+/** One existing-environment row in the chooser (ENC-1130): presentation fields only. */
+data class CacEnvironmentRowUi(
+    val name: String,
+    val repoSlug: String = "",
+    val status: CacEnvironmentReviewStatusUi = CacEnvironmentReviewStatusUi.Unknown,
+    val version: Int = 0,
+    val checkpointRef: String? = null,
+)
+
 data class CacSessionChooserUiState(
     val isLoadingEnvironments: Boolean = false,
-    val environments: List<String> = emptyList(),
+    val environments: List<CacEnvironmentRowUi> = emptyList(),
     val selectedEnvironment: String = "",
     val project: String = "",
     val envLoadFailed: Boolean = false,
     val repoPicker: GitHubRepoPickerUiState = GitHubRepoPickerUiState.Hidden,
+    val searchQuery: String = "",
+    val isRepoSectionExpanded: Boolean = false,
 )
 
 data class CacSessionStartConfirmUi(
@@ -468,6 +480,9 @@ data class CacSessionActions(
     val onPullRequestClick: () -> Unit = {},
     val onChooserEnvironmentSelected: (String) -> Unit = {},
     val onChooserProjectChange: (String) -> Unit = {},
+    val onChooserSearchQueryChange: (String) -> Unit = {},
+    val onRepoSectionToggled: () -> Unit = {},
+    val onManualEnvironmentClick: () -> Unit = {},
     val repoPickerActions: GitHubRepoPickerActions = GitHubRepoPickerActions(),
     val onChooserStartClick: () -> Unit = {},
     val onChooserDismiss: () -> Unit = {},
