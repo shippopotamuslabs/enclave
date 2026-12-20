@@ -14,7 +14,6 @@ import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
@@ -140,7 +139,6 @@ fun SettingsScreen(
     onStartCreateLiveVoiceProviderAsset: () -> Unit = {},
     onSelectLiveVoiceProviderAsset: (LiveVoiceProviderAssetUi?) -> Unit = {},
     onDeleteLiveVoiceProviderAsset: (String) -> Unit = {},
-    onNavigateToCacConfigure: () -> Unit = {},
     onShowMediaProvidersSheet: (Boolean) -> Unit,
     onNavigateToMediaConfigure: () -> Unit,
     onStartCreateMediaProviderAsset: () -> Unit,
@@ -294,7 +292,6 @@ fun SettingsScreen(
                     onShowSearchSkillSheet = onShowSearchSkillSheet,
                     onShowVisionSettingsSheet = onShowVisionSettingsSheet,
                     onNavigateToProfileBuilder = onNavigateToProfileBuilder,
-                    onNavigateToCacConfigure = onNavigateToCacConfigure,
                 )
             }
 
@@ -538,7 +535,6 @@ private fun SettingsToolsSection(
     onShowSearchSkillSheet: (Boolean) -> Unit,
     onShowVisionSettingsSheet: (Boolean) -> Unit,
     onNavigateToProfileBuilder: () -> Unit,
-    onNavigateToCacConfigure: () -> Unit,
 ) {
     EnclaveSectionHeader(text = "Tools")
     EnclaveSettingsSection {
@@ -561,12 +557,6 @@ private fun SettingsToolsSection(
             subtitle = ModelTypeUi.VISION.toDomain().description,
             icon = Icons.Default.Visibility,
             onClick = { onShowVisionSettingsSheet(true) },
-        )
-        EnclaveNavRow(
-            title = "Remote Coding",
-            subtitle = "Run coding sessions on your CAC daemon",
-            icon = Icons.Default.Code,
-            onClick = onNavigateToCacConfigure,
         )
         EnclaveNavRow(
             title = "Psychological Profile",
