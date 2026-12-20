@@ -3,30 +3,43 @@ package com.browntowndev.enclave.application.port.cac
 import com.browntowndev.enclave.domain.model.cac.GitHubFileDiff
 import com.browntowndev.enclave.domain.model.cac.GitHubPrResult
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequest
-import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestRef
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestReviewSnapshot
+import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestDetail
 
 /**
- * GitHub pull-request port (ENC-1067). Failures return typed [GitHubPrResult],
- * never throw, and never carry token material. Follows [GitHubConnectionPort].
- * Callers pass refs already normalized by [GitHubPullRequestRef.normalizedOrNull]
- * and a head branch accepted by [isValidGitHubHeadBranch].
+ * Session-scoped GitHub pull-request port (ENC-1067 / ENC-1069).
+ * Failures return typed [GitHubPrResult], never throw, and never carry
+ * token material. Callers pass a trimmed session id and a positive PR number.
+ * Tenant identity comes from the verified Firebase session inside the adapter.
  */
 interface GitHubPrPort {
     /** PRs linked to a coding session; empty list is success when none exist. */
     suspend fun fetchSessionLinkedPullRequests(sessionId: String): GitHubPrResult<List<GitHubPullRequest>>
 
-    suspend fun listPullRequests(
-        repoSlug: String,
-        headBranch: String,
-    ): GitHubPrResult<List<GitHubPullRequest>>
+    suspend fun fetchPullRequest(
+        sessionId: String,
+        number: Int,
+    ): GitHubPrResult<GitHubPullRequest>
 
-    suspend fun fetchPullRequest(ref: GitHubPullRequestRef): GitHubPrResult<GitHubPullRequest>
+    suspend fun fetchFileDiffs(
+        sessionId: String,
+        number: Int,
+    ): GitHubPrResult<List<GitHubFileDiff>>
 
-    suspend fun fetchFileDiffs(ref: GitHubPullRequestRef): GitHubPrResult<List<GitHubFileDiff>>
+    suspend fun fetchChecksAndReviewState(
+        sessionId: String,
+        number: Int,
+    ): GitHubPrResult<GitHubPullRequestReviewSnapshot>
 
-    suspend fun fetchChecksAndReviewState(ref: GitHubPullRequestRef): GitHubPrResult<GitHubPullRequestReviewSnapshot>
+    /** Combined detail used by the viewer so one CAC GET fills every surface. */
+    suspend fun fetchSessionPullRequestDetail(
+        sessionId: String,
+        number: Int,
+    ): GitHubPrResult<GitHubSessionPullRequestDetail>
 
     /** Merges only when GitHub reports the PR mergeable; otherwise [GitHubPrResult.MergeBlocked]. */
-    suspend fun mergePullRequest(ref: GitHubPullRequestRef): GitHubPrResult<GitHubPullRequest>
+    suspend fun mergePullRequest(
+        sessionId: String,
+        number: Int,
+    ): GitHubPrResult<GitHubPullRequest>
 }

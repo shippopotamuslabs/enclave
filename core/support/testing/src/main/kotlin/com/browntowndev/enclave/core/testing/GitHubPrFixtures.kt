@@ -24,6 +24,8 @@ import com.browntowndev.enclave.domain.model.cac.GitHubReviewState
 object GitHubPrFixtures {
     const val SESSION_ID = "session-pr-1"
     const val EMPTY_SESSION_ID = "session-pr-none"
+    const val CHAT_ID = "chat-pr-1"
+    const val EMPTY_CHAT_ID = "chat-pr-none"
     const val REPO_SLUG = "shippopotamuslabs/enclave"
     const val HEAD_BRANCH = "cursor/enc-1067-github-pr-domain-6976"
     const val BASE_BRANCH = "main"
