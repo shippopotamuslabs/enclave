@@ -50,9 +50,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 class ChatInferenceRequestPreparer(
     private val activeModelProvider: ActiveModelProviderPort,
@@ -73,12 +70,6 @@ class ChatInferenceRequestPreparer(
     private val allowedExtractUrlStore: AllowedExtractUrlStorePort = DenyAllowedExtractUrlStorePort,
     private val clock: Clock,
 ) {
-    private val dateTimeFormatter =
-        DateTimeFormatter
-            .ofPattern("EEEE, MMMM d, yyyy 'at' h:mm a")
-            .withZone(ZoneId.systemDefault())
-            .withLocale(Locale.getDefault())
-
     @Suppress("CyclomaticComplexMethod")
     suspend operator fun invoke(
         prompt: String,
@@ -488,7 +479,7 @@ class ChatInferenceRequestPreparer(
         )
 
     private fun promptWithTemporalMetadata(prompt: String): String {
-        val formattedTime = dateTimeFormatter.format(java.time.Instant.ofEpochMilli(clock.currentTimeMillis()))
+        val formattedTime = formatSentAtTimestamp(clock.currentTimeMillis())
         return "$prompt\n\n[Metadata: Sent at $formattedTime]"
     }
 

@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.history
 
 import com.browntowndev.enclave.domain.model.chat.Chat
+import com.browntowndev.enclave.domain.util.formatTimeOfDay
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -29,11 +30,10 @@ private fun formatLastModified(date: Date): String {
     val dateTime = LocalDateTime.ofInstant(date.toInstant(), ZoneId.systemDefault())
     val localDate = dateTime.toLocalDate()
     val today = LocalDate.now()
-    val timeFormat = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
 
     return when (localDate) {
-        today -> "Today, ${timeFormat.format(dateTime)}"
-        today.minusDays(1) -> "Yesterday, ${timeFormat.format(dateTime)}"
+        today -> "Today, ${formatTimeOfDay(dateTime)}"
+        today.minusDays(1) -> "Yesterday, ${formatTimeOfDay(dateTime)}"
         else ->
             if (localDate.year == today.year) {
                 DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.getDefault()).format(dateTime)
