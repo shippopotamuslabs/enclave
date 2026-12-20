@@ -205,20 +205,20 @@ private fun CacChooserBrowseSample() {
                 CacSessionChooserUiState(
                     environments =
                         listOf(
-                            CacEnvironmentRowUi(
+                            WorkbenchEnvironmentRowUi(
                                 name = "enclave",
                                 repoSlug = "shippopotamuslabs/enclave",
                                 status = CacEnvironmentReviewStatusUi.Published,
                                 version = 3,
                                 checkpointRef = "ckpt-9f2ab41cd7",
                             ),
-                            CacEnvironmentRowUi(
+                            WorkbenchEnvironmentRowUi(
                                 name = "stratum",
                                 repoSlug = "shippopotamuslabs/stratum",
                                 status = CacEnvironmentReviewStatusUi.Published,
                                 version = 1,
                             ),
-                            CacEnvironmentRowUi(name = "default"),
+                            WorkbenchEnvironmentRowUi(name = "default"),
                         ),
                     selectedEnvironment = "enclave",
                     project = "shippopotamuslabs/enclave",
@@ -242,14 +242,14 @@ private fun CacChooserRepoSample() {
                 CacSessionChooserUiState(
                     environments =
                         listOf(
-                            CacEnvironmentRowUi(
+                            WorkbenchEnvironmentRowUi(
                                 name = "enclave",
                                 repoSlug = "shippopotamuslabs/enclave",
                                 status = CacEnvironmentReviewStatusUi.Published,
                                 version = 3,
                                 checkpointRef = "ckpt-9f2ab41cd7",
                             ),
-                            CacEnvironmentRowUi(name = "default"),
+                            WorkbenchEnvironmentRowUi(name = "default"),
                         ),
                     selectedEnvironment = "enclave",
                     project = "shippopotamuslabs/enclave",

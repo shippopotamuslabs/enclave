@@ -20,7 +20,6 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.feature.chat.workbench.WorkbenchEnvironmentListUiState
-import com.browntowndev.enclave.feature.chat.workbench.WorkbenchEnvironmentRowUi
 import com.browntowndev.enclave.feature.chat.workbench.WorkbenchMessageUi
 import com.browntowndev.enclave.feature.chat.workbench.WorkbenchReviewUi
 import com.browntowndev.enclave.feature.chat.workbench.WorkbenchScreen

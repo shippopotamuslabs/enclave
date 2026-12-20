@@ -11,6 +11,8 @@ import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
 import com.browntowndev.enclave.feature.chat.CacAccessUi
+import com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi
+import com.browntowndev.enclave.feature.chat.filteredByChooserQuery
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
@@ -277,6 +279,52 @@ class CacSessionCoordinatorTest {
             coordinator.onChooserSearchQueryChange("stra")
             assertEquals("stra", coordinator.uiState.value.chooser?.searchQuery)
         }
+
+    @Test
+    fun `chooser query blank passes rows through unchanged`() {
+        val rows =
+            listOf(
+                WorkbenchEnvironmentRowUi(name = "enclave", repoSlug = "shippopotamuslabs/enclave"),
+                WorkbenchEnvironmentRowUi(name = "stratum", repoSlug = "shippopotamuslabs/stratum"),
+            )
+
+        assertEquals(rows, rows.filteredByChooserQuery(""))
+        assertEquals(rows, rows.filteredByChooserQuery("   "))
+        assertTrue(rows === rows.filteredByChooserQuery(""))
+    }
+
+    @Test
+    fun `chooser query matches name ignoreCase with trim`() {
+        val rows =
+            listOf(
+                WorkbenchEnvironmentRowUi(name = "enclave", repoSlug = "shippopotamuslabs/enclave"),
+                WorkbenchEnvironmentRowUi(name = "stratum", repoSlug = "shippopotamuslabs/stratum"),
+            )
+
+        assertEquals(listOf(rows[0]), rows.filteredByChooserQuery("  ENC "))
+    }
+
+    @Test
+    fun `chooser query matches repoSlug ignoreCase`() {
+        val rows =
+            listOf(
+                WorkbenchEnvironmentRowUi(name = "enclave", repoSlug = "shippopotamuslabs/enclave"),
+                WorkbenchEnvironmentRowUi(name = "stratum", repoSlug = "shippopotamuslabs/stratum"),
+            )
+
+        assertEquals(listOf(rows[1]), rows.filteredByChooserQuery("STRATUM"))
+        assertEquals(listOf(rows[0]), rows.filteredByChooserQuery("shippopotamuslabs/enclave"))
+    }
+
+    @Test
+    fun `chooser query with no match returns empty`() {
+        val rows =
+            listOf(
+                WorkbenchEnvironmentRowUi(name = "enclave", repoSlug = "shippopotamuslabs/enclave"),
+            )
+
+        assertEquals(emptyList<WorkbenchEnvironmentRowUi>(), rows.filteredByChooserQuery("missing"))
+    }
 
     @Test
     fun `confirming start creates the binding and the banner follows`() =

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,7 +45,10 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewStatusUi
-import com.browntowndev.enclave.feature.chat.CacEnvironmentRowUi
+import com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi
+import com.browntowndev.enclave.feature.chat.filteredByChooserQuery
+import com.browntowndev.enclave.feature.chat.workbench.WorkbenchStatusText
+import com.browntowndev.enclave.feature.chat.workbench.environmentVersionCheckpointSegments
 import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
@@ -260,15 +264,7 @@ internal fun CacSessionChooserContent(
     val resources = androidx.compose.ui.platform.LocalResources.current
     val filteredEnvironments =
         remember(chooser.environments, chooser.searchQuery) {
-            if (chooser.searchQuery.isBlank()) {
-                chooser.environments
-            } else {
-                val query = chooser.searchQuery.trim()
-                chooser.environments.filter { environment ->
-                    environment.name.contains(query, ignoreCase = true) ||
-                        environment.repoSlug.contains(query, ignoreCase = true)
-                }
-            }
+            chooser.environments.filteredByChooserQuery(chooser.searchQuery)
         }
     Column(
         modifier =
@@ -355,7 +351,7 @@ internal fun CacSessionChooserContent(
                     ChooserEnvironmentRow(
                         environment = environment,
                         selected = environment.name == chooser.selectedEnvironment,
-                        statusText = resources.chooserStatusText(environment.status),
+                        statusText = resources.WorkbenchStatusText(environment.status),
                         onClick = { onEnvironmentSelected(environment.name) },
                     )
                 }
@@ -411,6 +407,7 @@ private fun ChooserCreationRow(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .clickable(onClick = onClick)
                 .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -442,7 +439,7 @@ private fun ChooserCreationRow(
 
 @Composable
 private fun ChooserEnvironmentRow(
-    environment: CacEnvironmentRowUi,
+    environment: WorkbenchEnvironmentRowUi,
     selected: Boolean,
     statusText: String,
     onClick: () -> Unit,
@@ -451,18 +448,13 @@ private fun ChooserEnvironmentRow(
     val details =
         buildList {
             if (environment.repoSlug.isNotBlank()) add(environment.repoSlug)
-            if (environment.version > 0) {
-                add(resources.getString(R.string.workbench_env_version, environment.version))
-            }
-            if (!environment.checkpointRef.isNullOrBlank()) {
-                val ref = environment.checkpointRef
-                add(if (ref.length > 12) "${ref.take(12)}…" else ref)
-            }
+            addAll(resources.environmentVersionCheckpointSegments(environment.version, environment.checkpointRef))
         }
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .clickable(onClick = onClick)
                 .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -499,20 +491,6 @@ private fun ChooserEnvironmentRow(
         }
     }
 }
-
-private fun android.content.res.Resources.chooserStatusText(
-    status: CacEnvironmentReviewStatusUi,
-): String =
-    getString(
-        when (status) {
-            CacEnvironmentReviewStatusUi.Draft -> R.string.workbench_status_draft
-            CacEnvironmentReviewStatusUi.PendingApproval -> R.string.workbench_status_pending
-            CacEnvironmentReviewStatusUi.Approved -> R.string.workbench_review_approved
-            CacEnvironmentReviewStatusUi.Publishing -> R.string.workbench_status_publishing
-            CacEnvironmentReviewStatusUi.Published -> R.string.workbench_status_published
-            CacEnvironmentReviewStatusUi.Unknown -> R.string.workbench_status_unknown
-        },
-    )
 
 @Composable
 private fun chatRepoPickerCopy(): GitHubRepoPickerCopy =

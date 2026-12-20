@@ -10,6 +10,7 @@ import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.core.ui.cac.ProviderAuthCardUiState
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackPromptUi
 import com.browntowndev.enclave.domain.model.cac.CacAccess
+import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.feature.chat.stats.ChatStatsSheetUiState
 import com.browntowndev.enclave.feature.chat.stats.ResponseStatsSheetUiState
 
@@ -397,6 +398,16 @@ internal fun CacAccess.toUi(): CacAccessUi =
         CacAccess.Live -> CacAccessUi.Live
     }
 
+internal fun CacEnvironmentStatus.toReviewStatusUi(): CacEnvironmentReviewStatusUi =
+    when (this) {
+        CacEnvironmentStatus.DRAFT -> CacEnvironmentReviewStatusUi.Draft
+        CacEnvironmentStatus.PENDING_APPROVAL -> CacEnvironmentReviewStatusUi.PendingApproval
+        CacEnvironmentStatus.APPROVED -> CacEnvironmentReviewStatusUi.Approved
+        CacEnvironmentStatus.PUBLISHING -> CacEnvironmentReviewStatusUi.Publishing
+        CacEnvironmentStatus.PUBLISHED -> CacEnvironmentReviewStatusUi.Published
+        CacEnvironmentStatus.UNKNOWN -> CacEnvironmentReviewStatusUi.Unknown
+    }
+
 data class CacSessionUiState(
     val isStarting: Boolean = false,
     val isPendingStop: Boolean = false,
@@ -443,18 +454,31 @@ data class CacSessionBannerUi(
     val project: String,
 )
 
-/** One existing-environment row in the chooser (ENC-1130): presentation fields only. */
-data class CacEnvironmentRowUi(
+/** One environment row in the chooser and Setup list (ENC-1130/ENC-1132): presentation fields only. */
+@Immutable
+data class WorkbenchEnvironmentRowUi(
     val name: String,
     val repoSlug: String = "",
     val status: CacEnvironmentReviewStatusUi = CacEnvironmentReviewStatusUi.Unknown,
-    val version: Int = 0,
+    val version: Int? = null,
     val checkpointRef: String? = null,
+    val publishError: String? = null,
+    val isLocalDraft: Boolean = false,
 )
+
+/** Whole-sheet chooser search (ENC-1130): blank query passes through; otherwise name/repoSlug contains, ignoreCase. */
+internal fun List<WorkbenchEnvironmentRowUi>.filteredByChooserQuery(query: String): List<WorkbenchEnvironmentRowUi> {
+    if (query.isBlank()) return this
+    val trimmed = query.trim()
+    return filter { environment ->
+        environment.name.contains(trimmed, ignoreCase = true) ||
+            environment.repoSlug.contains(trimmed, ignoreCase = true)
+    }
+}
 
 data class CacSessionChooserUiState(
     val isLoadingEnvironments: Boolean = false,
-    val environments: List<CacEnvironmentRowUi> = emptyList(),
+    val environments: List<WorkbenchEnvironmentRowUi> = emptyList(),
     val selectedEnvironment: String = "",
     val project: String = "",
     val envLoadFailed: Boolean = false,
