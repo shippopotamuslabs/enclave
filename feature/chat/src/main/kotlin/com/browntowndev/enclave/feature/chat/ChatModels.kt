@@ -465,6 +465,7 @@ data class CacSessionActions(
     val onSessionStopClick: () -> Unit = {},
     val onSessionBannerDismiss: () -> Unit = {},
     val onWorkingDiffClick: () -> Unit = {},
+    val onPullRequestClick: () -> Unit = {},
     val onChooserEnvironmentSelected: (String) -> Unit = {},
     val onChooserProjectChange: (String) -> Unit = {},
     val repoPickerActions: GitHubRepoPickerActions = GitHubRepoPickerActions(),

@@ -64,6 +64,7 @@ fun CacSessionBanner(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     onDiffClick: () -> Unit = {},
+    onPrClick: () -> Unit = {},
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         AnimatedVisibility(
@@ -77,6 +78,7 @@ fun CacSessionBanner(
                     onStopClick = onStopClick,
                     onDismiss = onDismiss,
                     onDiffClick = onDiffClick,
+                    onPrClick = onPrClick,
                 )
             }
         }
@@ -89,6 +91,7 @@ internal fun CacSessionBannerContent(
     onStopClick: () -> Unit,
     onDismiss: () -> Unit,
     onDiffClick: () -> Unit = {},
+    onPrClick: () -> Unit = {},
 ) {
     val isActive =
         banner.phase == CacSessionPhaseUi.STARTING ||
@@ -171,6 +174,10 @@ internal fun CacSessionBannerContent(
         EnclaveTextButton(
             text = stringResource(R.string.cac_banner_diff),
             onClick = onDiffClick,
+        )
+        EnclaveTextButton(
+            text = stringResource(R.string.cac_banner_pr),
+            onClick = onPrClick,
         )
         if (isActive) {
             EnclaveTextButton(

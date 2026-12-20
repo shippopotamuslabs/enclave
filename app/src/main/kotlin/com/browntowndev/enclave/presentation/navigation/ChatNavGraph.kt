@@ -145,6 +145,7 @@ private fun HostedChatRoute(
             onNavigateToWorkbench = actions.onNavigateToWorkbench,
             onNavigateToWorkbenchReview = actions.onNavigateToWorkbenchReview,
             onNavigateToWorkingDiff = actions.onNavigateToWorkingDiff,
+            onNavigateToPullRequest = actions.onNavigateToPullRequest,
             onShowSnackbar = actions.onShowSnackbar,
             navigationChatId = navigationChatId,
             onNavigateToImportedChat = onNavigateToImportedChat,

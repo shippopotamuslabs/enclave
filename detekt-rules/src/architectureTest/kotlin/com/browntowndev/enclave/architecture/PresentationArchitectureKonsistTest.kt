@@ -821,7 +821,7 @@ class PresentationArchitectureKonsistTest {
                     setOf(
                         "app/src/main/kotlin/com/browntowndev/enclave/presentation/navigation/ChatNavGraph.kt:HostedChatRoute(ChatNavActions,()->Unit,String?,(String)->Unit,()->Unit,ChatViewModel)",
                         "app/src/main/kotlin/com/browntowndev/enclave/presentation/navigation/ChatNavGraph.kt:SharedChatRoute(String?,String?,ChatNavActions,Boolean)",
-                        "feature/chat/src/main/kotlin/com/browntowndev/enclave/feature/chat/ChatRoute.kt:ChatRoute(()->Unit,(message:String,actionLabel:String?,onActionClick:(()->Unit)?)->Unit,()->Unit,(ids:List<String>,uris:List<String>,types:List<String>,prompts:List<String>)->Unit,()->Unit,()->Unit,(String)->Unit,(String)->Unit,String?,(String)->Unit,()->Unit,ChatViewModel)",
+                        "feature/chat/src/main/kotlin/com/browntowndev/enclave/feature/chat/ChatRoute.kt:ChatRoute(()->Unit,(message:String,actionLabel:String?,onActionClick:(()->Unit)?)->Unit,()->Unit,(ids:List<String>,uris:List<String>,types:List<String>,prompts:List<String>)->Unit,()->Unit,()->Unit,(String)->Unit,(String)->Unit,(String)->Unit,String?,(String)->Unit,()->Unit,ChatViewModel)",
                     ),
                 // Sanctioned parent-detail survival (GalleryDetailRoute scopes to Gallery)
                 "com.browntowndev.enclave.feature.studio.GalleryViewModel" to

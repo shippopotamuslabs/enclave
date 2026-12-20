@@ -56,6 +56,11 @@ fun EnclaveNavGraph(
                     Routes.WORKING_DIFF.replace("{${ChatNavArgs.CHAT_ID}}", android.net.Uri.encode(chatId)),
                 )
             },
+            onNavigateToPullRequest = { chatId ->
+                navController.navigate(
+                    Routes.GITHUB_PR.replace("{${ChatNavArgs.CHAT_ID}}", android.net.Uri.encode(chatId)),
+                )
+            },
         )
 
     val historyActions =
@@ -153,6 +158,9 @@ fun EnclaveNavGraph(
             },
         )
         workingDiffGraph(
+            onNavigateBack = { navController.popBackStack() },
+        )
+        gitHubPrGraph(
             onNavigateBack = { navController.popBackStack() },
         )
         settingsNavGraph(navController)

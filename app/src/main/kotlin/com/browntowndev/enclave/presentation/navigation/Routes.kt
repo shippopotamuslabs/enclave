@@ -23,6 +23,7 @@ object Routes {
     const val WORKBENCH = "workbench"
     const val WORKBENCH_WITH_ARGS = "workbench?environmentName={environmentName}"
     const val WORKING_DIFF = "working-diff?" + ChatNavArgs.CHAT_ID + "={" + ChatNavArgs.CHAT_ID + "}"
+    const val GITHUB_PR = "github-pr?" + ChatNavArgs.CHAT_ID + "={" + ChatNavArgs.CHAT_ID + "}"
     const val SETTINGS_GRAPH = "settings_graph"
     const val SETTINGS_MAIN = "settings_main"
     const val MODEL_DOWNLOAD = "model_download"
