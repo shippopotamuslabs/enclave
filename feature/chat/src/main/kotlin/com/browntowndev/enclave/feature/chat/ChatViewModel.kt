@@ -868,6 +868,8 @@ class ChatViewModel
 
         fun onCacSessionBannerDismiss() = cacSessionCoordinator.dismissBanner()
 
+        fun onCacEnvironmentApprovalHandled() = cacSessionCoordinator.clearPendingEnvironmentApproval()
+
         internal fun mapToChatMessageForTesting(message: Message): ChatMessage =
             chatMessageUiMapper.map(message, modelDisplayNamesFlow.value)
 

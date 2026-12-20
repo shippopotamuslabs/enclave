@@ -465,3 +465,42 @@ class CacSessionCoordinatorTest {
             assertEquals(GitHubRepoPickerUiState.Ready(listOf("new/one")), coordinator.uiState.value.chooser?.repoPicker)
         }
 }
+
+class CacSessionCoordinatorApprovalPromptTest {
+    private val fixture = CacSessionCoordinatorFixture()
+    private val lifecyclePort = fixture.lifecyclePort
+    private val testerPort = fixture.testerPort
+    private val environmentPort = fixture.environmentPort
+    private val coordinator = fixture.coordinator
+
+    @Test
+    fun `completed session with a pending approval environment surfaces the approval prompt`() =
+        runTest {
+            environmentPort.saveEnvironmentDraft(
+                com.browntowndev.enclave.domain.model.cac.CacEnvironmentDraft(
+                    name = "enclave-dev",
+                    repoSlug = "octocat/enclave",
+                    setupScript = "./setup.sh",
+                ),
+            )
+            testerPort.nextResult =
+                CacConnectionTestResult.Success(
+                    environments =
+                        listOf(
+                            com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo(
+                                name = "enclave-dev",
+                                status = com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus.PENDING_APPROVAL,
+                            ),
+                        ),
+                )
+            coordinator.start(backgroundScope, fixture.chatIdFlow, fixture.settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(fixture.binding(status = CacSessionStatus.DONE))
+            runCurrent()
+            val prompt = coordinator.uiState.value.pendingEnvironmentApproval
+            assertEquals("enclave-dev", prompt?.environmentName)
+            assertEquals("octocat/enclave", prompt?.repoSlug)
+            coordinator.clearPendingEnvironmentApproval()
+            assertEquals(null, coordinator.uiState.value.pendingEnvironmentApproval)
+        }
+}

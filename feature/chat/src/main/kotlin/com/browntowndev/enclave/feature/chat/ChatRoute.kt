@@ -44,6 +44,8 @@ fun ChatRoute(
     onNewChat: () -> Unit,
     onNavigateToStudio: (ids: List<String>, uris: List<String>, types: List<String>, prompts: List<String>) -> Unit,
     onNavigateToSettings: () -> Unit = {},
+    onNavigateToWorkbench: () -> Unit = {},
+    onNavigateToWorkbenchReview: (String) -> Unit = {},
     navigationChatId: String? = null,
     onNavigateToImportedChat: (String) -> Unit = {},
     onSharedChatImportCancelled: () -> Unit = {},
@@ -288,6 +290,7 @@ fun ChatRoute(
             onStatsClick = { viewModel.onResponseStatsClick(MessageId(it)) },
             onViewChatStatsClick = viewModel::onChatStatsClick,
             onNavigateToSettings = onNavigateToSettings,
+            onNavigateToWorkbench = onNavigateToWorkbench,
             optionalPackActions =
                 InFeatureOptionalPackActions(
                     onDownload = viewModel::onDownloadOptionalPack,
@@ -315,6 +318,10 @@ fun ChatRoute(
                         ),
                     onChooserStartClick = viewModel::onCacStartSessionClick,
                     onChooserDismiss = viewModel::onCacChooserDismiss,
+                    onEnvironmentApprovalClick = { environmentName ->
+                        viewModel.onCacEnvironmentApprovalHandled()
+                        onNavigateToWorkbenchReview(environmentName)
+                    },
                 ),
         )
     }

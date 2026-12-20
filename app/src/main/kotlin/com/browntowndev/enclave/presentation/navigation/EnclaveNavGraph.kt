@@ -42,6 +42,15 @@ fun EnclaveNavGraph(
                 }
             },
             onNavigateToSettings = { navController.navigate(Routes.SETTINGS_GRAPH) },
+            onNavigateToWorkbench = { navController.navigate(Routes.WORKBENCH) },
+            onNavigateToWorkbenchReview = { environmentName ->
+                navController.navigate(
+                    Routes.WORKBENCH_WITH_ARGS.replace(
+                        "{environmentName}",
+                        android.net.Uri.encode(environmentName),
+                    ),
+                )
+            },
         )
 
     val historyActions =
@@ -129,6 +138,14 @@ fun EnclaveNavGraph(
         studioNavGraph(
             navController = navController,
             actions = studioActions,
+        )
+        workbenchGraph(
+            onNavigateBack = { navController.popBackStack() },
+            onNavigateToChat = {
+                navController.navigate(Routes.CHAT) {
+                    popUpTo(Routes.WORKBENCH_WITH_ARGS) { inclusive = true }
+                }
+            },
         )
         settingsNavGraph(navController)
         profileBuilderNavGraph(navController)

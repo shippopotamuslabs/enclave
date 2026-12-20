@@ -49,6 +49,7 @@ fun ChatTopBar(
     onViewChatStatsClick: () -> Unit = {},
     codingEnvironmentMenu: CodingEnvironmentMenuUi? = null,
     onCodingEnvironmentClick: () -> Unit = {},
+    onWorkbenchClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var modeExpanded by remember { mutableStateOf(false) }
@@ -187,6 +188,10 @@ fun ChatTopBar(
                         overflowExpanded = false
                         onCodingEnvironmentClick()
                     },
+                    onWorkbenchClick = {
+                        overflowExpanded = false
+                        onWorkbenchClick()
+                    },
                 )
             }
         }
@@ -204,6 +209,7 @@ internal fun ChatTopBarOverflowMenuContent(
     onViewChatStatsClick: () -> Unit,
     codingEnvironmentMenu: CodingEnvironmentMenuUi? = null,
     onCodingEnvironmentClick: () -> Unit = {},
+    onWorkbenchClick: () -> Unit = {},
 ) {
     DropdownMenuItem(
         text = {
@@ -225,6 +231,18 @@ internal fun ChatTopBarOverflowMenuContent(
         },
         onClick = onViewChatStatsClick,
     )
+    if (codingEnvironmentMenu != null) {
+        DropdownMenuItem(
+            text = {
+                Text(
+                    text = stringResource(R.string.workbench_overflow_item),
+                    style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                    color = EnclaveThemeAccessor.colors.textPrimary,
+                )
+            },
+            onClick = onWorkbenchClick,
+        )
+    }
     codingEnvironmentMenu?.let { menu ->
         DropdownMenuItem(
             text = {
