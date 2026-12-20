@@ -10,5 +10,5 @@ import javax.inject.Singleton
 class ReleaseCacDaemonOverrideProvider
     @Inject
     constructor() : CacDaemonOverrideProvider {
-        override fun override(): CacDaemonOverride? = null
+        override fun override(): CacEndpoint? = null
     }

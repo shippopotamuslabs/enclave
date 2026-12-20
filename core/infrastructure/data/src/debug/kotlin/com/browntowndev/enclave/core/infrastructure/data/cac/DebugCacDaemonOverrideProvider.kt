@@ -16,11 +16,11 @@ import javax.inject.Singleton
 class DebugCacDaemonOverrideProvider
     @Inject
     constructor() : CacDaemonOverrideProvider {
-        override fun override(): CacDaemonOverride? {
+        override fun override(): CacEndpoint? {
             val url = BuildConfig.CAC_DAEMON_URL_OVERRIDE.trim()
             val password = BuildConfig.CAC_DAEMON_PASSWORD_OVERRIDE.trim()
             if (url.isEmpty() || password.isEmpty()) return null
             val mcpUrl = runCatching { normalizeCacMcpUrl(url) }.getOrNull() ?: return null
-            return CacDaemonOverride(mcpUrl = mcpUrl, bearerToken = password)
+            return CacEndpoint(mcpUrl = mcpUrl, bearerToken = password)
         }
     }

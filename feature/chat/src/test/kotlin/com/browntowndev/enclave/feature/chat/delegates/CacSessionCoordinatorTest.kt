@@ -38,12 +38,10 @@ class CacSessionCoordinatorTest {
 
     private fun env(name: String) = fixture.env(name)
 
-    /** Seeds the use case's own settings/credential fakes so its configure check passes. */
-    private suspend fun seedTesterConfig() = fixture.seedTesterConfig()
-
     @Test
-    fun `unconfigured settings surface no chip state and no banner`() =
+    fun `missing effective endpoint surfaces no chip state and no banner`() =
         runTest {
+            fixture.endpointPort.endpointUrl = null
             coordinator.start(backgroundScope, chatIdFlow, MutableStateFlow(SettingsData()))
             runCurrent()
 
@@ -57,7 +55,7 @@ class CacSessionCoordinatorTest {
         }
 
     @Test
-    fun `configured settings expose the daemon host`() =
+    fun `effective endpoint exposes the gateway host`() =
         runTest {
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
             runCurrent()
@@ -154,7 +152,6 @@ class CacSessionCoordinatorTest {
     @Test
     fun `chooser loads daemon environments and preselects the saved default`() =
         runTest {
-            seedTesterConfig()
             sessionPort.environments = listOf(env("stratum"), env("cac-live-test"), env("default"))
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
             runCurrent()
@@ -172,7 +169,6 @@ class CacSessionCoordinatorTest {
     @Test
     fun `chooser falls back to the saved default when the daemon is unreachable`() =
         runTest {
-            seedTesterConfig()
             sessionPort.listEnvironmentsFailure = CacRemoteException.Unreachable()
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
             runCurrent()
@@ -189,7 +185,6 @@ class CacSessionCoordinatorTest {
     @Test
     fun `confirming start creates the binding and the banner follows`() =
         runTest {
-            seedTesterConfig()
             sessionPort.environments = listOf(env("stratum"), env("default"))
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
             runCurrent()
@@ -217,7 +212,6 @@ class CacSessionCoordinatorTest {
     @Test
     fun `start failure surfaces the typed copy through the error handler`() =
         runTest {
-            seedTesterConfig()
             sessionPort.environments = listOf(env("stratum"))
             lifecyclePort.createAndBindFailure = CacRemoteException.Unauthorized
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
@@ -295,13 +289,8 @@ class CacSessionCoordinatorTest {
     fun `confirm with an unparseable daemon host is blocked`() =
         runTest {
             sessionPort.environments = listOf(env("stratum"))
+            fixture.endpointPort.endpointUrl = "daemon.example.com"
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
-            runCurrent()
-            settingsFlow.value =
-                SettingsData(
-                    cacConfig = CacConfig(daemonUrl = "daemon.example.com", defaultEnvironment = "stratum"),
-                    cacPasswordPresent = true,
-                )
             runCurrent()
             assertEquals(null, coordinator.uiState.value.daemonHost)
 
@@ -310,7 +299,7 @@ class CacSessionCoordinatorTest {
             coordinator.requestStart()
 
             assertEquals(null, coordinator.uiState.value.pendingStartConfirm)
-            assertTrue(errorHandler.handledUserMessages.any { it.contains("daemon URL") })
+            assertTrue(errorHandler.handledUserMessages.any { it.contains("unavailable") })
         }
 
     @Test
@@ -395,7 +384,6 @@ class CacSessionCoordinatorTest {
     @Test
     fun `repo picker connected lists repositories and selection binds the start payload`() =
         runTest {
-            seedTesterConfig()
             sessionPort.environments = listOf(env("stratum"))
             gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("a/one", "cac-live-test")))
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
@@ -412,7 +400,6 @@ class CacSessionCoordinatorTest {
     @Test
     fun `repo picker disconnected empty failure block start and local-only stays hidden`() =
         runTest {
-            seedTesterConfig()
             sessionPort.environments = listOf(env("stratum"))
             gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Disconnected)
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
@@ -446,7 +433,6 @@ class CacSessionCoordinatorTest {
     @Test
     fun `repo picker retry supersedes an in-flight load`() =
         runTest {
-            seedTesterConfig()
             gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("old/one")))
             gitHubPort.stateDelayMillis = 1_000
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)

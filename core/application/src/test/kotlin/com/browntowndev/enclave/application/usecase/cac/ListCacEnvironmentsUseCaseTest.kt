@@ -1,13 +1,12 @@
 package com.browntowndev.enclave.application.usecase.cac
 
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
-import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
-import com.browntowndev.enclave.domain.model.cac.CacConnectionTestResult
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class ListCacEnvironmentsUseCaseTest {
@@ -22,26 +21,27 @@ class ListCacEnvironmentsUseCaseTest {
 
             val result = useCase()
 
-            assertEquals(
-                CacConnectionTestResult.Success(environments = sessionPort.environments),
-                result,
-            )
+            assertEquals(sessionPort.environments, result.getOrThrow())
             assertEquals(listOf("listEnvironments"), sessionPort.toolCalls)
         }
 
     @Test
-    fun `typed failure maps onto its diagnostic`() =
+    fun `typed failure returns the remote exception`() =
         runTest {
             sessionPort.listEnvironmentsFailure = CacRemoteException.Unreachable()
 
-            assertEquals(CacConnectionTestResult.Failure(CacConnectionDiagnostic.UNREACHABLE), useCase())
+            val result = useCase()
+
+            assertTrue(result.exceptionOrNull() is CacRemoteException.Unreachable)
         }
 
     @Test
-    fun `signed-out gateway failure maps to not configured`() =
+    fun `signed-out gateway failure returns not configured`() =
         runTest {
             sessionPort.listEnvironmentsFailure = CacRemoteException.NotConfigured
 
-            assertEquals(CacConnectionTestResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED), useCase())
+            val result = useCase()
+
+            assertTrue(result.exceptionOrNull() is CacRemoteException.NotConfigured)
         }
 }

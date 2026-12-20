@@ -1,11 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 
-import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
-import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
-import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
-import com.browntowndev.enclave.domain.model.settings.CacConfig
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -16,22 +12,16 @@ import org.junit.jupiter.api.assertThrows
 
 @DisplayName("CacEndpointResolver effective endpoint")
 class CacEndpointResolverTest {
-    private lateinit var settingsPort: FakeSettingsPort
-    private lateinit var credentialPort: FakeCacCredentialPort
     private var gatewayUrl: String? = null
-    private var daemonOverride: CacDaemonOverride? = null
+    private var daemonOverride: CacEndpoint? = null
     private lateinit var resolver: CacEndpointResolver
 
     @BeforeEach
     fun setup() {
-        settingsPort = FakeSettingsPort()
-        credentialPort = FakeCacCredentialPort()
         gatewayUrl = null
         daemonOverride = null
         resolver =
             CacEndpointResolver(
-                settingsPort,
-                credentialPort,
                 FirebaseIdTokenProvider { null },
                 CacGatewayUrlProvider { gatewayUrl },
                 CacDaemonOverrideProvider { daemonOverride },
@@ -39,17 +29,7 @@ class CacEndpointResolverTest {
     }
 
     @Test
-    fun `stored daemon url is ignored and the gateway is the effective endpoint`() =
-        runTest {
-            settingsPort.seed(SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com")))
-            gatewayUrl = TEST_GATEWAY_URL
-
-            assertEquals(TEST_GATEWAY_URL, resolver.effectiveEndpointUrl())
-            assertEquals(TEST_GATEWAY_URL, resolver.effectiveEndpointUrlOrNull())
-        }
-
-    @Test
-    fun `blank daemon url falls back to the gateway url`() =
+    fun `gateway is the effective endpoint`() =
         runTest {
             gatewayUrl = TEST_GATEWAY_URL
 
@@ -69,7 +49,7 @@ class CacEndpointResolverTest {
         runTest {
             gatewayUrl = TEST_GATEWAY_URL
             daemonOverride =
-                CacDaemonOverride(
+                CacEndpoint(
                     mcpUrl = "https://daemon.example.com/mcp",
                     bearerToken = "debug-password",
                 )

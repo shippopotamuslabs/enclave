@@ -8,7 +8,6 @@ import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
-import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
 import com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort
 import com.browntowndev.enclave.application.services.cac.CacSessionLifecycleService
 import com.browntowndev.enclave.core.testing.FakeCacPendingStopSchedulerPort
@@ -59,8 +58,6 @@ class CacLifecycleStubDaemonTest {
             CacSessionPortImpl(
                 CacMcpClient(server.okHttpClient),
                 CacEndpointResolver(
-                    settingsPort,
-                    FakeCacCredentialPort(),
                     FirebaseIdTokenProvider { TEST_ID_TOKEN },
                     CacGatewayUrlProvider { TEST_GATEWAY_URL },
                     CacDaemonOverrideProvider { null },

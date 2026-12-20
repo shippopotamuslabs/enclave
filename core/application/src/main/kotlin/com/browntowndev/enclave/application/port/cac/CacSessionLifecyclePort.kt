@@ -17,10 +17,9 @@ import kotlinx.coroutines.flow.flowOf
  * complete-then-stop terminal flow, and stop-on-chat-delete with a tombstone
  * plus WorkManager retry when the daemon is unreachable at delete time.
  *
- * A binding is pinned to the normalized daemon URL it was created against:
- * when the configured daemon changes, reattach reports
- * CacReattachOutcome.DaemonMismatch instead of silently talking to a
- * different daemon. Methods throw CacRemoteException subtypes for
+ * A binding is pinned to the effective endpoint URL it was created against.
+ * When that endpoint changes, reattach clears the stale binding locally
+ * instead of talking to a different host. Methods throw CacRemoteException subtypes for
  * transport/configuration failures except onChatDeleted and
  * stopAllBoundSessions, which are best-effort cleanup hooks that never
  * throw (a deleted chat must not come back as an error because the daemon

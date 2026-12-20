@@ -1,13 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 
-import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
-import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
-import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
-import com.browntowndev.enclave.domain.model.settings.CacConfig
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -19,19 +15,15 @@ import org.junit.jupiter.api.assertThrows
 @DisplayName("CacSessionPortImpl")
 class CacSessionPortImplTest {
     private lateinit var server: StubCacServer
-    private lateinit var settingsPort: FakeSettingsPort
-    private lateinit var credentialPort: FakeCacCredentialPort
     private lateinit var port: CacSessionPortImpl
     private var idToken: String? = null
     private var idTokenFailure: Throwable? = null
     private var gatewayUrl: String? = null
-    private var daemonOverride: CacDaemonOverride? = null
+    private var daemonOverride: CacEndpoint? = null
 
     @BeforeEach
     fun setup() {
         server = StubCacServer()
-        settingsPort = FakeSettingsPort()
-        credentialPort = FakeCacCredentialPort()
         idToken = null
         idTokenFailure = null
         gatewayUrl = null
@@ -40,8 +32,6 @@ class CacSessionPortImplTest {
             CacSessionPortImpl(
                 CacMcpClient(server.okHttpClient),
                 CacEndpointResolver(
-                    settingsPort,
-                    credentialPort,
                     FirebaseIdTokenProvider {
                         idTokenFailure?.let { failure -> throw failure }
                         idToken
@@ -64,8 +54,6 @@ class CacSessionPortImplTest {
     @Test
     fun `stored daemon url is ignored in favor of the gateway`() =
         runTest {
-            settingsPort.seed(SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com")))
-            credentialPort.saveCacMcpPassword(CAC_TEST_PASSWORD)
             idToken = TEST_ID_TOKEN
             gatewayUrl = TEST_GATEWAY_URL
             server.enqueueHandshake(nextRequestId = 1)
@@ -131,8 +119,6 @@ class CacSessionPortImplTest {
         runTest {
             idToken = TEST_ID_TOKEN
             gatewayUrl = TEST_GATEWAY_URL
-            // A stored password exists but must never be consulted in gateway mode.
-            credentialPort.saveCacMcpPassword(CAC_TEST_PASSWORD)
             server.enqueueHandshake(nextRequestId = 1)
             server.enqueueToolText(requestId = 2, text = "[]")
 
@@ -178,7 +164,7 @@ class CacSessionPortImplTest {
     fun `debug override talks to the daemon with the override password`() =
         runTest {
             daemonOverride =
-                CacDaemonOverride(
+                CacEndpoint(
                     mcpUrl = "https://daemon.example.com/mcp",
                     bearerToken = CAC_TEST_PASSWORD,
                 )

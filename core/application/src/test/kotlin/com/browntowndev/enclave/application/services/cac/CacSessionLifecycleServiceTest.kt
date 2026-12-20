@@ -210,7 +210,7 @@ class CacSessionLifecycleServiceTest {
         }
 
     @Test
-    fun `reattach against a different daemon returns DaemonMismatch and makes no calls`() =
+    fun `reattach against a different endpoint clears the stale binding and makes no calls`() =
         runTest {
             seedBinding()
             seedDaemonState()
@@ -218,8 +218,9 @@ class CacSessionLifecycleServiceTest {
 
             val outcome = newService().reattach("chat-1")
 
-            assertTrue(outcome is CacReattachOutcome.DaemonMismatch)
+            assertEquals(CacReattachOutcome.NoBinding, outcome)
             assertTrue(sessionPort.calls.isEmpty())
+            assertNull(store.stored("chat-1"))
         }
 
     @Test
@@ -271,7 +272,7 @@ class CacSessionLifecycleServiceTest {
         }
 
     @Test
-    fun `stop against a different daemon tombstones without calling stop`() =
+    fun `stop against a different endpoint clears the stale binding without calling stop`() =
         runTest {
             seedBinding()
             seedDaemonState()
@@ -280,8 +281,8 @@ class CacSessionLifecycleServiceTest {
             newService().stop("chat-1")
 
             assertTrue(sessionPort.calls.isEmpty())
-            assertTrue(store.stored("chat-1")!!.pendingStop)
-            assertEquals(listOf("chat-1"), scheduler.enqueued)
+            assertNull(store.stored("chat-1"))
+            assertTrue(scheduler.enqueued.isEmpty())
         }
 
     @Test
@@ -358,7 +359,7 @@ class CacSessionLifecycleServiceTest {
         }
 
     @Test
-    fun `processPendingStop reports Mismatch against a different daemon`() =
+    fun `processPendingStop clears a binding pinned to a previous endpoint`() =
         runTest {
             seedBinding(pendingStop = true)
             seedDaemonState()
@@ -366,9 +367,23 @@ class CacSessionLifecycleServiceTest {
 
             val outcome = newService().processPendingStop("chat-1")
 
-            assertEquals(CacPendingStopOutcome.Mismatch, outcome)
+            assertEquals(CacPendingStopOutcome.Cleared, outcome)
             assertTrue(sessionPort.calls.isEmpty())
-            assertTrue(store.stored("chat-1")!!.pendingStop)
+            assertNull(store.stored("chat-1"))
+        }
+
+    @Test
+    fun `upgrade from a legacy daemon url clears the pinned binding locally`() =
+        runTest {
+            seedEndpointUrl(GATEWAY_URL)
+            seedBinding(daemonUrl = NORMALIZED_DAEMON_URL)
+            seedDaemonState()
+
+            val outcome = newService().reattach("chat-1")
+
+            assertEquals(CacReattachOutcome.NoBinding, outcome)
+            assertTrue(sessionPort.calls.isEmpty())
+            assertNull(store.stored("chat-1"))
         }
 
     @Test

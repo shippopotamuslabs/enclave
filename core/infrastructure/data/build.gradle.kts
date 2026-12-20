@@ -49,8 +49,9 @@ android {
             // Pass -PcacDaemonUrlOverride=https://... and
             // -PcacDaemonPasswordOverride=... on a debug build only.
             // Release has no such fields and no Settings surface.
-            val daemonUrl = (project.findProperty("cacDaemonUrlOverride") as String?) ?: ""
-            val daemonPassword = (project.findProperty("cacDaemonPasswordOverride") as String?) ?: ""
+            val daemonUrl = escapeJavaStringLiteral((project.findProperty("cacDaemonUrlOverride") as String?) ?: "")
+            val daemonPassword =
+                escapeJavaStringLiteral((project.findProperty("cacDaemonPasswordOverride") as String?) ?: "")
             buildConfigField("String", "CAC_DAEMON_URL_OVERRIDE", "\"$daemonUrl\"")
             buildConfigField("String", "CAC_DAEMON_PASSWORD_OVERRIDE", "\"$daemonPassword\"")
         }
@@ -65,6 +66,20 @@ ksp {
     arg("room.generateKotlin", "true")
     arg("room.schemaLocation", "$projectDir/schemas")
 }
+
+fun escapeJavaStringLiteral(value: String): String =
+    buildString(value.length) {
+        value.forEach { ch ->
+            when (ch) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> append(ch)
+            }
+        }
+    }
 
 dependencies {
     implementation(project(":core:infrastructure:logging"))
