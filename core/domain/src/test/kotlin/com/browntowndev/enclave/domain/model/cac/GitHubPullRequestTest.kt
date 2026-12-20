@@ -45,5 +45,12 @@ class GitHubPullRequestTest {
         assertTrue(isValidGitHubRepoSlug("shippopotamuslabs/enclave"))
         assertFalse(isValidGitHubRepoSlug("not-a-slug"))
         assertFalse(isValidGitHubRepoSlug(" "))
+        val trimmed = GitHubPullRequestRef("  shippopotamuslabs/enclave  ", 42).normalizedOrNull()
+        assertEquals(GitHubPullRequestRef("shippopotamuslabs/enclave", 42), trimmed)
+        assertEquals(null, GitHubPullRequestRef("not-a-slug", 42).normalizedOrNull())
+        assertEquals(null, GitHubPullRequestRef("shippopotamuslabs/enclave", 0).normalizedOrNull())
+        assertTrue(isValidGitHubHeadBranch("cursor/enc-1067-github-pr-domain-6976"))
+        assertFalse(isValidGitHubHeadBranch("bad branch"))
+        assertFalse(isValidGitHubHeadBranch("feat/../main"))
     }
 }

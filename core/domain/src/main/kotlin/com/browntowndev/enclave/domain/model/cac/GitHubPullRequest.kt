@@ -4,7 +4,16 @@ package com.browntowndev.enclave.domain.model.cac
 data class GitHubPullRequestRef(
     val repoSlug: String,
     val number: Int,
-)
+) {
+    /** Trimmed slug with valid `owner/repo` grammar and a positive number, or null. */
+    fun normalizedOrNull(): GitHubPullRequestRef? {
+        val slug = repoSlug.trim()
+        if (!isValidGitHubRepoSlug(slug) || number <= 0) {
+            return null
+        }
+        return copy(repoSlug = slug)
+    }
+}
 
 enum class GitHubPullRequestState { OPEN, CLOSED, MERGED }
 
