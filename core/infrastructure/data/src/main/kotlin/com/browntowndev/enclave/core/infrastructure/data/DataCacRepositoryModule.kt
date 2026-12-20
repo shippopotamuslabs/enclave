@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data
 import com.browntowndev.enclave.application.port.cac.CacChatBindingStorePort
 import com.browntowndev.enclave.application.port.cac.CacConnectionTesterPort
 import com.browntowndev.enclave.application.port.cac.CacEffectiveEndpointPort
+import com.browntowndev.enclave.application.port.cac.CacEnvironmentManagementPort
 import com.browntowndev.enclave.application.port.cac.CacIdleSessionSchedulerPort
 import com.browntowndev.enclave.application.port.cac.CacPendingStopSchedulerPort
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
@@ -13,6 +14,7 @@ import com.browntowndev.enclave.application.services.cac.CacSessionLifecycleServ
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacChatBindingStore
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacConnectionTesterPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacEndpointResolver
+import com.browntowndev.enclave.core.infrastructure.data.cac.CacEnvironmentManagementPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacGitHubConnectionPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacGatewayUrlProvider
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacSessionPortImpl
@@ -55,6 +57,10 @@ abstract class DataCacRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindGitHubConnectionPort(impl: CacGitHubConnectionPortImpl): GitHubConnectionPort
+
+    @Binds
+    @Singleton
+    abstract fun bindCacEnvironmentManagementPort(impl: CacEnvironmentManagementPortImpl): CacEnvironmentManagementPort
 
     @Binds
     @Singleton
