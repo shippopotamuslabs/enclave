@@ -9,3 +9,11 @@ internal val parserJson =
         isLenient = true
         coerceInputValues = true
     }
+
+/** Parses an ISO-8601 timestamp to epoch milliseconds, or null when unparseable. */
+internal fun String.parseIso8601Ms(): Long? =
+    runCatching {
+        java.time.Instant
+            .parse(this)
+            .toEpochMilli()
+    }.getOrNull()

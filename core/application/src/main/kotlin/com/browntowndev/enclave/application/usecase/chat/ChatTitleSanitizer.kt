@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.domain.util.SharedTextPatterns
+
 /**
  * Normalizes and quality-gates raw on-device title-generator output.
  *
@@ -11,7 +13,6 @@ object ChatTitleSanitizer {
     private const val MAX_TITLE_LENGTH = 60
 
     private val SPECIAL_TOKEN_REGEX = Regex("<[^>]*>")
-    private val WHITESPACE_REGEX = Regex("\\s+")
     private val HTML_ENTITY_REGEX = Regex("#\\d+;")
     private val REPEATED_PATH_SEGMENT_REGEX = Regex("""(?i)([a-z0-9]{2,})/\1""")
     private val MODEL_UPDATE_ARTIFACT_REGEX = Regex("""\(\s*Update(?:\s*\d+)?\s*\)""", RegexOption.IGNORE_CASE)
@@ -31,7 +32,7 @@ object ChatTitleSanitizer {
         raw
             .replace(SPECIAL_TOKEN_REGEX, " ")
             .replace(HTML_ENTITY_REGEX, "'")
-            .replace(WHITESPACE_REGEX, " ")
+            .replace(SharedTextPatterns.WHITESPACE_REGEX, " ")
             .trim()
             .trim('"', '\'', '“', '”', '‘', '’')
             .trimEnd('.')

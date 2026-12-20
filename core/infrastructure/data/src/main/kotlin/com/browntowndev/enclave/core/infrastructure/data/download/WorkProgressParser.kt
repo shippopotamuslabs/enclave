@@ -1,11 +1,11 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.download.DownloadKey
 import com.browntowndev.enclave.domain.model.download.DownloadProgressUpdate
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
 import com.browntowndev.enclave.domain.model.download.FileProgress
 import com.browntowndev.enclave.domain.model.download.FileStatus
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.formatEta
 import javax.inject.Inject
@@ -152,12 +152,10 @@ class WorkProgressParser
 
         private fun readPostProcessProgress(workInfo: ObservedDownloadWork): Float? {
             val progress = workInfo.progress
-            val totalBytes = progress.getLong(DownloadKey.POST_PROCESS_TOTAL.key, 0L)
-            if (totalBytes <= 0L) {
-                return null
-            }
-            val extractedBytes = progress.getLong(DownloadKey.POST_PROCESS_BYTES.key, 0L).coerceAtLeast(0L)
-            return (extractedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+            return postProcessProgressFraction(
+                totalBytes = progress.getLong(DownloadKey.POST_PROCESS_TOTAL.key, 0L),
+                extractedBytes = progress.getLong(DownloadKey.POST_PROCESS_BYTES.key, 0L),
+            )
         }
 
         private fun requiresPostProcessing(file: FileProgress): Boolean = file.filename.endsWith(".zip", ignoreCase = true)

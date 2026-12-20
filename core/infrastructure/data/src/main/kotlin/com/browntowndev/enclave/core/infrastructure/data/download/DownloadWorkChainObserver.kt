@@ -45,12 +45,10 @@ object DownloadWorkChainObserver {
 
     fun readPostProcessProgress(workInfo: WorkInfo): Float? {
         val progress = workInfo.progress
-        val totalBytes = progress.getLong(DownloadKey.POST_PROCESS_TOTAL.key, 0L)
-        if (totalBytes <= 0L) {
-            return null
-        }
-        val extractedBytes = progress.getLong(DownloadKey.POST_PROCESS_BYTES.key, 0L).coerceAtLeast(0L)
-        return (extractedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+        return postProcessProgressFraction(
+            totalBytes = progress.getLong(DownloadKey.POST_PROCESS_TOTAL.key, 0L),
+            extractedBytes = progress.getLong(DownloadKey.POST_PROCESS_BYTES.key, 0L),
+        )
     }
 
     fun readDownloadAggregateProgress(workInfo: WorkInfo): Float? {

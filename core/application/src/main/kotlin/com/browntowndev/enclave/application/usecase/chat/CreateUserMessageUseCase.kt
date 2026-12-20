@@ -1,12 +1,13 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.domain.model.chat.Chat
-import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.TransactionProvider
+import com.browntowndev.enclave.domain.model.chat.Chat
+import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.util.Clock
+import com.browntowndev.enclave.domain.util.SharedTextPatterns
 import java.util.Date
 import java.util.UUID
 import javax.inject.Inject
@@ -28,10 +29,6 @@ import javax.inject.Inject
  * @param messageRepository Handles message persistence
  * @param chatRepository Handles chat persistence
  */
-private object CreateUserMessageConstants {
-    val whitespaceRegex = Regex("\\s+")
-}
-
 open class CreateUserMessageUseCase
     @Inject
     constructor(
@@ -109,7 +106,7 @@ open class CreateUserMessageUseCase
                 return "New Chat"
             }
 
-            val words = content.split(CreateUserMessageConstants.whitespaceRegex)
+            val words = content.split(SharedTextPatterns.WHITESPACE_REGEX)
 
             // If we have words, take up to 5
             if (words.isNotEmpty()) {

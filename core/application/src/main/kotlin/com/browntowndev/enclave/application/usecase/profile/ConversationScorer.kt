@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.profile
 
 import com.browntowndev.enclave.domain.model.profile.ConversationScoringPolicy
+import com.browntowndev.enclave.domain.util.SharedTextPatterns
 import kotlin.math.max
 import kotlin.math.min
 
@@ -29,7 +30,7 @@ object ConversationScorer {
         newestMs: Long,
     ): Float {
         val lower = userText.lowercase()
-        val words = lower.split(WHITESPACE_RE).filter { it.isNotBlank() }
+        val words = lower.split(SharedTextPatterns.WHITESPACE_REGEX).filter { it.isNotBlank() }
         val wordCount = max(1, words.size)
 
         val volume = volumeScore(userTokenCount)
@@ -100,7 +101,7 @@ object ConversationScorer {
     }
 
     private fun titleScore(lowerTitle: String): Float {
-        val tokens = lowerTitle.split(WHITESPACE_RE).filter { it.isNotBlank() }.toSet()
+        val tokens = lowerTitle.split(SharedTextPatterns.WHITESPACE_REGEX).filter { it.isNotBlank() }.toSet()
         val reflectiveHits = tokens.count { it in ConversationScoringPolicy.REFLECTIVE_TITLE_TOKENS }
         val utilitarianHits = tokens.count { it in ConversationScoringPolicy.UTILITARIAN_TITLE_TOKENS }
         return when {
@@ -134,7 +135,6 @@ object ConversationScorer {
 
     // endregion
 
-    private val WHITESPACE_RE = Regex("\\s+")
     private val CODE_FENCE_RE = Regex("```[\\s\\S]*?```|`[^`]+`|\\{[\\s\\S]{20,}?\\}")
     private val FIRST_PERSON_WORDS = setOf("i", "me", "my", "myself", "i'm", "i've", "i'd", "i'll")
 }

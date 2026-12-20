@@ -6,9 +6,6 @@ import com.browntowndev.enclave.domain.model.inference.ModelApiTransportHeuristi
  * Maps host model-transport failures into Rust [`submit_model_turn_failure`] reports.
  */
 internal object ModelTurnFailureClassifier {
-    private const val HTTP_STATUS_MIN = 100
-    private const val HTTP_STATUS_MAX = 599
-
     fun classify(
         error: Throwable,
         partialOutputChars: Int,
@@ -43,23 +40,18 @@ internal object ModelTurnFailureClassifier {
         }
     }
 
-    private fun extractHttpStatus(message: String): UShort? {
-        val patterns =
-            listOf(
-                Regex("""code[=:]\s*(\d{3})""", RegexOption.IGNORE_CASE),
-                Regex("""\bHTTP\s+(\d{3})\b""", RegexOption.IGNORE_CASE),
-                Regex("""\b(\d{3}):\s"""),
-            )
-        return patterns.firstNotNullOfOrNull { pattern ->
-            pattern
-                .find(message)
-                ?.groupValues
-                ?.getOrNull(1)
-                ?.toIntOrNull()
-                ?.takeIf { it in HTTP_STATUS_MIN..HTTP_STATUS_MAX }
-                ?.toUShort()
-        }
-    }
+    // Pattern order is this classifier's own (ENC-791): code[=:] first (no
+    // word boundary, unlike the chat classifier), then the shared HTTP and
+    // bare-prefix patterns. There is no status= form here.
+    private val HTTP_STATUS_PATTERNS =
+        listOf(
+            Regex("""code[=:]\s*(\d{3})""", RegexOption.IGNORE_CASE),
+            ModelApiTransportHeuristics.HTTP_STATUS_WORD_REGEX,
+            ModelApiTransportHeuristics.BARE_STATUS_PREFIX_REGEX,
+        )
+
+    private fun extractHttpStatus(message: String): UShort? =
+        ModelApiTransportHeuristics.extractHttpStatus(message, HTTP_STATUS_PATTERNS)?.toUShort()
 
     private fun extractProviderCode(message: String): String? {
         val match =

@@ -1,8 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.data.util
 
+import com.browntowndev.enclave.domain.util.SharedTextPatterns
+
 private object FtsConstants {
     val invalidCharsRegex = Regex("""[^\p{L}\p{N}\p{M}\s_]""")
-    val multipleSpacesRegex = Regex("""\s+""")
     val reservedKeywords = setOf("AND", "OR", "NOT", "NEAR")
 }
 
@@ -19,7 +20,7 @@ object FtsSanitizer {
         val sanitized =
             query
                 .replace(FtsConstants.invalidCharsRegex, " ")
-                .replace(FtsConstants.multipleSpacesRegex, " ")
+                .replace(SharedTextPatterns.WHITESPACE_REGEX, " ")
                 .trim()
 
         if (sanitized.isEmpty()) return ""

@@ -42,10 +42,11 @@ import com.browntowndev.enclave.domain.model.inference.XGetThreadParams
 import com.browntowndev.enclave.domain.model.memory.MemoryRetrievalPolicy
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
-import com.browntowndev.enclave.domain.util.SearchIntentPolicy
-import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.domain.util.ParseOutcome
+import com.browntowndev.enclave.domain.util.SearchIntentPolicy
+import com.browntowndev.enclave.domain.util.SharedTextPatterns
 import com.browntowndev.enclave.domain.util.WebSearchResultParser
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -192,7 +193,7 @@ class ChatInferenceRequestPreparer(
                     async {
                         if (!xSearchConfigured) return@async emptyList<WebSearchSource>() to null
 
-                        val tokens = prompt.split(Regex("\\s+"))
+                        val tokens = prompt.split(SharedTextPatterns.WHITESPACE_REGEX)
                         val matchedUrl = tokens.firstOrNull { X_STATUS_URL_REGEX.containsMatchIn(it) }?.trimEnd('.', ',', ';', '?', '!')
 
                         val heuristicNonSearch = SearchIntentPolicy.isHeuristicNonSearchPrompt(prompt)
