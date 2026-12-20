@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.StatFs
 import com.browntowndev.enclave.domain.model.download.ModelConfig
+import com.browntowndev.enclave.domain.util.formatBytes
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -78,8 +79,8 @@ class DeviceEnvironmentRepository
                 if (!hasSpace) {
                     loggingPort.warning(
                         TAG,
-                        "Insufficient storage: ${availableBytes / (1024 * 1024 * 1024)} GB available, " +
-                            "need ${requiredBytes / (1024 * 1024 * 1024)} GB",
+                        "Insufficient storage: ${formatBytes(availableBytes)} available, " +
+                            "need ${formatBytes(requiredBytes)}",
                     )
                 }
 

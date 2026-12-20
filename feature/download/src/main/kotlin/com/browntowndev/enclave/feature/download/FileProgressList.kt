@@ -34,9 +34,9 @@ import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.ShimmerText
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.domain.util.formatBytes
+import com.browntowndev.enclave.domain.util.formatBytesPair
+import com.browntowndev.enclave.domain.util.formatDownloadSpeed
 import com.browntowndev.enclave.feature.download.DownloadViewModel.FileProgressUiModel
-import java.util.Locale
 
 @Stable
 @Composable
@@ -226,7 +226,7 @@ private fun FileProgressPostProcessingSection(
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text =
-                "${formatBytes((file.totalBytes * extractedProgress).toLong())} / ${formatBytes(file.totalBytes)}",
+                formatBytesPair((file.totalBytes * extractedProgress).toLong(), file.totalBytes),
             style = EnclaveThemeAccessor.spec.typography.bodySmall,
             color = EnclaveThemeAccessor.colors.textMuted,
         )
@@ -265,7 +265,7 @@ private fun FileProgressDownloadSection(
         Spacer(modifier = Modifier.height(4.dp))
 
         Text(
-            text = "${formatBytes(file.bytesDownloaded)} / ${formatBytes(file.totalBytes)}",
+            text = formatBytesPair(file.bytesDownloaded, file.totalBytes),
             style = EnclaveThemeAccessor.spec.typography.bodySmall,
             color = EnclaveThemeAccessor.colors.textMuted,
         )
@@ -313,7 +313,7 @@ private fun fileProgressHeaderLabel(file: FileProgressUiModel): String =
         FileStatusUi.COMPLETE -> "Complete"
         FileStatusUi.FAILED -> "Failed"
         FileStatusUi.DOWNLOADING ->
-            file.speedMBs?.let { String.format(Locale.US, "%.1f MB/s", it) } ?: "Downloading..."
+            file.speedMBs?.let { formatDownloadSpeed(it) } ?: "Downloading..."
         FileStatusUi.PAUSED -> "Paused"
         FileStatusUi.QUEUED -> "Waiting..."
     }

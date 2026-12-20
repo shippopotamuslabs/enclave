@@ -34,7 +34,8 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.util.formatBytes
-import java.util.Locale
+import com.browntowndev.enclave.domain.util.formatBytesPair
+import com.browntowndev.enclave.domain.util.formatDownloadSpeed
 
 @Composable
 internal fun DownloadSectionHeader(
@@ -140,7 +141,7 @@ private fun OptionalPackHeader(pack: OptionalPackUiModel) {
                 OptionalPackStatusUi.IDLE -> "Optional"
                 OptionalPackStatusUi.QUEUED -> "Queued"
                 OptionalPackStatusUi.DOWNLOADING ->
-                    pack.speedMBs?.let { String.format(Locale.US, "%.1f MB/s", it) } ?: "Downloading..."
+                    pack.speedMBs?.let { formatDownloadSpeed(it) } ?: "Downloading..."
                 OptionalPackStatusUi.FINALIZING -> "Installing..."
                 OptionalPackStatusUi.COMPLETE -> "Ready"
                 OptionalPackStatusUi.FAILED -> "Failed"
@@ -163,7 +164,7 @@ private fun OptionalPackBody(pack: OptionalPackUiModel) {
                 animationLabel = "optionalPackProgress",
             )
             Text(
-                text = "${formatBytes(pack.bytesDownloaded)} / ${formatBytes(pack.totalBytes)}",
+                text = formatBytesPair(pack.bytesDownloaded, pack.totalBytes),
                 style = EnclaveThemeAccessor.spec.typography.bodySmall,
                 color = EnclaveThemeAccessor.colors.textMuted,
             )

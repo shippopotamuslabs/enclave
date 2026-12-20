@@ -184,21 +184,16 @@ class DownloadNotificationManagerTest {
                 filesProgress = emptyList(),
             )
 
-        val formatBytes: (Long) -> String = { bytes -> "${bytes / 1024 / 1024} MB" }
-        val formatEta: (Long) -> String = { secs -> "$secs s" }
-
         val foregroundInfo =
             notificationManager.createForegroundInfoForSnapshot(
                 snapshot = snapshot,
-                formatBytes = formatBytes,
-                formatEta = formatEta,
                 cancelPendingIntent = pendingIntent,
             )
 
         assertEquals(DownloadNotificationManager.NOTIFICATION_ID, foregroundInfo.notificationId)
         val notification = foregroundInfo.notification
         val subText = notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
-        assertEquals("5 MB / 10 MB • 1.5 MB/s • ETA: 60 s", subText)
+        assertEquals("5.2 MB / 10.5 MB • 1.5 MB/s • ETA: 1 min", subText)
     }
 
     @Test
@@ -217,21 +212,16 @@ class DownloadNotificationManagerTest {
                 filesProgress = emptyList(),
             )
 
-        val formatBytes: (Long) -> String = { bytes -> "${bytes / 1024 / 1024} MB" }
-        val formatEta: (Long) -> String = { secs -> "$secs s" }
-
         val foregroundInfo =
             notificationManager.createForegroundInfoForSnapshot(
                 snapshot = snapshot,
-                formatBytes = formatBytes,
-                formatEta = formatEta,
                 cancelPendingIntent = pendingIntent,
             )
 
         assertEquals(DownloadNotificationManager.NOTIFICATION_ID, foregroundInfo.notificationId)
         val notification = foregroundInfo.notification
         val subText = notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
-        assertEquals("5 MB / 10 MB • ETA: 60 s", subText)
+        assertEquals("5.2 MB / 10.5 MB • ETA: 1 min", subText)
     }
 
     @Test
@@ -250,20 +240,15 @@ class DownloadNotificationManagerTest {
                 filesProgress = emptyList(),
             )
 
-        val formatBytes: (Long) -> String = { bytes -> "${bytes / 1024 / 1024} MB" }
-        val formatEta: (Long) -> String = { secs -> "$secs s" }
-
         val foregroundInfo =
             notificationManager.createForegroundInfoForSnapshot(
                 snapshot = snapshot,
-                formatBytes = formatBytes,
-                formatEta = formatEta,
                 cancelPendingIntent = pendingIntent,
             )
 
         assertEquals(DownloadNotificationManager.NOTIFICATION_ID, foregroundInfo.notificationId)
         val notification = foregroundInfo.notification
         val subText = notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
-        assertEquals("5 MB / 10 MB • 1.5 MB/s", subText)
+        assertEquals("5.2 MB / 10.5 MB • 1.5 MB/s", subText)
     }
 }
