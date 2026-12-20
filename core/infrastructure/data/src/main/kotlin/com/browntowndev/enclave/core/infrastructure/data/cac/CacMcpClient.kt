@@ -50,7 +50,13 @@ internal suspend fun executeCacHttp(call: Call): CacHttpCallResult =
                 if (http.isSuccessful) {
                     CacHttpCallResult.Success(http.body.string())
                 } else {
-                    CacHttpCallResult.HttpError(http.code, http.body.string())
+                    val errorBody =
+                        try {
+                            http.body.string()
+                        } catch (_: IOException) {
+                            ""
+                        }
+                    CacHttpCallResult.HttpError(http.code, errorBody)
                 }
             }
         } catch (error: IOException) {

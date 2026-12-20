@@ -24,10 +24,13 @@ import com.browntowndev.enclave.core.infrastructure.data.cac.FirebaseCacGatewayU
 import com.browntowndev.enclave.core.infrastructure.data.cac.WorkManagerCacIdleSessionScheduler
 import com.browntowndev.enclave.core.infrastructure.data.cac.WorkManagerCacPendingStopScheduler
 import com.browntowndev.enclave.core.infrastructure.data.security.CacCredentialPortImpl
+import com.browntowndev.enclave.domain.qualifier.CacHttpClient
 import dagger.Binds
 import dagger.Module
+import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import okhttp3.OkHttpClient
 import javax.inject.Singleton
 
 /**
@@ -63,6 +66,22 @@ abstract class DataCacRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindCacWorkingDiffPort(impl: CacWorkingDiffPortImpl): CacWorkingDiffPort
+
+    companion object {
+        @Provides
+        @Singleton
+        fun provideGitHubConnectionPortImpl(
+            @CacHttpClient okHttpClient: OkHttpClient,
+            endpointResolver: CacEndpointResolver,
+        ): CacGitHubConnectionPortImpl = CacGitHubConnectionPortImpl(okHttpClient, endpointResolver)
+
+        @Provides
+        @Singleton
+        fun provideCacWorkingDiffPortImpl(
+            @CacHttpClient okHttpClient: OkHttpClient,
+            endpointResolver: CacEndpointResolver,
+        ): CacWorkingDiffPortImpl = CacWorkingDiffPortImpl(okHttpClient, endpointResolver)
+    }
 
     @Binds
     @Singleton

@@ -1,0 +1,67 @@
+package com.browntowndev.enclave.core.infrastructure.data.cac
+
+import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
+import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.domain.model.cac.toConnectionDiagnostic
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+
+/** Outcome of one dashboard Management API call after token acquisition. */
+internal sealed interface CacDashboardCall {
+    data class Body(
+        val body: String,
+    ) : CacDashboardCall
+
+    data class Http(
+        val code: Int,
+        val body: String,
+    ) : CacDashboardCall
+
+    data class Failed(
+        val diagnostic: CacConnectionDiagnostic,
+    ) : CacDashboardCall
+}
+
+/**
+ * Shared dashboard HTTP execution for Management API ports (ENC-1024 / ENC-1070).
+ * Auth is the Firebase ID token; tenant id is never sent as a query param.
+ */
+internal class CacDashboardHttp(
+    private val okHttpClient: OkHttpClient,
+    private val endpointResolver: CacEndpointResolver,
+    private val baseUrl: String,
+) {
+    suspend fun get(path: String): CacDashboardCall = execute("GET", path)
+
+    suspend fun post(path: String): CacDashboardCall = execute("POST", path)
+
+    private suspend fun execute(
+        method: String,
+        path: String,
+    ): CacDashboardCall {
+        val token =
+            try {
+                endpointResolver.dashboardBearerToken()
+            } catch (error: CacRemoteException) {
+                return CacDashboardCall.Failed(error.toConnectionDiagnostic())
+            }
+        val builder =
+            Request.Builder()
+                .url(baseUrl.trimEnd('/') + path)
+                .header("Authorization", "Bearer $token")
+                .header("Accept", "application/json")
+        val request =
+            if (method == "POST") {
+                builder.post("".toRequestBody("application/json".toMediaType())).build()
+            } else {
+                builder.get().build()
+            }
+        return when (val result = executeCacHttp(okHttpClient.newCall(request))) {
+            is CacHttpCallResult.Success -> CacDashboardCall.Body(result.body)
+            is CacHttpCallResult.HttpError -> CacDashboardCall.Http(result.code, result.body)
+            is CacHttpCallResult.Failure -> CacDashboardCall.Failed(result.diagnostic)
+        }
+    }
+}
