@@ -18,6 +18,7 @@ class FakeGitHubPrPort : GitHubPrPort {
     var notConnected: Boolean = false
     var noBoundRepository: Boolean = false
     var noHeadBranch: Boolean = false
+    var throwUnexpected: Boolean = false
     private val pullRequests = linkedMapOf<GitHubSessionPullRequestRef, GitHubPullRequest>()
     private val diffs = mutableMapOf<GitHubSessionPullRequestRef, List<GitHubFileDiff>>()
     private val reviews = mutableMapOf<GitHubSessionPullRequestRef, GitHubPullRequestReviewSnapshot>()
@@ -122,12 +123,14 @@ class FakeGitHubPrPort : GitHubPrPort {
         return GitHubPrResult.Success(merged)
     }
 
-    private fun unavailable(): GitHubPrResult<Nothing>? =
-        when {
+    private fun unavailable(): GitHubPrResult<Nothing>? {
+        if (throwUnexpected) throw IllegalStateException("unexpected github pr failure")
+        return when {
             notConnected -> GitHubPrResult.NotConnected
             noBoundRepository -> GitHubPrResult.NoBoundRepository
             noHeadBranch -> GitHubPrResult.NoHeadBranch
             failWith != null -> GitHubPrResult.Failure(requireNotNull(failWith))
             else -> null
         }
+    }
 }
