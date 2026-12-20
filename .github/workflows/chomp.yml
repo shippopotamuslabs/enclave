@@ -125,6 +125,15 @@ jobs:
   # way, is the backstop for callers that omit one. The reusable
   # workflow also re-checks the head's provenance on a forced
   # review, so no caller shape can aim one at a fork.
+  # The caller block carries NO queue property (CHOMP-110):
+  # GitHub rejects the combination of queue: max with
+  # cancel-in-progress: true as a workflow validation error, and
+  # the expression below evaluates to true exactly on the
+  # issue_comment path, which is why approved @chomp mentions
+  # failed at job scheduling and never started a fresh review.
+  # Only the latest pending caller run per PR is retained; FIFO
+  # queuing lives in the reusable workflow's own job group
+  # (cancel-in-progress: false + queue: max, a valid combination).
   chomp-review:
     needs: chomp-guard
     if: >-
