@@ -1,7 +1,11 @@
 package com.browntowndev.enclave.domain.util
 
+import com.browntowndev.enclave.core.testing.PinUsLocaleExtension
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.util.Locale
 
 /**
@@ -15,6 +19,7 @@ import java.util.Locale
  * infrastructure round-trip tests through the public APIs of
  * LocalToolResultPolicy and ConversationErrorMapper, not here.
  */
+@ExtendWith(PinUsLocaleExtension::class)
 class FormatUtilsTest {
     @Test
     fun `formatEta formats fractional hours to one decimal place`() {
@@ -86,6 +91,55 @@ class FormatUtilsTest {
         assertEquals("0 B / 999 B", formatBytesPair(0L, 999L))
         assertEquals("2.00 GB / 16.11 GB", formatBytesPair(2_000_000_000L, 16_106_127_360L))
     }
+
+    @Test
+    fun `formatTimeOfDay LocalDateTime renders midnight as 12 AM`() {
+        assertEquals("12:05 AM", formatTimeOfDay(LocalDateTime.of(2026, 1, 5, 0, 5)))
+        assertEquals("12:00 AM", formatTimeOfDay(LocalDateTime.of(2026, 1, 5, 0, 0)))
+    }
+
+    @Test
+    fun `formatTimeOfDay LocalDateTime renders noon as 12 PM`() {
+        assertEquals("12:00 PM", formatTimeOfDay(LocalDateTime.of(2026, 1, 5, 12, 0)))
+        assertEquals("12:30 PM", formatTimeOfDay(LocalDateTime.of(2026, 1, 5, 12, 30)))
+    }
+
+    @Test
+    fun `formatTimeOfDay LocalDateTime renders single digit hour without zero padding`() {
+        assertEquals("9:03 AM", formatTimeOfDay(LocalDateTime.of(2026, 1, 5, 9, 3)))
+        assertEquals("1:07 PM", formatTimeOfDay(LocalDateTime.of(2026, 1, 5, 13, 7)))
+    }
+
+    @Test
+    fun `formatTimeOfDay LocalDateTime renders PM hour`() {
+        assertEquals("3:44 PM", formatTimeOfDay(LocalDateTime.of(2026, 1, 5, 15, 44)))
+        assertEquals("11:59 PM", formatTimeOfDay(LocalDateTime.of(2026, 1, 5, 23, 59)))
+    }
+
+    @Test
+    fun `formatTimeOfDay epoch millis renders midnight as 12 AM`() {
+        assertEquals("12:05 AM", formatTimeOfDay(epochMilliFor(LocalDateTime.of(2026, 1, 5, 0, 5))))
+        assertEquals("12:00 AM", formatTimeOfDay(epochMilliFor(LocalDateTime.of(2026, 1, 5, 0, 0))))
+    }
+
+    @Test
+    fun `formatTimeOfDay epoch millis renders noon as 12 PM`() {
+        assertEquals("12:00 PM", formatTimeOfDay(epochMilliFor(LocalDateTime.of(2026, 1, 5, 12, 0))))
+    }
+
+    @Test
+    fun `formatTimeOfDay epoch millis renders single digit hour without zero padding`() {
+        assertEquals("9:03 AM", formatTimeOfDay(epochMilliFor(LocalDateTime.of(2026, 1, 5, 9, 3))))
+    }
+
+    @Test
+    fun `formatTimeOfDay epoch millis renders PM hour`() {
+        assertEquals("3:44 PM", formatTimeOfDay(epochMilliFor(LocalDateTime.of(2026, 1, 5, 15, 44))))
+        assertEquals("11:59 PM", formatTimeOfDay(epochMilliFor(LocalDateTime.of(2026, 1, 5, 23, 59))))
+    }
+
+    private fun epochMilliFor(dateTime: LocalDateTime): Long =
+        dateTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     @Test
     fun `formatDownloadSpeed renders one decimal place in MB per second`() {

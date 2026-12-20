@@ -1,17 +1,16 @@
 package com.browntowndev.enclave.feature.history
 
+import com.browntowndev.enclave.core.testing.PinUsLocaleExtension
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.Date
-import java.util.Locale
 
 /**
  * Characterization pins for [formatLastModified] via [Chat.toHistoryChat]
@@ -21,23 +20,11 @@ import java.util.Locale
  * other-year branch dropping the time entirely. Instants are built as
  * local date-times in the system zone so the pins hold in any runner zone;
  * the locale is pinned to US because the code formats with
- * [Locale.getDefault].
+ * the default locale.
  */
 @Tag("characterization")
+@ExtendWith(PinUsLocaleExtension::class)
 class HistoryMappersDateTimeCharacterizationTest {
-    private lateinit var originalLocale: Locale
-
-    @BeforeEach
-    fun pinLocale() {
-        originalLocale = Locale.getDefault()
-        Locale.setDefault(Locale.US)
-    }
-
-    @AfterEach
-    fun restoreLocale() {
-        Locale.setDefault(originalLocale)
-    }
-
     @Test
     fun `today just after midnight renders 12 AM hour`() {
         val formatted = formattedFor(LocalDate.now().atTime(0, 5))

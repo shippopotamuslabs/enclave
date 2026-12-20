@@ -1,20 +1,19 @@
 package com.browntowndev.enclave.feature.chat.mapping
 
 import com.browntowndev.enclave.application.usecase.chat.ModelDisplayNameResult
+import com.browntowndev.enclave.core.testing.PinUsLocaleExtension
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import java.time.LocalDateTime
 import java.time.ZoneId
-import java.util.Locale
 
 /**
  * Characterization pins for the chat message timestamp rendering
@@ -24,21 +23,10 @@ import java.util.Locale
  * hours, and the blank rendering for null/zero timestamps.
  */
 @Tag("characterization")
+@ExtendWith(PinUsLocaleExtension::class)
 class ChatMessageUiMapperTimestampCharacterizationTest {
     private val mapper = ChatMessageUiMapper()
     private val displayNames = emptyMap<ModelType, ModelDisplayNameResult>()
-    private lateinit var originalLocale: Locale
-
-    @BeforeEach
-    fun pinLocale() {
-        originalLocale = Locale.getDefault()
-        Locale.setDefault(Locale.US)
-    }
-
-    @AfterEach
-    fun restoreLocale() {
-        Locale.setDefault(originalLocale)
-    }
 
     @Test
     fun `just after midnight renders 12 AM hour`() {

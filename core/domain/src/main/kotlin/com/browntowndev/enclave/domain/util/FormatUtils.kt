@@ -20,6 +20,8 @@ fun formatBytesPair(
     totalBytes: Long,
 ): String = "${formatBytes(downloadedBytes)} / ${formatBytes(totalBytes)}"
 
+private const val TIME_OF_DAY_PATTERN = "h:mm a"
+
 /**
  * Formats a time of day as "h:mm a" in the default locale, e.g. "1:07 PM"
  * (ENC-791). Single home for the copies that lived in the history list
@@ -27,14 +29,13 @@ fun formatBytesPair(
  * the locale is read at use time, as the per-call copies did.
  */
 fun formatTimeOfDay(dateTime: LocalDateTime): String =
-    DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault()).format(dateTime)
+    DateTimeFormatter.ofPattern(TIME_OF_DAY_PATTERN, Locale.getDefault()).format(dateTime)
 
 /** Epoch-millis overload of [formatTimeOfDay], rendered in the system zone. */
 fun formatTimeOfDay(epochMilli: Long): String =
-    DateTimeFormatter
-        .ofPattern("h:mm a", Locale.getDefault())
-        .withZone(ZoneId.systemDefault())
-        .format(Instant.ofEpochMilli(epochMilli))
+    formatTimeOfDay(
+        LocalDateTime.ofInstant(Instant.ofEpochMilli(epochMilli), ZoneId.systemDefault()),
+    )
 
 /** Formats a download speed in MB/s, e.g. "1.5 MB/s". */
 fun formatDownloadSpeed(speedMBps: Double): String = String.format(Locale.US, "%.1f MB/s", speedMBps)
