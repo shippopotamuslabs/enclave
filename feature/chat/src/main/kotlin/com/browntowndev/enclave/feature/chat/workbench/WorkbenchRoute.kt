@@ -22,6 +22,7 @@ import com.browntowndev.enclave.core.ui.cac.CacComputeOptionUi
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentFormErrorUi
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewActions
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewCard
+import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewUiState
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewCopy
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewStatusUi
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentSetupForm
@@ -133,15 +134,15 @@ fun WorkbenchScreen(
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
         ) {
             when (val step = uiState.step) {
-                WorkbenchStepUi.Setup -> {
+                is WorkbenchStepUi.Setup -> {
                     GitHubRepoPicker(
-                        state = uiState.repoPicker,
-                        selectedRepository = uiState.selectedRepository.orEmpty(),
+                        state = step.repoPicker,
+                        selectedRepository = step.selectedRepository.orEmpty(),
                         actions = repoPickerActions,
                         copy = WorkbenchRepoPickerCopy(),
                     )
                     CacWorkbenchActionsCard(
-                        state = CacWorkbenchActionsUiState(selectedRepository = uiState.selectedRepository),
+                        state = CacWorkbenchActionsUiState(selectedRepository = step.selectedRepository),
                         copy =
                             CacWorkbenchActionsCopy(
                                 title = stringResource(R.string.workbench_actions_title),
@@ -171,26 +172,34 @@ fun WorkbenchScreen(
                 }
                 is WorkbenchStepUi.Review -> {
                     val review = step.review
-                    if (review != null) {
-                        CacEnvironmentReviewCard(
-                            state =
-                                review.copy(
-                                    computeLabel =
-                                        resources.WorkbenchComputeLabel(
-                                            step.computeOption ?: CacComputeOptionUi.Custom,
-                                        ),
-                                    errorMessage = step.message?.let { resources.WorkbenchMessageText(it) },
-                                ),
-                            copy = WorkbenchReviewCopy(),
-                            actions = CacEnvironmentReviewActions(onApprove = onApprove),
-                        )
-                    } else {
-                        Text(
-                            text = step.message?.let { resources.WorkbenchMessageText(it) }.orEmpty(),
-                            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                            color = EnclaveThemeAccessor.colors.error,
-                        )
-                    }
+                    CacEnvironmentReviewCard(
+                        state =
+                            CacEnvironmentReviewUiState(
+                                name = review.name,
+                                repoSlug = review.repoSlug,
+                                computeLabel = resources.WorkbenchComputeLabel(review.computeOption),
+                                computeDetail =
+                                    resources.getString(
+                                        R.string.workbench_review_compute_detail,
+                                        review.vcpu,
+                                        review.ramGb,
+                                    ),
+                                setupScript = review.setupScript,
+                                scriptHash = review.scriptHash,
+                                status = review.status,
+                                isApproving = review.isApproving,
+                                errorMessage = step.message?.let { resources.WorkbenchMessageText(it) },
+                            ),
+                        copy = WorkbenchReviewCopy(),
+                        actions = CacEnvironmentReviewActions(onApprove = onApprove),
+                    )
+                }
+                is WorkbenchStepUi.ReviewFailed -> {
+                    Text(
+                        text = resources.WorkbenchMessageText(step.message),
+                        style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                        color = EnclaveThemeAccessor.colors.error,
+                    )
                 }
             }
         }

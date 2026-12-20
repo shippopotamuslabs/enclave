@@ -95,6 +95,7 @@
     <string name="workbench_review_name">Name</string>
     <string name="workbench_review_repo">Repository</string>
     <string name="workbench_review_compute">Compute</string>
+    <string name="workbench_review_compute_detail">%1$d vCPU, %2$d GB RAM</string>
     <string name="workbench_review_hash">Script hash (SHA-256)</string>
     <string name="workbench_review_status">Status</string>
     <string name="workbench_review_approve">Approve</string>

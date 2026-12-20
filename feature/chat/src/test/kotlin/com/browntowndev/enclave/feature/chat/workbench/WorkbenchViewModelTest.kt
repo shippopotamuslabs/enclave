@@ -56,10 +56,10 @@ class WorkbenchViewModelTest {
     fun repositories_loadIntoPicker() =
         runTest {
             advanceUntilIdle()
-            val state = viewModel.uiState.value
+            val setup = viewModel.uiState.value.step as? WorkbenchStepUi.Setup
             assertEquals(
                 GitHubRepoPickerUiState.Ready(listOf("octocat/enclave", "octocat/other")),
-                state.repoPicker,
+                setup?.repoPicker,
             )
         }
 
@@ -75,10 +75,15 @@ class WorkbenchViewModelTest {
             }
         }
 
-    /** Selects the repo, opens the manual form, fills a valid draft, and saves it. */
-    private fun arrangeSavedDraft() {
+    /** Selects the repo and opens the manual form. */
+    private fun arrangeManualForm() {
         viewModel.onRepositorySelected("octocat/enclave")
         viewModel.onManualConfigure()
+    }
+
+    /** Selects the repo, opens the manual form, fills a valid draft, and saves it. */
+    private fun arrangeSavedDraft() {
+        arrangeManualForm()
         viewModel.onNameChange("enclave-dev")
         viewModel.onSetupScriptChange("./scripts/setup.sh")
         viewModel.onSave()
@@ -88,8 +93,7 @@ class WorkbenchViewModelTest {
     fun save_validDraft_movesToReviewWithHashAndPendingStatus() =
         runTest {
             advanceUntilIdle()
-            viewModel.onRepositorySelected("octocat/enclave")
-            viewModel.onManualConfigure()
+            arrangeManualForm()
             viewModel.onNameChange("enclave-dev")
             viewModel.onSetupScriptChange("./scripts/setup.sh")
             viewModel.onComputeOptionSelected(CacComputeOptionUi.Medium)
@@ -102,8 +106,9 @@ class WorkbenchViewModelTest {
             assertTrue(review != null)
             assertEquals("enclave-dev", review!!.name)
             assertEquals("octocat/enclave", review.repoSlug)
-            assertEquals("Medium", review.computeLabel)
-            assertEquals("4 vCPU, 8 GB RAM", review.computeDetail)
+            assertEquals(CacComputeOptionUi.Medium, review.computeOption)
+            assertEquals(4, review.vcpu)
+            assertEquals(8, review.ramGb)
             assertEquals(64, review.scriptHash.length)
             assertEquals(CacEnvironmentReviewStatusUi.PendingApproval, review.status)
         }
@@ -127,8 +132,7 @@ class WorkbenchViewModelTest {
     fun save_customComputeWithoutNumbers_showsCustomErrorAndDoesNotSave() =
         runTest {
             advanceUntilIdle()
-            viewModel.onRepositorySelected("octocat/enclave")
-            viewModel.onManualConfigure()
+            arrangeManualForm()
             viewModel.onNameChange("enclave-dev")
             viewModel.onSetupScriptChange("./scripts/setup.sh")
             viewModel.onComputeOptionSelected(CacComputeOptionUi.Custom)
@@ -161,10 +165,9 @@ class WorkbenchViewModelTest {
             advanceUntilIdle()
             viewModel.openReview("missing-env")
             advanceUntilIdle()
-            val reviewStep = viewModel.uiState.value.step as? WorkbenchStepUi.Review
-            assertTrue(reviewStep != null)
-            assertEquals(null, reviewStep!!.review)
-            assertEquals(WorkbenchMessageUi.ReviewNotFound, reviewStep.message)
+            val failedStep = viewModel.uiState.value.step as? WorkbenchStepUi.ReviewFailed
+            assertTrue(failedStep != null)
+            assertEquals(WorkbenchMessageUi.ReviewNotFound, failedStep!!.message)
         }
 
     @Test
