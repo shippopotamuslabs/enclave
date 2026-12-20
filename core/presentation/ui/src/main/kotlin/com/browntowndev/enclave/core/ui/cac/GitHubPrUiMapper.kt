@@ -1,13 +1,13 @@
 package com.browntowndev.enclave.core.ui.cac
 
+import com.browntowndev.enclave.domain.model.cac.DiffHunk
+import com.browntowndev.enclave.domain.model.cac.DiffLine
+import com.browntowndev.enclave.domain.model.cac.DiffLineKind
 import com.browntowndev.enclave.domain.model.cac.GitHubCheckConclusion
 import com.browntowndev.enclave.domain.model.cac.GitHubCheckRun
 import com.browntowndev.enclave.domain.model.cac.GitHubCheckStatus
 import com.browntowndev.enclave.domain.model.cac.GitHubChecksOverall
 import com.browntowndev.enclave.domain.model.cac.GitHubChecksSummary
-import com.browntowndev.enclave.domain.model.cac.GitHubDiffHunk
-import com.browntowndev.enclave.domain.model.cac.GitHubDiffLine
-import com.browntowndev.enclave.domain.model.cac.GitHubDiffLineKind
 import com.browntowndev.enclave.domain.model.cac.GitHubFileDiff
 import com.browntowndev.enclave.domain.model.cac.GitHubMergeBlockReason
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequest
@@ -152,16 +152,16 @@ private fun GitHubReviewDecision.toUi(): GitHubPrReviewDecisionUi =
         GitHubReviewDecision.COMMENTED -> GitHubPrReviewDecisionUi.Commented
     }
 
-private fun GitHubDiffHunk.toUi(): GitHubPrDiffHunkUi =
+internal fun DiffHunk.toUi(): GitHubPrDiffHunkUi =
     GitHubPrDiffHunkUi(header = header, lines = lines.map { it.toUi() })
 
-private fun GitHubDiffLine.toUi(): GitHubPrDiffLineUi =
+internal fun DiffLine.toUi(): GitHubPrDiffLineUi =
     GitHubPrDiffLineUi(
         kind =
             when (kind) {
-                GitHubDiffLineKind.CONTEXT -> GitHubPrDiffLineKindUi.Context
-                GitHubDiffLineKind.ADDED -> GitHubPrDiffLineKindUi.Added
-                GitHubDiffLineKind.REMOVED -> GitHubPrDiffLineKindUi.Removed
+                DiffLineKind.CONTEXT -> GitHubPrDiffLineKindUi.Context
+                DiffLineKind.ADDED -> GitHubPrDiffLineKindUi.Added
+                DiffLineKind.REMOVED -> GitHubPrDiffLineKindUi.Removed
             },
         text = text,
         oldLineNumber = oldLineNumber,
