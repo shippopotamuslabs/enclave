@@ -140,6 +140,7 @@
     <string name="cac_chooser_no_environments">No environments listed by the daemon.</string>
     <string name="cac_chooser_start">Start session</string>
     <string name="cac_chooser_search">Search environments</string>
+    <string name="cac_chooser_search_repos">Search repositories</string>
     <string name="cac_chooser_new_environment">New environment</string>
     <string name="cac_chooser_from_github">From GitHub repo…</string>
     <string name="cac_chooser_empty_environment">Empty environment</string>

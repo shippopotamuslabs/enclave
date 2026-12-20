@@ -325,6 +325,7 @@ class CacEnvironmentManagementPortImplTest {
 
             assertEquals(CacEnvironmentStatus.DRAFT, summary.status)
             assertEquals("shippopotamuslabs/enclave", summary.repoSlug)
+            assertEquals("Bearer fb-id-token", server.requests[0].authorization)
             val postBody = Json.parseToJsonElement(server.requests[0].body).jsonObject
             assertEquals("enclave-dev", postBody["environment"]?.jsonPrimitive?.content)
             assertEquals("shippopotamuslabs/enclave", postBody["repo"]?.jsonPrimitive?.content)

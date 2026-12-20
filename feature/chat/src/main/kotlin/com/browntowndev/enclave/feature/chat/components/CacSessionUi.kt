@@ -450,7 +450,7 @@ private fun ChooserRepoPickerStep(
     EnclaveSearchField(
         value = chooser.searchQuery,
         onValueChange = onSearchQueryChange,
-        placeholder = stringResource(R.string.cac_chooser_search),
+        placeholder = stringResource(R.string.cac_chooser_search_repos),
     )
 
     when (val picker = chooser.repoPicker) {
