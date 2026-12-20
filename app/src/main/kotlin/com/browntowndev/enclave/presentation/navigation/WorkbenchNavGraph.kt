@@ -10,7 +10,7 @@ import com.browntowndev.enclave.feature.chat.workbench.WorkbenchRoute
 /** Workbench destination (ENC-814): environment setup + approval review. */
 fun NavGraphBuilder.workbenchGraph(
     onNavigateBack: () -> Unit,
-    onNavigateToChat: () -> Unit,
+    onNavigateToChat: (repoSlug: String) -> Unit,
 ) {
     composable(
         route = Routes.WORKBENCH_WITH_ARGS,
