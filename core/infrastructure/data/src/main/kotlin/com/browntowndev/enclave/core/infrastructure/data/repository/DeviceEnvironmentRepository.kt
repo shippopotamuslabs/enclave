@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.StatFs
-import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.util.formatBytes
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
 import com.browntowndev.enclave.core.logging.LoggingPort
@@ -91,11 +90,4 @@ class DeviceEnvironmentRepository
                 loggingPort.error(TAG, "Error checking storage: ${e.message}")
                 true
             }
-
-        /**
-         * Checks if the device has the default required storage (15 GB).
-         *
-         * @return true if at least 15 GB is available, false otherwise
-         */
-        suspend fun hasRequiredStorage(): Boolean = hasRequiredStorage(ModelConfig.REQUIRED_FREE_SPACE_BYTES)
     }

@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
 import com.browntowndev.enclave.domain.model.download.DownloadState
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
 import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
+import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
 import com.browntowndev.enclave.application.port.download.ModelDownloadOrchestratorPort
 import com.browntowndev.enclave.core.logging.LoggingPort
@@ -133,8 +134,8 @@ class ModelDownloadOrchestratorImpl
             // WiFi gating is handled by WorkManager's UNMETERED constraint, not a pre-check.
             // The pre-check caused a race condition where ConnectivityManager hadn't
             // updated WiFi state during app startup, blocking downloads that should start.
-            if (!deviceEnvironmentRepository.hasRequiredStorage(15L * 1024 * 1024 * 1024)) {
-                val errorMsg = "Insufficient storage space. Need at least 15 GB free."
+            if (!deviceEnvironmentRepository.hasRequiredStorage()) {
+                val errorMsg = ModelConfig.INSUFFICIENT_STORAGE_MESSAGE
                 logger.info(TAG, "Validation failed - $errorMsg")
                 val initResult =
                     initializeFileProgress(
