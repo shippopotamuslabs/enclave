@@ -38,7 +38,7 @@ internal fun cacIoDiagnostic(error: IOException): CacConnectionDiagnostic =
 
 internal sealed interface CacHttpCallResult {
     data class Success(val body: String) : CacHttpCallResult
-    data class HttpError(val code: Int) : CacHttpCallResult
+    data class HttpError(val code: Int, val body: String = "") : CacHttpCallResult
     data class Failure(val diagnostic: CacConnectionDiagnostic, val cause: IOException) : CacHttpCallResult
 }
 
@@ -47,7 +47,17 @@ internal suspend fun executeCacHttp(call: Call): CacHttpCallResult =
     withContext(Dispatchers.IO) {
         try {
             call.execute().use { http ->
-                if (http.isSuccessful) CacHttpCallResult.Success(http.body.string()) else CacHttpCallResult.HttpError(http.code)
+                if (http.isSuccessful) {
+                    CacHttpCallResult.Success(http.body.string())
+                } else {
+                    val errorBody =
+                        try {
+                            http.body.string()
+                        } catch (_: IOException) {
+                            ""
+                        }
+                    CacHttpCallResult.HttpError(http.code, errorBody)
+                }
             }
         } catch (error: IOException) {
             CacHttpCallResult.Failure(cacIoDiagnostic(error), error)

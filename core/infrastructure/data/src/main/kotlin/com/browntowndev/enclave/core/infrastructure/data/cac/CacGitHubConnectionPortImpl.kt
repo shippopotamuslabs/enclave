@@ -2,11 +2,8 @@ package com.browntowndev.enclave.core.infrastructure.data.cac
 
 import com.browntowndev.enclave.application.port.cac.GitHubConnectionPort
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
-import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
-import com.browntowndev.enclave.domain.model.cac.toConnectionDiagnostic
-import com.browntowndev.enclave.domain.qualifier.CacHttpClient
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -14,11 +11,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import javax.inject.Inject
 import javax.inject.Singleton
 /** Dashboard host serving the `/api/account/github*` routes (ENC-1024). */
 internal const val CAC_DASHBOARD_BASE_URL = "https://cac.enclave-app.com"
@@ -47,20 +40,12 @@ internal fun parseGitHubInstallationSummary(body: String): GitHubInstallationSum
 /** [GitHubConnectionPort] over the CAC dashboard routes (ENC-1024); credential via [CacEndpointResolver]. */
 @Singleton
 class CacGitHubConnectionPortImpl
-    @Inject
-    constructor(
-        @param:CacHttpClient private val okHttpClient: OkHttpClient,
-        private val endpointResolver: CacEndpointResolver,
+    internal constructor(
+        okHttpClient: OkHttpClient,
+        endpointResolver: CacEndpointResolver,
+        baseUrl: String = CAC_DASHBOARD_BASE_URL,
     ) : GitHubConnectionPort {
-        private var baseUrl: String = CAC_DASHBOARD_BASE_URL
-
-        internal constructor(
-            okHttpClient: OkHttpClient,
-            endpointResolver: CacEndpointResolver,
-            baseUrl: String,
-        ) : this(okHttpClient, endpointResolver) {
-            this.baseUrl = baseUrl
-        }
+        private val dashboardHttp = CacDashboardHttp(okHttpClient, endpointResolver, baseUrl)
 
         override suspend fun getConnectionState(): GitHubConnectionResult<GitHubConnectionState> {
             val body = when (val o = execute("GET", "/api/account/github-installation")) {
@@ -108,30 +93,16 @@ class CacGitHubConnectionPortImpl
             path: String,
             notFoundAsSuccess: Boolean = false,
         ): GitHubConnectionResult<String> {
-            val token =
-                try {
-                    endpointResolver.dashboardBearerToken()
-                } catch (error: CacRemoteException) {
-                    return GitHubConnectionResult.Failure(error.toConnectionDiagnostic())
-                }
-            val builder =
-                Request.Builder().url(baseUrl.trimEnd('/') + path)
-                    .header("Authorization", "Bearer $token").header("Accept", "application/json")
-            val request =
-                if (method == "POST") {
-                    builder.post("".toRequestBody("application/json".toMediaType())).build()
-                } else {
-                    builder.get().build()
-                }
-            return when (val result = executeCacHttp(okHttpClient.newCall(request))) {
-                is CacHttpCallResult.Success -> GitHubConnectionResult.Success(result.body)
-                is CacHttpCallResult.HttpError -> when {
+            val result = if (method == "POST") dashboardHttp.post(path) else dashboardHttp.get(path)
+            return when (result) {
+                is CacDashboardCall.Body -> GitHubConnectionResult.Success(result.body)
+                is CacDashboardCall.Http -> when {
                     result.code == HTTP_UNAUTHORIZED ->
                         GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED)
                     result.code == HTTP_NOT_FOUND && notFoundAsSuccess -> GitHubConnectionResult.Success("")
                     else -> GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
                 }
-                is CacHttpCallResult.Failure -> GitHubConnectionResult.Failure(result.diagnostic)
+                is CacDashboardCall.Failed -> GitHubConnectionResult.Failure(result.diagnostic)
             }
         }
     }
