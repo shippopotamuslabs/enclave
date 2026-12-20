@@ -31,12 +31,9 @@ class FetchGitHubPullRequestUseCase
     constructor(
         private val port: GitHubPrPort,
     ) {
-        suspend operator fun invoke(
-            sessionId: String,
-            number: Int,
-        ): GitHubPrResult<GitHubPullRequest> {
-            val ref = sessionPullRequestRef(sessionId, number) ?: return GitHubPrResult.InvalidInput
-            return runGitHubPr { port.fetchPullRequest(ref) }
+        suspend operator fun invoke(ref: GitHubSessionPullRequestRef): GitHubPrResult<GitHubPullRequest> {
+            val normalized = ref.normalizedOrNull() ?: return GitHubPrResult.InvalidInput
+            return runGitHubPr { port.fetchPullRequest(normalized) }
         }
     }
 
@@ -45,12 +42,9 @@ class FetchGitHubPullRequestFileDiffsUseCase
     constructor(
         private val port: GitHubPrPort,
     ) {
-        suspend operator fun invoke(
-            sessionId: String,
-            number: Int,
-        ): GitHubPrResult<List<GitHubFileDiff>> {
-            val ref = sessionPullRequestRef(sessionId, number) ?: return GitHubPrResult.InvalidInput
-            return runGitHubPr { port.fetchFileDiffs(ref) }
+        suspend operator fun invoke(ref: GitHubSessionPullRequestRef): GitHubPrResult<List<GitHubFileDiff>> {
+            val normalized = ref.normalizedOrNull() ?: return GitHubPrResult.InvalidInput
+            return runGitHubPr { port.fetchFileDiffs(normalized) }
         }
     }
 
@@ -60,11 +54,10 @@ class FetchGitHubPullRequestChecksAndReviewUseCase
         private val port: GitHubPrPort,
     ) {
         suspend operator fun invoke(
-            sessionId: String,
-            number: Int,
+            ref: GitHubSessionPullRequestRef,
         ): GitHubPrResult<GitHubPullRequestReviewSnapshot> {
-            val ref = sessionPullRequestRef(sessionId, number) ?: return GitHubPrResult.InvalidInput
-            return runGitHubPr { port.fetchChecksAndReviewState(ref) }
+            val normalized = ref.normalizedOrNull() ?: return GitHubPrResult.InvalidInput
+            return runGitHubPr { port.fetchChecksAndReviewState(normalized) }
         }
     }
 
@@ -74,11 +67,10 @@ class FetchGitHubSessionPullRequestDetailUseCase
         private val port: GitHubPrPort,
     ) {
         suspend operator fun invoke(
-            sessionId: String,
-            number: Int,
+            ref: GitHubSessionPullRequestRef,
         ): GitHubPrResult<GitHubSessionPullRequestDetail> {
-            val ref = sessionPullRequestRef(sessionId, number) ?: return GitHubPrResult.InvalidInput
-            return runGitHubPr { port.fetchSessionPullRequestDetail(ref) }
+            val normalized = ref.normalizedOrNull() ?: return GitHubPrResult.InvalidInput
+            return runGitHubPr { port.fetchSessionPullRequestDetail(normalized) }
         }
     }
 
@@ -88,12 +80,9 @@ class MergeGitHubPullRequestUseCase
     constructor(
         private val port: GitHubPrPort,
     ) {
-        suspend operator fun invoke(
-            sessionId: String,
-            number: Int,
-        ): GitHubPrResult<GitHubPullRequest> {
-            val ref = sessionPullRequestRef(sessionId, number) ?: return GitHubPrResult.InvalidInput
-            return runGitHubPr { port.mergePullRequest(ref) }
+        suspend operator fun invoke(ref: GitHubSessionPullRequestRef): GitHubPrResult<GitHubPullRequest> {
+            val normalized = ref.normalizedOrNull() ?: return GitHubPrResult.InvalidInput
+            return runGitHubPr { port.mergePullRequest(normalized) }
         }
     }
 
@@ -129,7 +118,8 @@ class FetchChatSessionPullRequestDetailUseCase
                 return GitHubPrResult.InvalidInput
             }
             return when (val lookup = bindingStore.resolveChatSession(chatId)) {
-                is ChatSessionResolution.Bound -> fetchDetail(lookup.sessionId, number)
+                is ChatSessionResolution.Bound ->
+                    fetchDetail(GitHubSessionPullRequestRef(lookup.sessionId, number))
                 ChatSessionResolution.InvalidInput -> GitHubPrResult.InvalidInput
                 ChatSessionResolution.NotFound -> GitHubPrResult.NotFound
             }
@@ -150,17 +140,13 @@ class MergeChatSessionPullRequestUseCase
                 return GitHubPrResult.InvalidInput
             }
             return when (val lookup = bindingStore.resolveChatSession(chatId)) {
-                is ChatSessionResolution.Bound -> merge(lookup.sessionId, number)
+                is ChatSessionResolution.Bound ->
+                    merge(GitHubSessionPullRequestRef(lookup.sessionId, number))
                 ChatSessionResolution.InvalidInput -> GitHubPrResult.InvalidInput
                 ChatSessionResolution.NotFound -> GitHubPrResult.NotFound
             }
         }
     }
-
-private fun sessionPullRequestRef(
-    sessionId: String,
-    number: Int,
-): GitHubSessionPullRequestRef? = GitHubSessionPullRequestRef(sessionId, number).normalizedOrNull()
 
 private suspend fun <T> runGitHubPr(block: suspend () -> GitHubPrResult<T>): GitHubPrResult<T> =
     runCac(block) { error -> GitHubPrResult.Failure(error.toConnectionDiagnostic()) }

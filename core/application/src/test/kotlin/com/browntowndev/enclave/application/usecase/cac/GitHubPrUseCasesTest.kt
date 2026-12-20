@@ -10,6 +10,7 @@ import com.browntowndev.enclave.domain.model.cac.GitHubMergeBlockReason
 import com.browntowndev.enclave.domain.model.cac.GitHubPrResult
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequest
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestState
+import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestRef
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -27,6 +28,10 @@ class GitHubPrUseCasesTest {
     private val fetchChat = FetchChatSessionPullRequestsUseCase(bindingStore, fetchSession)
     private val fetchChatDetail = FetchChatSessionPullRequestDetailUseCase(bindingStore, detail)
     private val mergeChat = MergeChatSessionPullRequestUseCase(bindingStore, merge)
+    private val mergeReadySessionRef =
+        GitHubSessionPullRequestRef(GitHubPrFixtures.SESSION_ID, GitHubPrFixtures.mergeReadyRef.number)
+    private val mergeBlockedSessionRef =
+        GitHubSessionPullRequestRef(GitHubPrFixtures.SESSION_ID, GitHubPrFixtures.mergeBlockedRef.number)
 
     @Test
     fun `session list fetch diffs checks and detail succeed against fixtures`() =
@@ -40,17 +45,17 @@ class GitHubPrUseCasesTest {
 
             assertEquals(
                 GitHubPrResult.Success(GitHubPrFixtures.mergeReadyPullRequest),
-                fetch(GitHubPrFixtures.SESSION_ID, GitHubPrFixtures.mergeReadyRef.number),
+                fetch(mergeReadySessionRef),
             )
             assertEquals(
                 GitHubPrResult.Success(GitHubPrFixtures.mergeReadyDiffs),
-                diffs(GitHubPrFixtures.SESSION_ID, GitHubPrFixtures.mergeReadyRef.number),
+                diffs(mergeReadySessionRef),
             )
             assertEquals(
                 GitHubPrResult.Success(GitHubPrFixtures.passingChecksAndReview),
-                checks(GitHubPrFixtures.SESSION_ID, GitHubPrFixtures.mergeReadyRef.number),
+                checks(mergeReadySessionRef),
             )
-            val loaded = detail(GitHubPrFixtures.SESSION_ID, GitHubPrFixtures.mergeReadyRef.number)
+            val loaded = detail(mergeReadySessionRef)
             assertTrue(loaded is GitHubPrResult.Success)
             assertEquals(GitHubPrFixtures.mergeReadyPullRequest, (loaded as GitHubPrResult.Success).value.pullRequest)
         }
@@ -59,12 +64,24 @@ class GitHubPrUseCasesTest {
     fun `blank or malformed inputs return InvalidInput`() =
         runTest {
             assertEquals(GitHubPrResult.InvalidInput, fetchSession("  "))
-            assertEquals(GitHubPrResult.InvalidInput, fetch("  ", 42))
-            assertEquals(GitHubPrResult.InvalidInput, fetch(GitHubPrFixtures.SESSION_ID, 0))
-            assertEquals(GitHubPrResult.InvalidInput, diffs(GitHubPrFixtures.SESSION_ID, -1))
-            assertEquals(GitHubPrResult.InvalidInput, checks(" ", 42))
-            assertEquals(GitHubPrResult.InvalidInput, detail(GitHubPrFixtures.SESSION_ID, 0))
-            assertEquals(GitHubPrResult.InvalidInput, merge(GitHubPrFixtures.SESSION_ID, 0))
+            assertEquals(GitHubPrResult.InvalidInput, fetch(GitHubSessionPullRequestRef("  ", 42)))
+            assertEquals(
+                GitHubPrResult.InvalidInput,
+                fetch(GitHubSessionPullRequestRef(GitHubPrFixtures.SESSION_ID, 0)),
+            )
+            assertEquals(
+                GitHubPrResult.InvalidInput,
+                diffs(GitHubSessionPullRequestRef(GitHubPrFixtures.SESSION_ID, -1)),
+            )
+            assertEquals(GitHubPrResult.InvalidInput, checks(GitHubSessionPullRequestRef(" ", 42)))
+            assertEquals(
+                GitHubPrResult.InvalidInput,
+                detail(GitHubSessionPullRequestRef(GitHubPrFixtures.SESSION_ID, 0)),
+            )
+            assertEquals(
+                GitHubPrResult.InvalidInput,
+                merge(GitHubSessionPullRequestRef(GitHubPrFixtures.SESSION_ID, 0)),
+            )
             assertEquals(GitHubPrResult.InvalidInput, fetchChat("  "))
             assertEquals(GitHubPrResult.InvalidInput, fetchChatDetail("", 42))
             assertEquals(GitHubPrResult.InvalidInput, mergeChat(" ", 42))
@@ -76,11 +93,12 @@ class GitHubPrUseCasesTest {
     fun `unknown session pull request or unbound chat returns NotFound`() =
         runTest {
             assertEquals(GitHubPrResult.NotFound, fetchSession("missing-session"))
-            assertEquals(GitHubPrResult.NotFound, fetch(GitHubPrFixtures.SESSION_ID, 99))
-            assertEquals(GitHubPrResult.NotFound, diffs(GitHubPrFixtures.SESSION_ID, 99))
-            assertEquals(GitHubPrResult.NotFound, checks(GitHubPrFixtures.SESSION_ID, 99))
-            assertEquals(GitHubPrResult.NotFound, detail(GitHubPrFixtures.SESSION_ID, 99))
-            assertEquals(GitHubPrResult.NotFound, merge(GitHubPrFixtures.SESSION_ID, 99))
+            val missing = GitHubSessionPullRequestRef(GitHubPrFixtures.SESSION_ID, 99)
+            assertEquals(GitHubPrResult.NotFound, fetch(missing))
+            assertEquals(GitHubPrResult.NotFound, diffs(missing))
+            assertEquals(GitHubPrResult.NotFound, checks(missing))
+            assertEquals(GitHubPrResult.NotFound, detail(missing))
+            assertEquals(GitHubPrResult.NotFound, merge(missing))
             assertEquals(GitHubPrResult.NotFound, fetchChat("missing-chat"))
         }
 
@@ -102,16 +120,15 @@ class GitHubPrUseCasesTest {
     @Test
     fun `merge succeeds when GitHub reports mergeable and refuses blocked rules`() =
         runTest {
-            val merged = merge(GitHubPrFixtures.SESSION_ID, GitHubPrFixtures.mergeReadyRef.number)
+            val merged = merge(mergeReadySessionRef)
             assertTrue(merged is GitHubPrResult.Success)
             assertEquals(GitHubPullRequestState.MERGED, (merged as GitHubPrResult.Success).value.state)
 
             assertEquals(
                 GitHubPrResult.MergeBlocked(GitHubMergeBlockReason.CHECKS_FAILING),
-                merge(GitHubPrFixtures.SESSION_ID, GitHubPrFixtures.mergeBlockedRef.number),
+                merge(mergeBlockedSessionRef),
             )
-            val stillOpen =
-                fetch(GitHubPrFixtures.SESSION_ID, GitHubPrFixtures.mergeBlockedRef.number) as GitHubPrResult.Success
+            val stillOpen = fetch(mergeBlockedSessionRef) as GitHubPrResult.Success
             assertEquals(GitHubPullRequestState.OPEN, stillOpen.value.state)
         }
 
@@ -125,23 +142,23 @@ class GitHubPrUseCasesTest {
             )
             assertEquals(
                 GitHubPrResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED),
-                fetch(GitHubPrFixtures.SESSION_ID, GitHubPrFixtures.mergeReadyRef.number),
+                fetch(mergeReadySessionRef),
             )
             assertEquals(
                 GitHubPrResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED),
-                diffs(GitHubPrFixtures.SESSION_ID, GitHubPrFixtures.mergeReadyRef.number),
+                diffs(mergeReadySessionRef),
             )
             assertEquals(
                 GitHubPrResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED),
-                checks(GitHubPrFixtures.SESSION_ID, GitHubPrFixtures.mergeReadyRef.number),
+                checks(mergeReadySessionRef),
             )
             assertEquals(
                 GitHubPrResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED),
-                detail(GitHubPrFixtures.SESSION_ID, GitHubPrFixtures.mergeReadyRef.number),
+                detail(mergeReadySessionRef),
             )
             assertEquals(
                 GitHubPrResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED),
-                merge(GitHubPrFixtures.SESSION_ID, GitHubPrFixtures.mergeReadyRef.number),
+                merge(mergeReadySessionRef),
             )
         }
 
@@ -152,7 +169,7 @@ class GitHubPrUseCasesTest {
             assertEquals(GitHubPrResult.NotConnected, fetchSession(GitHubPrFixtures.SESSION_ID))
             assertEquals(
                 GitHubPrResult.NotConnected,
-                merge(GitHubPrFixtures.SESSION_ID, GitHubPrFixtures.mergeReadyRef.number),
+                merge(mergeReadySessionRef),
             )
             port.notConnected = false
             port.noBoundRepository = true
