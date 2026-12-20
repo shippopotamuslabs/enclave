@@ -11,11 +11,12 @@ import com.browntowndev.enclave.core.testing.FakeGitHubPrPort
 import com.browntowndev.enclave.core.testing.GitHubPrFixtures
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.cac.GitHubPrLifecycleUi
-import com.browntowndev.enclave.core.ui.cac.GitHubPrLoadUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrMergeContentUi
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -47,23 +48,24 @@ class GitHubPrViewerViewModelTest {
     @Test
     fun boundChat_loadsMergeReadyPullRequest() =
         runTest {
+            collectUiState()
             seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
             viewModel.load(GitHubPrFixtures.CHAT_ID)
             advanceUntilIdle()
-            val loaded = viewModel.uiState.value as GitHubPrViewerScreenState.Loaded
-            val ready = loaded.load as GitHubPrLoadUi.Ready
-            assertEquals(GitHubPrFixtures.mergeReadyPullRequest.title, ready.value.header.title)
-            assertEquals(GitHubPrMergeContentUi.Ready, ready.value.merge)
+            val ready = viewModel.uiState.value as GitHubPrViewerScreenState.Ready
+            assertEquals(GitHubPrFixtures.mergeReadyPullRequest.title, ready.content.header.title)
+            assertEquals(GitHubPrMergeContentUi.Ready, ready.content.merge)
         }
 
     @Test
     fun emptySession_loadsEmptyState() =
         runTest {
+            collectUiState()
             seedBinding(GitHubPrFixtures.EMPTY_CHAT_ID, GitHubPrFixtures.EMPTY_SESSION_ID)
             viewModel.load(GitHubPrFixtures.EMPTY_CHAT_ID)
             advanceUntilIdle()
             assertEquals(
-                GitHubPrViewerScreenState.Loaded(GitHubPrLoadUi.Empty),
+                GitHubPrViewerScreenState.Empty,
                 viewModel.uiState.value,
             )
         }
@@ -71,35 +73,36 @@ class GitHubPrViewerViewModelTest {
     @Test
     fun mergeReady_mergesAndRefreshesMergedState() =
         runTest {
+            collectUiState()
             seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
             viewModel.load(GitHubPrFixtures.CHAT_ID)
             advanceUntilIdle()
             viewModel.onMerge()
             advanceUntilIdle()
-            val loaded = viewModel.uiState.value as GitHubPrViewerScreenState.Loaded
-            val ready = loaded.load as GitHubPrLoadUi.Ready
-            assertEquals(GitHubPrLifecycleUi.Merged, ready.value.header.state)
-            assertTrue(ready.value.merge is GitHubPrMergeContentUi.Blocked)
+            val ready = viewModel.uiState.value as GitHubPrViewerScreenState.Ready
+            assertEquals(GitHubPrLifecycleUi.Merged, ready.content.header.state)
+            assertTrue(ready.content.merge is GitHubPrMergeContentUi.Blocked)
         }
 
     @Test
     fun mergeReady_ignoresRepeatedMergeTaps() =
         runTest {
+            collectUiState()
             seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
             viewModel.load(GitHubPrFixtures.CHAT_ID)
             advanceUntilIdle()
             viewModel.onMerge()
             viewModel.onMerge()
             advanceUntilIdle()
-            val loaded = viewModel.uiState.value as GitHubPrViewerScreenState.Loaded
-            val ready = loaded.load as GitHubPrLoadUi.Ready
-            assertEquals(GitHubPrLifecycleUi.Merged, ready.value.header.state)
-            assertTrue(ready.value.merge is GitHubPrMergeContentUi.Blocked)
+            val ready = viewModel.uiState.value as GitHubPrViewerScreenState.Ready
+            assertEquals(GitHubPrLifecycleUi.Merged, ready.content.header.state)
+            assertTrue(ready.content.merge is GitHubPrMergeContentUi.Blocked)
         }
 
     @Test
     fun mergeRefresh_keepsCollapsedDiffsCollapsed() =
         runTest {
+            collectUiState()
             seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
             viewModel.load(GitHubPrFixtures.CHAT_ID)
             advanceUntilIdle()
@@ -107,15 +110,15 @@ class GitHubPrViewerViewModelTest {
             viewModel.onToggleExpanded(path)
             viewModel.onMerge()
             advanceUntilIdle()
-            val loaded = viewModel.uiState.value as GitHubPrViewerScreenState.Loaded
-            val ready = loaded.load as GitHubPrLoadUi.Ready
-            val collapsed = ready.value.diffs.first { it.path == path }
+            val ready = viewModel.uiState.value as GitHubPrViewerScreenState.Ready
+            val collapsed = ready.content.diffs.first { it.path == path }
             assertFalse(collapsed.expanded)
         }
 
     @Test
     fun unexpectedFailure_isDaemonError() =
         runTest {
+            collectUiState()
             seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
             port.throwUnexpected = true
             viewModel.load(GitHubPrFixtures.CHAT_ID)
@@ -129,14 +132,14 @@ class GitHubPrViewerViewModelTest {
     @Test
     fun switchingChats_doesNotPublishStaleEmpty() =
         runTest {
+            collectUiState()
             seedBinding(GitHubPrFixtures.EMPTY_CHAT_ID, GitHubPrFixtures.EMPTY_SESSION_ID)
             seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
             viewModel.load(GitHubPrFixtures.EMPTY_CHAT_ID)
             viewModel.load(GitHubPrFixtures.CHAT_ID)
             advanceUntilIdle()
-            val loaded = viewModel.uiState.value as GitHubPrViewerScreenState.Loaded
-            val ready = loaded.load as GitHubPrLoadUi.Ready
-            assertEquals(GitHubPrFixtures.mergeReadyPullRequest.title, ready.value.header.title)
+            val ready = viewModel.uiState.value as GitHubPrViewerScreenState.Ready
+            assertEquals(GitHubPrFixtures.mergeReadyPullRequest.title, ready.content.header.title)
         }
 
     @Test
@@ -149,20 +152,21 @@ class GitHubPrViewerViewModelTest {
                 GitHubPrFixtures.mergeReadyDiffs,
                 GitHubPrFixtures.failingChecksAndReview,
             )
+            collectUiState()
             seedBinding(GitHubPrFixtures.CHAT_ID, blockedSessionId)
             viewModel.load(GitHubPrFixtures.CHAT_ID)
             advanceUntilIdle()
             viewModel.onMerge()
             advanceUntilIdle()
-            val loaded = viewModel.uiState.value as GitHubPrViewerScreenState.Loaded
-            val ready = loaded.load as GitHubPrLoadUi.Ready
-            assertTrue(ready.value.merge is GitHubPrMergeContentUi.Blocked)
-            assertEquals(GitHubPrFixtures.mergeBlockedPullRequest.title, ready.value.header.title)
+            val ready = viewModel.uiState.value as GitHubPrViewerScreenState.Ready
+            assertTrue(ready.content.merge is GitHubPrMergeContentUi.Blocked)
+            assertEquals(GitHubPrFixtures.mergeBlockedPullRequest.title, ready.content.header.title)
         }
 
     @Test
     fun missingChat_isFailed() =
         runTest {
+            collectUiState()
             viewModel.load(null)
             advanceUntilIdle()
             assertEquals(
@@ -170,6 +174,10 @@ class GitHubPrViewerViewModelTest {
                 viewModel.uiState.value,
             )
         }
+
+    private fun TestScope.collectUiState() {
+        backgroundScope.launch { viewModel.uiState.collect { } }
+    }
 
     private fun seedBinding(
         chatId: String,
