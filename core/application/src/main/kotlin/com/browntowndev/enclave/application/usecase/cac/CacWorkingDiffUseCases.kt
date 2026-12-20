@@ -34,14 +34,12 @@ class FetchChatWorkingDiffUseCase
         private val bindingStore: CacChatBindingStorePort,
         private val fetchWorkingDiff: FetchCacWorkingDiffUseCase,
     ) {
-        suspend operator fun invoke(chatId: String): CacWorkingDiffResult<CacWorkingDiff> {
-            val normalized = chatId.trim()
-            if (normalized.isEmpty()) {
-                return CacWorkingDiffResult.InvalidInput
+        suspend operator fun invoke(chatId: String): CacWorkingDiffResult<CacWorkingDiff> =
+            when (val lookup = bindingStore.resolveChatSession(chatId)) {
+                is ChatSessionResolution.Bound -> fetchWorkingDiff(lookup.sessionId)
+                ChatSessionResolution.InvalidInput -> CacWorkingDiffResult.InvalidInput
+                ChatSessionResolution.NotFound -> CacWorkingDiffResult.NotFound
             }
-            val binding = bindingStore.get(normalized) ?: return CacWorkingDiffResult.NotFound
-            return fetchWorkingDiff(binding.sessionId)
-        }
     }
 
 private suspend fun <T> runWorkingDiff(block: suspend () -> CacWorkingDiffResult<T>): CacWorkingDiffResult<T> =

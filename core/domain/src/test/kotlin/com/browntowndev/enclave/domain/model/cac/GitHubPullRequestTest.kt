@@ -53,4 +53,22 @@ class GitHubPullRequestTest {
         assertFalse(isValidGitHubHeadBranch("bad branch"))
         assertFalse(isValidGitHubHeadBranch("feat/../main"))
     }
+
+    @Test
+    fun `session pull request ref trims session id and rejects blank or non-positive numbers`() {
+        assertEquals(
+            GitHubSessionPullRequestRef("session-1", 42),
+            GitHubSessionPullRequestRef("  session-1  ", 42).normalizedOrNull(),
+        )
+        assertEquals(null, GitHubSessionPullRequestRef("  ", 42).normalizedOrNull())
+        assertEquals(null, GitHubSessionPullRequestRef("session-1", 0).normalizedOrNull())
+    }
+
+    @Test
+    fun `mapSuccess preserves non-success outcomes`() {
+        val success: GitHubPrResult<Int> = GitHubPrResult.Success(2)
+        assertEquals(GitHubPrResult.Success(4), success.mapSuccess { it * 2 })
+        assertEquals(GitHubPrResult.InvalidInput, GitHubPrResult.InvalidInput.mapSuccess { it })
+        assertEquals(GitHubPrResult.NotFound, GitHubPrResult.NotFound.mapSuccess { it })
+    }
 }
