@@ -5,11 +5,9 @@ import com.browntowndev.enclave.domain.model.cac.GitHubCheckRun
 import com.browntowndev.enclave.domain.model.cac.GitHubCheckStatus
 import com.browntowndev.enclave.domain.model.cac.GitHubChecksOverall
 import com.browntowndev.enclave.domain.model.cac.GitHubChecksSummary
-import com.browntowndev.enclave.domain.model.cac.GitHubFileDiff
 import com.browntowndev.enclave.domain.model.cac.GitHubMergeBlockReason
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequest
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestFile
-import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestFileStatus
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestMergeability
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestRef
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestReviewSnapshot
@@ -55,7 +53,7 @@ internal data class CacSessionPullRequestSummaryDto(
             author = author,
             baseRef = baseRef,
             headRef = headRef,
-            mergeability = listMergeability(lifecycle, isDraft(state, draft)),
+            mergeability = mergeability(lifecycle, isDraft(state, draft)),
         )
     }
 }
@@ -88,7 +86,7 @@ internal data class CacSessionPullRequestDetailDto(
         if (sessionId != expectedSessionId) throw SerializationException("session_id mismatch")
         if (number != expectedNumber) throw SerializationException("pull request number mismatch")
         val lifecycle = lifecycleState(state, merged)
-        val mappedFiles = files.map { it.toPullRequestFile() to it.toPullRequestDiff() }
+        val (prFiles, diffs) = files.map { it.toPullRequestFile() to it.toPullRequestDiff() }.unzip()
         return GitHubSessionPullRequestDetail(
             pullRequest =
                 toSessionPullRequest(
@@ -101,15 +99,15 @@ internal data class CacSessionPullRequestDetailDto(
                     headRef = headRef,
                     body = body,
                     mergeability =
-                        detailMergeability(
+                        mergeability(
                             lifecycle = lifecycle,
                             draft = isDraft(state, draft),
                             mergeable = mergeable,
                             mergeBlockReason = mergeBlockReason,
                         ),
-                    files = mappedFiles.map { it.first },
+                    files = prFiles,
                 ),
-            diffs = mappedFiles.map { it.second },
+            diffs = diffs,
             checksAndReview =
                 GitHubPullRequestReviewSnapshot(
                     checks = checks.toDomain(),
@@ -190,43 +188,11 @@ internal fun parseSessionPullRequestMerge(
     return parsed.pullRequest.toDomain(expectedSessionId, expectedNumber)
 }
 
-internal fun CacDiffFileDto.toPullRequestFile(): GitHubPullRequestFile =
-    GitHubPullRequestFile(
-        path = path,
-        status = status.toFileStatus(),
-        additions = additions,
-        deletions = deletions,
-        previousPath = oldPath,
-    )
-
-internal fun CacDiffFileDto.toPullRequestDiff(): GitHubFileDiff =
-    GitHubFileDiff(
-        path = path,
-        hunks = parseUnifiedDiff(diff),
-        truncated = truncated,
-    )
-
-private fun listMergeability(
+private fun mergeability(
     lifecycle: GitHubPullRequestState,
     draft: Boolean,
-): GitHubPullRequestMergeability =
-    when (lifecycle) {
-        GitHubPullRequestState.MERGED ->
-            GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.ALREADY_MERGED)
-        GitHubPullRequestState.CLOSED -> GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.CLOSED)
-        GitHubPullRequestState.OPEN ->
-            if (draft) {
-                GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.DRAFT)
-            } else {
-                GitHubPullRequestMergeability.Unknown
-            }
-    }
-
-private fun detailMergeability(
-    lifecycle: GitHubPullRequestState,
-    draft: Boolean,
-    mergeable: Boolean?,
-    mergeBlockReason: String?,
+    mergeable: Boolean? = null,
+    mergeBlockReason: String? = null,
 ): GitHubPullRequestMergeability {
     val reason = mergeBlockReason.toBlockReason()
     return when {
@@ -302,18 +268,6 @@ private fun String.toReviewDecision(): GitHubReviewDecision =
         "review_required" -> GitHubReviewDecision.REVIEW_REQUIRED
         "commented" -> GitHubReviewDecision.COMMENTED
         else -> GitHubReviewDecision.NONE
-    }
-
-private fun String.toFileStatus(): GitHubPullRequestFileStatus =
-    when (this) {
-        "added" -> GitHubPullRequestFileStatus.ADDED
-        "removed" -> GitHubPullRequestFileStatus.REMOVED
-        "modified" -> GitHubPullRequestFileStatus.MODIFIED
-        "renamed" -> GitHubPullRequestFileStatus.RENAMED
-        "copied" -> GitHubPullRequestFileStatus.COPIED
-        "changed" -> GitHubPullRequestFileStatus.CHANGED
-        "unchanged" -> GitHubPullRequestFileStatus.UNCHANGED
-        else -> throw SerializationException("unknown file status")
     }
 
 private fun String?.toBlockReason(): GitHubMergeBlockReason? =

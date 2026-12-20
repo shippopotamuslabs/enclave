@@ -1,8 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiff
-import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffFile
-import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffFileStatus
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -35,27 +33,6 @@ internal data class CacWorkingDiffDto(
         )
     }
 }
-
-internal fun CacDiffFileDto.toWorkingDiffFile(): CacWorkingDiffFile =
-    CacWorkingDiffFile(
-        path = path,
-        oldPath = oldPath,
-        status = status.toWorkingDiffFileStatus(),
-        additions = additions,
-        deletions = deletions,
-        binary = binary,
-        unifiedDiff = diff,
-        hunks = parseUnifiedDiff(diff),
-        truncated = truncated,
-    )
-
-private fun String.toWorkingDiffFileStatus(): CacWorkingDiffFileStatus =
-    when (this) {
-        "added" -> CacWorkingDiffFileStatus.ADDED
-        "deleted" -> CacWorkingDiffFileStatus.DELETED
-        "modified" -> CacWorkingDiffFileStatus.MODIFIED
-        else -> throw SerializationException("unknown status")
-    }
 
 @Serializable
 internal data class CacDashboardErrorDto(
