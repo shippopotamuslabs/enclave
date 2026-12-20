@@ -16,9 +16,6 @@ data class CacConfig(
      */
     val idleStopThresholdMinutes: Int = DEFAULT_IDLE_STOP_THRESHOLD_MINUTES,
 ) {
-    val isConfigured: Boolean
-        get() = daemonUrl.isNotBlank()
-
     companion object {
         const val DEFAULT_IDLE_STOP_THRESHOLD_MINUTES = 30
     }

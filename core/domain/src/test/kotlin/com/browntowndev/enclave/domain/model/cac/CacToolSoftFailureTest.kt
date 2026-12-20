@@ -24,11 +24,11 @@ class CacToolSoftFailureTest {
     }
 
     @Test
-    fun `unauthorized maps to cac unauthorized naming the settings password`() {
+    fun `unauthorized maps to cac unauthorized naming sign-in`() {
         val failure = cacSoftFailureFor(CacRemoteException.Unauthorized)
 
         assertEquals("cac_unauthorized", failure.code.code)
-        assertTrue(failure.message.contains("Settings > Remote Coding Tools"))
+        assertTrue(failure.message.contains("sign in again"))
     }
 
     @Test

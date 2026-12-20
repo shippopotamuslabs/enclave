@@ -382,6 +382,12 @@ data class CodingEnvironmentMenuUi(
  * the domain binding is mapped onto these by the session coordinator, and
  * the daemon session id never reaches the UI layer.
  */
+enum class CacAccessUi {
+    Hidden,
+    Paywall,
+    Live,
+}
+
 data class CacSessionUiState(
     val isConfigured: Boolean = false,
     val isStarting: Boolean = false,
@@ -390,12 +396,14 @@ data class CacSessionUiState(
     val banner: CacSessionBannerUi? = null,
     val chooser: CacSessionChooserUiState? = null,
     val pendingStartConfirm: CacSessionStartConfirmUi? = null,
+    val pendingPaywall: Boolean = false,
     val providerAuthCard: ProviderAuthCardUiState? = null,
     val pendingEnvironmentApproval: CacEnvironmentApprovalPromptUiState? = null,
+    val access: CacAccessUi = CacAccessUi.Hidden,
 ) {
     val codingEnvironmentMenu: CodingEnvironmentMenuUi?
         get() =
-            if (isConfigured) {
+            if (access != CacAccessUi.Hidden) {
                 CodingEnvironmentMenuUi(
                     activeEnvironment = banner?.environment,
                     enabled = !isStarting && !isPendingStop && (banner == null || banner.phase.isTerminalPhase()),
@@ -435,7 +443,6 @@ data class CacSessionChooserUiState(
 )
 
 data class CacSessionStartConfirmUi(
-    val host: String,
     val environment: String,
     val project: String,
 )

@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat.workbench
 
+import android.content.Intent
 import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.cac.CacComputeOptionUi
@@ -37,9 +39,12 @@ import com.browntowndev.enclave.core.ui.cac.GitHubRepoPicker
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerCopy
 import com.browntowndev.enclave.core.ui.cac.openGitHubUrl
+import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
+import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.R
 
 /**
@@ -62,12 +67,53 @@ fun WorkbenchRoute(
         reviewEnvironmentName?.takeIf { it.isNotBlank() }?.let(viewModel::openReview)
     }
 
+    LaunchedEffect(uiState.signedOut) {
+        if (uiState.signedOut) onNavigateBack()
+    }
+
+    LaunchedEffect(uiState.access) {
+        if (uiState.access == CacAccessUi.Live) viewModel.loadRepositories()
+    }
+
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
                 is WorkbenchEvent.NavigateToChat -> onNavigateToChat(event.repoSlug)
+                WorkbenchEvent.NavigateBack -> onNavigateBack()
             }
         }
+    }
+
+    if (uiState.access == CacAccessUi.Paywall) {
+        EnclaveAlertDialog(
+            onDismissRequest = onNavigateBack,
+            title = { Text(text = stringResource(R.string.cac_paywall_title)) },
+            text = { Text(text = stringResource(R.string.cac_paywall_body)) },
+            confirmButton = {
+                EnclaveTextButton(
+                    text = stringResource(R.string.cac_paywall_action),
+                    onClick = {
+                        context.startActivity(
+                            Intent(
+                                Intent.ACTION_VIEW,
+                                "https://shippopotamuslabs.com/enclave/subscribe".toUri(),
+                            ),
+                        )
+                    },
+                )
+            },
+            dismissButton = {
+                EnclaveTextButton(
+                    text = stringResource(R.string.cac_paywall_cancel),
+                    onClick = onNavigateBack,
+                )
+            },
+        )
+        return
+    }
+
+    if (uiState.access != CacAccessUi.Live) {
+        return
     }
 
     WorkbenchScreen(

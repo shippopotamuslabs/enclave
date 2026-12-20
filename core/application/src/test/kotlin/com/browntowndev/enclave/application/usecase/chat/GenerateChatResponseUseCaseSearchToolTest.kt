@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 
 class GenerateChatResponseUseCaseSearchToolTest {
     private val noOpTracker =
@@ -67,6 +68,7 @@ class GenerateChatResponseUseCaseSearchToolTest {
             activeModelProvider = activeModelProvider,
             messageRepository = messageRepository,
             settingsRepository = settingsRepository,
+            entitlementPort = FakeEntitlementPort(),
             memoriesRepository = FakeMemoriesPort(),
             embeddingEnginePort = FakeEmbeddingEngine(),
             promptComposer = FakePromptComposer(),

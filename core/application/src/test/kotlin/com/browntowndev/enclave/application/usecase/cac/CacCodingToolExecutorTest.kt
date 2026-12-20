@@ -37,12 +37,14 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 
 class CacCodingToolExecutorTest {
     private lateinit var sessionPort: FakeCacSessionPort
     private lateinit var bindingStore: FakeCacChatBindingStorePort
     private lateinit var settingsPort: FakeSettingsPort
     private lateinit var lifecyclePort: FakeCacSessionLifecyclePort
+    private lateinit var entitlementPort: FakeEntitlementPort
     private lateinit var executor: CacCodingToolExecutor
 
     @BeforeEach
@@ -52,14 +54,17 @@ class CacCodingToolExecutorTest {
         settingsPort = FakeSettingsPort()
         lifecyclePort = FakeCacSessionLifecyclePort(bindingStore)
         lifecyclePort.nowEpochMs = TEST_NOW
-        executor = CacCodingToolExecutor(sessionPort, bindingStore, settingsPort, lifecyclePort)
+        entitlementPort = FakeEntitlementPort()
+        executor = CacCodingToolExecutor(sessionPort, bindingStore, settingsPort, lifecyclePort, entitlementPort)
     }
 
     private fun configure() {
+        entitlementPort.setEntitlementState(
+            com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
+        )
         settingsPort.seed(
             SettingsData(
-                cacConfig = CacConfig(daemonUrl = "https://daemon.example.com"),
-                cacPasswordPresent = true,
+                cacConfig = CacConfig(defaultEnvironment = "stratum", defaultProject = "enclave"),
             ),
         )
     }
@@ -68,6 +73,9 @@ class CacCodingToolExecutorTest {
         defaultEnvironment: String = "stratum",
         defaultProject: String = "enclave",
     ) {
+        entitlementPort.setEntitlementState(
+            com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
+        )
         settingsPort.seed(
             SettingsData(
                 cacConfig =
@@ -350,17 +358,16 @@ class CacCodingToolExecutorTest {
             sessionPort.executeFailure = CacRemoteException.Unauthorized
             val result = executor.execute(request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "ls")))
             assertEquals("cac_unauthorized", result.failureCode())
-            assertTrue(result.failure().message.contains("Settings"), result.toString())
-            assertTrue(result.failure().message.contains("password"), result.toString())
+            assertTrue(result.failure().message.contains("sign in again"), result.toString())
         }
 
     @Test
-    fun `unconfigured settings soft-fail without calling the port`() =
+    fun `unentitled access soft-fails without calling the port`() =
         runTest {
             bindActive()
             val result = executor.execute(request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "ls")))
             assertEquals("cac_not_configured", result.failureCode())
-            assertTrue(result.failure().message.contains("not configured"), result.toString())
+            assertTrue(result.failure().message.contains("sign in"), result.toString())
             assertEquals(emptyList<String>(), sessionPort.toolCalls)
         }
 
@@ -445,7 +452,7 @@ class CacCodingToolExecutorTest {
             sessionPort.readFileFailure = CacRemoteException.InvalidUrl
             val result = executor.execute(request(ToolDefinition.READ_FILE.name, ReadFileParams(path = "a.txt")))
             assertEquals("cac_invalid_configuration", result.failureCode())
-            assertTrue(result.failure().message.contains("Settings"), result.toString())
+            assertTrue(result.failure().message.contains("try again later"), result.toString())
         }
 
     @Test
@@ -807,7 +814,7 @@ class CacCodingToolExecutorTest {
                     request(ToolDefinition.LIST_CODING_ENVIRONMENTS.name, ListCodingEnvironmentsParams()),
                 )
             assertEquals("cac_unauthorized", result.failureCode())
-            assertTrue(result.failure().message.contains("Settings"), result.toString())
+            assertTrue(result.failure().message.contains("sign in again"), result.toString())
         }
 
     @Test

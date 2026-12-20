@@ -3,8 +3,10 @@ package com.browntowndev.enclave.application.usecase.cac
 import com.browntowndev.enclave.application.port.cac.CacChatBindingStorePort
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
+import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
 import com.browntowndev.enclave.domain.model.cac.CacProvisioningToolPolicy
@@ -16,6 +18,7 @@ import com.browntowndev.enclave.domain.model.cac.CacToolErrorCode
 import com.browntowndev.enclave.domain.model.cac.CacToolOutcome
 import com.browntowndev.enclave.domain.model.cac.CacToolSoftFailure
 import com.browntowndev.enclave.domain.model.cac.cacSoftFailureFor
+import com.browntowndev.enclave.domain.model.cac.toCacAccess
 import com.browntowndev.enclave.domain.model.cac.cacWorkspacePathRejectionReason
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.inference.CodingSessionStatusParams
@@ -60,12 +63,14 @@ class CacCodingToolExecutor
         private val bindingStore: CacChatBindingStorePort,
         private val settingsPort: SettingsPort,
         private val lifecyclePort: CacSessionLifecyclePort,
+        private val entitlementPort: EntitlementPort,
     ) {
         suspend fun execute(request: ToolCallRequest): CacToolOutcome {
             val (params, chatId) = decodedParamsAndChatId(request)
             val settings = settingsPort.settingsFlow.first()
+            val cacAccess = entitlementPort.entitlementState.value.toCacAccess()
             val outcome =
-                if (!settings.isCacConfigured) {
+                if (cacAccess != CacAccess.Live) {
                     CacToolOutcome.SoftFailure(CacToolSoftFailure(CacToolErrorCode.CAC_NOT_CONFIGURED))
                 } else if (CacSessionIndependentToolPolicy.isSessionIndependent(request.toolName)) {
                     // Session-independent tools (ENC-972) bypass the binding

@@ -38,6 +38,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 
 class ChatInferenceRequestPreparerIntentGatingTest {
     @Test
@@ -451,7 +452,13 @@ class ChatInferenceRequestPreparerIntentGatingTest {
     fun `coding prompt with CAC configured intent-activates the full family`() =
         runTest {
             val request =
-                preparer(settings = cacConfigured())
+                preparer(
+                    settings = cacConfigured(),
+                    entitlementPort =
+                        FakeEntitlementPort(
+                            com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
+                        ),
+                )
                     .invoke(
                         prompt = "start a remote coding session in a sandbox",
                         chatId = ChatId("chat"),
@@ -494,7 +501,13 @@ class ChatInferenceRequestPreparerIntentGatingTest {
     fun `non-coding prompt with CAC configured activates no coding tools`() =
         runTest {
             val request =
-                preparer(settings = cacConfigured())
+                preparer(
+                    settings = cacConfigured(),
+                    entitlementPort =
+                        FakeEntitlementPort(
+                            com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
+                        ),
+                )
                     .invoke(
                         prompt = "what is the weather today",
                         chatId = ChatId("chat"),
@@ -525,6 +538,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
         toolExecutor: ToolExecutorPort = FakeToolExecutor(),
         settings: SettingsData = configuredWebAndX(),
         fastConfig: ActiveModelConfiguration = fastTextConfig(),
+        entitlementPort: FakeEntitlementPort = FakeEntitlementPort(),
     ): ChatInferenceRequestPreparer =
         ChatInferenceRequestPreparer(
             monotonicToolActivation = FakeMonotonicToolActivationPort(),
@@ -534,6 +548,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                     configurationsByType[ModelType.VISION] = null
                 },
             settingsRepository = FakeSettingsPort(initial = settings),
+            entitlementPort = entitlementPort,
             messageRepository =
                 FakeMessagePort(
                     initial =

@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.core.net.toUri
 import androidx.compose.ui.window.Dialog
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -102,9 +103,9 @@ fun ChatRoute(
                 Text(
                     text =
                         if (confirm.project.isNotBlank()) {
-                            stringResource(R.string.cac_confirm_body, confirm.host, confirm.environment, confirm.project)
+                            stringResource(R.string.cac_confirm_body, confirm.environment, confirm.project)
                         } else {
-                            stringResource(R.string.cac_confirm_body_no_project, confirm.host, confirm.environment)
+                            stringResource(R.string.cac_confirm_body_no_project, confirm.environment)
                         },
                 )
             },
@@ -118,6 +119,34 @@ fun ChatRoute(
                 EnclaveTextButton(
                     text = stringResource(R.string.cac_confirm_cancel),
                     onClick = { viewModel.onCacStartDismissed() },
+                )
+            },
+        )
+    }
+
+    if (uiState.cacSession.pendingPaywall) {
+        EnclaveAlertDialog(
+            onDismissRequest = { viewModel.onCacPaywallDismissed() },
+            title = { Text(text = stringResource(R.string.cac_paywall_title)) },
+            text = { Text(text = stringResource(R.string.cac_paywall_body)) },
+            confirmButton = {
+                EnclaveTextButton(
+                    text = stringResource(R.string.cac_paywall_action),
+                    onClick = {
+                        viewModel.onCacPaywallDismissed()
+                        context.startActivity(
+                            Intent(
+                                Intent.ACTION_VIEW,
+                                "https://shippopotamuslabs.com/enclave/subscribe".toUri(),
+                            ),
+                        )
+                    },
+                )
+            },
+            dismissButton = {
+                EnclaveTextButton(
+                    text = stringResource(R.string.cac_paywall_cancel),
+                    onClick = { viewModel.onCacPaywallDismissed() },
                 )
             },
         )
@@ -291,7 +320,7 @@ fun ChatRoute(
             onStatsClick = { viewModel.onResponseStatsClick(MessageId(it)) },
             onViewChatStatsClick = viewModel::onChatStatsClick,
             onNavigateToSettings = onNavigateToSettings,
-            onNavigateToWorkbench = onNavigateToWorkbench,
+            onNavigateToWorkbench = { viewModel.onCacWorkbenchClick(onNavigateToWorkbench) },
             optionalPackActions =
                 InFeatureOptionalPackActions(
                     onDownload = viewModel::onDownloadOptionalPack,

@@ -90,6 +90,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Provider
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 
 class RustLoopInferenceServiceTest {
     private val logger = RecordingLogger()
@@ -326,7 +327,16 @@ class RustLoopInferenceServiceTest {
             settingsPort.seed(
                 SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com"), cacPasswordPresent = true),
             )
-            val codingExecutor = CacCodingToolExecutor(sessionPort, bindingStore, settingsPort, lifecycle)
+            val codingExecutor =
+                CacCodingToolExecutor(
+                    sessionPort,
+                    bindingStore,
+                    settingsPort,
+                    lifecycle,
+                    FakeEntitlementPort(
+                        com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
+                    ),
+                )
             val executedTools = mutableListOf<String>()
             val toolExecutor =
                 object : ToolExecutorPort {

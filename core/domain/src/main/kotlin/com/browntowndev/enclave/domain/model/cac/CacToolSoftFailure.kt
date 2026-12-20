@@ -36,8 +36,7 @@ enum class CacToolErrorCode(
     ),
     CAC_NOT_CONFIGURED(
         "cac_not_configured",
-        "Remote coding (CAC) is not configured. Tell the user to add their CAC daemon URL " +
-            "and MCP password in Settings > Remote Coding Tools.",
+        "Remote coding is unavailable. Tell the user to sign in with an entitled account.",
     ),
     INVALID_ARGUMENT(
         "invalid_argument",
@@ -45,8 +44,7 @@ enum class CacToolErrorCode(
     ),
     CAC_UNAUTHORIZED(
         "cac_unauthorized",
-        "The coding daemon rejected the MCP password. Tell the user to check the MCP password " +
-            "in Settings > Remote Coding Tools.",
+        "Remote coding rejected the sign-in. Tell the user to sign in again.",
     ),
     CAC_UNREACHABLE(
         "cac_unreachable",
@@ -54,8 +52,7 @@ enum class CacToolErrorCode(
     ),
     CAC_INVALID_CONFIGURATION(
         "cac_invalid_configuration",
-        "The coding daemon configuration is invalid. Tell the user to check the daemon URL " +
-            "in Settings > Remote Coding Tools.",
+        "Remote coding could not start. Tell the user to try again later.",
     ),
 }
 
@@ -85,8 +82,8 @@ fun cacSoftFailureFor(error: CacRemoteException): CacToolSoftFailure =
         is CacRemoteException.TransportIo ->
             CacToolSoftFailure(
                 CacToolErrorCode.CAC_UNREACHABLE,
-                "The request to the coding daemon failed in transport. Retry shortly; if it keeps " +
-                    "failing, tell the user to check the daemon in Settings > Remote Coding Tools.",
+                "The request to remote coding failed in transport. Retry shortly; if it keeps " +
+                    "failing, tell the user to try again later.",
             )
         CacRemoteException.InvalidUrl -> CacToolSoftFailure(CacToolErrorCode.CAC_INVALID_CONFIGURATION)
         CacRemoteException.NotMcpEndpoint -> CacToolSoftFailure(CacToolErrorCode.CAC_INVALID_CONFIGURATION)

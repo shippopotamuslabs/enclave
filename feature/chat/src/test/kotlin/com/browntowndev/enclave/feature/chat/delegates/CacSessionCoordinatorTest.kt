@@ -8,6 +8,8 @@ import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
+import com.browntowndev.enclave.feature.chat.CacAccessUi
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,14 +41,15 @@ class CacSessionCoordinatorTest {
     private fun env(name: String) = fixture.env(name)
 
     @Test
-    fun `missing effective endpoint surfaces no chip state and no banner`() =
+    fun `signed-out entitlement hides the CAC surface`() =
         runTest {
-            fixture.endpointPort.endpointUrl = null
+            fixture.entitlementPort.setEntitlementState(EntitlementState.SignedOut)
             coordinator.start(backgroundScope, chatIdFlow, MutableStateFlow(SettingsData()))
             runCurrent()
 
             val state = coordinator.uiState.value
             assertEquals(false, state.isConfigured)
+            assertEquals(CacAccessUi.Hidden, state.access)
             assertEquals(null, state.banner)
             coordinator.openChooser(backgroundScope)
             runCurrent()
@@ -55,15 +58,30 @@ class CacSessionCoordinatorTest {
         }
 
     @Test
-    fun `effective endpoint exposes the gateway host`() =
+    fun `entitled signed-in users get a live CAC surface`() =
         runTest {
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
             runCurrent()
 
             val state = coordinator.uiState.value
             assertEquals(true, state.isConfigured)
-            assertEquals("daemon.example.com", state.daemonHost)
+            assertEquals(CacAccessUi.Live, state.access)
+            assertEquals(null, state.daemonHost)
             assertEquals(null, state.banner)
+        }
+
+    @Test
+    fun `unentitled signed-in users hit the paywall instead of the chooser`() =
+        runTest {
+            fixture.entitlementPort.setEntitlementState(EntitlementState.NotEntitled)
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+
+            assertEquals(CacAccessUi.Paywall, coordinator.uiState.value.access)
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+            assertEquals(true, coordinator.uiState.value.pendingPaywall)
+            assertEquals(null, coordinator.uiState.value.chooser)
         }
 
     @Test
@@ -194,7 +212,6 @@ class CacSessionCoordinatorTest {
 
             coordinator.requestStart()
             val confirm = coordinator.uiState.value.pendingStartConfirm
-            assertEquals("daemon.example.com", confirm?.host)
             assertEquals("default", confirm?.environment)
             assertEquals("cac-live-test", confirm?.project)
             assertEquals(null, coordinator.uiState.value.chooser)
@@ -286,20 +303,21 @@ class CacSessionCoordinatorTest {
         }
 
     @Test
-    fun `confirm with an unparseable daemon host is blocked`() =
+    fun `signing out after a live session hides the chooser`() =
         runTest {
             sessionPort.environments = listOf(env("stratum"))
-            fixture.endpointPort.endpointUrl = "daemon.example.com"
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
             runCurrent()
-            assertEquals(null, coordinator.uiState.value.daemonHost)
-
             coordinator.openChooser(backgroundScope)
             runCurrent()
-            coordinator.requestStart()
+            assertEquals("stratum", coordinator.uiState.value.chooser?.selectedEnvironment)
 
+            fixture.entitlementPort.setEntitlementState(EntitlementState.SignedOut)
+            runCurrent()
+
+            assertEquals(CacAccessUi.Hidden, coordinator.uiState.value.access)
+            assertEquals(null, coordinator.uiState.value.chooser)
             assertEquals(null, coordinator.uiState.value.pendingStartConfirm)
-            assertTrue(errorHandler.handledUserMessages.any { it.contains("unavailable") })
         }
 
     @Test

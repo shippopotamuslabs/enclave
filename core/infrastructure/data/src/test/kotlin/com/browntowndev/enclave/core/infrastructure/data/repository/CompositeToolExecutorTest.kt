@@ -77,6 +77,7 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import java.io.IOException
 import javax.inject.Provider
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 
 @Tag("slow")
 class CompositeToolExecutorTest {
@@ -98,6 +99,7 @@ class CompositeToolExecutorTest {
     private lateinit var cacSessionPort: FakeCacSessionPort
     private lateinit var cacBindingStore: FakeCacChatBindingStorePort
     private lateinit var cacSettingsPort: FakeSettingsPort
+    private lateinit var cacEntitlementPort: FakeEntitlementPort
     private lateinit var telemetryEventPort: FakeTelemetryEventPort
     private lateinit var eventBus: ToolExecutionEventBus
     private lateinit var compositeToolExecutor: CompositeToolExecutor
@@ -124,6 +126,7 @@ class CompositeToolExecutorTest {
         cacSessionPort = FakeCacSessionPort()
         cacBindingStore = FakeCacChatBindingStorePort()
         cacSettingsPort = FakeSettingsPort()
+        cacEntitlementPort = FakeEntitlementPort()
         telemetryEventPort = FakeTelemetryEventPort()
         eventBus = ToolExecutionEventBus()
         compositeToolExecutor =
@@ -149,6 +152,7 @@ class CompositeToolExecutorTest {
                         bindingStore = cacBindingStore,
                         settingsPort = cacSettingsPort,
                         lifecyclePort = FakeCacSessionLifecyclePort(cacBindingStore),
+                        entitlementPort = cacEntitlementPort,
                     ),
                 eventBus = eventBus,
                 telemetryEventPort = telemetryEventPort,
@@ -440,6 +444,9 @@ class CompositeToolExecutorTest {
     @Test
     fun `run_command routes through codec to cac use case`() =
         runTest {
+            cacEntitlementPort.setEntitlementState(
+                com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
+            )
             cacSettingsPort.seed(
                 SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com"), cacPasswordPresent = true),
             )
@@ -481,6 +488,9 @@ class CompositeToolExecutorTest {
     @Test
     fun `list_processes routes through codec to cac use case`() =
         runTest {
+            cacEntitlementPort.setEntitlementState(
+                com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
+            )
             cacSettingsPort.seed(
                 SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com"), cacPasswordPresent = true),
             )
@@ -529,6 +539,9 @@ class CompositeToolExecutorTest {
     @Test
     fun `set_coding_todos routes through codec to cac use case and emits telemetry success`() =
         runTest {
+            cacEntitlementPort.setEntitlementState(
+                com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
+            )
             cacSettingsPort.seed(
                 SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com"), cacPasswordPresent = true),
             )
@@ -578,6 +591,9 @@ class CompositeToolExecutorTest {
     @Test
     fun `set_coding_todos soft failure emits warning telemetry with the failure code`() =
         runTest {
+            cacEntitlementPort.setEntitlementState(
+                com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
+            )
             cacSettingsPort.seed(
                 SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com"), cacPasswordPresent = true),
             )
@@ -624,6 +640,9 @@ class CompositeToolExecutorTest {
     @Test
     fun `list_coding_environments routes through codec to cac use case without a binding`() =
         runTest {
+            cacEntitlementPort.setEntitlementState(
+                com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
+            )
             cacSettingsPort.seed(
                 SettingsData(
                     cacConfig =

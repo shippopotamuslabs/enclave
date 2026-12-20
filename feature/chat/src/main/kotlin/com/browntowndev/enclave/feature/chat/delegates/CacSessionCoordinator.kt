@@ -2,7 +2,6 @@ package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.cac.CacEnvironmentResult
-import com.browntowndev.enclave.application.usecase.cac.GetCacEffectiveEndpointUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetCacEnvironmentForApprovalUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
@@ -13,6 +12,7 @@ import com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacProgressPollingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase
+import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentApprovalPromptUiState
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
@@ -20,11 +20,13 @@ import com.browntowndev.enclave.core.ui.cac.cacRemoteExceptionCopy
 import com.browntowndev.enclave.core.ui.cac.repoPickerAllowsSubmit
 import com.browntowndev.enclave.core.ui.cac.toRepoPickerUiState
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
-import com.browntowndev.enclave.domain.model.cac.cacDaemonHost
+import com.browntowndev.enclave.domain.model.cac.toCacAccess
+import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import com.browntowndev.enclave.feature.chat.CacSessionStartConfirmUi
@@ -46,9 +48,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Owns CAC remote-session UI state for chat (ENC-384): configuration
- * presence, the persistent session banner, the session chooser, and the
- * first-session start confirmation.
+ * Owns CAC remote-session UI state for chat (ENC-384/ENC-1032):
+ * entitlement-gated availability, the persistent session banner, the
+ * session chooser, and the first-session start confirmation.
  *
  * The banner is fed exclusively by the host-side binding record (observed
  * through ObserveCacBindingUseCase); the UI never polls the daemon and
@@ -57,12 +59,12 @@ import kotlinx.coroutines.launch
  * lifecycle layer, so DONE/FAILED stickiness and dismissal stickiness are
  * derived there instead of mutating coordinator fields mid-emission.
  *
- * Starting a session goes through the chooser confirmation (host +
- * environment named) and then StartCacSessionUseCase; tool-call starts
- * keep flowing through the inference gate unchanged. Actions take the
- * caller scope (ViewModel passes viewModelScope, like the settings
- * delegates); the flows passed to [start] are the long-lived inputs and
- * are read directly instead of mirrored into fields.
+ * Starting a session goes through the chooser confirmation (environment
+ * named) and then StartCacSessionUseCase; tool-call starts keep flowing
+ * through the inference gate unchanged. Actions take the caller scope
+ * (ViewModel passes viewModelScope, like the settings delegates); the
+ * flows passed to [start] are the long-lived inputs and are read
+ * directly instead of mirrored into fields.
  */
 class CacSessionCoordinator
     @Inject
@@ -77,7 +79,7 @@ class CacSessionCoordinator
         private val stopIdleCacSessionsUseCase: StopIdleCacSessionsUseCase,
         private val startCacProgressPollingUseCase: StartCacProgressPollingUseCase,
         private val stopCacProgressPollingUseCase: StopCacProgressPollingUseCase,
-        private val getCacEffectiveEndpointUrlUseCase: GetCacEffectiveEndpointUrlUseCase,
+        private val observeEntitlementStateUseCase: ObserveEntitlementStateUseCase,
         private val errorHandler: ViewModelErrorHandler,
         private val loggingPort: LoggingPort,
     ) {
@@ -105,15 +107,25 @@ class CacSessionCoordinator
             coordinatorScope = scope
             this.chatIdState = chatIdState
             this.settingsFlow = settingsFlow
-            scope.launch {
-                val endpointUrl = getCacEffectiveEndpointUrlUseCase()
-                _uiState.update { state ->
-                    state.copy(
-                        isConfigured = !endpointUrl.isNullOrBlank(),
-                        daemonHost = endpointUrl?.let(::cacDaemonHost),
-                    )
-                }
-            }
+            observeEntitlementStateUseCase()
+                .onEach { entitlement ->
+                    val access = entitlement.toCacAccess().toUiAccess()
+                    _uiState.update { state ->
+                        state.copy(
+                            access = access,
+                            isConfigured = access == CacAccessUi.Live,
+                            daemonHost = null,
+                            chooser = if (access == CacAccessUi.Live) state.chooser else null,
+                            pendingStartConfirm =
+                                if (access == CacAccessUi.Live) {
+                                    state.pendingStartConfirm
+                                } else {
+                                    null
+                                },
+                            pendingPaywall = access == CacAccessUi.Paywall && state.pendingPaywall,
+                        )
+                    }
+                }.launchIn(scope)
             chatIdState
                 .onEach { chatId ->
                     stopPollingExcept(chatId)
@@ -155,12 +167,18 @@ class CacSessionCoordinator
         }
 
         fun openChooser(scope: CoroutineScope) {
-            if (!_uiState.value.isConfigured) return
-            if (chatIdState?.value == null) return
-            if (_uiState.value.isStarting) return
-            if (lastBinding?.pendingStop == true) return
+            if (_uiState.value.access == CacAccessUi.Paywall) {
+                _uiState.update { it.copy(pendingPaywall = true) }
+                return
+            }
             val banner = _uiState.value.banner
-            if (banner != null && !banner.phase.isTerminalPhase()) return
+            val blocked =
+                _uiState.value.access != CacAccessUi.Live ||
+                    chatIdState?.value == null ||
+                    _uiState.value.isStarting ||
+                    lastBinding?.pendingStop == true ||
+                    (banner != null && !banner.phase.isTerminalPhase())
+            if (blocked) return
             val savedEnvironment =
                 settingsFlow
                     ?.value
@@ -275,23 +293,12 @@ class CacSessionCoordinator
             val chooser = _uiState.value.chooser ?: return
             if (chooser.selectedEnvironment.isBlank()) return
             if (!repoPickerAllowsSubmit(chooser.repoPicker, chooser.project)) return
-            val host = _uiState.value.daemonHost
-            if (host.isNullOrBlank()) {
-                // Never ask the user to confirm a destination they were not shown.
-                errorHandler.handleExpected(
-                    operationName = ChatOperationNames.CAC_SESSION_START,
-                    userMessage = "Remote coding is unavailable. Try again later.",
-                    cause = IllegalStateException("CAC endpoint host could not be parsed"),
-                    devMessage = "Missing CAC endpoint host",
-                )
-                return
-            }
+            if (_uiState.value.access != CacAccessUi.Live) return
             _uiState.update { state ->
                 state.copy(
                     chooser = null,
                     pendingStartConfirm =
                         CacSessionStartConfirmUi(
-                            host = host,
                             environment = chooser.selectedEnvironment,
                             project = chooser.project.trim(),
                         ),
@@ -301,6 +308,16 @@ class CacSessionCoordinator
 
         fun dismissStartConfirm() {
             _uiState.update { it.copy(pendingStartConfirm = null) }
+        }
+
+        fun dismissPaywall() {
+            _uiState.update { it.copy(pendingPaywall = false) }
+        }
+
+        fun showPaywall() {
+            if (_uiState.value.access == CacAccessUi.Paywall) {
+                _uiState.update { it.copy(pendingPaywall = true) }
+            }
         }
 
         fun confirmStart(scope: CoroutineScope) {
@@ -318,7 +335,6 @@ class CacSessionCoordinator
                 )
                 return
             }
-            val confirmHost = _uiState.value.daemonHost
             startJob =
                 scope.launch {
                     try {
@@ -332,7 +348,7 @@ class CacSessionCoordinator
                     } catch (error: CacRemoteException) {
                         errorHandler.handleExpected(
                             operationName = ChatOperationNames.CAC_SESSION_START,
-                            userMessage = cacRemoteExceptionCopy(error, confirmHost),
+                            userMessage = cacRemoteExceptionCopy(error, daemonHost = null),
                             cause = error,
                             devMessage = "Failed to start CAC session",
                         )
@@ -503,4 +519,11 @@ class CacSessionCoordinator
         private companion object {
             const val TAG = "CacSessionCoordinator"
         }
+    }
+
+private fun CacAccess.toUiAccess(): CacAccessUi =
+    when (this) {
+        CacAccess.Hidden -> CacAccessUi.Hidden
+        CacAccess.Paywall -> CacAccessUi.Paywall
+        CacAccess.Live -> CacAccessUi.Live
     }

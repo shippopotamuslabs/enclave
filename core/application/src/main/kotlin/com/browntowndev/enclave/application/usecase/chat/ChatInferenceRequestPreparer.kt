@@ -13,12 +13,15 @@ import com.browntowndev.enclave.application.port.repository.ActiveModelProviderP
 import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
+import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.repository.MediaProviderPort
 import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.application.util.ToolIntentActivationPolicy
+import com.browntowndev.enclave.domain.model.cac.CacAccess
+import com.browntowndev.enclave.domain.model.cac.toCacAccess
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -55,6 +58,7 @@ import kotlinx.coroutines.flow.first
 class ChatInferenceRequestPreparer(
     private val activeModelProvider: ActiveModelProviderPort,
     private val settingsRepository: SettingsPort,
+    private val entitlementPort: EntitlementPort,
     private val messageRepository: MessagePort,
     private val memoriesRepository: MemoriesPort,
     private val embeddingEnginePort: EmbeddingEnginePort,
@@ -86,7 +90,8 @@ class ChatInferenceRequestPreparer(
         allowedExtractUrlStore.registerUrlsFromText(chatId, prompt)
         val webSearchConfigured = settings.isWebSearchSkillConfigured
         val xSearchConfigured = settings.isXSearchSkillConfigured
-        val cacConfigured = settings.isCacConfigured
+        val cacAccess = entitlementPort.entitlementState.value.toCacAccess()
+        val cacConfigured = cacAccess == CacAccess.Live
         // Turn-local history snapshot (ENC-641): the executor loads the conversation
         // once and shares it with URL registration, image resolution, and
         // rehydration. Standalone callers load here only when web-search URL
@@ -154,6 +159,7 @@ class ChatInferenceRequestPreparer(
                 embedding = embedding,
                 settings = settings,
                 classifier = searchIntentClassifier,
+                cacAccess = cacAccess,
             )
 
         var preRetrievalSources = emptyList<WebSearchSource>()

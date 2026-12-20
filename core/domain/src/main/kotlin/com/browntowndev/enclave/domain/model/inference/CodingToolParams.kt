@@ -13,7 +13,7 @@ import kotlinx.serialization.Serializable
 data class StartCodingSessionParams(
     @ToolParam(
         description =
-            "Optional sandbox environment name from the user's Remote Coding settings. " +
+            "Optional sandbox environment name for the signed-in coding session. " +
                 "If the user names an environment you have not seen, call list_coding_environments first. " +
                 "Omit to use the configured default environment.",
         required = false,

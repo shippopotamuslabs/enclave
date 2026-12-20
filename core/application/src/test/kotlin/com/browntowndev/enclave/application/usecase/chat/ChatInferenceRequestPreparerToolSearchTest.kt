@@ -35,6 +35,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 
 class ChatInferenceRequestPreparerToolSearchTest {
     @Test
@@ -462,6 +463,14 @@ class ChatInferenceRequestPreparerToolSearchTest {
                                 ),
                             cacPasswordPresent = cacConfigured,
                         ),
+                ),
+            entitlementPort =
+                FakeEntitlementPort(
+                    if (cacConfigured) {
+                        com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled()
+                    } else {
+                        com.browntowndev.enclave.domain.model.entitlement.EntitlementState.SignedOut
+                    },
                 ),
             messageRepository =
                 FakeMessagePort(

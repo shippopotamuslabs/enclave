@@ -864,6 +864,16 @@ class ChatViewModel
 
         fun onCacStartDismissed() = cacSessionCoordinator.dismissStartConfirm()
 
+        fun onCacPaywallDismissed() = cacSessionCoordinator.dismissPaywall()
+
+        fun onCacWorkbenchClick(onNavigateToWorkbench: () -> Unit) {
+            when (cacSessionCoordinator.uiState.value.access) {
+                CacAccessUi.Live -> onNavigateToWorkbench()
+                CacAccessUi.Paywall -> cacSessionCoordinator.showPaywall()
+                CacAccessUi.Hidden -> Unit
+            }
+        }
+
         fun onCacSessionStopClick() = cacSessionCoordinator.stopSession(viewModelScope)
 
         fun onCacSessionBannerDismiss() = cacSessionCoordinator.dismissBanner()

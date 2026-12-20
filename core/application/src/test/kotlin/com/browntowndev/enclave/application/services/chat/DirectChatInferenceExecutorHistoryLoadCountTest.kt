@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 
 /**
  * ENC-641: an ordinary text turn must load the conversation history once
@@ -107,6 +108,7 @@ class DirectChatInferenceExecutorHistoryLoadCountTest {
                     activeModelProvider = FakeActiveModelProvider(configuration = null),
                     messageRepository = counting,
                     settingsRepository = FakeSettingsPort(),
+                    entitlementPort = FakeEntitlementPort(),
                     memoriesRepository = FakeMemoriesPort(),
                     embeddingEnginePort = FakeEmbeddingEngine(),
                     promptComposer = FakePromptComposer().apply { resultOverride = "" },
@@ -178,6 +180,7 @@ class DirectChatInferenceExecutorHistoryLoadCountTest {
                 toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                 activeModelProvider = FakeActiveModelProvider(configuration = visionConfig),
                 settingsRepository = FakeSettingsPort(),
+                entitlementPort = FakeEntitlementPort(),
                 messageRepository = repository,
                 memoriesRepository = FakeMemoriesPort(),
                 embeddingEnginePort = FakeEmbeddingEngine(),

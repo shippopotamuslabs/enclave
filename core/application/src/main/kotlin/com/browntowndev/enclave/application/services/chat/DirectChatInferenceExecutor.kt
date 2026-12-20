@@ -20,6 +20,7 @@ import com.browntowndev.enclave.application.port.media.MediaToolDefinitionFactor
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
+import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
@@ -56,6 +57,7 @@ open class DirectChatInferenceExecutor
         private val activeModelProvider: ActiveModelProviderPort,
         private val messageRepository: MessagePort,
         private val settingsRepository: SettingsPort,
+        private val entitlementPort: EntitlementPort,
         private val memoriesRepository: MemoriesPort,
         private val embeddingEnginePort: EmbeddingEnginePort,
         private val promptComposer: PromptComposerPort,
@@ -84,6 +86,7 @@ open class DirectChatInferenceExecutor
             ChatInferenceRequestPreparer(
                 activeModelProvider = activeModelProvider,
                 settingsRepository = settingsRepository,
+                entitlementPort = entitlementPort,
                 messageRepository = messageRepository,
                 memoriesRepository = memoriesRepository,
                 embeddingEnginePort = embeddingEnginePort,
