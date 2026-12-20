@@ -165,6 +165,42 @@ fun CacChooserRepoNeoDarkPreview() {
     }
 }
 
+@PreviewTest
+@Preview(name = "CacChooserConnect Tonal Light", showBackground = true)
+@Composable
+fun CacChooserConnectTonalLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        EnclaveGlassHost { CacChooserConnectSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChooserConnect Tonal Dark", showBackground = true)
+@Composable
+fun CacChooserConnectTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        EnclaveGlassHost { CacChooserConnectSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChooserConnect Neo Light", showBackground = true)
+@Composable
+fun CacChooserConnectNeoLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        EnclaveGlassHost { CacChooserConnectSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChooserConnect Neo Dark", showBackground = true)
+@Composable
+fun CacChooserConnectNeoDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        EnclaveGlassHost { CacChooserConnectSample() }
+    }
+}
+
 @Composable
 private fun CacBannerRunningSample() {
     Column(modifier = Modifier.width(400.dp)) {
@@ -257,6 +293,35 @@ private fun CacChooserRepoSample() {
                         GitHubRepoPickerUiState.Ready(
                             listOf("shippopotamuslabs/enclave", "shippopotamuslabs/stratum"),
                         ),
+                    isRepoSectionExpanded = true,
+                ),
+            onEnvironmentSelected = {},
+            onProjectChange = {},
+            onStartClick = {},
+        )
+    }
+}
+
+@Composable
+private fun CacChooserConnectSample() {
+    EnclaveStagedSheet {
+        CacSessionChooserContent(
+            chooser =
+                CacSessionChooserUiState(
+                    environments =
+                        listOf(
+                            CacEnvironmentRowUi(
+                                name = "enclave",
+                                repoSlug = "shippopotamuslabs/enclave",
+                                status = CacEnvironmentReviewStatusUi.Published,
+                                version = 3,
+                                checkpointRef = "ckpt-9f2ab41cd7",
+                            ),
+                            CacEnvironmentRowUi(name = "default"),
+                        ),
+                    selectedEnvironment = "enclave",
+                    project = "shippopotamuslabs/enclave",
+                    repoPicker = GitHubRepoPickerUiState.Disconnected(),
                     isRepoSectionExpanded = true,
                 ),
             onEnvironmentSelected = {},

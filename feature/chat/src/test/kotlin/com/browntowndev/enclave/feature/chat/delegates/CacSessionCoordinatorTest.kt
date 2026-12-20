@@ -624,6 +624,87 @@ class CacSessionCoordinatorTest {
             runCurrent()
             assertEquals(GitHubRepoPickerUiState.Ready(listOf("new/one")), coordinator.uiState.value.chooser?.repoPicker)
         }
+
+    @Test
+    fun `resume refresh flips disconnected picker to ready and preserves the project`() =
+        runTest {
+            sessionPort.environments = listOf(env("stratum"))
+            gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Disconnected)
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+            assertEquals(GitHubRepoPickerUiState.Disconnected(), coordinator.uiState.value.chooser?.repoPicker)
+            assertEquals("cac-live-test", coordinator.uiState.value.chooser?.project)
+
+            gitHubPort.seededState =
+                GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("a/one", "cac-live-test")))
+            coordinator.refreshRepositories(backgroundScope)
+            runCurrent()
+
+            assertEquals(
+                GitHubRepoPickerUiState.Ready(listOf("a/one", "cac-live-test")),
+                coordinator.uiState.value.chooser?.repoPicker,
+            )
+            assertEquals("cac-live-test", coordinator.uiState.value.chooser?.project)
+        }
+
+    @Test
+    fun `resume refresh with no chooser open is a no-op`() =
+        runTest {
+            sessionPort.environments = listOf(env("stratum"))
+            gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Disconnected)
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+            coordinator.dismissChooser()
+
+            val callsBefore = gitHubPort.stateCalls
+            coordinator.refreshRepositories(backgroundScope)
+            runCurrent()
+
+            assertEquals(callsBefore, gitHubPort.stateCalls)
+            assertEquals(null, coordinator.uiState.value.chooser)
+        }
+
+    @Test
+    fun `connect click with an invalid url keeps the connect view with an error`() =
+        runTest {
+            sessionPort.environments = listOf(env("stratum"))
+            gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Disconnected)
+            // seededConnectUrl defaults to "" in the fake, so fetchValid returns null.
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+
+            var openedUrl: String? = null
+            coordinator.onRepoConnectClick(backgroundScope) { openedUrl = it }
+            runCurrent()
+
+            assertEquals(null, openedUrl)
+            val picker = coordinator.uiState.value.chooser?.repoPicker
+            assertTrue(picker is GitHubRepoPickerUiState.Disconnected)
+            assertEquals(CAC_GITHUB_CONNECT_FAILED_COPY, (picker as GitHubRepoPickerUiState.Disconnected).message)
+        }
+
+    @Test
+    fun `browser open failure keeps the connect view with an error`() =
+        runTest {
+            sessionPort.environments = listOf(env("stratum"))
+            gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Disconnected)
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+
+            coordinator.onBrowserOpenFailed(IllegalStateException("no browser"))
+
+            val picker = coordinator.uiState.value.chooser?.repoPicker
+            assertTrue(picker is GitHubRepoPickerUiState.Disconnected)
+            assertEquals(CAC_GITHUB_CONNECT_FAILED_COPY, (picker as GitHubRepoPickerUiState.Disconnected).message)
+        }
 }
 
 class CacSessionCoordinatorApprovalPromptTest {

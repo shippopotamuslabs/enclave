@@ -858,6 +858,8 @@ class ChatViewModel
 
         fun onCacChooserDismiss() = cacSessionCoordinator.dismissChooser()
 
+        fun onCacChooserResume() = cacSessionCoordinator.refreshRepositories(viewModelScope)
+
         fun onCacStartSessionClick() = cacSessionCoordinator.requestStart()
 
         fun onCacStartConfirmed() = cacSessionCoordinator.confirmStart(viewModelScope)
