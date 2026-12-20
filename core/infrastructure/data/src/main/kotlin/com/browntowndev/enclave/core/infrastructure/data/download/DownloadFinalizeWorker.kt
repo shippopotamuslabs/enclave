@@ -19,7 +19,7 @@ import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailure
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.Clock
-import com.browntowndev.enclave.domain.util.formatBytes
+import com.browntowndev.enclave.domain.util.formatBytesPair
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -266,7 +266,7 @@ class DownloadFinalizeWorker
                     notificationManager.createForegroundInfoForProgress(
                         progress = progress,
                         currentFile = "Unzipping $displayName",
-                        subText = "${formatBytes(bytesExtracted)} / ${formatBytes(totalBytes)}",
+                        subText = formatBytesPair(bytesExtracted, totalBytes),
                         cancelPendingIntent = cancelIntent,
                         title = NOTIFICATION_TITLE,
                     ),

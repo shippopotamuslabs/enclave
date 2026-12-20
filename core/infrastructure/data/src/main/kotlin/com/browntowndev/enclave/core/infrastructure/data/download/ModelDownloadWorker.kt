@@ -344,10 +344,8 @@ class ModelDownloadWorker
                     .getInstance(applicationContext)
                     .createCancelPendingIntent(id)
             val foregroundInfo =
-                notificationManager.createForegroundInfoForProgress(
-                    progress = snapshot.overallProgress,
-                    currentFile = snapshot.currentFile,
-                    subText = progressTracker.buildSubText(),
+                notificationManager.createForegroundInfoForSnapshot(
+                    snapshot = snapshot,
                     cancelPendingIntent = cancelIntent,
                 )
             setForegroundAsync(foregroundInfo)

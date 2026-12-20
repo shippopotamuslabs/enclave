@@ -5,10 +5,19 @@ import java.util.Locale
 fun formatBytes(bytes: Long): String =
     when {
         bytes < 1000 -> "$bytes B"
-        bytes < 1000 * 1000 -> String.format(Locale.getDefault(), "%.1f KB", bytes / 1000.0)
-        bytes < 1000 * 1000 * 1000 -> String.format(Locale.getDefault(), "%.1f MB", bytes / (1000.0 * 1000))
-        else -> String.format(Locale.getDefault(), "%.2f GB", bytes / (1000.0 * 1000 * 1000))
+        bytes < 1000 * 1000 -> String.format(Locale.US, "%.1f KB", bytes / 1000.0)
+        bytes < 1000 * 1000 * 1000 -> String.format(Locale.US, "%.1f MB", bytes / (1000.0 * 1000))
+        else -> String.format(Locale.US, "%.2f GB", bytes / (1000.0 * 1000 * 1000))
     }
+
+/** Formats a downloaded/total byte pair, e.g. "5.2 MB / 10.5 MB". */
+fun formatBytesPair(
+    downloadedBytes: Long,
+    totalBytes: Long,
+): String = "${formatBytes(downloadedBytes)} / ${formatBytes(totalBytes)}"
+
+/** Formats a download speed in MB/s, e.g. "1.5 MB/s". */
+fun formatDownloadSpeed(speedMBps: Double): String = String.format(Locale.US, "%.1f MB/s", speedMBps)
 
 /**
  * Formats an ETA in seconds for download progress.

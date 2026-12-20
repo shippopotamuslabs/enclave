@@ -10,7 +10,9 @@ import androidx.core.content.ContextCompat
 import androidx.work.ForegroundInfo
 import com.browntowndev.enclave.core.notifications.ForegroundNotificationChannels
 import com.browntowndev.enclave.core.notifications.ProgressNotifications
-import java.util.Locale
+import com.browntowndev.enclave.domain.util.formatBytesPair
+import com.browntowndev.enclave.domain.util.formatDownloadSpeed
+import com.browntowndev.enclave.domain.util.formatEta
 
 class DownloadNotificationManager(
     private val context: Context,
@@ -92,13 +94,11 @@ class DownloadNotificationManager(
      */
     fun createForegroundInfoForSnapshot(
         snapshot: ProgressSnapshot,
-        formatBytes: (Long) -> String,
-        formatEta: (Long) -> String,
         cancelPendingIntent: PendingIntent,
     ): ForegroundInfo {
         val speedString =
             if (snapshot.currentSpeedMBps > 0) {
-                String.format(Locale.US, "%.1f MB/s", snapshot.currentSpeedMBps)
+                formatDownloadSpeed(snapshot.currentSpeedMBps)
             } else {
                 ""
             }
@@ -107,9 +107,7 @@ class DownloadNotificationManager(
 
         val subText =
             buildString {
-                append(formatBytes(snapshot.totalBytesDownloaded))
-                append(" / ")
-                append(formatBytes(snapshot.totalSize))
+                append(formatBytesPair(snapshot.totalBytesDownloaded, snapshot.totalSize))
                 if (speedString.isNotEmpty()) {
                     append(" • ")
                     append(speedString)

@@ -2,8 +2,6 @@ package com.browntowndev.enclave.core.infrastructure.data.download
 
 import androidx.work.Data
 import androidx.work.workDataOf
-import com.browntowndev.enclave.domain.util.formatBytes
-import com.browntowndev.enclave.domain.util.formatEta
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.DownloadKey
 import com.browntowndev.enclave.domain.model.download.FileProgress
@@ -11,7 +9,6 @@ import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.totalArtifactSizeInBytes
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
-import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -51,7 +48,6 @@ data class ProgressSnapshot(
  */
 class DownloadProgressTracker(
     private val speedTracker: DownloadSpeedTrackerPort,
-    private val formatBytes: (Long) -> String = ::formatBytes,
 ) {
     companion object {
         const val PROGRESS_UPDATE_INTERVAL_MS = 500L
@@ -286,37 +282,6 @@ class DownloadProgressTracker(
             DownloadKey.ETA_SECONDS.key to snapshot.etaSeconds,
             DownloadKey.FILES_PROGRESS.key to filesProgressArray,
         )
-    }
-
-    /**
-     * Build subText string for notification display.
-     * @return Formatted string like "10.5 MB / 100 MB • 1.2 MB/s • ETA: 1 min"
-     */
-    fun buildSubText(): String {
-        val snapshot = computeOverallProgress()
-
-        val speedString =
-            if (snapshot.currentSpeedMBps > 0) {
-                String.format(Locale.US, "%.1f MB/s", snapshot.currentSpeedMBps)
-            } else {
-                ""
-            }
-
-        val etaString = formatEta(snapshot.etaSeconds)
-
-        return buildString {
-            append(formatBytes(snapshot.totalBytesDownloaded))
-            append(" / ")
-            append(formatBytes(snapshot.totalSize))
-            if (speedString.isNotEmpty()) {
-                append(" • ")
-                append(speedString)
-            }
-            if (snapshot.etaSeconds >= 0) {
-                append(" • ETA: ")
-                append(etaString)
-            }
-        }
     }
 
     /**

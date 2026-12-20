@@ -31,6 +31,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
+import com.browntowndev.enclave.domain.util.formatBytes
 
 @Composable
 internal fun LocalModelAssetListView(
@@ -200,7 +201,7 @@ private fun LocalModelAssetCard(
                     modifier = Modifier.padding(top = 2.dp),
                 )
                 Text(
-                    text = "${(asset.sizeInBytes / (1024 * 1024 * 1024.0)).format(2)} GB",
+                    text = formatBytes(asset.sizeInBytes),
                     style = EnclaveThemeAccessor.spec.typography.bodySmall,
                     color = EnclaveThemeAccessor.colors.textMuted,
                     modifier = Modifier.padding(top = 2.dp),

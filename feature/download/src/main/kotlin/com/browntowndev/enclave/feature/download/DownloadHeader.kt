@@ -20,7 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import java.util.Locale
+import com.browntowndev.enclave.domain.util.formatDownloadSpeed
 
 @Composable
 internal fun DownloadHeader(
@@ -123,7 +123,7 @@ internal fun DownloadHeader(
             ) {
                 speedMBs?.let {
                     Text(
-                        text = String.format(Locale.US, "%.1f MB/s", it),
+                        text = formatDownloadSpeed(it),
                         style = EnclaveThemeAccessor.spec.typography.bodySmall,
                         color = EnclaveThemeAccessor.colors.textMuted,
                     )
