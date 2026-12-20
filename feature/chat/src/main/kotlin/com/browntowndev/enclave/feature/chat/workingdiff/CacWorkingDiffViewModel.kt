@@ -3,15 +3,23 @@ package com.browntowndev.enclave.feature.chat.workingdiff
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.application.usecase.cac.FetchChatWorkingDiffUseCase
+import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.core.ui.cac.CacWorkingDiffLoadUi
 import com.browntowndev.enclave.core.ui.cac.toLoadUi
+import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiff
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffResult
+import com.browntowndev.enclave.domain.model.cac.toCacAccess
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import com.browntowndev.enclave.feature.chat.CacAccessUi
+import com.browntowndev.enclave.feature.chat.toUi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -22,14 +30,30 @@ class CacWorkingDiffViewModel
     @Inject
     constructor(
         private val fetchChatWorkingDiff: FetchChatWorkingDiffUseCase,
+        private val observeEntitlementState: ObserveEntitlementStateUseCase,
     ) : ViewModel() {
         private val session = MutableStateFlow<WorkingDiffSession>(WorkingDiffSession.Loading())
-        private val _uiState = MutableStateFlow<CacWorkingDiffScreenState>(CacWorkingDiffScreenState.Loading)
-        val uiState: StateFlow<CacWorkingDiffScreenState> = _uiState.asStateFlow()
+        private val screenState = MutableStateFlow<CacWorkingDiffScreenState>(CacWorkingDiffScreenState.Loading)
+        val uiState: StateFlow<CacWorkingDiffUiState> =
+            combine(screenState, observeEntitlementState()) { screen, entitlement ->
+                CacWorkingDiffUiState(
+                    access = entitlement.toCacAccess().toUi(),
+                    signedOut = entitlement == EntitlementState.SignedOut,
+                    screen = screen,
+                )
+            }.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = CacWorkingDiffUiState(),
+            )
 
         private var loadJob: Job? = null
 
         fun load(chatId: String?) {
+            if (observeEntitlementState().value.toCacAccess() != CacAccess.Live) {
+                loadJob?.cancel()
+                return
+            }
             val normalized = chatId?.trim().orEmpty()
             if (normalized.isEmpty()) {
                 loadJob?.cancel()
@@ -71,7 +95,7 @@ class CacWorkingDiffViewModel
                     }
                 loaded.copy(expandedPaths = expandedPaths)
             }
-            _uiState.value = session.value.toScreenState()
+            screenState.value = session.value.toScreenState()
         }
 
         private fun publishLoaded(
@@ -98,9 +122,16 @@ class CacWorkingDiffViewModel
 
         private fun publish(next: WorkingDiffSession) {
             session.value = next
-            _uiState.value = next.toScreenState()
+            screenState.value = next.toScreenState()
         }
     }
+
+/** Presentation state for the working-diff route, including CAC access. */
+data class CacWorkingDiffUiState(
+    val access: CacAccessUi = CacAccessUi.Hidden,
+    val signedOut: Boolean = false,
+    val screen: CacWorkingDiffScreenState = CacWorkingDiffScreenState.Loading,
+)
 
 private sealed interface WorkingDiffSession {
     val chatId: String?

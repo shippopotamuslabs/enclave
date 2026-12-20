@@ -58,6 +58,22 @@ class CacSessionCoordinatorTest {
         }
 
     @Test
+    fun `signing out hides an active session banner`() =
+        runTest {
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding(status = CacSessionStatus.RUNNING))
+            runCurrent()
+            assertEquals(CacSessionPhaseUi.RUNNING, coordinator.uiState.value.banner?.phase)
+
+            fixture.entitlementPort.setEntitlementState(EntitlementState.SignedOut)
+            runCurrent()
+
+            assertEquals(CacAccessUi.Hidden, coordinator.uiState.value.access)
+            assertEquals(null, coordinator.uiState.value.banner)
+        }
+
+    @Test
     fun `entitled signed-in users get a live CAC surface`() =
         runTest {
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)

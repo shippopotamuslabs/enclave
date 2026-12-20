@@ -3,9 +3,11 @@ package com.browntowndev.enclave.feature.chat.workingdiff
 import com.browntowndev.enclave.application.port.cac.CacWorkingDiffPort
 import com.browntowndev.enclave.application.usecase.cac.FetchCacWorkingDiffUseCase
 import com.browntowndev.enclave.application.usecase.cac.FetchChatWorkingDiffUseCase
+import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.core.testing.CacWorkingDiffFixtures
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
 import com.browntowndev.enclave.core.testing.FakeCacWorkingDiffPort
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.cac.CacWorkingDiffLoadUi
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
@@ -13,8 +15,12 @@ import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiff
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffResult
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import com.browntowndev.enclave.feature.chat.CacAccessUi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -29,62 +35,79 @@ import org.junit.jupiter.api.extension.ExtendWith
 class CacWorkingDiffViewModelTest {
     private lateinit var port: FakeCacWorkingDiffPort
     private lateinit var bindingStore: FakeCacChatBindingStorePort
+    private lateinit var entitlementPort: FakeEntitlementPort
     private lateinit var viewModel: CacWorkingDiffViewModel
 
     @BeforeEach
     fun setup() {
         port = FakeCacWorkingDiffPort()
         bindingStore = FakeCacChatBindingStorePort()
-        viewModel =
-            CacWorkingDiffViewModel(
-                FetchChatWorkingDiffUseCase(bindingStore, FetchCacWorkingDiffUseCase(port)),
-            )
+        entitlementPort = FakeEntitlementPort(EntitlementState.Entitled())
+        viewModel = workingDiffViewModel(FetchCacWorkingDiffUseCase(port))
     }
 
     @Test
     fun dirtySession_loadsReadyDiff() =
         runTest {
+            subscribeUiState()
             seedBinding(CacWorkingDiffFixtures.CHAT_ID, CacWorkingDiffFixtures.SESSION_ID)
             viewModel.load(CacWorkingDiffFixtures.CHAT_ID)
             advanceUntilIdle()
-            val loaded = viewModel.uiState.value as CacWorkingDiffScreenState.Loaded
+            val loaded = viewModel.uiState.value.screen as CacWorkingDiffScreenState.Loaded
             assertTrue(loaded.load is CacWorkingDiffLoadUi.Ready)
         }
 
     @Test
-    fun cleanSession_loadsCleanState() =
+    fun cleanSession_loadsCleanDiff() =
         runTest {
+            subscribeUiState()
             seedBinding(CacWorkingDiffFixtures.CLEAN_CHAT_ID, CacWorkingDiffFixtures.CLEAN_SESSION_ID)
             viewModel.load(CacWorkingDiffFixtures.CLEAN_CHAT_ID)
             advanceUntilIdle()
-            val loaded = viewModel.uiState.value as CacWorkingDiffScreenState.Loaded
+            val loaded = viewModel.uiState.value.screen as CacWorkingDiffScreenState.Loaded
             assertTrue(loaded.load is CacWorkingDiffLoadUi.Clean)
         }
 
     @Test
-    fun daemonError_isFailedAndNeverClean() =
+    fun unauthorizedFetch_mapsToDaemonError() =
         runTest {
+            subscribeUiState()
             seedBinding(CacWorkingDiffFixtures.CLEAN_CHAT_ID, CacWorkingDiffFixtures.CLEAN_SESSION_ID)
             port.failure = CacWorkingDiffResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED)
             viewModel.load(CacWorkingDiffFixtures.CLEAN_CHAT_ID)
             advanceUntilIdle()
             assertEquals(
                 CacWorkingDiffScreenState.Failed(CacWorkingDiffFailureUi.DaemonError),
-                viewModel.uiState.value,
+                viewModel.uiState.value.screen,
             )
         }
 
     @Test
-    fun workspaceUnavailable_isFailedAndNeverClean() =
+    fun workspaceUnavailable_mapsToWorkspaceFailure() =
         runTest {
+            subscribeUiState()
             seedBinding(CacWorkingDiffFixtures.CLEAN_CHAT_ID, CacWorkingDiffFixtures.CLEAN_SESSION_ID)
             port.failure = CacWorkingDiffResult.WorkspaceUnavailable
             viewModel.load(CacWorkingDiffFixtures.CLEAN_CHAT_ID)
             advanceUntilIdle()
             assertEquals(
                 CacWorkingDiffScreenState.Failed(CacWorkingDiffFailureUi.WorkspaceUnavailable),
-                viewModel.uiState.value,
+                viewModel.uiState.value.screen,
             )
+        }
+
+    @Test
+    fun signedOut_doesNotLoadTheDiff() =
+        runTest {
+            entitlementPort.setEntitlementState(EntitlementState.SignedOut)
+            viewModel = workingDiffViewModel(FetchCacWorkingDiffUseCase(port))
+            subscribeUiState()
+            seedBinding(CacWorkingDiffFixtures.CHAT_ID, CacWorkingDiffFixtures.SESSION_ID)
+            viewModel.load(CacWorkingDiffFixtures.CHAT_ID)
+            advanceUntilIdle()
+            assertEquals(CacAccessUi.Hidden, viewModel.uiState.value.access)
+            assertTrue(viewModel.uiState.value.signedOut)
+            assertEquals(CacWorkingDiffScreenState.Loading, viewModel.uiState.value.screen)
         }
 
     @Test
@@ -102,21 +125,30 @@ class CacWorkingDiffViewModelTest {
                         return port.fetchWorkingDiff(sessionId)
                     }
                 }
-            viewModel =
-                CacWorkingDiffViewModel(
-                    FetchChatWorkingDiffUseCase(bindingStore, FetchCacWorkingDiffUseCase(delayedPort)),
-                )
+            viewModel = workingDiffViewModel(FetchCacWorkingDiffUseCase(delayedPort))
+            subscribeUiState()
             viewModel.load(CacWorkingDiffFixtures.CHAT_ID)
             runCurrent()
             viewModel.load(CacWorkingDiffFixtures.CLEAN_CHAT_ID)
             advanceUntilIdle()
-            val loaded = viewModel.uiState.value as CacWorkingDiffScreenState.Loaded
+            val loaded = viewModel.uiState.value.screen as CacWorkingDiffScreenState.Loaded
             assertTrue(loaded.load is CacWorkingDiffLoadUi.Clean)
             firstGate.complete(Unit)
             advanceUntilIdle()
-            val stillLatest = viewModel.uiState.value as CacWorkingDiffScreenState.Loaded
+            val stillLatest = viewModel.uiState.value.screen as CacWorkingDiffScreenState.Loaded
             assertTrue(stillLatest.load is CacWorkingDiffLoadUi.Clean)
         }
+
+    private fun workingDiffViewModel(fetchSession: FetchCacWorkingDiffUseCase): CacWorkingDiffViewModel =
+        CacWorkingDiffViewModel(
+            FetchChatWorkingDiffUseCase(bindingStore, fetchSession, entitlementPort),
+            ObserveEntitlementStateUseCase(entitlementPort),
+        )
+
+    private fun TestScope.subscribeUiState() {
+        backgroundScope.launch { viewModel.uiState.collect { } }
+        runCurrent()
+    }
 
     private fun seedBinding(
         chatId: String,

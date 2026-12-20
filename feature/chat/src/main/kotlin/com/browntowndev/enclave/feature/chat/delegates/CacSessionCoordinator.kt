@@ -27,6 +27,7 @@ import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.toUi
+import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import com.browntowndev.enclave.feature.chat.CacSessionStartConfirmUi
@@ -96,6 +97,7 @@ class CacSessionCoordinator
         private var pollingChatId: String? = null
         private var coordinatorScope: CoroutineScope? = null
         private var lastBannerPhase: CacSessionPhaseUi? = null
+        private var lastDerivedBanner: CacSessionBannerUi? = null
 
         fun start(
             scope: CoroutineScope,
@@ -113,6 +115,7 @@ class CacSessionCoordinator
                     _uiState.update { state ->
                         state.copy(
                             access = access,
+                            banner = if (access == CacAccessUi.Live) state.banner else null,
                             chooser = if (access == CacAccessUi.Live) state.chooser else null,
                             pendingStartConfirm =
                                 if (access == CacAccessUi.Live) {
@@ -120,8 +123,17 @@ class CacSessionCoordinator
                                 } else {
                                     null
                                 },
+                            pendingEnvironmentApproval =
+                                if (access == CacAccessUi.Live) {
+                                    state.pendingEnvironmentApproval
+                                } else {
+                                    null
+                                },
                             pendingPaywall = access == CacAccessUi.Paywall && state.pendingPaywall,
                         )
+                    }
+                    if (access == CacAccessUi.Live) {
+                        restoreLiveBanner()
                     }
                 }.launchIn(scope)
             chatIdState
@@ -129,6 +141,7 @@ class CacSessionCoordinator
                     stopPollingExcept(chatId)
                     derivation = CacBannerDerivation()
                     lastBinding = null
+                    lastDerivedBanner = null
                     startJob?.cancel()
                     startJob = null
                     lastBannerPhase = null
@@ -416,19 +429,41 @@ class CacSessionCoordinator
 
         private fun onBinding(binding: CacChatBinding?) {
             syncPolling(binding)
+            lastBinding = binding
+            publishBanner(binding)
+        }
+
+        private fun publishBanner(binding: CacChatBinding?) {
             val (banner, nextDerivation) = deriveCacBanner(binding, derivation)
             derivation = nextDerivation
-            lastBinding = binding
-            _uiState.update { it.copy(banner = banner, isPendingStop = binding?.pendingStop == true) }
+            lastDerivedBanner = banner
+            val live = _uiState.value.access == CacAccessUi.Live
+            val visibleBanner = banner.takeIf { live }
+            _uiState.update {
+                it.copy(
+                    banner = visibleBanner,
+                    isPendingStop = binding?.pendingStop == true && visibleBanner != null,
+                )
+            }
             // ENC-814: a session that just completed may have been the agent
             // setting up an environment. If the daemon now lists an
             // environment pending approval, surface the in-chat approval
             // prompt; the approval itself happens in the workbench.
             val phase = banner?.phase
-            if (phase == CacSessionPhaseUi.COMPLETE && lastBannerPhase != CacSessionPhaseUi.COMPLETE) {
+            if (live && phase == CacSessionPhaseUi.COMPLETE && lastBannerPhase != CacSessionPhaseUi.COMPLETE) {
                 checkPendingEnvironmentApproval()
             }
             lastBannerPhase = phase
+        }
+
+        private fun restoreLiveBanner() {
+            val binding = lastBinding
+            _uiState.update {
+                it.copy(
+                    banner = lastDerivedBanner,
+                    isPendingStop = binding?.pendingStop == true && lastDerivedBanner != null,
+                )
+            }
         }
 
         private fun checkPendingEnvironmentApproval() {

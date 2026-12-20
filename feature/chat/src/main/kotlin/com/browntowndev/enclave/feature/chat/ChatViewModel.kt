@@ -874,6 +874,17 @@ class ChatViewModel
             }
         }
 
+        fun onCacWorkingDiffClick(
+            chatId: String?,
+            onNavigateToWorkingDiff: (String) -> Unit,
+        ) {
+            when (cacSessionCoordinator.uiState.value.access) {
+                CacAccessUi.Live -> chatId?.let(onNavigateToWorkingDiff)
+                CacAccessUi.Paywall -> cacSessionCoordinator.showPaywall()
+                CacAccessUi.Hidden -> Unit
+            }
+        }
+
         fun onCacSessionStopClick() = cacSessionCoordinator.stopSession(viewModelScope)
 
         fun onCacSessionBannerDismiss() = cacSessionCoordinator.dismissBanner()
