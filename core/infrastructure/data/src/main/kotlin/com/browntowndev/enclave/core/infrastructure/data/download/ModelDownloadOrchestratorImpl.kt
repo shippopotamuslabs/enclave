@@ -134,8 +134,8 @@ class ModelDownloadOrchestratorImpl
             // WiFi gating is handled by WorkManager's UNMETERED constraint, not a pre-check.
             // The pre-check caused a race condition where ConnectivityManager hadn't
             // updated WiFi state during app startup, blocking downloads that should start.
-            if (!deviceEnvironmentRepository.hasRequiredStorage(ModelConfig.REQUIRED_FREE_SPACE_BYTES)) {
-                val errorMsg = "Insufficient storage space. Need at least 15 GB free."
+            if (!deviceEnvironmentRepository.hasRequiredStorage()) {
+                val errorMsg = ModelConfig.INSUFFICIENT_STORAGE_MESSAGE
                 logger.info(TAG, "Validation failed - $errorMsg")
                 val initResult =
                     initializeFileProgress(

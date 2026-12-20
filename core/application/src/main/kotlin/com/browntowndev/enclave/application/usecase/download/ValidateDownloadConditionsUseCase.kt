@@ -29,10 +29,10 @@ class ValidateDownloadConditionsUseCase
                 )
             }
 
-            if (!deviceEnvironmentRepository.hasRequiredStorage(ModelConfig.REQUIRED_FREE_SPACE_BYTES)) {
+            if (!deviceEnvironmentRepository.hasRequiredStorage()) {
                 return DownloadCheckResult(
                     false,
-                    "Insufficient storage space. Need at least 15 GB free.",
+                    ModelConfig.INSUFFICIENT_STORAGE_MESSAGE,
                     missingModels,
                 )
             }

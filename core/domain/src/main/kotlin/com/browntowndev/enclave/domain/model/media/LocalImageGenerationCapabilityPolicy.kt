@@ -6,49 +6,60 @@ object LocalImageGenerationCapabilityPolicy {
     const val MIN_RAM_BYTES = 8L * 1024 * 1024 * 1024
     const val SDXL_BLOCKED_REASON = "Requires Snapdragon 8 Gen 3+ with QNN."
 
+    /**
+     * Single source of the local image generation gating logic.
+     *
+     * The infrastructure port probes the hardware (ABI, RAM, Snapdragon tier,
+     * QNN and MNN probe results) and delegates here; this function owns every
+     * tri-state outcome, the CPU-fallback recommendation, and the SDXL-family
+     * disabled reasons. The semantics are the port's historical live behavior,
+     * pinned by characterization tests in both modules (ENC-791):
+     *
+     * - The ABI/RAM gates apply per field, not as a global block: a failed
+     *   gate forces every support flag to NO but preserves [npuAvailable]
+     *   exactly as probed.
+     * - An NPU of NO maps SD1.5 NPU support to UNKNOWN (the QNN host libraries
+     *   being absent says nothing definitive about the NPU path), while a
+     *   GEN3_PLUS tier with an UNKNOWN NPU maps SDXL support to UNKNOWN.
+     * - SD1.5 CPU support comes from the MNN probe ([mnnProbeResult] >= 1)
+     *   and is recommended whenever the NPU path is not a definite YES.
+     *
+     * Diagnostics produced while resolving (currently the Hexagon V73
+     * fallback notice) are delivered to [diagnosticsSink] in emission order
+     * and also returned in the capabilities' diagnostics; callers that keep
+     * their own diagnostics list (the port, for probe diagnostics) pass a
+     * sink that appends to it.
+     */
     fun resolve(
         snapdragonTier: SnapdragonTier,
         npuAvailable: LocalImageGenTriState,
         totalMemoryBytes: Long = Long.MAX_VALUE,
         isArm64: Boolean = true,
+        mnnProbeResult: Int = 0,
+        diagnosticsSink: (String) -> Unit = {},
     ): LocalImageGenerationCapabilities {
-        if (!isArm64 || totalMemoryBytes < MIN_RAM_BYTES || snapdragonTier == SnapdragonTier.UNKNOWN) {
-            return blockedCapabilities(
-                snapdragonTier = snapdragonTier,
-                npuAvailable = LocalImageGenTriState.NO,
-            )
+        val emittedDiagnostics = mutableListOf<String>()
+        val emitDiagnostic: (String) -> Unit = { message ->
+            emittedDiagnostics += message
+            diagnosticsSink(message)
         }
 
-        if (npuAvailable == LocalImageGenTriState.NO) {
-            return LocalImageGenerationCapabilities(
-                snapdragonTier = snapdragonTier,
-                npuAvailable = LocalImageGenTriState.NO,
-                sd15NpuSupported = LocalImageGenTriState.NO,
-                sd15CpuSupported = LocalImageGenTriState.NO,
-                sdxlNpuSupported = LocalImageGenTriState.NO,
-                recommendedBackend = LocalImageGenerationBackendKind.NONE,
-                recommendedModelId = null,
-                diagnostics = emptyList(),
-            )
-        }
+        val hardwareBlocked = !isArm64 || totalMemoryBytes < MIN_RAM_BYTES
 
-        val sd15Npu =
+        val sd15Npu = resolveSd15Npu(hardwareBlocked, snapdragonTier, npuAvailable, emitDiagnostic)
+        val sd15Cpu =
             when {
-                // SD1.5 QNN graphs are compiled for Hexagon V73; NPUs below 8 Gen 2 cannot
-                // load them even when the QNN host libraries are present.
-                snapdragonTier < SnapdragonTier.GEN2 -> LocalImageGenTriState.NO
-                else -> npuAvailable
-            }
-        val sdxlFamilyNpu =
-            when {
-                npuAvailable != LocalImageGenTriState.YES -> LocalImageGenTriState.NO
-                snapdragonTier == SnapdragonTier.GEN3_PLUS -> LocalImageGenTriState.YES
-                npuAvailable == LocalImageGenTriState.UNKNOWN -> LocalImageGenTriState.UNKNOWN
+                hardwareBlocked -> LocalImageGenTriState.NO
+                mnnProbeResult >= 1 -> LocalImageGenTriState.YES
                 else -> LocalImageGenTriState.NO
             }
+        val sdxlNpu = resolveSdxlNpu(hardwareBlocked, snapdragonTier, npuAvailable)
+        // Juggernaut shares the SDXL-family QNN gate (Gen3+).
+        val juggernautNpu = sdxlNpu
+
         val disabledReasons =
             buildMap {
-                if (sdxlFamilyNpu == LocalImageGenTriState.NO &&
+                if (sdxlNpu == LocalImageGenTriState.NO &&
                     npuAvailable == LocalImageGenTriState.YES &&
                     snapdragonTier != SnapdragonTier.GEN3_PLUS
                 ) {
@@ -57,43 +68,64 @@ object LocalImageGenerationCapabilityPolicy {
                 }
             }
 
+        val (recommendedBackend, recommendedModelId) =
+            when {
+                sd15Npu == LocalImageGenTriState.YES ->
+                    LocalImageGenerationBackendKind.QNN_NPU to LocalImageGenerationModelId.SD15_QNN
+                sd15Cpu == LocalImageGenTriState.YES ->
+                    LocalImageGenerationBackendKind.CPU_MNN to LocalImageGenerationModelId.SD15_CPU
+                else -> LocalImageGenerationBackendKind.NONE to null
+            }
+
         return LocalImageGenerationCapabilities(
             snapdragonTier = snapdragonTier,
             npuAvailable = npuAvailable,
             sd15NpuSupported = sd15Npu,
-            sd15CpuSupported = LocalImageGenTriState.NO,
-            sdxlNpuSupported = sdxlFamilyNpu,
-            juggernautXlNpuSupported = sdxlFamilyNpu,
-            recommendedBackend =
-                if (sd15Npu == LocalImageGenTriState.NO) {
-                    LocalImageGenerationBackendKind.NONE
-                } else {
-                    LocalImageGenerationBackendKind.QNN_NPU
-                },
-            recommendedModelId =
-                if (sd15Npu == LocalImageGenTriState.NO) {
-                    null
-                } else {
-                    LocalImageGenerationModelId.SD15_QNN
-                },
-            diagnostics = emptyList(),
+            sd15CpuSupported = sd15Cpu,
+            sdxlNpuSupported = sdxlNpu,
+            juggernautXlNpuSupported = juggernautNpu,
+            recommendedBackend = recommendedBackend,
+            recommendedModelId = recommendedModelId,
+            diagnostics = emittedDiagnostics,
             disabledReasonsByModelId = disabledReasons,
         )
     }
 
-    private fun blockedCapabilities(
+    private fun resolveSd15Npu(
+        hardwareBlocked: Boolean,
         snapdragonTier: SnapdragonTier,
         npuAvailable: LocalImageGenTriState,
-    ): LocalImageGenerationCapabilities =
-        LocalImageGenerationCapabilities(
-            snapdragonTier = snapdragonTier,
-            npuAvailable = npuAvailable,
-            sd15NpuSupported = LocalImageGenTriState.NO,
-            sd15CpuSupported = LocalImageGenTriState.NO,
-            sdxlNpuSupported = LocalImageGenTriState.NO,
-            juggernautXlNpuSupported = LocalImageGenTriState.NO,
-            recommendedBackend = LocalImageGenerationBackendKind.NONE,
-            recommendedModelId = null,
-            diagnostics = emptyList(),
-        )
+        emitDiagnostic: (String) -> Unit,
+    ): LocalImageGenTriState =
+        when {
+            hardwareBlocked -> LocalImageGenTriState.NO
+            snapdragonTier == SnapdragonTier.UNKNOWN -> LocalImageGenTriState.NO
+            // The SD1.5 QNN pack ships Hexagon V73 graphs (8 Gen 2+). The QNN probe only
+            // verifies host libraries, so older Hexagon DSPs (888/8 Gen 1) pass it and then
+            // fail at graph load — they must fall back to the MNN CPU pipeline.
+            snapdragonTier < SnapdragonTier.GEN2 -> {
+                emitDiagnostic(
+                    "SD1.5 QNN pack requires Hexagon V73 (Snapdragon 8 Gen 2+); " +
+                        "tier $snapdragonTier cannot run it. Falling back to CPU.",
+                )
+                LocalImageGenTriState.NO
+            }
+            npuAvailable == LocalImageGenTriState.YES -> LocalImageGenTriState.YES
+            npuAvailable == LocalImageGenTriState.UNKNOWN -> LocalImageGenTriState.UNKNOWN
+            else -> LocalImageGenTriState.UNKNOWN
+        }
+
+    private fun resolveSdxlNpu(
+        hardwareBlocked: Boolean,
+        snapdragonTier: SnapdragonTier,
+        npuAvailable: LocalImageGenTriState,
+    ): LocalImageGenTriState =
+        when {
+            hardwareBlocked -> LocalImageGenTriState.NO
+            snapdragonTier == SnapdragonTier.GEN3_PLUS && npuAvailable == LocalImageGenTriState.YES ->
+                LocalImageGenTriState.YES
+            snapdragonTier == SnapdragonTier.GEN3_PLUS && npuAvailable == LocalImageGenTriState.UNKNOWN ->
+                LocalImageGenTriState.UNKNOWN
+            else -> LocalImageGenTriState.NO
+        }
 }

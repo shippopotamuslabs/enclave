@@ -9,7 +9,14 @@ object ModelConfig {
     const val R2_BUCKET_URL = "https://config.enclave-app.com"
 
     // Storage requirements
-    const val REQUIRED_FREE_SPACE_BYTES = 15L * 1024 * 1024 * 1024 // 15 GB
+    const val REQUIRED_FREE_SPACE_GB = 15L
+    const val REQUIRED_FREE_SPACE_BYTES = REQUIRED_FREE_SPACE_GB * 1024 * 1024 * 1024
+
+    // Single source for the user-facing insufficient-storage message; the GB
+    // figure is interpolated from the same constant the threshold derives
+    // from, so the text cannot drift from the threshold.
+    const val INSUFFICIENT_STORAGE_MESSAGE =
+        "Insufficient storage space. Need at least $REQUIRED_FREE_SPACE_GB GB free."
     const val CONCURRENT_DOWNLOADS = 3
     const val MAX_RETRY_ATTEMPTS = 3
 

@@ -142,6 +142,121 @@ class LocalImageGenerationDevicePolicyTest {
         assertEquals(LocalImageGenerationBackendKind.QNN_NPU, caps.recommendedBackend)
     }
 
+    // Characterization pins (ENC-791): the port is the shipping behavior. These pin
+    // behavior the pure policy previously diverged on, ahead of delegating the port
+    // to LocalImageGenerationCapabilityPolicy.resolve.
+
+    @Test
+    @Tag("characterization")
+    fun `characterization QNN probe zero on Gen2 yields UNKNOWN SD15 NPU and CPU fallback`() {
+        setTier(SnapdragonTier.GEN2)
+        ShadowFakeNativeLocalImageGenRuntime.probeResults[LocalImageGenerationBackendKind.QNN_NPU] = 0
+        // MNN probe keeps the shadow default (2), so the CPU pipeline is available.
+
+        val caps = LocalImageGenerationCapabilityPortImpl(context, nativeRuntime).getCapabilities()
+
+        assertEquals(LocalImageGenTriState.NO, caps.npuAvailable)
+        // The port's sd15Npu else-branch maps a NO NPU to UNKNOWN, not NO.
+        assertEquals(LocalImageGenTriState.UNKNOWN, caps.sd15NpuSupported)
+        assertEquals(LocalImageGenTriState.YES, caps.sd15CpuSupported)
+        assertEquals(LocalImageGenTriState.NO, caps.sdxlNpuSupported)
+        assertEquals(LocalImageGenTriState.NO, caps.juggernautXlNpuSupported)
+        assertEquals(LocalImageGenerationBackendKind.CPU_MNN, caps.recommendedBackend)
+        assertEquals(LocalImageGenerationModelId.SD15_CPU, caps.recommendedModelId)
+        assertTrue(caps.diagnostics.contains("QNN libraries not packaged (probe=0)."))
+        assertTrue(caps.diagnostics.contains("Snapdragon tier: GEN2."))
+        assertTrue(caps.disabledReasonsByModelId.isEmpty())
+    }
+
+    @Test
+    @Tag("characterization")
+    fun `characterization QNN probe one on Gen3Plus yields UNKNOWN SD15 and SDXL with no recommendation`() {
+        setTier(SnapdragonTier.GEN3_PLUS)
+        ShadowFakeNativeLocalImageGenRuntime.probeResults[LocalImageGenerationBackendKind.QNN_NPU] = 1
+        ShadowFakeNativeLocalImageGenRuntime.probeResults[LocalImageGenerationBackendKind.CPU_MNN] = 0
+
+        val caps = LocalImageGenerationCapabilityPortImpl(context, nativeRuntime).getCapabilities()
+
+        assertEquals(LocalImageGenTriState.UNKNOWN, caps.npuAvailable)
+        assertEquals(LocalImageGenTriState.UNKNOWN, caps.sd15NpuSupported)
+        assertEquals(LocalImageGenTriState.NO, caps.sd15CpuSupported)
+        assertEquals(LocalImageGenTriState.UNKNOWN, caps.sdxlNpuSupported)
+        assertEquals(LocalImageGenTriState.UNKNOWN, caps.juggernautXlNpuSupported)
+        assertEquals(LocalImageGenerationBackendKind.NONE, caps.recommendedBackend)
+        assertEquals(null, caps.recommendedModelId)
+        assertTrue(caps.disabledReasonsByModelId.isEmpty())
+    }
+
+    @Test
+    @Tag("characterization")
+    fun `characterization QNN probe one on Gen2 yields UNKNOWN SD15 NPU and NO SDXL without disabled reasons`() {
+        setTier(SnapdragonTier.GEN2)
+        ShadowFakeNativeLocalImageGenRuntime.probeResults[LocalImageGenerationBackendKind.QNN_NPU] = 1
+        ShadowFakeNativeLocalImageGenRuntime.probeResults[LocalImageGenerationBackendKind.CPU_MNN] = 0
+
+        val caps = LocalImageGenerationCapabilityPortImpl(context, nativeRuntime).getCapabilities()
+
+        assertEquals(LocalImageGenTriState.UNKNOWN, caps.npuAvailable)
+        assertEquals(LocalImageGenTriState.UNKNOWN, caps.sd15NpuSupported)
+        assertEquals(LocalImageGenTriState.NO, caps.sdxlNpuSupported)
+        assertEquals(LocalImageGenerationBackendKind.NONE, caps.recommendedBackend)
+        assertEquals(null, caps.recommendedModelId)
+        assertTrue(caps.disabledReasonsByModelId.isEmpty())
+    }
+
+    @Test
+    @Tag("characterization")
+    fun `characterization non-arm64 blocks every backend but preserves probed NPU availability`() {
+        ShadowBuild.setSupportedAbis(arrayOf("x86_64"))
+        setTier(SnapdragonTier.GEN3_PLUS)
+
+        val caps = LocalImageGenerationCapabilityPortImpl(context, nativeRuntime).getCapabilities()
+
+        assertTrue(caps.diagnostics.contains("Requires arm64-v8a ABI."))
+        // The port never forces npuAvailable to NO on the ABI gate; the QNN probe did.
+        assertEquals(LocalImageGenTriState.YES, caps.npuAvailable)
+        assertEquals(LocalImageGenTriState.NO, caps.sd15NpuSupported)
+        assertEquals(LocalImageGenTriState.NO, caps.sd15CpuSupported)
+        assertEquals(LocalImageGenTriState.NO, caps.sdxlNpuSupported)
+        assertEquals(LocalImageGenerationBackendKind.NONE, caps.recommendedBackend)
+        assertEquals(null, caps.recommendedModelId)
+    }
+
+    @Test
+    @Tag("characterization")
+    fun `characterization insufficient RAM blocks CPU fallback and preserves probed NPU availability`() {
+        setTier(SnapdragonTier.GEN3_PLUS)
+        setTotalMemory(4L * 1024 * 1024 * 1024)
+
+        val caps = LocalImageGenerationCapabilityPortImpl(context, nativeRuntime).getCapabilities()
+
+        assertEquals(LocalImageGenTriState.YES, caps.npuAvailable)
+        assertEquals(LocalImageGenTriState.NO, caps.sd15CpuSupported)
+        assertEquals(LocalImageGenerationBackendKind.NONE, caps.recommendedBackend)
+        assertEquals(null, caps.recommendedModelId)
+        assertTrue(caps.diagnostics.contains("Snapdragon tier: GEN3_PLUS."))
+    }
+
+    @Test
+    @Tag("characterization")
+    fun `characterization Gen1 without MNN probe recommends nothing and pins the exact Hexagon diagnostic`() {
+        setTier(SnapdragonTier.GEN1)
+        ShadowFakeNativeLocalImageGenRuntime.probeResults[LocalImageGenerationBackendKind.CPU_MNN] = 0
+
+        val caps = LocalImageGenerationCapabilityPortImpl(context, nativeRuntime).getCapabilities()
+
+        assertEquals(LocalImageGenTriState.NO, caps.sd15NpuSupported)
+        assertEquals(LocalImageGenTriState.NO, caps.sd15CpuSupported)
+        assertEquals(LocalImageGenerationBackendKind.NONE, caps.recommendedBackend)
+        assertEquals(null, caps.recommendedModelId)
+        assertTrue(
+            caps.diagnostics.contains(
+                "SD1.5 QNN pack requires Hexagon V73 (Snapdragon 8 Gen 2+); " +
+                    "tier GEN1 cannot run it. Falling back to CPU.",
+            ),
+        )
+    }
+
     @Test
     fun `MNN probe one marks SD15 CPU fallback available`() {
         setTier(SnapdragonTier.UNKNOWN)
