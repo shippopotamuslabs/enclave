@@ -27,10 +27,10 @@ import javax.inject.Singleton
  * session.get_state call. Stops that cannot be delivered (daemon
  * unreachable at chat-delete or terminal marking) leave a tombstone binding
  * and enqueue a deferred stop. Bindings are pinned to the effective
- * endpoint URL at creation — the configured daemon URL, or the ENC-1030
- * gateway URL when no daemon is configured, resolved through
- * [CacEffectiveEndpointPort]: a changed config is reported as a mismatch
- * and never silently reattached against another endpoint.
+ * endpoint URL at creation — the ENC-1030 gateway URL, or a debug-build
+ * daemon override, resolved through [CacEffectiveEndpointPort]: a
+ * changed endpoint is reported as a mismatch and never silently
+ * reattached against another host.
  *
  * [createAndBind] polls provisioning only for an initial synchronous
  * window. When that window expires the binding stays PROVISIONING — it is
@@ -327,11 +327,10 @@ class CacSessionLifecycleService
 
         /**
          * The effective endpoint URL bindings are pinned to and compared
-         * against: the configured daemon URL, or the ENC-1030 gateway
-         * URL when no daemon is configured (ENC-1030). Resolution lives
-         * behind [CacEffectiveEndpointPort] so the lifecycle and the
-         * session port's transport can never disagree about the current
-         * endpoint.
+         * against: the ENC-1030 gateway URL, or a debug-build daemon
+         * override (ENC-1032). Resolution lives behind
+         * [CacEffectiveEndpointPort] so the lifecycle and the session
+         * port's transport can never disagree about the current endpoint.
          */
         private suspend fun currentEndpointUrlOrThrow(): String = effectiveEndpointPort.effectiveEndpointUrl()
 

@@ -180,6 +180,9 @@ object ChatViewModelTestSupport {
         val cacLifecyclePort =
             com.browntowndev.enclave.core.testing
                 .FakeCacSessionLifecyclePort()
+        val cacSessionPort =
+            com.browntowndev.enclave.core.testing
+                .FakeCacSessionPort()
         val cacGitHubPort = com.browntowndev.enclave.core.testing.FakeGitHubConnectionPort()
         val cacSessionCoordinator =
             com.browntowndev.enclave.feature.chat.delegates.CacSessionCoordinator(
@@ -197,8 +200,7 @@ object ChatViewModelTestSupport {
                     ),
                 listCacEnvironmentsUseCase =
                     com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentsUseCase(
-                        com.browntowndev.enclave.core.testing
-                            .FakeCacConnectionTesterPort(),
+                        cacSessionPort,
                     ),
                 getGitHubConnectionUseCase = com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase(cacGitHubPort),
                 getCacEnvironmentForApprovalUseCase =

@@ -25,6 +25,7 @@ class CacSessionPortImplTest {
     private var idToken: String? = null
     private var idTokenFailure: Throwable? = null
     private var gatewayUrl: String? = null
+    private var daemonOverride: CacDaemonOverride? = null
 
     @BeforeEach
     fun setup() {
@@ -34,6 +35,7 @@ class CacSessionPortImplTest {
         idToken = null
         idTokenFailure = null
         gatewayUrl = null
+        daemonOverride = null
         port =
             CacSessionPortImpl(
                 CacMcpClient(server.okHttpClient),
@@ -45,36 +47,34 @@ class CacSessionPortImplTest {
                         idToken
                     },
                     CacGatewayUrlProvider { gatewayUrl },
+                    CacDaemonOverrideProvider { daemonOverride },
                 ),
             )
     }
 
     @Test
-    fun `missing daemon url throws NotConfigured without any HTTP`() =
+    fun `missing gateway throws NotConfigured without any HTTP`() =
         runTest {
-            credentialPort.saveCacMcpPassword(CAC_TEST_PASSWORD)
+            idToken = TEST_ID_TOKEN
 
             assertThrows<CacRemoteException.NotConfigured> { port.listSessions() }
             assertTrue(server.requests.isEmpty())
         }
 
     @Test
-    fun `missing password throws NotConfigured without any HTTP`() =
+    fun `stored daemon url is ignored in favor of the gateway`() =
         runTest {
             settingsPort.seed(SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com")))
-
-            assertThrows<CacRemoteException.NotConfigured> { port.listSessions() }
-            assertTrue(server.requests.isEmpty())
-        }
-
-    @Test
-    fun `http daemon url throws InvalidUrl without any HTTP`() =
-        runTest {
-            settingsPort.seed(SettingsData(cacConfig = CacConfig(daemonUrl = "http://daemon.example.com:8734")))
             credentialPort.saveCacMcpPassword(CAC_TEST_PASSWORD)
+            idToken = TEST_ID_TOKEN
+            gatewayUrl = TEST_GATEWAY_URL
+            server.enqueueHandshake(nextRequestId = 1)
+            server.enqueueToolText(requestId = 2, text = "[]")
 
-            assertThrows<CacRemoteException.InvalidUrl> { port.listSessions() }
-            assertTrue(server.requests.isEmpty())
+            port.listSessions()
+
+            assertTrue(server.requests.all { it.url == TEST_GATEWAY_URL })
+            assertTrue(server.requests.all { it.authorization == "Bearer $TEST_ID_TOKEN" })
         }
 
     @Test
@@ -175,9 +175,13 @@ class CacSessionPortImplTest {
         }
 
     @Test
-    fun `configured daemon url wins over the gateway`() =
+    fun `debug override talks to the daemon with the override password`() =
         runTest {
-            configureValidEndpoint()
+            daemonOverride =
+                CacDaemonOverride(
+                    mcpUrl = "https://daemon.example.com/mcp",
+                    bearerToken = CAC_TEST_PASSWORD,
+                )
             idToken = TEST_ID_TOKEN
             gatewayUrl = TEST_GATEWAY_URL
             server.enqueueHandshake(nextRequestId = 1)
@@ -189,9 +193,9 @@ class CacSessionPortImplTest {
             assertTrue(server.requests.all { it.authorization == "Bearer $CAC_TEST_PASSWORD" })
         }
 
-    private suspend fun configureValidEndpoint() {
-        settingsPort.seed(SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com")))
-        credentialPort.saveCacMcpPassword(CAC_TEST_PASSWORD)
+    private fun configureValidEndpoint() {
+        idToken = TEST_ID_TOKEN
+        gatewayUrl = TEST_GATEWAY_URL
     }
 
     private companion object {

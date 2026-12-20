@@ -1,8 +1,6 @@
 package com.browntowndev.enclave.application.usecase.cac
 
-import com.browntowndev.enclave.application.port.cac.CacConnectionTestRequest
-import com.browntowndev.enclave.application.port.cac.CacConnectionTesterPort
-import com.browntowndev.enclave.core.testing.FakeCacConnectionTesterPort
+import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacConnectionTestResult
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
@@ -13,42 +11,37 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 class ListCacEnvironmentsUseCaseTest {
-    private val testerPort = FakeCacConnectionTesterPort()
-    private val useCase = ListCacEnvironmentsUseCase(testerPort)
+    private val sessionPort = FakeCacSessionPort()
+    private val useCase = ListCacEnvironmentsUseCase(sessionPort)
 
     @Test
-    fun `success passes through with an empty (stored-config) request`() =
+    fun `success returns environments from the session port`() =
         runTest {
-            testerPort.nextResult =
-                CacConnectionTestResult.Success(
-                    environments = listOf(CacEnvironmentInfo(name = "stratum", status = CacEnvironmentStatus.PUBLISHED)),
-                )
+            sessionPort.environments =
+                listOf(CacEnvironmentInfo(name = "stratum", status = CacEnvironmentStatus.PUBLISHED))
 
             val result = useCase()
 
-            assertEquals(testerPort.nextResult, result)
-            assertEquals(listOf(CacConnectionTestRequest()), testerPort.requests)
+            assertEquals(
+                CacConnectionTestResult.Success(environments = sessionPort.environments),
+                result,
+            )
+            assertEquals(listOf("listEnvironments"), sessionPort.toolCalls)
         }
 
     @Test
-    fun `typed failure passes through`() =
+    fun `typed failure maps onto its diagnostic`() =
         runTest {
-            testerPort.nextResult = CacConnectionTestResult.Failure(CacConnectionDiagnostic.UNREACHABLE)
+            sessionPort.listEnvironmentsFailure = CacRemoteException.Unreachable()
 
-            assertEquals(testerPort.nextResult, useCase())
+            assertEquals(CacConnectionTestResult.Failure(CacConnectionDiagnostic.UNREACHABLE), useCase())
         }
 
     @Test
-    fun `escaping transport failure maps onto its diagnostic`() =
+    fun `signed-out gateway failure maps to not configured`() =
         runTest {
-            val throwing =
-                ListCacEnvironmentsUseCase(
-                    object : CacConnectionTesterPort {
-                        override suspend fun testConnection(request: CacConnectionTestRequest): CacConnectionTestResult =
-                            throw CacRemoteException.Unreachable()
-                    },
-                )
+            sessionPort.listEnvironmentsFailure = CacRemoteException.NotConfigured
 
-            assertEquals(CacConnectionTestResult.Failure(CacConnectionDiagnostic.UNREACHABLE), throwing())
+            assertEquals(CacConnectionTestResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED), useCase())
         }
 }

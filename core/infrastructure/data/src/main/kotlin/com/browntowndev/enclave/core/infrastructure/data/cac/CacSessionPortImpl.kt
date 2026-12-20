@@ -19,10 +19,9 @@ import javax.inject.Singleton
 /**
  * [CacSessionPort] implementation over [CacMcpClient] (ENC-386).
  *
- * The endpoint is resolved per call by [CacEndpointResolver], so edits
- * in the configure screen (or a cleared credential) take effect
- * immediately without restarting the client; see the resolver for the
- * direct-daemon vs ENC-1030 gateway modes.
+ * The endpoint is resolved per call by [CacEndpointResolver]: the
+ * ENC-1030 gateway, or a debug-build daemon override when one is
+ * present. Stored daemon URLs from older installs are ignored.
  */
 @Singleton
 @Suppress("TooManyFunctions")

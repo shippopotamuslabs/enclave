@@ -19,6 +19,7 @@ class CacEndpointResolverTest {
     private lateinit var settingsPort: FakeSettingsPort
     private lateinit var credentialPort: FakeCacCredentialPort
     private var gatewayUrl: String? = null
+    private var daemonOverride: CacDaemonOverride? = null
     private lateinit var resolver: CacEndpointResolver
 
     @BeforeEach
@@ -26,22 +27,25 @@ class CacEndpointResolverTest {
         settingsPort = FakeSettingsPort()
         credentialPort = FakeCacCredentialPort()
         gatewayUrl = null
+        daemonOverride = null
         resolver =
             CacEndpointResolver(
                 settingsPort,
                 credentialPort,
                 FirebaseIdTokenProvider { null },
                 CacGatewayUrlProvider { gatewayUrl },
+                CacDaemonOverrideProvider { daemonOverride },
             )
     }
 
     @Test
-    fun `configured daemon url is the effective endpoint, normalized`() =
+    fun `stored daemon url is ignored and the gateway is the effective endpoint`() =
         runTest {
             settingsPort.seed(SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com")))
+            gatewayUrl = TEST_GATEWAY_URL
 
-            assertEquals("https://daemon.example.com/mcp", resolver.effectiveEndpointUrl())
-            assertEquals("https://daemon.example.com/mcp", resolver.effectiveEndpointUrlOrNull())
+            assertEquals(TEST_GATEWAY_URL, resolver.effectiveEndpointUrl())
+            assertEquals(TEST_GATEWAY_URL, resolver.effectiveEndpointUrlOrNull())
         }
 
     @Test
@@ -54,19 +58,24 @@ class CacEndpointResolverTest {
         }
 
     @Test
-    fun `blank daemon url with no gateway throws NotConfigured and resolves null`() =
+    fun `no gateway and no debug override throws NotConfigured and resolves null`() =
         runTest {
             assertThrows<CacRemoteException.NotConfigured> { resolver.effectiveEndpointUrl() }
             assertNull(resolver.effectiveEndpointUrlOrNull())
         }
 
     @Test
-    fun `invalid daemon url throws InvalidUrl and resolves null`() =
+    fun `debug override wins over the gateway`() =
         runTest {
-            settingsPort.seed(SettingsData(cacConfig = CacConfig(daemonUrl = "http://daemon.example.com:8734")))
+            gatewayUrl = TEST_GATEWAY_URL
+            daemonOverride =
+                CacDaemonOverride(
+                    mcpUrl = "https://daemon.example.com/mcp",
+                    bearerToken = "debug-password",
+                )
 
-            assertThrows<CacRemoteException.InvalidUrl> { resolver.effectiveEndpointUrl() }
-            assertNull(resolver.effectiveEndpointUrlOrNull())
+            assertEquals("https://daemon.example.com/mcp", resolver.effectiveEndpointUrl())
+            assertEquals("https://daemon.example.com/mcp", resolver.effectiveEndpointUrlOrNull())
         }
 
     private companion object {

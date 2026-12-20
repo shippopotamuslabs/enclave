@@ -42,6 +42,19 @@ android {
     buildFeatures {
         buildConfig = true
     }
+
+    buildTypes {
+        debug {
+            // ENC-1032: Sean's local daemon override. Empty by default.
+            // Pass -PcacDaemonUrlOverride=https://... and
+            // -PcacDaemonPasswordOverride=... on a debug build only.
+            // Release has no such fields and no Settings surface.
+            val daemonUrl = (project.findProperty("cacDaemonUrlOverride") as String?) ?: ""
+            val daemonPassword = (project.findProperty("cacDaemonPasswordOverride") as String?) ?: ""
+            buildConfigField("String", "CAC_DAEMON_URL_OVERRIDE", "\"$daemonUrl\"")
+            buildConfigField("String", "CAC_DAEMON_PASSWORD_OVERRIDE", "\"$daemonPassword\"")
+        }
+    }
 }
 
 tasks.withType<Test>().configureEach {

@@ -12,27 +12,22 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * The single owner of CAC endpoint resolution (ENC-1030), shared by the
- * session port, the connection tester, and — through
+ * The single owner of CAC endpoint resolution (ENC-1030/ENC-1032), shared
+ * by the session port, the connection tester, and — through
  * [CacEffectiveEndpointPort] — the session lifecycle's binding pinning.
  *
- * Two endpoint modes:
+ * Production always uses the ENC-1030 `cacGateway` Firebase Function.
+ * The bearer credential is the signed-in user's Firebase ID token from
+ * [FirebaseIdTokenProvider]. The gateway resolves the tenant from that
+ * token alone. Signed-out (no token) resolves to
+ * [CacRemoteException.NotConfigured], never to a configuration prompt.
  *
- * - A user-configured daemon URL in the persisted CAC settings wins:
- *   the daemon URL comes from the settings and the bearer credential is
- *   the stored MCP password from [CacCredentialPort].
- * - With no configured URL, the ENC-1030 `cacGateway` Firebase Function
- *   is the endpoint and the bearer credential is the signed-in user's
- *   Firebase ID token from [FirebaseIdTokenProvider]. The gateway
- *   resolves the tenant from that token alone; the stored MCP password
- *   is never consulted in this mode. Signed-out (no token) resolves to
- *   [CacRemoteException.NotConfigured], never to a configuration prompt.
+ * A stored daemon URL from older installs is ignored. Debug builds may
+ * supply a [CacDaemonOverride] through [CacDaemonOverrideProvider];
+ * release builds bind a provider that always returns null.
  *
- * The per-caller fallback policy stays explicit at the call sites:
- * [resolveEndpoint] applies the session port's gateway fallback, while
- * [resolveDaemonEndpoint] serves the connection tester, which always
- * requires an explicit daemon URL/password (draft values override the
- * stored ones) and never falls back to the gateway.
+ * [resolveDaemonEndpoint] remains only for the settings connection
+ * tester until that screen is removed.
  */
 @Singleton
 class CacEndpointResolver
@@ -42,24 +37,19 @@ class CacEndpointResolver
         private val credentialPort: CacCredentialPort,
         private val idTokenProvider: FirebaseIdTokenProvider,
         private val gatewayUrlProvider: CacGatewayUrlProvider,
+        private val daemonOverrideProvider: CacDaemonOverrideProvider,
     ) : CacEffectiveEndpointPort {
         /**
          * Resolves the session port's endpoint, or throws
-         * [CacRemoteException.NotConfigured]. A configured daemon URL
-         * selects the direct-daemon mode; otherwise the ENC-1030
-         * gateway is the default and the ID token is the credential.
-         * A failing token fetch is mapped onto
-         * [CacRemoteException.TransportIo] so no Firebase or coroutines
-         * exception escapes the port boundary.
+         * [CacRemoteException.NotConfigured]. A debug override wins when
+         * present; otherwise the ENC-1030 gateway is the endpoint and
+         * the ID token is the credential. A failing token fetch is
+         * mapped onto [CacRemoteException.TransportIo] so no Firebase
+         * or coroutines exception escapes the port boundary.
          */
         internal suspend fun resolveEndpoint(): CacEndpoint {
-            val daemonUrl = configuredDaemonUrl()
-            if (daemonUrl.isNotBlank()) {
-                val password = credentialPort.getCacMcpPassword()
-                if (password.isNullOrBlank()) {
-                    throw CacRemoteException.NotConfigured
-                }
-                return CacEndpoint(mcpUrl = normalizeCacMcpUrl(daemonUrl), bearerToken = password)
+            daemonOverrideProvider.override()?.let { override ->
+                return CacEndpoint(mcpUrl = override.mcpUrl, bearerToken = override.bearerToken)
             }
             return gatewayEndpoint()
         }
@@ -107,16 +97,12 @@ class CacEndpointResolver
         }
 
         override suspend fun effectiveEndpointUrl(): String {
-            val daemonUrl = configuredDaemonUrl()
-            if (daemonUrl.isNotBlank()) return normalizeCacMcpUrl(daemonUrl)
+            daemonOverrideProvider.override()?.let { return it.mcpUrl }
             return gatewayUrlProvider.gatewayUrl() ?: throw CacRemoteException.NotConfigured
         }
 
         override suspend fun effectiveEndpointUrlOrNull(): String? {
-            val daemonUrl = configuredDaemonUrl()
-            if (daemonUrl.isNotBlank()) {
-                return suspendRunCatching { normalizeCacMcpUrl(daemonUrl) }.getOrNull()
-            }
+            daemonOverrideProvider.override()?.let { return it.mcpUrl }
             return gatewayUrlProvider.gatewayUrl()
         }
 

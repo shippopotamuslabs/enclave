@@ -15,7 +15,13 @@ class CacGitHubConnectionPortImplTest {
     private val server = StubCacServer()
     private fun portWith(provider: FirebaseIdTokenProvider) = CacGitHubConnectionPortImpl(
         server.okHttpClient,
-        CacEndpointResolver(FakeSettingsPort(), FakeCacCredentialPort(), provider, CacGatewayUrlProvider { null }),
+        CacEndpointResolver(
+            FakeSettingsPort(),
+            FakeCacCredentialPort(),
+            provider,
+            CacGatewayUrlProvider { null },
+            CacDaemonOverrideProvider { null },
+        ),
         BASE,
     )
 

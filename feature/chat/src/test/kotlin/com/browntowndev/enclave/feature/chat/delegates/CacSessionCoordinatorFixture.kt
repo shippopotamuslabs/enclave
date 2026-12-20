@@ -12,7 +12,6 @@ import com.browntowndev.enclave.application.usecase.cac.StopCacProgressPollingUs
 import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
-import com.browntowndev.enclave.core.testing.FakeCacConnectionTesterPort
 import com.browntowndev.enclave.core.testing.FakeCacEnvironmentManagementPort
 import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
@@ -42,7 +41,6 @@ class CacSessionCoordinatorFixture {
     val lifecyclePort = FakeCacSessionLifecyclePort()
     val settingsPort = FakeSettingsPort()
     val credentialPort = FakeCacCredentialPort()
-    val testerPort = FakeCacConnectionTesterPort()
     val errorHandler = FakeViewModelErrorHandler()
     val bindingStore = FakeCacChatBindingStorePort()
     val starterPort = FakeCacSessionProgressStarterPort()
@@ -57,7 +55,7 @@ class CacSessionCoordinatorFixture {
             observeCacBindingUseCase = ObserveCacBindingUseCase(lifecyclePort),
             startCacSessionUseCase = StartCacSessionUseCase(lifecyclePort),
             stopCacSessionUseCase = StopCacSessionUseCase(lifecyclePort),
-            listCacEnvironmentsUseCase = ListCacEnvironmentsUseCase(testerPort),
+            listCacEnvironmentsUseCase = ListCacEnvironmentsUseCase(sessionPort),
             getGitHubConnectionUseCase = GetGitHubConnectionUseCase(gitHubPort),
             getCacEnvironmentForApprovalUseCase = GetCacEnvironmentForApprovalUseCase(environmentPort),
             getGitHubConnectUrlUseCase = GetGitHubConnectUrlUseCase(gitHubPort),
