@@ -26,31 +26,16 @@ class GitHubPrUseCasesTest {
     fun `session list fetch diffs and checks succeed against fixtures`() =
         runTest {
             val session = fetchSession("  ${GitHubPrFixtures.SESSION_ID}  ")
-            assertEquals(
-                GitHubPrResult.Success(listOf(GitHubPrFixtures.mergeReadyPullRequest)),
-                session,
-            )
-            assertEquals(
-                GitHubPrResult.Success(emptyList<GitHubPullRequest>()),
-                fetchSession(GitHubPrFixtures.EMPTY_SESSION_ID),
-            )
+            assertEquals(GitHubPrResult.Success(listOf(GitHubPrFixtures.mergeReadyPullRequest)), session)
+            assertEquals(GitHubPrResult.Success(emptyList<GitHubPullRequest>()), fetchSession(GitHubPrFixtures.EMPTY_SESSION_ID))
 
             val listed = list("  ${GitHubPrFixtures.REPO_SLUG}  ", "  ${GitHubPrFixtures.HEAD_BRANCH}  ")
             assertTrue(listed is GitHubPrResult.Success)
             assertEquals(2, (listed as GitHubPrResult.Success).value.size)
 
-            assertEquals(
-                GitHubPrResult.Success(GitHubPrFixtures.mergeReadyPullRequest),
-                fetch(GitHubPrFixtures.mergeReadyRef),
-            )
-            assertEquals(
-                GitHubPrResult.Success(GitHubPrFixtures.mergeReadyDiffs),
-                diffs(GitHubPrFixtures.mergeReadyRef),
-            )
-            assertEquals(
-                GitHubPrResult.Success(GitHubPrFixtures.passingChecksAndReview),
-                checks(GitHubPrFixtures.mergeReadyRef),
-            )
+            assertEquals(GitHubPrResult.Success(GitHubPrFixtures.mergeReadyPullRequest), fetch(GitHubPrFixtures.mergeReadyRef))
+            assertEquals(GitHubPrResult.Success(GitHubPrFixtures.mergeReadyDiffs), diffs(GitHubPrFixtures.mergeReadyRef))
+            assertEquals(GitHubPrResult.Success(GitHubPrFixtures.passingChecksAndReview), checks(GitHubPrFixtures.mergeReadyRef))
         }
 
     @Test
@@ -59,6 +44,8 @@ class GitHubPrUseCasesTest {
             assertEquals(GitHubPrResult.InvalidInput, fetchSession("  "))
             assertEquals(GitHubPrResult.InvalidInput, list("not-a-slug", "branch"))
             assertEquals(GitHubPrResult.InvalidInput, list(GitHubPrFixtures.REPO_SLUG, " "))
+            assertEquals(GitHubPrResult.InvalidInput, list(GitHubPrFixtures.REPO_SLUG, "bad branch"))
+            assertEquals(GitHubPrResult.InvalidInput, list(GitHubPrFixtures.REPO_SLUG, "feat/../main"))
             val badRef = GitHubPullRequestRef("owner/repo", 0)
             assertEquals(GitHubPrResult.InvalidInput, fetch(badRef))
             assertEquals(GitHubPrResult.InvalidInput, diffs(badRef))
@@ -84,10 +71,7 @@ class GitHubPrUseCasesTest {
             assertTrue(merged is GitHubPrResult.Success)
             assertEquals(GitHubPullRequestState.MERGED, (merged as GitHubPrResult.Success).value.state)
 
-            assertEquals(
-                GitHubPrResult.MergeBlocked(GitHubMergeBlockReason.CHECKS_FAILING),
-                merge(GitHubPrFixtures.mergeBlockedRef),
-            )
+            assertEquals(GitHubPrResult.MergeBlocked(GitHubMergeBlockReason.CHECKS_FAILING), merge(GitHubPrFixtures.mergeBlockedRef))
             val stillOpen = fetch(GitHubPrFixtures.mergeBlockedRef) as GitHubPrResult.Success
             assertEquals(GitHubPullRequestState.OPEN, stillOpen.value.state)
         }
@@ -97,10 +81,7 @@ class GitHubPrUseCasesTest {
         runTest {
             port.failWith = CacConnectionDiagnostic.UNAUTHORIZED
             assertEquals(GitHubPrResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED), fetchSession(GitHubPrFixtures.SESSION_ID))
-            assertEquals(
-                GitHubPrResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED),
-                list(GitHubPrFixtures.REPO_SLUG, GitHubPrFixtures.HEAD_BRANCH),
-            )
+            assertEquals(GitHubPrResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED), list(GitHubPrFixtures.REPO_SLUG, GitHubPrFixtures.HEAD_BRANCH))
             assertEquals(GitHubPrResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED), fetch(GitHubPrFixtures.mergeReadyRef))
             assertEquals(GitHubPrResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED), diffs(GitHubPrFixtures.mergeReadyRef))
             assertEquals(GitHubPrResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED), checks(GitHubPrFixtures.mergeReadyRef))

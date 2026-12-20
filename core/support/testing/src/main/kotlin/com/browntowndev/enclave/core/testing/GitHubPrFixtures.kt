@@ -63,12 +63,11 @@ object GitHubPrFixtures {
                 hunks =
                     listOf(
                         GitHubDiffHunk(
-                            header = "@@ -0,0 +1,2 @@",
-                            lines =
-                                listOf(
-                                    GitHubDiffLine(GitHubDiffLineKind.ADDED, "package github", newLineNumber = 1),
-                                    GitHubDiffLine(GitHubDiffLineKind.ADDED, "data class GitHubPullRequest", newLineNumber = 2),
-                                ),
+                            "@@ -0,0 +1,2 @@",
+                            listOf(
+                                GitHubDiffLine(GitHubDiffLineKind.ADDED, "package github", newLineNumber = 1),
+                                GitHubDiffLine(GitHubDiffLineKind.ADDED, "data class GitHubPullRequest", newLineNumber = 2),
+                            ),
                         ),
                     ),
             ),
@@ -78,13 +77,12 @@ object GitHubPrFixtures {
                 hunks =
                     listOf(
                         GitHubDiffHunk(
-                            header = "@@ -1,3 +1,3 @@",
-                            lines =
-                                listOf(
-                                    GitHubDiffLine(GitHubDiffLineKind.CONTEXT, "# Enclave", 1, 1),
-                                    GitHubDiffLine(GitHubDiffLineKind.REMOVED, "old line", oldLineNumber = 2),
-                                    GitHubDiffLine(GitHubDiffLineKind.ADDED, "new line", newLineNumber = 2),
-                                ),
+                            "@@ -1,3 +1,3 @@",
+                            listOf(
+                                GitHubDiffLine(GitHubDiffLineKind.CONTEXT, "# Enclave", 1, 1),
+                                GitHubDiffLine(GitHubDiffLineKind.REMOVED, "old line", oldLineNumber = 2),
+                                GitHubDiffLine(GitHubDiffLineKind.ADDED, "new line", newLineNumber = 2),
+                            ),
                         ),
                     ),
             ),

@@ -9,6 +9,8 @@ import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestReviewSnapshot
 /**
  * GitHub pull-request port (ENC-1067). Failures return typed [GitHubPrResult],
  * never throw, and never carry token material. Follows [GitHubConnectionPort].
+ * Callers pass refs already normalized by [GitHubPullRequestRef.normalizedOrNull]
+ * and a head branch accepted by [isValidGitHubHeadBranch].
  */
 interface GitHubPrPort {
     /** PRs linked to a coding session; empty list is success when none exist. */

@@ -56,10 +56,7 @@ class FakeGitHubPrPort : GitHubPrPort {
         headBranch: String,
     ): GitHubPrResult<List<GitHubPullRequest>> {
         unavailable()?.let { return it }
-        val matches =
-            pullRequests.values.filter { pr ->
-                pr.ref.repoSlug == repoSlug && pr.headBranch == headBranch
-            }
+        val matches = pullRequests.values.filter { it.ref.repoSlug == repoSlug && it.headBranch == headBranch }
         return GitHubPrResult.Success(matches)
     }
 
@@ -71,9 +68,7 @@ class FakeGitHubPrPort : GitHubPrPort {
 
     override suspend fun fetchFileDiffs(ref: GitHubPullRequestRef): GitHubPrResult<List<GitHubFileDiff>> {
         unavailable()?.let { return it }
-        if (ref !in pullRequests) {
-            return GitHubPrResult.NotFound
-        }
+        if (ref !in pullRequests) return GitHubPrResult.NotFound
         return GitHubPrResult.Success(diffs[ref].orEmpty())
     }
 
@@ -91,11 +86,10 @@ class FakeGitHubPrPort : GitHubPrPort {
         if (!current.canMerge()) {
             return GitHubPrResult.MergeBlocked(current.mergeBlockReason())
         }
-        val merged =
-            current.copy(
-                state = GitHubPullRequestState.MERGED,
-                mergeability = GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.ALREADY_MERGED),
-            )
+        val merged = current.copy(
+            state = GitHubPullRequestState.MERGED,
+            mergeability = GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.ALREADY_MERGED),
+        )
         pullRequests[ref] = merged
         return GitHubPrResult.Success(merged)
     }

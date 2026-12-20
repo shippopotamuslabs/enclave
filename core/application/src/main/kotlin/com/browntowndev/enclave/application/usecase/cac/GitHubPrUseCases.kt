@@ -1,12 +1,16 @@
 package com.browntowndev.enclave.application.usecase.cac
 
 import com.browntowndev.enclave.application.port.cac.GitHubPrPort
+import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.GitHubFileDiff
 import com.browntowndev.enclave.domain.model.cac.GitHubPrResult
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequest
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestRef
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestReviewSnapshot
+import com.browntowndev.enclave.domain.model.cac.isValidGitHubHeadBranch
 import com.browntowndev.enclave.domain.model.cac.isValidGitHubRepoSlug
+import com.browntowndev.enclave.domain.model.cac.toConnectionDiagnostic
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
 /** Session-linked PR fetch (ENC-1067). Blank session id is [GitHubPrResult.InvalidInput]. */
@@ -20,7 +24,7 @@ class FetchSessionLinkedPullRequestsUseCase
             if (normalized.isEmpty()) {
                 return GitHubPrResult.InvalidInput
             }
-            return port.fetchSessionLinkedPullRequests(normalized)
+            return runGitHubPr { port.fetchSessionLinkedPullRequests(normalized) }
         }
     }
 
@@ -35,10 +39,10 @@ class ListGitHubPullRequestsUseCase
         ): GitHubPrResult<List<GitHubPullRequest>> {
             val slug = repoSlug.trim()
             val branch = headBranch.trim()
-            if (!isValidGitHubRepoSlug(slug) || branch.isEmpty()) {
+            if (!isValidGitHubRepoSlug(slug) || !isValidGitHubHeadBranch(branch)) {
                 return GitHubPrResult.InvalidInput
             }
-            return port.listPullRequests(slug, branch)
+            return runGitHubPr { port.listPullRequests(slug, branch) }
         }
     }
 
@@ -49,7 +53,7 @@ class FetchGitHubPullRequestUseCase
     ) {
         suspend operator fun invoke(ref: GitHubPullRequestRef): GitHubPrResult<GitHubPullRequest> {
             val normalized = ref.normalizedOrNull() ?: return GitHubPrResult.InvalidInput
-            return port.fetchPullRequest(normalized)
+            return runGitHubPr { port.fetchPullRequest(normalized) }
         }
     }
 
@@ -60,7 +64,7 @@ class FetchGitHubPullRequestFileDiffsUseCase
     ) {
         suspend operator fun invoke(ref: GitHubPullRequestRef): GitHubPrResult<List<GitHubFileDiff>> {
             val normalized = ref.normalizedOrNull() ?: return GitHubPrResult.InvalidInput
-            return port.fetchFileDiffs(normalized)
+            return runGitHubPr { port.fetchFileDiffs(normalized) }
         }
     }
 
@@ -71,14 +75,11 @@ class FetchGitHubPullRequestChecksAndReviewUseCase
     ) {
         suspend operator fun invoke(ref: GitHubPullRequestRef): GitHubPrResult<GitHubPullRequestReviewSnapshot> {
             val normalized = ref.normalizedOrNull() ?: return GitHubPrResult.InvalidInput
-            return port.fetchChecksAndReviewState(normalized)
+            return runGitHubPr { port.fetchChecksAndReviewState(normalized) }
         }
     }
 
-/**
- * Merge a PR only when [GitHubPullRequest.canMerge] is true.
- * Blocked, closed, and unknown states never call a forced merge.
- */
+/** Merge via the port, which returns [GitHubPrResult.MergeBlocked] when GitHub rules refuse. */
 class MergeGitHubPullRequestUseCase
     @Inject
     constructor(
@@ -86,26 +87,15 @@ class MergeGitHubPullRequestUseCase
     ) {
         suspend operator fun invoke(ref: GitHubPullRequestRef): GitHubPrResult<GitHubPullRequest> {
             val normalized = ref.normalizedOrNull() ?: return GitHubPrResult.InvalidInput
-            return when (val current = port.fetchPullRequest(normalized)) {
-                is GitHubPrResult.Success ->
-                    if (current.value.canMerge()) {
-                        port.mergePullRequest(normalized)
-                    } else {
-                        GitHubPrResult.MergeBlocked(current.value.mergeBlockReason())
-                    }
-                GitHubPrResult.InvalidInput -> GitHubPrResult.InvalidInput
-                GitHubPrResult.NotFound -> GitHubPrResult.NotFound
-                GitHubPrResult.NotConnected -> GitHubPrResult.NotConnected
-                is GitHubPrResult.MergeBlocked -> current
-                is GitHubPrResult.Failure -> current
-            }
+            return runGitHubPr { port.mergePullRequest(normalized) }
         }
     }
 
-private fun GitHubPullRequestRef.normalizedOrNull(): GitHubPullRequestRef? {
-    val slug = repoSlug.trim()
-    if (!isValidGitHubRepoSlug(slug) || number <= 0) {
-        return null
+private suspend fun <T> runGitHubPr(block: suspend () -> GitHubPrResult<T>): GitHubPrResult<T> =
+    try {
+        block()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: CacRemoteException) {
+        GitHubPrResult.Failure(error.toConnectionDiagnostic())
     }
-    return copy(repoSlug = slug)
-}
