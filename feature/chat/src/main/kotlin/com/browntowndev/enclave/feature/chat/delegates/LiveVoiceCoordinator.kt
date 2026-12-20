@@ -11,6 +11,7 @@ import com.browntowndev.enclave.domain.model.inference.LiveVoiceToolset
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.application.media.PcmRmsAnalyzer
 import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
 import com.browntowndev.enclave.application.port.media.RealtimeCaptureEvent
 import com.browntowndev.enclave.application.port.media.StreamingAudioConfig
@@ -54,8 +55,6 @@ import java.util.ArrayDeque
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
-import kotlin.math.min
-import kotlin.math.sqrt
 
 /** Realtime voice controller (ENC-525 classification): session/persistence/capture/playback/tool access runs behind use cases (ENC-651). */
 class LiveVoiceCoordinator
@@ -105,8 +104,7 @@ class LiveVoiceCoordinator
         private var isEchoCancellationActive: Boolean = false
         private var userBargeInActive: Boolean = false
         private var suppressAssistantOutput: Boolean = false
-        private var bargeInHighEnergyFrameCount: Int = 0
-        private var assistantPlaybackBaselineRms: Float = 0f
+        private val pcmRmsAnalyzer = PcmRmsAnalyzer()
         private var isAssistantResponseActive: Boolean = false
         private var turnPersisted: Boolean = false
         private var assistantTranscriptFinalized: Boolean = false
@@ -139,8 +137,7 @@ class LiveVoiceCoordinator
                     isEchoCancellationActive = false
                     userBargeInActive = false
                     suppressAssistantOutput = false
-                    bargeInHighEnergyFrameCount = 0
-                    assistantPlaybackBaselineRms = 0f
+                    pcmRmsAnalyzer.resetBargeInState()
                     isAssistantResponseActive = false
                     turnPersisted = false
                     assistantTranscriptFinalized = false
@@ -302,7 +299,7 @@ class LiveVoiceCoordinator
         }
 
         private suspend fun processCaptureFrame(frame: ByteArray) {
-            val micLevel = computePcmLevel(frame)
+            val micLevel = pcmRmsAnalyzer.level(frame)
             latestMicLevel = micLevel
 
             if (_state.value is LiveVoiceUiState.AssistantSpeaking) {
@@ -310,8 +307,8 @@ class LiveVoiceCoordinator
             }
 
             if (isInterruptibleAssistantOutput() && !isMuted) {
-                updateAssistantPlaybackBaseline(micLevel)
-                if (detectLocalBargeIn(micLevel)) {
+                pcmRmsAnalyzer.updateBaseline(micLevel)
+                if (!userBargeInActive && pcmRmsAnalyzer.observeHighEnergy(micLevel, shouldUseFullDuplexCapture())) {
                     loggingPort.debug(
                         TAG,
                         "Local barge-in detected at mic level ${"%.3f".format(micLevel)}",
@@ -331,7 +328,7 @@ class LiveVoiceCoordinator
                         // Tail playback can still be draining while UI is Listening; keep counting
                         // consecutive loud frames so local barge-in can stop buffered audio.
                         if (!playbackStarted) {
-                            bargeInHighEnergyFrameCount = 0
+                            pcmRmsAnalyzer.resetHighEnergyCount()
                         }
                         if (mayUploadMic) {
                             RealtimeAudioCaptureGain.amplifyPcm16Le(frame, LISTENING_MIC_UPLOAD_GAIN)
@@ -360,34 +357,9 @@ class LiveVoiceCoordinator
             responseCompleteAwaitingTranscript = false
             userBargeInActive = false
             suppressAssistantOutput = false
-            bargeInHighEnergyFrameCount = 0
-            assistantPlaybackBaselineRms = 0f
+            pcmRmsAnalyzer.resetBargeInState()
             assistantCaption = ""
             resetAssistantAudioVisualization()
-        }
-
-        private fun updateAssistantPlaybackBaseline(micLevel: Float) {
-            assistantPlaybackBaselineRms =
-                assistantPlaybackBaselineRms * BASELINE_EMA_RETAIN + micLevel * BASELINE_EMA_ADOPT
-        }
-
-        private fun detectLocalBargeIn(micLevel: Float): Boolean {
-            if (userBargeInActive) return false
-            val threshold = bargeInEnergyThreshold()
-            if (micLevel >= threshold) {
-                bargeInHighEnergyFrameCount += 1
-            } else {
-                bargeInHighEnergyFrameCount = 0
-            }
-            return bargeInHighEnergyFrameCount >= BARGE_IN_CONSECUTIVE_FRAMES
-        }
-
-        private fun bargeInEnergyThreshold(): Float {
-            if (!shouldUseFullDuplexCapture()) return BARGE_IN_RMS_THRESHOLD
-            return maxOf(
-                MIN_BARGE_IN_RMS_THRESHOLD,
-                assistantPlaybackBaselineRms + BARGE_IN_BASELINE_MARGIN,
-            )
         }
 
         private suspend fun interruptAssistantOutput(persistPartialTurn: Boolean) {
@@ -437,8 +409,7 @@ class LiveVoiceCoordinator
             streamingAudioPlaybackUseCase.stop()
             playerInitialized = false
             playbackStarted = false
-            bargeInHighEnergyFrameCount = 0
-            assistantPlaybackBaselineRms = 0f
+            pcmRmsAnalyzer.resetBargeInState()
             _state.value =
                 LiveVoiceUiState.Listening(
                     userCaption = userCaption,
@@ -456,8 +427,7 @@ class LiveVoiceCoordinator
             }
             if (!userBargeInActive) {
                 suppressAssistantOutput = false
-                bargeInHighEnergyFrameCount = 0
-                assistantPlaybackBaselineRms = 0f
+                pcmRmsAnalyzer.resetBargeInState()
             }
             _state.value =
                 LiveVoiceUiState.Listening(
@@ -473,15 +443,8 @@ class LiveVoiceCoordinator
         private val assistantAudioLevelSamples = ArrayDeque<Float>()
 
         private fun enqueueAssistantAudioLevelSamples(pcm16: ByteArray) {
-            var offset = 0
-            while (offset < pcm16.size) {
-                val endByte = min(offset + ASSISTANT_LEVEL_WINDOW_BYTES, pcm16.size)
-                if (endByte - offset >= 2) {
-                    assistantAudioLevelSamples.addLast(computePcmLevelRange(pcm16, offset, endByte))
-                }
-                offset += ASSISTANT_LEVEL_WINDOW_BYTES
-            }
-            while (assistantAudioLevelSamples.size > ASSISTANT_LEVEL_SAMPLE_QUEUE_MAX) {
+            pcmRmsAnalyzer.windowLevels(pcm16).forEach { assistantAudioLevelSamples.addLast(it) }
+            while (assistantAudioLevelSamples.size > PcmRmsAnalyzer.LEVEL_SAMPLE_QUEUE_MAX) {
                 assistantAudioLevelSamples.removeFirst()
             }
         }
@@ -492,7 +455,7 @@ class LiveVoiceCoordinator
                 if (nextSample != null) {
                     nextSample
                 } else {
-                    latestAssistantAudioLevel * ASSISTANT_AUDIO_LEVEL_DECAY
+                    pcmRmsAnalyzer.decayedLevel(latestAssistantAudioLevel)
                 }
         }
 
@@ -546,8 +509,7 @@ class LiveVoiceCoordinator
             isEchoCancellationActive = false
             userBargeInActive = false
             suppressAssistantOutput = false
-            bargeInHighEnergyFrameCount = 0
-            assistantPlaybackBaselineRms = 0f
+            pcmRmsAnalyzer.resetBargeInState()
             isAssistantResponseActive = false
             turnPersisted = false
             assistantTranscriptFinalized = false
@@ -842,8 +804,7 @@ class LiveVoiceCoordinator
                 userBargeInActive = false
                 suppressAssistantOutput = false
                 assistantResponseCancelled = false
-                bargeInHighEnergyFrameCount = 0
-                assistantPlaybackBaselineRms = 0f
+                pcmRmsAnalyzer.resetBargeInState()
                 transitionToListeningAfterAssistant()
             }
 
@@ -880,44 +841,8 @@ class LiveVoiceCoordinator
                 """{"error":"outbound_tool_blocked","reason":"User declined outbound network request after private vault access."}"""
             private const val CAPTURE_SAMPLE_RATE_OPENAI_HZ = 24_000
             private const val CAPTURE_SAMPLE_RATE_GOOGLE_HZ = 16_000
-            private const val PCM16_SAMPLE_MAX = 32_767
-            private const val PCM16_UNSIGNED_RANGE = 65_536
-            private const val PCM16_NORMALIZATION_SCALE = 32_768f
             private const val LISTENING_MIC_UPLOAD_GAIN = 1.75f
             private const val ASSISTANT_MIC_UPLOAD_GAIN = 1f
-            private const val BARGE_IN_RMS_THRESHOLD = 0.015f
-            private const val MIN_BARGE_IN_RMS_THRESHOLD = 0.012f
-            private const val BARGE_IN_BASELINE_MARGIN = 0.01f
-            private const val BARGE_IN_CONSECUTIVE_FRAMES = 3
-            private const val BASELINE_EMA_RETAIN = 0.95f
-            private const val BASELINE_EMA_ADOPT = 0.05f
-            private const val ASSISTANT_LEVEL_WINDOW_BYTES = 960
-            private const val ASSISTANT_LEVEL_SAMPLE_QUEUE_MAX = 96
-            private const val ASSISTANT_AUDIO_LEVEL_DECAY = 0.82f
-
-            private fun computePcmLevel(frame: ByteArray): Float = computePcmLevelRange(frame, 0, frame.size)
-
-            private fun computePcmLevelRange(
-                frame: ByteArray,
-                startByte: Int,
-                endByte: Int,
-            ): Float {
-                if (endByte - startByte < 2) return 0f
-                var sum = 0.0
-                var index = startByte
-                while (index < endByte - 1) {
-                    val low = frame[index].toInt() and 0xFF
-                    val high = frame[index + 1].toInt() and 0xFF
-                    val sample = (high shl 8) or low
-                    val signed = if (sample > PCM16_SAMPLE_MAX) sample - PCM16_UNSIGNED_RANGE else sample
-                    sum += signed.toDouble() * signed.toDouble()
-                    index += 2
-                }
-                val sampleCount = (endByte - startByte) / 2
-                if (sampleCount == 0) return 0f
-                val rms = sqrt(sum / sampleCount).toFloat() / PCM16_NORMALIZATION_SCALE
-                return rms.coerceIn(0f, 1f)
-            }
 
             private fun captureRateForProvider(provider: ApiProvider): Int =
                 when (provider) {
