@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.profile.ConversationRecord
 import com.browntowndev.enclave.domain.model.profile.MessageRole
 import com.browntowndev.enclave.domain.model.profile.ParseHealthReport
 import com.browntowndev.enclave.application.port.profile.ConversationExportParser
+import com.browntowndev.enclave.core.infrastructure.data.util.stringOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -151,7 +152,7 @@ class XaiExportParser
 private fun JsonObject.xaiString(key: String): String? =
     when (val el = this[key]) {
         null -> null
-        is JsonPrimitive -> el.contentOrNull
+        is JsonPrimitive -> stringOrNull(key)
         is JsonArray ->
             el
                 .filterIsInstance<JsonObject>()
@@ -183,13 +184,6 @@ private fun String.toXaiRole(): MessageRole =
         "system" -> MessageRole.SYSTEM
         else -> MessageRole.UNKNOWN
     }
-
-private fun String.parseIso8601Ms(): Long? =
-    runCatching {
-        java.time.Instant
-            .parse(this)
-            .toEpochMilli()
-    }.getOrNull()
 
 /**
  * Streams a top-level JSON array, yielding one complete object string per [nextObject] call.

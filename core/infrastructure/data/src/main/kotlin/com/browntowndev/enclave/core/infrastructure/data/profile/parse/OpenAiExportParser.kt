@@ -189,7 +189,6 @@ class OpenAiExportParser
             )
     }
 
-
 private fun JsonObject.doubleOrNull(key: String): Double? = (this[key] as? JsonPrimitive)?.doubleOrNull
 
 private fun String.toMessageRole() =

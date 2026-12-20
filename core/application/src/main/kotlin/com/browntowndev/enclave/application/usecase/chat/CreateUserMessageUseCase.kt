@@ -29,10 +29,6 @@ import javax.inject.Inject
  * @param messageRepository Handles message persistence
  * @param chatRepository Handles chat persistence
  */
-private object CreateUserMessageConstants {
-    val whitespaceRegex = SharedTextPatterns.WHITESPACE_REGEX
-}
-
 open class CreateUserMessageUseCase
     @Inject
     constructor(
@@ -110,7 +106,7 @@ open class CreateUserMessageUseCase
                 return "New Chat"
             }
 
-            val words = content.split(CreateUserMessageConstants.whitespaceRegex)
+            val words = content.split(SharedTextPatterns.WHITESPACE_REGEX)
 
             // If we have words, take up to 5
             if (words.isNotEmpty()) {

@@ -136,17 +136,9 @@ class GenericFallbackParser
         }
     }
 
-
 private fun String.toGenericRole() =
     when (lowercase()) {
         "user", "human", "person" -> MessageRole.USER
         "assistant", "ai", "bot", "model", "system" -> MessageRole.ASSISTANT
         else -> MessageRole.UNKNOWN
     }
-
-private fun String.parseIso8601Ms(): Long? =
-    runCatching {
-        java.time.Instant
-            .parse(this)
-            .toEpochMilli()
-    }.getOrNull()

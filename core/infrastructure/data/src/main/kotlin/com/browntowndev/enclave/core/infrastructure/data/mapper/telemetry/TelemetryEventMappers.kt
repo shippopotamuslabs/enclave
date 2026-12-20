@@ -261,7 +261,6 @@ private fun decodeProviderMetric(payloadJson: String): ProviderMetric {
 
 private fun JsonObject.string(key: String): String = get(key)?.jsonPrimitive?.contentOrNull.orEmpty()
 
-
 private fun JsonObject.long(key: String): Long = get(key)?.jsonPrimitive?.content?.toLong() ?: 0L
 
 private fun JsonObject.intOrNull(key: String): Int? = get(key)?.jsonPrimitive?.content?.toIntOrNull()

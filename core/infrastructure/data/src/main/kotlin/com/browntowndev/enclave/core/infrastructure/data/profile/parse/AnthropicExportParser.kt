@@ -153,7 +153,6 @@ class AnthropicExportParser
             )
     }
 
-
 private fun String.anthropicToRole() =
     when (lowercase()) {
         "human" -> MessageRole.USER
@@ -161,10 +160,3 @@ private fun String.anthropicToRole() =
         "assistant" -> MessageRole.ASSISTANT
         else -> MessageRole.UNKNOWN
     }
-
-private fun String.parseIso8601Ms(): Long? =
-    runCatching {
-        java.time.Instant
-            .parse(this)
-            .toEpochMilli()
-    }.getOrNull()
