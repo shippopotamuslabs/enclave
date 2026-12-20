@@ -10,6 +10,7 @@ import com.browntowndev.enclave.core.ui.cac.CacWorkingDiffLoadUi
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
+import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -60,7 +61,7 @@ class CacWorkingDiffViewModelTest {
     fun daemonError_isFailedAndNeverClean() =
         runTest {
             seedBinding(CacWorkingDiffFixtures.CLEAN_CHAT_ID, CacWorkingDiffFixtures.CLEAN_SESSION_ID)
-            port.failWith = CacConnectionDiagnostic.UNAUTHORIZED
+            port.failure = CacWorkingDiffResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED)
             viewModel.load(CacWorkingDiffFixtures.CLEAN_CHAT_ID)
             advanceUntilIdle()
             assertEquals(
@@ -73,7 +74,7 @@ class CacWorkingDiffViewModelTest {
     fun workspaceUnavailable_isFailedAndNeverClean() =
         runTest {
             seedBinding(CacWorkingDiffFixtures.CLEAN_CHAT_ID, CacWorkingDiffFixtures.CLEAN_SESSION_ID)
-            port.workspaceUnavailable = true
+            port.failure = CacWorkingDiffResult.WorkspaceUnavailable
             viewModel.load(CacWorkingDiffFixtures.CLEAN_CHAT_ID)
             advanceUntilIdle()
             assertEquals(
