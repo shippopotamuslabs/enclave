@@ -17,3 +17,11 @@ sealed interface GitHubPrLoadUi<out T> {
         val value: T,
     ) : GitHubPrLoadUi<T>
 }
+
+/** Treats Ready(emptyList()) as Empty so list surfaces have one empty representation. */
+internal fun <T> GitHubPrLoadUi<List<T>>.readyOrEmpty(): GitHubPrLoadUi<List<T>> =
+    if (this is GitHubPrLoadUi.Ready && value.isEmpty()) {
+        GitHubPrLoadUi.Empty
+    } else {
+        this
+    }
