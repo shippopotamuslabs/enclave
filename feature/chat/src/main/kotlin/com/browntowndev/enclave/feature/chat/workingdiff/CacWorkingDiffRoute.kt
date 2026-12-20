@@ -14,6 +14,8 @@ import com.browntowndev.enclave.core.ui.cac.CacWorkingDiffScreen
 import com.browntowndev.enclave.core.ui.cac.GitHubPrDiffCopy
 import com.browntowndev.enclave.core.ui.cac.GitHubPrFileListCopy
 import com.browntowndev.enclave.core.ui.cac.GitHubPrFileStatusUi
+import com.browntowndev.enclave.feature.chat.CacAccessGate
+import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.R
 
 /** Hosts the pre-PR working-diff screen for the active chat's CAC session. */
@@ -24,25 +26,34 @@ fun CacWorkingDiffRoute(
     viewModel: CacWorkingDiffViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    LaunchedEffect(chatId) {
-        viewModel.load(chatId)
+    LaunchedEffect(uiState.signedOut) {
+        if (uiState.signedOut) onNavigateBack()
     }
-    val copy = workingDiffCopy()
-    val screenState =
-        when (val state = uiState) {
-            CacWorkingDiffScreenState.Loading -> CacWorkingDiffLoadUi.Loading
-            is CacWorkingDiffScreenState.Loaded -> state.load
-            is CacWorkingDiffScreenState.Failed -> CacWorkingDiffLoadUi.Failed(failureMessage(state.reason))
-        }
-    CacWorkingDiffScreen(
-        state = screenState,
-        copy = copy,
-        actions =
-            CacWorkingDiffActions(
-                onToggleExpanded = viewModel::onToggleExpanded,
-            ),
-        onBackClick = onNavigateBack,
-    )
+    LaunchedEffect(chatId, uiState.access) {
+        if (uiState.access == CacAccessUi.Live) viewModel.load(chatId)
+    }
+    CacAccessGate(
+        access = uiState.access,
+        title = stringResource(R.string.cac_working_diff_title),
+        onBack = onNavigateBack,
+    ) {
+        val copy = workingDiffCopy()
+        val screenState =
+            when (val state = uiState.screen) {
+                CacWorkingDiffScreenState.Loading -> CacWorkingDiffLoadUi.Loading
+                is CacWorkingDiffScreenState.Loaded -> state.load
+                is CacWorkingDiffScreenState.Failed -> CacWorkingDiffLoadUi.Failed(failureMessage(state.reason))
+            }
+        CacWorkingDiffScreen(
+            state = screenState,
+            copy = copy,
+            actions =
+                CacWorkingDiffActions(
+                    onToggleExpanded = viewModel::onToggleExpanded,
+                ),
+            onBackClick = onNavigateBack,
+        )
+    }
 }
 
 @Composable

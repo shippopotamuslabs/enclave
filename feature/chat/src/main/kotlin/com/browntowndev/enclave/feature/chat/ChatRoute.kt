@@ -309,7 +309,7 @@ fun ChatRoute(
                     onSessionStopClick = viewModel::onCacSessionStopClick,
                     onSessionBannerDismiss = viewModel::onCacSessionBannerDismiss,
                     onWorkingDiffClick = {
-                        uiState.chatId?.let(onNavigateToWorkingDiff)
+                        viewModel.onCacWorkingDiffClick(uiState.chatId, onNavigateToWorkingDiff)
                     },
                     onChooserEnvironmentSelected = viewModel::onCacChooserEnvironmentSelected,
                     onChooserProjectChange = viewModel::onCacChooserProjectChange,

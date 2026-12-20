@@ -87,7 +87,7 @@
     <string name="cac_paywall_action">Subscribe</string>
     <string name="cac_paywall_cancel">Not now</string>
     <string name="workbench_title">Workbench</string>
-    <string name="workbench_access_loading">Checking access…</string>
+    <string name="cac_access_loading">Checking access…</string>
     <string name="workbench_overflow_item">Workbench</string>
     <string name="workbench_prompt_title">Environment ready for approval</string>
     <string name="workbench_prompt_body">I configured %1$s for %2$s. Review it in the workbench and approve it there.</string>

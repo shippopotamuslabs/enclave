@@ -4,12 +4,14 @@ import com.browntowndev.enclave.application.port.cac.CacWorkingDiffPort
 import com.browntowndev.enclave.core.testing.CacWorkingDiffFixtures
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
 import com.browntowndev.enclave.core.testing.FakeCacWorkingDiffPort
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiff
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffResult
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -18,7 +20,8 @@ class CacWorkingDiffUseCasesTest {
     private val port = FakeCacWorkingDiffPort()
     private val bindingStore = FakeCacChatBindingStorePort()
     private val fetchSession = FetchCacWorkingDiffUseCase(port)
-    private val fetchChat = FetchChatWorkingDiffUseCase(bindingStore, fetchSession)
+    private val entitlementPort = FakeEntitlementPort(EntitlementState.Entitled())
+    private val fetchChat = FetchChatWorkingDiffUseCase(bindingStore, fetchSession, entitlementPort)
 
     @Test
     fun `session fetch returns dirty clean and truncated fixtures`() =
@@ -87,6 +90,31 @@ class CacWorkingDiffUseCasesTest {
             assertEquals(
                 CacWorkingDiffResult.NoGitBaseline,
                 fetchSession(CacWorkingDiffFixtures.CLEAN_SESSION_ID),
+            )
+        }
+
+    @Test
+    fun `signed-out and unentitled chat fetches do not read the session`() =
+        runTest {
+            bindingStore.seed(
+                CacChatBinding(
+                    chatId = CacWorkingDiffFixtures.CHAT_ID,
+                    sessionId = CacWorkingDiffFixtures.SESSION_ID,
+                    daemonUrl = "https://daemon.example.com/mcp",
+                    environment = "stratum",
+                    project = "enclave",
+                    status = CacSessionStatus.RUNNING,
+                ),
+            )
+            entitlementPort.setEntitlementState(EntitlementState.SignedOut)
+            assertEquals(
+                CacWorkingDiffResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED),
+                fetchChat(CacWorkingDiffFixtures.CHAT_ID),
+            )
+            entitlementPort.setEntitlementState(EntitlementState.NotEntitled)
+            assertEquals(
+                CacWorkingDiffResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED),
+                fetchChat(CacWorkingDiffFixtures.CHAT_ID),
             )
         }
 

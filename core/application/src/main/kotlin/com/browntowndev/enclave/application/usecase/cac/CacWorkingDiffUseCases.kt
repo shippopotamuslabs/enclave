@@ -2,10 +2,13 @@ package com.browntowndev.enclave.application.usecase.cac
 
 import com.browntowndev.enclave.application.port.cac.CacChatBindingStorePort
 import com.browntowndev.enclave.application.port.cac.CacWorkingDiffPort
+import com.browntowndev.enclave.application.port.repository.EntitlementPort
+import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiff
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffResult
+import com.browntowndev.enclave.domain.model.cac.toCacAccess
 import com.browntowndev.enclave.domain.model.cac.toConnectionDiagnostic
 import javax.inject.Inject
 
@@ -33,13 +36,18 @@ class FetchChatWorkingDiffUseCase
     constructor(
         private val bindingStore: CacChatBindingStorePort,
         private val fetchWorkingDiff: FetchCacWorkingDiffUseCase,
+        private val entitlementPort: EntitlementPort,
     ) {
-        suspend operator fun invoke(chatId: String): CacWorkingDiffResult<CacWorkingDiff> =
-            when (val lookup = bindingStore.resolveChatSession(chatId)) {
+        suspend operator fun invoke(chatId: String): CacWorkingDiffResult<CacWorkingDiff> {
+            if (entitlementPort.entitlementState.value.toCacAccess() != CacAccess.Live) {
+                return CacWorkingDiffResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
+            }
+            return when (val lookup = bindingStore.resolveChatSession(chatId)) {
                 is ChatSessionResolution.Bound -> fetchWorkingDiff(lookup.sessionId)
                 ChatSessionResolution.InvalidInput -> CacWorkingDiffResult.InvalidInput
                 ChatSessionResolution.NotFound -> CacWorkingDiffResult.NotFound
             }
+        }
     }
 
 private suspend fun <T> runWorkingDiff(block: suspend () -> CacWorkingDiffResult<T>): CacWorkingDiffResult<T> =

@@ -40,8 +40,8 @@ import com.browntowndev.enclave.core.ui.cac.openGitHubUrl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
+import com.browntowndev.enclave.feature.chat.CacAccessGate
 import com.browntowndev.enclave.feature.chat.CacAccessUi
-import com.browntowndev.enclave.feature.chat.CacPaywallDialog
 import com.browntowndev.enclave.feature.chat.R
 
 /**
@@ -80,66 +80,45 @@ fun WorkbenchRoute(
         }
     }
 
-    if (uiState.access == CacAccessUi.Paywall) {
-        CacPaywallDialog(onDismiss = onNavigateBack)
-        return
-    }
-
-    if (uiState.access != CacAccessUi.Live) {
-        Scaffold(
-            topBar = {
-                EnclaveBackScreenHeader(
-                    title = stringResource(R.string.workbench_title),
-                    onBackClick = onNavigateBack,
-                )
+    CacAccessGate(
+        access = uiState.access,
+        title = stringResource(R.string.workbench_title),
+        onBack = onNavigateBack,
+    ) {
+        WorkbenchScreen(
+            uiState = uiState,
+            onNavigateBack = {
+                if (uiState.step is WorkbenchStepUi.Setup) {
+                    onNavigateBack()
+                } else {
+                    viewModel.onBackToSetup()
+                }
             },
-        ) { innerPadding ->
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .padding(ShippopotamusSpacing.s16),
-            ) {
-                Text(text = stringResource(R.string.workbench_access_loading))
-            }
-        }
-        return
+            repoPickerActions =
+                GitHubRepoPickerActions(
+                    onRepositorySelected = viewModel::onRepositorySelected,
+                    onRetry = viewModel::loadRepositories,
+                    onConnect = {
+                        viewModel.onConnectGitHub { url ->
+                            openGitHubUrl(context, url) { }
+                        }
+                    },
+                    onOpenInstallations = { openGitHubUrl(context, GITHUB_INSTALLATIONS_URL) },
+                ),
+            onSetupWithAgent = viewModel::onSetupWithAgent,
+            onManualConfigure = viewModel::onManualConfigure,
+            formActions =
+                CacEnvironmentSetupFormActions(
+                    onNameChange = viewModel::onNameChange,
+                    onSetupScriptChange = viewModel::onSetupScriptChange,
+                    onComputeOptionSelected = viewModel::onComputeOptionSelected,
+                    onCustomVcpuChange = viewModel::onCustomVcpuChange,
+                    onCustomRamGbChange = viewModel::onCustomRamGbChange,
+                    onSave = viewModel::onSave,
+                ),
+            onApprove = viewModel::onApprove,
+        )
     }
-
-    WorkbenchScreen(
-        uiState = uiState,
-        onNavigateBack = {
-            if (uiState.step is WorkbenchStepUi.Setup) {
-                onNavigateBack()
-            } else {
-                viewModel.onBackToSetup()
-            }
-        },
-        repoPickerActions =
-            GitHubRepoPickerActions(
-                onRepositorySelected = viewModel::onRepositorySelected,
-                onRetry = viewModel::loadRepositories,
-                onConnect = {
-                    viewModel.onConnectGitHub { url ->
-                        openGitHubUrl(context, url) { }
-                    }
-                },
-                onOpenInstallations = { openGitHubUrl(context, GITHUB_INSTALLATIONS_URL) },
-            ),
-        onSetupWithAgent = viewModel::onSetupWithAgent,
-        onManualConfigure = viewModel::onManualConfigure,
-        formActions =
-            CacEnvironmentSetupFormActions(
-                onNameChange = viewModel::onNameChange,
-                onSetupScriptChange = viewModel::onSetupScriptChange,
-                onComputeOptionSelected = viewModel::onComputeOptionSelected,
-                onCustomVcpuChange = viewModel::onCustomVcpuChange,
-                onCustomRamGbChange = viewModel::onCustomRamGbChange,
-                onSave = viewModel::onSave,
-            ),
-        onApprove = viewModel::onApprove,
-    )
 }
 
 @Composable
