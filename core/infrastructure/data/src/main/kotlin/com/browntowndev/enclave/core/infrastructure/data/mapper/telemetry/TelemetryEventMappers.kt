@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry
 
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
+import com.browntowndev.enclave.core.infrastructure.data.util.stringOrNull
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -9,6 +10,7 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
+import java.math.BigDecimal
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -16,7 +18,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import java.math.BigDecimal
 
 private const val EVENT_INFERENCE_OUTCOME = "INFERENCE_OUTCOME"
 private const val EVENT_TOOL_OUTCOME = "TOOL_OUTCOME"
@@ -260,7 +261,6 @@ private fun decodeProviderMetric(payloadJson: String): ProviderMetric {
 
 private fun JsonObject.string(key: String): String = get(key)?.jsonPrimitive?.contentOrNull.orEmpty()
 
-private fun JsonObject.stringOrNull(key: String): String? = get(key)?.jsonPrimitive?.contentOrNull
 
 private fun JsonObject.long(key: String): Long = get(key)?.jsonPrimitive?.content?.toLong() ?: 0L
 

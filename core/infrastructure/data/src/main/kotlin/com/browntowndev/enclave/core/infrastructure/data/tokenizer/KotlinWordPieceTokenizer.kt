@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.tokenizer
 
+import com.browntowndev.enclave.domain.util.SharedTextPatterns
 import java.io.File
 import java.text.Normalizer
 
@@ -29,7 +30,7 @@ class KotlinWordPieceTokenizer(
         val cleanText = cleanText(text)
         val tokens = mutableListOf<String>()
 
-        for (word in cleanText.split(Regex("\\s+"))) {
+        for (word in cleanText.split(SharedTextPatterns.WHITESPACE_REGEX)) {
             if (word.isEmpty()) continue
 
             var start = 0

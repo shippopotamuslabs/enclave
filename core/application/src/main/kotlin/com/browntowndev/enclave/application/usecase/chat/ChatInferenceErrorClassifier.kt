@@ -38,12 +38,15 @@ object ChatInferenceErrorClassifier {
         Regex("""(?i)model api unavailable:\s*(.+?)(?:\s*\(attempts=\d+\))?$""")
     private val GUARDRAIL_RETRY_EXHAUSTED =
         Regex("""(?i)guardrail exceeded:\s*model_api_retries_exhausted:\s*(.+)$""")
+    // Pattern order is this classifier's own (ENC-791): status= first, then
+    // the shared HTTP and bare-prefix patterns, then code[=:] with a word
+    // boundary. ModelTurnFailureClassifier orders its list differently.
     private val HTTP_STATUS_PATTERNS =
         listOf(
             Regex("""(?i)\bstatus=(\d{3})\b"""),
-            Regex("""(?i)\bHTTP\s+(\d{3})\b"""),
+            ModelApiTransportHeuristics.HTTP_STATUS_WORD_REGEX,
             Regex("""(?i)\bcode[=:]\s*(\d{3})\b"""),
-            Regex("""\b(\d{3}):\s"""),
+            ModelApiTransportHeuristics.BARE_STATUS_PREFIX_REGEX,
         )
     private val BODY_MESSAGE = Regex("""(?i)message=([^,}]+)""")
 
@@ -385,14 +388,7 @@ object ChatInferenceErrorClassifier {
         }
 
     private fun extractHttpStatus(message: String): Int? =
-        HTTP_STATUS_PATTERNS.firstNotNullOfOrNull { pattern ->
-            pattern
-                .find(message)
-                ?.groupValues
-                ?.getOrNull(1)
-                ?.toIntOrNull()
-                ?.takeIf { it in ModelApiTransportHeuristics.HTTP_STATUS_MIN..ModelApiTransportHeuristics.HTTP_STATUS_MAX }
-        }
+        ModelApiTransportHeuristics.extractHttpStatus(message, HTTP_STATUS_PATTERNS)
 
     private fun extractProviderDetail(
         message: String,

@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.inference
 
 import com.browntowndev.enclave.domain.model.inference.XSearchParams
+import com.browntowndev.enclave.domain.util.SharedTextPatterns
 
 data class DeriveXSearchParamsResult(
     val params: XSearchParams?,
@@ -185,7 +186,7 @@ class DeriveXSearchParamsFromPromptUseCase {
         )
 
     operator fun invoke(prompt: String): DeriveXSearchParamsResult {
-        val wordCount = prompt.split(Regex("\\s+")).filter { it.isNotEmpty() }.size
+        val wordCount = prompt.split(SharedTextPatterns.WHITESPACE_REGEX).filter { it.isNotEmpty() }.size
         val phraseRegex = "\"([^\"]+)\"".toRegex()
         val hashtagRegex = "#([a-zA-Z0-9_]+)".toRegex()
         val mentionRegex = "@([a-zA-Z0-9_]+)".toRegex()
@@ -229,13 +230,13 @@ class DeriveXSearchParamsFromPromptUseCase {
                 .replace(phraseRegex, " ")
                 .replace(hashtagRegex, " ")
                 .replace(mentionRegex, " ")
-                .replace(Regex("https?://\\S+"), " ")
+                .replace(SharedTextPatterns.URL_REGEX, " ")
 
         // Strip punctuation and split into lowercase tokens
-        val cleanedText = remainingText.replace(Regex("[^a-zA-Z0-9\\s]"), " ")
+        val cleanedText = remainingText.replace(SharedTextPatterns.NON_ALPHANUMERIC_OR_WHITESPACE_REGEX, " ")
         val tokens =
             cleanedText
-                .split(Regex("\\s+"))
+                .split(SharedTextPatterns.WHITESPACE_REGEX)
                 .map { it.trim().lowercase() }
                 .filter { it.isNotEmpty() }
 

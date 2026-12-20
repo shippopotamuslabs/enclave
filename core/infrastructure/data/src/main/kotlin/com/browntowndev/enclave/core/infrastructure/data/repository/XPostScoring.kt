@@ -1,10 +1,11 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import com.browntowndev.enclave.domain.util.SharedTextPatterns
 import java.time.Duration
 import java.time.Instant
+import kotlin.math.ln1p as log1p
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.ln1p as log1p
 
 internal object XPostScoring {
     // Engagement weights
@@ -33,9 +34,9 @@ internal object XPostScoring {
     private const val MIN_ENGAGEMENT_SCORE = 0.05
 
     fun normalizeText(text: String): String {
-        var cleaned = text.replace(Regex("https?://\\S+"), "")
-        cleaned = cleaned.replace(Regex("[^a-zA-Z0-9\\s]"), "")
-        return cleaned.replace(Regex("\\s+"), " ").trim().lowercase()
+        var cleaned = text.replace(SharedTextPatterns.URL_REGEX, "")
+        cleaned = cleaned.replace(SharedTextPatterns.NON_ALPHANUMERIC_OR_WHITESPACE_REGEX, "")
+        return cleaned.replace(SharedTextPatterns.WHITESPACE_REGEX, " ").trim().lowercase()
     }
 
     fun calculateEngagementScore(metrics: XPublicMetrics?): Double {
@@ -57,11 +58,11 @@ internal object XPostScoring {
         metrics: XPublicMetrics?,
         engagementScore: Double,
     ): Boolean {
-        val hashtagsCount = text.split(Regex("\\s+")).count { it.startsWith("#") }
+        val hashtagsCount = text.split(SharedTextPatterns.WHITESPACE_REGEX).count { it.startsWith("#") }
         if (hashtagsCount > MAX_HASHTAGS) return true
 
         val cashtagsCount =
-            text.split(Regex("\\s+")).count { it.startsWith("$") && it.length > 1 && it[1].isLetter() }
+            text.split(SharedTextPatterns.WHITESPACE_REGEX).count { it.startsWith("$") && it.length > 1 && it[1].isLetter() }
         if (cashtagsCount > MAX_CASHTAGS) return true
 
         val containsSpamPhrase =

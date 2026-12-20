@@ -21,6 +21,34 @@ object ModelApiTransportHeuristics {
     private const val HTTP_CLIENT_ERROR_MIN = HTTP_BAD_REQUEST
     private const val HTTP_CLIENT_ERROR_MAX = 499
 
+    /** Shared `HTTP 429`-style status pattern (ENC-791). */
+    val HTTP_STATUS_WORD_REGEX: Regex = Regex("""(?i)\bHTTP\s+(\d{3})\b""")
+
+    /** Shared bare `429: `-prefix status pattern (ENC-791). */
+    val BARE_STATUS_PREFIX_REGEX: Regex = Regex("""\b(\d{3}):\s""")
+
+    /**
+     * First HTTP status captured by [patterns], in the caller's order, that
+     * falls in [HTTP_STATUS_MIN]..[HTTP_STATUS_MAX]; null when no pattern
+     * captures an in-range code (ENC-791). The pattern list stays with each
+     * caller: the chat classifier and the model-turn classifier order their
+     * patterns differently and do not accept the same forms (the chat
+     * classifier also accepts `status=`, and its `code[=:]` pattern carries a
+     * word boundary the model-turn one lacks).
+     */
+    fun extractHttpStatus(
+        message: String,
+        patterns: List<Regex>,
+    ): Int? =
+        patterns.firstNotNullOfOrNull { pattern ->
+            pattern
+                .find(message)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.toIntOrNull()
+                ?.takeIf { it in HTTP_STATUS_MIN..HTTP_STATUS_MAX }
+        }
+
     fun isRecoverableStreamTermination(message: String?): Boolean {
         val normalized = message?.lowercase() ?: return false
         return isTransientTransportMessage(normalized)

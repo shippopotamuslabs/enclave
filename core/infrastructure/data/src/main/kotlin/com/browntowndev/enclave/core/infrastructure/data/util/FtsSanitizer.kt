@@ -1,8 +1,10 @@
 package com.browntowndev.enclave.core.infrastructure.data.util
 
+import com.browntowndev.enclave.domain.util.SharedTextPatterns
+
 private object FtsConstants {
     val invalidCharsRegex = Regex("""[^\p{L}\p{N}\p{M}\s_]""")
-    val multipleSpacesRegex = Regex("""\s+""")
+    val multipleSpacesRegex = SharedTextPatterns.WHITESPACE_REGEX
     val reservedKeywords = setOf("AND", "OR", "NOT", "NEAR")
 }
 

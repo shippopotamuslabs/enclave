@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.telemetry
 
+import com.browntowndev.enclave.domain.util.SharedTextPatterns
 import com.openai.models.chat.completions.ChatCompletionAssistantMessageParam
 import com.openai.models.chat.completions.ChatCompletionMessageParam
 import com.openai.models.chat.completions.ChatCompletionSystemMessageParam
@@ -161,7 +162,7 @@ internal object PromptCachePrefixDiagnostics {
         )
     }
 
-    fun sanitizeForLog(text: String): String = text.replace(Regex("\\s+"), " ").trim()
+    fun sanitizeForLog(text: String): String = text.replace(SharedTextPatterns.WHITESPACE_REGEX, " ").trim()
 
     fun formatWireHead(messages: List<ChatCompletionMessageParam>, maxMessages: Int = 4): String =
         messages

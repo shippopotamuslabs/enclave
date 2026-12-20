@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.profile
 
 import com.browntowndev.enclave.domain.model.profile.ConversationScoringPolicy
+import com.browntowndev.enclave.domain.util.SharedTextPatterns
 import kotlin.math.max
 import kotlin.math.min
 
@@ -134,7 +135,7 @@ object ConversationScorer {
 
     // endregion
 
-    private val WHITESPACE_RE = Regex("\\s+")
+    private val WHITESPACE_RE = SharedTextPatterns.WHITESPACE_REGEX
     private val CODE_FENCE_RE = Regex("```[\\s\\S]*?```|`[^`]+`|\\{[\\s\\S]{20,}?\\}")
     private val FIRST_PERSON_WORDS = setOf("i", "me", "my", "myself", "i'm", "i've", "i'd", "i'll")
 }
