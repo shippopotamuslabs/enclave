@@ -445,7 +445,7 @@ class LiveVoiceCoordinator
 
         private fun enqueueAssistantAudioLevelSamples(pcm16: ByteArray) {
             PcmRms.windowLevels(pcm16).forEach { assistantAudioLevelSamples.addLast(it) }
-            while (assistantAudioLevelSamples.size > PcmRms.LEVEL_SAMPLE_QUEUE_MAX) {
+            while (assistantAudioLevelSamples.size > ASSISTANT_LEVEL_SAMPLE_QUEUE_MAX) {
                 assistantAudioLevelSamples.removeFirst()
             }
         }
@@ -844,6 +844,7 @@ class LiveVoiceCoordinator
             private const val CAPTURE_SAMPLE_RATE_GOOGLE_HZ = 16_000
             private const val LISTENING_MIC_UPLOAD_GAIN = 1.75f
             private const val ASSISTANT_MIC_UPLOAD_GAIN = 1f
+            private const val ASSISTANT_LEVEL_SAMPLE_QUEUE_MAX = 96
 
             private fun captureRateForProvider(provider: ApiProvider): Int =
                 when (provider) {

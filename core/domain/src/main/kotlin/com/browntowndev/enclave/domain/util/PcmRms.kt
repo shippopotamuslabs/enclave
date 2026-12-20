@@ -9,8 +9,6 @@ import kotlin.math.sqrt
  * Stateful barge-in detection lives in [BargeInDetector].
  */
 object PcmRms {
-    const val LEVEL_SAMPLE_QUEUE_MAX = 96
-
     internal const val LEVEL_WINDOW_BYTES = 960
 
     private const val ASSISTANT_AUDIO_LEVEL_DECAY = 0.82f
