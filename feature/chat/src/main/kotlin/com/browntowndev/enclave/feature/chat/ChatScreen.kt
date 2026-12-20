@@ -152,6 +152,7 @@ fun ChatScreen(
                                 banner = uiState.cacSession.banner,
                                 onStopClick = cacSessionActions.onSessionStopClick,
                                 onDismiss = cacSessionActions.onSessionBannerDismiss,
+                                onDiffClick = cacSessionActions.onWorkingDiffClick,
                             )
                             InputBar(
                                 modifier = Modifier.fillMaxWidth(),

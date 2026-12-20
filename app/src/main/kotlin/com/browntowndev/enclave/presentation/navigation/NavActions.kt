@@ -15,6 +15,7 @@ data class ChatNavActions(
     val onNavigateToSettings: () -> Unit = {},
     val onNavigateToWorkbench: () -> Unit = {},
     val onNavigateToWorkbenchReview: (String) -> Unit = {},
+    val onNavigateToWorkingDiff: (String) -> Unit = {},
 )
 
 data class HistoryNavActions(
