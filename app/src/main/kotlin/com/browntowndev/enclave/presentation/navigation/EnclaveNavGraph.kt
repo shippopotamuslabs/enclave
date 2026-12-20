@@ -51,6 +51,11 @@ fun EnclaveNavGraph(
                     ),
                 )
             },
+            onNavigateToWorkingDiff = { chatId ->
+                navController.navigate(
+                    Routes.WORKING_DIFF.replace("{${ChatNavArgs.CHAT_ID}}", android.net.Uri.encode(chatId)),
+                )
+            },
         )
 
     val historyActions =
@@ -146,6 +151,9 @@ fun EnclaveNavGraph(
                     popUpTo(Routes.WORKBENCH_WITH_ARGS) { inclusive = true }
                 }
             },
+        )
+        workingDiffGraph(
+            onNavigateBack = { navController.popBackStack() },
         )
         settingsNavGraph(navController)
         profileBuilderNavGraph(navController)

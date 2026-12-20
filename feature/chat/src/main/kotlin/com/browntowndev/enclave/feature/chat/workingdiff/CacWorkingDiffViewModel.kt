@@ -1,0 +1,149 @@
+package com.browntowndev.enclave.feature.chat.workingdiff
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.browntowndev.enclave.application.usecase.cac.FetchChatWorkingDiffUseCase
+import com.browntowndev.enclave.core.ui.cac.CacWorkingDiffLoadUi
+import com.browntowndev.enclave.core.ui.cac.toLoadUi
+import com.browntowndev.enclave.domain.model.cac.CacWorkingDiff
+import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffResult
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/** Loads the chat's CAC working diff and keeps expand state (ENC-1070). */
+@HiltViewModel
+class CacWorkingDiffViewModel
+    @Inject
+    constructor(
+        private val fetchChatWorkingDiff: FetchChatWorkingDiffUseCase,
+    ) : ViewModel() {
+        private val session = MutableStateFlow<WorkingDiffSession>(WorkingDiffSession.Loading())
+        private val _uiState = MutableStateFlow<CacWorkingDiffScreenState>(CacWorkingDiffScreenState.Loading)
+        val uiState: StateFlow<CacWorkingDiffScreenState> = _uiState.asStateFlow()
+
+        private var loadJob: Job? = null
+
+        fun load(chatId: String?) {
+            val normalized = chatId?.trim().orEmpty()
+            if (normalized.isEmpty()) {
+                loadJob?.cancel()
+                publish(WorkingDiffSession.Failed(CacWorkingDiffFailureUi.MissingChat))
+                return
+            }
+            val current = session.value
+            if (normalized == current.chatId && current !is WorkingDiffSession.Failed) {
+                return
+            }
+            loadJob?.cancel()
+            publish(WorkingDiffSession.Loading(normalized))
+            loadJob =
+                viewModelScope.launch {
+                    when (val result = fetchChatWorkingDiff(normalized)) {
+                        is CacWorkingDiffResult.Success -> publishLoaded(normalized, result.value)
+                        CacWorkingDiffResult.InvalidInput ->
+                            fail(normalized, CacWorkingDiffFailureUi.MissingChat)
+                        CacWorkingDiffResult.NotFound ->
+                            fail(normalized, CacWorkingDiffFailureUi.UnknownSession)
+                        CacWorkingDiffResult.WorkspaceUnavailable ->
+                            fail(normalized, CacWorkingDiffFailureUi.WorkspaceUnavailable)
+                        CacWorkingDiffResult.NoGitBaseline ->
+                            fail(normalized, CacWorkingDiffFailureUi.NoGitBaseline)
+                        is CacWorkingDiffResult.Failure ->
+                            fail(normalized, CacWorkingDiffFailureUi.DaemonError)
+                    }
+                }
+        }
+
+        fun onToggleExpanded(path: String) {
+            session.update { current ->
+                val loaded = current as? WorkingDiffSession.Loaded ?: return@update current
+                val expandedPaths =
+                    if (path in loaded.expandedPaths) {
+                        loaded.expandedPaths - path
+                    } else {
+                        loaded.expandedPaths + path
+                    }
+                loaded.copy(expandedPaths = expandedPaths)
+            }
+            _uiState.value = session.value.toScreenState()
+        }
+
+        private fun publishLoaded(
+            chatId: String,
+            diff: CacWorkingDiff,
+        ) {
+            if (session.value.chatId != chatId) return
+            publish(
+                WorkingDiffSession.Loaded(
+                    chatId = chatId,
+                    diff = diff,
+                    expandedPaths = diff.files.map { it.path }.toSet(),
+                ),
+            )
+        }
+
+        private fun fail(
+            chatId: String,
+            reason: CacWorkingDiffFailureUi,
+        ) {
+            if (session.value.chatId != chatId) return
+            publish(WorkingDiffSession.Failed(reason, chatId))
+        }
+
+        private fun publish(next: WorkingDiffSession) {
+            session.value = next
+            _uiState.value = next.toScreenState()
+        }
+    }
+
+private sealed interface WorkingDiffSession {
+    val chatId: String?
+
+    data class Loading(
+        override val chatId: String? = null,
+    ) : WorkingDiffSession
+
+    data class Loaded(
+        override val chatId: String,
+        val diff: CacWorkingDiff,
+        val expandedPaths: Set<String>,
+    ) : WorkingDiffSession
+
+    data class Failed(
+        val reason: CacWorkingDiffFailureUi,
+        override val chatId: String? = null,
+    ) : WorkingDiffSession
+
+    fun toScreenState(): CacWorkingDiffScreenState =
+        when (this) {
+            is Loading -> CacWorkingDiffScreenState.Loading
+            is Loaded -> CacWorkingDiffScreenState.Loaded(diff.toLoadUi(expandedPaths))
+            is Failed -> CacWorkingDiffScreenState.Failed(reason)
+        }
+}
+
+sealed interface CacWorkingDiffScreenState {
+    data object Loading : CacWorkingDiffScreenState
+
+    data class Loaded(
+        val load: CacWorkingDiffLoadUi,
+    ) : CacWorkingDiffScreenState
+
+    data class Failed(
+        val reason: CacWorkingDiffFailureUi,
+    ) : CacWorkingDiffScreenState
+}
+
+enum class CacWorkingDiffFailureUi {
+    MissingChat,
+    UnknownSession,
+    WorkspaceUnavailable,
+    NoGitBaseline,
+    DaemonError,
+}
