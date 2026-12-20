@@ -8,73 +8,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.testing.GitHubPrFixtures
-import com.browntowndev.enclave.core.ui.cac.GitHubPrCheckConclusionUi
-import com.browntowndev.enclave.core.ui.cac.GitHubPrCheckRunUi
-import com.browntowndev.enclave.core.ui.cac.GitHubPrCheckStatusUi
-import com.browntowndev.enclave.core.ui.cac.GitHubPrChecksCopy
-import com.browntowndev.enclave.core.ui.cac.GitHubPrChecksOverallUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrChecksSummary
 import com.browntowndev.enclave.core.ui.cac.GitHubPrHeader
-import com.browntowndev.enclave.core.ui.cac.GitHubPrHeaderCopy
-import com.browntowndev.enclave.core.ui.cac.GitHubPrLifecycleUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrLoadUi
 import com.browntowndev.enclave.core.ui.cac.toHeaderUi
 import com.browntowndev.enclave.core.ui.cac.toUi
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestState
-
-private val headerCopy =
-    GitHubPrHeaderCopy(
-        title = "Pull request",
-        loading = "Loading pull request",
-        empty = "No pull request for this session",
-        authorLine = { login -> "Opened by $login" },
-        identityLine = { slug, number -> "$slug #$number" },
-        branchLine = { head, base -> "$head into $base" },
-        stateLabel = { state ->
-            when (state) {
-                GitHubPrLifecycleUi.Open -> "Open"
-                GitHubPrLifecycleUi.Closed -> "Closed"
-                GitHubPrLifecycleUi.Merged -> "Merged"
-            }
-        },
-    )
-
-private val checksCopy =
-    GitHubPrChecksCopy(
-        title = "Checks",
-        loading = "Loading checks",
-        empty = "No checks reported",
-        overallLabel = { overall ->
-            when (overall) {
-                GitHubPrChecksOverallUi.None -> "No checks"
-                GitHubPrChecksOverallUi.Pending -> "Checks pending"
-                GitHubPrChecksOverallUi.Passing -> "Checks passing"
-                GitHubPrChecksOverallUi.Failing -> "Checks failing"
-            }
-        },
-        runLabel = { run -> "${run.name}: ${runStatus(run)}" },
-    )
-
-private fun runStatus(run: GitHubPrCheckRunUi): String =
-    when (run.status) {
-        GitHubPrCheckStatusUi.Queued -> "Queued"
-        GitHubPrCheckStatusUi.InProgress -> "In progress"
-        GitHubPrCheckStatusUi.Completed ->
-            when (run.conclusion) {
-                GitHubPrCheckConclusionUi.Success -> "Passed"
-                GitHubPrCheckConclusionUi.Failure -> "Failed"
-                GitHubPrCheckConclusionUi.Neutral -> "Neutral"
-                GitHubPrCheckConclusionUi.Cancelled -> "Cancelled"
-                GitHubPrCheckConclusionUi.Skipped -> "Skipped"
-                GitHubPrCheckConclusionUi.TimedOut -> "Timed out"
-                GitHubPrCheckConclusionUi.ActionRequired -> "Action required"
-                GitHubPrCheckConclusionUi.StartupFailure -> "Startup failed"
-                GitHubPrCheckConclusionUi.Stale -> "Stale"
-                null -> "Completed"
-            }
-    }
 
 @Composable
 private fun HeaderStates() {
