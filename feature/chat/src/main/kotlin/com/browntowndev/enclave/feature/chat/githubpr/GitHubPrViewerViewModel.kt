@@ -13,11 +13,11 @@ import com.browntowndev.enclave.domain.model.cac.GitHubPullRequest
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestState
 import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestDetail
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -30,7 +30,7 @@ class GitHubPrViewerViewModel
         private val fetchChatPullRequestDetail: FetchChatSessionPullRequestDetailUseCase,
         private val mergeChatPullRequest: MergeChatSessionPullRequestUseCase,
     ) : ViewModel() {
-        private val session = MutableStateFlow<GitHubPrViewerSession>(GitHubPrViewerSession.Loading())
+        private var session: GitHubPrViewerSession = GitHubPrViewerSession.Loading()
         private val _uiState = MutableStateFlow<GitHubPrViewerScreenState>(GitHubPrViewerScreenState.Loading)
         val uiState: StateFlow<GitHubPrViewerScreenState> = _uiState.asStateFlow()
 
@@ -43,8 +43,7 @@ class GitHubPrViewerViewModel
                 publish(GitHubPrViewerSession.Failed(GitHubPrViewerFailureUi.MissingChat))
                 return
             }
-            val current = session.value
-            if (normalized == current.chatId && current !is GitHubPrViewerSession.Failed) {
+            if (normalized == session.chatId && session !is GitHubPrViewerSession.Failed) {
                 return
             }
             loadJob?.cancel()
@@ -53,47 +52,69 @@ class GitHubPrViewerViewModel
         }
 
         fun onToggleExpanded(path: String) {
-            session.update { current ->
-                val loaded = current as? GitHubPrViewerSession.Loaded ?: return@update current
-                val expandedPaths =
-                    if (path in loaded.expandedPaths) {
-                        loaded.expandedPaths - path
-                    } else {
-                        loaded.expandedPaths + path
-                    }
-                loaded.copy(expandedPaths = expandedPaths)
-            }
-            _uiState.value = session.value.toScreenState()
+            val loaded = session as? GitHubPrViewerSession.Loaded ?: return
+            val expandedPaths =
+                if (path in loaded.expandedPaths) {
+                    loaded.expandedPaths - path
+                } else {
+                    loaded.expandedPaths + path
+                }
+            publish(loaded.copy(expandedPaths = expandedPaths))
         }
 
         fun onMerge() {
-            val loaded = session.value as? GitHubPrViewerSession.Loaded ?: return
-            val detail = loaded.detail ?: return
-            if (!detail.pullRequest.canMerge()) {
+            val loaded = session as? GitHubPrViewerSession.Loaded ?: return
+            if (loaded.merging || !loaded.detail.pullRequest.canMerge()) {
                 return
             }
-            loadJob?.cancel()
+            publish(loaded.copy(merging = true))
             loadJob =
                 viewModelScope.launch {
-                    when (val result = mergeChatPullRequest(loaded.chatId, detail.pullRequest.ref.number)) {
-                        is GitHubPrResult.Success, is GitHubPrResult.MergeBlocked ->
-                            loadDetail(loaded.chatId, detail.pullRequest.ref.number, loaded.expandedPaths)
-                        else -> fail(loaded.chatId, result.toFailure())
+                    try {
+                        when (
+                            val result =
+                                mergeChatPullRequest(loaded.chatId, loaded.detail.pullRequest.ref.number)
+                        ) {
+                            is GitHubPrResult.Success, is GitHubPrResult.MergeBlocked ->
+                                loadDetail(
+                                    chatId = loaded.chatId,
+                                    number = loaded.detail.pullRequest.ref.number,
+                                    expandedPaths = loaded.expandedPaths,
+                                    expandAllIfUninitialized = false,
+                                )
+                            else -> fail(loaded.chatId, result.toFailure())
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        fail(loaded.chatId, GitHubPrViewerFailureUi.DaemonError)
                     }
                 }
         }
 
         private suspend fun loadSession(chatId: String) {
-            when (val listed = fetchChatPullRequests(chatId)) {
-                is GitHubPrResult.Success -> {
-                    val selected = listed.value.preferredPullRequest()
-                    if (selected == null) {
-                        publish(GitHubPrViewerSession.Empty(chatId))
-                    } else {
-                        loadDetail(chatId, selected.ref.number, emptySet())
+            try {
+                when (val listed = fetchChatPullRequests(chatId)) {
+                    is GitHubPrResult.Success -> {
+                        val selected = listed.value.preferredPullRequest()
+                        if (selected == null) {
+                            if (session.chatId != chatId) return
+                            publish(GitHubPrViewerSession.Empty(chatId))
+                        } else {
+                            loadDetail(
+                                chatId = chatId,
+                                number = selected.ref.number,
+                                expandedPaths = emptySet(),
+                                expandAllIfUninitialized = true,
+                            )
+                        }
                     }
+                    else -> fail(chatId, listed.toFailure())
                 }
-                else -> fail(chatId, listed.toFailure())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                fail(chatId, GitHubPrViewerFailureUi.DaemonError)
             }
         }
 
@@ -101,21 +122,32 @@ class GitHubPrViewerViewModel
             chatId: String,
             number: Int,
             expandedPaths: Set<String>,
+            expandAllIfUninitialized: Boolean,
         ) {
-            when (val detail = fetchChatPullRequestDetail(chatId, number)) {
-                is GitHubPrResult.Success -> {
-                    if (session.value.chatId != chatId) return
-                    val expanded =
-                        expandedPaths.ifEmpty { detail.value.diffs.map { it.path }.toSet() }
-                    publish(
-                        GitHubPrViewerSession.Loaded(
-                            chatId = chatId,
-                            detail = detail.value,
-                            expandedPaths = expanded,
-                        ),
-                    )
+            try {
+                when (val detail = fetchChatPullRequestDetail(chatId, number)) {
+                    is GitHubPrResult.Success -> {
+                        if (session.chatId != chatId) return
+                        val expanded =
+                            if (expandAllIfUninitialized) {
+                                detail.value.diffs.map { it.path }.toSet()
+                            } else {
+                                expandedPaths
+                            }
+                        publish(
+                            GitHubPrViewerSession.Loaded(
+                                chatId = chatId,
+                                detail = detail.value,
+                                expandedPaths = expanded,
+                            ),
+                        )
+                    }
+                    else -> fail(chatId, detail.toFailure())
                 }
-                else -> fail(chatId, detail.toFailure())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                fail(chatId, GitHubPrViewerFailureUi.DaemonError)
             }
         }
 
@@ -123,12 +155,12 @@ class GitHubPrViewerViewModel
             chatId: String,
             reason: GitHubPrViewerFailureUi,
         ) {
-            if (session.value.chatId != chatId) return
+            if (session.chatId != chatId) return
             publish(GitHubPrViewerSession.Failed(reason, chatId))
         }
 
         private fun publish(next: GitHubPrViewerSession) {
-            session.value = next
+            session = next
             _uiState.value = next.toScreenState()
         }
     }
@@ -143,8 +175,7 @@ private fun GitHubPrResult<*>.toFailure(): GitHubPrViewerFailureUi =
         GitHubPrResult.NotConnected -> GitHubPrViewerFailureUi.NotConnected
         GitHubPrResult.NoBoundRepository -> GitHubPrViewerFailureUi.NoBoundRepository
         GitHubPrResult.NoHeadBranch -> GitHubPrViewerFailureUi.NoHeadBranch
-        is GitHubPrResult.MergeBlocked, is GitHubPrResult.Failure, is GitHubPrResult.Success ->
-            GitHubPrViewerFailureUi.DaemonError
+        else -> GitHubPrViewerFailureUi.DaemonError
     }
 
 private sealed interface GitHubPrViewerSession {
@@ -160,8 +191,9 @@ private sealed interface GitHubPrViewerSession {
 
     data class Loaded(
         override val chatId: String,
-        val detail: GitHubSessionPullRequestDetail?,
+        val detail: GitHubSessionPullRequestDetail,
         val expandedPaths: Set<String>,
+        val merging: Boolean = false,
     ) : GitHubPrViewerSession
 
     data class Failed(
@@ -175,9 +207,7 @@ private sealed interface GitHubPrViewerSession {
             is Empty -> GitHubPrViewerScreenState.Loaded(GitHubPrLoadUi.Empty)
             is Loaded ->
                 GitHubPrViewerScreenState.Loaded(
-                    detail
-                        ?.let { GitHubPrLoadUi.Ready(it.toViewerUi(expandedPaths)) }
-                        ?: GitHubPrLoadUi.Empty,
+                    GitHubPrLoadUi.Ready(detail.toViewerUi(expandedPaths)),
                 )
             is Failed -> GitHubPrViewerScreenState.Failed(reason)
         }
