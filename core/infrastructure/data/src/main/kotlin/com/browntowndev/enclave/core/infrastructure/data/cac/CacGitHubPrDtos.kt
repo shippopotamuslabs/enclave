@@ -67,12 +67,16 @@ internal data class CacSessionPullRequestSummaryDto(
         }
 
     private fun listMergeability(): GitHubPullRequestMergeability =
-        when {
-            merged || state == "merged" ->
+        when (lifecycleState()) {
+            GitHubPullRequestState.MERGED ->
                 GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.ALREADY_MERGED)
-            state == "closed" -> GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.CLOSED)
-            draft || state == "draft" -> GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.DRAFT)
-            else -> GitHubPullRequestMergeability.Unknown
+            GitHubPullRequestState.CLOSED -> GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.CLOSED)
+            GitHubPullRequestState.OPEN ->
+                if (draft || state == "draft") {
+                    GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.DRAFT)
+                } else {
+                    GitHubPullRequestMergeability.Unknown
+                }
         }
 }
 
@@ -126,7 +130,7 @@ internal data class CacSessionPullRequestDetailDto(
         val pullRequest =
             summary.toListItem(repo).copy(
                 body = body,
-                mergeability = detailMergeability(summary.lifecycleState()),
+                mergeability = detailMergeability(summary.lifecycleState(), draft, state),
                 files = files.map { it.toFile() },
             )
         return GitHubSessionPullRequestDetail(
@@ -142,11 +146,20 @@ internal data class CacSessionPullRequestDetailDto(
         )
     }
 
-    private fun detailMergeability(state: GitHubPullRequestState): GitHubPullRequestMergeability {
+    private fun detailMergeability(
+        lifecycle: GitHubPullRequestState,
+        draft: Boolean,
+        rawState: String,
+    ): GitHubPullRequestMergeability {
         val reason = mergeBlockReason.toBlockReason()
         return when {
             reason != null -> GitHubPullRequestMergeability.Blocked(reason)
-            mergeable == true && state == GitHubPullRequestState.OPEN -> GitHubPullRequestMergeability.Mergeable
+            lifecycle == GitHubPullRequestState.MERGED ->
+                GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.ALREADY_MERGED)
+            lifecycle == GitHubPullRequestState.CLOSED ->
+                GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.CLOSED)
+            draft || rawState == "draft" -> GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.DRAFT)
+            mergeable == true && lifecycle == GitHubPullRequestState.OPEN -> GitHubPullRequestMergeability.Mergeable
             else -> GitHubPullRequestMergeability.Unknown
         }
     }

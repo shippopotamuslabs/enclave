@@ -53,6 +53,40 @@ class CacGitHubPrDtosTest {
     }
 
     @Test
+    fun detailPayload_blocksDraftMergedAndClosedWithoutDaemonReason() {
+        val draft =
+            parseSessionPullRequestDetail(
+                detailJson(mergeable = true, mergeBlockReason = "null", state = "draft", draft = true),
+                GitHubPrFixtures.SESSION_ID,
+                42,
+            )
+        assertEquals(
+            GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.DRAFT),
+            draft.pullRequest.mergeability,
+        )
+        val merged =
+            parseSessionPullRequestDetail(
+                detailJson(mergeable = true, mergeBlockReason = "null", state = "merged", merged = true),
+                GitHubPrFixtures.SESSION_ID,
+                42,
+            )
+        assertEquals(
+            GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.ALREADY_MERGED),
+            merged.pullRequest.mergeability,
+        )
+        val closed =
+            parseSessionPullRequestDetail(
+                detailJson(mergeable = true, mergeBlockReason = "null", state = "closed"),
+                GitHubPrFixtures.SESSION_ID,
+                42,
+            )
+        assertEquals(
+            GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.CLOSED),
+            closed.pullRequest.mergeability,
+        )
+    }
+
+    @Test
     fun detailPayload_mapsChecksFailingBlockReason() {
         val detail =
             parseSessionPullRequestDetail(
@@ -117,10 +151,11 @@ class CacGitHubPrDtosTest {
         mergeBlockReason: String,
         state: String = "open",
         merged: Boolean = false,
+        draft: Boolean = false,
     ): String {
         val diff = "@@ -1,3 +1,3 @@\\n # Enclave\\n-old line\\n+new line\\n"
         return """
-            {"number":$number,"title":"Ready","state":"$state","draft":false,"merged":$merged,"html_url":"https://github.com/shippopotamuslabs/enclave/pull/$number","author":"octocat","base_ref":"main","head_ref":"${GitHubPrFixtures.HEAD_BRANCH}","head_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","session_id":"${GitHubPrFixtures.SESSION_ID}","repo":"${GitHubPrFixtures.REPO_SLUG}","body":"Slice 1","body_truncated":false,"body_max_bytes":65536,"base_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","mergeable":$mergeable,"mergeable_state":"clean","merge_block_reason":$mergeBlockReason,"checks":{"overall":"passing","available":true,"truncated":false,"runs":[{"name":"unit-tests","status":"completed","conclusion":"success"}]},"review":{"decision":"approved","conversation_count":1,"unresolved_conversation_count":0,"reviews":[]},"truncated":false,"file_max_bytes":65536,"total_max_bytes":524288,"files":[{"path":"README.md","old_path":null,"status":"modified","additions":1,"deletions":1,"binary":false,"diff":"$diff","truncated":false}]}
+            {"number":$number,"title":"Ready","state":"$state","draft":$draft,"merged":$merged,"html_url":"https://github.com/shippopotamuslabs/enclave/pull/$number","author":"octocat","base_ref":"main","head_ref":"${GitHubPrFixtures.HEAD_BRANCH}","head_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","session_id":"${GitHubPrFixtures.SESSION_ID}","repo":"${GitHubPrFixtures.REPO_SLUG}","body":"Slice 1","body_truncated":false,"body_max_bytes":65536,"base_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","mergeable":$mergeable,"mergeable_state":"clean","merge_block_reason":$mergeBlockReason,"checks":{"overall":"passing","available":true,"truncated":false,"runs":[{"name":"unit-tests","status":"completed","conclusion":"success"}]},"review":{"decision":"approved","conversation_count":1,"unresolved_conversation_count":0,"reviews":[]},"truncated":false,"file_max_bytes":65536,"total_max_bytes":524288,"files":[{"path":"README.md","old_path":null,"status":"modified","additions":1,"deletions":1,"binary":false,"diff":"$diff","truncated":false}]}
             """.trimIndent()
     }
 
