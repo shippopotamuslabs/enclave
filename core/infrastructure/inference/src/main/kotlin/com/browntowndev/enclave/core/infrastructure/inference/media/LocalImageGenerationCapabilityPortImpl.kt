@@ -31,7 +31,7 @@ class LocalImageGenerationCapabilityPortImpl
             }
 
             val totalMem = readTotalMemoryBytes()
-            val minRam = 8L * 1024 * 1024 * 1024
+            val minRam = LocalImageGenerationCapabilityPolicy.MIN_RAM_BYTES
             if (totalMem < minRam) {
                 diagnostics += "Insufficient RAM for local diffusion (need >= 8 GiB)."
             }

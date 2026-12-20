@@ -3,7 +3,7 @@ package com.browntowndev.enclave.domain.model.media
 import com.browntowndev.enclave.domain.model.device.SnapdragonTier
 
 object LocalImageGenerationCapabilityPolicy {
-    private const val MIN_RAM_BYTES = 8L * 1024 * 1024 * 1024
+    const val MIN_RAM_BYTES = 8L * 1024 * 1024 * 1024
     const val SDXL_BLOCKED_REASON = "Requires Snapdragon 8 Gen 3+ with QNN."
 
     fun resolve(
