@@ -6,13 +6,8 @@ import com.browntowndev.enclave.domain.model.cac.CacWorkingDiff
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffResult
 import kotlinx.serialization.SerializationException
 import okhttp3.OkHttpClient
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 import javax.inject.Singleton
 
-private const val HTTP_UNAUTHORIZED = 401
-private const val HTTP_NOT_FOUND = 404
-private const val HTTP_CONFLICT = 409
 private const val ERROR_WORKSPACE_UNAVAILABLE = "session workspace is unavailable"
 private const val ERROR_NO_GIT_BASELINE = "session has no git baseline"
 
@@ -30,7 +25,7 @@ class CacWorkingDiffPortImpl
         private val dashboardHttp = CacDashboardHttp(okHttpClient, endpointResolver, baseUrl)
 
         override suspend fun fetchWorkingDiff(sessionId: String): CacWorkingDiffResult<CacWorkingDiff> {
-            val encodedId = URLEncoder.encode(sessionId, StandardCharsets.UTF_8.name()).replace("+", "%20")
+            val encodedId = encodeDashboardPathSegment(sessionId)
             return when (val result = dashboardHttp.get("/api/sessions/$encodedId/working-diff")) {
                 is CacDashboardCall.Body -> parseSuccess(sessionId, result.body)
                 is CacDashboardCall.Http -> mapHttpError(result)

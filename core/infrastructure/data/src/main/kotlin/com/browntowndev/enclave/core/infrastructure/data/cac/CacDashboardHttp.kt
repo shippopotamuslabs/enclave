@@ -7,6 +7,17 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+
+internal const val HTTP_BAD_REQUEST = 400
+internal const val HTTP_UNAUTHORIZED = 401
+internal const val HTTP_NOT_FOUND = 404
+internal const val HTTP_CONFLICT = 409
+internal const val HTTP_PAYLOAD_TOO_LARGE = 413
+
+internal fun encodeDashboardPathSegment(value: String): String =
+    URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("+", "%20")
 
 /** Outcome of one dashboard Management API call after token acquisition. */
 internal sealed interface CacDashboardCall {
