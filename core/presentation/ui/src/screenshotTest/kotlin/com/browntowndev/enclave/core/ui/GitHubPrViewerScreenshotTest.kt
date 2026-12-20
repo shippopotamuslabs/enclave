@@ -24,7 +24,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestState
 
-private val headerCopy =
+internal val headerCopy =
     GitHubPrHeaderCopy(
         title = "Pull request",
         loading = "Loading pull request",
@@ -41,7 +41,7 @@ private val headerCopy =
         },
     )
 
-private val checksCopy =
+internal val checksCopy =
     GitHubPrChecksCopy(
         title = "Checks",
         loading = "Loading checks",
@@ -57,7 +57,7 @@ private val checksCopy =
         runLabel = { run -> "${run.name}: ${runStatus(run)}" },
     )
 
-private fun runStatus(run: GitHubPrCheckRunUi): String =
+internal fun runStatus(run: GitHubPrCheckRunUi): String =
     when (run.status) {
         GitHubPrCheckStatusUi.Queued -> "Queued"
         GitHubPrCheckStatusUi.InProgress -> "In progress"

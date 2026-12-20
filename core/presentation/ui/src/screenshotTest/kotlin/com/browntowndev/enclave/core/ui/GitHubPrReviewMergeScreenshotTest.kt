@@ -21,7 +21,7 @@ import com.browntowndev.enclave.core.ui.cac.toUi
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
-private val reviewCopy =
+internal val reviewCopy =
     GitHubPrReviewCopy(
         title = "Review",
         loading = "Loading review",
@@ -38,7 +38,7 @@ private val reviewCopy =
         conversationLine = { total, unresolved -> "$unresolved unresolved of $total conversations" },
     )
 
-private val mergeCopy =
+internal val mergeCopy =
     GitHubPrMergeCopy(
         title = "Merge",
         loading = "Checking merge status",
