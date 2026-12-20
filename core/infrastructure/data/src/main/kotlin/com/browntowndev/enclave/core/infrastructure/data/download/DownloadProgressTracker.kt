@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.download
 import androidx.work.Data
 import androidx.work.workDataOf
 import com.browntowndev.enclave.domain.util.formatBytes
+import com.browntowndev.enclave.domain.util.formatEta
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.DownloadKey
 import com.browntowndev.enclave.domain.model.download.FileProgress
@@ -301,7 +302,7 @@ class DownloadProgressTracker(
                 ""
             }
 
-        val etaString = speedTracker.formatEta(snapshot.etaSeconds)
+        val etaString = formatEta(snapshot.etaSeconds)
 
         return buildString {
             append(formatBytes(snapshot.totalBytesDownloaded))

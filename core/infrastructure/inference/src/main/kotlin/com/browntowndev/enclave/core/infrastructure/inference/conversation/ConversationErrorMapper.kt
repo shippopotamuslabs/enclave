@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.conversation
 
+import com.browntowndev.enclave.core.infrastructure.inference.escapeJson
 import java.lang.reflect.InvocationTargetException
 
 internal sealed class ConversationToolError {
@@ -47,11 +48,6 @@ internal object ConversationErrorMapper {
             }
         return if (cause == null || cause === throwable) throwable else rootCause(cause)
     }
-
-    fun escapeJson(value: String): String =
-        value
-            .replace("\\", "\\\\")
-            .replace("\"", "\\\"")
 }
 
 /** Avoids a circular dependency on LocalToolResultPolicy from the conversation package. */

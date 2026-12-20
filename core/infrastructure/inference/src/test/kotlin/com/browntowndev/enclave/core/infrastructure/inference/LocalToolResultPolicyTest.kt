@@ -3,6 +3,10 @@ package com.browntowndev.enclave.core.infrastructure.inference
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -47,6 +51,14 @@ class LocalToolResultPolicyTest {
 
         assertFalse(decision.hasErrorPayload)
         assertTrue(decision.shouldTrackTransientToolResult)
+    }
+
+    @Test
+    fun `buildContextWindowExceededToolError escapes control characters in tool name`() {
+        val result = LocalToolResultPolicy.buildContextWindowExceededToolError("web\nsearch\t\"x\"")
+
+        val parsed = Json.parseToJsonElement(result).jsonObject
+        assertEquals("web\nsearch\t\"x\"", parsed["tool"]?.jsonPrimitive?.content)
     }
 
     @Test

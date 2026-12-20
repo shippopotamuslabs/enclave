@@ -9,3 +9,20 @@ fun formatBytes(bytes: Long): String =
         bytes < 1000 * 1000 * 1000 -> String.format(Locale.getDefault(), "%.1f MB", bytes / (1000.0 * 1000))
         else -> String.format(Locale.getDefault(), "%.2f GB", bytes / (1000.0 * 1000 * 1000))
     }
+
+/**
+ * Formats an ETA in seconds for download progress.
+ *
+ * Single home for the copies that lived in DownloadSpeedTracker (which
+ * rendered fractional hours unformatted, e.g. "1.0169444444444444 hours")
+ * and WorkProgressParser (which formatted them as "%.1f hours"). The
+ * WorkProgressParser rendering wins; the negative sentinel keeps
+ * DownloadSpeedTracker's "Calculating..." behavior.
+ */
+fun formatEta(seconds: Long): String =
+    when {
+        seconds < 0 -> "Calculating..."
+        seconds < 60 -> "< 1 min"
+        seconds < 3600 -> "${seconds / 60} min"
+        else -> String.format(Locale.US, "%.1f hours", seconds / 3600.0)
+    }

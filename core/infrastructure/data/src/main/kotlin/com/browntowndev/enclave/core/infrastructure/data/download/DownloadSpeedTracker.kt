@@ -129,14 +129,6 @@ class DownloadSpeedTracker
             return Pair(speedMBps, etaSeconds)
         }
 
-        override fun formatEta(seconds: Long): String =
-            when {
-                seconds < 0 -> "Calculating..."
-                seconds < 60 -> "< 1 min"
-                seconds < 3600 -> "${seconds / 60} min"
-                else -> "${seconds / 3600.0} hours"
-            }
-
         override fun clear(filename: String) {
             fileSpeedSamples.remove(filename)
         }

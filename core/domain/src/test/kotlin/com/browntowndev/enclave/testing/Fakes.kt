@@ -482,14 +482,6 @@ class FakeSpeedTracker : DownloadSpeedTrackerPort {
         totalSize: Long,
     ): Pair<Double, Long> = 0.0 to -1L
 
-    override fun formatEta(seconds: Long): String =
-        when {
-            seconds < 0 -> "Calculating..."
-            seconds < 60 -> "< 1 min"
-            seconds < 3600 -> "${seconds / 60} min"
-            else -> "${seconds / 3600.0} hours"
-        }
-
     override fun clear(filename: String) {}
 
     override fun clearAll() {}

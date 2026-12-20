@@ -104,8 +104,6 @@ class ModelDownloadWorkerTest {
             totalSize: Long,
         ): Pair<Double, Long> = Pair(0.0, 0L)
 
-        override fun formatEta(seconds: Long): String = ""
-
         override fun clear(filename: String) = Unit
 
         override fun clearAll() = Unit

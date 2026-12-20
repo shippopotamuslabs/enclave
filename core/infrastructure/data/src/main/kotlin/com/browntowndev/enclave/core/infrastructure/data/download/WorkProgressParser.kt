@@ -7,7 +7,7 @@ import com.browntowndev.enclave.domain.model.download.FileProgress
 import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.util.Clock
-import java.util.Locale
+import com.browntowndev.enclave.domain.util.formatEta
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -369,11 +369,4 @@ class WorkProgressParser
         }
 
         private fun unescapeProgressField(value: String): String = value.replace("%7C", "|")
-
-        private fun formatEta(seconds: Long): String =
-            when {
-                seconds < 60 -> "< 1 min"
-                seconds < 3600 -> "${seconds / 60} min"
-                else -> String.format(Locale.US, "%.1f hours", seconds / 3600.0)
-            }
     }
