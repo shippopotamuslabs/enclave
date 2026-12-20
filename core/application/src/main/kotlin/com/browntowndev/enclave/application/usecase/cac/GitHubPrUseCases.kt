@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.model.cac.GitHubPrResult
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequest
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestReviewSnapshot
 import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestDetail
+import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestRef
 import com.browntowndev.enclave.domain.model.cac.toConnectionDiagnostic
 import javax.inject.Inject
 
@@ -34,8 +35,8 @@ class FetchGitHubPullRequestUseCase
             sessionId: String,
             number: Int,
         ): GitHubPrResult<GitHubPullRequest> {
-            val normalized = normalizeSessionPullRequest(sessionId, number) ?: return GitHubPrResult.InvalidInput
-            return runGitHubPr { port.fetchPullRequest(normalized.sessionId, normalized.number) }
+            val ref = sessionPullRequestRef(sessionId, number) ?: return GitHubPrResult.InvalidInput
+            return runGitHubPr { port.fetchPullRequest(ref) }
         }
     }
 
@@ -48,8 +49,8 @@ class FetchGitHubPullRequestFileDiffsUseCase
             sessionId: String,
             number: Int,
         ): GitHubPrResult<List<GitHubFileDiff>> {
-            val normalized = normalizeSessionPullRequest(sessionId, number) ?: return GitHubPrResult.InvalidInput
-            return runGitHubPr { port.fetchFileDiffs(normalized.sessionId, normalized.number) }
+            val ref = sessionPullRequestRef(sessionId, number) ?: return GitHubPrResult.InvalidInput
+            return runGitHubPr { port.fetchFileDiffs(ref) }
         }
     }
 
@@ -62,8 +63,8 @@ class FetchGitHubPullRequestChecksAndReviewUseCase
             sessionId: String,
             number: Int,
         ): GitHubPrResult<GitHubPullRequestReviewSnapshot> {
-            val normalized = normalizeSessionPullRequest(sessionId, number) ?: return GitHubPrResult.InvalidInput
-            return runGitHubPr { port.fetchChecksAndReviewState(normalized.sessionId, normalized.number) }
+            val ref = sessionPullRequestRef(sessionId, number) ?: return GitHubPrResult.InvalidInput
+            return runGitHubPr { port.fetchChecksAndReviewState(ref) }
         }
     }
 
@@ -76,8 +77,8 @@ class FetchGitHubSessionPullRequestDetailUseCase
             sessionId: String,
             number: Int,
         ): GitHubPrResult<GitHubSessionPullRequestDetail> {
-            val normalized = normalizeSessionPullRequest(sessionId, number) ?: return GitHubPrResult.InvalidInput
-            return runGitHubPr { port.fetchSessionPullRequestDetail(normalized.sessionId, normalized.number) }
+            val ref = sessionPullRequestRef(sessionId, number) ?: return GitHubPrResult.InvalidInput
+            return runGitHubPr { port.fetchSessionPullRequestDetail(ref) }
         }
     }
 
@@ -91,8 +92,8 @@ class MergeGitHubPullRequestUseCase
             sessionId: String,
             number: Int,
         ): GitHubPrResult<GitHubPullRequest> {
-            val normalized = normalizeSessionPullRequest(sessionId, number) ?: return GitHubPrResult.InvalidInput
-            return runGitHubPr { port.mergePullRequest(normalized.sessionId, normalized.number) }
+            val ref = sessionPullRequestRef(sessionId, number) ?: return GitHubPrResult.InvalidInput
+            return runGitHubPr { port.mergePullRequest(ref) }
         }
     }
 
@@ -106,10 +107,12 @@ class FetchChatSessionPullRequestsUseCase
         private val bindingStore: CacChatBindingStorePort,
         private val fetchSession: FetchSessionLinkedPullRequestsUseCase,
     ) {
-        suspend operator fun invoke(chatId: String): GitHubPrResult<List<GitHubPullRequest>> {
-            val sessionId = bindingStore.boundSessionId(chatId) ?: return missingChatResult(chatId)
-            return fetchSession(sessionId)
-        }
+        suspend operator fun invoke(chatId: String): GitHubPrResult<List<GitHubPullRequest>> =
+            when (val lookup = bindingStore.resolveChatSession(chatId)) {
+                is ChatSessionResolution.Bound -> fetchSession(lookup.sessionId)
+                ChatSessionResolution.InvalidInput -> GitHubPrResult.InvalidInput
+                ChatSessionResolution.NotFound -> GitHubPrResult.NotFound
+            }
     }
 
 class FetchChatSessionPullRequestDetailUseCase
@@ -122,8 +125,14 @@ class FetchChatSessionPullRequestDetailUseCase
             chatId: String,
             number: Int,
         ): GitHubPrResult<GitHubSessionPullRequestDetail> {
-            val sessionId = bindingStore.boundSessionId(chatId) ?: return missingChatResult(chatId)
-            return fetchDetail(sessionId, number)
+            if (number <= 0) {
+                return GitHubPrResult.InvalidInput
+            }
+            return when (val lookup = bindingStore.resolveChatSession(chatId)) {
+                is ChatSessionResolution.Bound -> fetchDetail(lookup.sessionId, number)
+                ChatSessionResolution.InvalidInput -> GitHubPrResult.InvalidInput
+                ChatSessionResolution.NotFound -> GitHubPrResult.NotFound
+            }
         }
     }
 
@@ -137,41 +146,21 @@ class MergeChatSessionPullRequestUseCase
             chatId: String,
             number: Int,
         ): GitHubPrResult<GitHubPullRequest> {
-            val sessionId = bindingStore.boundSessionId(chatId) ?: return missingChatResult(chatId)
-            return merge(sessionId, number)
+            if (number <= 0) {
+                return GitHubPrResult.InvalidInput
+            }
+            return when (val lookup = bindingStore.resolveChatSession(chatId)) {
+                is ChatSessionResolution.Bound -> merge(lookup.sessionId, number)
+                ChatSessionResolution.InvalidInput -> GitHubPrResult.InvalidInput
+                ChatSessionResolution.NotFound -> GitHubPrResult.NotFound
+            }
         }
     }
 
-private data class SessionPullRequestKey(
-    val sessionId: String,
-    val number: Int,
-)
-
-private fun normalizeSessionPullRequest(
+private fun sessionPullRequestRef(
     sessionId: String,
     number: Int,
-): SessionPullRequestKey? {
-    val normalized = sessionId.trim()
-    if (normalized.isEmpty() || number <= 0) {
-        return null
-    }
-    return SessionPullRequestKey(normalized, number)
-}
-
-private suspend fun CacChatBindingStorePort.boundSessionId(chatId: String): String? {
-    val normalized = chatId.trim()
-    if (normalized.isEmpty()) {
-        return null
-    }
-    return get(normalized)?.sessionId
-}
-
-private fun missingChatResult(chatId: String): GitHubPrResult<Nothing> =
-    if (chatId.trim().isEmpty()) {
-        GitHubPrResult.InvalidInput
-    } else {
-        GitHubPrResult.NotFound
-    }
+): GitHubSessionPullRequestRef? = GitHubSessionPullRequestRef(sessionId, number).normalizedOrNull()
 
 private suspend fun <T> runGitHubPr(block: suspend () -> GitHubPrResult<T>): GitHubPrResult<T> =
     runCac(block) { error -> GitHubPrResult.Failure(error.toConnectionDiagnostic()) }

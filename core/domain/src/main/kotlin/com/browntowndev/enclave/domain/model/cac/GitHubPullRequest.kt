@@ -15,6 +15,21 @@ data class GitHubPullRequestRef(
     }
 }
 
+/** Session-scoped pull-request identity used by the CAC-backed port (ENC-1069). */
+data class GitHubSessionPullRequestRef(
+    val sessionId: String,
+    val number: Int,
+) {
+    /** Trimmed session id and a positive number, or null. */
+    fun normalizedOrNull(): GitHubSessionPullRequestRef? {
+        val normalized = sessionId.trim()
+        if (normalized.isEmpty() || number <= 0) {
+            return null
+        }
+        return copy(sessionId = normalized)
+    }
+}
+
 enum class GitHubPullRequestState { OPEN, CLOSED, MERGED }
 
 enum class GitHubMergeBlockReason {

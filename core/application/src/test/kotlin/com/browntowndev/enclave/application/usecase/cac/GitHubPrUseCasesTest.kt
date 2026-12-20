@@ -68,6 +68,8 @@ class GitHubPrUseCasesTest {
             assertEquals(GitHubPrResult.InvalidInput, fetchChat("  "))
             assertEquals(GitHubPrResult.InvalidInput, fetchChatDetail("", 42))
             assertEquals(GitHubPrResult.InvalidInput, mergeChat(" ", 42))
+            assertEquals(GitHubPrResult.InvalidInput, fetchChatDetail("missing-chat", 0))
+            assertEquals(GitHubPrResult.InvalidInput, mergeChat("missing-chat", -1))
         }
 
     @Test

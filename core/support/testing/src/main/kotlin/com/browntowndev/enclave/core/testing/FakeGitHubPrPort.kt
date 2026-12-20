@@ -10,6 +10,7 @@ import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestMergeability
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestReviewSnapshot
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestState
 import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestDetail
+import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestRef
 
 /** In-memory [GitHubPrPort] fake (ENC-1067 / ENC-1069): seeded fixtures, failure toggle, merge mutation. */
 class FakeGitHubPrPort : GitHubPrPort {
@@ -17,9 +18,9 @@ class FakeGitHubPrPort : GitHubPrPort {
     var notConnected: Boolean = false
     var noBoundRepository: Boolean = false
     var noHeadBranch: Boolean = false
-    private val pullRequests = linkedMapOf<SessionPullRequestKey, GitHubPullRequest>()
-    private val diffs = mutableMapOf<SessionPullRequestKey, List<GitHubFileDiff>>()
-    private val reviews = mutableMapOf<SessionPullRequestKey, GitHubPullRequestReviewSnapshot>()
+    private val pullRequests = linkedMapOf<GitHubSessionPullRequestRef, GitHubPullRequest>()
+    private val diffs = mutableMapOf<GitHubSessionPullRequestRef, List<GitHubFileDiff>>()
+    private val reviews = mutableMapOf<GitHubSessionPullRequestRef, GitHubPullRequestReviewSnapshot>()
     private val sessionLinks = mutableMapOf<String, List<Int>>()
 
     init {
@@ -53,7 +54,7 @@ class FakeGitHubPrPort : GitHubPrPort {
         fileDiffs: List<GitHubFileDiff> = emptyList(),
         review: GitHubPullRequestReviewSnapshot = GitHubPrFixtures.passingChecksAndReview,
     ) {
-        val key = SessionPullRequestKey(sessionId, pullRequest.ref.number)
+        val key = GitHubSessionPullRequestRef(sessionId, pullRequest.ref.number)
         pullRequests[key] = pullRequest
         diffs[key] = fileDiffs
         reviews[key] = review
@@ -66,61 +67,49 @@ class FakeGitHubPrPort : GitHubPrPort {
     override suspend fun fetchSessionLinkedPullRequests(sessionId: String): GitHubPrResult<List<GitHubPullRequest>> {
         unavailable()?.let { return it }
         val numbers = sessionLinks[sessionId] ?: return GitHubPrResult.NotFound
-        return GitHubPrResult.Success(numbers.mapNotNull { pullRequests[SessionPullRequestKey(sessionId, it)] })
+        return GitHubPrResult.Success(
+            numbers.mapNotNull { pullRequests[GitHubSessionPullRequestRef(sessionId, it)] },
+        )
     }
 
-    override suspend fun fetchPullRequest(
-        sessionId: String,
-        number: Int,
-    ): GitHubPrResult<GitHubPullRequest> {
+    override suspend fun fetchPullRequest(ref: GitHubSessionPullRequestRef): GitHubPrResult<GitHubPullRequest> {
         unavailable()?.let { return it }
-        val pr = pullRequests[SessionPullRequestKey(sessionId, number)] ?: return GitHubPrResult.NotFound
+        val pr = pullRequests[ref] ?: return GitHubPrResult.NotFound
         return GitHubPrResult.Success(pr)
     }
 
-    override suspend fun fetchFileDiffs(
-        sessionId: String,
-        number: Int,
-    ): GitHubPrResult<List<GitHubFileDiff>> {
+    override suspend fun fetchFileDiffs(ref: GitHubSessionPullRequestRef): GitHubPrResult<List<GitHubFileDiff>> {
         unavailable()?.let { return it }
-        val key = SessionPullRequestKey(sessionId, number)
-        if (key !in pullRequests) return GitHubPrResult.NotFound
-        return GitHubPrResult.Success(diffs[key].orEmpty())
+        if (ref !in pullRequests) return GitHubPrResult.NotFound
+        return GitHubPrResult.Success(diffs[ref].orEmpty())
     }
 
     override suspend fun fetchChecksAndReviewState(
-        sessionId: String,
-        number: Int,
+        ref: GitHubSessionPullRequestRef,
     ): GitHubPrResult<GitHubPullRequestReviewSnapshot> {
         unavailable()?.let { return it }
-        val review = reviews[SessionPullRequestKey(sessionId, number)] ?: return GitHubPrResult.NotFound
+        val review = reviews[ref] ?: return GitHubPrResult.NotFound
         return GitHubPrResult.Success(review)
     }
 
     override suspend fun fetchSessionPullRequestDetail(
-        sessionId: String,
-        number: Int,
+        ref: GitHubSessionPullRequestRef,
     ): GitHubPrResult<GitHubSessionPullRequestDetail> {
         unavailable()?.let { return it }
-        val key = SessionPullRequestKey(sessionId, number)
-        val pr = pullRequests[key] ?: return GitHubPrResult.NotFound
-        val review = reviews[key] ?: return GitHubPrResult.NotFound
+        val pr = pullRequests[ref] ?: return GitHubPrResult.NotFound
+        val review = reviews[ref] ?: return GitHubPrResult.NotFound
         return GitHubPrResult.Success(
             GitHubSessionPullRequestDetail(
                 pullRequest = pr,
-                diffs = diffs[key].orEmpty(),
+                diffs = diffs[ref].orEmpty(),
                 checksAndReview = review,
             ),
         )
     }
 
-    override suspend fun mergePullRequest(
-        sessionId: String,
-        number: Int,
-    ): GitHubPrResult<GitHubPullRequest> {
+    override suspend fun mergePullRequest(ref: GitHubSessionPullRequestRef): GitHubPrResult<GitHubPullRequest> {
         unavailable()?.let { return it }
-        val key = SessionPullRequestKey(sessionId, number)
-        val current = pullRequests[key] ?: return GitHubPrResult.NotFound
+        val current = pullRequests[ref] ?: return GitHubPrResult.NotFound
         if (!current.canMerge()) {
             return GitHubPrResult.MergeBlocked(current.mergeBlockReason())
         }
@@ -129,7 +118,7 @@ class FakeGitHubPrPort : GitHubPrPort {
                 state = GitHubPullRequestState.MERGED,
                 mergeability = GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.ALREADY_MERGED),
             )
-        pullRequests[key] = merged
+        pullRequests[ref] = merged
         return GitHubPrResult.Success(merged)
     }
 
@@ -141,9 +130,4 @@ class FakeGitHubPrPort : GitHubPrPort {
             failWith != null -> GitHubPrResult.Failure(requireNotNull(failWith))
             else -> null
         }
-
-    private data class SessionPullRequestKey(
-        val sessionId: String,
-        val number: Int,
-    )
 }
