@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.cac.BindCacEnvironmentRepoUseCase
 import com.browntowndev.enclave.application.usecase.cac.CacEnvironmentResult
 import com.browntowndev.enclave.application.usecase.cac.GetCacEnvironmentForApprovalUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
@@ -21,12 +22,14 @@ import com.browntowndev.enclave.core.ui.cac.repoPickerAllowsSubmit
 import com.browntowndev.enclave.core.ui.cac.toRepoPickerUiState
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.cac.CacEnvironmentApprovalSummary
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.feature.chat.CacAccessUi
+import com.browntowndev.enclave.feature.chat.CacChooserStepUi
 import com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi
 import com.browntowndev.enclave.feature.chat.toReviewStatusUi
 import com.browntowndev.enclave.feature.chat.toUi
@@ -83,6 +86,7 @@ class CacSessionCoordinator
         private val getGitHubConnectionUseCase: GetGitHubConnectionUseCase,
         private val getCacEnvironmentForApprovalUseCase: GetCacEnvironmentForApprovalUseCase,
         private val getGitHubConnectUrlUseCase: GetGitHubConnectUrlUseCase,
+        private val bindCacEnvironmentRepoUseCase: BindCacEnvironmentRepoUseCase,
         private val stopIdleCacSessionsUseCase: StopIdleCacSessionsUseCase,
         private val startCacProgressPollingUseCase: StartCacProgressPollingUseCase,
         private val stopCacProgressPollingUseCase: StopCacProgressPollingUseCase,
@@ -100,6 +104,7 @@ class CacSessionCoordinator
         private var derivation = CacBannerDerivation()
         private var lastBinding: CacChatBinding? = null
         private var startJob: Job? = null
+        private var bindJob: Job? = null
         private var repoLoadJob: Job? = null
         private var pollingChatId: String? = null
         private var coordinatorScope: CoroutineScope? = null
@@ -158,6 +163,8 @@ class CacSessionCoordinator
                     lastDerivedBanner = null
                     startJob?.cancel()
                     startJob = null
+                    bindJob?.cancel()
+                    bindJob = null
                     lastBannerPhase = null
                     _uiState.update {
                         it.copy(
@@ -217,6 +224,10 @@ class CacSessionCoordinator
                             selectedEnvironment = savedEnvironment,
                             project = savedProject,
                             repoPicker = GitHubRepoPickerUiState.Loading,
+                            step = CacChooserStepUi.Browse,
+                            justAddedEnvironment = null,
+                            isBindingRepo = false,
+                            bindFailed = false,
                         ),
                 )
             }
@@ -302,29 +313,94 @@ class CacSessionCoordinator
 
         fun onEnvironmentSelected(environment: String) {
             _uiState.update { state ->
-                state.chooser?.let { state.copy(chooser = it.copy(selectedEnvironment = environment)) } ?: state
-            }
-        }
-
-        fun onProjectChange(project: String) {
-            _uiState.update { state ->
-                state.chooser?.let { state.copy(chooser = it.copy(project = project)) } ?: state
+                state.chooser?.let {
+                    state.copy(chooser = it.copy(selectedEnvironment = environment, justAddedEnvironment = null))
+                } ?: state
             }
         }
 
         /** Whole-sheet search text (ENC-1130): UI-only, applied by the sheet. */
         fun onChooserSearchQueryChange(query: String) = updateChooser { it.copy(searchQuery = query) }
 
-        /** Reveals or hides the GitHub repo section under the creation options (ENC-1130). */
-        fun onRepoSectionToggled() = updateChooser { it.copy(isRepoSectionExpanded = !it.isRepoSectionExpanded) }
+        /** Enters the repo-picker step (ENC-1130); a no-op while GitHub is hidden. */
+        fun onFromGitHubClicked() {
+            if (_uiState.value.chooser?.repoPicker == GitHubRepoPickerUiState.Hidden) return
+            updateChooser { it.copy(step = CacChooserStepUi.RepoPicker, searchQuery = "", bindFailed = false) }
+        }
+
+        fun onRepoPickerBack() = updateChooser { it.copy(step = CacChooserStepUi.Browse, searchQuery = "") }
+
+        /**
+         * Continue from the repo picker (ENC-1130): select the environment
+         * already bound to the picked repo without a bind call, otherwise
+         * create+bind a derived-name environment on the daemon.
+         */
+        fun onRepoPickerContinue(scope: CoroutineScope) {
+            val chooser = _uiState.value.chooser ?: return
+            val repo = chooser.validPickerRepo(isLive = _uiState.value.access == CacAccessUi.Live) ?: return
+            val existing = chooser.environments.firstOrNull { it.repoSlug == repo }
+            if (existing != null) {
+                updateChooser {
+                    it.copy(
+                        selectedEnvironment = existing.name,
+                        project = repo,
+                        justAddedEnvironment = null,
+                        step = CacChooserStepUi.Browse,
+                        searchQuery = "",
+                    )
+                }
+                return
+            }
+            val name = environmentNameForRepo(repo)
+            updateChooser { it.copy(isBindingRepo = true, bindFailed = false) }
+            bindJob =
+                scope.launch {
+                    when (val result = bindCacEnvironmentRepoUseCase(name, repo)) {
+                        is CacEnvironmentResult.Success -> {
+                            val row = result.value.toRowUi()
+                            updateChooser { current ->
+                                val rows =
+                                    if (current.environments.any { it.name == row.name }) {
+                                        current.environments.map { if (it.name == row.name) row else it }
+                                    } else {
+                                        current.environments + row
+                                    }
+                                current.copy(
+                                    environments = rows,
+                                    selectedEnvironment = name,
+                                    project = repo,
+                                    justAddedEnvironment = name,
+                                    step = CacChooserStepUi.Browse,
+                                    searchQuery = "",
+                                    isBindingRepo = false,
+                                )
+                            }
+                        }
+                        else -> {
+                            if (result is CacEnvironmentResult.RemoteFailure) {
+                                errorHandler.handleExpected(
+                                    operationName = ChatOperationNames.CAC_ENVIRONMENT_BIND,
+                                    userMessage = cacRemoteExceptionCopy(result.error),
+                                    cause = result.error,
+                                    devMessage = "Failed to bind CAC environment repo",
+                                )
+                            }
+                            updateChooser { it.copy(isBindingRepo = false, bindFailed = true) }
+                        }
+                    }
+                }
+        }
 
         fun dismissChooser() {
             repoLoadJob?.cancel()
+            bindJob?.cancel()
+            bindJob = null
             _uiState.update { it.copy(chooser = null) }
         }
 
         fun requestStart() {
             val chooser = _uiState.value.chooser ?: return
+            if (chooser.isStartBlocked) return
             if (chooser.selectedEnvironment.isBlank()) return
             if (!repoPickerAllowsSubmit(chooser.repoPicker, chooser.project)) return
             if (_uiState.value.access != CacAccessUi.Live) return
@@ -340,12 +416,9 @@ class CacSessionCoordinator
             }
         }
 
-        fun dismissStartConfirm() {
-            _uiState.update { it.copy(pendingStartConfirm = null) }
-        }
-
-        fun dismissPaywall() {
-            _uiState.update { it.copy(pendingPaywall = false) }
+        /** Dismisses the transient start-confirm and paywall sheets (mutually exclusive). */
+        fun dismissPendingSheets() {
+            _uiState.update { it.copy(pendingStartConfirm = null, pendingPaywall = false) }
         }
 
         fun onCacAccessClick(onLive: () -> Unit) {
@@ -551,6 +624,43 @@ private fun isChooserBlocked(
 
 private fun savedEnvironmentRows(savedEnvironment: String): List<WorkbenchEnvironmentRowUi> =
     listOfNotNull(savedEnvironment.takeIf { it.isNotBlank() }?.let { WorkbenchEnvironmentRowUi(name = it) })
+
+/** The picked repo when Continue may proceed, else null (ENC-1130). */
+private fun CacSessionChooserUiState.validPickerRepo(isLive: Boolean): String? {
+    if (project.isBlank() || isBindingRepo || !isLive) return null
+    val picker = repoPicker as? GitHubRepoPickerUiState.Ready ?: return null
+    return project.takeIf { it in picker.repositories }
+}
+
+private const val MAX_ENV_NAME_LENGTH = 64
+
+private fun isEnvironmentNameChar(char: Char): Boolean =
+    char.isLetterOrDigit() || char == '.' || char == '_' || char == '-'
+
+/** Derives a daemon environment name from a repo slug (ENC-1130). */
+internal fun environmentNameForRepo(repoSlug: String): String {
+    var name =
+        repoSlug
+            .split('/')
+            .joinToString("-") { part ->
+                part.map { char -> if (isEnvironmentNameChar(char)) char else '-' }.joinToString("")
+            }
+    while (name.contains("..")) {
+        name = name.replace("..", ".")
+    }
+    name = name.take(MAX_ENV_NAME_LENGTH).trimEnd('.', '-')
+    if (name.isBlank()) return "repo"
+    return if (name == "default") "default-repo" else name
+}
+
+private fun CacEnvironmentApprovalSummary.toRowUi() =
+    WorkbenchEnvironmentRowUi(
+        name = name,
+        repoSlug = repoSlug,
+        status = status.toReviewStatusUi(),
+        version = (this as? CacEnvironmentApprovalSummary.Daemon)?.version?.takeIf { it > 0 },
+        checkpointRef = (this as? CacEnvironmentApprovalSummary.Daemon)?.checkpointRef,
+    )
 
 private fun CacEnvironmentInfo.toRowUi() =
     WorkbenchEnvironmentRowUi(

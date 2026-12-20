@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.cac.BindCacEnvironmentRepoUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetCacEnvironmentForApprovalUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
@@ -75,6 +76,7 @@ class CacSessionCoordinatorFixture {
             getGitHubConnectionUseCase = GetGitHubConnectionUseCase(gitHubPort),
             getCacEnvironmentForApprovalUseCase = GetCacEnvironmentForApprovalUseCase(environmentPort),
             getGitHubConnectUrlUseCase = GetGitHubConnectUrlUseCase(gitHubPort),
+            bindCacEnvironmentRepoUseCase = BindCacEnvironmentRepoUseCase(environmentPort),
             stopIdleCacSessionsUseCase =
                 StopIdleCacSessionsUseCase(lifecyclePort, sessionPort, bindingStore, settingsPort, SystemClock()),
             startCacProgressPollingUseCase = StartCacProgressPollingUseCase(starterPort),

@@ -23,6 +23,18 @@ interface CacEnvironmentManagementPort {
     suspend fun saveEnvironmentDraft(draft: CacEnvironmentDraft): CacEnvironmentApprovalSummary
 
     /**
+     * Creates environment [name] on the daemon bound to [repoSlug] via
+     * `POST /api/environments {environment, repo}` (ENC-1130) and returns its
+     * summary. No setup script is submitted; the environment stays a draft
+     * until Workbench setup completes. The daemon rejects a repo mismatch
+     * for an existing environment.
+     */
+    suspend fun createEnvironment(
+        name: String,
+        repoSlug: String,
+    ): CacEnvironmentApprovalSummary
+
+    /**
      * Returns the current summary for [name] (daemon state first, falling back to
      * an unsubmitted local draft when absent on the daemon), or null if not found.
      */

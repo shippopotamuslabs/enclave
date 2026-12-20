@@ -68,6 +68,31 @@ class FakeCacEnvironmentManagementPort : CacEnvironmentManagementPort {
         return summary
     }
 
+    override suspend fun createEnvironment(
+        name: String,
+        repoSlug: String,
+    ): CacEnvironmentApprovalSummary {
+        remoteError?.let { throw it }
+        val key = name.trim()
+        val repo = repoSlug.trim()
+        environments[key]?.let { existing ->
+            if (existing.repoSlug.isNotBlank() && existing.repoSlug != repo) {
+                throw CacRemoteException.DaemonError("Environment '$key' is bound to ${existing.repoSlug}, not $repo")
+            }
+        }
+        val summary =
+            CacEnvironmentApprovalSummary.Daemon(
+                name = key,
+                repoSlug = repo,
+                setupScript = "",
+                scriptHash = "",
+                revisionToken = "",
+                status = CacEnvironmentStatus.DRAFT,
+            )
+        environments[key] = summary
+        return summary
+    }
+
     override suspend fun getEnvironmentForApproval(name: String): CacEnvironmentApprovalSummary? {
         remoteError?.let { throw it }
         return environments[name.trim()]

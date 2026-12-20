@@ -171,4 +171,49 @@ class CacEnvironmentManagementUseCasesTest {
             assertTrue(all is CacEnvironmentResult.Success)
             assertEquals(listOf("my-env"), (all as CacEnvironmentResult.Success).value.map { it.name })
         }
+
+    @Test
+    fun `bind creates env bound to repo with trimmed inputs`() =
+        runTest {
+            val port = FakeCacEnvironmentManagementPort()
+            val bind = BindCacEnvironmentRepoUseCase(port)
+
+            val result = bind("  octocat-enclave  ", "  octocat/enclave  ")
+            assertTrue(result is CacEnvironmentResult.Success)
+            val summary = (result as CacEnvironmentResult.Success).value
+            assertEquals("octocat-enclave", summary.name)
+            assertEquals("octocat/enclave", summary.repoSlug)
+            assertEquals(CacEnvironmentStatus.DRAFT, summary.status)
+            assertEquals(listOf(summary), port.listEnvironments())
+        }
+
+    @Test
+    fun `bind returns InvalidInput for invalid name and Invalid for invalid slug`() =
+        runTest {
+            val bind = BindCacEnvironmentRepoUseCase(FakeCacEnvironmentManagementPort())
+
+            assertEquals(CacEnvironmentResult.InvalidInput, bind("  ", "octocat/enclave"))
+            assertEquals(CacEnvironmentResult.InvalidInput, bind("..", "octocat/enclave"))
+            assertEquals(
+                CacEnvironmentResult.Invalid(listOf(CacEnvironmentValidationError.INVALID_REPO_SLUG)),
+                bind("octocat-enclave", "not a slug"),
+            )
+            assertEquals(
+                CacEnvironmentResult.Invalid(listOf(CacEnvironmentValidationError.INVALID_REPO_SLUG)),
+                bind("octocat-enclave", "  "),
+            )
+        }
+
+    @Test
+    fun `bind maps remote failure and repo mismatch to RemoteFailure`() =
+        runTest {
+            val failing = FakeCacEnvironmentManagementPort().apply { remoteError = CacRemoteException.Unreachable() }
+            assertTrue(BindCacEnvironmentRepoUseCase(failing)("e", "o/r") is CacEnvironmentResult.RemoteFailure)
+
+            val port = FakeCacEnvironmentManagementPort()
+            val bind = BindCacEnvironmentRepoUseCase(port)
+            bind("bound-env", "octocat/one")
+            assertTrue(bind("bound-env", "octocat/two") is CacEnvironmentResult.RemoteFailure)
+            assertEquals("octocat/one", port.listEnvironments().single().repoSlug)
+        }
 }

@@ -476,6 +476,11 @@ internal fun List<WorkbenchEnvironmentRowUi>.filteredByChooserQuery(query: Strin
     }
 }
 
+enum class CacChooserStepUi {
+    Browse,
+    RepoPicker,
+}
+
 data class CacSessionChooserUiState(
     val isLoadingEnvironments: Boolean = false,
     val environments: List<WorkbenchEnvironmentRowUi> = emptyList(),
@@ -484,8 +489,27 @@ data class CacSessionChooserUiState(
     val envLoadFailed: Boolean = false,
     val repoPicker: GitHubRepoPickerUiState = GitHubRepoPickerUiState.Hidden,
     val searchQuery: String = "",
-    val isRepoSectionExpanded: Boolean = false,
-)
+    val step: CacChooserStepUi = CacChooserStepUi.Browse,
+    val justAddedEnvironment: String? = null,
+    val isBindingRepo: Boolean = false,
+    val bindFailed: Boolean = false,
+) {
+    /**
+     * True when the selected row exists but is not published yet (ENC-1130):
+     * the daemon rejects named-env sessions until PUBLISHED, so starting
+     * stays blocked locally. Published/Unknown/no-row stay unblocked and the
+     * daemon remains the authority (Unknown covers saved fallbacks).
+     */
+    val isStartBlocked: Boolean
+        get() =
+            environments.firstOrNull { it.name == selectedEnvironment }?.status in
+                setOf(
+                    CacEnvironmentReviewStatusUi.Draft,
+                    CacEnvironmentReviewStatusUi.PendingApproval,
+                    CacEnvironmentReviewStatusUi.Approved,
+                    CacEnvironmentReviewStatusUi.Publishing,
+                )
+}
 
 data class CacSessionStartConfirmUi(
     val environment: String,
@@ -503,9 +527,10 @@ data class CacSessionActions(
     val onWorkingDiffClick: () -> Unit = {},
     val onPullRequestClick: () -> Unit = {},
     val onChooserEnvironmentSelected: (String) -> Unit = {},
-    val onChooserProjectChange: (String) -> Unit = {},
     val onChooserSearchQueryChange: (String) -> Unit = {},
-    val onRepoSectionToggled: () -> Unit = {},
+    val onFromGitHubClick: () -> Unit = {},
+    val onRepoPickerBack: () -> Unit = {},
+    val onRepoPickerContinueClick: () -> Unit = {},
     val onManualEnvironmentClick: () -> Unit = {},
     val repoPickerActions: GitHubRepoPickerActions = GitHubRepoPickerActions(),
     val onChooserStartClick: () -> Unit = {},

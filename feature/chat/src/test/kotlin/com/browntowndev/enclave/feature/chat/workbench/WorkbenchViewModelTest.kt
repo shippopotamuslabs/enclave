@@ -658,6 +658,11 @@ private class BlankTransitionPort(
     override suspend fun getEnvironmentForApproval(name: String): CacEnvironmentApprovalSummary? =
         delegate.getEnvironmentForApproval(name)
 
+    override suspend fun createEnvironment(
+        name: String,
+        repoSlug: String,
+    ): CacEnvironmentApprovalSummary = delegate.createEnvironment(name, repoSlug)
+
     override suspend fun approveEnvironment(
         name: String,
         expectedRevisionToken: String,
@@ -686,6 +691,11 @@ private class DisappearingEnvironmentPort(
 
     override suspend fun getEnvironmentForApproval(name: String): CacEnvironmentApprovalSummary? =
         if (disappear) null else delegate.getEnvironmentForApproval(name)
+
+    override suspend fun createEnvironment(
+        name: String,
+        repoSlug: String,
+    ): CacEnvironmentApprovalSummary = delegate.createEnvironment(name, repoSlug)
 
     override suspend fun approveEnvironment(
         name: String,
