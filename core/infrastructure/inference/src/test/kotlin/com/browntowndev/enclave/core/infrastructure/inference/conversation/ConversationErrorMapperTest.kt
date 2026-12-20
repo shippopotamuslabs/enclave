@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.inference.conversation
 
-import com.browntowndev.enclave.domain.util.escapeJson
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -53,10 +52,5 @@ class ConversationErrorMapperTest {
 
         val parsed = Json.parseToJsonElement(json).jsonObject
         assertEquals("line one\nline two\tend", parsed["message"]?.jsonPrimitive?.content)
-    }
-
-    @Test
-    fun escapeJson_escapesQuotesAndBackslashes() {
-        assertEquals("line\\\"break\\\\", escapeJson("line\"break\\"))
     }
 }

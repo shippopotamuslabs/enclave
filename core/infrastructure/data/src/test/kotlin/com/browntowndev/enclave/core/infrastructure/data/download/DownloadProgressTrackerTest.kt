@@ -32,8 +32,6 @@ class DownloadProgressTrackerTest {
             totalSize: Long,
         ): Pair<Double, Long> = defaultSpeedAndEta
 
-        override fun formatEta(seconds: Long): String = "1 min"
-
         override fun clear(filename: String) = Unit
 
         override fun clearAll() = Unit

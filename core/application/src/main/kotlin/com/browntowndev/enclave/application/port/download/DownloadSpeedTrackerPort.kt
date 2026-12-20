@@ -30,11 +30,6 @@ interface DownloadSpeedTrackerPort {
     ): Pair<Double, Long>
 
     /**
-     * Format ETA in human-readable format.
-     */
-    fun formatEta(seconds: Long): String
-
-    /**
      * Clear speed samples for a specific file.
      */
     fun clear(filename: String)

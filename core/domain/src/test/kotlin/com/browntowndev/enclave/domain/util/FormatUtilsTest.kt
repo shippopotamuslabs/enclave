@@ -1,20 +1,18 @@
 package com.browntowndev.enclave.domain.util
 
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 /**
  * Enforcing spec tests for the ENC-791 slice 1 consolidation.
  *
- * These started as characterization tests pinning the reference behaviors
- * (WorkProgressParser's formatted ETA and the quote/backslash escaping the
- * incomplete escapeJson copies already had). The assertions that exposed
- * the diverged bugs — unformatted fractional hours in DownloadSpeedTracker
- * and unescaped newline/CR/tab/control characters in LocalToolResultPolicy
- * and ConversationErrorMapper — now assert the fixed intended behavior, so
- * the characterization tag is removed and the names state the spec.
+ * These started as characterization tests pinning the reference behavior
+ * (WorkProgressParser's formatted ETA). The assertions that exposed the
+ * diverged bug — unformatted fractional hours in DownloadSpeedTracker —
+ * now assert the fixed intended behavior, so the characterization tag is
+ * removed and the names state the spec. JSON escaping is spec'd by the
+ * infrastructure round-trip tests through the public APIs of
+ * LocalToolResultPolicy and ConversationErrorMapper, not here.
  */
 class FormatUtilsTest {
     @Test
@@ -42,37 +40,5 @@ class FormatUtilsTest {
     @Test
     fun `formatEta reports calculating for negative seconds`() {
         assertEquals("Calculating...", formatEta(-1L))
-    }
-
-    @Test
-    fun `escapeJson escapes newline carriage return and tab`() {
-        assertEquals("a\\nb", escapeJson("a\nb"))
-        assertEquals("a\\rb", escapeJson("a\rb"))
-        assertEquals("a\\tb", escapeJson("a\tb"))
-        assertEquals("a\\r\\n\\tb", escapeJson("a\r\n\tb"))
-    }
-
-    @Test
-    fun `escapeJson escapes backspace form feed and other control characters`() {
-        assertEquals("a\\bb", escapeJson("a\bb"))
-        assertEquals("a\\fb", escapeJson("a\u000Cb"))
-        assertEquals("a\\u0001b", escapeJson("a\u0001b"))
-        assertEquals("a\\u001fb", escapeJson("a\u001Fb"))
-    }
-
-    @Test
-    fun `escapeJson escapes quotes and backslashes and leaves plain text unchanged`() {
-        assertEquals("line\\\"break\\\\", escapeJson("line\"break\\"))
-        assertEquals("web_search", escapeJson("web_search"))
-        assertEquals("", escapeJson(""))
-    }
-
-    @Test
-    fun `escapeJson output round trips through a JSON parser`() {
-        val raw = "quote \" backslash \\ newline \n cr \r tab \t ctrl \u0001 end"
-        val parsed =
-            Json.parseToJsonElement("\"" + escapeJson(raw) + "\"") as JsonPrimitive
-
-        assertEquals(raw, parsed.content)
     }
 }

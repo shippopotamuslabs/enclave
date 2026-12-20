@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.conversation
 
-import com.browntowndev.enclave.domain.util.escapeJson
+import com.browntowndev.enclave.core.infrastructure.inference.escapeJson
 import java.lang.reflect.InvocationTargetException
 
 internal sealed class ConversationToolError {

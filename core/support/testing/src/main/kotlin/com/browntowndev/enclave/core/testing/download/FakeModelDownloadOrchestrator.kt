@@ -23,8 +23,6 @@ class FakeDownloadSpeedTracker : DownloadSpeedTrackerPort {
     override fun calculateAggregateSpeedAndEta(totalBytesDownloaded: Long, totalSize: Long): Pair<Double, Long> =
         0.0 to 0L
 
-    override fun formatEta(seconds: Long): String = "${seconds}s"
-
     override fun clear(filename: String) {
         clearedFiles += filename
     }

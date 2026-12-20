@@ -3,7 +3,6 @@ package com.browntowndev.enclave.core.infrastructure.inference
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
-import com.browntowndev.enclave.domain.util.escapeJson
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import com.browntowndev.enclave.domain.util.NativeToolResultFormatter
 import com.browntowndev.enclave.domain.util.ToolContextBudget
