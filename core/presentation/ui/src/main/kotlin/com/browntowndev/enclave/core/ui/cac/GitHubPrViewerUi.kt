@@ -2,28 +2,18 @@ package com.browntowndev.enclave.core.ui.cac
 
 import androidx.compose.runtime.Immutable
 
-/** Assembled PR viewer load state (ENC-1069). */
+/** Ready payload for the assembled PR viewer (ENC-1069). */
 @Immutable
-sealed interface GitHubPrViewerLoadUi {
-    data object Loading : GitHubPrViewerLoadUi
-
-    data object Empty : GitHubPrViewerLoadUi
-
-    data class Failed(
-        val message: String,
-    ) : GitHubPrViewerLoadUi
-
-    data class Ready(
-        val header: GitHubPrHeaderContentUi,
-        val checks: GitHubPrChecksContentUi,
-        val review: GitHubPrReviewContentUi,
-        val merge: GitHubPrMergeContentUi,
-        val files: List<GitHubPrFileUi>,
-        val diffs: List<GitHubPrFileDiffUi>,
-        val truncated: Boolean,
-        val bodyTruncated: Boolean,
-    ) : GitHubPrViewerLoadUi
-}
+data class GitHubPrViewerContentUi(
+    val header: GitHubPrHeaderContentUi,
+    val checks: GitHubPrChecksContentUi,
+    val review: GitHubPrReviewContentUi,
+    val merge: GitHubPrMergeContentUi,
+    val files: List<GitHubPrFileUi>,
+    val diffs: List<GitHubPrFileDiffUi>,
+    val truncated: Boolean,
+    val bodyTruncated: Boolean,
+)
 
 @Immutable
 data class GitHubPrViewerCopy(
@@ -42,7 +32,7 @@ data class GitHubPrViewerCopy(
 
 @Immutable
 data class GitHubPrViewerActions(
-    val onMerge: () -> Unit = {},
-    val onFileSelected: (String) -> Unit = {},
-    val onToggleExpanded: (String) -> Unit = {},
+    val merge: GitHubPrMergeActions = GitHubPrMergeActions(),
+    val files: GitHubPrFileListActions = GitHubPrFileListActions(),
+    val diffs: GitHubPrDiffActions = GitHubPrDiffActions(),
 )

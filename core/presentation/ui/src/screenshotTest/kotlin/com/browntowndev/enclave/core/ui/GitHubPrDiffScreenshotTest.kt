@@ -9,46 +9,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.testing.GitHubPrFixtures
 import com.browntowndev.enclave.core.ui.cac.GitHubPrDiffActions
-import com.browntowndev.enclave.core.ui.cac.GitHubPrDiffCopy
 import com.browntowndev.enclave.core.ui.cac.GitHubPrDiffViewer
 import com.browntowndev.enclave.core.ui.cac.GitHubPrFileList
 import com.browntowndev.enclave.core.ui.cac.GitHubPrFileListActions
-import com.browntowndev.enclave.core.ui.cac.GitHubPrFileListCopy
-import com.browntowndev.enclave.core.ui.cac.GitHubPrFileStatusUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrLoadUi
 import com.browntowndev.enclave.core.ui.cac.toUi
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-
-internal val gitHubPrFileListCopy =
-    GitHubPrFileListCopy(
-        title = "Files",
-        loading = "Loading files",
-        empty = "No files changed",
-        statusLabel = { status ->
-            when (status) {
-                GitHubPrFileStatusUi.Added -> "Added"
-                GitHubPrFileStatusUi.Removed -> "Removed"
-                GitHubPrFileStatusUi.Modified -> "Modified"
-                GitHubPrFileStatusUi.Renamed -> "Renamed"
-                GitHubPrFileStatusUi.Copied -> "Copied"
-                GitHubPrFileStatusUi.Changed -> "Changed"
-                GitHubPrFileStatusUi.Unchanged -> "Unchanged"
-            }
-        },
-        countsLine = { additions, deletions -> "+$additions -$deletions" },
-        renamedLine = { previous -> "Renamed from $previous" },
-    )
-
-internal val gitHubPrDiffCopy =
-    GitHubPrDiffCopy(
-        title = "Diff",
-        loading = "Loading diff",
-        empty = "No diff to show",
-        expandAction = "Show diff",
-        collapseAction = "Hide diff",
-        truncated = "This diff is truncated",
-    )
 
 @Composable
 private fun FileListStates() {

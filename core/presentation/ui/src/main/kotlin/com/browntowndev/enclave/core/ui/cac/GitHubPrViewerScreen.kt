@@ -15,7 +15,7 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 /** Assembled in-app pull-request viewer (ENC-1069). */
 @Composable
 fun GitHubPrViewerScreen(
-    state: GitHubPrViewerLoadUi,
+    state: GitHubPrLoadUi<GitHubPrViewerContentUi>,
     copy: GitHubPrViewerCopy,
     actions: GitHubPrViewerActions,
     onBackClick: () -> Unit,
@@ -37,34 +37,25 @@ fun GitHubPrViewerScreen(
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
         ) {
             when (state) {
-                GitHubPrViewerLoadUi.Loading ->
-                    GitHubPrViewerStatusPanel(GitHubPrLoadUi.Loading, copy)
-                GitHubPrViewerLoadUi.Empty ->
-                    GitHubPrViewerStatusPanel(GitHubPrLoadUi.Empty, copy)
-                is GitHubPrViewerLoadUi.Failed ->
-                    GitHubPrViewerStatusPanel(GitHubPrLoadUi.Failed(state.message), copy)
-                is GitHubPrViewerLoadUi.Ready -> GitHubPrViewerReady(state, copy, actions)
+                GitHubPrLoadUi.Loading,
+                GitHubPrLoadUi.Empty,
+                is GitHubPrLoadUi.Failed,
+                ->
+                    GitHubPrLoadPanel(
+                        state = state,
+                        title = copy.title,
+                        loading = copy.loading,
+                        empty = copy.empty,
+                    ) {}
+                is GitHubPrLoadUi.Ready -> GitHubPrViewerReady(state.value, copy, actions)
             }
         }
     }
 }
 
 @Composable
-private fun GitHubPrViewerStatusPanel(
-    load: GitHubPrLoadUi<Unit>,
-    copy: GitHubPrViewerCopy,
-) {
-    GitHubPrLoadPanel(
-        state = load,
-        title = copy.title,
-        loading = copy.loading,
-        empty = copy.empty,
-    ) {}
-}
-
-@Composable
 private fun GitHubPrViewerReady(
-    state: GitHubPrViewerLoadUi.Ready,
+    state: GitHubPrViewerContentUi,
     copy: GitHubPrViewerCopy,
     actions: GitHubPrViewerActions,
 ) {
@@ -80,16 +71,16 @@ private fun GitHubPrViewerReady(
     GitHubPrMergeButton(
         state = GitHubPrLoadUi.Ready(state.merge),
         copy = copy.merge,
-        actions = GitHubPrMergeActions(onMerge = actions.onMerge),
+        actions = actions.merge,
     )
     GitHubPrFileList(
         state = GitHubPrLoadUi.Ready(state.files),
         copy = copy.files,
-        actions = GitHubPrFileListActions(onFileSelected = actions.onFileSelected),
+        actions = actions.files,
     )
     GitHubPrDiffViewer(
         state = GitHubPrLoadUi.Ready(state.diffs),
         copy = copy.diffs,
-        actions = GitHubPrDiffActions(onToggleExpanded = actions.onToggleExpanded),
+        actions = actions.diffs,
     )
 }

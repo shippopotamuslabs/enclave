@@ -4,9 +4,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.testing.GitHubPrFixtures
+import com.browntowndev.enclave.core.ui.cac.GitHubPrLoadUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrViewerActions
+import com.browntowndev.enclave.core.ui.cac.GitHubPrViewerContentUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrViewerCopy
-import com.browntowndev.enclave.core.ui.cac.GitHubPrViewerLoadUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrViewerScreen
 import com.browntowndev.enclave.core.ui.cac.toViewerUi
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
@@ -30,42 +31,50 @@ private val viewerCopy =
     )
 
 private val populatedState =
-    GitHubSessionPullRequestDetail(
-        pullRequest = GitHubPrFixtures.mergeReadyPullRequest,
-        diffs = GitHubPrFixtures.mergeReadyDiffs,
-        checksAndReview = GitHubPrFixtures.passingChecksAndReview,
-        truncated = true,
-        bodyTruncated = true,
-    ).toViewerUi(expandedPaths = GitHubPrFixtures.mergeReadyDiffs.map { it.path }.toSet())
+    GitHubPrLoadUi.Ready(
+        GitHubSessionPullRequestDetail(
+            pullRequest = GitHubPrFixtures.mergeReadyPullRequest,
+            diffs = GitHubPrFixtures.mergeReadyDiffs,
+            checksAndReview = GitHubPrFixtures.passingChecksAndReview,
+            truncated = true,
+            bodyTruncated = true,
+        ).toViewerUi(expandedPaths = GitHubPrFixtures.mergeReadyDiffs.map { it.path }.toSet()),
+    )
 
 private val checksFailingState =
-    GitHubSessionPullRequestDetail(
-        pullRequest = GitHubPrFixtures.mergeBlockedPullRequest,
-        diffs = GitHubPrFixtures.mergeReadyDiffs,
-        checksAndReview = GitHubPrFixtures.failingChecksAndReview,
-    ).toViewerUi()
+    GitHubPrLoadUi.Ready(
+        GitHubSessionPullRequestDetail(
+            pullRequest = GitHubPrFixtures.mergeBlockedPullRequest,
+            diffs = GitHubPrFixtures.mergeReadyDiffs,
+            checksAndReview = GitHubPrFixtures.failingChecksAndReview,
+        ).toViewerUi(),
+    )
 
 private val mergeBlockedState =
-    GitHubSessionPullRequestDetail(
-        pullRequest =
-            GitHubPrFixtures.mergeReadyPullRequest.copy(
-                mergeability = GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.REVIEW_REQUIRED),
-            ),
-        diffs = GitHubPrFixtures.mergeReadyDiffs,
-        checksAndReview = GitHubPrFixtures.passingChecksAndReview,
-    ).toViewerUi()
+    GitHubPrLoadUi.Ready(
+        GitHubSessionPullRequestDetail(
+            pullRequest =
+                GitHubPrFixtures.mergeReadyPullRequest.copy(
+                    mergeability = GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.REVIEW_REQUIRED),
+                ),
+            diffs = GitHubPrFixtures.mergeReadyDiffs,
+            checksAndReview = GitHubPrFixtures.passingChecksAndReview,
+        ).toViewerUi(),
+    )
 
 private val mergeReadyState =
-    GitHubSessionPullRequestDetail(
-        pullRequest = GitHubPrFixtures.mergeReadyPullRequest,
-        diffs = GitHubPrFixtures.mergeReadyDiffs,
-        checksAndReview = GitHubPrFixtures.passingChecksAndReview,
-    ).toViewerUi(expandedPaths = setOf("README.md"))
+    GitHubPrLoadUi.Ready(
+        GitHubSessionPullRequestDetail(
+            pullRequest = GitHubPrFixtures.mergeReadyPullRequest,
+            diffs = GitHubPrFixtures.mergeReadyDiffs,
+            checksAndReview = GitHubPrFixtures.passingChecksAndReview,
+        ).toViewerUi(expandedPaths = setOf("README.md")),
+    )
 
-private val emptyState = GitHubPrViewerLoadUi.Empty
+private val emptyState = GitHubPrLoadUi.Empty
 
 @Composable
-private fun ViewerPreview(state: GitHubPrViewerLoadUi) {
+private fun ViewerPreview(state: GitHubPrLoadUi<GitHubPrViewerContentUi>) {
     GitHubPrViewerScreen(
         state = state,
         copy = viewerCopy,
@@ -78,7 +87,7 @@ private fun ViewerPreview(state: GitHubPrViewerLoadUi) {
 private fun ViewerThemedPreview(
     darkTheme: Boolean,
     themeFamily: EnclaveThemeId,
-    state: GitHubPrViewerLoadUi,
+    state: GitHubPrLoadUi<GitHubPrViewerContentUi>,
 ) {
     ThemedSample(darkTheme = darkTheme, themeFamily = themeFamily) {
         ViewerPreview(state)

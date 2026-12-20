@@ -10,55 +10,12 @@ import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.testing.GitHubPrFixtures
 import com.browntowndev.enclave.core.ui.cac.GitHubPrLoadUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrMergeActions
-import com.browntowndev.enclave.core.ui.cac.GitHubPrMergeBlockReasonUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrMergeButton
-import com.browntowndev.enclave.core.ui.cac.GitHubPrMergeCopy
-import com.browntowndev.enclave.core.ui.cac.GitHubPrReviewCopy
-import com.browntowndev.enclave.core.ui.cac.GitHubPrReviewDecisionUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrReviewState
 import com.browntowndev.enclave.core.ui.cac.toMergeUi
 import com.browntowndev.enclave.core.ui.cac.toUi
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-
-internal val reviewCopy =
-    GitHubPrReviewCopy(
-        title = "Review",
-        loading = "Loading review",
-        empty = "No review yet",
-        decisionLabel = { decision ->
-            when (decision) {
-                GitHubPrReviewDecisionUi.None -> "No review"
-                GitHubPrReviewDecisionUi.Approved -> "Approved"
-                GitHubPrReviewDecisionUi.ChangesRequested -> "Changes requested"
-                GitHubPrReviewDecisionUi.ReviewRequired -> "Review required"
-                GitHubPrReviewDecisionUi.Commented -> "Commented"
-            }
-        },
-        conversationLine = { total, unresolved -> "$unresolved unresolved of $total conversations" },
-    )
-
-internal val mergeCopy =
-    GitHubPrMergeCopy(
-        title = "Merge",
-        loading = "Checking merge status",
-        empty = "Nothing to merge",
-        mergeAction = "Merge pull request",
-        blockedLabel = { reason ->
-            when (reason) {
-                GitHubPrMergeBlockReasonUi.Draft -> "Draft pull requests cannot merge"
-                GitHubPrMergeBlockReasonUi.Conflicts -> "Resolve conflicts before merging"
-                GitHubPrMergeBlockReasonUi.ChecksFailing -> "Checks are failing"
-                GitHubPrMergeBlockReasonUi.ReviewRequired -> "Review is required"
-                GitHubPrMergeBlockReasonUi.ChangesRequested -> "Changes were requested"
-                GitHubPrMergeBlockReasonUi.Behind -> "Branch is behind the base"
-                GitHubPrMergeBlockReasonUi.Unstable -> "Merge status is unstable"
-                GitHubPrMergeBlockReasonUi.Closed -> "Pull request is closed"
-                GitHubPrMergeBlockReasonUi.AlreadyMerged -> "Pull request is already merged"
-                GitHubPrMergeBlockReasonUi.Unknown -> "GitHub has not reported mergeability"
-            }
-        },
-    )
 
 @Composable
 private fun ReviewStates() {
