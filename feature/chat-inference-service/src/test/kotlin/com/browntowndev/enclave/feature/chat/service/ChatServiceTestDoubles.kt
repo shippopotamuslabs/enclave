@@ -29,6 +29,7 @@ import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 
 /** One recorded executor invocation (shared by the two executor fakes below). */
 data class RecordedExecuteCall(
@@ -98,6 +99,7 @@ class FakeDirectChatInferenceExecutor :
         activeModelProvider = FakeActiveModelProvider(),
         messageRepository = FakeMessagePort(),
         settingsRepository = FakeSettingsPort(),
+        entitlementPort = FakeEntitlementPort(),
         memoriesRepository = FakeMemoriesPort(),
         embeddingEnginePort = FakeEmbeddingEngine(),
         promptComposer = FakePromptComposer(),

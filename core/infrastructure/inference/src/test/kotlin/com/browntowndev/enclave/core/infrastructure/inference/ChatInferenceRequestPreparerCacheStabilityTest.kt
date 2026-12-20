@@ -39,6 +39,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 
 class ChatInferenceRequestPreparerCacheStabilityTest {
     // ---------------------------------------------------------------------------
@@ -132,6 +133,14 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
             toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
             activeModelProvider = activeModelProvider,
             settingsRepository = fakeSettingsRepository(settings),
+            entitlementPort =
+                FakeEntitlementPort(
+                    if (settings.cacPasswordPresent) {
+                        com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled()
+                    } else {
+                        com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Unknown
+                    },
+                ),
             messageRepository = fakeMessageRepository(),
             memoriesRepository = fakeMemoriesRepository(),
             embeddingEnginePort = fakeEmbeddingEngine(),

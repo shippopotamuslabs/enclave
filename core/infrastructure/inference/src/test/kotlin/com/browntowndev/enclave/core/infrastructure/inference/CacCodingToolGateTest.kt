@@ -3,8 +3,10 @@ package com.browntowndev.enclave.core.infrastructure.inference
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationRequest
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -27,6 +29,7 @@ import org.junit.jupiter.api.Test
 class CacCodingToolGateTest {
     private lateinit var lifecycle: FakeCacSessionLifecyclePort
     private lateinit var confirmation: ScriptedConfirmationPort
+    private lateinit var entitlement: FakeEntitlementPort
     private lateinit var gate: CacCodingToolGate
 
     private class ScriptedConfirmationPort(
@@ -56,7 +59,8 @@ class CacCodingToolGateTest {
     fun setup() {
         lifecycle = FakeCacSessionLifecyclePort()
         confirmation = ScriptedConfirmationPort(approved = true)
-        gate = CacCodingToolGate(lifecycle, confirmation, FakeLoggingPort())
+        entitlement = FakeEntitlementPort(EntitlementState.Entitled())
+        gate = CacCodingToolGate(lifecycle, confirmation, FakeLoggingPort(), entitlement)
     }
 
     private fun call(
@@ -298,6 +302,42 @@ class CacCodingToolGateTest {
             val decision = gate.intercept(call("stop_coding_session"), ChatId("chat-1"))
 
             assertEquals("cac_unauthorized", errorCodeOf(decision))
+        }
+
+    @Test
+    fun `start soft-fails when the user is signed out`() =
+        runTest {
+            entitlement.setEntitlementState(EntitlementState.SignedOut)
+
+            val decision = gate.intercept(call("start_coding_session"), ChatId("chat-1"))
+
+            assertEquals("cac_not_configured", errorCodeOf(decision))
+            assertEquals(0, confirmation.requestCount)
+            assertFalse(lifecycle.calls.any { it.startsWith("createAndBind") })
+        }
+
+    @Test
+    fun `start soft-fails when the user is not entitled`() =
+        runTest {
+            entitlement.setEntitlementState(EntitlementState.NotEntitled)
+
+            val decision = gate.intercept(call("start_coding_session"), ChatId("chat-1"))
+
+            assertEquals("cac_not_configured", errorCodeOf(decision))
+            assertEquals(0, confirmation.requestCount)
+            assertFalse(lifecycle.calls.any { it.startsWith("createAndBind") })
+        }
+
+    @Test
+    fun `start soft-fails when entitlement is unknown`() =
+        runTest {
+            entitlement.setEntitlementState(EntitlementState.Unknown)
+
+            val decision = gate.intercept(call("start_coding_session"), ChatId("chat-1"))
+
+            assertEquals("cac_not_configured", errorCodeOf(decision))
+            assertEquals(0, confirmation.requestCount)
+            assertFalse(lifecycle.calls.any { it.startsWith("createAndBind") })
         }
 
     @Test

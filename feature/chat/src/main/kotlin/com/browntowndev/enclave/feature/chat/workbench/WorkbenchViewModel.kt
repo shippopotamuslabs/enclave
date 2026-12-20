@@ -9,6 +9,7 @@ import com.browntowndev.enclave.application.usecase.cac.GetCacEnvironmentForAppr
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
 import com.browntowndev.enclave.application.usecase.cac.SaveCacEnvironmentDraftUseCase
+import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.core.ui.cac.CacComputeOptionUi
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentFormErrorUi
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewStatusUi
@@ -22,14 +23,21 @@ import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentValidationError
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
+import com.browntowndev.enclave.domain.model.cac.CacAccess
+import com.browntowndev.enclave.domain.model.cac.toCacAccess
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import com.browntowndev.enclave.feature.chat.CacAccessUi
+import com.browntowndev.enclave.feature.chat.toUi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -88,6 +96,8 @@ sealed interface WorkbenchStepUi {
 @Immutable
 data class WorkbenchUiState(
     val step: WorkbenchStepUi = WorkbenchStepUi.Setup(),
+    val access: CacAccessUi = CacAccessUi.Hidden,
+    val signedOut: Boolean = false,
 )
 
 /** One-shot workbench events (ENC-814). */
@@ -120,9 +130,20 @@ class WorkbenchViewModel
         private val saveEnvironmentDraft: SaveCacEnvironmentDraftUseCase,
         private val getEnvironmentForApproval: GetCacEnvironmentForApprovalUseCase,
         private val approveEnvironment: ApproveCacEnvironmentUseCase,
+        private val observeEntitlementState: ObserveEntitlementStateUseCase,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(WorkbenchUiState())
-        val uiState: StateFlow<WorkbenchUiState> = _uiState.asStateFlow()
+        val uiState: StateFlow<WorkbenchUiState> =
+            combine(_uiState, observeEntitlementState()) { state, entitlement ->
+                state.copy(
+                    access = entitlement.toCacAccess().toUi(),
+                    signedOut = entitlement == EntitlementState.SignedOut,
+                )
+            }.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = WorkbenchUiState(),
+            )
 
         private val _events = Channel<WorkbenchEvent>(Channel.BUFFERED)
         val events: Flow<WorkbenchEvent> = _events.receiveAsFlow()
@@ -130,10 +151,6 @@ class WorkbenchViewModel
         private var pendingRevisionToken: String? = null
         private var activeOperation: WorkbenchOperation? = null
         private var reviewJob: Job? = null
-
-        init {
-            loadRepositories()
-        }
 
         private fun beginOperation(operation: WorkbenchOperation): Boolean {
             if (activeOperation != null) return false
@@ -147,7 +164,10 @@ class WorkbenchViewModel
 
         private fun setupStep(): WorkbenchStepUi.Setup = _uiState.value.step as? WorkbenchStepUi.Setup ?: WorkbenchStepUi.Setup()
 
+        private fun isLive(): Boolean = observeEntitlementState().value.toCacAccess() == CacAccess.Live
+
         fun loadRepositories() {
+            if (!isLive()) return
             if (!beginOperation(WorkbenchOperation.LoadingRepositories)) return
             _uiState.update { state ->
                 val setup = state.step as? WorkbenchStepUi.Setup ?: return@update state
@@ -320,6 +340,7 @@ class WorkbenchViewModel
 
         /** Deep-link entry: load the review surface for [environmentName]. */
         fun openReview(environmentName: String) {
+            if (!isLive()) return
             // Review loads share the single operation guard; a new load
             // cancels the in-flight one instead of racing it.
             if (activeOperation != null && activeOperation != WorkbenchOperation.LoadingReview) return

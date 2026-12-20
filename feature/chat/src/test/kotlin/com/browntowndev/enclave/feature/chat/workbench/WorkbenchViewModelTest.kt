@@ -6,19 +6,26 @@ import com.browntowndev.enclave.application.usecase.cac.GetCacEnvironmentForAppr
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
 import com.browntowndev.enclave.application.usecase.cac.SaveCacEnvironmentDraftUseCase
+import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.core.testing.FakeCacEnvironmentManagementPort
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeGitHubConnectionPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.core.ui.cac.CacComputeOptionUi
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentFormErrorUi
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewStatusUi
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
+import com.browntowndev.enclave.feature.chat.CacAccessUi
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -49,12 +56,31 @@ class WorkbenchViewModelTest {
                 saveEnvironmentDraft = SaveCacEnvironmentDraftUseCase(environmentPort),
                 getEnvironmentForApproval = GetCacEnvironmentForApprovalUseCase(environmentPort),
                 approveEnvironment = ApproveCacEnvironmentUseCase(environmentPort),
+                observeEntitlementState =
+                    ObserveEntitlementStateUseCase(FakeEntitlementPort(EntitlementState.Entitled())),
             )
+        viewModel.loadRepositories()
     }
+
+    private fun TestScope.subscribeUiState() {
+        backgroundScope.launch { viewModel.uiState.collect {} }
+    }
+
+    private fun workbenchViewModel(entitlement: EntitlementState): WorkbenchViewModel =
+        WorkbenchViewModel(
+            getGitHubConnection = GetGitHubConnectionUseCase(gitHubPort),
+            getGitHubConnectUrl = GetGitHubConnectUrlUseCase(gitHubPort),
+            saveEnvironmentDraft = SaveCacEnvironmentDraftUseCase(environmentPort),
+            getEnvironmentForApproval = GetCacEnvironmentForApprovalUseCase(environmentPort),
+            approveEnvironment = ApproveCacEnvironmentUseCase(environmentPort),
+            observeEntitlementState =
+                ObserveEntitlementStateUseCase(FakeEntitlementPort(entitlement)),
+        )
 
     @Test
     fun repositories_loadIntoPicker() =
         runTest {
+            subscribeUiState()
             advanceUntilIdle()
             val setup = viewModel.uiState.value.step as? WorkbenchStepUi.Setup
             assertEquals(
@@ -92,6 +118,7 @@ class WorkbenchViewModelTest {
     @Test
     fun save_validDraft_movesToReviewWithHashAndPendingStatus() =
         runTest {
+            subscribeUiState()
             advanceUntilIdle()
             arrangeManualForm()
             viewModel.onNameChange("enclave-dev")
@@ -116,6 +143,7 @@ class WorkbenchViewModelTest {
     @Test
     fun save_blankFields_showsMappedValidationErrors() =
         runTest {
+            subscribeUiState()
             advanceUntilIdle()
             viewModel.onRepositorySelected("octocat/enclave")
             viewModel.onManualConfigure()
@@ -131,6 +159,7 @@ class WorkbenchViewModelTest {
     @Test
     fun save_customComputeWithoutNumbers_showsCustomErrorAndDoesNotSave() =
         runTest {
+            subscribeUiState()
             advanceUntilIdle()
             arrangeManualForm()
             viewModel.onNameChange("enclave-dev")
@@ -148,6 +177,7 @@ class WorkbenchViewModelTest {
     @Test
     fun approve_afterSave_marksReviewApproved() =
         runTest {
+            subscribeUiState()
             advanceUntilIdle()
             arrangeSavedDraft()
             advanceUntilIdle()
@@ -162,6 +192,7 @@ class WorkbenchViewModelTest {
     @Test
     fun openReview_unknownEnvironment_showsNotFound() =
         runTest {
+            subscribeUiState()
             advanceUntilIdle()
             viewModel.openReview("missing-env")
             advanceUntilIdle()
@@ -173,6 +204,7 @@ class WorkbenchViewModelTest {
     @Test
     fun openReview_savedEnvironment_loadsReviewAndApproves() =
         runTest {
+            subscribeUiState()
             advanceUntilIdle()
             arrangeSavedDraft()
             advanceUntilIdle()
@@ -188,5 +220,35 @@ class WorkbenchViewModelTest {
                 CacEnvironmentReviewStatusUi.Approved,
                 (viewModel.uiState.value.step as? WorkbenchStepUi.Review)?.review?.status,
             )
+        }
+
+    @Test
+    fun signedOut_hidesWorkbenchAndMarksSignedOut() =
+        runTest {
+            viewModel = workbenchViewModel(EntitlementState.SignedOut)
+            subscribeUiState()
+            viewModel.loadRepositories()
+            advanceUntilIdle()
+            val state = viewModel.uiState.value
+            assertEquals(CacAccessUi.Hidden, state.access)
+            assertTrue(state.signedOut)
+            val setup = state.step as? WorkbenchStepUi.Setup
+            assertEquals(GitHubRepoPickerUiState.Loading, setup?.repoPicker)
+            assertTrue(setup?.repoPicker !is GitHubRepoPickerUiState.Ready)
+        }
+
+    @Test
+    fun notEntitled_showsPaywallAndDoesNotLoadRepositories() =
+        runTest {
+            viewModel = workbenchViewModel(EntitlementState.NotEntitled)
+            subscribeUiState()
+            viewModel.loadRepositories()
+            advanceUntilIdle()
+            val state = viewModel.uiState.value
+            assertEquals(CacAccessUi.Paywall, state.access)
+            assertFalse(state.signedOut)
+            val setup = state.step as? WorkbenchStepUi.Setup
+            assertEquals(GitHubRepoPickerUiState.Loading, setup?.repoPicker)
+            assertTrue(setup?.repoPicker !is GitHubRepoPickerUiState.Ready)
         }
 }

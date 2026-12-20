@@ -102,9 +102,9 @@ fun ChatRoute(
                 Text(
                     text =
                         if (confirm.project.isNotBlank()) {
-                            stringResource(R.string.cac_confirm_body, confirm.host, confirm.environment, confirm.project)
+                            stringResource(R.string.cac_confirm_body, confirm.environment, confirm.project)
                         } else {
-                            stringResource(R.string.cac_confirm_body_no_project, confirm.host, confirm.environment)
+                            stringResource(R.string.cac_confirm_body_no_project, confirm.environment)
                         },
                 )
             },
@@ -121,6 +121,10 @@ fun ChatRoute(
                 )
             },
         )
+    }
+
+    if (uiState.cacSession.pendingPaywall) {
+        CacPaywallDialog(onDismiss = { viewModel.onCacPaywallDismissed() })
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -291,7 +295,7 @@ fun ChatRoute(
             onStatsClick = { viewModel.onResponseStatsClick(MessageId(it)) },
             onViewChatStatsClick = viewModel::onChatStatsClick,
             onNavigateToSettings = onNavigateToSettings,
-            onNavigateToWorkbench = onNavigateToWorkbench,
+            onNavigateToWorkbench = { viewModel.onCacWorkbenchClick(onNavigateToWorkbench) },
             optionalPackActions =
                 InFeatureOptionalPackActions(
                     onDownload = viewModel::onDownloadOptionalPack,

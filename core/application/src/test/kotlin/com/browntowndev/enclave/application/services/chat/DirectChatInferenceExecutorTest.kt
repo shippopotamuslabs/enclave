@@ -44,6 +44,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 
 class DirectChatInferenceExecutorTest {
     private lateinit var activeModelProvider: FakeActiveModelProvider
@@ -85,6 +86,7 @@ class DirectChatInferenceExecutorTest {
                 activeModelProvider = activeModelProvider,
                 messageRepository = messageRepository,
                 settingsRepository = settingsRepository,
+                entitlementPort = FakeEntitlementPort(),
                 memoriesRepository = memoriesRepository,
                 embeddingEnginePort = embeddingEnginePort,
                 promptComposer = promptComposer,
@@ -111,6 +113,7 @@ class DirectChatInferenceExecutorTest {
             activeModelProvider = activeModelProvider,
             messageRepository = messageRepository,
             settingsRepository = settingsRepository,
+            entitlementPort = FakeEntitlementPort(),
             memoriesRepository = memoriesRepository,
             embeddingEnginePort = embeddingEnginePort,
             promptComposer = promptComposer,
@@ -146,6 +149,7 @@ class DirectChatInferenceExecutorTest {
                     activeModelProvider = activeModelProvider,
                     messageRepository = messageRepository,
                     settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = true, tavilyKeyPresent = true)),
+                    entitlementPort = FakeEntitlementPort(),
                     memoriesRepository = memoriesRepository,
                     embeddingEnginePort =
                         FakeEmbeddingEngine().apply {

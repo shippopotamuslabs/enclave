@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
-import com.browntowndev.enclave.application.port.cac.NoopCacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.port.inference.AgentLoopPort
@@ -90,6 +88,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Provider
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 
 class RustLoopInferenceServiceTest {
     private val logger = RecordingLogger()
@@ -326,7 +325,16 @@ class RustLoopInferenceServiceTest {
             settingsPort.seed(
                 SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com"), cacPasswordPresent = true),
             )
-            val codingExecutor = CacCodingToolExecutor(sessionPort, bindingStore, settingsPort, lifecycle)
+            val codingExecutor =
+                CacCodingToolExecutor(
+                    sessionPort,
+                    bindingStore,
+                    settingsPort,
+                    lifecycle,
+                    FakeEntitlementPort(
+                        com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
+                    ),
+                )
             val executedTools = mutableListOf<String>()
             val toolExecutor =
                 object : ToolExecutorPort {
@@ -416,7 +424,7 @@ class RustLoopInferenceServiceTest {
                     agentLoopPort = port,
                     inner = innerService,
                     toolExecutor = toolExecutor,
-                    cacSessionLifecycle = lifecycle,
+                    cacCodingGateWiring = CacCodingGateWiring(lifecycle = lifecycle),
                 )
 
             service
@@ -2157,7 +2165,7 @@ class RustLoopInferenceServiceTest {
         deviceEnvironmentRepository: DeviceEnvironmentPort = NoopDeviceEnvironmentRepository,
         compactionSummarizer: CompactionSummarizerPort = CompactionSummarizerPort.Dummy,
         deviceMemoryProbe: DeviceMemoryProbePort = DeviceMemoryProbePort.Permissive,
-        cacSessionLifecycle: CacSessionLifecyclePort = NoopCacSessionLifecyclePort,
+        cacCodingGateWiring: CacCodingGateWiring = CacCodingGateWiring(),
     ): RustLoopInferenceService =
         RustLoopInferenceService(
             inner = inner,
@@ -2178,7 +2186,7 @@ class RustLoopInferenceServiceTest {
                 ),
             compactionSummarizer = compactionSummarizer,
             deviceMemoryProbe = deviceMemoryProbe,
-            cacSessionLifecycle = cacSessionLifecycle,
+            cacCodingGateWiring = cacCodingGateWiring,
         )
 
     private fun resolveCompactionSummaryModel(fastConfig: ActiveModelConfiguration?): ResolveCompactionSummaryModelUseCase {

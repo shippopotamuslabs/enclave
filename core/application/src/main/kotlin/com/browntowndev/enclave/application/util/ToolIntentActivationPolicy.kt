@@ -2,6 +2,7 @@ package com.browntowndev.enclave.application.util
 
 import com.browntowndev.enclave.application.port.inference.SearchIntentClassifierPort
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.util.ArtifactIntentPolicy
 import com.browntowndev.enclave.domain.util.CodingIntentPolicy
 import com.browntowndev.enclave.domain.util.SearchIntentPolicy
@@ -19,12 +20,13 @@ object ToolIntentActivationPolicy {
         embedding: FloatArray?,
         settings: SettingsData,
         classifier: SearchIntentClassifierPort,
+        cacAccess: CacAccess = CacAccess.Hidden,
     ): ToolIntentActivationDecision {
         val activateArtifactTools = ArtifactIntentPolicy.needsArtifactTools(prompt)
         // Coding fires like the artifact lane: computed before the embedding /
-        // web-search early returns, gated only on CAC being configured (ENC-971).
+        // web-search early returns, gated on live CAC access (ENC-971/ENC-1032).
         val activateCodingTools =
-            settings.isCacConfigured && CodingIntentPolicy.needsCodingTools(prompt)
+            cacAccess == CacAccess.Live && CodingIntentPolicy.needsCodingTools(prompt)
 
         var activateSearchX = false
         var runWebPreRetrieval = false

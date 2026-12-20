@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 
 class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
     private lateinit var activeModelProvider: FakeActiveModelProvider
@@ -104,6 +105,7 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
             monotonicToolActivation = FakeMonotonicToolActivationPort(),
             activeModelProvider = activeModelProvider,
             settingsRepository = settingsRepository,
+            entitlementPort = FakeEntitlementPort(),
             messageRepository = messageRepository,
             memoriesRepository = memoriesRepository,
             embeddingEnginePort = embeddingEnginePort,

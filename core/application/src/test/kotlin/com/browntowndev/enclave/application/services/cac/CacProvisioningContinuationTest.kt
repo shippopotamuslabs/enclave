@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 
 /**
  * Acceptance pin for ENC-973: a session still PROVISIONING when the
@@ -74,7 +75,16 @@ class CacProvisioningContinuationTest {
 
             // The coding tools now run against the same session: no
             // reattach and no second create.
-            val executor = CacCodingToolExecutor(sessionPort, store, settingsPort, lifecycle)
+            val executor =
+                CacCodingToolExecutor(
+                    sessionPort,
+                    store,
+                    settingsPort,
+                    lifecycle,
+                    FakeEntitlementPort(
+                        com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
+                    ),
+                )
             val result =
                 executor.execute(
                     ToolCallRequest(

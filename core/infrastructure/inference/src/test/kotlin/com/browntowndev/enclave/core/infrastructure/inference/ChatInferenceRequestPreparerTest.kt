@@ -37,6 +37,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 
 class ChatInferenceRequestPreparerTest {
     @Test
@@ -55,6 +56,7 @@ class ChatInferenceRequestPreparerTest {
                         fakeSettingsRepository(
                             SettingsData(searchEnabled = true, tavilyKeyPresent = true),
                         ),
+                    entitlementPort = FakeEntitlementPort(),
                     messageRepository = fakeMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
@@ -137,6 +139,7 @@ class ChatInferenceRequestPreparerTest {
                             visionConfig = null,
                         ),
                     settingsRepository = fakeSettingsRepository(SettingsData()),
+                    entitlementPort = FakeEntitlementPort(),
                     messageRepository =
                         fakeMessageRepository(
                             resolvedImageTarget =
@@ -190,6 +193,7 @@ class ChatInferenceRequestPreparerTest {
                         fakeSettingsRepository(
                             SettingsData(searchEnabled = true, tavilyKeyPresent = true),
                         ),
+                    entitlementPort = FakeEntitlementPort(),
                     messageRepository =
                         fakeMessageRepository(
                             resolvedImageTarget =
@@ -241,6 +245,7 @@ class ChatInferenceRequestPreparerTest {
                         fakeSettingsRepository(
                             SettingsData(searchEnabled = true, tavilyKeyPresent = true),
                         ),
+                    entitlementPort = FakeEntitlementPort(),
                     messageRepository = fakeMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
@@ -283,6 +288,7 @@ class ChatInferenceRequestPreparerTest {
                         fakeSettingsRepository(
                             SettingsData(searchEnabled = true, tavilyKeyPresent = true),
                         ),
+                    entitlementPort = FakeEntitlementPort(),
                     messageRepository = fakeMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
@@ -322,6 +328,7 @@ class ChatInferenceRequestPreparerTest {
                         fakeSettingsRepository(
                             SettingsData(searchEnabled = true, tavilyKeyPresent = true),
                         ),
+                    entitlementPort = FakeEntitlementPort(),
                     messageRepository = fakeMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
@@ -370,6 +377,7 @@ class ChatInferenceRequestPreparerTest {
                         fakeSettingsRepository(
                             SettingsData(searchEnabled = true, tavilyKeyPresent = true),
                         ),
+                    entitlementPort = FakeEntitlementPort(),
                     messageRepository = fakeMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
@@ -407,6 +415,7 @@ class ChatInferenceRequestPreparerTest {
                             visionConfig = null,
                         ),
                     settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = false)),
+                    entitlementPort = FakeEntitlementPort(),
                     messageRepository = fakeMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
@@ -452,6 +461,7 @@ class ChatInferenceRequestPreparerTest {
                             visionConfig = null,
                         ),
                     settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = false)),
+                    entitlementPort = FakeEntitlementPort(),
                     messageRepository = fakeMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
@@ -500,6 +510,7 @@ class ChatInferenceRequestPreparerTest {
                             visionConfig = null,
                         ),
                     settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = false)),
+                    entitlementPort = FakeEntitlementPort(),
                     messageRepository = fakeMessageRepository(resolvedImageTarget = null),
                     memoriesRepository =
                         FakeMemoriesPort().apply {
@@ -552,6 +563,7 @@ class ChatInferenceRequestPreparerTest {
                             visionConfig = null,
                         ),
                     settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = true)),
+                    entitlementPort = FakeEntitlementPort(),
                     messageRepository = fakeMessageRepository(resolvedImageTarget = null),
                     memoriesRepository =
                         FakeMemoriesPort().apply {
@@ -690,6 +702,7 @@ class ChatInferenceRequestPreparerTest {
                             visionConfig = null,
                         ),
                     settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = false)),
+                    entitlementPort = FakeEntitlementPort(),
                     messageRepository = fakeMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
@@ -725,6 +738,7 @@ class ChatInferenceRequestPreparerTest {
                             visionConfig = null,
                         ),
                     settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = false)),
+                    entitlementPort = FakeEntitlementPort(),
                     messageRepository = fakeMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
@@ -760,6 +774,7 @@ class ChatInferenceRequestPreparerTest {
                             visionConfig = null,
                         ),
                     settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = false)),
+                    entitlementPort = FakeEntitlementPort(),
                     messageRepository = fakeMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
@@ -814,6 +829,7 @@ class ChatInferenceRequestPreparerTest {
                         fakeSettingsRepository(
                             SettingsData(searchEnabled = true, tavilyKeyPresent = true),
                         ),
+                    entitlementPort = FakeEntitlementPort(),
                     messageRepository = fakeMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
@@ -867,6 +883,7 @@ class ChatInferenceRequestPreparerTest {
                         fakeSettingsRepository(
                             SettingsData(searchEnabled = true, tavilyKeyPresent = true),
                         ),
+                    entitlementPort = FakeEntitlementPort(),
                     messageRepository = fakeMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
@@ -910,6 +927,7 @@ class ChatInferenceRequestPreparerTest {
                         fakeSettingsRepository(
                             SettingsData(xSearchEnabled = true, xApiKeyPresent = true),
                         ),
+                    entitlementPort = FakeEntitlementPort(),
                     messageRepository = fakeMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),

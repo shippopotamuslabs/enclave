@@ -54,6 +54,7 @@ import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 
 class GenerateChatResponseUseCaseImageToolTest {
     @Test
@@ -524,6 +525,7 @@ class GenerateChatResponseUseCaseImageToolTest {
                 activeModelProvider = activeModelProvider,
                 messageRepository = messageRepository,
                 settingsRepository = settingsRepository,
+                entitlementPort = FakeEntitlementPort(),
                 memoriesRepository = FakeMemoriesPort(),
                 embeddingEnginePort = FakeEmbeddingEngine(),
                 promptComposer = FakePromptComposer(),

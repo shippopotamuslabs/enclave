@@ -46,14 +46,6 @@ data class SettingsData(
 
     val isXSearchSkillConfigured: Boolean
         get() = xSearchEnabled && xApiKeyPresent
-
-    /**
-     * CAC remote coding is usable only with both a daemon URL configured and
-     * an MCP password stored (ENC-391). Single definition of the configured
-     * rule; call sites must not re-derive the conjunction.
-     */
-    val isCacConfigured: Boolean
-        get() = cacConfig.isConfigured && cacPasswordPresent
 }
 
 /**

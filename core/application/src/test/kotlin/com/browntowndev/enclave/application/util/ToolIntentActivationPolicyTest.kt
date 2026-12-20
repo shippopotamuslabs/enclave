@@ -2,6 +2,7 @@ package com.browntowndev.enclave.application.util
 
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -140,6 +141,7 @@ class ToolIntentActivationPolicyTest {
                 embedding = null,
                 settings = cacConfiguredSettings(),
                 classifier = classifier,
+                cacAccess = CacAccess.Live,
             )
 
         assertTrue(decision.activateCodingTools)
@@ -163,6 +165,7 @@ class ToolIntentActivationPolicyTest {
                         tavilyKeyPresent = true,
                     ),
                 classifier = classifier,
+                cacAccess = CacAccess.Live,
             )
 
         assertTrue(decision.activateCodingTools)
@@ -170,23 +173,25 @@ class ToolIntentActivationPolicyTest {
     }
 
     @Test
-    fun `coding stays off when CAC is unconfigured`() {
+    fun `coding stays off when CAC is hidden or paywalled`() {
         val classifier = FakeSearchIntentClassifier()
         val prompt = "start a remote coding session in a sandbox"
 
-        val noDaemon =
+        val hidden =
             ToolIntentActivationPolicy.resolve(
                 prompt = prompt,
                 embedding = null,
-                settings = SettingsData(cacPasswordPresent = true),
+                settings = SettingsData(),
                 classifier = classifier,
+                cacAccess = CacAccess.Hidden,
             )
-        val noPassword =
+        val paywall =
             ToolIntentActivationPolicy.resolve(
                 prompt = prompt,
                 embedding = null,
-                settings = SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example")),
+                settings = SettingsData(),
                 classifier = classifier,
+                cacAccess = CacAccess.Paywall,
             )
         val nonCodingPrompt =
             ToolIntentActivationPolicy.resolve(
@@ -194,10 +199,11 @@ class ToolIntentActivationPolicyTest {
                 embedding = null,
                 settings = cacConfiguredSettings(),
                 classifier = classifier,
+                cacAccess = CacAccess.Live,
             )
 
-        assertFalse(noDaemon.activateCodingTools)
-        assertFalse(noPassword.activateCodingTools)
+        assertFalse(hidden.activateCodingTools)
+        assertFalse(paywall.activateCodingTools)
         assertFalse(nonCodingPrompt.activateCodingTools)
     }
 }

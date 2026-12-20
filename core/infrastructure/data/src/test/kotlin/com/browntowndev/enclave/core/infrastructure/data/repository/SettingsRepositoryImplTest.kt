@@ -94,7 +94,7 @@ class SettingsRepositoryImplTest {
             val settings = repository.settingsFlow.first()
 
             assertEquals(CacConfig(), settings.cacConfig)
-            assertFalse(settings.cacConfig.isConfigured)
+            assertEquals("", settings.cacConfig.daemonUrl)
             assertFalse(settings.cacPasswordPresent)
         }
 

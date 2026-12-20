@@ -1114,7 +1114,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     bindingStore = FakeCacChatBindingStorePort(),
                     settingsPort = deps.settingsRepository,
                     lifecyclePort = FakeCacSessionLifecyclePort(),
-                ),
+                        entitlementPort = FakeEntitlementPort(),
+                    ),
             eventBus = ToolExecutionEventBus(),
             telemetryEventPort = telemetryPort,
         )

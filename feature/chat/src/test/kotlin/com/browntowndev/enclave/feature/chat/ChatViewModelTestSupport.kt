@@ -183,9 +183,6 @@ object ChatViewModelTestSupport {
         val cacSessionPort =
             com.browntowndev.enclave.core.testing
                 .FakeCacSessionPort()
-        val cacEffectiveEndpointPort =
-            com.browntowndev.enclave.core.testing
-                .FakeCacEffectiveEndpointPort(endpointUrl = "https://daemon.example.com/mcp")
         val cacGitHubPort = com.browntowndev.enclave.core.testing.FakeGitHubConnectionPort()
         val cacSessionCoordinator =
             com.browntowndev.enclave.feature.chat.delegates.CacSessionCoordinator(
@@ -196,6 +193,9 @@ object ChatViewModelTestSupport {
                 startCacSessionUseCase =
                     com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase(
                         cacLifecyclePort,
+                        com.browntowndev.enclave.core.testing.FakeEntitlementPort(
+                            com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
+                        ),
                     ),
                 stopCacSessionUseCase =
                     com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase(
@@ -233,9 +233,11 @@ object ChatViewModelTestSupport {
                         com.browntowndev.enclave.core.testing
                             .FakeCacSessionProgressStarterPort(),
                     ),
-                getCacEffectiveEndpointUrlUseCase =
-                    com.browntowndev.enclave.application.usecase.cac.GetCacEffectiveEndpointUrlUseCase(
-                        cacEffectiveEndpointPort,
+                observeEntitlementStateUseCase =
+                    com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase(
+                        com.browntowndev.enclave.core.testing.FakeEntitlementPort(
+                            com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
+                        ),
                     ),
                 errorHandler = errorHandler,
                 loggingPort = loggingPort,

@@ -132,7 +132,7 @@ class CacToolOutcomeJsonTest {
     }
 
     @Test
-    fun `configuration failures encode exact codes and settings guidance`() {
+    fun `configuration failures encode exact codes and sign-in guidance`() {
         val unauthorized =
             encoded(CacToolOutcome.SoftFailure(CacToolSoftFailure(CacToolErrorCode.CAC_UNAUTHORIZED)))
         assertEquals("cac_unauthorized", unauthorized["error"]?.jsonPrimitive?.contentOrNull)
@@ -141,7 +141,7 @@ class CacToolOutcomeJsonTest {
                 ?.jsonPrimitive
                 ?.contentOrNull
                 .orEmpty()
-                .contains("Settings"),
+                .contains("sign in again"),
         )
 
         val unreachable =
@@ -156,7 +156,7 @@ class CacToolOutcomeJsonTest {
                 ?.jsonPrimitive
                 ?.contentOrNull
                 .orEmpty()
-                .contains("Settings"),
+                .contains("try again later"),
         )
     }
 

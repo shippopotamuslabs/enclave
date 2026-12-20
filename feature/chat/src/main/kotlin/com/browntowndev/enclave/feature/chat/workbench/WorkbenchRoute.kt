@@ -40,6 +40,8 @@ import com.browntowndev.enclave.core.ui.cac.openGitHubUrl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
+import com.browntowndev.enclave.feature.chat.CacAccessUi
+import com.browntowndev.enclave.feature.chat.CacPaywallDialog
 import com.browntowndev.enclave.feature.chat.R
 
 /**
@@ -62,12 +64,47 @@ fun WorkbenchRoute(
         reviewEnvironmentName?.takeIf { it.isNotBlank() }?.let(viewModel::openReview)
     }
 
+    LaunchedEffect(uiState.signedOut) {
+        if (uiState.signedOut) onNavigateBack()
+    }
+
+    LaunchedEffect(uiState.access) {
+        if (uiState.access == CacAccessUi.Live) viewModel.loadRepositories()
+    }
+
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
                 is WorkbenchEvent.NavigateToChat -> onNavigateToChat(event.repoSlug)
             }
         }
+    }
+
+    if (uiState.access == CacAccessUi.Paywall) {
+        CacPaywallDialog(onDismiss = onNavigateBack)
+        return
+    }
+
+    if (uiState.access != CacAccessUi.Live) {
+        Scaffold(
+            topBar = {
+                EnclaveBackScreenHeader(
+                    title = stringResource(R.string.workbench_title),
+                    onBackClick = onNavigateBack,
+                )
+            },
+        ) { innerPadding ->
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .padding(ShippopotamusSpacing.s16),
+            ) {
+                Text(text = stringResource(R.string.workbench_access_loading))
+            }
+        }
+        return
     }
 
     WorkbenchScreen(

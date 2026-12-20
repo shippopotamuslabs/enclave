@@ -37,8 +37,6 @@ import com.browntowndev.enclave.application.port.inference.LlmInferencePort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferenceTranscriptPort
-import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
-import com.browntowndev.enclave.application.port.cac.NoopCacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
@@ -104,12 +102,18 @@ class RustLoopInferenceService(
     private val searchToolsHostCoordinator: SearchToolsHostCoordinator,
     private val monotonicToolActivation: MonotonicToolActivationPort = NoopMonotonicToolActivationPort,
     private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
-    private val cacSessionLifecycle: CacSessionLifecyclePort = NoopCacSessionLifecyclePort,
+    private val cacCodingGateWiring: CacCodingGateWiring = CacCodingGateWiring(),
 ) : RustCompatibleInferenceService {
     override val baseUrl: String?
         get() = inner.baseUrl
 
-    private val cacCodingToolGate = CacCodingToolGate(cacSessionLifecycle, outboundToolConfirmationPort, loggingPort)
+    private val cacCodingToolGate =
+        CacCodingToolGate(
+            cacCodingGateWiring.lifecycle,
+            outboundToolConfirmationPort,
+            loggingPort,
+            cacCodingGateWiring.entitlementPort,
+        )
     private var activeChatId: ChatId? = null
     private val conversationHistory = mutableListOf<ChatMessage>()
     private val toolActivationRegistry = ToolSessionActivationRegistry(monotonicToolActivation)
