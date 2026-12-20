@@ -19,21 +19,24 @@ class GitHubPullRequestTest {
         )
 
     @Test
-    fun `merge button is enabled only for open mergeable pull requests`() {
-        assertEquals(GitHubMergeButtonState.ENABLED, openMergeable.mergeButtonState())
-        assertEquals(
-            GitHubMergeButtonState.BLOCKED,
+    fun `canMerge is true only for open mergeable pull requests`() {
+        assertTrue(openMergeable.canMerge())
+        assertFalse(
             openMergeable
                 .copy(mergeability = GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.REVIEW_REQUIRED))
-                .mergeButtonState(),
+                .canMerge(),
         )
         assertEquals(
-            GitHubMergeButtonState.DISABLED,
-            openMergeable.copy(mergeability = GitHubPullRequestMergeability.Unknown).mergeButtonState(),
+            GitHubMergeBlockReason.REVIEW_REQUIRED,
+            openMergeable
+                .copy(mergeability = GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.REVIEW_REQUIRED))
+                .mergeBlockReason(),
         )
+        assertFalse(openMergeable.copy(mergeability = GitHubPullRequestMergeability.Unknown).canMerge())
+        assertFalse(openMergeable.copy(state = GitHubPullRequestState.MERGED).canMerge())
         assertEquals(
-            GitHubMergeButtonState.DISABLED,
-            openMergeable.copy(state = GitHubPullRequestState.MERGED).mergeButtonState(),
+            GitHubMergeBlockReason.ALREADY_MERGED,
+            openMergeable.copy(state = GitHubPullRequestState.MERGED).mergeBlockReason(),
         )
     }
 

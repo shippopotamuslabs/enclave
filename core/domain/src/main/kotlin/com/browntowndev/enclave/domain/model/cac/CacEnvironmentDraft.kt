@@ -73,16 +73,13 @@ enum class CacEnvironmentValidationError {
     BLANK_SETUP_SCRIPT,
 }
 
-private val REPO_SLUG_REGEX =
-    Regex("^[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9])?/[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9])?$")
-
 fun validateEnvironmentDraft(draft: CacEnvironmentDraft): List<CacEnvironmentValidationError> {
     val normalized = draft.normalized()
     return buildList {
         if (normalized.name.isBlank()) {
             add(CacEnvironmentValidationError.BLANK_NAME)
         }
-        if (!REPO_SLUG_REGEX.matches(normalized.repoSlug)) {
+        if (!isValidGitHubRepoSlug(normalized.repoSlug)) {
             add(CacEnvironmentValidationError.INVALID_REPO_SLUG)
         }
         if (normalized.setupScript.isBlank()) {
