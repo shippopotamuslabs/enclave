@@ -346,7 +346,7 @@ class CacSessionCoordinator
                     } catch (error: CacRemoteException) {
                         errorHandler.handleExpected(
                             operationName = ChatOperationNames.CAC_SESSION_START,
-                            userMessage = cacRemoteExceptionCopy(error, daemonHost = null),
+                            userMessage = cacRemoteExceptionCopy(error),
                             cause = error,
                             devMessage = "Failed to start CAC session",
                         )

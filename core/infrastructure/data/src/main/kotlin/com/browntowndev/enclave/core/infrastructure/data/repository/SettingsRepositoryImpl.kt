@@ -80,7 +80,7 @@ class SettingsRepositoryImpl
         override val settingsFlow: Flow<SettingsData> =
             dataStore.data
                 .onEach { preferences ->
-                    repairCustomPromptText(preferences[CUSTOM_PROMPT_TEXT_KEY])
+                    repairLegacySettings(preferences)
                 }.map { preferences ->
                     SettingsData(
                         theme =
@@ -133,7 +133,6 @@ class SettingsRepositoryImpl
                             preferences[AUTOMATIC_ERROR_TRACKING_ENABLED_KEY] ?: false,
                         cacConfig =
                             CacConfig(
-                                daemonUrl = preferences[CAC_DAEMON_URL_KEY] ?: "",
                                 defaultEnvironment = preferences[CAC_DEFAULT_ENVIRONMENT_KEY] ?: "",
                                 defaultProject = preferences[CAC_DEFAULT_PROJECT_KEY] ?: "",
                                 idleStopThresholdMinutes =
@@ -176,24 +175,43 @@ class SettingsRepositoryImpl
             }
         }
 
-        private suspend fun repairCustomPromptText(stored: String?) {
-            if (stored.isNullOrEmpty() || localEncryption.isEncrypted(stored)) return
+        /**
+         * One read-path repair pass: re-encrypt a legacy plaintext prompt
+         * and drop a stored daemon URL from older installs (ENC-1032).
+         * Both writes share a single DataStore transaction.
+         */
+        private suspend fun repairLegacySettings(preferences: Preferences) {
+            val storedPrompt = preferences[CUSTOM_PROMPT_TEXT_KEY]
+            val repairedPrompt = repairedCustomPromptText(storedPrompt)
+            val clearDaemonUrl = preferences.contains(CAC_DAEMON_URL_KEY)
+            if (repairedPrompt == null && !clearDaemonUrl) return
+            dataStore.edit { mutable ->
+                if (repairedPrompt != null) {
+                    mutable[CUSTOM_PROMPT_TEXT_KEY] = repairedPrompt
+                }
+                if (clearDaemonUrl) {
+                    mutable.remove(CAC_DAEMON_URL_KEY)
+                }
+            }
+            if (repairedPrompt != null) {
+                loggingPort.warning(
+                    TAG,
+                    "Sensitive persistence self-heal owner=SettingsRepositoryImpl field=customPromptText action=REPAIRED",
+                )
+            }
+        }
+
+        private fun repairedCustomPromptText(stored: String?): String? {
+            if (stored.isNullOrEmpty() || localEncryption.isEncrypted(stored)) return null
             if (!localEncryption.isUnlocked()) {
                 loggingPort.warning(
                     TAG,
                     "Sensitive persistence self-heal owner=SettingsRepositoryImpl field=customPromptText action=DEFERRED_LOCKED",
                 )
-                return
+                return null
             }
             val encrypted = localEncryption.encryptString(stored, customPromptTextAad())
-            if (encrypted == stored) return
-            dataStore.edit { preferences ->
-                preferences[CUSTOM_PROMPT_TEXT_KEY] = encrypted
-            }
-            loggingPort.warning(
-                TAG,
-                "Sensitive persistence self-heal owner=SettingsRepositoryImpl field=customPromptText action=REPAIRED",
-            )
+            return encrypted.takeIf { it != stored }
         }
 
         override suspend fun updateAllowMemories(allowed: Boolean) {
@@ -303,7 +321,7 @@ class SettingsRepositoryImpl
 
         override suspend fun saveCacConfig(config: CacConfig) {
             dataStore.edit { preferences ->
-                preferences[CAC_DAEMON_URL_KEY] = config.daemonUrl.trim()
+                preferences.remove(CAC_DAEMON_URL_KEY)
                 preferences[CAC_DEFAULT_ENVIRONMENT_KEY] = config.defaultEnvironment.trim()
                 preferences[CAC_DEFAULT_PROJECT_KEY] = config.defaultProject.trim()
                 preferences[CAC_IDLE_STOP_THRESHOLD_MINUTES_KEY] = config.idleStopThresholdMinutes

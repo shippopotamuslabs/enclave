@@ -40,7 +40,7 @@ class CacUseCasesTest {
         runTest {
             val settingsPort = FakeSettingsPort()
             val useCase = SaveCacConfigUseCase(settingsPort)
-            val config = CacConfig(daemonUrl = "https://example.com", defaultEnvironment = "stratum")
+            val config = CacConfig(defaultEnvironment = "stratum")
 
             useCase(config)
 
@@ -51,7 +51,7 @@ class CacUseCasesTest {
     fun `clearCacConfig delegates to SettingsPort`() =
         runTest {
             val settingsPort = FakeSettingsPort()
-            settingsPort.saveCacConfig(CacConfig(daemonUrl = "https://example.com"))
+            settingsPort.saveCacConfig(CacConfig())
             val useCase = ClearCacConfigUseCase(settingsPort)
 
             useCase()

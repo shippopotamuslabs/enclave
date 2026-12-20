@@ -364,7 +364,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
         SettingsData(
             searchEnabled = true,
             tavilyKeyPresent = true,
-            cacConfig = CacConfig(daemonUrl = "https://daemon.example"),
+            cacConfig = CacConfig(),
             cacPasswordPresent = true,
         )
 

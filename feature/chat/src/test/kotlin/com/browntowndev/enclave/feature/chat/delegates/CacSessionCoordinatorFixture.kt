@@ -74,7 +74,6 @@ class CacSessionCoordinatorFixture {
         SettingsData(
             cacConfig =
                 CacConfig(
-                    daemonUrl = "https://daemon.example.com",
                     defaultEnvironment = "stratum",
                     defaultProject = "cac-live-test",
                 ),

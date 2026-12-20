@@ -448,7 +448,7 @@ class CompositeToolExecutorTest {
                 com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
             )
             cacSettingsPort.seed(
-                SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com"), cacPasswordPresent = true),
+                SettingsData(cacConfig = CacConfig(), cacPasswordPresent = true),
             )
             cacSessionPort.seedState(
                 CacSessionState(
@@ -492,7 +492,7 @@ class CompositeToolExecutorTest {
                 com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
             )
             cacSettingsPort.seed(
-                SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com"), cacPasswordPresent = true),
+                SettingsData(cacConfig = CacConfig(), cacPasswordPresent = true),
             )
             cacSessionPort.seedState(
                 CacSessionState(
@@ -543,7 +543,7 @@ class CompositeToolExecutorTest {
                 com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
             )
             cacSettingsPort.seed(
-                SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com"), cacPasswordPresent = true),
+                SettingsData(cacConfig = CacConfig(), cacPasswordPresent = true),
             )
             cacSessionPort.seedState(
                 CacSessionState(
@@ -595,7 +595,7 @@ class CompositeToolExecutorTest {
                 com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
             )
             cacSettingsPort.seed(
-                SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com"), cacPasswordPresent = true),
+                SettingsData(cacConfig = CacConfig(), cacPasswordPresent = true),
             )
             cacSessionPort.seedState(
                 CacSessionState(
@@ -647,7 +647,6 @@ class CompositeToolExecutorTest {
                 SettingsData(
                     cacConfig =
                         CacConfig(
-                            daemonUrl = "https://daemon.example.com",
                             defaultEnvironment = "stratum",
                             defaultProject = "enclave",
                         ),

@@ -80,7 +80,6 @@ class CacCodingToolExecutorTest {
             SettingsData(
                 cacConfig =
                     CacConfig(
-                        daemonUrl = "https://daemon.example.com",
                         defaultEnvironment = defaultEnvironment,
                         defaultProject = defaultProject,
                     ),

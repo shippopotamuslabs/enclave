@@ -444,7 +444,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
 
     private fun cacConfigured(): SettingsData =
         configuredWebAndX().copy(
-            cacConfig = CacConfig(daemonUrl = "https://daemon.example"),
+            cacConfig = CacConfig(),
             cacPasswordPresent = true,
         )
 

@@ -17,7 +17,6 @@ import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
 import com.browntowndev.enclave.core.ui.component.byok.ApiModelParameterSupportUi
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
-import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
@@ -348,31 +347,6 @@ data class XSearchEditorUiState(
     val currentApiKey: String = "",
 )
 
-/**
- * CAC remote-coding configure-screen editor state (ENC-380/381).
- * [url], [defaultEnvironment], and [defaultProject] are the effective values
- * (transient edits overlaid on the persisted config); [currentPassword] is the
- * transiently entered password and is never persisted in this state.
- */
-@Immutable
-data class CacEditorUiState(
-    val url: String = "",
-    val currentPassword: String = "",
-    val passwordPresent: Boolean = false,
-    val connectionTestStatus: CacConnectionTestStatus = CacConnectionTestStatus.IDLE,
-    val connectionTestFingerprint: String? = null,
-    val connectionTestDiagnostic: CacConnectionDiagnosticUi? = null,
-    val environments: List<String> = emptyList(),
-    val defaultEnvironment: String = "",
-    val defaultProject: String = "",
-) {
-    val hasPassword: Boolean
-        get() = currentPassword.isNotBlank() || passwordPresent
-
-    val canSave: Boolean
-        get() = url.isNotBlank() && hasPassword
-}
-
 @Immutable
 data class ModelAssignmentsUiState(
     val assignments: List<DefaultModelAssignmentUi> = emptyList(),
@@ -429,39 +403,6 @@ data class ReassignmentOptionUi(
     val apiCredentialsId: String? = null,
     val localModelId: String? = null,
 )
-
-enum class CacConnectionTestStatus {
-    IDLE,
-    TESTING,
-    SUCCESS,
-}
-
-/**
- * UI-layer mirror of the domain CAC connection diagnostic (ENC-383).
- * Editor state never carries domain types; the delegate maps the typed
- * domain result onto this enum when landing a test outcome.
- */
-enum class CacConnectionDiagnosticUi {
-    NOT_CONFIGURED,
-    INVALID_URL,
-    UNAUTHORIZED,
-    UNREACHABLE,
-    NOT_MCP_ENDPOINT,
-    TRANSPORT_IO,
-    ENV_LIST_FAILED,
-}
-
-/** Domain mirror of [CacConnectionDiagnosticUi] for shared copy mapping. */
-internal fun CacConnectionDiagnosticUi.toDomainDiagnostic(): CacConnectionDiagnostic =
-    when (this) {
-        CacConnectionDiagnosticUi.NOT_CONFIGURED -> CacConnectionDiagnostic.NOT_CONFIGURED
-        CacConnectionDiagnosticUi.INVALID_URL -> CacConnectionDiagnostic.INVALID_URL
-        CacConnectionDiagnosticUi.UNAUTHORIZED -> CacConnectionDiagnostic.UNAUTHORIZED
-        CacConnectionDiagnosticUi.UNREACHABLE -> CacConnectionDiagnostic.UNREACHABLE
-        CacConnectionDiagnosticUi.NOT_MCP_ENDPOINT -> CacConnectionDiagnostic.NOT_MCP_ENDPOINT
-        CacConnectionDiagnosticUi.TRANSPORT_IO -> CacConnectionDiagnostic.TRANSPORT_IO
-        CacConnectionDiagnosticUi.ENV_LIST_FAILED -> CacConnectionDiagnostic.ENV_LIST_FAILED
-    }
 
 @Immutable
 data class DefaultModelAssignmentUi(

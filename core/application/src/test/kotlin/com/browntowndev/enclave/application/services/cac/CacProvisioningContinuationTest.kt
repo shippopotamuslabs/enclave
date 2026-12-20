@@ -40,7 +40,7 @@ class CacProvisioningContinuationTest {
             val settingsPort = FakeSettingsPort()
             settingsPort.seed(
                 SettingsData(
-                    cacConfig = CacConfig(daemonUrl = "https://daemon.example.com"),
+                    cacConfig = CacConfig(),
                     cacPasswordPresent = true,
                 ),
             )
