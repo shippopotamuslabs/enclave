@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.chat.workbench
 import app.cash.turbine.test
 import com.browntowndev.enclave.application.usecase.cac.ApproveCacEnvironmentUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetCacEnvironmentForApprovalUseCase
+import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
 import com.browntowndev.enclave.application.usecase.cac.SaveCacEnvironmentDraftUseCase
 import com.browntowndev.enclave.core.testing.FakeCacEnvironmentManagementPort
@@ -44,6 +45,7 @@ class WorkbenchViewModelTest {
         viewModel =
             WorkbenchViewModel(
                 getGitHubConnection = GetGitHubConnectionUseCase(gitHubPort),
+                getGitHubConnectUrl = GetGitHubConnectUrlUseCase(gitHubPort),
                 saveEnvironmentDraft = SaveCacEnvironmentDraftUseCase(environmentPort),
                 getEnvironmentForApproval = GetCacEnvironmentForApprovalUseCase(environmentPort),
                 approveEnvironment = ApproveCacEnvironmentUseCase(environmentPort),
@@ -73,6 +75,15 @@ class WorkbenchViewModelTest {
             }
         }
 
+    /** Selects the repo, opens the manual form, fills a valid draft, and saves it. */
+    private fun arrangeSavedDraft() {
+        viewModel.onRepositorySelected("octocat/enclave")
+        viewModel.onManualConfigure()
+        viewModel.onNameChange("enclave-dev")
+        viewModel.onSetupScriptChange("./scripts/setup.sh")
+        viewModel.onSave()
+    }
+
     @Test
     fun save_validDraft_movesToReviewWithHashAndPendingStatus() =
         runTest {
@@ -85,8 +96,9 @@ class WorkbenchViewModelTest {
             viewModel.onSave()
             advanceUntilIdle()
             val state = viewModel.uiState.value
-            assertEquals(WorkbenchStepUi.Review, state.step)
-            val review = state.review
+            val reviewStep = state.step as? WorkbenchStepUi.Review
+            assertTrue(reviewStep != null)
+            val review = reviewStep!!.review
             assertTrue(review != null)
             assertEquals("enclave-dev", review!!.name)
             assertEquals("octocat/enclave", review.repoSlug)
@@ -100,14 +112,15 @@ class WorkbenchViewModelTest {
     fun save_blankFields_showsMappedValidationErrors() =
         runTest {
             advanceUntilIdle()
+            viewModel.onRepositorySelected("octocat/enclave")
             viewModel.onManualConfigure()
             viewModel.onSave()
             advanceUntilIdle()
-            val errors = viewModel.uiState.value.form.errors
+            val errors =
+                (viewModel.uiState.value.step as? WorkbenchStepUi.ManualForm)?.form?.errors.orEmpty()
             assertTrue(CacEnvironmentFormErrorUi.BlankName in errors)
-            assertTrue(CacEnvironmentFormErrorUi.InvalidRepository in errors)
             assertTrue(CacEnvironmentFormErrorUi.BlankSetupScript in errors)
-            assertEquals(null, viewModel.uiState.value.review)
+            assertTrue(viewModel.uiState.value.step is WorkbenchStepUi.ManualForm)
         }
 
     @Test
@@ -122,26 +135,23 @@ class WorkbenchViewModelTest {
             viewModel.onSave()
             advanceUntilIdle()
             assertTrue(
-                CacEnvironmentFormErrorUi.InvalidCustomCompute in viewModel.uiState.value.form.errors,
+                CacEnvironmentFormErrorUi.InvalidCustomCompute in
+                    (viewModel.uiState.value.step as? WorkbenchStepUi.ManualForm)?.form?.errors.orEmpty(),
             )
-            assertEquals(WorkbenchStepUi.ManualForm, viewModel.uiState.value.step)
+            assertTrue(viewModel.uiState.value.step is WorkbenchStepUi.ManualForm)
         }
 
     @Test
     fun approve_afterSave_marksReviewApproved() =
         runTest {
             advanceUntilIdle()
-            viewModel.onRepositorySelected("octocat/enclave")
-            viewModel.onManualConfigure()
-            viewModel.onNameChange("enclave-dev")
-            viewModel.onSetupScriptChange("./scripts/setup.sh")
-            viewModel.onSave()
+            arrangeSavedDraft()
             advanceUntilIdle()
             viewModel.onApprove()
             advanceUntilIdle()
             assertEquals(
                 CacEnvironmentReviewStatusUi.Approved,
-                viewModel.uiState.value.review?.status,
+                (viewModel.uiState.value.step as? WorkbenchStepUi.Review)?.review?.status,
             )
         }
 
@@ -151,30 +161,29 @@ class WorkbenchViewModelTest {
             advanceUntilIdle()
             viewModel.openReview("missing-env")
             advanceUntilIdle()
-            val state = viewModel.uiState.value
-            assertEquals(WorkbenchStepUi.Review, state.step)
-            assertEquals(null, state.review)
-            assertEquals(WORKBENCH_REVIEW_NOT_FOUND_COPY, state.reviewErrorMessage)
+            val reviewStep = viewModel.uiState.value.step as? WorkbenchStepUi.Review
+            assertTrue(reviewStep != null)
+            assertEquals(null, reviewStep!!.review)
+            assertEquals(WorkbenchMessageUi.ReviewNotFound, reviewStep.message)
         }
 
     @Test
     fun openReview_savedEnvironment_loadsReviewAndApproves() =
         runTest {
             advanceUntilIdle()
-            viewModel.onRepositorySelected("octocat/enclave")
-            viewModel.onManualConfigure()
-            viewModel.onNameChange("enclave-dev")
-            viewModel.onSetupScriptChange("./scripts/setup.sh")
-            viewModel.onSave()
+            arrangeSavedDraft()
             advanceUntilIdle()
             viewModel.openReview("enclave-dev")
             advanceUntilIdle()
-            assertEquals("enclave-dev", viewModel.uiState.value.review?.name)
+            assertEquals(
+                "enclave-dev",
+                (viewModel.uiState.value.step as? WorkbenchStepUi.Review)?.review?.name,
+            )
             viewModel.onApprove()
             advanceUntilIdle()
             assertEquals(
                 CacEnvironmentReviewStatusUi.Approved,
-                viewModel.uiState.value.review?.status,
+                (viewModel.uiState.value.step as? WorkbenchStepUi.Review)?.review?.status,
             )
         }
 }

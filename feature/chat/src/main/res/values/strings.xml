@@ -100,6 +100,11 @@
     <string name="workbench_status_publishing">Publishing</string>
     <string name="workbench_status_published">Published</string>
     <string name="workbench_status_unknown">Unknown</string>
+    <string name="workbench_save_failed">Could not save the environment. Try again.</string>
+    <string name="workbench_review_load_failed">Could not load this environment. Try again.</string>
+    <string name="workbench_review_not_found">This environment no longer exists.</string>
+    <string name="workbench_approve_failed">Could not approve the environment. Try again.</string>
+    <string name="workbench_revision_changed">The environment changed after you opened this review. Review the current version and approve again.</string>
     <string name="provider_auth_github_title">Connect GitHub</string>
     <string name="provider_auth_github_waiting">Sign in with GitHub to let Enclave access your repositories and continue.</string>
     <string name="provider_auth_github_waiting_browser">Waiting for GitHub sign-in to finish…</string>

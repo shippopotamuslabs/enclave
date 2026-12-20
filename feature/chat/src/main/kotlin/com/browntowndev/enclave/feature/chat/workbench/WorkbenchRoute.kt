@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat.workbench
 
+import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,18 +43,19 @@ import com.browntowndev.enclave.feature.chat.R
 
 /**
  * Workbench route (ENC-814): hosts the environment setup flow. The agent
- * path hands off to chat via [onNavigateToChat]; the review step is also
- * the deep-link target for the in-chat approval prompt ([reviewEnvironmentName]).
+ * path hands the selected repository to chat via [onNavigateToChat]; the
+ * review step is also the deep-link target for the in-chat approval
+ * prompt ([reviewEnvironmentName]).
  */
 @Composable
 fun WorkbenchRoute(
     onNavigateBack: () -> Unit,
-    onNavigateToChat: () -> Unit,
+    onNavigateToChat: (repoSlug: String) -> Unit,
     reviewEnvironmentName: String? = null,
     viewModel: WorkbenchViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
 
     LaunchedEffect(reviewEnvironmentName) {
         reviewEnvironmentName?.takeIf { it.isNotBlank() }?.let(viewModel::openReview)
@@ -60,21 +64,28 @@ fun WorkbenchRoute(
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
-                is WorkbenchEvent.NavigateToChat -> onNavigateToChat()
+                is WorkbenchEvent.NavigateToChat -> onNavigateToChat(event.repoSlug)
             }
         }
     }
 
     WorkbenchScreen(
         uiState = uiState,
-        onNavigateBack = onNavigateBack,
+        onNavigateBack = {
+            if (uiState.step is WorkbenchStepUi.Setup) {
+                onNavigateBack()
+            } else {
+                viewModel.onBackToSetup()
+            }
+        },
         repoPickerActions =
             GitHubRepoPickerActions(
                 onRepositorySelected = viewModel::onRepositorySelected,
                 onRetry = viewModel::loadRepositories,
                 onConnect = {
-                    // The connect flow lives in chat/settings (ENC-1024); the picker
-                    // only surfaces the prompt state here.
+                    viewModel.onConnectGitHub { url ->
+                        openGitHubUrl(context, url) { }
+                    }
                 },
                 onOpenInstallations = { openGitHubUrl(context, GITHUB_INSTALLATIONS_URL) },
             ),
@@ -103,7 +114,7 @@ fun WorkbenchScreen(
     formActions: CacEnvironmentSetupFormActions,
     onApprove: () -> Unit,
 ) {
-    val resources = androidx.compose.ui.platform.LocalResources.current
+    val resources = LocalResources.current
     Scaffold(
         topBar = {
             EnclaveBackScreenHeader(
@@ -121,13 +132,13 @@ fun WorkbenchScreen(
                     .padding(ShippopotamusSpacing.s16),
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
         ) {
-            when (uiState.step) {
+            when (val step = uiState.step) {
                 WorkbenchStepUi.Setup -> {
                     GitHubRepoPicker(
                         state = uiState.repoPicker,
                         selectedRepository = uiState.selectedRepository.orEmpty(),
                         actions = repoPickerActions,
-                        copy = workbenchRepoPickerCopy(),
+                        copy = WorkbenchRepoPickerCopy(),
                     )
                     CacWorkbenchActionsCard(
                         state = CacWorkbenchActionsUiState(selectedRepository = uiState.selectedRepository),
@@ -148,24 +159,34 @@ fun WorkbenchScreen(
                             ),
                     )
                 }
-                WorkbenchStepUi.ManualForm -> {
+                is WorkbenchStepUi.ManualForm -> {
                     CacEnvironmentSetupForm(
-                        state = uiState.form,
-                        copy = workbenchFormCopy(),
+                        state =
+                            step.form.copy(
+                                saveErrorMessage = step.message?.let { resources.WorkbenchMessageText(it) },
+                            ),
+                        copy = WorkbenchFormCopy(),
                         actions = formActions,
                     )
                 }
-                WorkbenchStepUi.Review -> {
-                    val review = uiState.review
+                is WorkbenchStepUi.Review -> {
+                    val review = step.review
                     if (review != null) {
                         CacEnvironmentReviewCard(
-                            state = review,
-                            copy = workbenchReviewCopy(),
+                            state =
+                                review.copy(
+                                    computeLabel =
+                                        resources.WorkbenchComputeLabel(
+                                            step.computeOption ?: CacComputeOptionUi.Custom,
+                                        ),
+                                    errorMessage = step.message?.let { resources.WorkbenchMessageText(it) },
+                                ),
+                            copy = WorkbenchReviewCopy(),
                             actions = CacEnvironmentReviewActions(onApprove = onApprove),
                         )
                     } else {
                         Text(
-                            text = uiState.reviewErrorMessage.orEmpty(),
+                            text = step.message?.let { resources.WorkbenchMessageText(it) }.orEmpty(),
                             style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                             color = EnclaveThemeAccessor.colors.error,
                         )
@@ -176,8 +197,31 @@ fun WorkbenchScreen(
     }
 }
 
+/** Resolves a [WorkbenchMessageUi] to its string resource (ENC-814). */
+fun Resources.WorkbenchMessageText(message: WorkbenchMessageUi): String =
+    getString(
+        when (message) {
+            WorkbenchMessageUi.SaveFailed -> R.string.workbench_save_failed
+            WorkbenchMessageUi.ReviewLoadFailed -> R.string.workbench_review_load_failed
+            WorkbenchMessageUi.ReviewNotFound -> R.string.workbench_review_not_found
+            WorkbenchMessageUi.ApproveFailed -> R.string.workbench_approve_failed
+            WorkbenchMessageUi.RevisionChanged -> R.string.workbench_revision_changed
+        },
+    )
+
+/** Resolves a compute option to its label resource (ENC-814). */
+fun Resources.WorkbenchComputeLabel(option: CacComputeOptionUi): String =
+    getString(
+        when (option) {
+            CacComputeOptionUi.Small -> R.string.workbench_compute_small
+            CacComputeOptionUi.Medium -> R.string.workbench_compute_medium
+            CacComputeOptionUi.Large -> R.string.workbench_compute_large
+            CacComputeOptionUi.Custom -> R.string.workbench_compute_custom
+        },
+    )
+
 @Composable
-private fun workbenchRepoPickerCopy(): GitHubRepoPickerCopy =
+private fun WorkbenchRepoPickerCopy(): GitHubRepoPickerCopy =
     GitHubRepoPickerCopy(
         loading = stringResource(R.string.workbench_repo_loading),
         failed = stringResource(R.string.workbench_repo_failed),
@@ -191,24 +235,15 @@ private fun workbenchRepoPickerCopy(): GitHubRepoPickerCopy =
     )
 
 @Composable
-private fun workbenchFormCopy(): CacEnvironmentSetupFormCopy {
-    val resources = androidx.compose.ui.platform.LocalResources.current
+private fun WorkbenchFormCopy(): CacEnvironmentSetupFormCopy {
+    val resources = LocalResources.current
     return CacEnvironmentSetupFormCopy(
         title = stringResource(R.string.workbench_form_title),
         nameLabel = stringResource(R.string.workbench_form_name),
         setupScriptLabel = stringResource(R.string.workbench_form_script),
         setupScriptPlaceholder = stringResource(R.string.workbench_form_script_placeholder),
         computeLabel = stringResource(R.string.workbench_form_compute),
-        computeOptionLabel = { option ->
-            resources.getString(
-                when (option) {
-                    CacComputeOptionUi.Small -> R.string.workbench_compute_small
-                    CacComputeOptionUi.Medium -> R.string.workbench_compute_medium
-                    CacComputeOptionUi.Large -> R.string.workbench_compute_large
-                    CacComputeOptionUi.Custom -> R.string.workbench_compute_custom
-                },
-            )
-        },
+        computeOptionLabel = { option -> resources.WorkbenchComputeLabel(option) },
         customVcpuLabel = stringResource(R.string.workbench_form_vcpu),
         customRamLabel = stringResource(R.string.workbench_form_ram),
         saveAction = stringResource(R.string.workbench_form_save),
@@ -226,8 +261,8 @@ private fun workbenchFormCopy(): CacEnvironmentSetupFormCopy {
 }
 
 @Composable
-private fun workbenchReviewCopy(): CacEnvironmentReviewCopy {
-    val resources = androidx.compose.ui.platform.LocalResources.current
+private fun WorkbenchReviewCopy(): CacEnvironmentReviewCopy {
+    val resources = LocalResources.current
     return CacEnvironmentReviewCopy(
         title = stringResource(R.string.workbench_review_title),
         nameLabel = stringResource(R.string.workbench_review_name),
