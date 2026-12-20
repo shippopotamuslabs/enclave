@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.telemetry
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGatePort
 import com.browntowndev.enclave.application.port.telemetry.ExceptionalFailurePort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationAttributes
-import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProviderPort
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
@@ -33,7 +33,7 @@ class TelemetryRouter
     @Inject
     constructor(
         private val errorTrackingGate: AutomaticErrorTrackingGatePort,
-        private val correlationProvider: TelemetryCorrelationProvider,
+        private val correlationProvider: TelemetryCorrelationProviderPort,
         @InternalTelemetryLogging private val localLoggingPort: LocalLoggingPort,
     ) : ExceptionalFailurePort {
         override fun recordExceptionalFailure(

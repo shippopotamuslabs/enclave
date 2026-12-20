@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data
 
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGatePort
-import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProviderPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadSchedulerPort
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseAuthIdTokenProvider
@@ -49,7 +49,7 @@ object TelemetryModule {
     fun provideTelemetryOtelEmitter(
         tokenCache: FirebaseIdTokenCache,
         @InternalTelemetryLogging loggingPort: LocalLoggingPort,
-        correlationProvider: TelemetryCorrelationProvider,
+        correlationProvider: TelemetryCorrelationProviderPort,
     ): TelemetryOtelEmitter = OtelTelemetryEmitter(tokenCache, loggingPort, correlationProvider)
 
     @Provides

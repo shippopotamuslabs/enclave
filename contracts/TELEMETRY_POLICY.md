@@ -136,7 +136,7 @@ attributes rather than inventing sentinel values. `error.message`, session,
 correlation and install values, URLs and paths never appear on metric
 attributes (cardinality guard in `OtelTelemetryEmitterTest`).
 
-Correlation attributes (`TelemetryCorrelationProvider`, app-shell impl in
+Correlation attributes (`TelemetryCorrelationProviderPort`, app-shell impl in
 `:app`): `session.id` is a per-launch UUID generated once per process;
 `app.version` is `BuildConfig.VERSION_NAME`; `enclave.install.id_hash` is the
 full lowercase-hex SHA-256 of `INSTALL_SALT + ":" + install-scoped UUID`

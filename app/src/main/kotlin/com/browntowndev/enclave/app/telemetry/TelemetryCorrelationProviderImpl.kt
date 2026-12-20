@@ -7,7 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.browntowndev.enclave.BuildConfig
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
-import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProviderPort
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.AutomaticErrorTrackingGateImpl
 import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
@@ -28,7 +28,7 @@ import javax.inject.Singleton
 private val telemetryInstallIdKey = stringPreferencesKey(SettingsPreferenceKeys.TELEMETRY_INSTALL_ID)
 
 /**
- * Production [TelemetryCorrelationProvider] (ENC-840), built on the same
+ * Production [TelemetryCorrelationProviderPort] (ENC-840), built on the same
  * settings DataStore + application-scope flow caching as
  * [AutomaticErrorTrackingGateImpl].
  *
@@ -52,7 +52,7 @@ class TelemetryCorrelationProviderImpl
         @ApplicationScope applicationScope: CoroutineScope,
         private val sessionId: String,
         private val appVersion: String,
-    ) : TelemetryCorrelationProvider {
+    ) : TelemetryCorrelationProviderPort {
         @Inject
         constructor(
             dataStore: DataStore<Preferences>,
