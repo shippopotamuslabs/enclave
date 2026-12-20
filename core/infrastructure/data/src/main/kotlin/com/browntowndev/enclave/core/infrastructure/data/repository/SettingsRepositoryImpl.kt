@@ -81,6 +81,7 @@ class SettingsRepositoryImpl
             dataStore.data
                 .onEach { preferences ->
                     repairCustomPromptText(preferences[CUSTOM_PROMPT_TEXT_KEY])
+                    clearLegacyCacDaemonUrl(preferences)
                 }.map { preferences ->
                     SettingsData(
                         theme =
@@ -133,7 +134,7 @@ class SettingsRepositoryImpl
                             preferences[AUTOMATIC_ERROR_TRACKING_ENABLED_KEY] ?: false,
                         cacConfig =
                             CacConfig(
-                                daemonUrl = preferences[CAC_DAEMON_URL_KEY] ?: "",
+                                daemonUrl = "",
                                 defaultEnvironment = preferences[CAC_DEFAULT_ENVIRONMENT_KEY] ?: "",
                                 defaultProject = preferences[CAC_DEFAULT_PROJECT_KEY] ?: "",
                                 idleStopThresholdMinutes =
@@ -173,6 +174,18 @@ class SettingsRepositoryImpl
         override suspend fun updateCustomPromptText(text: String) {
             dataStore.edit { preferences ->
                 preferences[CUSTOM_PROMPT_TEXT_KEY] = localEncryption.encryptString(text, customPromptTextAad())
+            }
+        }
+
+        /**
+         * ENC-1032: drop a stored daemon URL from older installs. The
+         * client ignores the value either way; clearing it keeps the
+         * preference store free of a field the product no longer uses.
+         */
+        private suspend fun clearLegacyCacDaemonUrl(preferences: Preferences) {
+            if (!preferences.contains(CAC_DAEMON_URL_KEY)) return
+            dataStore.edit { mutable ->
+                mutable.remove(CAC_DAEMON_URL_KEY)
             }
         }
 
@@ -303,7 +316,7 @@ class SettingsRepositoryImpl
 
         override suspend fun saveCacConfig(config: CacConfig) {
             dataStore.edit { preferences ->
-                preferences[CAC_DAEMON_URL_KEY] = config.daemonUrl.trim()
+                preferences.remove(CAC_DAEMON_URL_KEY)
                 preferences[CAC_DEFAULT_ENVIRONMENT_KEY] = config.defaultEnvironment.trim()
                 preferences[CAC_DEFAULT_PROJECT_KEY] = config.defaultProject.trim()
                 preferences[CAC_IDLE_STOP_THRESHOLD_MINUTES_KEY] = config.idleStopThresholdMinutes

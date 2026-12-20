@@ -240,7 +240,7 @@ class CacSessionCoordinatorTest {
             runCurrent()
 
             assertEquals(null, coordinator.uiState.value.pendingStartConfirm)
-            assertTrue(errorHandler.handledUserMessages.any { it.contains("CAC_MCP_PASSWORD") })
+            assertTrue(errorHandler.handledUserMessages.any { it.contains("Sign in again") })
         }
 
     @Test

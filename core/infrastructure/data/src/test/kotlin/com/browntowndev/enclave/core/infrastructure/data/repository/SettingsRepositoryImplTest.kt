@@ -114,7 +114,7 @@ class SettingsRepositoryImplTest {
 
             assertEquals(
                 CacConfig(
-                    daemonUrl = "https://daemon.example.com",
+                    daemonUrl = "",
                     defaultEnvironment = "stratum",
                     defaultProject = "cac-live-test",
                     idleStopThresholdMinutes = 45,
@@ -125,6 +125,23 @@ class SettingsRepositoryImplTest {
             repository.clearCacConfig()
 
             assertEquals(CacConfig(), repository.settingsFlow.first().cacConfig)
+        }
+
+    @Test
+    fun `legacy stored daemon url is ignored and cleared on read`() =
+        runTest {
+            val dataStore = createDataStore(backgroundScope)
+            dataStore.edit { preferences ->
+                preferences[stringPreferencesKey("settings_cac_daemon_url")] = "https://daemon.example.com"
+                preferences[stringPreferencesKey("settings_cac_default_environment")] = "stratum"
+            }
+            val repository = createRepository(dataStore = dataStore, scope = backgroundScope)
+
+            val settings = repository.settingsFlow.first()
+
+            assertEquals("", settings.cacConfig.daemonUrl)
+            assertEquals("stratum", settings.cacConfig.defaultEnvironment)
+            assertFalse(dataStore.data.first().contains(stringPreferencesKey("settings_cac_daemon_url")))
         }
 
     @Test
