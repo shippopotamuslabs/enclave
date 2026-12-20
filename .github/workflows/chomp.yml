@@ -152,7 +152,7 @@ jobs:
       force_review: ${{ github.event_name == 'issue_comment' && 'true' || '' }}
       pr_number: ${{ github.event.issue.number }}
     secrets:
-      OPENROUTER_API_KEY: <redacted>
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       CHOMP_APP_PRIVATE_KEY: ${{ secrets.FORGE_APP_PRIVATE_KEY }}
       LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
 
@@ -171,6 +171,6 @@ jobs:
       force_review: ${{ github.event_name == 'issue_comment' && 'true' || '' }}
       pr_number: ${{ github.event.issue.number }}
     secrets:
-      OPENROUTER_API_KEY: <redacted>
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       CHOMP_APP_PRIVATE_KEY: ${{ secrets.FORGE_APP_PRIVATE_KEY }}
       LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
