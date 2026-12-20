@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.util.formatTimeOfDay
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ContentUi
 import com.browntowndev.enclave.feature.chat.IndicatorState
@@ -18,10 +19,6 @@ import com.browntowndev.enclave.feature.chat.toArtifactCardUiModel
 import com.browntowndev.enclave.feature.chat.toFileAttachmentUi
 import com.browntowndev.enclave.feature.chat.toPipelineStepUi
 import com.browntowndev.enclave.feature.chat.toUiList
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import javax.inject.Inject
 
 class ChatMessageUiMapper
@@ -259,11 +256,7 @@ class ChatMessageUiMapper
 
         private fun formatTimestamp(timestamp: Long?): String {
             if (timestamp == null || timestamp == 0L) return ""
-            val formatter =
-                DateTimeFormatter
-                    .ofPattern("h:mm a", Locale.getDefault())
-                    .withZone(ZoneId.systemDefault())
-            return formatter.format(Instant.ofEpochMilli(timestamp))
+            return formatTimeOfDay(timestamp)
         }
 
         private fun Message.hasOpenThinkingTranscriptSegment(): Boolean {

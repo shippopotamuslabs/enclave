@@ -11,9 +11,6 @@ import com.browntowndev.enclave.application.port.inference.CommittedInferencePro
 import com.browntowndev.enclave.application.port.inference.LlmInferencePort
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
  * Loads message history for a chat turn and hands it to [LlmInferencePort.setHistory].
@@ -33,12 +30,6 @@ class ChatHistoryRehydrator(
     private val messageRepository: MessagePort,
     private val committedInferencePrompts: CommittedInferencePromptPort = NoopCommittedInferencePromptPort,
 ) {
-    private val dateTimeFormatter =
-        DateTimeFormatter
-            .ofPattern("EEEE, MMMM d, yyyy 'at' h:mm a")
-            .withZone(ZoneId.systemDefault())
-            .withLocale(Locale.getDefault())
-
     suspend operator fun invoke(
         chatId: ChatId,
         userMessageId: MessageId,
@@ -99,7 +90,7 @@ class ChatHistoryRehydrator(
                         }
                     val createdAt = original?.createdAt
                     if (createdAt != null) {
-                        val formattedTime = dateTimeFormatter.format(java.time.Instant.ofEpochMilli(createdAt))
+                        val formattedTime = formatSentAtTimestamp(createdAt)
                         message.copy(content = "${message.content}\n\n[Metadata: Sent at $formattedTime]")
                     } else {
                         message
