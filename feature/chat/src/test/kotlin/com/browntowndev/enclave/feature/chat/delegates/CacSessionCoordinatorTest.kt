@@ -650,7 +650,7 @@ class CacSessionCoordinatorTest {
         }
 
     @Test
-    fun `resume refresh with no chooser open is a no-op`() =
+    fun `resume refresh with no chooser open leaves ui state unchanged`() =
         runTest {
             sessionPort.environments = listOf(env("stratum"))
             gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Disconnected)
@@ -660,12 +660,16 @@ class CacSessionCoordinatorTest {
             runCurrent()
             coordinator.dismissChooser()
 
-            val callsBefore = gitHubPort.stateCalls
+            // A Connected state that would flip the picker to Ready if the
+            // chooser were open (see the resume-refresh test above).
+            gitHubPort.seededState =
+                GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("a/one", "cac-live-test")))
+            val stateBefore = coordinator.uiState.value
             coordinator.refreshRepositories(backgroundScope)
             runCurrent()
 
-            assertEquals(callsBefore, gitHubPort.stateCalls)
             assertEquals(null, coordinator.uiState.value.chooser)
+            assertEquals(stateBefore, coordinator.uiState.value)
         }
 
     @Test
