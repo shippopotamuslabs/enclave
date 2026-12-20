@@ -3,9 +3,9 @@ package com.browntowndev.enclave.core.ui.cac
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiff
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffFile
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffFileStatus
-import com.browntowndev.enclave.domain.model.cac.GitHubDiffHunk
-import com.browntowndev.enclave.domain.model.cac.GitHubDiffLine
-import com.browntowndev.enclave.domain.model.cac.GitHubDiffLineKind
+import com.browntowndev.enclave.domain.model.cac.DiffHunk
+import com.browntowndev.enclave.domain.model.cac.DiffLine
+import com.browntowndev.enclave.domain.model.cac.DiffLineKind
 
 /** Maps a daemon working diff onto Slice 2 file-list and diff-viewer models. */
 fun CacWorkingDiff.toLoadUi(expandedPaths: Set<String> = emptySet()): CacWorkingDiffLoadUi =
@@ -42,16 +42,16 @@ fun CacWorkingDiffFile.toDiffUi(expanded: Boolean = false): GitHubPrFileDiffUi =
         expanded = expanded,
     )
 
-private fun GitHubDiffHunk.toWorkingDiffHunkUi(): GitHubPrDiffHunkUi =
+private fun DiffHunk.toWorkingDiffHunkUi(): GitHubPrDiffHunkUi =
     GitHubPrDiffHunkUi(header = header, lines = lines.map { it.toWorkingDiffLineUi() })
 
-private fun GitHubDiffLine.toWorkingDiffLineUi(): GitHubPrDiffLineUi =
+private fun DiffLine.toWorkingDiffLineUi(): GitHubPrDiffLineUi =
     GitHubPrDiffLineUi(
         kind =
             when (kind) {
-                GitHubDiffLineKind.CONTEXT -> GitHubPrDiffLineKindUi.Context
-                GitHubDiffLineKind.ADDED -> GitHubPrDiffLineKindUi.Added
-                GitHubDiffLineKind.REMOVED -> GitHubPrDiffLineKindUi.Removed
+                DiffLineKind.CONTEXT -> GitHubPrDiffLineKindUi.Context
+                DiffLineKind.ADDED -> GitHubPrDiffLineKindUi.Added
+                DiffLineKind.REMOVED -> GitHubPrDiffLineKindUi.Removed
             },
         text = text,
         oldLineNumber = oldLineNumber,
