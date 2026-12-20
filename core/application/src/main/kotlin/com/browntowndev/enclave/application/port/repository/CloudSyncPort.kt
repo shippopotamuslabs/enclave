@@ -109,7 +109,7 @@ interface CloudSyncPort {
 
     /**
      * Deletes this user's cloud-side data (Firestore user subtree). Does not sign the user out —
-     * callers typically invoke [com.browntowndev.enclave.application.port.auth.AuthManager.signOut] after success.
+     * callers typically invoke [com.browntowndev.enclave.application.port.auth.AuthManagerPort.signOut] after success.
      */
     suspend fun deleteUserAccount(): Result<Unit>
 

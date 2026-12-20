@@ -11,7 +11,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
-import com.browntowndev.enclave.application.port.repository.TransactionProvider
+import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import com.browntowndev.enclave.application.usecase.sync.SyncMessageFilesToCloudUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
@@ -83,7 +83,7 @@ class ArtifactSyncIntegrationTest {
     private val testScope = TestScope()
 
     private val transactionProvider =
-        object : TransactionProvider {
+        object : TransactionProviderPort {
             override suspend fun <T> runInTransaction(block: suspend () -> T): T = block()
         }
     private val loggingPort = FakeLoggingPort()

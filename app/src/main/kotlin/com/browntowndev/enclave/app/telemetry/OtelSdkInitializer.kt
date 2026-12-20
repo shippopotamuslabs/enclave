@@ -7,7 +7,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.otlpPr
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
-import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
+import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGatePort
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -45,7 +45,7 @@ class OtelSdkInitializer
     constructor(
         @ApplicationContext private val context: Context,
         private val tokenCache: FirebaseIdTokenCache,
-        private val errorTrackingGate: AutomaticErrorTrackingGate,
+        private val errorTrackingGate: AutomaticErrorTrackingGatePort,
         private val observeEntitlementStateUseCase: ObserveEntitlementStateUseCase,
         @InternalTelemetryLogging private val loggingPort: LocalLoggingPort,
     ) {

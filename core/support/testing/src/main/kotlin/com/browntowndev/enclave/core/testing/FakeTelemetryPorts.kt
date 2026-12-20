@@ -4,7 +4,7 @@ import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
-import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
+import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGatePort
 import com.browntowndev.enclave.application.port.telemetry.ExceptionalFailurePort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
@@ -112,10 +112,10 @@ class FakeExceptionalFailurePort : ExceptionalFailurePort {
     }
 }
 
-/** Toggleable [AutomaticErrorTrackingGate] fake (ENC-28). */
+/** Toggleable [AutomaticErrorTrackingGatePort] fake (ENC-28). */
 class FakeAutomaticErrorTrackingGate(
     enabled: Boolean = true,
-) : AutomaticErrorTrackingGate {
+) : AutomaticErrorTrackingGatePort {
     private val enabledState = MutableStateFlow(enabled)
 
     var enabled: Boolean

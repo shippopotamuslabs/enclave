@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
-import com.browntowndev.enclave.application.port.inference.PipelineStateSerializer
+import com.browntowndev.enclave.application.port.inference.PipelineStateSerializerPort
 import com.browntowndev.enclave.domain.model.inference.PipelineState
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import kotlinx.serialization.Serializable
@@ -10,7 +10,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Production [PipelineStateSerializer] for :core:infrastructure:data.
+ * Production [PipelineStateSerializerPort] for :core:infrastructure:data.
  *
  * The DTO mirrors, field for field, the JSON shape previously produced by
  * the domain model's own toJson() (default [Json], so
@@ -23,7 +23,7 @@ import javax.inject.Singleton
 @Singleton
 class PipelineStateSerializerImpl
     @Inject
-    constructor() : PipelineStateSerializer {
+    constructor() : PipelineStateSerializerPort {
         override fun toJson(state: PipelineState): String = Json.encodeToString(state.toJsonDto())
 
         override fun fromJson(json: String): PipelineState = Json.decodeFromString<PipelineStateJson>(json).toDomain()

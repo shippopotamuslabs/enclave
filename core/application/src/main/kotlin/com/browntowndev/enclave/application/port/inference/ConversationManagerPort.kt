@@ -8,7 +8,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
  * Outbound port for on-device conversation session management.
  *
  * This is the application-layer concept behind the native conversation
- * lifecycle: resolving (and lazily creating) the active [OnDeviceConversation]
+ * lifecycle: resolving (and lazily creating) the active [OnDeviceConversationPort]
  * for a model, keeping its history in sync, and owning generation-request
  * accounting. The LiteRT-backed realization lives in infrastructure
  * (`ConversationManagerImpl` in `:core:infrastructure:inference`); callers
@@ -21,13 +21,13 @@ interface ConversationManagerPort {
      *
      * @param modelType The type of model to get the configuration for.
      * @param options Per-request generation options (e.g., sampler overrides).
-     * @return The active [OnDeviceConversation] instance
+     * @return The active [OnDeviceConversationPort] instance
      */
     suspend fun getConversation(
         modelType: ModelType,
         options: GenerationOptions? = null,
         onLoadingStarted: suspend () -> Unit = {},
-    ): OnDeviceConversation
+    ): OnDeviceConversationPort
 
     /**
      * Closes the current conversation and releases resources.

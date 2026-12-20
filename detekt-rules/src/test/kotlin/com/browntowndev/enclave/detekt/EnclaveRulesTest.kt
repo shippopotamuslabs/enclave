@@ -1419,13 +1419,13 @@ class EnclaveRulesTest {
     }
 
     @Test
-    fun portInViewModel_flagsLegacyNameConstructorParam() {
+    fun portInViewModel_flagsPortConstructorParams() {
         val findings =
             portInViewModelFindings(
                 "feature/chat/src/main/kotlin/ChatViewModel.kt",
                 """
-                class ChatViewModel(private val authManager: AuthManager)
-                class VoiceViewModel(private val session: LiveVoiceSession)
+                class ChatViewModel(private val authManager: AuthManagerPort)
+                class VoiceViewModel(private val session: LiveVoiceSessionPort)
                 """.trimIndent(),
             )
         assertEquals(2, findings)

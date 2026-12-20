@@ -4,7 +4,7 @@ import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.application.port.media.LiveVoicePort
-import com.browntowndev.enclave.application.port.media.LiveVoiceSession
+import com.browntowndev.enclave.application.port.media.LiveVoiceSessionPort
 import javax.inject.Inject
 
 class LiveVoicePortImpl
@@ -14,7 +14,7 @@ class LiveVoicePortImpl
             asset: LiveVoiceProviderAsset,
             apiKey: String,
             tools: List<ToolDefinition>,
-        ): Result<LiveVoiceSession> =
+        ): Result<LiveVoiceSessionPort> =
             when (asset.provider) {
                 ApiProvider.OPENAI, ApiProvider.XAI ->
                     Result.success(OpenAiRealtimeSession(asset, apiKey, tools))

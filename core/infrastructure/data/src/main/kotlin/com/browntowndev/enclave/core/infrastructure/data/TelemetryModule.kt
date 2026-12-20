@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data
 
-import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
+import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGatePort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadSchedulerPort
@@ -66,7 +66,7 @@ object TelemetryModule {
 abstract class TelemetryBindingModule {
     @Binds
     @Singleton
-    abstract fun bindAutomaticErrorTrackingGate(impl: AutomaticErrorTrackingGateImpl): AutomaticErrorTrackingGate
+    abstract fun bindAutomaticErrorTrackingGate(impl: AutomaticErrorTrackingGateImpl): AutomaticErrorTrackingGatePort
 
     @Binds
     @Singleton

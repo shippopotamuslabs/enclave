@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.telemetry
 
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
-import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
+import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGatePort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadPort
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import kotlinx.coroutines.CancellationException
@@ -18,7 +18,7 @@ class UploadTelemetryUseCase
     constructor(
         private val telemetryUploadPort: TelemetryUploadPort,
         private val entitlementPort: EntitlementPort,
-        private val errorTrackingGate: AutomaticErrorTrackingGate,
+        private val errorTrackingGate: AutomaticErrorTrackingGatePort,
     ) {
         sealed interface Outcome {
             data object Uploaded : Outcome

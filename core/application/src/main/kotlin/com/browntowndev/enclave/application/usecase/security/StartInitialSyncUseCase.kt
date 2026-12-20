@@ -2,17 +2,17 @@ package com.browntowndev.enclave.application.usecase.security
 
 import com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationEnqueuePort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
-import com.browntowndev.enclave.application.port.repository.SyncOrchestrator
+import com.browntowndev.enclave.application.port.repository.SyncOrchestratorPort
 import javax.inject.Inject
 
 /**
- * Starts initial cloud sync through the durable WorkManager [SyncOrchestrator] so long-running
+ * Starts initial cloud sync through the durable WorkManager [SyncOrchestratorPort] so long-running
  * first sign-in sync survives backgrounding/sleep, and exposes explicit retry for sync + indexing.
  */
 open class StartInitialSyncUseCase
     @Inject
     constructor(
-        private val syncOrchestrator: SyncOrchestrator,
+        private val syncOrchestrator: SyncOrchestratorPort,
         private val entitlementPort: EntitlementPort,
         private val embeddingRegenerationEnqueuePort: EmbeddingRegenerationEnqueuePort,
     ) {

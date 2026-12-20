@@ -14,7 +14,7 @@ package com.browntowndev.enclave.application.port.repository
  * - Enables easier testing with mock implementations
  * - Future database migrations become simpler
  */
-interface TransactionProvider {
+interface TransactionProviderPort {
     /**
      * Executes a block of code within a database transaction.
      * If any exception is thrown within the block, the transaction will be rolled back.

@@ -1,12 +1,12 @@
 package com.browntowndev.enclave.application.usecase
-import com.browntowndev.enclave.application.port.repository.TransactionProvider
+import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import org.junit.jupiter.api.Assertions
 
 /**
- * Fake implementation of TransactionProvider for testing.
+ * Fake implementation of TransactionProviderPort for testing.
  * Allows verifying transaction boundaries and simulating transaction failures.
  */
-class FakeTransactionProvider : TransactionProvider {
+class FakeTransactionProvider : TransactionProviderPort {
     private var transactionCount = 0
     private var shouldThrowInTransaction = false
 

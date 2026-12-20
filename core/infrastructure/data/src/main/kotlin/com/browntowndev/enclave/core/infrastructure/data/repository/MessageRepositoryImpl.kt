@@ -17,7 +17,7 @@ import javax.inject.Singleton
 /**
  * Room implementation of MessagePort.
  *
- * Transaction management is delegated to the use case layer via TransactionProvider.
+ * Transaction management is delegated to the use case layer via TransactionProviderPort.
  */
 @Singleton
 class MessageRepositoryImpl

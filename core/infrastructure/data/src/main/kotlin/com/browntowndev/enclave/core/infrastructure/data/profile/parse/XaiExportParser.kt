@@ -5,7 +5,7 @@ import com.browntowndev.enclave.domain.model.profile.ConversationProvider
 import com.browntowndev.enclave.domain.model.profile.ConversationRecord
 import com.browntowndev.enclave.domain.model.profile.MessageRole
 import com.browntowndev.enclave.domain.model.profile.ParseHealthReport
-import com.browntowndev.enclave.application.port.profile.ConversationExportParser
+import com.browntowndev.enclave.application.port.profile.ConversationExportParserPort
 import com.browntowndev.enclave.core.infrastructure.data.util.stringOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -28,7 +28,7 @@ import java.io.StringReader
  */
 class XaiExportParser
     @javax.inject.Inject
-    constructor() : ConversationExportParser {
+    constructor() : ConversationExportParserPort {
         override val provider = ConversationProvider.XAI
 
         override fun canHandle(

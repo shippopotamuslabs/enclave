@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.liveVoice
 
 import androidx.annotation.VisibleForTesting
 import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
-import com.browntowndev.enclave.application.port.media.LiveVoiceSession
+import com.browntowndev.enclave.application.port.media.LiveVoiceSessionPort
 import com.browntowndev.enclave.core.infrastructure.inference.OutboundUrlSecurity
 import com.browntowndev.enclave.core.infrastructure.inference.withRedirectsDisabled
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
@@ -32,7 +32,7 @@ abstract class WebSocketLiveVoiceSession(
     protected val apiKey: String,
     @get:VisibleForTesting
     internal val tools: List<ToolDefinition> = emptyList(),
-) : LiveVoiceSession {
+) : LiveVoiceSessionPort {
     private val httpClient =
         OkHttpClient
             .Builder()

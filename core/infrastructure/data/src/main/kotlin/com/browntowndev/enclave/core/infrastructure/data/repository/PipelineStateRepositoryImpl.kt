@@ -9,7 +9,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncry
 import com.browntowndev.enclave.domain.model.inference.PipelineState
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.logging.NoOpLoggingPort
-import com.browntowndev.enclave.application.port.inference.PipelineStateSerializer
+import com.browntowndev.enclave.application.port.inference.PipelineStateSerializerPort
 import com.browntowndev.enclave.application.port.repository.PipelineStatePort
 import com.browntowndev.enclave.application.qualifier.PipelineDataStore
 import kotlinx.coroutines.CancellationException
@@ -30,7 +30,7 @@ class PipelineStateRepositoryImpl
     @Inject
     constructor(
         @param:PipelineDataStore private val dataStore: DataStore<Preferences>,
-        private val pipelineStateSerializer: PipelineStateSerializer,
+        private val pipelineStateSerializer: PipelineStateSerializerPort,
         private val localEncryption: LocalDataEncryptionService = LocalDataEncryptionService.NoOp,
         private val loggingPort: LoggingPort = NoOpLoggingPort,
     ) : PipelineStatePort {

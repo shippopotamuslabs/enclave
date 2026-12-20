@@ -18,7 +18,7 @@ import com.browntowndev.enclave.domain.model.media.EncryptedMediaFileFormat
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
 import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
-import com.browntowndev.enclave.application.port.repository.TransactionProvider
+import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -597,6 +597,6 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
         }
 }
 
-private class FakeTransactionProvider : TransactionProvider {
+private class FakeTransactionProvider : TransactionProviderPort {
     override suspend fun <T> runInTransaction(block: suspend () -> T): T = block()
 }

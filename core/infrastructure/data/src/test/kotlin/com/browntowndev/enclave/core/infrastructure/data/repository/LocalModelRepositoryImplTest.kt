@@ -9,7 +9,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.application.port.repository.TransactionProvider
+import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
@@ -24,7 +24,7 @@ class LocalModelRepositoryImplTest {
     private lateinit var readRepairApplier: SensitiveRoomReadRepairApplier
 
     private val fakeTransactionProvider =
-        object : TransactionProvider {
+        object : TransactionProviderPort {
             override suspend fun <T> runInTransaction(block: suspend () -> T): T = block()
         }
 

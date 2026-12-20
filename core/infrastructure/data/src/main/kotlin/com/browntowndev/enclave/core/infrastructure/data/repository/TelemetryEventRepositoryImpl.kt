@@ -8,7 +8,7 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import com.browntowndev.enclave.core.logging.LocalLoggingPort
-import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
+import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGatePort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadSchedulerPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
@@ -24,7 +24,7 @@ class TelemetryEventRepositoryImpl
     constructor(
         private val dao: TelemetryEventDao,
         @InternalTelemetryLogging private val loggingPort: LocalLoggingPort,
-        private val errorTrackingGate: AutomaticErrorTrackingGate,
+        private val errorTrackingGate: AutomaticErrorTrackingGatePort,
         private val correlationProvider: TelemetryCorrelationProvider,
         private val telemetryUploadScheduler: TelemetryUploadSchedulerPort? = null,
     ) : TelemetryEventPort {

@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.Flow
  * only on this port: sending messages, cancelling the in-flight
  * generation, and reading benchmark metrics from the most recent turn.
  */
-interface OnDeviceConversation {
+interface OnDeviceConversationPort {
     /**
      * Sends a message to the LLM and returns a flow of response segments.
      * @param message The message to send to the LLM.

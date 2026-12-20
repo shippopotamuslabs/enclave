@@ -10,7 +10,7 @@ import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfi
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
 import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort
-import com.browntowndev.enclave.application.port.inference.OnDeviceConversation
+import com.browntowndev.enclave.application.port.inference.OnDeviceConversationPort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.ToolArgumentsCodecPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
@@ -160,7 +160,7 @@ class ConversationManagerImpl
             modelType: ModelType,
             options: GenerationOptions?,
             onLoadingStarted: suspend () -> Unit,
-        ): OnDeviceConversation =
+        ): OnDeviceConversationPort =
             withContext(Dispatchers.IO) {
                 cancellationGate.prepareForGetConversation()
                 mutex.withLock {

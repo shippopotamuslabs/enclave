@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data
 
-import com.browntowndev.enclave.application.port.auth.AuthManager
+import com.browntowndev.enclave.application.port.auth.AuthManagerPort
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
@@ -26,7 +26,7 @@ import javax.inject.Singleton
 abstract class DataAccountRepositoryModule {
     @Binds
     @Singleton
-    abstract fun bindAuthManager(impl: FirebaseGoogleAuthManager): AuthManager
+    abstract fun bindAuthManager(impl: FirebaseGoogleAuthManager): AuthManagerPort
 
     @Binds
     @Singleton

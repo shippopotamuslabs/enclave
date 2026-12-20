@@ -18,9 +18,7 @@ import org.jetbrains.kotlin.psi.KtProperty
  * coordinators that take *Port constructor params escaped the old *ViewModel-only check.
  *
  * ENC-781 hardening: also inspects `@Inject`-annotated member PROPERTIES (field
- * injection), which bypassed the constructor-only check, and legacy non-`*Port`
- * dependency names ([LEGACY_FORBIDDEN_TYPES]) that predate the `*Port` suffix
- * convention.
+ * injection), which bypassed the constructor-only check.
  */
 class ForbiddenPortInViewModel(config: Config) : Rule(config) {
     override val issue =
@@ -114,7 +112,7 @@ class ForbiddenPortInViewModel(config: Config) : Rule(config) {
         if (simpleName in EXEMPT_PORTS) {
             return false
         }
-        return simpleName.endsWith(PORT_SUFFIX) || simpleName in LEGACY_FORBIDDEN_TYPES
+        return simpleName.endsWith(PORT_SUFFIX)
     }
 
     private fun simpleTypeName(typeText: String): String =
@@ -137,34 +135,19 @@ class ForbiddenPortInViewModel(config: Config) : Rule(config) {
         val EXEMPT_PORTS: Set<String> = setOf("LoggingPort", "LocalLoggingPort", "ModelDownloadOrchestratorPort", "ExceptionalFailurePort")
 
         // ENC-781 census: sanctioned app-shell files exempted by file (never
-        // by type, so the legacy/*Port names stay forbidden everywhere else):
+        // by type, so the *Port names stay forbidden everywhere else):
         //  - EnclaveApplication.kt: @HiltAndroidApp Application subclass is the
         //    :app composition root; Android cannot constructor-inject an
         //    Application, so Hilt field injection is its only mechanism and
         //    :app wiring ports is sanctioned by ARCHITECTURE_RULES.
         //  - OtelSdkInitializer.kt: app telemetry bootstrap; its
-        //    AutomaticErrorTrackingGate is an ENC-281-family app-shell consent
+        //    AutomaticErrorTrackingGatePort is an ENC-281-family app-shell consent
         //    gate (same family as exempt ExceptionalFailurePort), consumed
         //    only here in :app.
         val ALLOWLISTED_FILE_SUFFIXES =
             listOf(
                 "/EnclaveApplication.kt",
                 "/OtelSdkInitializer.kt",
-            )
-
-        // ENC-781: legacy outbound-dependency types that predate the *Port
-        // suffix convention; feature/app classes must route through use cases.
-        val LEGACY_FORBIDDEN_TYPES: Set<String> =
-            setOf(
-                "AuthManager",
-                "LiveVoiceSession",
-                "SyncOrchestrator",
-                "TransactionProvider",
-                "ModelConfigProvider",
-                "OnDeviceConversation",
-                "PipelineStateSerializer",
-                "ConversationExportParser",
-                "AutomaticErrorTrackingGate",
             )
     }
 }

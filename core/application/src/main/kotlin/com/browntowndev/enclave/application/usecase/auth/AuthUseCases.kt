@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.auth
 
 import com.browntowndev.enclave.application.usecase.settings.AutoAssignLocalModelsUseCase
-import com.browntowndev.enclave.application.port.auth.AuthManager
+import com.browntowndev.enclave.application.port.auth.AuthManagerPort
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.repository.CleanupPort
@@ -22,7 +22,7 @@ import javax.inject.Inject
 open class LoginWithGoogleUseCase
     @Inject
     constructor(
-        private val authManager: AuthManager,
+        private val authManager: AuthManagerPort,
     ) {
         companion object {
             const val VAULT_VERIFICATION_MAGIC_STRING = "VERIFY_ZK_VAULT_v1"
@@ -37,7 +37,7 @@ open class LoginWithGoogleUseCase
 open class LogoutUseCase
     @Inject
     constructor(
-        private val authManager: AuthManager,
+        private val authManager: AuthManagerPort,
         private val cleanupRepository: CleanupPort,
         private val cloudSyncPort: CloudSyncPort,
         private val autoAssignLocalModelsUseCase: AutoAssignLocalModelsUseCase,
@@ -64,7 +64,7 @@ open class LogoutUseCase
 open class GetAuthStateUseCase
     @Inject
     constructor(
-        private val authManager: AuthManager,
+        private val authManager: AuthManagerPort,
     ) {
         open operator fun invoke(): StateFlow<AuthState> = authManager.authState
     }

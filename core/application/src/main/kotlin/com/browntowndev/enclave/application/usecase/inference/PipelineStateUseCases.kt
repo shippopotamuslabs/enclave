@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.inference
 
-import com.browntowndev.enclave.application.port.inference.PipelineStateSerializer
+import com.browntowndev.enclave.application.port.inference.PipelineStateSerializerPort
 import com.browntowndev.enclave.application.port.repository.PipelineStatePort
 import com.browntowndev.enclave.domain.model.inference.PipelineState
 import javax.inject.Inject
@@ -40,7 +40,7 @@ class GetPipelineStateUseCase
 class SerializePipelineStateUseCase
     @Inject
     constructor(
-        private val pipelineStateSerializer: PipelineStateSerializer,
+        private val pipelineStateSerializer: PipelineStateSerializerPort,
     ) {
         operator fun invoke(state: PipelineState): String = pipelineStateSerializer.toJson(state)
     }
@@ -49,7 +49,7 @@ class SerializePipelineStateUseCase
 class RestorePipelineStateUseCase
     @Inject
     constructor(
-        private val pipelineStateSerializer: PipelineStateSerializer,
+        private val pipelineStateSerializer: PipelineStateSerializerPort,
     ) {
         operator fun invoke(json: String): PipelineState = pipelineStateSerializer.fromJson(json)
     }

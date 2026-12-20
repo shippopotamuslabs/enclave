@@ -8,7 +8,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaEntity
 import com.browntowndev.enclave.core.infrastructure.data.security.CryptoManagerImpl
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.application.port.repository.TransactionProvider
+import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
@@ -120,7 +120,7 @@ class StudioRepositorySyncTest {
             assertEquals(1, syncTrigger.triggerCalls)
         }
 
-    private class FakeTransactionProvider : TransactionProvider {
+    private class FakeTransactionProvider : TransactionProviderPort {
         override suspend fun <T> runInTransaction(block: suspend () -> T): T = block()
     }
 }

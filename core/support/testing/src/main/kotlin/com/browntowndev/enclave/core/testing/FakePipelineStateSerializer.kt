@@ -1,16 +1,16 @@
 package com.browntowndev.enclave.core.testing
 
-import com.browntowndev.enclave.application.port.inference.PipelineStateSerializer
+import com.browntowndev.enclave.application.port.inference.PipelineStateSerializerPort
 import com.browntowndev.enclave.domain.model.inference.PipelineState
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 
 /**
- * [PipelineStateSerializer] fake (ENC-266). `toJson` remembers the state
+ * [PipelineStateSerializerPort] fake (ENC-266). `toJson` remembers the state
  * and `fromJson` returns the last serialized state (or [fromJsonResult]
  * when set, or throws [fromJsonFailure] when set), so round-trip tests
  * control both directions explicitly.
  */
-class FakePipelineStateSerializer : PipelineStateSerializer {
+class FakePipelineStateSerializer : PipelineStateSerializerPort {
     var lastSerialized: PipelineState? = null
     var fromJsonResult: PipelineState? = null
     var fromJsonFailure: Throwable? = null

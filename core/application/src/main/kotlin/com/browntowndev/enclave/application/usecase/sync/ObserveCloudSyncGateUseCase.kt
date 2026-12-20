@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.sync
 
-import com.browntowndev.enclave.application.port.auth.AuthManager
+import com.browntowndev.enclave.application.port.auth.AuthManagerPort
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
@@ -25,7 +25,7 @@ import javax.inject.Inject
 class ObserveCloudSyncGateUseCase
     @Inject
     constructor(
-        private val authManager: AuthManager,
+        private val authManager: AuthManagerPort,
         private val cryptoManager: CryptoManagerPort,
         private val observeEntitlementStateUseCase: ObserveEntitlementStateUseCase,
         private val cloudSyncPort: CloudSyncPort,

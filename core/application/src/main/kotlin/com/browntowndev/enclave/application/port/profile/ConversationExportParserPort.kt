@@ -5,7 +5,7 @@ import com.browntowndev.enclave.domain.model.profile.ConversationRecord
 import com.browntowndev.enclave.domain.model.profile.ParseHealthReport
 import java.io.Reader
 
-interface ConversationExportParser {
+interface ConversationExportParserPort {
     val provider: ConversationProvider
 
     /**

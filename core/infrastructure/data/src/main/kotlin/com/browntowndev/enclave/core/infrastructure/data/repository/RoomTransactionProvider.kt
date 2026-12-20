@@ -2,12 +2,12 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import androidx.room.withTransaction
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
-import com.browntowndev.enclave.application.port.repository.TransactionProvider
+import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Room implementation of TransactionProvider.
+ * Room implementation of TransactionProviderPort.
  * Uses Room's withTransaction to ensure atomic execution of database operations.
  *
  * This implementation wraps the Room database's transaction mechanism,
@@ -19,7 +19,7 @@ class RoomTransactionProvider
     @Inject
     constructor(
         private val database: EnclaveDatabase,
-    ) : TransactionProvider {
+    ) : TransactionProviderPort {
         /**
          * Executes the given suspend function within a Room transaction.
          * If any exception is thrown, the transaction will be rolled back automatically.

@@ -23,7 +23,7 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
 import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.application.port.repository.TransactionProvider
+import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import java.util.Date
 
 /**
@@ -110,7 +110,7 @@ internal fun createMessageRepositoryImpl(
     messageVisionAnalysisDao: MessageVisionAnalysisDao = scratchDatabase.messageVisionAnalysisDao(),
     chatSummaryDao: ChatSummaryDao = scratchDatabase.chatSummaryDao(),
     embeddingDao: EmbeddingDao = scratchDatabase.embeddingDao(),
-    transactionProvider: TransactionProvider = FakeTransactionProvider(),
+    transactionProvider: TransactionProviderPort = FakeTransactionProvider(),
     healer: SensitivePersistenceSelfHealer = testSensitiveSelfHealer(FakeLocalDataEncryptionService(), FakeLoggingPort()),
     readRepairApplier: SensitiveRoomReadRepairApplier = scratchDatabase.realReadRepairApplier(),
     messageFileDao: MessageFileDao = scratchDatabase.messageFileDao(),

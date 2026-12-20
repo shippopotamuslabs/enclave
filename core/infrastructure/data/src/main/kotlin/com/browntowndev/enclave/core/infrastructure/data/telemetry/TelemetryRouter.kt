@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
-import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
+import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGatePort
 import com.browntowndev.enclave.application.port.telemetry.ExceptionalFailurePort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationAttributes
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
@@ -32,7 +32,7 @@ import javax.inject.Singleton
 class TelemetryRouter
     @Inject
     constructor(
-        private val errorTrackingGate: AutomaticErrorTrackingGate,
+        private val errorTrackingGate: AutomaticErrorTrackingGatePort,
         private val correlationProvider: TelemetryCorrelationProvider,
         @InternalTelemetryLogging private val localLoggingPort: LocalLoggingPort,
     ) : ExceptionalFailurePort {
