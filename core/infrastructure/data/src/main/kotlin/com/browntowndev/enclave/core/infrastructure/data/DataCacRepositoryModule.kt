@@ -10,6 +10,7 @@ import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
 import com.browntowndev.enclave.application.port.cac.CacWorkingDiffPort
 import com.browntowndev.enclave.application.port.cac.GitHubConnectionPort
+import com.browntowndev.enclave.application.port.cac.GitHubPrPort
 import com.browntowndev.enclave.application.port.security.CacCredentialPort
 import com.browntowndev.enclave.application.services.cac.CacSessionLifecycleService
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacChatBindingStore
@@ -17,6 +18,7 @@ import com.browntowndev.enclave.core.infrastructure.data.cac.CacConnectionTester
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacEndpointResolver
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacEnvironmentManagementPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacGitHubConnectionPortImpl
+import com.browntowndev.enclave.core.infrastructure.data.cac.CacGitHubPrPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacGatewayUrlProvider
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacSessionPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacWorkingDiffPortImpl
@@ -67,6 +69,10 @@ abstract class DataCacRepositoryModule {
     @Singleton
     abstract fun bindCacWorkingDiffPort(impl: CacWorkingDiffPortImpl): CacWorkingDiffPort
 
+    @Binds
+    @Singleton
+    abstract fun bindGitHubPrPort(impl: CacGitHubPrPortImpl): GitHubPrPort
+
     companion object {
         @Provides
         @Singleton
@@ -81,6 +87,13 @@ abstract class DataCacRepositoryModule {
             @CacHttpClient okHttpClient: OkHttpClient,
             endpointResolver: CacEndpointResolver,
         ): CacWorkingDiffPortImpl = CacWorkingDiffPortImpl(okHttpClient, endpointResolver)
+
+        @Provides
+        @Singleton
+        fun provideCacGitHubPrPortImpl(
+            @CacHttpClient okHttpClient: OkHttpClient,
+            endpointResolver: CacEndpointResolver,
+        ): CacGitHubPrPortImpl = CacGitHubPrPortImpl(okHttpClient, endpointResolver)
     }
 
     @Binds
