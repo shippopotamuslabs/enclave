@@ -17,11 +17,11 @@ internal data class CacWorkingDiffDto(
     val truncated: Boolean,
     @SerialName("file_max_bytes") val fileMaxBytes: Int,
     @SerialName("total_max_bytes") val totalMaxBytes: Int,
-    val files: List<CacWorkingDiffFileDto>,
+    val files: List<CacDiffFileDto>,
 ) {
     fun toDomain(expectedSessionId: String): CacWorkingDiff {
         if (sessionId != expectedSessionId) throw SerializationException("session_id mismatch")
-        val mapped = files.map { it.toDomain() }.sortedBy { it.path }
+        val mapped = files.map { it.toWorkingDiffFile() }.sortedBy { it.path }
         if (clean != mapped.isEmpty()) throw SerializationException("clean mismatch")
         return CacWorkingDiff(
             sessionId = sessionId,
@@ -36,36 +36,26 @@ internal data class CacWorkingDiffDto(
     }
 }
 
-@Serializable
-internal data class CacWorkingDiffFileDto(
-    val path: String,
-    @SerialName("old_path") val oldPath: String? = null,
-    val status: String,
-    val additions: Int = 0,
-    val deletions: Int = 0,
-    val binary: Boolean = false,
-    val diff: String = "",
-    val truncated: Boolean = false,
-) {
-    fun toDomain(): CacWorkingDiffFile =
-        CacWorkingDiffFile(
-            path = path,
-            oldPath = oldPath,
-            status =
-                when (status) {
-                    "added" -> CacWorkingDiffFileStatus.ADDED
-                    "deleted" -> CacWorkingDiffFileStatus.DELETED
-                    "modified" -> CacWorkingDiffFileStatus.MODIFIED
-                    else -> throw SerializationException("unknown status")
-                },
-            additions = additions,
-            deletions = deletions,
-            binary = binary,
-            unifiedDiff = diff,
-            hunks = parseUnifiedDiff(diff),
-            truncated = truncated,
-        )
-}
+internal fun CacDiffFileDto.toWorkingDiffFile(): CacWorkingDiffFile =
+    CacWorkingDiffFile(
+        path = path,
+        oldPath = oldPath,
+        status = status.toWorkingDiffFileStatus(),
+        additions = additions,
+        deletions = deletions,
+        binary = binary,
+        unifiedDiff = diff,
+        hunks = parseUnifiedDiff(diff),
+        truncated = truncated,
+    )
+
+private fun String.toWorkingDiffFileStatus(): CacWorkingDiffFileStatus =
+    when (this) {
+        "added" -> CacWorkingDiffFileStatus.ADDED
+        "deleted" -> CacWorkingDiffFileStatus.DELETED
+        "modified" -> CacWorkingDiffFileStatus.MODIFIED
+        else -> throw SerializationException("unknown status")
+    }
 
 @Serializable
 internal data class CacDashboardErrorDto(

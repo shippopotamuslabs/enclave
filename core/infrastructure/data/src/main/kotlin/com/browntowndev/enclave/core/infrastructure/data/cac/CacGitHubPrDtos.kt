@@ -41,43 +41,23 @@ internal data class CacSessionPullRequestSummaryDto(
     val state: String,
     val draft: Boolean = false,
     val merged: Boolean = false,
-    @SerialName("html_url") val htmlUrl: String = "",
     val author: String = "",
     @SerialName("base_ref") val baseRef: String,
     @SerialName("head_ref") val headRef: String,
-    @SerialName("head_sha") val headSha: String = "",
 ) {
-    fun toListItem(repo: String): GitHubPullRequest =
-        GitHubPullRequest(
-            ref = GitHubPullRequestRef(repo, number),
+    fun toListItem(repo: String): GitHubPullRequest {
+        val lifecycle = lifecycleState(state, merged)
+        return toSessionPullRequest(
+            repo = repo,
+            number = number,
             title = title,
-            body = "",
-            state = lifecycleState(),
-            authorLogin = author,
-            baseBranch = baseRef,
-            headBranch = headRef,
-            mergeability = listMergeability(),
+            state = lifecycle,
+            author = author,
+            baseRef = baseRef,
+            headRef = headRef,
+            mergeability = listMergeability(lifecycle, isDraft(state, draft)),
         )
-
-    fun lifecycleState(): GitHubPullRequestState =
-        when {
-            merged || state == "merged" -> GitHubPullRequestState.MERGED
-            state == "closed" -> GitHubPullRequestState.CLOSED
-            else -> GitHubPullRequestState.OPEN
-        }
-
-    private fun listMergeability(): GitHubPullRequestMergeability =
-        when (lifecycleState()) {
-            GitHubPullRequestState.MERGED ->
-                GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.ALREADY_MERGED)
-            GitHubPullRequestState.CLOSED -> GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.CLOSED)
-            GitHubPullRequestState.OPEN ->
-                if (draft || state == "draft") {
-                    GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.DRAFT)
-                } else {
-                    GitHubPullRequestMergeability.Unknown
-                }
-        }
+    }
 }
 
 @Serializable
@@ -87,26 +67,19 @@ internal data class CacSessionPullRequestDetailDto(
     val state: String,
     val draft: Boolean = false,
     val merged: Boolean = false,
-    @SerialName("html_url") val htmlUrl: String = "",
     val author: String = "",
     @SerialName("base_ref") val baseRef: String,
     @SerialName("head_ref") val headRef: String,
-    @SerialName("head_sha") val headSha: String = "",
     @SerialName("session_id") val sessionId: String,
     val repo: String,
     val body: String = "",
     @SerialName("body_truncated") val bodyTruncated: Boolean = false,
-    @SerialName("body_max_bytes") val bodyMaxBytes: Int = 0,
-    @SerialName("base_sha") val baseSha: String = "",
     val mergeable: Boolean? = null,
-    @SerialName("mergeable_state") val mergeableState: String = "unknown",
     @SerialName("merge_block_reason") val mergeBlockReason: String? = null,
     val checks: CacSessionPullRequestChecksDto,
     val review: CacSessionPullRequestReviewDto,
     val truncated: Boolean = false,
-    @SerialName("file_max_bytes") val fileMaxBytes: Int = 0,
-    @SerialName("total_max_bytes") val totalMaxBytes: Int = 0,
-    val files: List<CacSessionPullRequestFileDto> = emptyList(),
+    val files: List<CacDiffFileDto> = emptyList(),
 ) {
     fun toDomain(
         expectedSessionId: String,
@@ -114,28 +87,29 @@ internal data class CacSessionPullRequestDetailDto(
     ): GitHubSessionPullRequestDetail {
         if (sessionId != expectedSessionId) throw SerializationException("session_id mismatch")
         if (number != expectedNumber) throw SerializationException("pull request number mismatch")
-        val summary =
-            CacSessionPullRequestSummaryDto(
-                number = number,
-                title = title,
-                state = state,
-                draft = draft,
-                merged = merged,
-                htmlUrl = htmlUrl,
-                author = author,
-                baseRef = baseRef,
-                headRef = headRef,
-                headSha = headSha,
-            )
-        val pullRequest =
-            summary.toListItem(repo).copy(
-                body = body,
-                mergeability = detailMergeability(summary.lifecycleState(), draft, state),
-                files = files.map { it.toFile() },
-            )
+        val lifecycle = lifecycleState(state, merged)
+        val mappedFiles = files.map { it.toPullRequestFile() to it.toPullRequestDiff() }
         return GitHubSessionPullRequestDetail(
-            pullRequest = pullRequest,
-            diffs = files.map { it.toDiff() },
+            pullRequest =
+                toSessionPullRequest(
+                    repo = repo,
+                    number = number,
+                    title = title,
+                    state = lifecycle,
+                    author = author,
+                    baseRef = baseRef,
+                    headRef = headRef,
+                    body = body,
+                    mergeability =
+                        detailMergeability(
+                            lifecycle = lifecycle,
+                            draft = isDraft(state, draft),
+                            mergeable = mergeable,
+                            mergeBlockReason = mergeBlockReason,
+                        ),
+                    files = mappedFiles.map { it.first },
+                ),
+            diffs = mappedFiles.map { it.second },
             checksAndReview =
                 GitHubPullRequestReviewSnapshot(
                     checks = checks.toDomain(),
@@ -145,42 +119,16 @@ internal data class CacSessionPullRequestDetailDto(
             bodyTruncated = bodyTruncated,
         )
     }
-
-    private fun detailMergeability(
-        lifecycle: GitHubPullRequestState,
-        draft: Boolean,
-        rawState: String,
-    ): GitHubPullRequestMergeability {
-        val reason = mergeBlockReason.toBlockReason()
-        return when {
-            reason != null -> GitHubPullRequestMergeability.Blocked(reason)
-            lifecycle == GitHubPullRequestState.MERGED ->
-                GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.ALREADY_MERGED)
-            lifecycle == GitHubPullRequestState.CLOSED ->
-                GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.CLOSED)
-            draft || rawState == "draft" -> GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.DRAFT)
-            mergeable == true && lifecycle == GitHubPullRequestState.OPEN -> GitHubPullRequestMergeability.Mergeable
-            else -> GitHubPullRequestMergeability.Unknown
-        }
-    }
 }
 
 @Serializable
 internal data class CacSessionPullRequestChecksDto(
     val overall: String,
-    val available: Boolean = true,
-    val truncated: Boolean = false,
     val runs: List<CacSessionPullRequestCheckRunDto> = emptyList(),
 ) {
     fun toDomain(): GitHubChecksSummary =
         GitHubChecksSummary(
-            overall =
-                when (overall) {
-                    "pending" -> GitHubChecksOverall.PENDING
-                    "passing" -> GitHubChecksOverall.PASSING
-                    "failing" -> GitHubChecksOverall.FAILING
-                    else -> GitHubChecksOverall.NONE
-                },
+            overall = overall.toChecksOverall(),
             runs = runs.map { it.toDomain() },
         )
 }
@@ -194,12 +142,7 @@ internal data class CacSessionPullRequestCheckRunDto(
     fun toDomain(): GitHubCheckRun =
         GitHubCheckRun(
             name = name,
-            status =
-                when (status) {
-                    "in_progress" -> GitHubCheckStatus.IN_PROGRESS
-                    "completed" -> GitHubCheckStatus.COMPLETED
-                    else -> GitHubCheckStatus.QUEUED
-                },
+            status = status.toCheckStatus(),
             conclusion = conclusion.toConclusion(),
         )
 }
@@ -209,56 +152,12 @@ internal data class CacSessionPullRequestReviewDto(
     val decision: String,
     @SerialName("conversation_count") val conversationCount: Int = 0,
     @SerialName("unresolved_conversation_count") val unresolvedConversationCount: Int? = null,
-    val reviews: List<CacSessionPullRequestReviewItemDto> = emptyList(),
 ) {
     fun toDomain(): GitHubReviewState =
         GitHubReviewState(
-            decision =
-                when (decision) {
-                    "approved" -> GitHubReviewDecision.APPROVED
-                    "changes_requested" -> GitHubReviewDecision.CHANGES_REQUESTED
-                    "review_required" -> GitHubReviewDecision.REVIEW_REQUIRED
-                    "commented" -> GitHubReviewDecision.COMMENTED
-                    else -> GitHubReviewDecision.NONE
-                },
+            decision = decision.toReviewDecision(),
             conversationCount = conversationCount,
             unresolvedConversationCount = unresolvedConversationCount ?: 0,
-        )
-}
-
-@Serializable
-internal data class CacSessionPullRequestReviewItemDto(
-    val id: Int? = null,
-    val author: String = "",
-    val state: String = "",
-    val body: String = "",
-)
-
-@Serializable
-internal data class CacSessionPullRequestFileDto(
-    val path: String,
-    @SerialName("old_path") val oldPath: String? = null,
-    val status: String,
-    val additions: Int = 0,
-    val deletions: Int = 0,
-    val binary: Boolean = false,
-    val diff: String = "",
-    val truncated: Boolean = false,
-) {
-    fun toFile(): GitHubPullRequestFile =
-        GitHubPullRequestFile(
-            path = path,
-            status = status.toFileStatus(),
-            additions = additions,
-            deletions = deletions,
-            previousPath = oldPath,
-        )
-
-    fun toDiff(): GitHubFileDiff =
-        GitHubFileDiff(
-            path = path,
-            hunks = parseUnifiedDiff(diff),
-            truncated = truncated,
         )
 }
 
@@ -266,8 +165,6 @@ internal data class CacSessionPullRequestFileDto(
 internal data class CacSessionPullRequestMergeDto(
     val ok: Boolean = false,
     val merged: Boolean = false,
-    val sha: String? = null,
-    val message: String = "",
     @SerialName("pull_request") val pullRequest: CacSessionPullRequestDetailDto,
 )
 
@@ -292,6 +189,120 @@ internal fun parseSessionPullRequestMerge(
     if (!parsed.ok || !parsed.merged) throw SerializationException("merge was not confirmed")
     return parsed.pullRequest.toDomain(expectedSessionId, expectedNumber)
 }
+
+internal fun CacDiffFileDto.toPullRequestFile(): GitHubPullRequestFile =
+    GitHubPullRequestFile(
+        path = path,
+        status = status.toFileStatus(),
+        additions = additions,
+        deletions = deletions,
+        previousPath = oldPath,
+    )
+
+internal fun CacDiffFileDto.toPullRequestDiff(): GitHubFileDiff =
+    GitHubFileDiff(
+        path = path,
+        hunks = parseUnifiedDiff(diff),
+        truncated = truncated,
+    )
+
+private fun listMergeability(
+    lifecycle: GitHubPullRequestState,
+    draft: Boolean,
+): GitHubPullRequestMergeability =
+    when (lifecycle) {
+        GitHubPullRequestState.MERGED ->
+            GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.ALREADY_MERGED)
+        GitHubPullRequestState.CLOSED -> GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.CLOSED)
+        GitHubPullRequestState.OPEN ->
+            if (draft) {
+                GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.DRAFT)
+            } else {
+                GitHubPullRequestMergeability.Unknown
+            }
+    }
+
+private fun detailMergeability(
+    lifecycle: GitHubPullRequestState,
+    draft: Boolean,
+    mergeable: Boolean?,
+    mergeBlockReason: String?,
+): GitHubPullRequestMergeability {
+    val reason = mergeBlockReason.toBlockReason()
+    return when {
+        reason != null -> GitHubPullRequestMergeability.Blocked(reason)
+        lifecycle == GitHubPullRequestState.MERGED ->
+            GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.ALREADY_MERGED)
+        lifecycle == GitHubPullRequestState.CLOSED ->
+            GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.CLOSED)
+        draft -> GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.DRAFT)
+        mergeable == true && lifecycle == GitHubPullRequestState.OPEN -> GitHubPullRequestMergeability.Mergeable
+        else -> GitHubPullRequestMergeability.Unknown
+    }
+}
+
+private fun lifecycleState(
+    state: String,
+    merged: Boolean,
+): GitHubPullRequestState =
+    when {
+        merged || state == "merged" -> GitHubPullRequestState.MERGED
+        state == "closed" -> GitHubPullRequestState.CLOSED
+        else -> GitHubPullRequestState.OPEN
+    }
+
+private fun isDraft(
+    state: String,
+    draft: Boolean,
+): Boolean = draft || state == "draft"
+
+private fun toSessionPullRequest(
+    repo: String,
+    number: Int,
+    title: String,
+    state: GitHubPullRequestState,
+    author: String,
+    baseRef: String,
+    headRef: String,
+    mergeability: GitHubPullRequestMergeability,
+    body: String = "",
+    files: List<GitHubPullRequestFile> = emptyList(),
+): GitHubPullRequest =
+    GitHubPullRequest(
+        ref = GitHubPullRequestRef(repo, number),
+        title = title,
+        body = body,
+        state = state,
+        authorLogin = author,
+        baseBranch = baseRef,
+        headBranch = headRef,
+        mergeability = mergeability,
+        files = files,
+    )
+
+private fun String.toChecksOverall(): GitHubChecksOverall =
+    when (this) {
+        "pending" -> GitHubChecksOverall.PENDING
+        "passing" -> GitHubChecksOverall.PASSING
+        "failing" -> GitHubChecksOverall.FAILING
+        else -> GitHubChecksOverall.NONE
+    }
+
+private fun String.toCheckStatus(): GitHubCheckStatus =
+    when (this) {
+        "in_progress" -> GitHubCheckStatus.IN_PROGRESS
+        "completed" -> GitHubCheckStatus.COMPLETED
+        else -> GitHubCheckStatus.QUEUED
+    }
+
+private fun String.toReviewDecision(): GitHubReviewDecision =
+    when (this) {
+        "approved" -> GitHubReviewDecision.APPROVED
+        "changes_requested" -> GitHubReviewDecision.CHANGES_REQUESTED
+        "review_required" -> GitHubReviewDecision.REVIEW_REQUIRED
+        "commented" -> GitHubReviewDecision.COMMENTED
+        else -> GitHubReviewDecision.NONE
+    }
 
 private fun String.toFileStatus(): GitHubPullRequestFileStatus =
     when (this) {
