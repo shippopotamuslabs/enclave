@@ -1,8 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
-import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
-import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.GitHubPrFixtures
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.GitHubMergeBlockReason
@@ -23,7 +21,11 @@ class CacGitHubPrPortImplTest {
     private fun portWith(provider: FirebaseIdTokenProvider) =
         CacGitHubPrPortImpl(
             server.okHttpClient,
-            CacEndpointResolver(FakeSettingsPort(), FakeCacCredentialPort(), provider, CacGatewayUrlProvider { null }),
+            CacEndpointResolver(
+                provider,
+                CacGatewayUrlProvider { null },
+                CacDaemonOverrideProvider { null },
+            ),
             BASE,
         )
 
