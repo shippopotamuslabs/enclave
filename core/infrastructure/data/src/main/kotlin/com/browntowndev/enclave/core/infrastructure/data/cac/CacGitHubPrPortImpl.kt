@@ -8,17 +8,12 @@ import com.browntowndev.enclave.domain.model.cac.GitHubPrResult
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequest
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestReviewSnapshot
 import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestDetail
+import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestRef
+import com.browntowndev.enclave.domain.model.cac.mapSuccess
 import kotlinx.serialization.SerializationException
 import okhttp3.OkHttpClient
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 import javax.inject.Singleton
 
-private const val HTTP_BAD_REQUEST = 400
-private const val HTTP_UNAUTHORIZED = 401
-private const val HTTP_NOT_FOUND = 404
-private const val HTTP_CONFLICT = 409
-private const val HTTP_PAYLOAD_TOO_LARGE = 413
 private const val ERROR_NO_REPOSITORY = "session has no bound repository"
 private const val ERROR_NO_HEAD_BRANCH = "session has no head branch"
 private const val ERROR_MINTING_UNCONFIGURED = "github app minting is not configured on the daemon"
@@ -46,43 +41,30 @@ class CacGitHubPrPortImpl
                 is CacDashboardCall.Failed -> GitHubPrResult.Failure(result.diagnostic)
             }
 
-        override suspend fun fetchPullRequest(
-            sessionId: String,
-            number: Int,
-        ): GitHubPrResult<GitHubPullRequest> = fetchDetail(sessionId, number).mapSuccess { it.pullRequest }
+        override suspend fun fetchPullRequest(ref: GitHubSessionPullRequestRef): GitHubPrResult<GitHubPullRequest> =
+            fetchDetail(ref).mapSuccess { it.pullRequest }
 
-        override suspend fun fetchFileDiffs(
-            sessionId: String,
-            number: Int,
-        ): GitHubPrResult<List<GitHubFileDiff>> = fetchDetail(sessionId, number).mapSuccess { it.diffs }
+        override suspend fun fetchFileDiffs(ref: GitHubSessionPullRequestRef): GitHubPrResult<List<GitHubFileDiff>> =
+            fetchDetail(ref).mapSuccess { it.diffs }
 
         override suspend fun fetchChecksAndReviewState(
-            sessionId: String,
-            number: Int,
-        ): GitHubPrResult<GitHubPullRequestReviewSnapshot> =
-            fetchDetail(sessionId, number).mapSuccess { it.checksAndReview }
+            ref: GitHubSessionPullRequestRef,
+        ): GitHubPrResult<GitHubPullRequestReviewSnapshot> = fetchDetail(ref).mapSuccess { it.checksAndReview }
 
         override suspend fun fetchSessionPullRequestDetail(
-            sessionId: String,
-            number: Int,
-        ): GitHubPrResult<GitHubSessionPullRequestDetail> = fetchDetail(sessionId, number)
+            ref: GitHubSessionPullRequestRef,
+        ): GitHubPrResult<GitHubSessionPullRequestDetail> = fetchDetail(ref)
 
-        override suspend fun mergePullRequest(
-            sessionId: String,
-            number: Int,
-        ): GitHubPrResult<GitHubPullRequest> =
-            when (val result = dashboardHttp.post(mergePath(sessionId, number))) {
-                is CacDashboardCall.Body -> parseMerge(sessionId, number, result.body)
-                is CacDashboardCall.Http -> mapMergeHttpError(sessionId, number, result)
+        override suspend fun mergePullRequest(ref: GitHubSessionPullRequestRef): GitHubPrResult<GitHubPullRequest> =
+            when (val result = dashboardHttp.post(mergePath(ref))) {
+                is CacDashboardCall.Body -> parseMerge(ref, result.body)
+                is CacDashboardCall.Http -> mapMergeHttpError(ref, result)
                 is CacDashboardCall.Failed -> GitHubPrResult.Failure(result.diagnostic)
             }
 
-        private suspend fun fetchDetail(
-            sessionId: String,
-            number: Int,
-        ): GitHubPrResult<GitHubSessionPullRequestDetail> =
-            when (val result = dashboardHttp.get(detailPath(sessionId, number))) {
-                is CacDashboardCall.Body -> parseDetail(sessionId, number, result.body)
+        private suspend fun fetchDetail(ref: GitHubSessionPullRequestRef): GitHubPrResult<GitHubSessionPullRequestDetail> =
+            when (val result = dashboardHttp.get(detailPath(ref))) {
+                is CacDashboardCall.Body -> parseDetail(ref, result.body)
                 is CacDashboardCall.Http -> mapHttpError(result)
                 is CacDashboardCall.Failed -> GitHubPrResult.Failure(result.diagnostic)
             }
@@ -90,22 +72,19 @@ class CacGitHubPrPortImpl
         private fun parseList(
             sessionId: String,
             body: String,
-        ): GitHubPrResult<List<GitHubPullRequest>> =
-            parseBody { parseSessionPullRequestList(body, sessionId) }
+        ): GitHubPrResult<List<GitHubPullRequest>> = parseBody { parseSessionPullRequestList(body, sessionId) }
 
         private fun parseDetail(
-            sessionId: String,
-            number: Int,
+            ref: GitHubSessionPullRequestRef,
             body: String,
         ): GitHubPrResult<GitHubSessionPullRequestDetail> =
-            parseBody { parseSessionPullRequestDetail(body, sessionId, number) }
+            parseBody { parseSessionPullRequestDetail(body, ref.sessionId, ref.number) }
 
         private fun parseMerge(
-            sessionId: String,
-            number: Int,
+            ref: GitHubSessionPullRequestRef,
             body: String,
         ): GitHubPrResult<GitHubPullRequest> =
-            parseBody { parseSessionPullRequestMerge(body, sessionId, number).pullRequest }
+            parseBody { parseSessionPullRequestMerge(body, ref.sessionId, ref.number).pullRequest }
 
         private fun mapHttpError(result: CacDashboardCall.Http): GitHubPrResult<Nothing> {
             val message = parseErrorMessage(result.body)
@@ -119,20 +98,18 @@ class CacGitHubPrPortImpl
         }
 
         private suspend fun mapMergeHttpError(
-            sessionId: String,
-            number: Int,
+            ref: GitHubSessionPullRequestRef,
             result: CacDashboardCall.Http,
         ): GitHubPrResult<GitHubPullRequest> {
             val message = parseErrorMessage(result.body)
             if (result.code == HTTP_CONFLICT && (message == ERROR_NOT_MERGEABLE || message == ERROR_MERGE_CONFLICT)) {
-                return mergeBlockedFromDetail(sessionId, number, message)
+                return mergeBlockedFromDetail(ref, message)
             }
             return mapHttpError(result)
         }
 
         private suspend fun mergeBlockedFromDetail(
-            sessionId: String,
-            number: Int,
+            ref: GitHubSessionPullRequestRef,
             message: String?,
         ): GitHubPrResult<GitHubPullRequest> {
             val fallback =
@@ -141,7 +118,7 @@ class CacGitHubPrPortImpl
                 } else {
                     GitHubMergeBlockReason.UNKNOWN
                 }
-            return when (val detail = fetchDetail(sessionId, number)) {
+            return when (val detail = fetchDetail(ref)) {
                 is GitHubPrResult.Success -> GitHubPrResult.MergeBlocked(detail.value.pullRequest.mergeBlockReason())
                 else -> GitHubPrResult.MergeBlocked(fallback)
             }
@@ -164,30 +141,11 @@ class CacGitHubPrPortImpl
                 GitHubPrResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
             }
 
-        private fun listPath(sessionId: String): String = "/api/sessions/${encode(sessionId)}/pull-requests"
+        private fun listPath(sessionId: String): String =
+            "/api/sessions/${encodeDashboardPathSegment(sessionId)}/pull-requests"
 
-        private fun detailPath(
-            sessionId: String,
-            number: Int,
-        ): String = "/api/sessions/${encode(sessionId)}/pull-requests/$number"
+        private fun detailPath(ref: GitHubSessionPullRequestRef): String =
+            "/api/sessions/${encodeDashboardPathSegment(ref.sessionId)}/pull-requests/${ref.number}"
 
-        private fun mergePath(
-            sessionId: String,
-            number: Int,
-        ): String = "/api/sessions/${encode(sessionId)}/pull-requests/$number/merge"
-
-        private fun encode(sessionId: String): String =
-            URLEncoder.encode(sessionId, StandardCharsets.UTF_8.name()).replace("+", "%20")
-    }
-
-private fun <T, R> GitHubPrResult<T>.mapSuccess(transform: (T) -> R): GitHubPrResult<R> =
-    when (this) {
-        is GitHubPrResult.Success -> GitHubPrResult.Success(transform(value))
-        GitHubPrResult.InvalidInput -> GitHubPrResult.InvalidInput
-        GitHubPrResult.NotFound -> GitHubPrResult.NotFound
-        GitHubPrResult.NotConnected -> GitHubPrResult.NotConnected
-        GitHubPrResult.NoBoundRepository -> GitHubPrResult.NoBoundRepository
-        GitHubPrResult.NoHeadBranch -> GitHubPrResult.NoHeadBranch
-        is GitHubPrResult.MergeBlocked -> this
-        is GitHubPrResult.Failure -> this
+        private fun mergePath(ref: GitHubSessionPullRequestRef): String = "${detailPath(ref)}/merge"
     }

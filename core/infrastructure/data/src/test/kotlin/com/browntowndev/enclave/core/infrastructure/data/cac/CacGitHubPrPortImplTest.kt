@@ -10,6 +10,7 @@ import com.browntowndev.enclave.domain.model.cac.GitHubPrResult
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequest
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestMergeability
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestState
+import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestRef
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -27,11 +28,14 @@ class CacGitHubPrPortImplTest {
         )
 
     private val port = portWith(FirebaseIdTokenProvider { "test-id-token" })
+    private val mergeReadyRef = GitHubSessionPullRequestRef(GitHubPrFixtures.SESSION_ID, 42)
+    private val mergeBlockedRef = GitHubSessionPullRequestRef(GitHubPrFixtures.SESSION_ID, 43)
+    private val missingRef = GitHubSessionPullRequestRef(GitHubPrFixtures.SESSION_ID, 99)
 
     @Test
     fun listPayload_mapsSummariesAndSendsBearerWithoutTenantQuery() =
         runTest {
-            server.enqueue(StubResponse(200, listJson()))
+            server.enqueue(StubResponse(200, listJson(summaryJson())))
             val result = port.fetchSessionLinkedPullRequests(GitHubPrFixtures.SESSION_ID)
             assertTrue(result is GitHubPrResult.Success)
             val pullRequests = (result as GitHubPrResult.Success).value
@@ -56,7 +60,7 @@ class CacGitHubPrPortImplTest {
     fun detailPayload_mapsFilesDiffsChecksAndReview() =
         runTest {
             server.enqueue(StubResponse(200, detailJson(mergeable = true, mergeBlockReason = "null")))
-            val result = port.fetchSessionPullRequestDetail(GitHubPrFixtures.SESSION_ID, 42)
+            val result = port.fetchSessionPullRequestDetail(mergeReadyRef)
             assertTrue(result is GitHubPrResult.Success)
             val detail = (result as GitHubPrResult.Success).value
             assertEquals(GitHubPullRequestMergeability.Mergeable, detail.pullRequest.mergeability)
@@ -72,7 +76,7 @@ class CacGitHubPrPortImplTest {
     fun merge_postsEmptyBodyAndReturnsMergedPullRequest() =
         runTest {
             server.enqueue(StubResponse(200, mergeJson()))
-            val result = port.mergePullRequest(GitHubPrFixtures.SESSION_ID, 42)
+            val result = port.mergePullRequest(mergeReadyRef)
             assertTrue(result is GitHubPrResult.Success)
             assertEquals(GitHubPullRequestState.MERGED, (result as GitHubPrResult.Success).value.state)
             val req = server.requests.single()
@@ -91,7 +95,7 @@ class CacGitHubPrPortImplTest {
                     detailJson(number = 43, mergeable = false, mergeBlockReason = "\"checks_failing\""),
                 ),
             )
-            val result = port.mergePullRequest(GitHubPrFixtures.SESSION_ID, 43)
+            val result = port.mergePullRequest(mergeBlockedRef)
             assertEquals(GitHubPrResult.MergeBlocked(GitHubMergeBlockReason.CHECKS_FAILING), result)
             assertEquals(2, server.requests.size)
             assertEquals("POST", server.requests[0].method)
@@ -109,7 +113,7 @@ class CacGitHubPrPortImplTest {
             server.enqueue(StubResponse(404, """{"error":"unknown session"}"""))
             assertEquals(GitHubPrResult.NotFound, port.fetchSessionLinkedPullRequests(GitHubPrFixtures.SESSION_ID))
             server.enqueue(StubResponse(404, """{"error":"unknown pull request"}"""))
-            assertEquals(GitHubPrResult.NotFound, port.fetchPullRequest(GitHubPrFixtures.SESSION_ID, 99))
+            assertEquals(GitHubPrResult.NotFound, port.fetchPullRequest(missingRef))
             server.enqueue(StubResponse(409, """{"error":"session has no bound repository"}"""))
             assertEquals(
                 GitHubPrResult.NoBoundRepository,
@@ -145,40 +149,6 @@ class CacGitHubPrPortImplTest {
             )
             assertTrue(server.requests.isEmpty())
         }
-
-    private fun listJson(): String =
-        """
-        {"session_id":"${GitHubPrFixtures.SESSION_ID}","repo":"${GitHubPrFixtures.REPO_SLUG}","head_branch":"${GitHubPrFixtures.HEAD_BRANCH}","pull_requests":[${summaryJson()}]}
-        """.trimIndent()
-
-    private fun emptyListJson(): String =
-        """
-        {"session_id":"${GitHubPrFixtures.EMPTY_SESSION_ID}","repo":"${GitHubPrFixtures.REPO_SLUG}","head_branch":"${GitHubPrFixtures.HEAD_BRANCH}","pull_requests":[]}
-        """.trimIndent()
-
-    private fun summaryJson(
-        number: Int = 42,
-        state: String = "open",
-    ): String =
-        """{"number":$number,"title":"Ready","state":"$state","draft":false,"merged":false,"html_url":"https://github.com/shippopotamuslabs/enclave/pull/$number","author":"octocat","base_ref":"main","head_ref":"${GitHubPrFixtures.HEAD_BRANCH}","head_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}"""
-
-    private fun detailJson(
-        number: Int = 42,
-        mergeable: Boolean,
-        mergeBlockReason: String,
-        state: String = "open",
-        merged: Boolean = false,
-    ): String {
-        val diff = "@@ -1,3 +1,3 @@\\n # Enclave\\n-old line\\n+new line\\n"
-        return """
-            {"number":$number,"title":"Ready","state":"$state","draft":false,"merged":$merged,"html_url":"https://github.com/shippopotamuslabs/enclave/pull/$number","author":"octocat","base_ref":"main","head_ref":"${GitHubPrFixtures.HEAD_BRANCH}","head_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","session_id":"${GitHubPrFixtures.SESSION_ID}","repo":"${GitHubPrFixtures.REPO_SLUG}","body":"Slice 1","body_truncated":false,"body_max_bytes":65536,"base_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","mergeable":$mergeable,"mergeable_state":"clean","merge_block_reason":$mergeBlockReason,"checks":{"overall":"passing","available":true,"truncated":false,"runs":[{"name":"unit-tests","status":"completed","conclusion":"success"}]},"review":{"decision":"approved","conversation_count":1,"unresolved_conversation_count":0,"reviews":[]},"truncated":false,"file_max_bytes":65536,"total_max_bytes":524288,"files":[{"path":"README.md","old_path":null,"status":"modified","additions":1,"deletions":1,"binary":false,"diff":"$diff","truncated":false}]}
-            """.trimIndent()
-    }
-
-    private fun mergeJson(): String =
-        """
-        {"ok":true,"merged":true,"sha":"cccccccccccccccccccccccccccccccccccccccc","message":"Pull Request successfully merged","pull_request":${detailJson(mergeable = false, mergeBlockReason = "\"already_merged\"", state = "merged", merged = true)}}
-        """.trimIndent()
 
     private companion object {
         const val BASE = "https://daemon.example.com"

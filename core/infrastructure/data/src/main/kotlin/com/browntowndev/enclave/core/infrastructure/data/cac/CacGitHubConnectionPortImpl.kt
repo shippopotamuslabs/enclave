@@ -83,11 +83,6 @@ class CacGitHubConnectionPortImpl
                 is GitHubConnectionResult.Failure -> o
             }
 
-        private companion object {
-            const val HTTP_UNAUTHORIZED = 401
-            const val HTTP_NOT_FOUND = 404
-        }
-
         private suspend fun execute(
             method: String,
             path: String,
