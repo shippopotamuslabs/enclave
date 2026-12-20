@@ -107,7 +107,10 @@ class CacWorkingDiffViewModelTest {
             advanceUntilIdle()
             assertEquals(CacAccessUi.Hidden, viewModel.uiState.value.access)
             assertTrue(viewModel.uiState.value.signedOut)
-            assertEquals(CacWorkingDiffScreenState.Loading, viewModel.uiState.value.screen)
+            assertEquals(
+                CacWorkingDiffScreenState.Failed(CacWorkingDiffFailureUi.DaemonError),
+                viewModel.uiState.value.screen,
+            )
         }
 
     @Test

@@ -867,21 +867,15 @@ class ChatViewModel
         fun onCacPaywallDismissed() = cacSessionCoordinator.dismissPaywall()
 
         fun onCacWorkbenchClick(onNavigateToWorkbench: () -> Unit) {
-            when (cacSessionCoordinator.uiState.value.access) {
-                CacAccessUi.Live -> onNavigateToWorkbench()
-                CacAccessUi.Paywall -> cacSessionCoordinator.showPaywall()
-                CacAccessUi.Hidden -> Unit
-            }
+            cacSessionCoordinator.onCacAccessClick(onNavigateToWorkbench)
         }
 
         fun onCacWorkingDiffClick(
             chatId: String?,
             onNavigateToWorkingDiff: (String) -> Unit,
         ) {
-            when (cacSessionCoordinator.uiState.value.access) {
-                CacAccessUi.Live -> chatId?.let(onNavigateToWorkingDiff)
-                CacAccessUi.Paywall -> cacSessionCoordinator.showPaywall()
-                CacAccessUi.Hidden -> Unit
+            cacSessionCoordinator.onCacAccessClick {
+                chatId?.let(onNavigateToWorkingDiff)
             }
         }
 

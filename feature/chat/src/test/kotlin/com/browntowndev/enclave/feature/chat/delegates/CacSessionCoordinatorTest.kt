@@ -513,4 +513,77 @@ class CacSessionCoordinatorApprovalPromptTest {
             coordinator.clearPendingEnvironmentApproval()
             assertEquals(null, coordinator.uiState.value.pendingEnvironmentApproval)
         }
+
+    @Test
+    fun `completion while hidden surfaces the approval prompt when access returns to live`() =
+        runTest {
+            seedPendingApproval()
+            fixture.entitlementPort.setEntitlementState(EntitlementState.SignedOut)
+            coordinator.start(backgroundScope, fixture.chatIdFlow, fixture.settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(fixture.binding(status = CacSessionStatus.DONE))
+            runCurrent()
+            assertEquals(null, coordinator.uiState.value.pendingEnvironmentApproval)
+            assertEquals(null, coordinator.uiState.value.banner)
+
+            fixture.entitlementPort.setEntitlementState(EntitlementState.Entitled())
+            runCurrent()
+
+            val prompt = coordinator.uiState.value.pendingEnvironmentApproval
+            assertEquals("enclave-dev", prompt?.environmentName)
+            assertEquals(CacSessionPhaseUi.COMPLETE, coordinator.uiState.value.banner?.phase)
+        }
+
+    @Test
+    fun `entitlement flicker restores a pending approval prompt`() =
+        runTest {
+            seedPendingApproval()
+            coordinator.start(backgroundScope, fixture.chatIdFlow, fixture.settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(fixture.binding(status = CacSessionStatus.DONE))
+            runCurrent()
+            assertEquals("enclave-dev", coordinator.uiState.value.pendingEnvironmentApproval?.environmentName)
+
+            fixture.entitlementPort.setEntitlementState(EntitlementState.SignedOut)
+            runCurrent()
+            assertEquals(null, coordinator.uiState.value.pendingEnvironmentApproval)
+
+            fixture.entitlementPort.setEntitlementState(EntitlementState.Entitled())
+            runCurrent()
+
+            assertEquals("enclave-dev", coordinator.uiState.value.pendingEnvironmentApproval?.environmentName)
+        }
+
+    @Test
+    fun `live access click runs the live action and paywall access shows the paywall`() =
+        runTest {
+            coordinator.start(backgroundScope, fixture.chatIdFlow, fixture.settingsFlow)
+            runCurrent()
+            var liveClicks = 0
+            coordinator.onCacAccessClick { liveClicks += 1 }
+            assertEquals(1, liveClicks)
+
+            fixture.entitlementPort.setEntitlementState(EntitlementState.NotEntitled)
+            runCurrent()
+            coordinator.onCacAccessClick { liveClicks += 1 }
+            assertEquals(1, liveClicks)
+            assertEquals(true, coordinator.uiState.value.pendingPaywall)
+        }
+
+    private suspend fun seedPendingApproval() {
+        environmentPort.saveEnvironmentDraft(
+            com.browntowndev.enclave.domain.model.cac.CacEnvironmentDraft(
+                name = "enclave-dev",
+                repoSlug = "octocat/enclave",
+                setupScript = "./setup.sh",
+            ),
+        )
+        sessionPort.environments =
+            listOf(
+                com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo(
+                    name = "enclave-dev",
+                    status = com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus.PENDING_APPROVAL,
+                ),
+            )
+    }
 }

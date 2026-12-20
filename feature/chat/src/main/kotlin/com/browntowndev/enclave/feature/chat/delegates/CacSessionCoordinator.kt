@@ -112,10 +112,14 @@ class CacSessionCoordinator
             observeEntitlementStateUseCase()
                 .onEach { entitlement ->
                     val access = entitlement.toCacAccess().toUi()
+                    val returningToLive =
+                        access == CacAccessUi.Live && _uiState.value.access != CacAccessUi.Live
+                    val visibleBanner = lastDerivedBanner.takeIf { access == CacAccessUi.Live }
                     _uiState.update { state ->
                         state.copy(
                             access = access,
-                            banner = if (access == CacAccessUi.Live) state.banner else null,
+                            banner = visibleBanner,
+                            isPendingStop = lastBinding?.pendingStop == true && visibleBanner != null,
                             chooser = if (access == CacAccessUi.Live) state.chooser else null,
                             pendingStartConfirm =
                                 if (access == CacAccessUi.Live) {
@@ -132,8 +136,11 @@ class CacSessionCoordinator
                             pendingPaywall = access == CacAccessUi.Paywall && state.pendingPaywall,
                         )
                     }
-                    if (access == CacAccessUi.Live) {
-                        restoreLiveBanner()
+                    if (
+                        returningToLive &&
+                        lastDerivedBanner?.phase == CacSessionPhaseUi.COMPLETE
+                    ) {
+                        checkPendingEnvironmentApproval()
                     }
                 }.launchIn(scope)
             chatIdState
@@ -331,6 +338,14 @@ class CacSessionCoordinator
             }
         }
 
+        fun onCacAccessClick(onLive: () -> Unit) {
+            when (_uiState.value.access) {
+                CacAccessUi.Live -> onLive()
+                CacAccessUi.Paywall -> showPaywall()
+                CacAccessUi.Hidden -> Unit
+            }
+        }
+
         fun confirmStart(scope: CoroutineScope) {
             val confirm = _uiState.value.pendingStartConfirm ?: return
             if (_uiState.value.isStarting) return
@@ -437,18 +452,12 @@ class CacSessionCoordinator
             val (banner, nextDerivation) = deriveCacBanner(binding, derivation)
             derivation = nextDerivation
             lastDerivedBanner = banner
-            val live = _uiState.value.access == CacAccessUi.Live
-            val visibleBanner = banner.takeIf { live }
-            _uiState.update {
-                it.copy(
-                    banner = visibleBanner,
-                    isPendingStop = binding?.pendingStop == true && visibleBanner != null,
-                )
-            }
+            applyVisibleBanner(binding)
             // ENC-814: a session that just completed may have been the agent
             // setting up an environment. If the daemon now lists an
             // environment pending approval, surface the in-chat approval
             // prompt; the approval itself happens in the workbench.
+            val live = _uiState.value.access == CacAccessUi.Live
             val phase = banner?.phase
             if (live && phase == CacSessionPhaseUi.COMPLETE && lastBannerPhase != CacSessionPhaseUi.COMPLETE) {
                 checkPendingEnvironmentApproval()
@@ -456,12 +465,12 @@ class CacSessionCoordinator
             lastBannerPhase = phase
         }
 
-        private fun restoreLiveBanner() {
-            val binding = lastBinding
+        private fun applyVisibleBanner(binding: CacChatBinding?) {
+            val visibleBanner = lastDerivedBanner.takeIf { _uiState.value.access == CacAccessUi.Live }
             _uiState.update {
                 it.copy(
-                    banner = lastDerivedBanner,
-                    isPendingStop = binding?.pendingStop == true && lastDerivedBanner != null,
+                    banner = visibleBanner,
+                    isPendingStop = binding?.pendingStop == true && visibleBanner != null,
                 )
             }
         }

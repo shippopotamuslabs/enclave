@@ -1,14 +1,8 @@
 package com.browntowndev.enclave.feature.chat.workingdiff
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -20,10 +14,8 @@ import com.browntowndev.enclave.core.ui.cac.CacWorkingDiffScreen
 import com.browntowndev.enclave.core.ui.cac.GitHubPrDiffCopy
 import com.browntowndev.enclave.core.ui.cac.GitHubPrFileListCopy
 import com.browntowndev.enclave.core.ui.cac.GitHubPrFileStatusUi
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
-import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
+import com.browntowndev.enclave.feature.chat.CacAccessGate
 import com.browntowndev.enclave.feature.chat.CacAccessUi
-import com.browntowndev.enclave.feature.chat.CacPaywallDialog
 import com.browntowndev.enclave.feature.chat.R
 
 /** Hosts the pre-PR working-diff screen for the active chat's CAC session. */
@@ -40,47 +32,28 @@ fun CacWorkingDiffRoute(
     LaunchedEffect(chatId, uiState.access) {
         if (uiState.access == CacAccessUi.Live) viewModel.load(chatId)
     }
-    if (uiState.access == CacAccessUi.Paywall) {
-        CacPaywallDialog(onDismiss = onNavigateBack)
-        return
-    }
-    if (uiState.access != CacAccessUi.Live) {
-        Scaffold(
-            topBar = {
-                EnclaveBackScreenHeader(
-                    title = stringResource(R.string.cac_working_diff_title),
-                    onBackClick = onNavigateBack,
-                )
-            },
-        ) { innerPadding ->
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .padding(ShippopotamusSpacing.s16),
-            ) {
-                Text(text = stringResource(R.string.workbench_access_loading))
+    CacAccessGate(
+        access = uiState.access,
+        title = stringResource(R.string.cac_working_diff_title),
+        onBack = onNavigateBack,
+    ) {
+        val copy = workingDiffCopy()
+        val screenState =
+            when (val state = uiState.screen) {
+                CacWorkingDiffScreenState.Loading -> CacWorkingDiffLoadUi.Loading
+                is CacWorkingDiffScreenState.Loaded -> state.load
+                is CacWorkingDiffScreenState.Failed -> CacWorkingDiffLoadUi.Failed(failureMessage(state.reason))
             }
-        }
-        return
+        CacWorkingDiffScreen(
+            state = screenState,
+            copy = copy,
+            actions =
+                CacWorkingDiffActions(
+                    onToggleExpanded = viewModel::onToggleExpanded,
+                ),
+            onBackClick = onNavigateBack,
+        )
     }
-    val copy = workingDiffCopy()
-    val screenState =
-        when (val state = uiState.screen) {
-            CacWorkingDiffScreenState.Loading -> CacWorkingDiffLoadUi.Loading
-            is CacWorkingDiffScreenState.Loaded -> state.load
-            is CacWorkingDiffScreenState.Failed -> CacWorkingDiffLoadUi.Failed(failureMessage(state.reason))
-        }
-    CacWorkingDiffScreen(
-        state = screenState,
-        copy = copy,
-        actions =
-            CacWorkingDiffActions(
-                onToggleExpanded = viewModel::onToggleExpanded,
-            ),
-        onBackClick = onNavigateBack,
-    )
 }
 
 @Composable

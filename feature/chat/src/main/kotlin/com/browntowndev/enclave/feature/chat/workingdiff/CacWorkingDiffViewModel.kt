@@ -6,7 +6,6 @@ import com.browntowndev.enclave.application.usecase.cac.FetchChatWorkingDiffUseC
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.core.ui.cac.CacWorkingDiffLoadUi
 import com.browntowndev.enclave.core.ui.cac.toLoadUi
-import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiff
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffResult
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
@@ -50,10 +49,6 @@ class CacWorkingDiffViewModel
         private var loadJob: Job? = null
 
         fun load(chatId: String?) {
-            if (observeEntitlementState().value.toCacAccess() != CacAccess.Live) {
-                loadJob?.cancel()
-                return
-            }
             val normalized = chatId?.trim().orEmpty()
             if (normalized.isEmpty()) {
                 loadJob?.cancel()
