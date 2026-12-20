@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffFileStatus
 import com.browntowndev.enclave.domain.model.cac.DiffHunk
 import com.browntowndev.enclave.domain.model.cac.DiffLine
 import com.browntowndev.enclave.domain.model.cac.DiffLineKind
+import com.browntowndev.enclave.domain.model.cac.GitHubFileDiff
 
 /** Maps a daemon working diff onto Slice 2 file-list and diff-viewer models. */
 fun CacWorkingDiff.toLoadUi(expandedPaths: Set<String> = emptySet()): CacWorkingDiffLoadUi =
@@ -20,40 +21,47 @@ fun CacWorkingDiff.toLoadUi(expandedPaths: Set<String> = emptySet()): CacWorking
         )
     }
 
-fun CacWorkingDiffFile.toFileUi(): GitHubPrFileUi =
-    GitHubPrFileUi(
+fun CacWorkingDiffFile.toFileUi(): GitHubPrFileUi {
+    val renamedFrom = oldPath?.takeIf { it != path }
+    return GitHubPrFileUi(
         path = path,
         status =
-            when (status) {
-                CacWorkingDiffFileStatus.ADDED -> GitHubPrFileStatusUi.Added
-                CacWorkingDiffFileStatus.DELETED -> GitHubPrFileStatusUi.Removed
-                CacWorkingDiffFileStatus.MODIFIED -> GitHubPrFileStatusUi.Modified
+            if (renamedFrom != null) {
+                GitHubPrFileStatusUi.Renamed
+            } else {
+                when (status) {
+                    CacWorkingDiffFileStatus.ADDED -> GitHubPrFileStatusUi.Added
+                    CacWorkingDiffFileStatus.DELETED -> GitHubPrFileStatusUi.Removed
+                    CacWorkingDiffFileStatus.MODIFIED -> GitHubPrFileStatusUi.Modified
+                }
             },
         additions = additions,
         deletions = deletions,
-        previousPath = oldPath,
+        previousPath = renamedFrom,
     )
+}
 
 fun CacWorkingDiffFile.toDiffUi(expanded: Boolean = false): GitHubPrFileDiffUi =
-    GitHubPrFileDiffUi(
+    GitHubFileDiff(
         path = path,
-        hunks = hunks.map { it.toWorkingDiffHunkUi() },
+        hunks = displayHunks(),
         truncated = truncated,
-        expanded = expanded,
-    )
+    ).toUi().copy(expanded = expanded)
 
-private fun DiffHunk.toWorkingDiffHunkUi(): GitHubPrDiffHunkUi =
-    GitHubPrDiffHunkUi(header = header, lines = lines.map { it.toWorkingDiffLineUi() })
+private fun CacWorkingDiffFile.displayHunks(): List<DiffHunk> =
+    when {
+        hunks.isNotEmpty() -> hunks
+        binary || unifiedDiff.isNotBlank() -> listOf(inspectableFallbackHunk())
+        else -> hunks
+    }
 
-private fun DiffLine.toWorkingDiffLineUi(): GitHubPrDiffLineUi =
-    GitHubPrDiffLineUi(
-        kind =
-            when (kind) {
-                DiffLineKind.CONTEXT -> GitHubPrDiffLineKindUi.Context
-                DiffLineKind.ADDED -> GitHubPrDiffLineKindUi.Added
-                DiffLineKind.REMOVED -> GitHubPrDiffLineKindUi.Removed
-            },
-        text = text,
-        oldLineNumber = oldLineNumber,
-        newLineNumber = newLineNumber,
+private fun CacWorkingDiffFile.inspectableFallbackHunk(): DiffHunk {
+    val source =
+        unifiedDiff.ifBlank {
+            if (binary) "Binary file" else "No textual diff"
+        }
+    return DiffHunk(
+        header = if (binary) "Binary file" else "Diff",
+        lines = source.lineSequence().map { DiffLine(DiffLineKind.CONTEXT, it) }.toList(),
     )
+}

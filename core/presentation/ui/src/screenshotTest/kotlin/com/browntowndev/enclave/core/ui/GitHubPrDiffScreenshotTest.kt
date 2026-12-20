@@ -20,7 +20,7 @@ import com.browntowndev.enclave.core.ui.cac.toUi
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
-private val fileListCopy =
+internal val gitHubPrFileListCopy =
     GitHubPrFileListCopy(
         title = "Files",
         loading = "Loading files",
@@ -40,7 +40,7 @@ private val fileListCopy =
         renamedLine = { previous -> "Renamed from $previous" },
     )
 
-private val diffCopy =
+internal val gitHubPrDiffCopy =
     GitHubPrDiffCopy(
         title = "Diff",
         loading = "Loading diff",
@@ -57,12 +57,12 @@ private fun FileListStates() {
         modifier = Modifier.padding(ShippopotamusSpacing.s16),
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
     ) {
-        GitHubPrFileList(GitHubPrLoadUi.Ready(files), fileListCopy, GitHubPrFileListActions())
-        GitHubPrFileList(GitHubPrLoadUi.Loading, fileListCopy, GitHubPrFileListActions())
-        GitHubPrFileList(GitHubPrLoadUi.Empty, fileListCopy, GitHubPrFileListActions())
+        GitHubPrFileList(GitHubPrLoadUi.Ready(files), gitHubPrFileListCopy, GitHubPrFileListActions())
+        GitHubPrFileList(GitHubPrLoadUi.Loading, gitHubPrFileListCopy, GitHubPrFileListActions())
+        GitHubPrFileList(GitHubPrLoadUi.Empty, gitHubPrFileListCopy, GitHubPrFileListActions())
         GitHubPrFileList(
             GitHubPrLoadUi.Failed("Could not load files"),
-            fileListCopy,
+            gitHubPrFileListCopy,
             GitHubPrFileListActions(),
         )
     }
@@ -76,11 +76,11 @@ private fun DiffStates() {
         modifier = Modifier.padding(ShippopotamusSpacing.s16),
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
     ) {
-        GitHubPrDiffViewer(GitHubPrLoadUi.Ready(collapsed), diffCopy, GitHubPrDiffActions())
-        GitHubPrDiffViewer(GitHubPrLoadUi.Ready(expanded), diffCopy, GitHubPrDiffActions())
-        GitHubPrDiffViewer(GitHubPrLoadUi.Loading, diffCopy, GitHubPrDiffActions())
-        GitHubPrDiffViewer(GitHubPrLoadUi.Empty, diffCopy, GitHubPrDiffActions())
-        GitHubPrDiffViewer(GitHubPrLoadUi.Failed("Could not load the diff"), diffCopy, GitHubPrDiffActions())
+        GitHubPrDiffViewer(GitHubPrLoadUi.Ready(collapsed), gitHubPrDiffCopy, GitHubPrDiffActions())
+        GitHubPrDiffViewer(GitHubPrLoadUi.Ready(expanded), gitHubPrDiffCopy, GitHubPrDiffActions())
+        GitHubPrDiffViewer(GitHubPrLoadUi.Loading, gitHubPrDiffCopy, GitHubPrDiffActions())
+        GitHubPrDiffViewer(GitHubPrLoadUi.Empty, gitHubPrDiffCopy, GitHubPrDiffActions())
+        GitHubPrDiffViewer(GitHubPrLoadUi.Failed("Could not load the diff"), gitHubPrDiffCopy, GitHubPrDiffActions())
     }
 }
 

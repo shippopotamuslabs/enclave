@@ -40,21 +40,26 @@ fun CacWorkingDiffScreen(
         ) {
             when (state) {
                 CacWorkingDiffLoadUi.Loading ->
-                    CacCardPanel(title = copy.title) {
-                        GitHubPrSurfaceStatus(copy.loading)
-                    }
+                    WorkingDiffStatusPanel(
+                        load = GitHubPrLoadUi.Loading,
+                        copy = copy,
+                    )
+                is CacWorkingDiffLoadUi.Failed ->
+                    WorkingDiffStatusPanel(
+                        load = GitHubPrLoadUi.Failed(state.message),
+                        copy = copy,
+                    )
                 is CacWorkingDiffLoadUi.Clean ->
-                    CacCardPanel(title = copy.title) {
+                    WorkingDiffStatusPanel(
+                        load = GitHubPrLoadUi.Ready(state.baseSha),
+                        copy = copy,
+                    ) { baseSha ->
                         Text(
-                            text = copy.baseLine(state.baseSha),
+                            text = copy.baseLine(baseSha),
                             style = EnclaveThemeAccessor.spec.typography.bodySmall,
                             color = EnclaveThemeAccessor.colors.textMuted,
                         )
                         GitHubPrSurfaceStatus(copy.clean)
-                    }
-                is CacWorkingDiffLoadUi.Failed ->
-                    CacCardPanel(title = copy.title) {
-                        GitHubPrSurfaceStatus(state.message, error = true)
                     }
                 is CacWorkingDiffLoadUi.Ready -> {
                     Text(
@@ -79,4 +84,19 @@ fun CacWorkingDiffScreen(
             }
         }
     }
+}
+
+@Composable
+private fun WorkingDiffStatusPanel(
+    load: GitHubPrLoadUi<String>,
+    copy: CacWorkingDiffCopy,
+    ready: @Composable (String) -> Unit = {},
+) {
+    GitHubPrLoadPanel(
+        state = load,
+        title = copy.title,
+        loading = copy.loading,
+        empty = copy.clean,
+        ready = ready,
+    )
 }
