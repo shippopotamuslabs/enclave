@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.core.net.toUri
 import androidx.compose.ui.window.Dialog
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -125,31 +124,7 @@ fun ChatRoute(
     }
 
     if (uiState.cacSession.pendingPaywall) {
-        EnclaveAlertDialog(
-            onDismissRequest = { viewModel.onCacPaywallDismissed() },
-            title = { Text(text = stringResource(R.string.cac_paywall_title)) },
-            text = { Text(text = stringResource(R.string.cac_paywall_body)) },
-            confirmButton = {
-                EnclaveTextButton(
-                    text = stringResource(R.string.cac_paywall_action),
-                    onClick = {
-                        viewModel.onCacPaywallDismissed()
-                        context.startActivity(
-                            Intent(
-                                Intent.ACTION_VIEW,
-                                "https://shippopotamuslabs.com/enclave/subscribe".toUri(),
-                            ),
-                        )
-                    },
-                )
-            },
-            dismissButton = {
-                EnclaveTextButton(
-                    text = stringResource(R.string.cac_paywall_cancel),
-                    onClick = { viewModel.onCacPaywallDismissed() },
-                )
-            },
-        )
+        CacPaywallDialog(onDismiss = { viewModel.onCacPaywallDismissed() })
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current

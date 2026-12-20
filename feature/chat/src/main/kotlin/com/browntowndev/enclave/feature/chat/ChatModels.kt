@@ -8,6 +8,7 @@ import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.core.ui.cac.ProviderAuthCardUiState
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackPromptUi
+import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.feature.chat.stats.ChatStatsSheetUiState
 import com.browntowndev.enclave.feature.chat.stats.ResponseStatsSheetUiState
 
@@ -388,11 +389,16 @@ enum class CacAccessUi {
     Live,
 }
 
+internal fun CacAccess.toUi(): CacAccessUi =
+    when (this) {
+        CacAccess.Hidden -> CacAccessUi.Hidden
+        CacAccess.Paywall -> CacAccessUi.Paywall
+        CacAccess.Live -> CacAccessUi.Live
+    }
+
 data class CacSessionUiState(
-    val isConfigured: Boolean = false,
     val isStarting: Boolean = false,
     val isPendingStop: Boolean = false,
-    val daemonHost: String? = null,
     val banner: CacSessionBannerUi? = null,
     val chooser: CacSessionChooserUiState? = null,
     val pendingStartConfirm: CacSessionStartConfirmUi? = null,
@@ -401,6 +407,9 @@ data class CacSessionUiState(
     val pendingEnvironmentApproval: CacEnvironmentApprovalPromptUiState? = null,
     val access: CacAccessUi = CacAccessUi.Hidden,
 ) {
+    val isConfigured: Boolean
+        get() = access == CacAccessUi.Live
+
     val codingEnvironmentMenu: CodingEnvironmentMenuUi?
         get() =
             if (access != CacAccessUi.Hidden) {

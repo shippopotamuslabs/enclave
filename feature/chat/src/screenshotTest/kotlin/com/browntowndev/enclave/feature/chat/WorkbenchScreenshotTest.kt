@@ -145,7 +145,7 @@ private fun ChatApprovalPromptSample() {
             ).copy(
                 cacSession =
                     CacSessionUiState(
-                        isConfigured = true,
+                        access = CacAccessUi.Live,
                         pendingEnvironmentApproval =
                             CacEnvironmentApprovalPromptUiState(
                                 environmentName = "enclave-dev",

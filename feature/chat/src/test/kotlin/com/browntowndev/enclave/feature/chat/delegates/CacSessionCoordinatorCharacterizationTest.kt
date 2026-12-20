@@ -30,7 +30,6 @@ class CacSessionCoordinatorCharacterizationTest {
         val state = coordinator.uiState.value
         assertFalse(state.isConfigured)
         assertEquals(CacAccessUi.Hidden, state.access)
-        assertNull(state.daemonHost)
         assertNull(state.banner)
     }
 

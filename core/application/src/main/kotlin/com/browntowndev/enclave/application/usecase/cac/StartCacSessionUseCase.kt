@@ -1,7 +1,11 @@
 package com.browntowndev.enclave.application.usecase.cac
 
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
+import com.browntowndev.enclave.application.port.repository.EntitlementPort
+import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.domain.model.cac.toCacAccess
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -16,10 +20,16 @@ class StartCacSessionUseCase
     @Inject
     constructor(
         private val lifecyclePort: CacSessionLifecyclePort,
+        private val entitlementPort: EntitlementPort,
     ) {
         suspend operator fun invoke(
             chatId: String,
             environment: String?,
             project: String?,
-        ): CacChatBinding = lifecyclePort.createAndBind(chatId, environment, project)
+        ): CacChatBinding {
+            if (entitlementPort.entitlementState.value.toCacAccess() != CacAccess.Live) {
+                throw CacRemoteException.NotConfigured
+            }
+            return lifecyclePort.createAndBind(chatId, environment, project)
+        }
     }

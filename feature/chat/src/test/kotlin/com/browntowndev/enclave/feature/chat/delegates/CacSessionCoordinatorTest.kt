@@ -66,7 +66,6 @@ class CacSessionCoordinatorTest {
             val state = coordinator.uiState.value
             assertEquals(true, state.isConfigured)
             assertEquals(CacAccessUi.Live, state.access)
-            assertEquals(null, state.daemonHost)
             assertEquals(null, state.banner)
         }
 

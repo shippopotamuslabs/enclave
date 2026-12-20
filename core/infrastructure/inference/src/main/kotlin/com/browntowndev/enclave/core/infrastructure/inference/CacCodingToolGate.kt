@@ -2,8 +2,11 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.cac.toCacAccess
 import com.browntowndev.enclave.domain.model.cac.CacProvisioningToolPolicy
 import com.browntowndev.enclave.domain.model.cac.CacSessionIndependentToolPolicy
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
@@ -50,6 +53,7 @@ internal class CacCodingToolGate(
     private val lifecycle: CacSessionLifecyclePort,
     private val confirmationPort: OutboundToolConfirmationPort,
     private val loggingPort: LoggingPort,
+    private val entitlementPort: EntitlementPort,
 ) {
     sealed interface Decision {
         data object PassThrough : Decision
@@ -94,6 +98,9 @@ internal class CacCodingToolGate(
         chatId: ChatId,
     ): Decision =
         startMutex.withLock {
+            if (entitlementPort.entitlementState.value.toCacAccess() != CacAccess.Live) {
+                return@withLock softFail(CacToolSoftFailure(CacToolErrorCode.CAC_NOT_CONFIGURED))
+            }
             val binding = lifecycle.observeBinding(chatId.value).first()
             if (binding == null) {
                 val approved = confirmationPort.requestConfirmation(chatId, call.name)

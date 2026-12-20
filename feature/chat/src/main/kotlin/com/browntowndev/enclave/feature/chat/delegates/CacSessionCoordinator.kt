@@ -20,13 +20,13 @@ import com.browntowndev.enclave.core.ui.cac.cacRemoteExceptionCopy
 import com.browntowndev.enclave.core.ui.cac.repoPickerAllowsSubmit
 import com.browntowndev.enclave.core.ui.cac.toRepoPickerUiState
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
 import com.browntowndev.enclave.feature.chat.CacAccessUi
+import com.browntowndev.enclave.feature.chat.toUi
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import com.browntowndev.enclave.feature.chat.CacSessionStartConfirmUi
@@ -109,12 +109,10 @@ class CacSessionCoordinator
             this.settingsFlow = settingsFlow
             observeEntitlementStateUseCase()
                 .onEach { entitlement ->
-                    val access = entitlement.toCacAccess().toUiAccess()
+                    val access = entitlement.toCacAccess().toUi()
                     _uiState.update { state ->
                         state.copy(
                             access = access,
-                            isConfigured = access == CacAccessUi.Live,
-                            daemonHost = null,
                             chooser = if (access == CacAccessUi.Live) state.chooser else null,
                             pendingStartConfirm =
                                 if (access == CacAccessUi.Live) {
@@ -521,9 +519,3 @@ class CacSessionCoordinator
         }
     }
 
-private fun CacAccess.toUiAccess(): CacAccessUi =
-    when (this) {
-        CacAccess.Hidden -> CacAccessUi.Hidden
-        CacAccess.Paywall -> CacAccessUi.Paywall
-        CacAccess.Live -> CacAccessUi.Live
-    }

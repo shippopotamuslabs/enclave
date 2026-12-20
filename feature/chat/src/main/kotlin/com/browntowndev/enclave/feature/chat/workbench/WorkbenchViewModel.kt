@@ -27,6 +27,7 @@ import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.feature.chat.CacAccessUi
+import com.browntowndev.enclave.feature.chat.toUi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -103,9 +104,6 @@ data class WorkbenchUiState(
 sealed interface WorkbenchEvent {
     /** The user picked "Set up with agent": hand off to chat for [repoSlug]. */
     data class NavigateToChat(val repoSlug: String) : WorkbenchEvent
-
-    /** Signed-out or local-only: leave the workbench with no CAC surface. */
-    data object NavigateBack : WorkbenchEvent
 }
 
 private enum class WorkbenchOperation {
@@ -138,7 +136,7 @@ class WorkbenchViewModel
         val uiState: StateFlow<WorkbenchUiState> =
             combine(_uiState, observeEntitlementState()) { state, entitlement ->
                 state.copy(
-                    access = entitlement.toCacAccess().toWorkbenchAccess(),
+                    access = entitlement.toCacAccess().toUi(),
                     signedOut = entitlement == EntitlementState.SignedOut,
                 )
             }.stateIn(
@@ -166,8 +164,10 @@ class WorkbenchViewModel
 
         private fun setupStep(): WorkbenchStepUi.Setup = _uiState.value.step as? WorkbenchStepUi.Setup ?: WorkbenchStepUi.Setup()
 
+        private fun isLive(): Boolean = observeEntitlementState().value.toCacAccess() == CacAccess.Live
+
         fun loadRepositories() {
-            if (observeEntitlementState().value.toCacAccess() != CacAccess.Live) return
+            if (!isLive()) return
             if (!beginOperation(WorkbenchOperation.LoadingRepositories)) return
             _uiState.update { state ->
                 val setup = state.step as? WorkbenchStepUi.Setup ?: return@update state
@@ -340,7 +340,7 @@ class WorkbenchViewModel
 
         /** Deep-link entry: load the review surface for [environmentName]. */
         fun openReview(environmentName: String) {
-            if (observeEntitlementState().value.toCacAccess() != CacAccess.Live) return
+            if (!isLive()) return
             // Review loads share the single operation guard; a new load
             // cancels the in-flight one instead of racing it.
             if (activeOperation != null && activeOperation != WorkbenchOperation.LoadingReview) return
@@ -457,13 +457,6 @@ internal fun CacEnvironmentSetupFormUiState.toComputeSpecOrNull(): CacComputeSpe
                 null
             }
         }
-    }
-
-private fun CacAccess.toWorkbenchAccess(): CacAccessUi =
-    when (this) {
-        CacAccess.Hidden -> CacAccessUi.Hidden
-        CacAccess.Paywall -> CacAccessUi.Paywall
-        CacAccess.Live -> CacAccessUi.Live
     }
 
 internal fun CacEnvironmentValidationError.toUi(): CacEnvironmentFormErrorUi =

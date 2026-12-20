@@ -55,7 +55,7 @@ class CacSessionCoordinatorFixture {
     val coordinator =
         CacSessionCoordinator(
             observeCacBindingUseCase = ObserveCacBindingUseCase(lifecyclePort),
-            startCacSessionUseCase = StartCacSessionUseCase(lifecyclePort),
+            startCacSessionUseCase = StartCacSessionUseCase(lifecyclePort, entitlementPort),
             stopCacSessionUseCase = StopCacSessionUseCase(lifecyclePort),
             listCacEnvironmentsUseCase = ListCacEnvironmentsUseCase(sessionPort),
             getGitHubConnectionUseCase = GetGitHubConnectionUseCase(gitHubPort),

@@ -16,6 +16,7 @@ import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCa
 import com.browntowndev.enclave.application.port.inference.ToolSearchResolverPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
+import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
@@ -48,6 +49,7 @@ internal data class RustLoopWiring(
     val deviceMemoryProbe: DeviceMemoryProbePort,
     val outboundToolConfirmationPort: OutboundToolConfirmationPort,
     val cacSessionLifecyclePort: CacSessionLifecyclePort,
+    val entitlementPort: EntitlementPort,
 )
 
 /**
@@ -92,7 +94,11 @@ internal class RustLoopWrapperFactory(
                 compactionSummarizer = wiring.compactionSummarizer,
                 deviceMemoryProbe = wiring.deviceMemoryProbe,
                 outboundToolConfirmationPort = wiring.outboundToolConfirmationPort,
-                cacSessionLifecycle = wiring.cacSessionLifecyclePort,
+                cacCodingGateWiring =
+                    CacCodingGateWiring(
+                        lifecycle = wiring.cacSessionLifecyclePort,
+                        entitlementPort = wiring.entitlementPort,
+                    ),
             )
         } else {
             service

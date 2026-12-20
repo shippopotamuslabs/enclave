@@ -193,6 +193,9 @@ object ChatViewModelTestSupport {
                 startCacSessionUseCase =
                     com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase(
                         cacLifecyclePort,
+                        com.browntowndev.enclave.core.testing.FakeEntitlementPort(
+                            com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
+                        ),
                     ),
                 stopCacSessionUseCase =
                     com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase(

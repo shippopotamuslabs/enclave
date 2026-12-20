@@ -29,6 +29,7 @@ import com.browntowndev.enclave.application.port.repository.ActiveModelProviderP
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
+import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
 import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
@@ -96,6 +97,7 @@ class InferenceFactoryImpl
         private val deviceMemoryProbe: DeviceMemoryProbePort,
         private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
         private val cacSessionLifecyclePort: CacSessionLifecyclePort = NoopCacSessionLifecyclePort,
+        private val entitlementPort: EntitlementPort = AlwaysEntitledEntitlementPort,
         private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort = Sha256ModelFileIntegrityVerifier,
         private val cryptoManager: CryptoManagerPort? = null,
     ) : InferenceFactoryPort {
@@ -136,6 +138,7 @@ class InferenceFactoryImpl
                         deviceMemoryProbe = deviceMemoryProbe,
                         outboundToolConfirmationPort = outboundToolConfirmationPort,
                         cacSessionLifecyclePort = cacSessionLifecyclePort,
+                        entitlementPort = entitlementPort,
                     ),
             )
 

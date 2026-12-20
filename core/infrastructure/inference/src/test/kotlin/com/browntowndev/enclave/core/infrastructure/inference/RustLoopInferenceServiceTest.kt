@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
-import com.browntowndev.enclave.application.port.cac.NoopCacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.port.inference.AgentLoopPort
@@ -426,7 +424,7 @@ class RustLoopInferenceServiceTest {
                     agentLoopPort = port,
                     inner = innerService,
                     toolExecutor = toolExecutor,
-                    cacSessionLifecycle = lifecycle,
+                    cacCodingGateWiring = CacCodingGateWiring(lifecycle = lifecycle),
                 )
 
             service
@@ -2167,7 +2165,7 @@ class RustLoopInferenceServiceTest {
         deviceEnvironmentRepository: DeviceEnvironmentPort = NoopDeviceEnvironmentRepository,
         compactionSummarizer: CompactionSummarizerPort = CompactionSummarizerPort.Dummy,
         deviceMemoryProbe: DeviceMemoryProbePort = DeviceMemoryProbePort.Permissive,
-        cacSessionLifecycle: CacSessionLifecyclePort = NoopCacSessionLifecyclePort,
+        cacCodingGateWiring: CacCodingGateWiring = CacCodingGateWiring(),
     ): RustLoopInferenceService =
         RustLoopInferenceService(
             inner = inner,
@@ -2188,7 +2186,7 @@ class RustLoopInferenceServiceTest {
                 ),
             compactionSummarizer = compactionSummarizer,
             deviceMemoryProbe = deviceMemoryProbe,
-            cacSessionLifecycle = cacSessionLifecycle,
+            cacCodingGateWiring = cacCodingGateWiring,
         )
 
     private fun resolveCompactionSummaryModel(fastConfig: ActiveModelConfiguration?): ResolveCompactionSummaryModelUseCase {
