@@ -18,6 +18,7 @@ import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPack
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
+import com.browntowndev.enclave.feature.chat.components.CacEnvironmentApprovalPrompt
 import com.browntowndev.enclave.feature.chat.components.CacSessionBanner
 import com.browntowndev.enclave.feature.chat.components.CacSessionChooserBottomSheet
 import com.browntowndev.enclave.feature.chat.components.InputBar
@@ -77,6 +78,7 @@ fun ChatScreen(
     onStatsClick: (String) -> Unit = {},
     onViewChatStatsClick: () -> Unit = {},
     onNavigateToSettings: () -> Unit = {},
+    onNavigateToWorkbench: () -> Unit = {},
     optionalPackActions: InFeatureOptionalPackActions = InFeatureOptionalPackActions(),
     cacSessionActions: CacSessionActions = CacSessionActions(),
 ) {
@@ -134,11 +136,18 @@ fun ChatScreen(
                         onViewChatStatsClick = onViewChatStatsClick,
                         codingEnvironmentMenu = uiState.codingEnvironmentMenu,
                         onCodingEnvironmentClick = cacSessionActions.onRemoteSessionClick,
+                        onWorkbenchClick = onNavigateToWorkbench,
                     )
                 },
                 bottomBar = {
                     if (!uiState.isReadOnly) {
                         Column {
+                            uiState.cacSession.pendingEnvironmentApproval?.let { prompt ->
+                                CacEnvironmentApprovalPrompt(
+                                    prompt = prompt,
+                                    onGoToApproval = { cacSessionActions.onEnvironmentApprovalClick(prompt.environmentName) },
+                                )
+                            }
                             CacSessionBanner(
                                 banner = uiState.cacSession.banner,
                                 onStopClick = cacSessionActions.onSessionStopClick,

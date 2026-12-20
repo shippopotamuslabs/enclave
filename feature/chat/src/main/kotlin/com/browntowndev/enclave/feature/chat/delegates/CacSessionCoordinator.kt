@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.cac.CacEnvironmentResult
+import com.browntowndev.enclave.application.usecase.cac.GetCacEnvironmentForApprovalUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
 import com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentsUseCase
@@ -11,6 +13,7 @@ import com.browntowndev.enclave.application.usecase.cac.StopCacProgressPollingUs
 import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.ui.cac.CacEnvironmentApprovalPromptUiState
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.core.ui.cac.cacRemoteExceptionCopy
 import com.browntowndev.enclave.core.ui.cac.repoPickerAllowsSubmit
@@ -19,6 +22,7 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacConnectionTestResult
+import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.cacDaemonHost
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
@@ -68,6 +72,7 @@ class CacSessionCoordinator
         private val stopCacSessionUseCase: StopCacSessionUseCase,
         private val listCacEnvironmentsUseCase: ListCacEnvironmentsUseCase,
         private val getGitHubConnectionUseCase: GetGitHubConnectionUseCase,
+        private val getCacEnvironmentForApprovalUseCase: GetCacEnvironmentForApprovalUseCase,
         private val getGitHubConnectUrlUseCase: GetGitHubConnectUrlUseCase,
         private val stopIdleCacSessionsUseCase: StopIdleCacSessionsUseCase,
         private val startCacProgressPollingUseCase: StartCacProgressPollingUseCase,
@@ -86,6 +91,8 @@ class CacSessionCoordinator
         private var startJob: Job? = null
         private var repoLoadJob: Job? = null
         private var pollingChatId: String? = null
+        private var coordinatorScope: CoroutineScope? = null
+        private var lastBannerPhase: CacSessionPhaseUi? = null
 
         fun start(
             scope: CoroutineScope,
@@ -94,6 +101,7 @@ class CacSessionCoordinator
         ) {
             if (started) return
             started = true
+            coordinatorScope = scope
             this.chatIdState = chatIdState
             this.settingsFlow = settingsFlow
             settingsFlow
@@ -112,8 +120,16 @@ class CacSessionCoordinator
                     lastBinding = null
                     startJob?.cancel()
                     startJob = null
+                    lastBannerPhase = null
                     _uiState.update {
-                        it.copy(banner = null, chooser = null, pendingStartConfirm = null, isStarting = false, isPendingStop = false)
+                        it.copy(
+                            banner = null,
+                            chooser = null,
+                            pendingStartConfirm = null,
+                            pendingEnvironmentApproval = null,
+                            isStarting = false,
+                            isPendingStop = false,
+                        )
                     }
                     if (chatId != null) {
                         // On-chat-open idle check (ENC-389): silent and
@@ -389,6 +405,43 @@ class CacSessionCoordinator
             derivation = nextDerivation
             lastBinding = binding
             _uiState.update { it.copy(banner = banner, isPendingStop = binding?.pendingStop == true) }
+            // ENC-814: a session that just completed may have been the agent
+            // setting up an environment. If the daemon now lists an
+            // environment pending approval, surface the in-chat approval
+            // prompt; the approval itself happens in the workbench.
+            val phase = banner?.phase
+            if (phase == CacSessionPhaseUi.COMPLETE && lastBannerPhase != CacSessionPhaseUi.COMPLETE) {
+                checkPendingEnvironmentApproval()
+            }
+            lastBannerPhase = phase
+        }
+
+        private fun checkPendingEnvironmentApproval() {
+            val scope = coordinatorScope ?: return
+            scope.launch {
+                val result = listCacEnvironmentsUseCase()
+                if (result !is CacConnectionTestResult.Success) return@launch
+                val pending =
+                    result.environments.firstOrNull { it.status == CacEnvironmentStatus.PENDING_APPROVAL }
+                        ?: return@launch
+                val summaryResult = getCacEnvironmentForApprovalUseCase(pending.name)
+                if (summaryResult !is CacEnvironmentResult.Success) return@launch
+                val summary = summaryResult.value
+                _uiState.update {
+                    it.copy(
+                        pendingEnvironmentApproval =
+                            CacEnvironmentApprovalPromptUiState(
+                                environmentName = summary.name,
+                                repoSlug = summary.repoSlug,
+                            ),
+                    )
+                }
+            }
+        }
+
+        /** The prompt was followed or dismissed: clear it (ENC-814). */
+        fun clearPendingEnvironmentApproval() {
+            _uiState.update { it.copy(pendingEnvironmentApproval = null) }
         }
 
         /**

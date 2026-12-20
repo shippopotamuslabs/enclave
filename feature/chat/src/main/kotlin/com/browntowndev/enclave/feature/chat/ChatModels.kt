@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.chat
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
+import com.browntowndev.enclave.core.ui.cac.CacEnvironmentApprovalPromptUiState
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.core.ui.cac.ProviderAuthCardUiState
@@ -390,6 +391,7 @@ data class CacSessionUiState(
     val chooser: CacSessionChooserUiState? = null,
     val pendingStartConfirm: CacSessionStartConfirmUi? = null,
     val providerAuthCard: ProviderAuthCardUiState? = null,
+    val pendingEnvironmentApproval: CacEnvironmentApprovalPromptUiState? = null,
 ) {
     val codingEnvironmentMenu: CodingEnvironmentMenuUi?
         get() =
@@ -451,4 +453,5 @@ data class CacSessionActions(
     val repoPickerActions: GitHubRepoPickerActions = GitHubRepoPickerActions(),
     val onChooserStartClick: () -> Unit = {},
     val onChooserDismiss: () -> Unit = {},
+    val onEnvironmentApprovalClick: (String) -> Unit = {},
 )

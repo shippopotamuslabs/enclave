@@ -20,6 +20,8 @@ object Routes {
     const val STUDIO_DETAIL = "studio_detail?assetId={assetId}&animatePrompt={animatePrompt}&autoAnimate={autoAnimate}"
     const val GALLERY = "gallery"
     const val GALLERY_DETAIL = "gallery_detail?albumId={albumId}&assetId={assetId}"
+    const val WORKBENCH = "workbench"
+    const val WORKBENCH_WITH_ARGS = "workbench?environmentName={environmentName}"
     const val SETTINGS_GRAPH = "settings_graph"
     const val SETTINGS_MAIN = "settings_main"
     const val MODEL_DOWNLOAD = "model_download"

@@ -58,6 +58,10 @@
     <string name="cac_confirm_action">Start session</string>
     <string name="cac_confirm_cancel">Cancel</string>
     <string name="workbench_title">Workbench</string>
+    <string name="workbench_overflow_item">Workbench</string>
+    <string name="workbench_prompt_title">Environment ready for approval</string>
+    <string name="workbench_prompt_body">I configured %1$s for %2$s. Review it in the workbench and approve it there.</string>
+    <string name="workbench_prompt_action">Go to approval</string>
     <string name="workbench_actions_title">Set up environment</string>
     <string name="workbench_actions_no_repo">Pick a repository first. Then choose how to set up its environment.</string>
     <string name="workbench_actions_repo">Repository: %1$s</string>
