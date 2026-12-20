@@ -134,8 +134,7 @@ jobs:
     concurrency:
       group: chomp-review-${{ github.event.pull_request.number || github.event.issue.number }}
       cancel-in-progress: ${{ github.event_name == 'issue_comment' }}
-      queue: max
-    uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-review.yml@8d767df4a1fc8bd733d0769064bb62ec03642caa # v2.8.2
+    uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-review.yml@1e09e9d7c00748e6137241bfb40745fb15ade717 # v2.8.3
     with:
       chomp_agent: "on"
       force_review: ${{ github.event_name == 'issue_comment' && 'true' || '' }}
