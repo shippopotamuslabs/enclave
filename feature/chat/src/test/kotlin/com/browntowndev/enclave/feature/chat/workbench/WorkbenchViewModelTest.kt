@@ -16,6 +16,8 @@ import com.browntowndev.enclave.core.ui.cac.CacComputeOptionUi
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentFormErrorUi
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewStatusUi
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
+import com.browntowndev.enclave.domain.model.cac.CacComputeSpec
+import com.browntowndev.enclave.domain.model.cac.CacEnvironmentApprovalSummary
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
 import com.browntowndev.enclave.feature.chat.CacAccessUi
@@ -140,6 +142,21 @@ class WorkbenchViewModelTest {
             assertEquals(64, review.scriptHash.length)
             assertEquals(CacEnvironmentReviewStatusUi.PendingApproval, review.status)
         }
+
+    @Test
+    fun toReviewUi_localDraft_mapsMediumComputeSpec() {
+        val localDraft =
+            CacEnvironmentApprovalSummary.LocalDraft(
+                name = "enclave-dev",
+                repoSlug = "octocat/enclave",
+                setupScript = "./scripts/setup.sh",
+                computeSpec = CacComputeSpec.Medium,
+            )
+        val review = localDraft.toReviewUi()
+        assertEquals(CacComputeOptionUi.Medium, review.computeOption)
+        assertEquals(4, review.vcpu)
+        assertEquals(8, review.ramGb)
+    }
 
     @Test
     fun save_blankFields_showsMappedValidationErrors() =

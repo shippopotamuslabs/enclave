@@ -5,7 +5,6 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.browntowndev.enclave.application.port.cac.CacEnvironmentManagementPort
-import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentApprovalSummary
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentDraft
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
@@ -149,7 +148,7 @@ class CacEnvironmentManagementPortImpl
                         put("repo", draft.repoSlug)
                     }
                 }.toString()
-            val body = unwrapDashboardCall(dashboardHttp.postJson("/api/environments", payload), draft.name)
+            val body = dashboardHttp.postJson("/api/environments", payload).unwrapOrThrow(draft.name)
             return decodeCacPayload<DaemonSetupStartedDto>(body).sessionId
         }
 
@@ -194,7 +193,7 @@ class CacEnvironmentManagementPortImpl
                 }.toString()
             val encodedName = encodeDashboardPathSegment(trimmed)
             val call = dashboardHttp.postJson("/api/environments/$encodedName/$action", payload)
-            unwrapDashboardCall(call, trimmed, conflictAsState = true)
+            call.unwrapOrThrow(trimmed, conflictAsState = true)
             return refetchOrFallback(trimmed) {
                 CacEnvironmentApprovalSummary.Daemon(
                     name = trimmed,
@@ -222,39 +221,12 @@ class CacEnvironmentManagementPortImpl
             val encodedName = encodeDashboardPathSegment(name)
             val call = dashboardHttp.get("/api/environments/$encodedName")
             if (call is CacDashboardCall.Http && call.code == HTTP_NOT_FOUND) return null
-            return decodeCacPayload<DaemonEnvironmentDto>(unwrapDashboardCall(call, name))
+            return decodeCacPayload<DaemonEnvironmentDto>(call.unwrapOrThrow(name))
         }
 
         private suspend fun fetchDaemonEnvironmentList(): List<DaemonEnvironmentDto> {
-            val body = unwrapDashboardCall(dashboardHttp.get("/api/environments"), "environments")
+            val body = dashboardHttp.get("/api/environments").unwrapOrThrow("environments")
             return decodeCacPayload<List<DaemonEnvironmentDto>>(body)
-        }
-
-        private fun unwrapDashboardCall(
-            result: CacDashboardCall,
-            name: String,
-            conflictAsState: Boolean = false,
-        ): String =
-            when (result) {
-                is CacDashboardCall.Body -> result.body
-                is CacDashboardCall.Http -> throw mapDashboardHttpError(name, result, conflictAsState)
-                is CacDashboardCall.Failed -> throw result.diagnostic.toRemoteException()
-            }
-
-        private fun mapDashboardHttpError(
-            name: String,
-            result: CacDashboardCall.Http,
-            conflictAsState: Boolean,
-        ): Throwable {
-            val message = parseErrorMessage(result.body)
-            return when {
-                conflictAsState && result.code == HTTP_CONFLICT ->
-                    IllegalStateException(message ?: "Revision conflict for '$name'")
-                conflictAsState && result.code == HTTP_NOT_FOUND ->
-                    IllegalStateException(message ?: "Environment '$name' not found")
-                result.code == HTTP_UNAUTHORIZED -> CacRemoteException.Unauthorized
-                else -> CacRemoteException.DaemonError(message ?: "HTTP ${result.code}")
-            }
         }
 
         private suspend fun cacheLocalDraft(draft: CacEnvironmentDraft) {
@@ -299,14 +271,4 @@ class CacEnvironmentManagementPortImpl
                     CacEnvironmentStatus.PUBLISHING,
                 )
         }
-    }
-
-private fun CacConnectionDiagnostic.toRemoteException(): CacRemoteException =
-    when (this) {
-        CacConnectionDiagnostic.NOT_CONFIGURED -> CacRemoteException.NotConfigured
-        CacConnectionDiagnostic.INVALID_URL -> CacRemoteException.InvalidUrl
-        CacConnectionDiagnostic.UNAUTHORIZED -> CacRemoteException.Unauthorized
-        CacConnectionDiagnostic.UNREACHABLE -> CacRemoteException.Unreachable()
-        CacConnectionDiagnostic.NOT_MCP_ENDPOINT -> CacRemoteException.NotMcpEndpoint
-        else -> CacRemoteException.TransportIo()
     }

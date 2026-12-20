@@ -78,9 +78,7 @@ class FakeCacEnvironmentManagementPort : CacEnvironmentManagementPort {
     ): CacEnvironmentApprovalSummary {
         remoteError?.let { throw it }
         val key = name.trim()
-        val existing =
-            environments[key] as? CacEnvironmentApprovalSummary.Daemon
-                ?: throw IllegalStateException("Environment '$key' not found")
+        val existing = daemonEnvironmentOrThrow(key)
         if (existing.revisionToken != expectedRevisionToken.trim()) {
             throw IllegalStateException("Revision token mismatch for '$key'")
         }
@@ -92,6 +90,10 @@ class FakeCacEnvironmentManagementPort : CacEnvironmentManagementPort {
         environments[key] = updated
         return updated
     }
+
+    private fun daemonEnvironmentOrThrow(key: String): CacEnvironmentApprovalSummary.Daemon =
+        environments[key] as? CacEnvironmentApprovalSummary.Daemon
+            ?: throw IllegalStateException("Environment '$key' not found")
 
     private fun sha256Hex(input: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))

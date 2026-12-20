@@ -89,3 +89,40 @@ internal class CacDashboardHttp(
         }
     }
 }
+
+/** Unwraps a dashboard call to its body, mapping HTTP and transport failures to exceptions. */
+internal fun CacDashboardCall.unwrapOrThrow(
+    name: String,
+    conflictAsState: Boolean = false,
+): String =
+    when (this) {
+        is CacDashboardCall.Body -> body
+        is CacDashboardCall.Http -> throw mapDashboardHttpError(name, this, conflictAsState)
+        is CacDashboardCall.Failed -> throw diagnostic.toRemoteException()
+    }
+
+internal fun mapDashboardHttpError(
+    name: String,
+    result: CacDashboardCall.Http,
+    conflictAsState: Boolean,
+): Throwable {
+    val message = parseErrorMessage(result.body)
+    return when {
+        conflictAsState && result.code == HTTP_CONFLICT ->
+            IllegalStateException(message ?: "Revision conflict for '$name'")
+        conflictAsState && result.code == HTTP_NOT_FOUND ->
+            IllegalStateException(message ?: "Environment '$name' not found")
+        result.code == HTTP_UNAUTHORIZED -> CacRemoteException.Unauthorized
+        else -> CacRemoteException.DaemonError(message ?: "HTTP ${result.code}")
+    }
+}
+
+internal fun CacConnectionDiagnostic.toRemoteException(): CacRemoteException =
+    when (this) {
+        CacConnectionDiagnostic.NOT_CONFIGURED -> CacRemoteException.NotConfigured
+        CacConnectionDiagnostic.INVALID_URL -> CacRemoteException.InvalidUrl
+        CacConnectionDiagnostic.UNAUTHORIZED -> CacRemoteException.Unauthorized
+        CacConnectionDiagnostic.UNREACHABLE -> CacRemoteException.Unreachable()
+        CacConnectionDiagnostic.NOT_MCP_ENDPOINT -> CacRemoteException.NotMcpEndpoint
+        else -> CacRemoteException.TransportIo()
+    }
