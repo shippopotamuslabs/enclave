@@ -149,8 +149,8 @@ jobs:
     uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-review.yml@1e09e9d7c00748e6137241bfb40745fb15ade717 # v2.8.3
     with:
       chomp_agent: "on"
-      force_review: ${{ github.event_name == 'issue_comment' && 'true' || '' }}
-      pr_number: ${{ github.event.issue.number }}
+      force_review: ''
+      pr_number: ${{ github.event.pull_request.number || github.event.issue.number }}
     secrets:
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       CHOMP_APP_PRIVATE_KEY: ${{ secrets.FORGE_APP_PRIVATE_KEY }}
@@ -168,8 +168,8 @@ jobs:
     uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-review.yml@1e09e9d7c00748e6137241bfb40745fb15ade717 # v2.8.3
     with:
       chomp_agent: "on"
-      force_review: ${{ github.event_name == 'issue_comment' && 'true' || '' }}
-      pr_number: ${{ github.event.issue.number }}
+      force_review: 'true'
+      pr_number: ${{ github.event.pull_request.number || github.event.issue.number }}
     secrets:
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       CHOMP_APP_PRIVATE_KEY: ${{ secrets.FORGE_APP_PRIVATE_KEY }}
