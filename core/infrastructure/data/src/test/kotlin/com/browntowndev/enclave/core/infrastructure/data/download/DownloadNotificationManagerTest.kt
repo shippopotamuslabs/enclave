@@ -225,6 +225,35 @@ class DownloadNotificationManagerTest {
     }
 
     @Test
+    @Tag("characterization")
+    fun createForegroundInfoForSnapshot_buildsCorrectSubText_withoutSpeedAndEta() {
+        val pendingIntent = PendingIntent.getActivity(context, 0, android.content.Intent(), PendingIntent.FLAG_IMMUTABLE)
+        val snapshot =
+            ProgressSnapshot(
+                overallProgress = 0.5f,
+                totalBytesDownloaded = 5242880L,
+                totalSize = 10485760L,
+                completedFiles = 0,
+                totalFiles = 1,
+                currentFile = "test.litertlm",
+                currentSpeedMBps = 0.0,
+                etaSeconds = -1L,
+                filesProgress = emptyList(),
+            )
+
+        val foregroundInfo =
+            notificationManager.createForegroundInfoForSnapshot(
+                snapshot = snapshot,
+                cancelPendingIntent = pendingIntent,
+            )
+
+        assertEquals(DownloadNotificationManager.NOTIFICATION_ID, foregroundInfo.notificationId)
+        val notification = foregroundInfo.notification
+        val subText = notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
+        assertEquals("5.2 MB / 10.5 MB", subText)
+    }
+
+    @Test
     fun createForegroundInfoForSnapshot_buildsCorrectSubText_withoutEta() {
         val pendingIntent = PendingIntent.getActivity(context, 0, android.content.Intent(), PendingIntent.FLAG_IMMUTABLE)
         val snapshot =

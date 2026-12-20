@@ -2,6 +2,7 @@ package com.browntowndev.enclave.domain.util
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import java.util.Locale
 
 /**
  * Enforcing spec tests for the ENC-791 slice 1 and slice 2 consolidations.
@@ -64,6 +65,19 @@ class FormatUtilsTest {
         assertEquals("2.04 GB", formatBytes(2_040_109_465L))
         assertEquals("3.76 GB", formatBytes(3_758_096_384L))
         assertEquals("16.11 GB", formatBytes(16_106_127_360L))
+    }
+
+    @Test
+    fun `formatBytes uses dot decimal separator regardless of default locale`() {
+        val original = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.GERMANY)
+            assertEquals("1.0 KB", formatBytes(1_000L))
+            assertEquals("500.0 MB", formatBytes(500_000_000L))
+            assertEquals("2.00 GB", formatBytes(2_000_000_000L))
+        } finally {
+            Locale.setDefault(original)
+        }
     }
 
     @Test

@@ -5,9 +5,9 @@ import java.util.Locale
 fun formatBytes(bytes: Long): String =
     when {
         bytes < 1000 -> "$bytes B"
-        bytes < 1000 * 1000 -> String.format(Locale.getDefault(), "%.1f KB", bytes / 1000.0)
-        bytes < 1000 * 1000 * 1000 -> String.format(Locale.getDefault(), "%.1f MB", bytes / (1000.0 * 1000))
-        else -> String.format(Locale.getDefault(), "%.2f GB", bytes / (1000.0 * 1000 * 1000))
+        bytes < 1000 * 1000 -> String.format(Locale.US, "%.1f KB", bytes / 1000.0)
+        bytes < 1000 * 1000 * 1000 -> String.format(Locale.US, "%.1f MB", bytes / (1000.0 * 1000))
+        else -> String.format(Locale.US, "%.2f GB", bytes / (1000.0 * 1000 * 1000))
     }
 
 /** Formats a downloaded/total byte pair, e.g. "5.2 MB / 10.5 MB". */
