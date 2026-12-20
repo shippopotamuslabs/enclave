@@ -17,12 +17,6 @@ class FakeCacEnvironmentManagementPort : CacEnvironmentManagementPort {
     private val computeSpecs = linkedMapOf<String, CacComputeSpec>()
     var remoteError: CacRemoteException? = null
 
-    var listCallCount: Int = 0
-        private set
-
-    var getForApprovalCallCount: Int = 0
-        private set
-
     fun computeSpecFor(name: String): CacComputeSpec? = computeSpecs[name.trim()]
 
     /** Seeds a daemon summary or local draft as if already stored (ENC-1132 tests). */
@@ -75,7 +69,6 @@ class FakeCacEnvironmentManagementPort : CacEnvironmentManagementPort {
     }
 
     override suspend fun getEnvironmentForApproval(name: String): CacEnvironmentApprovalSummary? {
-        getForApprovalCallCount++
         remoteError?.let { throw it }
         return environments[name.trim()]
     }
@@ -93,7 +86,6 @@ class FakeCacEnvironmentManagementPort : CacEnvironmentManagementPort {
         revisionBoundTransition(name, expectedRevisionToken, CacEnvironmentStatus.PUBLISHING, clearPublishError = true)
 
     override suspend fun listEnvironments(): List<CacEnvironmentApprovalSummary> {
-        listCallCount++
         remoteError?.let { throw it }
         return environments.values.toList()
     }

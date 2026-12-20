@@ -112,6 +112,15 @@ private fun ReviewSample(
                 statusLabel = "Status",
                 approveAction = "Approve",
                 approvedAction = "Approved",
+                publishAction = "Publish",
+                retryPublishAction = "Retry publish",
+                publishingAction = "Publishing…",
+                publishedAction = "Published",
+                submitDraftAction = "Submit draft",
+                revisionLabel = "Revision",
+                versionLabel = "Version",
+                checkpointLabel = "Checkpoint",
+                publishErrorLabel = "Publish error",
                 statusText = { status ->
                     when (status) {
                         CacEnvironmentReviewStatusUi.Draft -> "Draft"

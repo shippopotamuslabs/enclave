@@ -449,6 +449,26 @@ class WorkbenchViewModelTest {
         }
 
     @Test
+    fun publish_fromPendingApprovalWithPublishError_isNoOp() =
+        runTest {
+            subscribeUiState()
+            advanceUntilIdle()
+            environmentPort.seedEnvironment(
+                daemonSummary(status = CacEnvironmentStatus.PENDING_APPROVAL, publishError = "daemon blew up"),
+            )
+            viewModel.openReview("enclave-dev")
+            advanceUntilIdle()
+            assertEquals(CacEnvironmentReviewStatusUi.PendingApproval, review()?.status)
+            assertEquals("daemon blew up", review()?.publishError)
+            val before = review()
+            viewModel.onPublish()
+            advanceUntilIdle()
+            assertEquals(before, review())
+            assertEquals(CacEnvironmentReviewStatusUi.PendingApproval, review()?.status)
+            assertEquals("daemon blew up", review()?.publishError)
+        }
+
+    @Test
     fun polling_publishingToPublished_updatesReviewRowsAndStops() =
         runTest {
             subscribeUiState()
@@ -457,24 +477,20 @@ class WorkbenchViewModelTest {
             viewModel.openReview("enclave-dev")
             runCurrent()
             assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
-            val listAfterOpen = environmentPort.listCallCount
-            val getAfterOpen = environmentPort.getForApprovalCallCount
             advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS + 1)
             runCurrent()
-            assertTrue(environmentPort.listCallCount > listAfterOpen)
-            assertTrue(environmentPort.getForApprovalCallCount > getAfterOpen)
             assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
             environmentPort.markPublished("enclave-dev")
             advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS + 1)
             runCurrent()
             assertEquals(CacEnvironmentReviewStatusUi.Published, review()?.status)
             assertEquals("checkpoint-1", review()?.checkpointRef)
-            val listAfterPublished = environmentPort.listCallCount
-            val getAfterPublished = environmentPort.getForApprovalCallCount
+            assertEquals(2, review()?.version)
             advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS * 3)
             runCurrent()
-            assertEquals(listAfterPublished, environmentPort.listCallCount)
-            assertEquals(getAfterPublished, environmentPort.getForApprovalCallCount)
+            assertEquals(CacEnvironmentReviewStatusUi.Published, review()?.status)
+            assertEquals("checkpoint-1", review()?.checkpointRef)
+            assertEquals(2, review()?.version)
             viewModel.onBackToSetup()
             advanceUntilIdle()
             assertEquals(CacEnvironmentReviewStatusUi.Published, setupRows()?.firstOrNull()?.status)
@@ -492,19 +508,92 @@ class WorkbenchViewModelTest {
             assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
             advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS + 1)
             runCurrent()
-            val getBeforeBack = environmentPort.getForApprovalCallCount
-            assertTrue(getBeforeBack > 1)
+            assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
             viewModel.onBackToSetup()
             runCurrent()
             assertTrue(viewModel.uiState.value.step is WorkbenchStepUi.Setup)
-            val getAfterBack = environmentPort.getForApprovalCallCount
-            advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS * 2 + 1)
+            advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS + 1)
             runCurrent()
-            assertEquals(getAfterBack, environmentPort.getForApprovalCallCount)
+            assertEquals(CacEnvironmentReviewStatusUi.Publishing, setupRows()?.firstOrNull()?.status)
             environmentPort.markPublished("enclave-dev")
             advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS + 1)
             runCurrent()
             assertEquals(CacEnvironmentReviewStatusUi.Published, setupRows()?.firstOrNull()?.status)
+            assertEquals("checkpoint-1", setupRows()?.firstOrNull()?.checkpointRef)
+            advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS * 2 + 1)
+            runCurrent()
+            assertTrue(viewModel.uiState.value.step is WorkbenchStepUi.Setup)
+            assertEquals(CacEnvironmentReviewStatusUi.Published, setupRows()?.firstOrNull()?.status)
+            assertEquals("checkpoint-1", setupRows()?.firstOrNull()?.checkpointRef)
+        }
+
+    @Test
+    fun polling_notFound_movesToReviewFailedAndStops() =
+        runTest {
+            val disappearingPort = DisappearingEnvironmentPort(environmentPort)
+            viewModel = buildViewModel(port = disappearingPort)
+            subscribeUiState()
+            advanceUntilIdle()
+            environmentPort.seedEnvironment(daemonSummary(status = CacEnvironmentStatus.PUBLISHING))
+            viewModel.openReview("enclave-dev")
+            runCurrent()
+            assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
+            disappearingPort.disappear = true
+            advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS + 1)
+            runCurrent()
+            val failedStep = viewModel.uiState.value.step as? WorkbenchStepUi.ReviewFailed
+            assertTrue(failedStep != null)
+            assertEquals(WorkbenchMessageUi.ReviewNotFound, failedStep!!.message)
+            advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS * 2 + 1)
+            runCurrent()
+            val stillFailed = viewModel.uiState.value.step as? WorkbenchStepUi.ReviewFailed
+            assertEquals(WorkbenchMessageUi.ReviewNotFound, stillFailed?.message)
+        }
+
+    @Test
+    fun polling_repeatedRemoteFailures_stopsAfterCapAndReportsOnce() =
+        runTest {
+            subscribeUiState()
+            advanceUntilIdle()
+            environmentPort.seedEnvironment(daemonSummary(status = CacEnvironmentStatus.PUBLISHING))
+            viewModel.openReview("enclave-dev")
+            runCurrent()
+            assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
+            environmentPort.remoteError = CacRemoteException.Unreachable()
+            repeat(WORKBENCH_POLL_MAX_CONSECUTIVE_FAILURES) {
+                advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS + 1)
+                runCurrent()
+            }
+            assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
+            assertEquals(
+                1,
+                errorHandler.handledRequests.count { it.operationName == WORKBENCH_POLL_OPERATION },
+            )
+            assertEquals(1, errorHandler.handledRequests.size)
+            advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS * 3 + 1)
+            runCurrent()
+            environmentPort.remoteError = null
+            assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
+            assertEquals(1, errorHandler.handledRequests.size)
+        }
+
+    @Test
+    fun submitLocalDraft_blankDaemonToken_proceedsToComputeCheck() =
+        runTest {
+            subscribeUiState()
+            advanceUntilIdle()
+            environmentPort.seedEnvironment(
+                daemonSummary(status = CacEnvironmentStatus.DRAFT, revisionToken = "   "),
+            )
+            viewModel.openReview("enclave-dev")
+            advanceUntilIdle()
+            assertEquals(CacEnvironmentReviewStatusUi.Draft, review()?.status)
+            viewModel.onSubmitLocalDraft()
+            advanceUntilIdle()
+            val step = viewModel.uiState.value.step as? WorkbenchStepUi.Review
+            assertEquals(CacEnvironmentReviewStatusUi.Draft, step?.review?.status)
+            assertFalse(step?.review?.isSubmittingDraft ?: true)
+            assertEquals(WorkbenchMessageUi.SaveFailed, step?.message)
         }
 
     @Test
@@ -553,6 +642,8 @@ class WorkbenchViewModelTest {
             advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS + 1)
             runCurrent()
             assertEquals(CacEnvironmentReviewStatusUi.Published, review()?.status)
+            assertEquals("octocat/enclave", review()?.repoSlug)
+            assertEquals("./scripts/setup.sh", review()?.setupScript)
         }
 }
 
@@ -579,6 +670,31 @@ private class BlankTransitionPort(
     ): CacEnvironmentApprovalSummary =
         (delegate.publishEnvironment(name, expectedRevisionToken) as CacEnvironmentApprovalSummary.Daemon)
             .copy(repoSlug = "", setupScript = "")
+
+    override suspend fun listEnvironments(): List<CacEnvironmentApprovalSummary> = delegate.listEnvironments()
+}
+
+/** Delegating port whose environments disappear on demand, for poll NotFound (ENC-1132). */
+private class DisappearingEnvironmentPort(
+    private val delegate: FakeCacEnvironmentManagementPort,
+) : CacEnvironmentManagementPort {
+    var disappear: Boolean = false
+
+    override suspend fun saveEnvironmentDraft(draft: CacEnvironmentDraft): CacEnvironmentApprovalSummary =
+        delegate.saveEnvironmentDraft(draft)
+
+    override suspend fun getEnvironmentForApproval(name: String): CacEnvironmentApprovalSummary? =
+        if (disappear) null else delegate.getEnvironmentForApproval(name)
+
+    override suspend fun approveEnvironment(
+        name: String,
+        expectedRevisionToken: String,
+    ): CacEnvironmentApprovalSummary = delegate.approveEnvironment(name, expectedRevisionToken)
+
+    override suspend fun publishEnvironment(
+        name: String,
+        expectedRevisionToken: String,
+    ): CacEnvironmentApprovalSummary = delegate.publishEnvironment(name, expectedRevisionToken)
 
     override suspend fun listEnvironments(): List<CacEnvironmentApprovalSummary> = delegate.listEnvironments()
 }

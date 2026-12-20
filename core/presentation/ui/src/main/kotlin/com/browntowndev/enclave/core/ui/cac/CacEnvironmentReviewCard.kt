@@ -39,6 +39,12 @@ data class CacEnvironmentReviewUiState(
     val status: CacEnvironmentReviewStatusUi,
     val isApproving: Boolean = false,
     val errorMessage: String? = null,
+    val scriptRevision: Int? = null,
+    val version: Int? = null,
+    val checkpointRef: String? = null,
+    val publishError: String? = null,
+    val isPublishing: Boolean = false,
+    val isSubmittingDraft: Boolean = false,
 )
 
 /** Caller-supplied copy for [CacEnvironmentReviewCard]. */
@@ -54,12 +60,23 @@ data class CacEnvironmentReviewCopy(
     val approveAction: String,
     val approvedAction: String,
     val statusText: (CacEnvironmentReviewStatusUi) -> String,
+    val publishAction: String,
+    val retryPublishAction: String,
+    val publishingAction: String,
+    val publishedAction: String,
+    val submitDraftAction: String,
+    val revisionLabel: String,
+    val versionLabel: String,
+    val checkpointLabel: String,
+    val publishErrorLabel: String,
 )
 
 /** Grouped callbacks for [CacEnvironmentReviewCard]. */
 @Immutable
 data class CacEnvironmentReviewActions(
     val onApprove: () -> Unit = {},
+    val onPublish: () -> Unit = {},
+    val onSubmitLocalDraft: () -> Unit = {},
 )
 
 /**
@@ -91,6 +108,15 @@ fun CacEnvironmentReviewCard(
             ReviewRow(label = copy.computeLabel, value = "${state.computeLabel} (${state.computeDetail})")
         }
         ReviewRow(label = copy.statusLabel, value = copy.statusText(state.status))
+        state.scriptRevision?.let { revision ->
+            ReviewRow(label = copy.revisionLabel, value = revision.toString())
+        }
+        if (state.version != null && state.version > 0) {
+            ReviewRow(label = copy.versionLabel, value = state.version.toString())
+        }
+        if (!state.checkpointRef.isNullOrBlank()) {
+            ReviewRow(label = copy.checkpointLabel, value = state.checkpointRef)
+        }
         Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
         Text(
             text = copy.setupScriptLabel,
@@ -123,12 +149,60 @@ fun CacEnvironmentReviewCard(
                 color = EnclaveThemeAccessor.colors.error,
             )
         }
+        if (!state.publishError.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
+            Text(
+                text =
+                    if (copy.publishErrorLabel.isNotBlank()) {
+                        "${copy.publishErrorLabel}: ${state.publishError}"
+                    } else {
+                        state.publishError
+                    },
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.error,
+            )
+        }
         Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
+        val buttonText: String
+        val buttonAction: () -> Unit
+        val buttonEnabled: Boolean
+        when (state.status) {
+            CacEnvironmentReviewStatusUi.Draft -> {
+                buttonText = copy.submitDraftAction
+                buttonAction = actions.onSubmitLocalDraft
+                buttonEnabled =
+                    !state.isApproving && !state.isPublishing && !state.isSubmittingDraft
+            }
+            CacEnvironmentReviewStatusUi.PendingApproval -> {
+                buttonText = copy.approveAction
+                buttonAction = actions.onApprove
+                buttonEnabled = !state.isApproving
+            }
+            CacEnvironmentReviewStatusUi.Approved -> {
+                buttonText = if (state.publishError != null) copy.retryPublishAction else copy.publishAction
+                buttonAction = actions.onPublish
+                buttonEnabled = !state.isPublishing
+            }
+            CacEnvironmentReviewStatusUi.Publishing -> {
+                buttonText = copy.publishingAction
+                buttonAction = actions.onPublish
+                buttonEnabled = false
+            }
+            CacEnvironmentReviewStatusUi.Published -> {
+                buttonText = copy.publishedAction
+                buttonAction = actions.onPublish
+                buttonEnabled = false
+            }
+            CacEnvironmentReviewStatusUi.Unknown -> {
+                buttonText = copy.approveAction
+                buttonAction = actions.onApprove
+                buttonEnabled = false
+            }
+        }
         EnclavePrimaryButton(
-            text = if (isApproved) copy.approvedAction else copy.approveAction,
-            onClick = actions.onApprove,
-            enabled =
-                state.status == CacEnvironmentReviewStatusUi.PendingApproval && !state.isApproving,
+            text = buttonText,
+            onClick = buttonAction,
+            enabled = buttonEnabled,
         )
     }
 }

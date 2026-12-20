@@ -19,6 +19,8 @@ import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
+import com.browntowndev.enclave.feature.chat.workbench.WorkbenchEnvironmentListUiState
+import com.browntowndev.enclave.feature.chat.workbench.WorkbenchEnvironmentRowUi
 import com.browntowndev.enclave.feature.chat.workbench.WorkbenchMessageUi
 import com.browntowndev.enclave.feature.chat.workbench.WorkbenchReviewUi
 import com.browntowndev.enclave.feature.chat.workbench.WorkbenchScreen
@@ -47,6 +49,9 @@ private fun WorkbenchScreenSample(state: WorkbenchUiState) {
                 onManualConfigure = {},
                 formActions = CacEnvironmentSetupFormActions(),
                 onApprove = {},
+                onPublish = {},
+                onSubmitLocalDraft = {},
+                onEnvironmentSelected = {},
             )
         }
     }
@@ -133,6 +138,107 @@ private fun reviewRevisionChangedState(): WorkbenchUiState =
 private fun reviewFailedState(): WorkbenchUiState =
     WorkbenchUiState(
         step = WorkbenchStepUi.ReviewFailed(message = WorkbenchMessageUi.ReviewLoadFailed),
+    )
+
+private fun setupWithEnvironmentRowsState(): WorkbenchUiState =
+    WorkbenchUiState(
+        step =
+            WorkbenchStepUi.Setup(
+                repoPicker =
+                    GitHubRepoPickerUiState.Ready(
+                        listOf(
+                            "shippopotamuslabs/enclave",
+                            "shippopotamuslabs/stratum",
+                            "shippopotamuslabs/bloviate",
+                        ),
+                    ),
+                selectedRepository = "shippopotamuslabs/enclave",
+                environments =
+                    WorkbenchEnvironmentListUiState.Ready(
+                        rows =
+                            listOf(
+                                WorkbenchEnvironmentRowUi(
+                                    name = "enclave-dev",
+                                    repoSlug = "shippopotamuslabs/enclave",
+                                    status = CacEnvironmentReviewStatusUi.Published,
+                                    version = 2,
+                                    checkpointRef = "checkpoint-1",
+                                ),
+                                WorkbenchEnvironmentRowUi(
+                                    name = "stratum-dev",
+                                    repoSlug = "shippopotamuslabs/stratum",
+                                    status = CacEnvironmentReviewStatusUi.Approved,
+                                    version = 1,
+                                    publishError = "Daemon blew up",
+                                ),
+                                WorkbenchEnvironmentRowUi(
+                                    name = "local-env",
+                                    repoSlug = "shippopotamuslabs/bloviate",
+                                    status = CacEnvironmentReviewStatusUi.Draft,
+                                    isLocalDraft = true,
+                                ),
+                            ),
+                    ),
+            ),
+    )
+
+private fun reviewApprovedState(): WorkbenchUiState =
+    WorkbenchUiState(
+        step =
+            WorkbenchStepUi.Review(
+                review =
+                    reviewSample().copy(
+                        status = CacEnvironmentReviewStatusUi.Approved,
+                        scriptRevision = 3,
+                        version = 2,
+                    ),
+            ),
+    )
+
+private fun reviewPublishingState(): WorkbenchUiState =
+    WorkbenchUiState(
+        step =
+            WorkbenchStepUi.Review(
+                review =
+                    reviewSample().copy(
+                        status = CacEnvironmentReviewStatusUi.Publishing,
+                        scriptRevision = 3,
+                        version = 2,
+                        isPublishing = true,
+                    ),
+            ),
+    )
+
+private fun reviewPublishedState(): WorkbenchUiState =
+    WorkbenchUiState(
+        step =
+            WorkbenchStepUi.Review(
+                review =
+                    reviewSample().copy(
+                        status = CacEnvironmentReviewStatusUi.Published,
+                        scriptRevision = 3,
+                        version = 2,
+                        checkpointRef = "checkpoint-1",
+                    ),
+            ),
+    )
+
+private fun reviewLocalDraftState(): WorkbenchUiState =
+    WorkbenchUiState(
+        step =
+            WorkbenchStepUi.Review(
+                review =
+                    WorkbenchReviewUi(
+                        name = "local-env",
+                        repoSlug = "shippopotamuslabs/enclave",
+                        computeOption = CacComputeOptionUi.Medium,
+                        vcpu = 4,
+                        ramGb = 8,
+                        setupScript = "./scripts/setup.sh",
+                        scriptHash = "",
+                        status = CacEnvironmentReviewStatusUi.Draft,
+                    ),
+            ),
     )
 
 @Composable
@@ -442,5 +548,185 @@ fun ChatApprovalPromptNeoLightPreview() {
 fun ChatApprovalPromptNeoDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
         ChatApprovalPromptSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "WorkbenchSetupWithEnvironmentRows Tonal Light", showBackground = true)
+@Composable
+fun WorkbenchSetupWithEnvironmentRowsTonalLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        WorkbenchScreenSample(setupWithEnvironmentRowsState())
+    }
+}
+
+@PreviewTest
+@Preview(name = "WorkbenchSetupWithEnvironmentRows Tonal Dark", showBackground = true)
+@Composable
+fun WorkbenchSetupWithEnvironmentRowsTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        WorkbenchScreenSample(setupWithEnvironmentRowsState())
+    }
+}
+
+@PreviewTest
+@Preview(name = "WorkbenchSetupWithEnvironmentRows Neo Light", showBackground = true)
+@Composable
+fun WorkbenchSetupWithEnvironmentRowsNeoLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        WorkbenchScreenSample(setupWithEnvironmentRowsState())
+    }
+}
+
+@PreviewTest
+@Preview(name = "WorkbenchSetupWithEnvironmentRows Neo Dark", showBackground = true)
+@Composable
+fun WorkbenchSetupWithEnvironmentRowsNeoDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        WorkbenchScreenSample(setupWithEnvironmentRowsState())
+    }
+}
+
+@PreviewTest
+@Preview(name = "WorkbenchReviewApproved Tonal Light", showBackground = true)
+@Composable
+fun WorkbenchReviewApprovedTonalLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        WorkbenchScreenSample(reviewApprovedState())
+    }
+}
+
+@PreviewTest
+@Preview(name = "WorkbenchReviewApproved Tonal Dark", showBackground = true)
+@Composable
+fun WorkbenchReviewApprovedTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        WorkbenchScreenSample(reviewApprovedState())
+    }
+}
+
+@PreviewTest
+@Preview(name = "WorkbenchReviewApproved Neo Light", showBackground = true)
+@Composable
+fun WorkbenchReviewApprovedNeoLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        WorkbenchScreenSample(reviewApprovedState())
+    }
+}
+
+@PreviewTest
+@Preview(name = "WorkbenchReviewApproved Neo Dark", showBackground = true)
+@Composable
+fun WorkbenchReviewApprovedNeoDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        WorkbenchScreenSample(reviewApprovedState())
+    }
+}
+
+@PreviewTest
+@Preview(name = "WorkbenchReviewPublishing Tonal Light", showBackground = true)
+@Composable
+fun WorkbenchReviewPublishingTonalLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        WorkbenchScreenSample(reviewPublishingState())
+    }
+}
+
+@PreviewTest
+@Preview(name = "WorkbenchReviewPublishing Tonal Dark", showBackground = true)
+@Composable
+fun WorkbenchReviewPublishingTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        WorkbenchScreenSample(reviewPublishingState())
+    }
+}
+
+@PreviewTest
+@Preview(name = "WorkbenchReviewPublishing Neo Light", showBackground = true)
+@Composable
+fun WorkbenchReviewPublishingNeoLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        WorkbenchScreenSample(reviewPublishingState())
+    }
+}
+
+@PreviewTest
+@Preview(name = "WorkbenchReviewPublishing Neo Dark", showBackground = true)
+@Composable
+fun WorkbenchReviewPublishingNeoDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        WorkbenchScreenSample(reviewPublishingState())
+    }
+}
+
+@PreviewTest
+@Preview(name = "WorkbenchReviewPublished Tonal Light", showBackground = true)
+@Composable
+fun WorkbenchReviewPublishedTonalLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        WorkbenchScreenSample(reviewPublishedState())
+    }
+}
+
+@PreviewTest
+@Preview(name = "WorkbenchReviewPublished Tonal Dark", showBackground = true)
+@Composable
+fun WorkbenchReviewPublishedTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        WorkbenchScreenSample(reviewPublishedState())
+    }
+}
+
+@PreviewTest
+@Preview(name = "WorkbenchReviewPublished Neo Light", showBackground = true)
+@Composable
+fun WorkbenchReviewPublishedNeoLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        WorkbenchScreenSample(reviewPublishedState())
+    }
+}
+
+@PreviewTest
+@Preview(name = "WorkbenchReviewPublished Neo Dark", showBackground = true)
+@Composable
+fun WorkbenchReviewPublishedNeoDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        WorkbenchScreenSample(reviewPublishedState())
+    }
+}
+
+@PreviewTest
+@Preview(name = "WorkbenchReviewLocalDraft Tonal Light", showBackground = true)
+@Composable
+fun WorkbenchReviewLocalDraftTonalLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        WorkbenchScreenSample(reviewLocalDraftState())
+    }
+}
+
+@PreviewTest
+@Preview(name = "WorkbenchReviewLocalDraft Tonal Dark", showBackground = true)
+@Composable
+fun WorkbenchReviewLocalDraftTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        WorkbenchScreenSample(reviewLocalDraftState())
+    }
+}
+
+@PreviewTest
+@Preview(name = "WorkbenchReviewLocalDraft Neo Light", showBackground = true)
+@Composable
+fun WorkbenchReviewLocalDraftNeoLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        WorkbenchScreenSample(reviewLocalDraftState())
+    }
+}
+
+@PreviewTest
+@Preview(name = "WorkbenchReviewLocalDraft Neo Dark", showBackground = true)
+@Composable
+fun WorkbenchReviewLocalDraftNeoDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        WorkbenchScreenSample(reviewLocalDraftState())
     }
 }
