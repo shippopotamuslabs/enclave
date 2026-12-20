@@ -43,8 +43,18 @@ class GitHubPullRequestTest {
     @Test
     fun `repo slug validation accepts owner slash name and rejects blanks`() {
         assertTrue(isValidGitHubRepoSlug("shippopotamuslabs/enclave"))
+        assertTrue(isValidGitHubRepoSlug("owner/.github"))
+        assertTrue(isValidGitHubRepoSlug("owner/repo."))
+        assertTrue(isValidGitHubRepoSlug("owner/repo-"))
+        assertTrue(isValidGitHubRepoSlug("owner/repo_"))
         assertFalse(isValidGitHubRepoSlug("not-a-slug"))
         assertFalse(isValidGitHubRepoSlug(" "))
+        assertFalse(isValidGitHubRepoSlug("owner/."))
+        assertFalse(isValidGitHubRepoSlug("owner/.."))
+        assertFalse(isValidGitHubRepoSlug("owner/a..b"))
+        assertFalse(isValidGitHubRepoSlug("-owner/repo"))
+        assertFalse(isValidGitHubRepoSlug("owner-/repo"))
+        assertFalse(isValidGitHubRepoSlug("a/b/c"))
         val trimmed = GitHubPullRequestRef("  shippopotamuslabs/enclave  ", 42).normalizedOrNull()
         assertEquals(GitHubPullRequestRef("shippopotamuslabs/enclave", 42), trimmed)
         assertEquals(null, GitHubPullRequestRef("not-a-slug", 42).normalizedOrNull())

@@ -100,6 +100,37 @@ fun isValidEnvironmentName(name: String): Boolean {
     return trimmed.isNotEmpty() && trimmed != "." && trimmed != ".."
 }
 
+private const val MAX_ENV_NAME_LENGTH = 64
+
+private fun isAsciiEnvironmentNameChar(char: Char): Boolean =
+    char in 'A'..'Z' || char in 'a'..'z' || char in '0'..'9' || char == '.' || char == '_' || char == '-'
+
+/**
+ * Derives a daemon-valid environment name from a repo slug (ENC-1130). Encodes
+ * the daemon grammar in `validateEnvironmentName`: length 1..64, first char
+ * `[A-Za-z0-9]`, rest `[A-Za-z0-9._-]`, no `..`, and never the reserved
+ * `default`. Slug segments join with `-`, invalid chars map to `-`, and case
+ * is preserved (the daemon accepts upper case).
+ */
+fun deriveEnvironmentName(repoSlug: String): String {
+    var name =
+        repoSlug
+            .split('/')
+            .joinToString("-") { part ->
+                part.map { char -> if (isAsciiEnvironmentNameChar(char)) char else '-' }.joinToString("")
+            }
+    while (name.contains("..")) {
+        name = name.replace("..", ".")
+    }
+    name =
+        name
+            .take(MAX_ENV_NAME_LENGTH)
+            .trimEnd('.', '-')
+            .trimStart { char -> !(char in 'A'..'Z' || char in 'a'..'z' || char in '0'..'9') }
+    if (name.isBlank()) return "repo"
+    return if (name == "default") "default-repo" else name
+}
+
 fun validateEnvironmentDraft(draft: CacEnvironmentDraft): List<CacEnvironmentValidationError> {
     val normalized = draft.normalized()
     return buildList {

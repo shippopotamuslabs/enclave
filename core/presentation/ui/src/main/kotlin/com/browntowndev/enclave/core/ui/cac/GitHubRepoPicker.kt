@@ -1,12 +1,22 @@
 package com.browntowndev.enclave.core.ui.cac
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Icon
@@ -15,6 +25,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
@@ -59,6 +71,13 @@ data class GitHubRepoPickerCopy(
     val showLoadingSpinner: Boolean = false,
 )
 
+/** One headed group of Ready rows when a caller supplies custom [GitHubRepoPicker] sections. */
+@Immutable
+data class GitHubRepoPickerSection(
+    val header: String? = null,
+    val repositories: List<String>,
+)
+
 /** Single enablement rule: submit is allowed only when hidden or when [selectedRepository] is in [Ready]. */
 fun repoPickerAllowsSubmit(
     state: GitHubRepoPickerUiState?,
@@ -70,6 +89,13 @@ fun repoPickerAllowsSubmit(
         else -> false
     }
 
+/**
+ * Shared GitHub repo picker (ENC-1024). Defaults render the flat Ready list
+ * used by existing callers; [sections] switches Ready to headed groups keyed
+ * by header and repo slug, [radioSelection] switches rows to radio semantics,
+ * [leadingIcon] is shown before each Ready row, and [footer] renders after
+ * Ready rows (callers hosting their own prompt/continue chrome there).
+ */
 @Composable
 fun GitHubRepoPicker(
     state: GitHubRepoPickerUiState,
@@ -77,6 +103,10 @@ fun GitHubRepoPicker(
     actions: GitHubRepoPickerActions,
     copy: GitHubRepoPickerCopy,
     modifier: Modifier = Modifier,
+    sections: List<GitHubRepoPickerSection>? = null,
+    radioSelection: Boolean = false,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    footer: (@Composable () -> Unit)? = null,
 ) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when (state) {
@@ -110,39 +140,115 @@ fun GitHubRepoPicker(
                 }
             }
             is GitHubRepoPickerUiState.Ready -> {
-                state.repositories.forEach { repository ->
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable { actions.onRepositorySelected(repository) }
-                                .padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = repository,
-                            modifier = Modifier.weight(1f),
-                            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                            color = EnclaveThemeAccessor.colors.textPrimary,
-                        )
-                        if (repository == selectedRepository) {
-                            Icon(
-                                imageVector = Icons.Filled.CheckCircle,
-                                contentDescription = null,
-                                tint = EnclaveThemeAccessor.colors.textPrimary,
-                                modifier = Modifier.size(20.dp),
-                            )
+                val readySections = sections ?: listOf(GitHubRepoPickerSection(repositories = state.repositories))
+                if (sections != null) {
+                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                        readySections.forEach { section ->
+                            section.header?.let { header ->
+                                item(key = "section-$header") {
+                                    Text(
+                                        text = header,
+                                        style =
+                                            EnclaveThemeAccessor.spec.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = EnclaveThemeAccessor.colors.textPrimary,
+                                        modifier = Modifier.padding(vertical = 8.dp),
+                                    )
+                                }
+                            }
+                            items(section.repositories, key = { "repo-$it" }) { repository ->
+                                RepoPickerReadyRow(
+                                    repository = repository,
+                                    selected = repository == selectedRepository,
+                                    radioSelection = radioSelection,
+                                    leadingIcon = leadingIcon,
+                                    onClick = { actions.onRepositorySelected(repository) },
+                                )
+                            }
                         }
                     }
+                } else {
+                    readySections.single().repositories.forEach { repository ->
+                        RepoPickerReadyRow(
+                            repository = repository,
+                            selected = repository == selectedRepository,
+                            radioSelection = radioSelection,
+                            leadingIcon = leadingIcon,
+                            onClick = { actions.onRepositorySelected(repository) },
+                        )
+                    }
+                    if (selectedRepository !in state.repositories) {
+                        Text(
+                            text = copy.choosePrompt,
+                            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                            color = EnclaveThemeAccessor.colors.textMuted,
+                        )
+                    }
                 }
-                if (selectedRepository !in state.repositories) {
-                    Text(
-                        text = copy.choosePrompt,
-                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                        color = EnclaveThemeAccessor.colors.textMuted,
+                footer?.invoke()
+            }
+        }
+    }
+}
+
+@Composable
+private fun RepoPickerReadyRow(
+    repository: String,
+    selected: Boolean,
+    radioSelection: Boolean,
+    leadingIcon: (@Composable () -> Unit)?,
+    onClick: () -> Unit,
+) {
+    val selectionModifier =
+        if (radioSelection) {
+            Modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+        } else {
+            Modifier.clickable(onClick = onClick)
+        }
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .then(selectionModifier)
+                .padding(vertical = if (radioSelection) 6.dp else 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (leadingIcon != null) {
+            leadingIcon()
+            Spacer(modifier = Modifier.width(12.dp))
+        }
+        Text(
+            text = repository,
+            modifier = Modifier.weight(1f),
+            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+            color = EnclaveThemeAccessor.colors.textPrimary,
+        )
+        if (radioSelection) {
+            val ringColor =
+                if (selected) EnclaveThemeAccessor.colors.textPrimary else EnclaveThemeAccessor.colors.textMuted
+            Box(
+                modifier =
+                    Modifier
+                        .size(20.dp)
+                        .border(2.dp, ringColor, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(10.dp)
+                                .background(EnclaveThemeAccessor.colors.textPrimary, CircleShape),
                     )
                 }
             }
+        } else if (selected) {
+            Icon(
+                imageVector = Icons.Filled.CheckCircle,
+                contentDescription = null,
+                tint = EnclaveThemeAccessor.colors.textPrimary,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }

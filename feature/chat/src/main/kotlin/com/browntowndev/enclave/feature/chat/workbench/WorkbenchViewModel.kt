@@ -34,6 +34,7 @@ import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi
+import com.browntowndev.enclave.feature.chat.toEnvironmentRowUi
 import com.browntowndev.enclave.feature.chat.toReviewStatusUi
 import com.browntowndev.enclave.feature.chat.toUi
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -862,28 +863,6 @@ internal fun CacEnvironmentApprovalSummary.toReviewUi(): WorkbenchReviewUi =
                 setupScript = setupScript,
                 scriptHash = "",
                 status = CacEnvironmentReviewStatusUi.Draft,
-            )
-    }
-
-/** Maps a domain summary to one Setup environment row (ENC-1132): presentation fields only. */
-internal fun CacEnvironmentApprovalSummary.toEnvironmentRowUi(): WorkbenchEnvironmentRowUi =
-    when (this) {
-        is CacEnvironmentApprovalSummary.Daemon ->
-            WorkbenchEnvironmentRowUi(
-                name = name,
-                repoSlug = repoSlug,
-                status = status.toReviewStatusUi(),
-                version = version,
-                checkpointRef = checkpointRef,
-                publishError = publishError,
-                isLocalDraft = false,
-            )
-        is CacEnvironmentApprovalSummary.LocalDraft ->
-            WorkbenchEnvironmentRowUi(
-                name = name,
-                repoSlug = repoSlug,
-                status = CacEnvironmentReviewStatusUi.Draft,
-                isLocalDraft = true,
             )
     }
 
