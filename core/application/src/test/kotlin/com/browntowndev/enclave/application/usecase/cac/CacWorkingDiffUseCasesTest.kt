@@ -1,11 +1,14 @@
 package com.browntowndev.enclave.application.usecase.cac
 
+import com.browntowndev.enclave.application.port.cac.CacWorkingDiffPort
 import com.browntowndev.enclave.core.testing.CacWorkingDiffFixtures
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
 import com.browntowndev.enclave.core.testing.FakeCacWorkingDiffPort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
+import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
+import com.browntowndev.enclave.domain.model.cac.CacWorkingDiff
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffResult
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -70,22 +73,44 @@ class CacWorkingDiffUseCasesTest {
     @Test
     fun `port failures and daemon 409s pass through and are never a clean tree`() =
         runTest {
-            port.failWith = CacConnectionDiagnostic.UNAUTHORIZED
+            port.failure = CacWorkingDiffResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED)
             assertEquals(
                 CacWorkingDiffResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED),
                 fetchSession(CacWorkingDiffFixtures.CLEAN_SESSION_ID),
             )
-            port.failWith = null
-            port.workspaceUnavailable = true
+            port.failure = CacWorkingDiffResult.WorkspaceUnavailable
             assertEquals(
                 CacWorkingDiffResult.WorkspaceUnavailable,
                 fetchSession(CacWorkingDiffFixtures.CLEAN_SESSION_ID),
             )
-            port.workspaceUnavailable = false
-            port.noGitBaseline = true
+            port.failure = CacWorkingDiffResult.NoGitBaseline
             assertEquals(
                 CacWorkingDiffResult.NoGitBaseline,
                 fetchSession(CacWorkingDiffFixtures.CLEAN_SESSION_ID),
+            )
+        }
+
+    @Test
+    fun `session gone is NotFound and a thrown invariant is Failure`() =
+        runTest {
+            val gone =
+                FetchCacWorkingDiffUseCase(
+                    object : CacWorkingDiffPort {
+                        override suspend fun fetchWorkingDiff(sessionId: String): CacWorkingDiffResult<CacWorkingDiff> =
+                            throw CacRemoteException.SessionGone(sessionId)
+                    },
+                )
+            assertEquals(CacWorkingDiffResult.NotFound, gone(CacWorkingDiffFixtures.SESSION_ID))
+            val malformed =
+                FetchCacWorkingDiffUseCase(
+                    object : CacWorkingDiffPort {
+                        override suspend fun fetchWorkingDiff(sessionId: String): CacWorkingDiffResult<CacWorkingDiff> =
+                            throw IllegalArgumentException("clean mismatch")
+                    },
+                )
+            assertEquals(
+                CacWorkingDiffResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO),
+                malformed(CacWorkingDiffFixtures.SESSION_ID),
             )
         }
 }

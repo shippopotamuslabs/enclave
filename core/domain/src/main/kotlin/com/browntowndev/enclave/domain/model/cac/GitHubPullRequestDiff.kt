@@ -10,22 +10,26 @@ data class GitHubPullRequestFile(
     val previousPath: String? = null,
 )
 
-enum class GitHubDiffLineKind { CONTEXT, ADDED, REMOVED }
+enum class DiffLineKind { CONTEXT, ADDED, REMOVED }
 
-data class GitHubDiffLine(
-    val kind: GitHubDiffLineKind,
+data class DiffLine(
+    val kind: DiffLineKind,
     val text: String,
     val oldLineNumber: Int? = null,
     val newLineNumber: Int? = null,
 )
 
-data class GitHubDiffHunk(
+data class DiffHunk(
     val header: String,
-    val lines: List<GitHubDiffLine>,
+    val lines: List<DiffLine>,
 )
+
+typealias GitHubDiffLineKind = DiffLineKind
+typealias GitHubDiffLine = DiffLine
+typealias GitHubDiffHunk = DiffHunk
 
 data class GitHubFileDiff(
     val path: String,
-    val hunks: List<GitHubDiffHunk>,
+    val hunks: List<DiffHunk>,
     val truncated: Boolean,
 )

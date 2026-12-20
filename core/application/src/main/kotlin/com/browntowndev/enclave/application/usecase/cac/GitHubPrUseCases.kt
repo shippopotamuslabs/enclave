@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.application.usecase.cac
 
 import com.browntowndev.enclave.application.port.cac.GitHubPrPort
-import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.GitHubFileDiff
 import com.browntowndev.enclave.domain.model.cac.GitHubPrResult
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequest
@@ -10,7 +9,6 @@ import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestReviewSnapshot
 import com.browntowndev.enclave.domain.model.cac.isValidGitHubHeadBranch
 import com.browntowndev.enclave.domain.model.cac.isValidGitHubRepoSlug
 import com.browntowndev.enclave.domain.model.cac.toConnectionDiagnostic
-import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
 /** Session-linked PR fetch (ENC-1067). Blank session id is [GitHubPrResult.InvalidInput]. */
@@ -92,10 +90,4 @@ class MergeGitHubPullRequestUseCase
     }
 
 private suspend fun <T> runGitHubPr(block: suspend () -> GitHubPrResult<T>): GitHubPrResult<T> =
-    try {
-        block()
-    } catch (error: CancellationException) {
-        throw error
-    } catch (error: CacRemoteException) {
-        GitHubPrResult.Failure(error.toConnectionDiagnostic())
-    }
+    runCac(block) { error -> GitHubPrResult.Failure(error.toConnectionDiagnostic()) }

@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.domain.model.cac
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -27,7 +28,6 @@ class CacWorkingDiffTest {
                 baseRef = "aaa",
                 baseSha = "aaa",
                 headSha = "aaa",
-                clean = true,
                 truncated = false,
                 fileMaxBytes = 65536,
                 totalMaxBytes = 524288,
@@ -35,30 +35,28 @@ class CacWorkingDiffTest {
             )
         assertTrue(clean.clean)
         assertEquals(emptyList<CacWorkingDiffFile>(), clean.files)
-    }
-
-    @Test
-    fun `inconsistent clean or truncated flags are rejected`() {
-        assertThrows(IllegalArgumentException::class.java) {
+        val dirty =
             CacWorkingDiff(
                 sessionId = "session-1",
                 baseRef = "aaa",
                 baseSha = "aaa",
                 headSha = "bbb",
-                clean = true,
                 truncated = false,
                 fileMaxBytes = 65536,
                 totalMaxBytes = 524288,
                 files = listOf(dirtyFile),
             )
-        }
+        assertFalse(dirty.clean)
+    }
+
+    @Test
+    fun `a clean tree cannot be truncated and session id must be present`() {
         assertThrows(IllegalArgumentException::class.java) {
             CacWorkingDiff(
                 sessionId = "session-1",
                 baseRef = "aaa",
                 baseSha = "aaa",
                 headSha = "aaa",
-                clean = true,
                 truncated = true,
                 fileMaxBytes = 65536,
                 totalMaxBytes = 524288,
@@ -71,7 +69,6 @@ class CacWorkingDiffTest {
                 baseRef = "aaa",
                 baseSha = "aaa",
                 headSha = "aaa",
-                clean = true,
                 truncated = false,
                 fileMaxBytes = 65536,
                 totalMaxBytes = 524288,

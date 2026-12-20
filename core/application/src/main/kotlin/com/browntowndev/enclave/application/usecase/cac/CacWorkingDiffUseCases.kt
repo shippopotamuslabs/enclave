@@ -2,11 +2,11 @@ package com.browntowndev.enclave.application.usecase.cac
 
 import com.browntowndev.enclave.application.port.cac.CacChatBindingStorePort
 import com.browntowndev.enclave.application.port.cac.CacWorkingDiffPort
+import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiff
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffResult
 import com.browntowndev.enclave.domain.model.cac.toConnectionDiagnostic
-import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
 /** Session working-diff fetch (ENC-1070). Blank session id is [CacWorkingDiffResult.InvalidInput]. */
@@ -46,9 +46,14 @@ class FetchChatWorkingDiffUseCase
 
 private suspend fun <T> runWorkingDiff(block: suspend () -> CacWorkingDiffResult<T>): CacWorkingDiffResult<T> =
     try {
-        block()
-    } catch (error: CancellationException) {
-        throw error
-    } catch (error: CacRemoteException) {
-        CacWorkingDiffResult.Failure(error.toConnectionDiagnostic())
+        runCac(block) { error ->
+            when (error) {
+                is CacRemoteException.SessionGone -> CacWorkingDiffResult.NotFound
+                is CacRemoteException.DaemonError ->
+                    CacWorkingDiffResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
+                else -> CacWorkingDiffResult.Failure(error.toConnectionDiagnostic())
+            }
+        }
+    } catch (_: IllegalArgumentException) {
+        CacWorkingDiffResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
     }

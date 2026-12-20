@@ -3,9 +3,9 @@ package com.browntowndev.enclave.core.testing
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiff
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffFile
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffFileStatus
-import com.browntowndev.enclave.domain.model.cac.GitHubDiffHunk
-import com.browntowndev.enclave.domain.model.cac.GitHubDiffLine
-import com.browntowndev.enclave.domain.model.cac.GitHubDiffLineKind
+import com.browntowndev.enclave.domain.model.cac.DiffHunk
+import com.browntowndev.enclave.domain.model.cac.DiffLine
+import com.browntowndev.enclave.domain.model.cac.DiffLineKind
 
 /** Deterministic CAC working-diff fixtures for ENC-1070 fakes, tests, and UI. */
 object CacWorkingDiffFixtures {
@@ -39,12 +39,12 @@ object CacWorkingDiffFixtures {
                 """.trimIndent(),
             hunks =
                 listOf(
-                    GitHubDiffHunk(
+                    DiffHunk(
                         "@@ -1,3 +1,3 @@",
                         listOf(
-                            GitHubDiffLine(GitHubDiffLineKind.CONTEXT, "# Enclave", 1, 1),
-                            GitHubDiffLine(GitHubDiffLineKind.REMOVED, "old line", oldLineNumber = 2),
-                            GitHubDiffLine(GitHubDiffLineKind.ADDED, "new line", newLineNumber = 2),
+                            DiffLine(DiffLineKind.CONTEXT, "# Enclave", 1, 1),
+                            DiffLine(DiffLineKind.REMOVED, "old line", oldLineNumber = 2),
+                            DiffLine(DiffLineKind.ADDED, "new line", newLineNumber = 2),
                         ),
                     ),
                 ),
@@ -70,11 +70,11 @@ object CacWorkingDiffFixtures {
                 """.trimIndent(),
             hunks =
                 listOf(
-                    GitHubDiffHunk(
+                    DiffHunk(
                         "@@ -0,0 +1,2 @@",
                         listOf(
-                            GitHubDiffLine(GitHubDiffLineKind.ADDED, "package cac", newLineNumber = 1),
-                            GitHubDiffLine(GitHubDiffLineKind.ADDED, "data class CacWorkingDiff", newLineNumber = 2),
+                            DiffLine(DiffLineKind.ADDED, "package cac", newLineNumber = 1),
+                            DiffLine(DiffLineKind.ADDED, "data class CacWorkingDiff", newLineNumber = 2),
                         ),
                     ),
                 ),
@@ -94,7 +94,6 @@ object CacWorkingDiffFixtures {
             baseRef = BASE_SHA,
             baseSha = BASE_SHA,
             headSha = HEAD_SHA,
-            clean = false,
             truncated = false,
             fileMaxBytes = FILE_MAX_BYTES,
             totalMaxBytes = TOTAL_MAX_BYTES,
@@ -107,7 +106,6 @@ object CacWorkingDiffFixtures {
             baseRef = BASE_SHA,
             baseSha = BASE_SHA,
             headSha = BASE_SHA,
-            clean = true,
             truncated = false,
             fileMaxBytes = FILE_MAX_BYTES,
             totalMaxBytes = TOTAL_MAX_BYTES,
@@ -120,7 +118,6 @@ object CacWorkingDiffFixtures {
             baseRef = BASE_SHA,
             baseSha = BASE_SHA,
             headSha = HEAD_SHA,
-            clean = false,
             truncated = true,
             fileMaxBytes = FILE_MAX_BYTES,
             totalMaxBytes = TOTAL_MAX_BYTES,

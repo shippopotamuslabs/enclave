@@ -16,7 +16,7 @@ data class CacWorkingDiffFile(
     val deletions: Int,
     val binary: Boolean,
     val unifiedDiff: String,
-    val hunks: List<GitHubDiffHunk>,
+    val hunks: List<DiffHunk>,
     val truncated: Boolean,
 )
 
@@ -30,15 +30,15 @@ data class CacWorkingDiff(
     val baseRef: String,
     val baseSha: String,
     val headSha: String,
-    val clean: Boolean,
     val truncated: Boolean,
     val fileMaxBytes: Int,
     val totalMaxBytes: Int,
     val files: List<CacWorkingDiffFile>,
 ) {
+    val clean: Boolean get() = files.isEmpty()
+
     init {
         require(sessionId.isNotBlank()) { "sessionId must be non-blank" }
-        require(clean == files.isEmpty()) { "clean is true only when files is empty" }
         require(!clean || !truncated) { "a clean tree cannot be truncated" }
     }
 }
