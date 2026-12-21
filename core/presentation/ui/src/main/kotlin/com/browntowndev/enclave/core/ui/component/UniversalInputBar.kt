@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,7 +32,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,6 +71,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -203,7 +202,10 @@ fun UniversalInputBar(
                                 }
                             }.padding(start = 16.dp, end = 16.dp),
                 ) {
-                    // TOP CONTENT (Pinned attachments + Scrollable input)
+                    // TOP CONTENT (Pinned attachments + Scrollable input). The
+                    // fill-vs-wrap choice is deferred to the Layout phase
+                    // (ENC-1104) so expandFraction ticks relayout this subtree
+                    // instead of recomposing it.
                     Column(
                         modifier =
                             Modifier
@@ -211,7 +213,7 @@ fun UniversalInputBar(
                                 .padding(
                                     top = InputBarLayoutMetrics.topPadding,
                                     bottom = InputBarLayoutMetrics.bottomRowReserve,
-                                ).then(if (isExpanded || expandFraction > 0f) Modifier.fillMaxHeight() else Modifier.wrapContentHeight()),
+                                ).inputBarExpandHeight(isExpandedTarget = isExpanded) { expandFraction },
                         verticalArrangement = Arrangement.Top,
                     ) {
                         // 1. Pinned Attachment Row. No attachment content means an
@@ -300,6 +302,43 @@ fun UniversalInputBar(
         }
     }
 }
+
+/**
+ * Layout-phase equivalent of the former Composition-phase choice between
+ * `Modifier.fillMaxHeight()` and `Modifier.wrapContentHeight()` (ENC-1104).
+ * The fraction lambda is read inside [layout], so expand animation ticks
+ * invalidate layout for this subtree instead of recomposing it. The
+ * measured constraints match the replaced modifiers exactly: fill raises
+ * minHeight to the bounded maxHeight and is a no-op when unbounded; wrap
+ * clears minHeight, then reports the child height coerced into the
+ * incoming bounds with the child centered vertically, as
+ * `wrapContentHeight()` does.
+ */
+private fun Modifier.inputBarExpandHeight(
+    isExpandedTarget: Boolean,
+    expandFraction: () -> Float,
+): Modifier =
+    layout { measurable, constraints ->
+        if (isExpandedTarget || expandFraction() > 0f) {
+            val targetConstraints =
+                if (constraints.maxHeight != Constraints.Infinity) {
+                    constraints.copy(minHeight = constraints.maxHeight)
+                } else {
+                    constraints
+                }
+            val placeable = measurable.measure(targetConstraints)
+            layout(placeable.width, placeable.height) {
+                placeable.placeRelative(0, 0)
+            }
+        } else {
+            val placeable = measurable.measure(constraints.copy(minHeight = 0))
+            val wrapperHeight =
+                placeable.height.coerceIn(constraints.minHeight, constraints.maxHeight)
+            layout(placeable.width, wrapperHeight) {
+                placeable.placeRelative(0, (wrapperHeight - placeable.height) / 2)
+            }
+        }
+    }
 
 /**
  * Semantic tint role for [StandardTrailingAction] — the ENC-976 all-naked
