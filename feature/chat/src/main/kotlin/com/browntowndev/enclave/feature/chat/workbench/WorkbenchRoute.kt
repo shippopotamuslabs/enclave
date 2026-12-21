@@ -1,10 +1,16 @@
 package com.browntowndev.enclave.feature.chat.workbench
 
 import android.content.res.Resources
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
@@ -12,10 +18,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.cac.CacComputeOptionUi
@@ -38,6 +47,9 @@ import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerCopy
 import com.browntowndev.enclave.core.ui.cac.openGitHubUrl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
+import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.chat.CacAccessGate
@@ -117,6 +129,9 @@ fun WorkbenchRoute(
                     onSave = viewModel::onSave,
                 ),
             onApprove = viewModel::onApprove,
+            onPublish = viewModel::onPublish,
+            onSubmitLocalDraft = viewModel::onSubmitLocalDraft,
+            onEnvironmentSelected = viewModel::openReview,
         )
     }
 }
@@ -130,6 +145,9 @@ fun WorkbenchScreen(
     onManualConfigure: () -> Unit,
     formActions: CacEnvironmentSetupFormActions,
     onApprove: () -> Unit,
+    onPublish: () -> Unit = {},
+    onSubmitLocalDraft: () -> Unit = {},
+    onEnvironmentSelected: (String) -> Unit = {},
 ) {
     val resources = LocalResources.current
     Scaffold(
@@ -156,6 +174,11 @@ fun WorkbenchScreen(
                         selectedRepository = step.selectedRepository.orEmpty(),
                         actions = repoPickerActions,
                         copy = WorkbenchRepoPickerCopy(),
+                    )
+                    WorkbenchEnvironmentListSection(
+                        state = step.environments,
+                        onRetry = repoPickerActions.onRetry,
+                        onEnvironmentSelected = onEnvironmentSelected,
                     )
                     CacWorkbenchActionsCard(
                         state = CacWorkbenchActionsUiState(selectedRepository = step.selectedRepository),
@@ -210,9 +233,20 @@ fun WorkbenchScreen(
                                 status = review.status,
                                 isApproving = review.isApproving,
                                 errorMessage = step.message?.let { resources.WorkbenchMessageText(it) },
+                                scriptRevision = review.scriptRevision,
+                                version = review.version,
+                                checkpointRef = review.checkpointRef,
+                                publishError = review.publishError,
+                                isPublishing = review.isPublishing,
+                                isSubmittingDraft = review.isSubmittingDraft,
                             ),
                         copy = WorkbenchReviewCopy(),
-                        actions = CacEnvironmentReviewActions(onApprove = onApprove),
+                        actions =
+                            CacEnvironmentReviewActions(
+                                onApprove = onApprove,
+                                onPublish = onPublish,
+                                onSubmitLocalDraft = onSubmitLocalDraft,
+                            ),
                     )
                 }
                 is WorkbenchStepUi.ReviewFailed -> {
@@ -227,6 +261,133 @@ fun WorkbenchScreen(
     }
 }
 
+@Composable
+private fun WorkbenchEnvironmentListSection(
+    state: WorkbenchEnvironmentListUiState,
+    onRetry: () -> Unit,
+    onEnvironmentSelected: (String) -> Unit,
+) {
+    val resources = LocalResources.current
+    EnclavePanel(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(ShippopotamusSpacing.s16)) {
+            Text(
+                text = stringResource(R.string.workbench_env_list_title),
+                style = EnclaveThemeAccessor.spec.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = EnclaveThemeAccessor.colors.textPrimary,
+            )
+            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
+            when (state) {
+                WorkbenchEnvironmentListUiState.Loading -> {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        EnclaveCircularProgressIndicator(modifier = Modifier.size(16.dp))
+                        Text(
+                            text = stringResource(R.string.workbench_env_list_loading),
+                            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                            color = EnclaveThemeAccessor.colors.textMuted,
+                        )
+                    }
+                }
+                is WorkbenchEnvironmentListUiState.Failed -> {
+                    Text(
+                        text = stringResource(R.string.workbench_env_list_failed),
+                        style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                        color = EnclaveThemeAccessor.colors.error,
+                    )
+                    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
+                    EnclaveTextButton(
+                        text = stringResource(R.string.workbench_env_list_retry),
+                        onClick = onRetry,
+                    )
+                }
+                is WorkbenchEnvironmentListUiState.Ready -> {
+                    if (state.rows.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.workbench_env_list_empty),
+                            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                            color = EnclaveThemeAccessor.colors.textMuted,
+                        )
+                    } else {
+                        state.rows.forEach { row ->
+                            WorkbenchEnvironmentRow(
+                                row = row,
+                                statusText = resources.WorkbenchStatusText(row.status),
+                                onClick = { onEnvironmentSelected(row.name) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkbenchEnvironmentRow(
+    row: WorkbenchEnvironmentRowUi,
+    statusText: String,
+    onClick: () -> Unit,
+) {
+    val resources = LocalResources.current
+    val details =
+        buildList {
+            if (row.isLocalDraft) {
+                add(resources.getString(R.string.workbench_env_list_local_draft))
+            }
+            if (row.version != null && row.version > 0) {
+                add(resources.getString(R.string.workbench_env_version, row.version))
+            }
+            if (!row.checkpointRef.isNullOrBlank()) {
+                val ref = row.checkpointRef
+                add(if (ref.length > 12) "${ref.take(12)}…" else ref)
+            }
+        }
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(vertical = ShippopotamusSpacing.s8),
+    ) {
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = row.name,
+                modifier = Modifier.weight(1f),
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color = EnclaveThemeAccessor.colors.textPrimary,
+            )
+            Text(
+                text = statusText,
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color = EnclaveThemeAccessor.colors.textMuted,
+            )
+        }
+        Text(
+            text = row.repoSlug,
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.textMuted,
+        )
+        if (details.isNotEmpty()) {
+            Text(
+                text = details.joinToString(" · "),
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.textMuted,
+            )
+        }
+        if (!row.publishError.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s4))
+            Text(
+                text = row.publishError,
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.error,
+            )
+        }
+    }
+}
+
 /** Resolves a [WorkbenchMessageUi] to its string resource (ENC-814). */
 fun Resources.WorkbenchMessageText(message: WorkbenchMessageUi): String =
     getString(
@@ -235,7 +396,21 @@ fun Resources.WorkbenchMessageText(message: WorkbenchMessageUi): String =
             WorkbenchMessageUi.ReviewLoadFailed -> R.string.workbench_review_load_failed
             WorkbenchMessageUi.ReviewNotFound -> R.string.workbench_review_not_found
             WorkbenchMessageUi.ApproveFailed -> R.string.workbench_approve_failed
+            WorkbenchMessageUi.PublishFailed -> R.string.workbench_publish_failed
             WorkbenchMessageUi.RevisionChanged -> R.string.workbench_revision_changed
+        },
+    )
+
+/** Resolves a review status to its label resource (ENC-814, ENC-1132). */
+fun Resources.WorkbenchStatusText(status: CacEnvironmentReviewStatusUi): String =
+    getString(
+        when (status) {
+            CacEnvironmentReviewStatusUi.Draft -> R.string.workbench_status_draft
+            CacEnvironmentReviewStatusUi.PendingApproval -> R.string.workbench_status_pending
+            CacEnvironmentReviewStatusUi.Approved -> R.string.workbench_review_approved
+            CacEnvironmentReviewStatusUi.Publishing -> R.string.workbench_status_publishing
+            CacEnvironmentReviewStatusUi.Published -> R.string.workbench_status_published
+            CacEnvironmentReviewStatusUi.Unknown -> R.string.workbench_status_unknown
         },
     )
 
@@ -303,17 +478,15 @@ private fun WorkbenchReviewCopy(): CacEnvironmentReviewCopy {
         statusLabel = stringResource(R.string.workbench_review_status),
         approveAction = stringResource(R.string.workbench_review_approve),
         approvedAction = stringResource(R.string.workbench_review_approved),
-        statusText = { status ->
-            resources.getString(
-                when (status) {
-                    CacEnvironmentReviewStatusUi.Draft -> R.string.workbench_status_draft
-                    CacEnvironmentReviewStatusUi.PendingApproval -> R.string.workbench_status_pending
-                    CacEnvironmentReviewStatusUi.Approved -> R.string.workbench_review_approved
-                    CacEnvironmentReviewStatusUi.Publishing -> R.string.workbench_status_publishing
-                    CacEnvironmentReviewStatusUi.Published -> R.string.workbench_status_published
-                    CacEnvironmentReviewStatusUi.Unknown -> R.string.workbench_status_unknown
-                },
-            )
-        },
+        statusText = { status -> resources.WorkbenchStatusText(status) },
+        publishAction = stringResource(R.string.workbench_review_publish),
+        retryPublishAction = stringResource(R.string.workbench_review_retry_publish),
+        publishingAction = stringResource(R.string.workbench_review_publishing),
+        publishedAction = stringResource(R.string.workbench_review_published),
+        submitDraftAction = stringResource(R.string.workbench_review_submit_draft),
+        revisionLabel = stringResource(R.string.workbench_review_revision),
+        versionLabel = stringResource(R.string.workbench_review_version),
+        checkpointLabel = stringResource(R.string.workbench_review_checkpoint),
+        publishErrorLabel = stringResource(R.string.workbench_review_publish_error),
     )
 }

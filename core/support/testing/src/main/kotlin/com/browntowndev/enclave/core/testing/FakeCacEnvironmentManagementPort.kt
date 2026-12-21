@@ -19,6 +19,26 @@ class FakeCacEnvironmentManagementPort : CacEnvironmentManagementPort {
 
     fun computeSpecFor(name: String): CacComputeSpec? = computeSpecs[name.trim()]
 
+    /** Seeds a daemon summary or local draft as if already stored (ENC-1132 tests). */
+    fun seedEnvironment(summary: CacEnvironmentApprovalSummary) {
+        environments[summary.name.trim()] = summary
+        if (summary is CacEnvironmentApprovalSummary.LocalDraft) {
+            computeSpecs[summary.name.trim()] = summary.computeSpec
+        }
+    }
+
+    /** Flips a PUBLISHING daemon environment to PUBLISHED with a checkpoint (ENC-1132 tests). */
+    fun markPublished(name: String) {
+        val key = name.trim()
+        val daemon = environments[key] as? CacEnvironmentApprovalSummary.Daemon ?: return
+        environments[key] =
+            daemon.copy(
+                status = CacEnvironmentStatus.PUBLISHED,
+                publishError = null,
+                checkpointRef = daemon.checkpointRef ?: "checkpoint-1",
+            )
+    }
+
     override suspend fun saveEnvironmentDraft(draft: CacEnvironmentDraft): CacEnvironmentApprovalSummary {
         remoteError?.let { throw it }
         val normalized = draft.normalized()

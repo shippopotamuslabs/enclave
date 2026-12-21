@@ -1,16 +1,23 @@
 package com.browntowndev.enclave.feature.chat.workbench
 
 import app.cash.turbine.test
+import com.browntowndev.enclave.application.port.cac.CacEnvironmentManagementPort
 import com.browntowndev.enclave.application.usecase.cac.ApproveCacEnvironmentUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetCacEnvironmentForApprovalUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
+import com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentSummariesUseCase
+import com.browntowndev.enclave.application.usecase.cac.PublishCacEnvironmentUseCase
 import com.browntowndev.enclave.application.usecase.cac.SaveCacEnvironmentDraftUseCase
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.core.testing.FakeCacEnvironmentManagementPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeGitHubConnectionPort
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
+import com.browntowndev.enclave.domain.model.cac.CacEnvironmentDraft
+import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
+import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.core.ui.cac.CacComputeOptionUi
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentFormErrorUi
@@ -24,7 +31,9 @@ import com.browntowndev.enclave.feature.chat.CacAccessUi
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -38,6 +47,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 class WorkbenchViewModelTest {
     private lateinit var gitHubPort: FakeGitHubConnectionPort
     private lateinit var environmentPort: FakeCacEnvironmentManagementPort
+    private lateinit var errorHandler: FakeViewModelErrorHandler
     private lateinit var viewModel: WorkbenchViewModel
 
     @BeforeEach
@@ -51,33 +61,33 @@ class WorkbenchViewModelTest {
                 ),
             )
         environmentPort = FakeCacEnvironmentManagementPort()
-        viewModel =
-            WorkbenchViewModel(
-                getGitHubConnection = GetGitHubConnectionUseCase(gitHubPort),
-                getGitHubConnectUrl = GetGitHubConnectUrlUseCase(gitHubPort),
-                saveEnvironmentDraft = SaveCacEnvironmentDraftUseCase(environmentPort),
-                getEnvironmentForApproval = GetCacEnvironmentForApprovalUseCase(environmentPort),
-                approveEnvironment = ApproveCacEnvironmentUseCase(environmentPort),
-                observeEntitlementState =
-                    ObserveEntitlementStateUseCase(FakeEntitlementPort(EntitlementState.Entitled())),
-            )
+        errorHandler = FakeViewModelErrorHandler()
+        viewModel = buildViewModel()
         viewModel.loadRepositories()
     }
+
+    private fun buildViewModel(
+        port: CacEnvironmentManagementPort = environmentPort,
+        entitlement: EntitlementState = EntitlementState.Entitled(),
+    ): WorkbenchViewModel =
+        WorkbenchViewModel(
+            getGitHubConnection = GetGitHubConnectionUseCase(gitHubPort),
+            getGitHubConnectUrl = GetGitHubConnectUrlUseCase(gitHubPort),
+            saveEnvironmentDraft = SaveCacEnvironmentDraftUseCase(port),
+            getEnvironmentForApproval = GetCacEnvironmentForApprovalUseCase(port),
+            approveEnvironment = ApproveCacEnvironmentUseCase(port),
+            publishEnvironment = PublishCacEnvironmentUseCase(port),
+            listEnvironments = ListCacEnvironmentSummariesUseCase(port),
+            observeEntitlementState = ObserveEntitlementStateUseCase(FakeEntitlementPort(entitlement)),
+            errorHandler = errorHandler,
+        )
 
     private fun TestScope.subscribeUiState() {
         backgroundScope.launch { viewModel.uiState.collect {} }
     }
 
     private fun workbenchViewModel(entitlement: EntitlementState): WorkbenchViewModel =
-        WorkbenchViewModel(
-            getGitHubConnection = GetGitHubConnectionUseCase(gitHubPort),
-            getGitHubConnectUrl = GetGitHubConnectUrlUseCase(gitHubPort),
-            saveEnvironmentDraft = SaveCacEnvironmentDraftUseCase(environmentPort),
-            getEnvironmentForApproval = GetCacEnvironmentForApprovalUseCase(environmentPort),
-            approveEnvironment = ApproveCacEnvironmentUseCase(environmentPort),
-            observeEntitlementState =
-                ObserveEntitlementStateUseCase(FakeEntitlementPort(entitlement)),
-        )
+        buildViewModel(entitlement = entitlement)
 
     @Test
     fun repositories_loadIntoPicker() =
@@ -269,4 +279,422 @@ class WorkbenchViewModelTest {
             assertEquals(GitHubRepoPickerUiState.Loading, setup?.repoPicker)
             assertTrue(setup?.repoPicker !is GitHubRepoPickerUiState.Ready)
         }
+
+    private fun daemonSummary(
+        name: String = "enclave-dev",
+        status: CacEnvironmentStatus = CacEnvironmentStatus.PENDING_APPROVAL,
+        publishError: String? = null,
+        version: Int = 2,
+        checkpointRef: String? = null,
+        revisionToken: String = "tok-seed",
+    ): CacEnvironmentApprovalSummary.Daemon =
+        CacEnvironmentApprovalSummary.Daemon(
+            name = name,
+            repoSlug = "octocat/enclave",
+            setupScript = "./scripts/setup.sh",
+            status = status,
+            scriptHash = "hash-$name",
+            revisionToken = revisionToken,
+            scriptRevision = 1,
+            version = version,
+            checkpointRef = checkpointRef,
+            publishError = publishError,
+        )
+
+    private fun review(): WorkbenchReviewUi? = (viewModel.uiState.value.step as? WorkbenchStepUi.Review)?.review
+
+    private fun setupRows(): List<WorkbenchEnvironmentRowUi>? =
+        ((viewModel.uiState.value.step as? WorkbenchStepUi.Setup)?.environments
+            as? WorkbenchEnvironmentListUiState.Ready)?.rows
+
+    @Test
+    fun loadRepositories_populatesEnvironmentRows() =
+        runTest {
+            subscribeUiState()
+            advanceUntilIdle()
+            environmentPort.seedEnvironment(
+                daemonSummary(version = 3, checkpointRef = "ckpt-3"),
+            )
+            environmentPort.seedEnvironment(
+                CacEnvironmentApprovalSummary.LocalDraft(
+                    name = "local-env",
+                    repoSlug = "octocat/other",
+                    setupScript = "./local.sh",
+                    computeSpec = CacComputeSpec.Small,
+                ),
+            )
+            viewModel.loadRepositories()
+            advanceUntilIdle()
+            val setup = viewModel.uiState.value.step as? WorkbenchStepUi.Setup
+            assertEquals(
+                GitHubRepoPickerUiState.Ready(listOf("octocat/enclave", "octocat/other")),
+                setup?.repoPicker,
+            )
+            assertEquals(
+                listOf(
+                    WorkbenchEnvironmentRowUi(
+                        name = "enclave-dev",
+                        repoSlug = "octocat/enclave",
+                        status = CacEnvironmentReviewStatusUi.PendingApproval,
+                        version = 3,
+                        checkpointRef = "ckpt-3",
+                    ),
+                    WorkbenchEnvironmentRowUi(
+                        name = "local-env",
+                        repoSlug = "octocat/other",
+                        status = CacEnvironmentReviewStatusUi.Draft,
+                        isLocalDraft = true,
+                    ),
+                ),
+                setupRows(),
+            )
+        }
+
+    @Test
+    fun loadRepositories_environmentFailure_keepsRepoPickerAndReports() =
+        runTest {
+            subscribeUiState()
+            advanceUntilIdle()
+            environmentPort.remoteError = CacRemoteException.Unreachable()
+            viewModel.loadRepositories()
+            advanceUntilIdle()
+            environmentPort.remoteError = null
+            val setup = viewModel.uiState.value.step as? WorkbenchStepUi.Setup
+            assertEquals(
+                GitHubRepoPickerUiState.Ready(listOf("octocat/enclave", "octocat/other")),
+                setup?.repoPicker,
+            )
+            assertTrue(setup?.environments is WorkbenchEnvironmentListUiState.Failed)
+            assertTrue(WORKBENCH_ENVIRONMENTS_LOAD_OPERATION in errorHandler.handledOperationNames)
+        }
+
+    @Test
+    fun publish_fromApproved_movesToPublishing() =
+        runTest {
+            subscribeUiState()
+            advanceUntilIdle()
+            arrangeSavedDraft()
+            advanceUntilIdle()
+            viewModel.onPublish()
+            advanceUntilIdle()
+            assertEquals(CacEnvironmentReviewStatusUi.PendingApproval, review()?.status)
+            viewModel.onApprove()
+            advanceUntilIdle()
+            assertEquals(CacEnvironmentReviewStatusUi.Approved, review()?.status)
+            viewModel.onPublish()
+            runCurrent()
+            assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
+            assertFalse(review()?.isPublishing ?: true)
+            assertEquals(null, review()?.publishError)
+            assertEquals(
+                CacEnvironmentStatus.PUBLISHING,
+                environmentPort.getEnvironmentForApproval("enclave-dev")?.status,
+            )
+            environmentPort.markPublished("enclave-dev")
+            advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS + 1)
+            runCurrent()
+            assertEquals(CacEnvironmentReviewStatusUi.Published, review()?.status)
+        }
+
+    @Test
+    fun publish_withPublishError_retriesAndClearsError() =
+        runTest {
+            subscribeUiState()
+            advanceUntilIdle()
+            environmentPort.seedEnvironment(
+                daemonSummary(status = CacEnvironmentStatus.APPROVED, publishError = "daemon blew up"),
+            )
+            viewModel.openReview("enclave-dev")
+            advanceUntilIdle()
+            assertEquals(CacEnvironmentReviewStatusUi.Approved, review()?.status)
+            assertEquals("daemon blew up", review()?.publishError)
+            assertEquals(2, review()?.version)
+            viewModel.onPublish()
+            runCurrent()
+            assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
+            assertEquals(null, review()?.publishError)
+            environmentPort.markPublished("enclave-dev")
+            advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS + 1)
+            runCurrent()
+            assertEquals(CacEnvironmentReviewStatusUi.Published, review()?.status)
+            assertEquals("checkpoint-1", review()?.checkpointRef)
+        }
+
+    @Test
+    fun submitLocalDraft_localDraftReview_savesToPendingApproval() =
+        runTest {
+            subscribeUiState()
+            advanceUntilIdle()
+            environmentPort.seedEnvironment(
+                CacEnvironmentApprovalSummary.LocalDraft(
+                    name = "local-env",
+                    repoSlug = "octocat/enclave",
+                    setupScript = "./scripts/setup.sh",
+                    computeSpec = CacComputeSpec.Medium,
+                ),
+            )
+            viewModel.openReview("local-env")
+            advanceUntilIdle()
+            assertEquals(CacEnvironmentReviewStatusUi.Draft, review()?.status)
+            assertEquals(CacComputeOptionUi.Medium, review()?.computeOption)
+            viewModel.onSubmitLocalDraft()
+            advanceUntilIdle()
+            assertEquals(CacEnvironmentReviewStatusUi.PendingApproval, review()?.status)
+            assertEquals(null, review()?.computeOption)
+            assertEquals(64, review()?.scriptHash?.length)
+            assertEquals(CacComputeSpec.Medium, environmentPort.computeSpecFor("local-env"))
+            viewModel.onApprove()
+            advanceUntilIdle()
+            assertEquals(CacEnvironmentReviewStatusUi.Approved, review()?.status)
+        }
+
+    @Test
+    fun publish_fromPendingApprovalWithPublishError_isNoOp() =
+        runTest {
+            subscribeUiState()
+            advanceUntilIdle()
+            environmentPort.seedEnvironment(
+                daemonSummary(status = CacEnvironmentStatus.PENDING_APPROVAL, publishError = "daemon blew up"),
+            )
+            viewModel.openReview("enclave-dev")
+            advanceUntilIdle()
+            assertEquals(CacEnvironmentReviewStatusUi.PendingApproval, review()?.status)
+            assertEquals("daemon blew up", review()?.publishError)
+            val before = review()
+            viewModel.onPublish()
+            advanceUntilIdle()
+            assertEquals(before, review())
+            assertEquals(CacEnvironmentReviewStatusUi.PendingApproval, review()?.status)
+            assertEquals("daemon blew up", review()?.publishError)
+        }
+
+    @Test
+    fun polling_publishingToPublished_updatesReviewRowsAndStops() =
+        runTest {
+            subscribeUiState()
+            advanceUntilIdle()
+            environmentPort.seedEnvironment(daemonSummary(status = CacEnvironmentStatus.PUBLISHING))
+            viewModel.openReview("enclave-dev")
+            runCurrent()
+            assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
+            advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS + 1)
+            runCurrent()
+            assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
+            environmentPort.markPublished("enclave-dev")
+            advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS + 1)
+            runCurrent()
+            assertEquals(CacEnvironmentReviewStatusUi.Published, review()?.status)
+            assertEquals("checkpoint-1", review()?.checkpointRef)
+            assertEquals(2, review()?.version)
+            advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS * 3)
+            runCurrent()
+            assertEquals(CacEnvironmentReviewStatusUi.Published, review()?.status)
+            assertEquals("checkpoint-1", review()?.checkpointRef)
+            assertEquals(2, review()?.version)
+            viewModel.onBackToSetup()
+            advanceUntilIdle()
+            assertEquals(CacEnvironmentReviewStatusUi.Published, setupRows()?.firstOrNull()?.status)
+            assertEquals("checkpoint-1", setupRows()?.firstOrNull()?.checkpointRef)
+        }
+
+    @Test
+    fun polling_onBackToSetup_stopsReviewPolling() =
+        runTest {
+            subscribeUiState()
+            advanceUntilIdle()
+            environmentPort.seedEnvironment(daemonSummary(status = CacEnvironmentStatus.PUBLISHING))
+            viewModel.openReview("enclave-dev")
+            runCurrent()
+            assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
+            advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS + 1)
+            runCurrent()
+            assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
+            viewModel.onBackToSetup()
+            runCurrent()
+            assertTrue(viewModel.uiState.value.step is WorkbenchStepUi.Setup)
+            advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS + 1)
+            runCurrent()
+            assertEquals(CacEnvironmentReviewStatusUi.Publishing, setupRows()?.firstOrNull()?.status)
+            environmentPort.markPublished("enclave-dev")
+            advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS + 1)
+            runCurrent()
+            assertEquals(CacEnvironmentReviewStatusUi.Published, setupRows()?.firstOrNull()?.status)
+            assertEquals("checkpoint-1", setupRows()?.firstOrNull()?.checkpointRef)
+            advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS * 2 + 1)
+            runCurrent()
+            assertTrue(viewModel.uiState.value.step is WorkbenchStepUi.Setup)
+            assertEquals(CacEnvironmentReviewStatusUi.Published, setupRows()?.firstOrNull()?.status)
+            assertEquals("checkpoint-1", setupRows()?.firstOrNull()?.checkpointRef)
+        }
+
+    @Test
+    fun polling_notFound_movesToReviewFailedAndStops() =
+        runTest {
+            val disappearingPort = DisappearingEnvironmentPort(environmentPort)
+            viewModel = buildViewModel(port = disappearingPort)
+            subscribeUiState()
+            advanceUntilIdle()
+            environmentPort.seedEnvironment(daemonSummary(status = CacEnvironmentStatus.PUBLISHING))
+            viewModel.openReview("enclave-dev")
+            runCurrent()
+            assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
+            disappearingPort.disappear = true
+            advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS + 1)
+            runCurrent()
+            val failedStep = viewModel.uiState.value.step as? WorkbenchStepUi.ReviewFailed
+            assertTrue(failedStep != null)
+            assertEquals(WorkbenchMessageUi.ReviewNotFound, failedStep!!.message)
+            advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS * 2 + 1)
+            runCurrent()
+            val stillFailed = viewModel.uiState.value.step as? WorkbenchStepUi.ReviewFailed
+            assertEquals(WorkbenchMessageUi.ReviewNotFound, stillFailed?.message)
+        }
+
+    @Test
+    fun polling_repeatedRemoteFailures_stopsAfterCapAndReportsOnce() =
+        runTest {
+            subscribeUiState()
+            advanceUntilIdle()
+            environmentPort.seedEnvironment(daemonSummary(status = CacEnvironmentStatus.PUBLISHING))
+            viewModel.openReview("enclave-dev")
+            runCurrent()
+            assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
+            environmentPort.remoteError = CacRemoteException.Unreachable()
+            repeat(WORKBENCH_POLL_MAX_CONSECUTIVE_FAILURES) {
+                advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS + 1)
+                runCurrent()
+            }
+            assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
+            assertEquals(
+                1,
+                errorHandler.handledRequests.count { it.operationName == WORKBENCH_POLL_OPERATION },
+            )
+            assertEquals(1, errorHandler.handledRequests.size)
+            advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS * 3 + 1)
+            runCurrent()
+            environmentPort.remoteError = null
+            assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
+            assertEquals(1, errorHandler.handledRequests.size)
+        }
+
+    @Test
+    fun submitLocalDraft_blankDaemonToken_proceedsToComputeCheck() =
+        runTest {
+            subscribeUiState()
+            advanceUntilIdle()
+            environmentPort.seedEnvironment(
+                daemonSummary(status = CacEnvironmentStatus.DRAFT, revisionToken = "   "),
+            )
+            viewModel.openReview("enclave-dev")
+            advanceUntilIdle()
+            assertEquals(CacEnvironmentReviewStatusUi.Draft, review()?.status)
+            viewModel.onSubmitLocalDraft()
+            advanceUntilIdle()
+            val step = viewModel.uiState.value.step as? WorkbenchStepUi.Review
+            assertEquals(CacEnvironmentReviewStatusUi.Draft, step?.review?.status)
+            assertFalse(step?.review?.isSubmittingDraft ?: true)
+            assertEquals(WorkbenchMessageUi.SaveFailed, step?.message)
+        }
+
+    @Test
+    fun publish_remoteFailure_keepsReviewAndReports() =
+        runTest {
+            subscribeUiState()
+            advanceUntilIdle()
+            arrangeSavedDraft()
+            advanceUntilIdle()
+            viewModel.onApprove()
+            advanceUntilIdle()
+            assertEquals(CacEnvironmentReviewStatusUi.Approved, review()?.status)
+            environmentPort.remoteError = CacRemoteException.Unreachable()
+            viewModel.onPublish()
+            advanceUntilIdle()
+            environmentPort.remoteError = null
+            val step = viewModel.uiState.value.step as? WorkbenchStepUi.Review
+            assertEquals(CacEnvironmentReviewStatusUi.Approved, step?.review?.status)
+            assertFalse(step?.review?.isPublishing ?: true)
+            assertEquals(WorkbenchMessageUi.PublishFailed, step?.message)
+            assertTrue(WORKBENCH_PUBLISH_OPERATION in errorHandler.handledOperationNames)
+        }
+
+    @Test
+    fun approveAndPublish_blankReturnedFields_preserveReviewValues() =
+        runTest {
+            viewModel = buildViewModel(port = BlankTransitionPort(environmentPort))
+            subscribeUiState()
+            advanceUntilIdle()
+            viewModel.loadRepositories()
+            advanceUntilIdle()
+            arrangeSavedDraft()
+            advanceUntilIdle()
+            assertEquals("octocat/enclave", review()?.repoSlug)
+            viewModel.onApprove()
+            advanceUntilIdle()
+            assertEquals(CacEnvironmentReviewStatusUi.Approved, review()?.status)
+            assertEquals("octocat/enclave", review()?.repoSlug)
+            assertEquals("./scripts/setup.sh", review()?.setupScript)
+            viewModel.onPublish()
+            runCurrent()
+            assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
+            assertEquals("octocat/enclave", review()?.repoSlug)
+            assertEquals("./scripts/setup.sh", review()?.setupScript)
+            environmentPort.markPublished("enclave-dev")
+            advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS + 1)
+            runCurrent()
+            assertEquals(CacEnvironmentReviewStatusUi.Published, review()?.status)
+            assertEquals("octocat/enclave", review()?.repoSlug)
+            assertEquals("./scripts/setup.sh", review()?.setupScript)
+        }
+}
+
+/** Delegating port that blanks repo/script on approve/publish results (ENC-1132). */
+private class BlankTransitionPort(
+    private val delegate: FakeCacEnvironmentManagementPort,
+) : CacEnvironmentManagementPort {
+    override suspend fun saveEnvironmentDraft(draft: CacEnvironmentDraft): CacEnvironmentApprovalSummary =
+        delegate.saveEnvironmentDraft(draft)
+
+    override suspend fun getEnvironmentForApproval(name: String): CacEnvironmentApprovalSummary? =
+        delegate.getEnvironmentForApproval(name)
+
+    override suspend fun approveEnvironment(
+        name: String,
+        expectedRevisionToken: String,
+    ): CacEnvironmentApprovalSummary =
+        (delegate.approveEnvironment(name, expectedRevisionToken) as CacEnvironmentApprovalSummary.Daemon)
+            .copy(repoSlug = "", setupScript = "")
+
+    override suspend fun publishEnvironment(
+        name: String,
+        expectedRevisionToken: String,
+    ): CacEnvironmentApprovalSummary =
+        (delegate.publishEnvironment(name, expectedRevisionToken) as CacEnvironmentApprovalSummary.Daemon)
+            .copy(repoSlug = "", setupScript = "")
+
+    override suspend fun listEnvironments(): List<CacEnvironmentApprovalSummary> = delegate.listEnvironments()
+}
+
+/** Delegating port whose environments disappear on demand, for poll NotFound (ENC-1132). */
+private class DisappearingEnvironmentPort(
+    private val delegate: FakeCacEnvironmentManagementPort,
+) : CacEnvironmentManagementPort {
+    var disappear: Boolean = false
+
+    override suspend fun saveEnvironmentDraft(draft: CacEnvironmentDraft): CacEnvironmentApprovalSummary =
+        delegate.saveEnvironmentDraft(draft)
+
+    override suspend fun getEnvironmentForApproval(name: String): CacEnvironmentApprovalSummary? =
+        if (disappear) null else delegate.getEnvironmentForApproval(name)
+
+    override suspend fun approveEnvironment(
+        name: String,
+        expectedRevisionToken: String,
+    ): CacEnvironmentApprovalSummary = delegate.approveEnvironment(name, expectedRevisionToken)
+
+    override suspend fun publishEnvironment(
+        name: String,
+        expectedRevisionToken: String,
+    ): CacEnvironmentApprovalSummary = delegate.publishEnvironment(name, expectedRevisionToken)
+
+    override suspend fun listEnvironments(): List<CacEnvironmentApprovalSummary> = delegate.listEnvironments()
 }
