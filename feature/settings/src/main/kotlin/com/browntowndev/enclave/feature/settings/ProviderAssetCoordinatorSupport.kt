@@ -48,7 +48,7 @@ internal data class ProviderAssetOps<S, A>(
     val labels: ProviderAssetLabels,
 )
 
-/** Shared provider-asset lifecycle (ENC-793 slice 9); behavior pinned by `TtsProvidersCoordinatorTest`. */
+/** Shared provider-asset lifecycle (ENC-793 slices 9-10); pinned by the TTS and LiveVoice coordinator tests. */
 internal class ProviderAssetCoordinatorSupport<S, A>(
     private val apiProviderUseCases: SettingsApiProviderUseCases,
     private val errorHandler: ViewModelErrorHandler,

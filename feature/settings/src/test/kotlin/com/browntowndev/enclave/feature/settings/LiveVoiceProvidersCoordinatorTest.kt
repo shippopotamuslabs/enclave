@@ -174,18 +174,8 @@ class LiveVoiceProvidersCoordinatorTest {
 
             assertEquals(listOf("gemini-live-1", "audio-model"), state.value.discoveredApiModels.map { it.id })
             assertFalse(state.value.isDiscoveringApiModels)
-            assertEquals(
-                listOf(
-                    ApiModelDiscoveryRequest(
-                        provider = ApiProvider.GOOGLE,
-                        currentApiKey = "api-key",
-                        credentialAlias = "alias",
-                        baseUrl = null,
-                        selectedModelId = "custom-model",
-                    ),
-                ),
-                apiProviderUseCases.discoverApiModels.calls,
-            )
+            val request = apiProviderUseCases.discoverApiModels.calls.single()
+            assertEquals(ApiModelDiscoveryRequest(ApiProvider.GOOGLE, "api-key", "alias", null, "custom-model"), request)
         }
 
     @Test
@@ -294,18 +284,10 @@ class LiveVoiceProvidersCoordinatorTest {
         runTest {
             val assignments = FakeSettingsAssignmentUseCases()
             val google = ApiProvider.GOOGLE.toAssignmentUi()
-            val draft =
-                LiveVoiceProviderAssetUi(
-                    displayName = "D",
-                    provider = google,
-                    voiceName = "v",
-                    credentialAlias = "alias1",
-                    useAsDefault = true,
-                )
-            val state =
-                MutableStateFlow(
-                    LiveVoiceProvidersTransientState(assetDraft = draft, selectedReusableApiCredentialAlias = "reuse"),
-                )
+            val draft = LiveVoiceProviderAssetUi(
+                displayName = "D", provider = google, voiceName = "v", credentialAlias = "alias1", useAsDefault = true,
+            )
+            val state = MutableStateFlow(LiveVoiceProvidersTransientState(assetDraft = draft, selectedReusableApiCredentialAlias = "reuse"))
             val currentApiKey = MutableStateFlow("")
             var succeeded = false
 
@@ -325,11 +307,7 @@ class LiveVoiceProvidersCoordinatorTest {
         runTest {
             val google = ApiProvider.GOOGLE.toAssignmentUi()
             val draft = LiveVoiceProviderAssetUi(provider = google, credentialAlias = "alias1")
-            val state =
-                MutableStateFlow(
-                    LiveVoiceProvidersTransientState(assetDraft = draft, selectedReusableApiCredentialAlias = "reuse"),
-                )
-
+            val state = MutableStateFlow(LiveVoiceProvidersTransientState(assetDraft = draft, selectedReusableApiCredentialAlias = "reuse"))
             coordinator.onSaveLiveVoiceProvider(this, state, MutableStateFlow("typed"), FakeSettingsAssignmentUseCases()) {}
             advanceUntilIdle()
 
