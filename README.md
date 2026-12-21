@@ -73,7 +73,7 @@ Long work runs outside the UI. Foreground services carry the chat inference sess
 
 ## What you need to build it
 
-- JDK 17. The build files set a Java 17 toolchain throughout.
+- JDK 21. The build files set a Java 21 toolchain throughout (the Gradle daemon also uses JDK 21; the test JVM launcher stays on JDK 25 per ENC-617).
 - Android SDK with the API 37 platform. The app compiles against SDK 37 and targets SDK 36.
 - The Android NDK version set by `enclave.ndkVersion` in `gradle.properties`. `:llama-android`, `:local-image-gen-android`, the binding scripts, and CI all read that one pin.
 - CMake 3.22.1, installable through the Android SDK manager. The native modules name that version.
