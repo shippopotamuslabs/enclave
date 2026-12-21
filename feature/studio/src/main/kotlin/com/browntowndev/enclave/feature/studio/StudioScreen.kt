@@ -22,7 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -346,7 +346,7 @@ internal fun StudioTopBar(
                             imageVector = Icons.Default.KeyboardArrowDown,
                             contentDescription = "Change media type",
                             tint = EnclaveThemeAccessor.colors.textMuted,
-                            modifier = Modifier.rotate(chevronRotation),
+                            modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
                         )
                     }
                     activeModelDisplayName?.takeIf { it.isNotBlank() }?.let { modelName ->
