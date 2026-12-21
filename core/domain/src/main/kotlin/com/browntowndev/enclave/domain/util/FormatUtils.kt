@@ -6,12 +6,41 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/**
+ * Fixed-decimal formatting (ENC-921): single home for the `Double.format`
+ * and inline `"%.Nf".format(...)` copies.
+ *
+ * Semantics are exactly `Formatter` `%f` (the pre-consolidation copies):
+ * HALF_UP rounding, no thousands grouping, `NaN`/`Infinity` rendered by the
+ * formatter. The `locale` parameter preserves the copies' genuine
+ * divergence rather than silently unifying it: default-locale copies (the
+ * deleted settings `Double.format`, OpenRouter metrics, BYOK tuning
+ * values, live-voice mic level) omit it and read the default locale at
+ * call time; `Locale.US` copies (this file's byte/speed/ETA rendering and
+ * chat telemetry) pass `Locale.US` explicitly.
+ *
+ * The DecimalFormat USD-pricing copy deliberately does not use this
+ * helper: it groups thousands, allows 0-4 variable fraction digits, and
+ * rounds HALF_EVEN. It stays presentation-only in
+ * `ApiModelPricingFormat` (ENC-781).
+ */
+fun Double.formatFixed(
+    digits: Int,
+    locale: Locale = Locale.getDefault(),
+): String = String.format(locale, "%.${digits}f", this)
+
+/** [Double.formatFixed] overload for the Float-valued copies (BYOK tuning, mic level). */
+fun Float.formatFixed(
+    digits: Int,
+    locale: Locale = Locale.getDefault(),
+): String = toDouble().formatFixed(digits, locale)
+
 fun formatBytes(bytes: Long): String =
     when {
         bytes < 1000 -> "$bytes B"
-        bytes < 1000 * 1000 -> String.format(Locale.US, "%.1f KB", bytes / 1000.0)
-        bytes < 1000 * 1000 * 1000 -> String.format(Locale.US, "%.1f MB", bytes / (1000.0 * 1000))
-        else -> String.format(Locale.US, "%.2f GB", bytes / (1000.0 * 1000 * 1000))
+        bytes < 1000 * 1000 -> "${(bytes / 1000.0).formatFixed(1, Locale.US)} KB"
+        bytes < 1000 * 1000 * 1000 -> "${(bytes / (1000.0 * 1000)).formatFixed(1, Locale.US)} MB"
+        else -> "${(bytes / (1000.0 * 1000 * 1000)).formatFixed(2, Locale.US)} GB"
     }
 
 /** Formats a downloaded/total byte pair, e.g. "5.2 MB / 10.5 MB". */
@@ -38,7 +67,7 @@ fun formatTimeOfDay(epochMilli: Long): String =
     )
 
 /** Formats a download speed in MB/s, e.g. "1.5 MB/s". */
-fun formatDownloadSpeed(speedMBps: Double): String = String.format(Locale.US, "%.1f MB/s", speedMBps)
+fun formatDownloadSpeed(speedMBps: Double): String = "${speedMBps.formatFixed(1, Locale.US)} MB/s"
 
 /**
  * Formats an ETA in seconds for download progress.
@@ -54,5 +83,5 @@ fun formatEta(seconds: Long): String =
         seconds < 0 -> "Calculating..."
         seconds < 60 -> "< 1 min"
         seconds < 3600 -> "${seconds / 60} min"
-        else -> String.format(Locale.US, "%.1f hours", seconds / 3600.0)
+        else -> "${(seconds / 3600.0).formatFixed(1, Locale.US)} hours"
     }

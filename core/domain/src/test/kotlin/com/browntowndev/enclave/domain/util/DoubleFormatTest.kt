@@ -61,10 +61,18 @@ class DoubleFormatTest {
     }
 
     @Test
-    fun `formatFixed renders NaN and infinities like Formatter`() {
-        assertEquals("NaN", Double.NaN.formatFixed(2, Locale.US))
-        assertEquals("Infinity", Double.POSITIVE_INFINITY.formatFixed(2, Locale.US))
-        assertEquals("-Infinity", Double.NEGATIVE_INFINITY.formatFixed(1, Locale.US))
+    fun `formatFixed renders NaN and infinities exactly like Formatter`() {
+        // Pin pass-through to Formatter's own rendering (its infinity symbol
+        // is locale data, not something to hard-code here).
+        assertEquals(String.format(Locale.US, "%.2f", Double.NaN), Double.NaN.formatFixed(2, Locale.US))
+        assertEquals(
+            String.format(Locale.US, "%.2f", Double.POSITIVE_INFINITY),
+            Double.POSITIVE_INFINITY.formatFixed(2, Locale.US),
+        )
+        assertEquals(
+            String.format(Locale.US, "%.1f", Double.NEGATIVE_INFINITY),
+            Double.NEGATIVE_INFINITY.formatFixed(1, Locale.US),
+        )
     }
 
     @Test

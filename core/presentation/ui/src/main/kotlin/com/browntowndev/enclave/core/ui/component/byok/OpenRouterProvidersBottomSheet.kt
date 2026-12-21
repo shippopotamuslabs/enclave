@@ -43,6 +43,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.domain.util.formatFixed
 import com.browntowndev.enclave.core.ui.theme.ProviderTier1
 import com.browntowndev.enclave.core.ui.theme.ProviderTier2
 import com.browntowndev.enclave.core.ui.theme.ProviderTier3
@@ -527,7 +528,7 @@ fun OpenRouterEndpointCard(
                 }
             val uptimeValue =
                 if (uptime1d != null) {
-                    "%.1f%%".format(uptime1d)
+                    "${uptime1d.formatFixed(1)}%"
                 } else {
                     "N/A"
                 }
@@ -550,7 +551,7 @@ fun OpenRouterEndpointCard(
                 }
             val latencyValue =
                 if (latency30m != null) {
-                    "%.2fs".format(latency30m)
+                    "${latency30m.formatFixed(2)}s"
                 } else {
                     "N/A"
                 }
@@ -573,7 +574,7 @@ fun OpenRouterEndpointCard(
                 }
             val throughputValue =
                 if (throughput30m != null) {
-                    "%.0f tps".format(throughput30m)
+                    "${throughput30m.formatFixed(0)} tps"
                 } else {
                     "N/A"
                 }
