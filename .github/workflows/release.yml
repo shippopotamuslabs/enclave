@@ -151,7 +151,7 @@ jobs:
           version="$(sed -n 's/^QAIRT_VERSION="\(.*\)"/\1/p' scripts/native-deps-pins.sh)"
           test -n "$version" || { echo "::error::QAIRT_VERSION missing from scripts/native-deps-pins.sh"; exit 1; }
           echo "key=qairt-community-v1-${version}" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .ci-qairt-cache
           key: ${{ steps.qairt-cache-key.outputs.key }}
