@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -238,29 +239,39 @@ private fun AudioVisualizerBackground(
     modifier: Modifier = Modifier,
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "audio_visualizer")
-    val pulse by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = if (isPlaying) 1.2f else 1f,
-        animationSpec =
-            infiniteRepeatable(
-                animation = tween<Float>(1000, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-        label = "pulse",
-    )
+    val pulseState =
+        infiniteTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = if (isPlaying) 1.2f else 1f,
+            animationSpec =
+                infiniteRepeatable(
+                    animation = tween<Float>(1000, easing = LinearEasing),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+            label = "pulse",
+        )
+    val accent = EnclaveThemeAccessor.colors.accent
 
+    // ENC-1107: pulseState is read in the draw phase so the infinite
+    // transition redraws instead of recomposing this composable every
+    // frame. The gradient built here is identical to the previous
+    // composition-phase Brush at every pulse value.
     Box(
         modifier =
-            modifier
-                .background(
-                    Brush.radialGradient(
-                        colors =
-                            listOf(
-                                EnclaveThemeAccessor.colors.accent.copy(alpha = 0.15f * pulse),
-                                Color.Transparent,
+            modifier.drawWithCache {
+                onDrawBehind {
+                    drawRect(
+                        brush =
+                            Brush.radialGradient(
+                                colors =
+                                    listOf(
+                                        accent.copy(alpha = 0.15f * pulseState.value),
+                                        Color.Transparent,
+                                    ),
                             ),
-                    ),
-                ),
+                    )
+                }
+            },
     )
 }
 
