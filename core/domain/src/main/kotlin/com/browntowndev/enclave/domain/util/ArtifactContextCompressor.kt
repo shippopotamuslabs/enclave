@@ -29,18 +29,6 @@ object ArtifactContextCompressor {
         val lastBlockText: String?,
     )
 
-    private sealed interface LoopScan {
-        data object NotFound : LoopScan
-
-        data class Found(
-            val summary: AppendLoopSummary,
-        ) : LoopScan
-
-        data class Malformed(
-            val reason: String,
-        ) : LoopScan
-    }
-
     sealed interface ArtifactCompressionOutcome {
         /** Compression applied (or no artifact loop was present and history is unchanged). */
         data class Success(
@@ -68,9 +56,9 @@ object ArtifactContextCompressor {
      */
     fun compress(history: List<ChatMessage>): ArtifactCompressionOutcome =
         when (val scan = scanForAppendLoop(history)) {
-            LoopScan.NotFound -> ArtifactCompressionOutcome.Success(history)
-            is LoopScan.Malformed -> ArtifactCompressionOutcome.Malformed(scan.reason)
-            is LoopScan.Found -> ArtifactCompressionOutcome.Success(buildCompressedHistory(history, scan.summary))
+            ParseOutcome.NotThisFormat -> ArtifactCompressionOutcome.Success(history)
+            is ParseOutcome.Malformed -> ArtifactCompressionOutcome.Malformed(scan.reason)
+            is ParseOutcome.Parsed -> ArtifactCompressionOutcome.Success(buildCompressedHistory(history, scan.value))
         }
 
     /**
@@ -78,9 +66,9 @@ object ArtifactContextCompressor {
      * tool result. Every matching payload is parsed, so a malformed older payload
      * fails the whole compression; only the most recent match contributes totals.
      */
-    private fun scanForAppendLoop(history: List<ChatMessage>): LoopScan {
+    private fun scanForAppendLoop(history: List<ChatMessage>): ParseOutcome<AppendLoopSummary> {
         var summary: AppendLoopSummary? = null
-        var scan: LoopScan? = null
+        var scan: ParseOutcome.Malformed? = null
         var i = history.lastIndex
         while (i >= 0 && scan == null) {
             val message = history[i]
@@ -88,14 +76,14 @@ object ArtifactContextCompressor {
             if (payload != null) {
                 val totalBlocks = (payload[TOTAL_BLOCKS_KEY] as? JsonPrimitive)?.content?.toIntOrNull()
                 if (totalBlocks == null) {
-                    scan = LoopScan.Malformed(MALFORMED_TOTAL_BLOCKS_REASON)
+                    scan = ParseOutcome.Malformed(MALFORMED_TOTAL_BLOCKS_REASON)
                 } else if (summary == null) {
                     summary = AppendLoopSummary(totalBlocks, extractLastBlockText(history, i))
                 }
             }
             i--
         }
-        return scan ?: summary?.let { LoopScan.Found(it) } ?: LoopScan.NotFound
+        return scan ?: summary?.let { ParseOutcome.Parsed(it) } ?: ParseOutcome.NotThisFormat
     }
 
     /** Returns the payload when [content] is a successful result carrying a totalBlocks field. */
