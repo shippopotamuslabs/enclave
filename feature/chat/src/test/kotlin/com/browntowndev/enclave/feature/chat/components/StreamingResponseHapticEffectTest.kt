@@ -1,29 +1,27 @@
 package com.browntowndev.enclave.feature.chat.components
 
-import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.lifecycle.Lifecycle
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.feature.chat.ResponseHapticPhase
-import org.junit.Assert.assertEquals
-import org.junit.Rule
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class StreamingResponseHapticEffectTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     @Test
     fun thinkingPhase_startsHeartbeatPulseExactlyOnce() {
         val controller = FakeStreamingResponseHapticController()
         val phase = mutableStateOf(ResponseHapticPhase.None)
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             StreamingResponseHapticEffect(
                 hapticsEnabled = true,
                 phase = phase.value,
@@ -31,10 +29,10 @@ class StreamingResponseHapticEffectTest {
             )
         }
 
-        composeTestRule.runOnIdle {
+        composeExtension.runOnIdle {
             phase.value = ResponseHapticPhase.ThinkingPulse
         }
-        composeTestRule.waitForIdle()
+        composeExtension.waitForIdle()
 
         assertEquals(1, controller.startThinkingPulseCount)
         assertEquals(0, controller.startGeneratingBuzzCount)
@@ -47,7 +45,7 @@ class StreamingResponseHapticEffectTest {
         val controller = FakeStreamingResponseHapticController()
         val pulseKey = mutableStateOf(0L)
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             StreamingResponseHapticEffect(
                 hapticsEnabled = true,
                 phase = ResponseHapticPhase.GeneratingBuzz,
@@ -56,10 +54,10 @@ class StreamingResponseHapticEffectTest {
             )
         }
 
-        composeTestRule.runOnIdle {
+        composeExtension.runOnIdle {
             pulseKey.value = 1L
         }
-        composeTestRule.waitForIdle()
+        composeExtension.waitForIdle()
 
         assertEquals(0, controller.startThinkingPulseCount)
         assertEquals(1, controller.startGeneratingBuzzCount)
@@ -73,7 +71,7 @@ class StreamingResponseHapticEffectTest {
         val phase = mutableStateOf(ResponseHapticPhase.ThinkingPulse)
         val pulseKey = mutableStateOf(0L)
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             StreamingResponseHapticEffect(
                 hapticsEnabled = true,
                 phase = phase.value,
@@ -81,13 +79,13 @@ class StreamingResponseHapticEffectTest {
                 controller = controller,
             )
         }
-        composeTestRule.waitForIdle()
+        composeExtension.waitForIdle()
 
-        composeTestRule.runOnIdle {
+        composeExtension.runOnIdle {
             phase.value = ResponseHapticPhase.GeneratingBuzz
             pulseKey.value = 1L
         }
-        composeTestRule.waitForIdle()
+        composeExtension.waitForIdle()
 
         assertEquals(1, controller.startThinkingPulseCount)
         assertEquals(1, controller.stopCount)
@@ -100,19 +98,19 @@ class StreamingResponseHapticEffectTest {
         val controller = FakeStreamingResponseHapticController()
         val phase = mutableStateOf(ResponseHapticPhase.ThinkingPulse)
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             StreamingResponseHapticEffect(
                 hapticsEnabled = true,
                 phase = phase.value,
                 controller = controller,
             )
         }
-        composeTestRule.waitForIdle()
+        composeExtension.waitForIdle()
 
-        composeTestRule.runOnIdle {
+        composeExtension.runOnIdle {
             phase.value = ResponseHapticPhase.None
         }
-        composeTestRule.waitForIdle()
+        composeExtension.waitForIdle()
 
         assertEquals(1, controller.startThinkingPulseCount)
         assertEquals(1, controller.stopCount)
@@ -124,7 +122,7 @@ class StreamingResponseHapticEffectTest {
         val controller = FakeStreamingResponseHapticController()
         val phase = mutableStateOf(ResponseHapticPhase.GeneratingBuzz)
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             StreamingResponseHapticEffect(
                 hapticsEnabled = true,
                 phase = phase.value,
@@ -133,10 +131,10 @@ class StreamingResponseHapticEffectTest {
             )
         }
 
-        composeTestRule.runOnIdle {
+        composeExtension.runOnIdle {
             phase.value = ResponseHapticPhase.None
         }
-        composeTestRule.waitForIdle()
+        composeExtension.waitForIdle()
 
         assertEquals(0, controller.startThinkingPulseCount)
         assertEquals(1, controller.startGeneratingBuzzCount)
@@ -148,7 +146,7 @@ class StreamingResponseHapticEffectTest {
     fun disabledPreference_neverStartsHaptics() {
         val controller = FakeStreamingResponseHapticController()
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             StreamingResponseHapticEffect(
                 hapticsEnabled = false,
                 phase = ResponseHapticPhase.GeneratingBuzz,
@@ -168,7 +166,7 @@ class StreamingResponseHapticEffectTest {
         val controller = FakeStreamingResponseHapticController()
         val showEffect = mutableStateOf(true)
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             if (showEffect.value) {
                 StreamingResponseHapticEffect(
                     hapticsEnabled = true,
@@ -179,10 +177,10 @@ class StreamingResponseHapticEffectTest {
             }
         }
 
-        composeTestRule.runOnIdle {
+        composeExtension.runOnIdle {
             showEffect.value = false
         }
-        composeTestRule.waitForIdle()
+        composeExtension.waitForIdle()
 
         assertEquals(1, controller.stopCount)
         assertEquals("none", controller.activePattern)
@@ -193,7 +191,7 @@ class StreamingResponseHapticEffectTest {
         val controller = FakeStreamingResponseHapticController()
         val inputText = mutableStateOf("A")
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             inputText.value.length
             StreamingResponseHapticEffect(
                 hapticsEnabled = true,
@@ -203,10 +201,10 @@ class StreamingResponseHapticEffectTest {
             )
         }
 
-        composeTestRule.runOnIdle {
+        composeExtension.runOnIdle {
             inputText.value = "AB"
         }
-        composeTestRule.waitForIdle()
+        composeExtension.waitForIdle()
 
         assertEquals(0, controller.startThinkingPulseCount)
         assertEquals(1, controller.startGeneratingBuzzCount)
@@ -219,7 +217,7 @@ class StreamingResponseHapticEffectTest {
         val controller = FakeStreamingResponseHapticController()
         val pulseKey = mutableStateOf(1L)
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             StreamingResponseHapticEffect(
                 hapticsEnabled = true,
                 phase = ResponseHapticPhase.GeneratingBuzz,
@@ -228,10 +226,10 @@ class StreamingResponseHapticEffectTest {
             )
         }
 
-        composeTestRule.runOnIdle {
+        composeExtension.runOnIdle {
             pulseKey.value = 2L
         }
-        composeTestRule.waitForIdle()
+        composeExtension.waitForIdle()
 
         assertEquals(0, controller.startThinkingPulseCount)
         assertEquals(2, controller.startGeneratingBuzzCount)
