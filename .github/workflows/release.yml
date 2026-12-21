@@ -77,7 +77,7 @@ jobs:
             echo "::error::Invalid versionName: expected MAJOR.MINOR.PATCH with optional -suffix (e.g. 1.2.3 or 1.2.3-rc.1)" >&2
             exit 1
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Build main itself (ENC-717), whatever ref the workflow
           # was dispatched from. Shallow is enough (ENC-984): the tag
