@@ -43,7 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
+import com.browntowndev.enclave.core.ui.component.dialog.EnclaveConfirmDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
@@ -100,19 +100,14 @@ fun MemoriesBottomSheet(
         }
 
         memoryIdToDelete?.let { id ->
-            EnclaveAlertDialog(
-                onDismissRequest = { memoryIdToDelete = null },
-                title = { Text("Delete Memory?") },
-                text = { Text("This action cannot be undone.") },
-                confirmButton = {
-                    EnclaveTextButton(text = "Delete", onClick = {
-                        onDeleteMemory(id)
-                        memoryIdToDelete = null
-                    }, color = EnclaveThemeAccessor.colors.error)
+            EnclaveConfirmDialog(
+                title = "Delete Memory?",
+                message = "This action cannot be undone.",
+                onConfirm = {
+                    onDeleteMemory(id)
+                    memoryIdToDelete = null
                 },
-                dismissButton = {
-                    EnclaveTextButton(text = "Cancel", onClick = { memoryIdToDelete = null })
-                },
+                onDismiss = { memoryIdToDelete = null },
             )
         }
     }

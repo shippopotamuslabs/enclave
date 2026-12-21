@@ -41,12 +41,11 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
 import com.browntowndev.enclave.core.ui.component.dialog.AddAlbumDialog
-import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
+import com.browntowndev.enclave.core.ui.component.dialog.EnclaveConfirmDialog
 import com.browntowndev.enclave.core.ui.component.dialog.RenameAlbumDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveAppBarChrome
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.sheet.MoveToAlbumBottomSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
@@ -438,20 +437,11 @@ internal fun DeleteDialog(
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    EnclaveAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Delete Media") },
-        text = { Text("Are you sure you want to delete $itemCount selected items? This action cannot be undone.") },
-        confirmButton = {
-            EnclaveTextButton(
-                text = "Delete",
-                onClick = onConfirm,
-                color = EnclaveThemeAccessor.colors.error,
-            )
-        },
-        dismissButton = {
-            EnclaveTextButton(text = "Cancel", onClick = onDismiss)
-        },
+    EnclaveConfirmDialog(
+        title = "Delete Media",
+        message = "Are you sure you want to delete $itemCount selected items? This action cannot be undone.",
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
         modifier = modifier,
     )
 }
@@ -463,20 +453,11 @@ internal fun DeleteAlbumsDialog(
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    EnclaveAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Delete Albums") },
-        text = { Text("Delete $itemCount album(s)? Media inside will be moved to the Default Album.") },
-        confirmButton = {
-            EnclaveTextButton(
-                text = "Delete",
-                onClick = onConfirm,
-                color = EnclaveThemeAccessor.colors.error,
-            )
-        },
-        dismissButton = {
-            EnclaveTextButton(text = "Cancel", onClick = onDismiss)
-        },
+    EnclaveConfirmDialog(
+        title = "Delete Albums",
+        message = "Delete $itemCount album(s)? Media inside will be moved to the Default Album.",
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
         modifier = modifier,
     )
 }
