@@ -121,7 +121,7 @@ internal fun StudioGalleryList(
         expandedPromptHeaderKeys = expandedPromptHeaderKeys.filter { key -> key in activeHeaderKeys }
     }
     val stickyTopPx = with(LocalDensity.current) { topPadding.roundToPx() }
-    val stickyHeaderLayout by remember(promptHeaders, listState, stickyTopPx, stickyHeaderHeightPx) {
+    val stickyHeaderLayout by remember(promptHeaders, listState, stickyTopPx) {
         derivedStateOf {
             calculateStudioStickyHeaderLayout(
                 headers = promptHeaders,
