@@ -19,6 +19,8 @@ class FakeGitHubPrPort : GitHubPrPort {
     var noBoundRepository: Boolean = false
     var noHeadBranch: Boolean = false
     var throwUnexpected: Boolean = false
+    var linkedFetchCount: Int = 0
+        private set
     private val pullRequests = linkedMapOf<GitHubSessionPullRequestRef, GitHubPullRequest>()
     private val diffs = mutableMapOf<GitHubSessionPullRequestRef, List<GitHubFileDiff>>()
     private val reviews = mutableMapOf<GitHubSessionPullRequestRef, GitHubPullRequestReviewSnapshot>()
@@ -66,6 +68,7 @@ class FakeGitHubPrPort : GitHubPrPort {
     }
 
     override suspend fun fetchSessionLinkedPullRequests(sessionId: String): GitHubPrResult<List<GitHubPullRequest>> {
+        linkedFetchCount++
         unavailable()?.let { return it }
         val numbers = sessionLinks[sessionId] ?: return GitHubPrResult.NotFound
         return GitHubPrResult.Success(

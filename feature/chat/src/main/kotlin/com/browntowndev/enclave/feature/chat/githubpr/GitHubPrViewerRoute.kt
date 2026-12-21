@@ -25,6 +25,8 @@ import com.browntowndev.enclave.core.ui.cac.GitHubPrReviewDecisionUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrViewerActions
 import com.browntowndev.enclave.core.ui.cac.GitHubPrViewerCopy
 import com.browntowndev.enclave.core.ui.cac.GitHubPrViewerScreen
+import com.browntowndev.enclave.feature.chat.CacAccessGate
+import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.R
 
 /** Hosts the in-app pull-request viewer for the active chat's CAC session. */
@@ -35,27 +37,36 @@ fun GitHubPrViewerRoute(
     viewModel: GitHubPrViewerViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    LaunchedEffect(chatId) {
-        viewModel.load(chatId)
+    LaunchedEffect(uiState.signedOut) {
+        if (uiState.signedOut) onNavigateBack()
     }
-    val copy = gitHubPrViewerCopy()
-    val screenState =
-        when (val state = uiState) {
-            GitHubPrViewerScreenState.Loading -> GitHubPrLoadUi.Loading
-            GitHubPrViewerScreenState.Empty -> GitHubPrLoadUi.Empty
-            is GitHubPrViewerScreenState.Ready -> GitHubPrLoadUi.Ready(state.content)
-            is GitHubPrViewerScreenState.Failed -> GitHubPrLoadUi.Failed(failureMessage(state.reason))
-        }
-    GitHubPrViewerScreen(
-        state = screenState,
-        copy = copy,
-        actions =
-            GitHubPrViewerActions(
-                merge = GitHubPrMergeActions(onMerge = viewModel::onMerge),
-                diffs = GitHubPrDiffActions(onToggleExpanded = viewModel::onToggleExpanded),
-            ),
-        onBackClick = onNavigateBack,
-    )
+    LaunchedEffect(chatId, uiState.access) {
+        if (uiState.access == CacAccessUi.Live) viewModel.load(chatId)
+    }
+    CacAccessGate(
+        access = uiState.access,
+        title = stringResource(R.string.cac_github_pr_title),
+        onBack = onNavigateBack,
+    ) {
+        val copy = gitHubPrViewerCopy()
+        val screenState =
+            when (val state = uiState.screen) {
+                GitHubPrViewerScreenState.Loading -> GitHubPrLoadUi.Loading
+                GitHubPrViewerScreenState.Empty -> GitHubPrLoadUi.Empty
+                is GitHubPrViewerScreenState.Ready -> GitHubPrLoadUi.Ready(state.content)
+                is GitHubPrViewerScreenState.Failed -> GitHubPrLoadUi.Failed(failureMessage(state.reason))
+            }
+        GitHubPrViewerScreen(
+            state = screenState,
+            copy = copy,
+            actions =
+                GitHubPrViewerActions(
+                    merge = GitHubPrMergeActions(onMerge = viewModel::onMerge),
+                    diffs = GitHubPrDiffActions(onToggleExpanded = viewModel::onToggleExpanded),
+                ),
+            onBackClick = onNavigateBack,
+        )
+    }
 }
 
 @Composable

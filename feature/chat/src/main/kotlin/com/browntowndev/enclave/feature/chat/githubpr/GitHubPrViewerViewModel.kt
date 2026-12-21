@@ -5,19 +5,25 @@ import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.application.usecase.cac.FetchChatSessionPullRequestDetailUseCase
 import com.browntowndev.enclave.application.usecase.cac.FetchChatSessionPullRequestsUseCase
 import com.browntowndev.enclave.application.usecase.cac.MergeChatSessionPullRequestUseCase
+import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.core.ui.cac.GitHubPrViewerContentUi
 import com.browntowndev.enclave.core.ui.cac.toViewerUi
+import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.GitHubPrResult
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequest
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestState
 import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestDetail
+import com.browntowndev.enclave.domain.model.cac.toCacAccess
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import com.browntowndev.enclave.feature.chat.CacAccessUi
+import com.browntowndev.enclave.feature.chat.toUi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -30,31 +36,29 @@ class GitHubPrViewerViewModel
         private val fetchChatPullRequests: FetchChatSessionPullRequestsUseCase,
         private val fetchChatPullRequestDetail: FetchChatSessionPullRequestDetailUseCase,
         private val mergeChatPullRequest: MergeChatSessionPullRequestUseCase,
+        private val observeEntitlementState: ObserveEntitlementStateUseCase,
     ) : ViewModel() {
         private val session = MutableStateFlow<GitHubPrViewerSession>(GitHubPrViewerSession.Loading())
-        val uiState: StateFlow<GitHubPrViewerScreenState> =
-            session
-                .map { current ->
-                    when (current) {
-                        is GitHubPrViewerSession.Loading -> GitHubPrViewerScreenState.Loading
-                        is GitHubPrViewerSession.Empty -> GitHubPrViewerScreenState.Empty
-                        is GitHubPrViewerSession.Loaded ->
-                            GitHubPrViewerScreenState.Ready(
-                                current.detail.toViewerUi(current.expandedPaths),
-                            )
-                        is GitHubPrViewerSession.Failed ->
-                            GitHubPrViewerScreenState.Failed(current.reason)
-                    }
-                }
-                .stateIn(
-                    scope = viewModelScope,
-                    started = SharingStarted.WhileSubscribed(5_000),
-                    initialValue = GitHubPrViewerScreenState.Loading,
+        private val screenState = MutableStateFlow<GitHubPrViewerScreenState>(GitHubPrViewerScreenState.Loading)
+        val uiState: StateFlow<GitHubPrViewerUiState> =
+            combine(screenState, observeEntitlementState()) { screen, entitlement ->
+                GitHubPrViewerUiState(
+                    access = entitlement.toCacAccess().toUi(),
+                    signedOut = entitlement == EntitlementState.SignedOut,
+                    screen = screen,
                 )
+            }.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = GitHubPrViewerUiState(),
+            )
 
         private var loadJob: Job? = null
 
+        private fun isLive(): Boolean = observeEntitlementState().value.toCacAccess() == CacAccess.Live
+
         fun load(chatId: String?) {
+            if (!isLive()) return
             val normalized = chatId?.trim().orEmpty()
             if (normalized.isEmpty()) {
                 loadJob?.cancel()
@@ -200,7 +204,24 @@ class GitHubPrViewerViewModel
 
         private fun publish(next: GitHubPrViewerSession) {
             session.value = next
+            screenState.value = next.toScreenState()
         }
+    }
+
+/** Presentation state for the pull-request viewer route, including CAC access. */
+data class GitHubPrViewerUiState(
+    val access: CacAccessUi = CacAccessUi.Hidden,
+    val signedOut: Boolean = false,
+    val screen: GitHubPrViewerScreenState = GitHubPrViewerScreenState.Loading,
+)
+
+private fun GitHubPrViewerSession.toScreenState(): GitHubPrViewerScreenState =
+    when (this) {
+        is GitHubPrViewerSession.Loading -> GitHubPrViewerScreenState.Loading
+        is GitHubPrViewerSession.Empty -> GitHubPrViewerScreenState.Empty
+        is GitHubPrViewerSession.Loaded ->
+            GitHubPrViewerScreenState.Ready(detail.toViewerUi(expandedPaths))
+        is GitHubPrViewerSession.Failed -> GitHubPrViewerScreenState.Failed(reason)
     }
 
 private fun List<GitHubPullRequest>.preferredPullRequest(): GitHubPullRequest? =
