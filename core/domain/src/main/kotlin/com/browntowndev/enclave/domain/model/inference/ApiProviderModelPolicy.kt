@@ -150,64 +150,92 @@ object ApiProviderModelPolicy {
     ): ApiModelParameterSupport {
         val reasoningPolicy = reasoningPolicy(provider = provider, modelId = modelId)
         return when (provider) {
-            ApiProvider.DEEPSEEK -> {
-                val hideSampling =
-                    isDeepSeekReasonerModel(modelId) ||
-                        isDeepSeekDirectReasoningEngaged(modelId, reasoningBudget)
-                ApiModelParameterSupport(
+            ApiProvider.DEEPSEEK ->
+                deepSeekParameterSupport(
                     reasoningPolicy = reasoningPolicy,
-                    supportsTemperature = !hideSampling,
-                    supportsTopP = !hideSampling,
-                    supportsReasoningEffort = false,
-                    supportsMaxTokens = true,
+                    modelId = modelId,
+                    reasoningBudget = reasoningBudget,
                 )
-            }
-            ApiProvider.ANTHROPIC ->
-                ApiModelParameterSupport(
-                    reasoningPolicy = reasoningPolicy,
-                    supportsTemperature = false,
-                    supportsTopP = false,
-                    supportsTopK = false,
-                    supportsMinP = false,
-                    supportsFrequencyPenalty = false,
-                    supportsPresencePenalty = false,
-                    supportsReasoningEffort = true,
-                )
-            // OpenAI Chat Completions path; limited sampling per https://docs.z.ai/guides/overview/concept-param.
-            ApiProvider.ZAI ->
-                ApiModelParameterSupport(
-                    reasoningPolicy = reasoningPolicy,
-                    supportsTemperature = true,
-                    supportsTopP = true,
-                    supportsTopK = false,
-                    supportsMinP = false,
-                    supportsFrequencyPenalty = false,
-                    supportsPresencePenalty = false,
-                    supportsReasoningEffort = true,
-                )
-            ApiProvider.GOOGLE ->
-                ApiModelParameterSupport(
-                    reasoningPolicy = reasoningPolicy,
-                    supportsTopK = true,
-                    supportsMinP = false,
-                    supportsFrequencyPenalty = false,
-                    supportsPresencePenalty = false,
-                    supportsReasoningEffort = false,
-                )
+            ApiProvider.ANTHROPIC -> anthropicParameterSupport(reasoningPolicy = reasoningPolicy)
+            ApiProvider.ZAI -> zaiParameterSupport(reasoningPolicy = reasoningPolicy)
+            ApiProvider.GOOGLE -> googleParameterSupport(reasoningPolicy = reasoningPolicy)
             ApiProvider.OPENAI if isOpenAiReasoningModel(modelId) ->
-                ApiModelParameterSupport(
-                    reasoningPolicy = reasoningPolicy,
-                    supportsTemperature = false,
-                    supportsTopP = false,
-                    supportsMinP = false,
-                    supportsFrequencyPenalty = false,
-                    supportsPresencePenalty = false,
-                    supportsReasoningEffort = true,
-                )
+                openAiReasoningParameterSupport(reasoningPolicy = reasoningPolicy)
             ApiProvider.XAI -> xaiParameterSupport(reasoningPolicy = reasoningPolicy, modelId = modelId)
             else -> ApiModelParameterSupport(reasoningPolicy = reasoningPolicy)
         }
     }
+
+    private fun deepSeekParameterSupport(
+        reasoningPolicy: ApiReasoningPolicy,
+        modelId: String,
+        reasoningBudget: Int,
+    ): ApiModelParameterSupport {
+        val hideSampling =
+            isDeepSeekReasonerModel(modelId) ||
+                isDeepSeekDirectReasoningEngaged(modelId, reasoningBudget)
+        return ApiModelParameterSupport(
+            reasoningPolicy = reasoningPolicy,
+            supportsTemperature = !hideSampling,
+            supportsTopP = !hideSampling,
+            supportsReasoningEffort = false,
+            supportsMaxTokens = true,
+        )
+    }
+
+    private fun anthropicParameterSupport(
+        reasoningPolicy: ApiReasoningPolicy,
+    ): ApiModelParameterSupport =
+        ApiModelParameterSupport(
+            reasoningPolicy = reasoningPolicy,
+            supportsTemperature = false,
+            supportsTopP = false,
+            supportsTopK = false,
+            supportsMinP = false,
+            supportsFrequencyPenalty = false,
+            supportsPresencePenalty = false,
+            supportsReasoningEffort = true,
+        )
+
+    // OpenAI Chat Completions path; limited sampling per https://docs.z.ai/guides/overview/concept-param.
+    private fun zaiParameterSupport(
+        reasoningPolicy: ApiReasoningPolicy,
+    ): ApiModelParameterSupport =
+        ApiModelParameterSupport(
+            reasoningPolicy = reasoningPolicy,
+            supportsTemperature = true,
+            supportsTopP = true,
+            supportsTopK = false,
+            supportsMinP = false,
+            supportsFrequencyPenalty = false,
+            supportsPresencePenalty = false,
+            supportsReasoningEffort = true,
+        )
+
+    private fun googleParameterSupport(
+        reasoningPolicy: ApiReasoningPolicy,
+    ): ApiModelParameterSupport =
+        ApiModelParameterSupport(
+            reasoningPolicy = reasoningPolicy,
+            supportsTopK = true,
+            supportsMinP = false,
+            supportsFrequencyPenalty = false,
+            supportsPresencePenalty = false,
+            supportsReasoningEffort = false,
+        )
+
+    private fun openAiReasoningParameterSupport(
+        reasoningPolicy: ApiReasoningPolicy,
+    ): ApiModelParameterSupport =
+        ApiModelParameterSupport(
+            reasoningPolicy = reasoningPolicy,
+            supportsTemperature = false,
+            supportsTopP = false,
+            supportsMinP = false,
+            supportsFrequencyPenalty = false,
+            supportsPresencePenalty = false,
+            supportsReasoningEffort = true,
+        )
 
     private fun xaiParameterSupport(
         reasoningPolicy: ApiReasoningPolicy,
