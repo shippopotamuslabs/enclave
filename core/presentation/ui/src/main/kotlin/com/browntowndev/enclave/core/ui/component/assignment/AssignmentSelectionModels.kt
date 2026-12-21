@@ -224,6 +224,24 @@ enum class ApiProviderUi(
             com.browntowndev.enclave.domain.model.inference.LiveVoiceProviderPolicy
                 .supportsCustomBaseUrl(toDomain())
 
+    /** TTS default model ID for this provider, or null when it has none (ENC-788). */
+    val ttsDefaultModelId: String?
+        get() =
+            com.browntowndev.enclave.domain.model.inference.TtsProviderPolicy
+                .defaultModelId(toDomain())
+
+    /** Whether this provider shows model discovery in the TTS form (ENC-788). */
+    val supportsTtsModelDiscovery: Boolean
+        get() =
+            com.browntowndev.enclave.domain.model.inference.TtsProviderPolicy
+                .supportsModelDiscovery(toDomain())
+
+    /** Whether this provider shows the optional base-URL field in the TTS form (ENC-788). */
+    val supportsTtsCustomBaseUrl: Boolean
+        get() =
+            com.browntowndev.enclave.domain.model.inference.TtsProviderPolicy
+                .supportsCustomBaseUrl(toDomain())
+
     companion object {
         const val GENERIC_PRESET_TEMPERATURE: Double =
             com.browntowndev.enclave.domain.model.inference.ApiProvider.GENERIC_PRESET_TEMPERATURE

@@ -41,10 +41,3 @@ fun isTtsProviderSaveEnabled(
     voiceName: String,
     apiKeyPresent: Boolean,
 ): Boolean = displayName.isNotBlank() && voiceName.isNotBlank() && apiKeyPresent
-
-/** Model ID displayed (and, in onboarding, persisted) when the draft has none. */
-fun defaultTtsModelId(provider: ApiProvider): String =
-    when (provider) {
-        ApiProvider.FAL -> "fal-ai/minimax/speech-02-hd"
-        else -> "gemini-3.1-flash-tts-preview"
-    }

@@ -108,7 +108,7 @@ fun TtsConfigurationForm(
         modifier = Modifier.fillMaxWidth(),
     )
 
-    if (draft.provider.toDomain() == ApiProvider.GOOGLE || draft.provider.toDomain() == ApiProvider.FAL) {
+    if (draft.provider.supportsTtsModelDiscovery) {
         val discovery = discovery
         val hasModels = discovery.models.isNotEmpty()
 
@@ -126,7 +126,7 @@ fun TtsConfigurationForm(
                         .then(if (hasModels) Modifier.clickable { showModelSelectionSheet = true } else Modifier),
             ) {
                 EnclaveOutlinedTextField(
-                    value = draft.modelName ?: defaultTtsModelId(draft.provider.toDomain()),
+                    value = draft.modelName ?: draft.provider.ttsDefaultModelId ?: "",
                     onValueChange = { onAssetChange(draft.copy(modelName = it)) },
                     readOnly = hasModels,
                     enabled = !hasModels,
@@ -181,7 +181,7 @@ fun TtsConfigurationForm(
     }
 
     // Base URL (for proxies)
-    if (draft.provider.toDomain() == ApiProvider.OPENAI || draft.provider.toDomain() == ApiProvider.FAL) {
+    if (draft.provider.supportsTtsCustomBaseUrl) {
         EnclaveOutlinedTextField(
             value = draft.baseUrl ?: "",
             onValueChange = { onAssetChange(draft.copy(baseUrl = it)) },

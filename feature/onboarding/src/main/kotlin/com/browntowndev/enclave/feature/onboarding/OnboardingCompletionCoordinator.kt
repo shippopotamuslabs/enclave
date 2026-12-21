@@ -12,11 +12,10 @@ import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseC
 import com.browntowndev.enclave.application.usecase.settings.TtsProviderDraft
 import com.browntowndev.enclave.core.ui.component.assignment.toApiPresetDraft
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
-import com.browntowndev.enclave.core.ui.component.byok.defaultTtsModelId
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.inference.TtsProviderPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
@@ -114,11 +113,8 @@ internal class OnboardingCompletionCoordinator(
                         voiceName = draft.voiceName,
                         modelName =
                             draft.modelName?.takeIf { it.isNotBlank() }
-                                ?: if (
-                                    draft.provider.toDomain() == ApiProvider.GOOGLE ||
-                                    draft.provider.toDomain() == ApiProvider.FAL
-                                ) {
-                                    defaultTtsModelId(draft.provider.toDomain())
+                                ?: if (TtsProviderPolicy.supportsModelDiscovery(draft.provider.toDomain())) {
+                                    TtsProviderPolicy.defaultModelId(draft.provider.toDomain())
                                 } else {
                                     null
                                 },

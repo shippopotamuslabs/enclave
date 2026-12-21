@@ -31,6 +31,21 @@ class ApiProviderUiPolicyParityTest {
                 ui.liveVoiceVoices.map { it.id to it.displayName },
                 ui.name,
             )
+            assertEquals(
+                com.browntowndev.enclave.domain.model.inference.TtsProviderPolicy.defaultModelId(domain),
+                ui.ttsDefaultModelId,
+                ui.name,
+            )
+            assertEquals(
+                com.browntowndev.enclave.domain.model.inference.TtsProviderPolicy.supportsModelDiscovery(domain),
+                ui.supportsTtsModelDiscovery,
+                ui.name,
+            )
+            assertEquals(
+                com.browntowndev.enclave.domain.model.inference.TtsProviderPolicy.supportsCustomBaseUrl(domain),
+                ui.supportsTtsCustomBaseUrl,
+                ui.name,
+            )
         }
         assertEquals(
             ApiProvider.GENERIC_PRESET_TEMPERATURE,
