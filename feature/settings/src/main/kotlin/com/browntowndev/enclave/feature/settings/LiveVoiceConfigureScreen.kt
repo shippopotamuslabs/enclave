@@ -13,20 +13,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -39,15 +34,14 @@ import com.browntowndev.enclave.core.ui.component.byok.ApiKeyWithReuseSection
 import com.browntowndev.enclave.core.ui.component.byok.ModelSelectionBottomSheet
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDropdownField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveOutlinedTextFieldColors
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 
 private const val DEFAULT_OPENAI_LIVE_VOICE_MODEL = "gpt-4o-realtime-preview"
@@ -79,8 +73,6 @@ fun LiveVoiceConfigureScreen(
 ) {
     val draft = uiState.liveVoiceProviderEditor.assetDraft ?: LiveVoiceProviderAssetUi()
     val isKeySaved = uiState.liveVoiceProviderEditor.selectedReusableCredential != null || draft.id.isNotEmpty()
-    var providerDropdownExpanded by remember { mutableStateOf(false) }
-    var voiceDropdownExpanded by remember { mutableStateOf(false) }
     var showModelSelectionSheet by remember { mutableStateOf(false) }
 
     val isSaveEnabled =
@@ -96,39 +88,16 @@ fun LiveVoiceConfigureScreen(
         onSave = onSaveLiveVoiceProvider,
         snackbarHostState = snackbarHostState,
     ) {
-        ExposedDropdownMenuBox(
-            expanded = providerDropdownExpanded,
-            onExpandedChange = { providerDropdownExpanded = it },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            EnclaveOutlinedTextField(
-                value = draft.provider.displayName,
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("API Provider") },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerDropdownExpanded) },
-                modifier =
-                    Modifier
-                        .padding(top = 16.dp)
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                        .fillMaxWidth(),
-            )
-            ExposedDropdownMenu(
-                expanded = providerDropdownExpanded,
-                onDismissRequest = { providerDropdownExpanded = false },
-                modifier = Modifier.enclaveMenuSurface(),
-            ) {
-                ApiProvider.entries.filter { it.supportsRealtimeVoice }.forEach { provider ->
-                    DropdownMenuItem(
-                        text = { Text(provider.displayName) },
-                        onClick = {
-                            onLiveVoiceAssetFieldChange(draft.copy(provider = provider.toAssignmentUi(), voiceName = ""))
-                            providerDropdownExpanded = false
-                        },
-                    )
-                }
-            }
-        }
+        EnclaveDropdownField(
+            label = "API Provider",
+            selectedOption = draft.provider.toDomain(),
+            options = ApiProvider.entries.filter { it.supportsRealtimeVoice },
+            onOptionSelected = { provider ->
+                onLiveVoiceAssetFieldChange(draft.copy(provider = provider.toAssignmentUi(), voiceName = ""))
+            },
+            optionLabel = { it.displayName },
+            modifier = Modifier.padding(top = 16.dp),
+        )
 
         val reusableCredentials =
             reusableCredentialsForProvider(
@@ -247,38 +216,16 @@ fun LiveVoiceConfigureScreen(
         }
 
         val voices = liveVoiceVoicesForProvider(draft.provider.toDomain())
-        ExposedDropdownMenuBox(
-            expanded = voiceDropdownExpanded,
-            onExpandedChange = { voiceDropdownExpanded = it },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            EnclaveOutlinedTextField(
-                value = voices.find { it.id == draft.voiceName }?.displayName ?: "Select a voice",
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("Voice") },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = voiceDropdownExpanded) },
-                modifier =
-                    Modifier
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                        .fillMaxWidth(),
-            )
-            ExposedDropdownMenu(
-                expanded = voiceDropdownExpanded,
-                onDismissRequest = { voiceDropdownExpanded = false },
-                modifier = Modifier.enclaveMenuSurface(),
-            ) {
-                voices.forEach { voice ->
-                    DropdownMenuItem(
-                        text = { Text(voice.displayName) },
-                        onClick = {
-                            onLiveVoiceAssetFieldChange(draft.copy(voiceName = voice.id))
-                            voiceDropdownExpanded = false
-                        },
-                    )
-                }
-            }
-        }
+        EnclaveDropdownField(
+            label = "Voice",
+            selectedOption = voices.find { it.id == draft.voiceName },
+            placeholder = "Select a voice",
+            options = voices,
+            onOptionSelected = { voice ->
+                onLiveVoiceAssetFieldChange(draft.copy(voiceName = voice.id))
+            },
+            optionLabel = { it.displayName },
+        )
 
         EnclaveToggleRow(
             title = "Use as Default",
