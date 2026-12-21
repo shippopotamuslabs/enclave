@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.domain.util
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -50,43 +51,21 @@ object NativeToolResultFormatter {
             val newResults =
                 buildJsonArray {
                     for (itemElement in results) {
-                        val item = itemElement.jsonObject
-                        val newItemMap = item.toMutableMap()
-
-                        // Truncate 'content' (search) or 'raw_content' (extract)
-                        listOf("content", "raw_content").forEach { field ->
-                            val original = item[field]?.jsonPrimitive?.content ?: ""
-                            // Use tokenCounter for precise truncation when modelId is available,
-                            // otherwise fall back to the BPE-estimated char limit.
-                            val shouldTruncate =
-                                if (modelId != null) {
-                                    tokenCounter.countTokens(original, modelId) > maxTokensPerResult
-                                } else {
-                                    original.length > maxCharsPerResult
-                                }
-                            if (shouldTruncate) {
-                                // Truncate to the char-based limit (still needed even with precise
-                                // counting, since we can't remove tokens precisely from strings).
-                                newItemMap[field] = JsonPrimitive(original.take(maxCharsPerResult) + "... (truncated for context)")
-                                truncated = true
-                            }
-                        }
-                        add(JsonObject(newItemMap))
+                        val (newItem, wasTruncated) =
+                            truncateLongFields(
+                                item = itemElement.jsonObject,
+                                maxTokensPerResult = maxTokensPerResult,
+                                maxCharsPerResult = maxCharsPerResult,
+                                tokenCounter = tokenCounter,
+                                modelId = modelId,
+                            )
+                        if (wasTruncated) truncated = true
+                        add(newItem)
                     }
                 }
 
             if (truncated) {
-                val newPayload =
-                    buildJsonObject {
-                        payload.forEach { (k, v) ->
-                            if (k == "results") {
-                                put(k, newResults)
-                            } else {
-                                put(k, v)
-                            }
-                        }
-                    }
-                newPayload.toString()
+                rebuildPayloadWithTruncatedResults(payload, newResults)
             } else {
                 resultJson
             }
@@ -94,6 +73,72 @@ object NativeToolResultFormatter {
             degradedTruncate(resultJson, contextWindowTokens, estimatedUsedTokens, bufferTokens)
         }
     }
+
+    /**
+     * Truncates the long text fields ('content' for search, 'raw_content' for
+     * extract) of a single result item to the char limit when over budget.
+     * Returns the rebuilt item and whether any field was truncated.
+     */
+    private fun truncateLongFields(
+        item: JsonObject,
+        maxTokensPerResult: Int,
+        maxCharsPerResult: Int,
+        tokenCounter: TokenCounter,
+        modelId: String?,
+    ): Pair<JsonObject, Boolean> {
+        var truncated = false
+        val newItemMap = item.toMutableMap()
+        listOf("content", "raw_content").forEach { field ->
+            val original = item[field]?.jsonPrimitive?.content ?: ""
+            if (
+                shouldTruncateField(
+                    original = original,
+                    maxTokensPerResult = maxTokensPerResult,
+                    maxCharsPerResult = maxCharsPerResult,
+                    tokenCounter = tokenCounter,
+                    modelId = modelId,
+                )
+            ) {
+                // Truncate to the char-based limit (still needed even with precise
+                // counting, since we can't remove tokens precisely from strings).
+                newItemMap[field] = JsonPrimitive(original.take(maxCharsPerResult) + "... (truncated for context)")
+                truncated = true
+            }
+        }
+        return JsonObject(newItemMap) to truncated
+    }
+
+    /**
+     * Uses [tokenCounter] for a precise decision when modelId is available,
+     * otherwise falls back to the BPE-estimated char limit.
+     */
+    private fun shouldTruncateField(
+        original: String,
+        maxTokensPerResult: Int,
+        maxCharsPerResult: Int,
+        tokenCounter: TokenCounter,
+        modelId: String?,
+    ): Boolean =
+        if (modelId != null) {
+            tokenCounter.countTokens(original, modelId) > maxTokensPerResult
+        } else {
+            original.length > maxCharsPerResult
+        }
+
+    /** Rebuilds the top-level payload with [newResults] swapped in for "results". */
+    private fun rebuildPayloadWithTruncatedResults(
+        payload: JsonObject,
+        newResults: JsonArray,
+    ): String =
+        buildJsonObject {
+            payload.forEach { (k, v) ->
+                if (k == "results") {
+                    put(k, newResults)
+                } else {
+                    put(k, v)
+                }
+            }
+        }.toString()
 
     /**
      * Last-resort truncation when structured truncation fails: the over-budget
