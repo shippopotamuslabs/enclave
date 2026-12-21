@@ -173,13 +173,45 @@ class ForbiddenJUnit4InTestsTest {
     }
 
     @Test
-    fun allowlistEntriesAreExactUnitTestPaths() {
-        assertEquals(42, ForbiddenJUnit4InTests.ALLOWLISTED_FILE_SUFFIXES.size)
+    fun flagsClassRuleAssumeAndAssumptionImports() {
         assertEquals(
-            true,
-            ForbiddenJUnit4InTests.ALLOWLISTED_FILE_SUFFIXES.all { suffix ->
-                suffix.startsWith("/") && suffix.contains("/src/test/") && suffix.endsWith("Test.kt")
-            },
+            4,
+            unitTestFindings(
+                """
+                import org.junit.Assume
+                import org.junit.AssumptionViolatedException
+                import org.junit.ClassRule
+                import org.junit.FixMethodOrder
+                """.trimIndent(),
+            ),
+        )
+    }
+
+    @Test
+    fun flagsRulesAndRunnerImportsThroughResolvedPath() {
+        assertEquals(
+            4,
+            unitTestFindings(
+                """
+                import org.junit.rules.ExpectedException
+                import org.junit.rules.*
+                import org.junit.runners.JUnit4
+                import org.junit.runners.*
+                """.trimIndent(),
+            ),
+        )
+    }
+
+    @Test
+    fun allowsRunnerModelWildcardBridgeImport() {
+        assertEquals(
+            0,
+            unitTestFindings(
+                """
+                import org.junit.runner.Description
+                import org.junit.runners.model.*
+                """.trimIndent(),
+            ),
         )
     }
 }
