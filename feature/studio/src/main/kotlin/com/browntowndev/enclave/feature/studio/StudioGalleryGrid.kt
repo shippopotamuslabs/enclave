@@ -203,7 +203,7 @@ internal fun StudioGalleryList(
                 itemsIndexed(
                     items = remainingPlaceholderRows,
                     key = { rowIndex, _ -> "$PLACEHOLDER_ROW_KEY_PREFIX${index}_$rowIndex" },
-                    contentType = { "gallery_placeholder_row" },
+                    contentType = { _, _ -> "gallery_placeholder_row" },
                 ) { _, row ->
                     GalleryGridRow(
                         rowItems = emptyList(),
