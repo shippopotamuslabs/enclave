@@ -26,14 +26,19 @@ import java.util.Locale
  */
 fun Double.formatFixed(
     digits: Int,
-    locale: Locale = Locale.getDefault(),
+    locale: Locale = Locale.getDefault(Locale.Category.FORMAT),
 ): String = String.format(locale, "%.${digits}f", this)
 
-/** [Double.formatFixed] overload for the Float-valued copies (BYOK tuning, mic level). */
+/**
+ * [Double.formatFixed] overload for the Float-valued copies (BYOK tuning,
+ * mic level). Passes the Float itself to the formatter (as the original
+ * `String.format("%.Nf", float)` call sites did) rather than widening to
+ * Double first.
+ */
 fun Float.formatFixed(
     digits: Int,
-    locale: Locale = Locale.getDefault(),
-): String = toDouble().formatFixed(digits, locale)
+    locale: Locale = Locale.getDefault(Locale.Category.FORMAT),
+): String = String.format(locale, "%.${digits}f", this)
 
 fun formatBytes(bytes: Long): String =
     when {
