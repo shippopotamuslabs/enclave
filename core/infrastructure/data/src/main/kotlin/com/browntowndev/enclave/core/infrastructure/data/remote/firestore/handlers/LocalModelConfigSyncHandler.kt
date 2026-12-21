@@ -90,7 +90,15 @@ internal class LocalModelConfigSyncHandler(
         doc: DocumentSnapshot,
         overwrite: Boolean,
     ): UpsertLocalOutcome {
-        val entityWithResolvedModel = entity.copy(localModelId = resolveLocalModelId(entity.localModelId))
+        val resolvedModelId = resolveLocalModelId(entity.localModelId)
+        missingParentSkip(
+            parentExists = ctx.daos.localModelsDao.existsByIdIncludingDeleted(resolvedModelId),
+            entityKind = "LocalModelConfig",
+            entityId = entity.id.value,
+            parentKind = "LocalModel",
+            parentId = entity.localModelId.value,
+        )?.let { return it }
+        val entityWithResolvedModel = entity.copy(localModelId = resolvedModelId)
         val existingById = ctx.daos.localModelConfigurationsDao.getById(entityWithResolvedModel.id)
         val existingByKey =
             ctx.daos.localModelConfigurationsDao.getByModelIdAndName(

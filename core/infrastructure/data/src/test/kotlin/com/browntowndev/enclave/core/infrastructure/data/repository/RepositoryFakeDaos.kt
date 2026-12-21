@@ -429,6 +429,8 @@ class FakeMediaProviderDao : MediaProviderDao {
 
     override suspend fun getMediaProvider(id: String): MediaProviderEntity? = entities[id]
 
+    override suspend fun existsByIdIncludingDeleted(id: String): Boolean = entities.containsKey(id)
+
     override fun observeAllMediaProviders(): Flow<List<MediaProviderEntity>> = flowOf(observedEntities)
 
     override suspend fun upsert(entity: MediaProviderEntity) {
@@ -468,6 +470,8 @@ class FakeTtsProviderDao : TtsProviderDao {
     override suspend fun getTtsProvidersSync(): List<TtsProviderEntity> = entities.values.toList()
 
     override suspend fun getTtsProvider(id: String): TtsProviderEntity? = entities[id]
+
+    override suspend fun existsByIdIncludingDeleted(id: String): Boolean = entities.containsKey(id)
 
     override suspend fun upsertTtsProvider(entity: TtsProviderEntity) {
         upsertCalls += entity
