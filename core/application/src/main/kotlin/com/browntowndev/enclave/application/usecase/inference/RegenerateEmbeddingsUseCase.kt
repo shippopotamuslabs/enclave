@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.port.inference.EmbeddingRegeneration
 import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.util.sha256Hex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -13,7 +14,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
-import java.security.MessageDigest
 import javax.inject.Inject
 
 /**
@@ -101,7 +101,7 @@ class RegenerateEmbeddingsUseCase
         private suspend fun processMessage(id: String) {
             val message = messageRepository.getMessageById(MessageId(id)) ?: return
             val content = message.content.text
-            val hash = content.sha256()
+            val hash = content.sha256Hex()
             if (storePort.embeddingHash(id) != hash) {
                 val embedding = embeddingEngine.getEmbedding(content)
                 storePort.recordMessageEmbedding(message.id, embedding, hash)
@@ -111,7 +111,7 @@ class RegenerateEmbeddingsUseCase
         private suspend fun processMemory(id: String) {
             val memory = memoriesRepository.getMemoryById(id) ?: return
             val content = memory.content
-            val hash = content.sha256()
+            val hash = content.sha256Hex()
             if (storePort.embeddingHash(id) != hash) {
                 val embedding = embeddingEngine.getEmbedding(content)
                 storePort.recordMemoryEmbedding(id, embedding, hash)
@@ -134,7 +134,7 @@ class RegenerateEmbeddingsUseCase
             blockTexts.forEachIndexed { index, blockText ->
                 if (blockText.isBlank()) return@forEachIndexed
                 val compositeId = "${id}_$index"
-                val hash = blockText.sha256()
+                val hash = blockText.sha256Hex()
                 if (storePort.embeddingHash(compositeId) != hash) {
                     try {
                         val embedding = embeddingEngine.getEmbedding(blockText)
@@ -147,11 +147,5 @@ class RegenerateEmbeddingsUseCase
                 }
             }
         }
-
-        private fun String.sha256(): String =
-            MessageDigest
-                .getInstance("SHA-256")
-                .digest(toByteArray())
-                .joinToString("") { "%02x".format(it) }
 
     }

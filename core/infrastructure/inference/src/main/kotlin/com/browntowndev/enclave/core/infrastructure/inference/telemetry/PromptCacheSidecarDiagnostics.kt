@@ -2,9 +2,9 @@ package com.browntowndev.enclave.core.infrastructure.inference.telemetry
 
 import com.browntowndev.enclave.domain.model.inference.appendonly.SidecarMarkerSpan
 import com.browntowndev.enclave.domain.model.inference.appendonly.findNextSidecarMarkerSpan
+import com.browntowndev.enclave.domain.util.sha256Hex
 import com.openai.models.chat.completions.ChatCompletionMessageParam
 import com.openai.models.chat.completions.ChatCompletionSystemMessageParam
-import java.security.MessageDigest
 
 /**
  * Sidecar-focused prompt-cache diagnostics. Sidecar freeze/replay is the leading
@@ -427,9 +427,5 @@ internal object PromptCacheSidecarDiagnostics {
             else -> "content_parts"
         }
 
-    private fun shortHash(value: String): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val bytes = digest.digest(value.toByteArray(Charsets.UTF_8))
-        return bytes.take(8).joinToString("") { "%02x".format(it) }
-    }
+    private fun shortHash(value: String): String = value.sha256Hex().take(16)
 }

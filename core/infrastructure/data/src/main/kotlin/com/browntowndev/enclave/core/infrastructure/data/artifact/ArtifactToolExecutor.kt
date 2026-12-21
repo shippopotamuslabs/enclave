@@ -17,6 +17,7 @@ import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.domain.util.ArtifactBlockUtil
+import com.browntowndev.enclave.domain.util.sha256Hex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -25,7 +26,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import java.security.MessageDigest
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -206,7 +206,7 @@ open class ArtifactToolExecutor
 
                     val blockIndex = startIndex + index
                     val compositeId = "${params.artifactId}_$blockIndex"
-                    val hash = blockText.sha256()
+                    val hash = blockText.sha256Hex()
 
                     try {
                         val embedding = embeddingEngine.getEmbedding(blockText)
@@ -335,12 +335,6 @@ open class ArtifactToolExecutor
                 }
             return ToolExecutionResult(toolName = toolName, resultJson = payload.toString())
         }
-
-        private fun String.sha256(): String =
-            java.security.MessageDigest
-                .getInstance("SHA-256")
-                .digest(toByteArray())
-                .joinToString("") { "%02x".format(it) }
 
         private companion object {
             // ENC-782: singleton Json (identical config to the former

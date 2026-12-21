@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.openai
 import com.openai.client.OpenAIClient
 import com.openai.client.okhttp.OpenAIOkHttpClient
 import com.browntowndev.enclave.core.infrastructure.inference.ApiClientCache
-import com.browntowndev.enclave.core.infrastructure.inference.sha256Hex
+import com.browntowndev.enclave.domain.util.sha256Hex
 import javax.inject.Inject
 import javax.inject.Singleton
 

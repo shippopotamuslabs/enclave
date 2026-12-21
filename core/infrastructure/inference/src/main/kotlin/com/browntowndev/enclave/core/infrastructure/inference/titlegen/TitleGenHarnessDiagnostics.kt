@@ -6,10 +6,10 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
+import com.browntowndev.enclave.application.util.sha256Hex
 import com.browntowndev.enclave.domain.util.ChatTitleSanitizer
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import java.io.File
-import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -285,20 +285,7 @@ object TitleGenHarnessDiagnostics {
             failureDetail = detail,
         )
 
-    private fun sha256Prefix(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-            while (true) {
-                val read = input.read(buffer)
-                if (read <= 0) break
-                digest.update(buffer, 0, read)
-            }
-        }
-        return digest.digest().joinToString(separator = "") { byte ->
-            "%02x".format(byte)
-        }.take(16)
-    }
+    private fun sha256Prefix(file: File): String = file.sha256Hex().take(16)
 
     private fun describeTitleAssetsOnDisk(context: Context): String {
         val modelsDir = File(context.getExternalFilesDir(null), ModelConfig.MODELS_DIR)

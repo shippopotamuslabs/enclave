@@ -1,12 +1,12 @@
 package com.browntowndev.enclave.core.infrastructure.inference.telemetry
 
 import com.browntowndev.enclave.domain.util.SharedTextPatterns
+import com.browntowndev.enclave.domain.util.sha256Hex
 import com.openai.models.chat.completions.ChatCompletionAssistantMessageParam
 import com.openai.models.chat.completions.ChatCompletionMessageParam
 import com.openai.models.chat.completions.ChatCompletionSystemMessageParam
 import com.openai.models.chat.completions.ChatCompletionToolMessageParam
 import com.openai.models.chat.completions.ChatCompletionUserMessageParam
-import java.security.MessageDigest
 
 /**
  * Hashes the portions of an OpenAI-compatible request that influence implicit
@@ -238,9 +238,5 @@ internal object PromptCachePrefixDiagnostics {
             else -> "content_parts"
         }
 
-    private fun shortHash(value: String): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val bytes = digest.digest(value.toByteArray(Charsets.UTF_8))
-        return bytes.take(8).joinToString("") { "%02x".format(it) }
-    }
+    private fun shortHash(value: String): String = value.sha256Hex().take(16)
 }

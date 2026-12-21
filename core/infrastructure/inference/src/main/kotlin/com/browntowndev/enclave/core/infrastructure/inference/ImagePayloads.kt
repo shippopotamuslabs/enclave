@@ -2,10 +2,10 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.domain.model.inference.ImagePayload
 import com.browntowndev.enclave.domain.model.media.EncryptedMediaFileFormat
+import com.browntowndev.enclave.domain.util.sha256Hex
 import java.io.File
 import java.net.URI
 import java.net.URLConnection
-import java.security.MessageDigest
 
 internal data class ImagePayloadSummary(
     val fileName: String,
@@ -91,7 +91,7 @@ internal object ImagePayloads {
             byteCount = bytes.size.toLong(),
             sourceUri = imageUri,
             filename = file.name,
-            sha256 = calculateSha256(bytes),
+            sha256 = bytes.sha256Hex(),
         )
     }
 
@@ -175,11 +175,6 @@ internal object ImagePayloads {
         }
 
         return null
-    }
-
-    private fun calculateSha256(bytes: ByteArray): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        return digest.digest(bytes).joinToString("") { "%02x".format(it) }
     }
 
     private fun isPngSignature(header: ByteArray): Boolean =
