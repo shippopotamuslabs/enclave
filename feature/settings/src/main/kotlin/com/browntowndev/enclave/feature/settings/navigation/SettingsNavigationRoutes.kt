@@ -248,52 +248,40 @@ internal fun NavGraphBuilder.settingsModelConfigureRoute(
     }
 }
 
-internal fun NavGraphBuilder.settingsConnectorsRoute(
-    onNavigate: (String) -> Unit,
-    onPopBackStack: () -> Unit,
-    graphBackStackEntry: (NavBackStackEntry) -> NavBackStackEntry,
-) {
+/**
+ * Shared registration for connectors detail routes (ENC-1086): the settings
+ * transitions plus the EnclaveGlassHost wrapper (ENC-431 precedent; Neo
+ * ignores the host). ViewModels stay destination-scoped per route — the
+ * GitHub ViewModel is deliberately not graph-shared across destinations
+ * (ForbiddenSharedGraphViewModel sanction covers SettingsViewModel only).
+ */
+private fun NavGraphBuilder.settingsDetailRoute(route: String, content: @Composable () -> Unit) {
     composable(
-        route = SettingsDestination.CONNECTORS,
+        route = route,
         enterTransition = { settingsEnterTransition() },
         exitTransition = { settingsExitTransition() },
         popEnterTransition = { settingsPopEnterTransition() },
         popExitTransition = { settingsPopExitTransition() },
-    ) { backStackEntry ->
-        // Glass host for the connectors detail route (ENC-1086, ENC-431
-        // precedent): one shared HazeState for the glazed back header; the
-        // Neo family ignores it (glass disabled in spec). The GitHub
-        // ViewModel is graph-scoped (settingsGraphEntry), shared with the
-        // GitHub detail route below, following ENC-891.
-        EnclaveGlassHost {
-            ConnectorsRoute(
-                onNavigateBack = { onPopBackStack() },
-                onNavigateToGitHub = { onNavigate(SettingsDestination.CONNECTOR_GITHUB) },
-                gitHubViewModel = hiltViewModel(settingsGraphEntry(backStackEntry, graphBackStackEntry)),
-            )
-        }
+    ) {
+        EnclaveGlassHost { content() }
     }
 }
 
-internal fun NavGraphBuilder.settingsGitHubConnectorRoute(
+internal fun NavGraphBuilder.settingsConnectorsRoute(
+    onNavigate: (String) -> Unit,
     onPopBackStack: () -> Unit,
-    graphBackStackEntry: (NavBackStackEntry) -> NavBackStackEntry,
 ) {
-    composable(
-        route = SettingsDestination.CONNECTOR_GITHUB,
-        enterTransition = { settingsEnterTransition() },
-        exitTransition = { settingsExitTransition() },
-        popEnterTransition = { settingsPopEnterTransition() },
-        popExitTransition = { settingsPopExitTransition() },
-    ) { backStackEntry ->
-        // Glass host for the GitHub connector detail route (ENC-1086,
-        // ENC-431 precedent). ViewModel graph-scoped as above (ENC-891).
-        EnclaveGlassHost {
-            GitHubConnectorRoute(
-                onNavigateBack = { onPopBackStack() },
-                gitHubViewModel = hiltViewModel(settingsGraphEntry(backStackEntry, graphBackStackEntry)),
-            )
-        }
+    settingsDetailRoute(SettingsDestination.CONNECTORS) {
+        ConnectorsRoute(
+            onNavigateBack = { onPopBackStack() },
+            onNavigateToGitHub = { onNavigate(SettingsDestination.CONNECTOR_GITHUB) },
+        )
+    }
+}
+
+internal fun NavGraphBuilder.settingsGitHubConnectorRoute(onPopBackStack: () -> Unit) {
+    settingsDetailRoute(SettingsDestination.CONNECTOR_GITHUB) {
+        GitHubConnectorRoute(onNavigateBack = { onPopBackStack() })
     }
 }
 

@@ -121,6 +121,10 @@ class SettingsScreenTest {
         composeTestRule
             .onNode(hasAnySibling(hasText("Haptic Response")) and isOn(), useUnmergedTree = true)
             .assertIsOn()
+        // ENC-1086: main Settings shows the Connectors entry and no GitHub section.
+        composeTestRule.onAllNodesWithText("Connect your GitHub account.").assertCountEquals(0)
+        composeTestRule.onNode(hasScrollAction()).performScrollToNode(hasText("Connectors"))
+        composeTestRule.onAllNodesWithText("Connectors")[0].assertExists()
     }
 
     @Test

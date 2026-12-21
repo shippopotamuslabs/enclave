@@ -50,16 +50,11 @@ class ConnectorsScreenTest {
             assertEquals("Connect", available.actionLabel)
             assertEquals(listOf("Available"), connectorSections(listOf(available), "").map { it.title })
         }
-    }
-
-    /** ENC-1086 (c): the main Settings screen must not surface a GitHub section again. */
-    @Test
-    fun mainSettingsScreenDeclaresNoGitHubSectionState() {
-        val screenClass = Class.forName("com.browntowndev.enclave.feature.settings.SettingsScreenKt")
-        val method = screenClass.declaredMethods.single { it.name == "SettingsScreen" }
-        assertTrue(
-            method.parameterTypes.none { it.name.contains("GitHub") },
-            "SettingsScreen must not take GitHub section state; it lives in Connectors",
+        // Failure/message copy surfaces on the row instead of the generic prompt.
+        assertEquals("boom", gitHubConnectorEntry(GitHubSectionUiState.Failed("boom"))!!.description)
+        assertEquals(
+            "Could not open GitHub sign-in. Try again.",
+            gitHubConnectorEntry(GitHubSectionUiState.Disconnected("Could not open GitHub sign-in. Try again."))!!.description,
         )
     }
 }

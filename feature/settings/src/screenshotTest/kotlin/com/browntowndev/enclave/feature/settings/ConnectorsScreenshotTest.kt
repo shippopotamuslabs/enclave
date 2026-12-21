@@ -57,7 +57,8 @@ private fun ConnectorsSample(state: GitHubSectionUiState, darkTheme: Boolean, fa
     EnclaveTheme(darkTheme = darkTheme, themeFamily = family) {
         EnclaveGlassHost {
             ConnectorsScreen(
-                gitHubState = state,
+                entries = listOfNotNull(gitHubConnectorEntry(state)),
+                isLoading = state == GitHubSectionUiState.Loading,
                 query = "",
                 onQueryChange = {},
                 onEntryClick = {},
