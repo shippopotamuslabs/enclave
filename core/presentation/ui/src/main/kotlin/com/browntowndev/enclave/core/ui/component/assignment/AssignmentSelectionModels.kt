@@ -63,7 +63,17 @@ data class ApiModelAssetUi(
     val baseUrl: String?,
     val credentialAlias: String,
     val configurations: List<ApiModelConfigUi>,
-)
+) {
+    init {
+        // Enforcement of the invariant above (ENC-788): construction or copy
+        // with an unmigrated closed-set URL fails fast instead of silently
+        // displaying one URL while saving another.
+        require(baseUrl == migratedBaseUrlFor(provider, baseUrl)) {
+            "ApiModelAssetUi baseUrl must already be migrated for closed-set providers; " +
+                "build stored assets via ApiModelAssetUiMapper"
+        }
+    }
+}
 
 @Immutable
 data class ReusableApiCredentialUi(

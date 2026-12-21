@@ -36,6 +36,16 @@ private object LocalModelAssetConstants {
     val dotTxtRegex = Regex("\\.txt$", RegexOption.IGNORE_CASE)
 }
 
+/**
+ * The presentation-side entry to the domain stored-URL migration policy
+ * (ENC-788): returns [baseUrl] unchanged unless [provider] is a closed-set
+ * provider whose stored URL needs migration.
+ */
+internal fun migratedBaseUrlFor(
+    provider: ApiProviderUi,
+    baseUrl: String?,
+): String? = StoredProviderBaseUrlMigration.migrate(provider.toDomain(), baseUrl)
+
 class ApiModelAssetUiMapper
     @Inject
     constructor() {

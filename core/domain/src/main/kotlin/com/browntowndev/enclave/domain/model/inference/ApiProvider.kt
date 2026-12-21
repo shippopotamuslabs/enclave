@@ -110,6 +110,10 @@ enum class ZaiEndpoint(
             val trimmed = baseUrl?.trim()?.trimEnd('/') ?: return false
             return trimmed != PUBLIC.baseUrl && trimmed != CODING.baseUrl
         }
+
+        /** The stored URL after migration: the resolved preset URL when migration is needed, else the input. */
+        fun migrateStoredUrl(baseUrl: String?): String? =
+            if (storedUrlNeedsMigration(baseUrl)) resolveEndpoint(baseUrl).baseUrl else baseUrl
     }
 }
 
@@ -130,6 +134,10 @@ enum class DeepSeekEndpoint(
             val trimmed = baseUrl?.trim()?.trimEnd('/') ?: return false
             return trimmed != OFFICIAL.baseUrl
         }
+
+        /** The stored URL after migration: the official URL when migration is needed, else the input. */
+        fun migrateStoredUrl(baseUrl: String?): String? =
+            if (storedUrlNeedsMigration(baseUrl)) resolveEndpoint(baseUrl).baseUrl else baseUrl
     }
 }
 
@@ -149,18 +157,8 @@ object StoredProviderBaseUrlMigration {
         baseUrl: String?,
     ): String? =
         when (provider) {
-            ApiProvider.ZAI ->
-                if (ZaiEndpoint.storedUrlNeedsMigration(baseUrl)) {
-                    ZaiEndpoint.resolveEndpoint(baseUrl).baseUrl
-                } else {
-                    baseUrl
-                }
-            ApiProvider.DEEPSEEK ->
-                if (DeepSeekEndpoint.storedUrlNeedsMigration(baseUrl)) {
-                    DeepSeekEndpoint.resolveEndpoint(baseUrl).baseUrl
-                } else {
-                    baseUrl
-                }
+            ApiProvider.ZAI -> ZaiEndpoint.migrateStoredUrl(baseUrl)
+            ApiProvider.DEEPSEEK -> DeepSeekEndpoint.migrateStoredUrl(baseUrl)
             else -> baseUrl
         }
 }
