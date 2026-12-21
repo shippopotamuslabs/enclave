@@ -69,6 +69,9 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 private const val HISTORY_SKELETON_CONTENT_TYPE = "history_skeleton"
 private const val HISTORY_CHAT_CONTENT_TYPE = "history_chat"
 
+private fun historyChatContentType(chat: HistoryChat): String =
+    if (chat.isSyncing) HISTORY_SKELETON_CONTENT_TYPE else HISTORY_CHAT_CONTENT_TYPE
+
 private sealed interface HistoryOptionsState {
     data object Hidden : HistoryOptionsState
 
@@ -178,7 +181,7 @@ fun HistoryScreen(
                     items(
                         items = uiState.pinnedChats,
                         key = { it.id },
-                        contentType = { chat -> if (chat.isSyncing) HISTORY_SKELETON_CONTENT_TYPE else HISTORY_CHAT_CONTENT_TYPE },
+                        contentType = { chat -> historyChatContentType(chat) },
                     ) { chat ->
                         if (chat.isSyncing) {
                             HistoryChatSkeletonItem(
@@ -208,7 +211,7 @@ fun HistoryScreen(
                     items(
                         items = uiState.otherChats,
                         key = { it.id },
-                        contentType = { chat -> if (chat.isSyncing) HISTORY_SKELETON_CONTENT_TYPE else HISTORY_CHAT_CONTENT_TYPE },
+                        contentType = { chat -> historyChatContentType(chat) },
                     ) { chat ->
                         if (chat.isSyncing) {
                             HistoryChatSkeletonItem(
