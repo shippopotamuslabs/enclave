@@ -9,9 +9,11 @@ import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCa
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
 import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeGitHubConnectionPort
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.cac.isValidGitHubConnectUrl
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -29,17 +31,20 @@ import org.junit.jupiter.api.extension.ExtendWith
 class GitHubConnectionViewModelTest {
     private lateinit var port: FakeGitHubConnectionPort
     private val authManager = FakeAuthManager(AuthState.Authenticated(UserProfile("1", null, null, null)))
+    private val errorHandler = FakeViewModelErrorHandler()
     private lateinit var viewModel: GitHubConnectionViewModel
 
     @BeforeEach
     fun setup() {
         port = FakeGitHubConnectionPort()
+        errorHandler.handledRequests.clear()
         viewModel =
             GitHubConnectionViewModel(
                 GetGitHubConnectionUseCase(port),
                 GetGitHubConnectUrlUseCase(port),
                 DisconnectGitHubUseCase(port),
                 GetAuthStateUseCase(authManager),
+                errorHandler,
             )
     }
 
@@ -129,6 +134,39 @@ class GitHubConnectionViewModelTest {
                 assertEquals(connectedUi, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
+        }
+    @Test
+    fun loadFailure_non401DaemonError_reportsExceptionalWithDiagnosticAndStatus_uiStateUnchanged() =
+        runTest {
+            port.failWith = CacConnectionDiagnostic.TRANSPORT_IO
+            port.failHttpStatus = 500
+            viewModel.uiState.test {
+                assertEquals(GitHubSectionUiState.Loading, awaitItem())
+                viewModel.refresh()
+                assertEquals(GitHubSectionUiState.Failed(GITHUB_LOAD_FAILED_COPY), awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+            val request = errorHandler.handledRequests.single()
+            assertEquals("settings.github.connection.load", request.operationName)
+            assertEquals(FailureClassification.EXCEPTIONAL, request.classification)
+            val devMessage = request.devMessage.orEmpty()
+            assertTrue(devMessage.contains(CacConnectionDiagnostic.TRANSPORT_IO.name), "devMessage: $devMessage")
+            assertTrue(devMessage.contains("500"), "devMessage: $devMessage")
+            val causeMessage = request.cause?.message.orEmpty()
+            assertTrue(causeMessage.contains(CacConnectionDiagnostic.TRANSPORT_IO.name), "cause: $causeMessage")
+            assertTrue(causeMessage.contains("500"), "cause: $causeMessage")
+        }
+    @Test
+    fun loadFailure_notConfigured_hidesSectionAndDoesNotReport() =
+        runTest {
+            port.failWith = CacConnectionDiagnostic.NOT_CONFIGURED
+            viewModel.uiState.test {
+                assertEquals(GitHubSectionUiState.Loading, awaitItem())
+                viewModel.refresh()
+                assertEquals(GitHubSectionUiState.Hidden, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertTrue(errorHandler.handledRequests.isEmpty())
         }
     @Test
     fun refresh_localOnly_hidesPickerWithoutCallingPort() =

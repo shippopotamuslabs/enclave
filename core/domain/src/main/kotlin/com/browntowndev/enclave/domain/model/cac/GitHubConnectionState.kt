@@ -15,8 +15,17 @@ sealed interface GitHubConnectionState {
     ) : GitHubConnectionState
 }
 
-/** Typed outcome for a GitHub connection read (ENC-1024). */
+/**
+ * Typed outcome for a GitHub connection read (ENC-1024).
+ *
+ * [Failure.httpStatus] carries the daemon's HTTP status when the failure
+ * came from an answered HTTP call (ENC-1090); it is reporting-only and
+ * never carries response bodies or credentials.
+ */
 sealed interface GitHubConnectionResult<out T> {
     data class Success<out T>(val value: T) : GitHubConnectionResult<T>
-    data class Failure(val diagnostic: CacConnectionDiagnostic) : GitHubConnectionResult<Nothing>
+    data class Failure(
+        val diagnostic: CacConnectionDiagnostic,
+        val httpStatus: Int? = null,
+    ) : GitHubConnectionResult<Nothing>
 }

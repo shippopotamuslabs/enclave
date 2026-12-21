@@ -93,9 +93,9 @@ class CacGitHubConnectionPortImpl
                 is CacDashboardCall.Body -> GitHubConnectionResult.Success(result.body)
                 is CacDashboardCall.Http -> when {
                     result.code == HTTP_UNAUTHORIZED ->
-                        GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED)
+                        GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED, result.code)
                     result.code == HTTP_NOT_FOUND && notFoundAsSuccess -> GitHubConnectionResult.Success("")
-                    else -> GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
+                    else -> GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, result.code)
                 }
                 is CacDashboardCall.Failed -> GitHubConnectionResult.Failure(result.diagnostic)
             }

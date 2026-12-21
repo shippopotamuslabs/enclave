@@ -12,6 +12,7 @@ class FakeGitHubConnectionPort : GitHubConnectionPort {
     var seededConnectUrl: GitHubConnectionResult<String> = GitHubConnectionResult.Success("")
     var seededDisconnect: GitHubConnectionResult<Unit> = GitHubConnectionResult.Success(Unit)
     var failWith: CacConnectionDiagnostic? = null
+    var failHttpStatus: Int? = null
     var stateDelayMillis: Long = 0
     var stateCalls = 0
         private set
@@ -21,7 +22,7 @@ class FakeGitHubConnectionPort : GitHubConnectionPort {
         private set
 
     private fun <T> respond(seeded: GitHubConnectionResult<T>): GitHubConnectionResult<T> =
-        failWith?.let { GitHubConnectionResult.Failure(it) } ?: seeded
+        failWith?.let { GitHubConnectionResult.Failure(it, failHttpStatus) } ?: seeded
 
     override suspend fun getConnectionState(): GitHubConnectionResult<GitHubConnectionState> {
         stateCalls++

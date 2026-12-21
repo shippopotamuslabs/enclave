@@ -63,9 +63,9 @@ class CacGitHubConnectionPortImplTest {
     fun unauthorizedAndServerError_areFailuresNotDisconnected() =
         runTest {
             server.enqueue(StubResponse(401, """{"error":"unauthorized"}"""))
-            assertEquals(GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED), port.getConnectionState())
+            assertEquals(GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED, 401), port.getConnectionState())
             server.enqueue(StubResponse(500, "boom"))
-            assertEquals(GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO), port.getConnectionState())
+            assertEquals(GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, 500), port.getConnectionState())
         }
     @Test
     fun malformedJson_isFailure() =
@@ -99,7 +99,7 @@ class CacGitHubConnectionPortImplTest {
             server.enqueue(StubResponse(404, """{"error":"no github app installation is registered"}"""))
             assertEquals(GitHubConnectionResult.Success(Unit), port.disconnect())
             server.enqueue(StubResponse(401, """{"error":"unauthorized"}"""))
-            assertEquals(GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED), port.disconnect())
+            assertEquals(GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED, 401), port.disconnect())
         }
     @Test
     fun dto_unknownFieldsIgnored_installationIdDropped() {
