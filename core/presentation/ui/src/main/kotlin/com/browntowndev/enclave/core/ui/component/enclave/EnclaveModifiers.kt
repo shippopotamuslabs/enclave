@@ -11,23 +11,62 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSimple
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorProducer
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.layer.CompositingStrategy
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.ObserverModifierNode
+import androidx.compose.ui.node.SemanticsModifierNode
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.node.invalidateSemantics
+import androidx.compose.ui.node.observeReads
+import androidx.compose.ui.node.requireGraphicsContext
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.backgroundColor
+import androidx.compose.ui.semantics.shape
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.theme.EnclaveColors
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassStyle
 import com.browntowndev.enclave.core.ui.theme.EnclaveSurfacePolicy
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.GlassStyleResolver
+import com.browntowndev.enclave.core.ui.theme.LocalEnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.blur.hazeBlur
+import kotlin.math.ceil
+import kotlin.math.min
 
 @Composable
 fun enclaveBorderColor(): Color = EnclaveThemeAccessor.colors.borderStrong
@@ -87,25 +126,80 @@ fun enclaveButtonShadowOffset(): Dp =
 /**
  * Solid offset fill behind the node (neo hard shadow, no blur).
  * Apply before [background] so the face paints on top.
+ *
+ * Node-backed (ENC-1114): value-equal element (the former `drawWithCache`
+ * lambda identity invalidated its cache every recomposition); identical
+ * translated outline path, cached per size/layoutDirection/shape.
  */
 fun Modifier.enclaveHardShadow(
     offset: Dp = EnclaveNeoTokens.buttonShadowOffsetLight,
     color: Color,
     shape: Shape = EnclaveNeoTokens.shape,
-): Modifier =
-    drawWithCache {
-        // The outline Path depends only on size/layoutDirection/shape, so it is
-        // built once and reused across redraws until the cache invalidates
-        // (size change, or a new modifier element from recomposition).
-        val outline = shape.createOutline(size, layoutDirection, this)
-        val path = Path().apply { addOutline(outline) }
-        onDrawBehind {
-            val offsetPx = offset.toPx()
-            withTransform({ translate(left = offsetPx, top = offsetPx) }) {
-                drawPath(path, color)
-            }
-        }
+): Modifier = this.then(EnclaveHardShadowElement(offset, color, shape))
+
+private data class EnclaveHardShadowElement(
+    private val offset: Dp,
+    private val color: Color,
+    private val shape: Shape,
+) : ModifierNodeElement<EnclaveHardShadowNode>() {
+    override fun create(): EnclaveHardShadowNode = EnclaveHardShadowNode(offset, color, shape)
+
+    override fun update(node: EnclaveHardShadowNode) {
+        node.offset = offset
+        node.color = color
+        node.shape = shape
     }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "enclaveHardShadow"
+    }
+}
+
+private class EnclaveHardShadowNode(
+    offset: Dp,
+    color: Color,
+    shape: Shape,
+) : Modifier.Node(), DrawModifierNode, ObserverModifierNode {
+
+    var offset: Dp = offset
+    var color: Color = color
+    var shape: Shape = shape
+
+    private var cachedPath: Path? = null
+    private var cachedShape: Shape? = null
+    private var cachedSize: Size = Size.Unspecified
+    private var cachedLayoutDirection: LayoutDirection? = null
+    private var tmpOutline: Outline? = null
+
+    override fun onObservedReadsChanged() {
+        cachedPath = null
+        invalidateDraw()
+    }
+
+    override fun ContentDrawScope.draw() {
+        val path = obtainPath()
+        val offsetPx = offset.toPx()
+        withTransform({ translate(left = offsetPx, top = offsetPx) }) {
+            drawPath(path, color)
+        }
+        drawContent()
+    }
+
+    private fun ContentDrawScope.obtainPath(): Path {
+        val cached = cachedPath
+        if (cached != null && shape == cachedShape && size == cachedSize && layoutDirection == cachedLayoutDirection) {
+            return cached
+        }
+        observeReads { tmpOutline = shape.createOutline(size, layoutDirection, this) }
+        val path = Path().apply { addOutline(tmpOutline!!) }
+        tmpOutline = null
+        cachedPath = path
+        cachedShape = shape
+        cachedSize = size
+        cachedLayoutDirection = layoutDirection
+        return path
+    }
+}
 
 fun Modifier.enclaveBorder(
     width: Dp = EnclaveNeoTokens.borderWidth,
@@ -124,10 +218,15 @@ private data class ResolvedBorder(
  * should be drawn (Tonal default), else the resolved (width, color).
  * Explicit [borderColor] and explicit [explicitBorderWidth] win; the
  * 0.dp-default sentinel picks `borderSubtle`, otherwise `borderStrong`.
+ *
+ * Pure (ENC-1114): takes the spec's [colors] explicitly so the Node
+ * implementations can resolve inside their draw phase via
+ * `currentValueOf(LocalEnclaveTheme)` instead of reading the theme in
+ * composition. Logic is verbatim from the former composable version.
  */
-@Composable
 private fun resolveSurfaceBorder(
     policy: EnclaveSurfacePolicy,
+    colors: EnclaveColors,
     outlined: Boolean,
     borderColor: Color?,
     explicitBorderWidth: Dp? = null,
@@ -146,9 +245,9 @@ private fun resolveSurfaceBorder(
     val color =
         borderColor
             ?: if (isBorderlessDefault) {
-                EnclaveThemeAccessor.colors.borderSubtle
+                colors.borderSubtle
             } else {
-                EnclaveThemeAccessor.colors.borderStrong
+                colors.borderStrong
             }
     return ResolvedBorder(width = width, color = color)
 }
@@ -161,30 +260,34 @@ private fun resolveSurfaceBorder(
  * the caller passes an explicit [borderColor]). A null [borderColor] falls
  * back to `borderStrong` under Neo and `borderSubtle` under Tonal.
  * Resolution lives in [resolveSurfaceBorder]; this keeps only rendering.
+ *
+ * Node-backed (ENC-1114): null [shadowColor]/[shadowOffset]/[shape]
+ * resolve from the active spec in the draw phase (same values the former
+ * composable defaults read). Identical draw order/primitives: shadow
+ * path, shaped fill, content, foundation border — the border replicates
+ * foundation 1.13.1 `BorderLogic` for a solid color (a delegating node
+ * cannot chain multiple draw delegates safely).
  */
-@Composable
 fun Modifier.enclaveSurface(
     backgroundColor: Color,
     borderColor: Color? = null,
     withShadow: Boolean = false,
-    shadowColor: Color = EnclaveThemeAccessor.elevations.hardShadowColor,
-    shadowOffset: Dp = EnclaveThemeAccessor.elevations.buttonShadowOffset,
-    shape: Shape = EnclaveThemeAccessor.shapes.panel,
+    shadowColor: Color? = null,
+    shadowOffset: Dp? = null,
+    shape: Shape? = null,
     outlined: Boolean = false,
-): Modifier {
-    val elevations = EnclaveThemeAccessor.elevations
-    val policy = EnclaveThemeAccessor.surfacePolicy
-    val shadowed =
-        if (withShadow && elevations.useHardShadow) {
-            enclaveHardShadow(offset = shadowOffset, color = shadowColor, shape = shape)
-        } else {
-            this
-        }
-    val filled = shadowed.background(backgroundColor, shape)
-    val border = resolveSurfaceBorder(policy = policy, outlined = outlined, borderColor = borderColor)
-        ?: return filled
-    return filled.enclaveBorder(width = border.width, color = border.color, shape = shape)
-}
+): Modifier =
+    this.then(
+        EnclaveSurfaceElement(
+            backgroundColor = backgroundColor,
+            borderColor = borderColor,
+            withShadow = withShadow,
+            shadowColor = shadowColor,
+            shadowOffset = shadowOffset,
+            shape = shape,
+            outlined = outlined,
+        ),
+    )
 
 /**
  * Canonical dropdown-menu surface (ENC-444): panel shape on
@@ -192,13 +295,23 @@ fun Modifier.enclaveSurface(
  * (hard shadow under Neo, none under Tonal — `enclaveSurface` resolves
  * both from the spec policy). Single owner for the menu chrome every
  * `DropdownMenu` in the app must use.
+ *
+ * A null element backgroundColor is the menu sentinel: the node resolves
+ * `surfaceRaised`, and a null borderColor resolves exactly as the former
+ * explicit `borderStrong` did (borderless Tonal default draws nothing;
+ * otherwise the non-borderless fallback is `borderStrong`).
  */
-@Composable
 fun Modifier.enclaveMenuSurface(): Modifier =
-    enclaveSurface(
-        backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
-        borderColor = enclaveBorderColor(),
-        withShadow = true,
+    this.then(
+        EnclaveSurfaceElement(
+            backgroundColor = null,
+            borderColor = null,
+            withShadow = true,
+            shadowColor = null,
+            shadowOffset = null,
+            shape = null,
+            outlined = false,
+        ),
     )
 
 /**
@@ -206,6 +319,11 @@ fun Modifier.enclaveMenuSurface(): Modifier =
  * Same ENC-39 border policy as [enclaveSurface] via [resolveSurfaceBorder]:
  * under Tonal nothing is drawn unless [outlined] is true; under Neo edges
  * draw exactly as before. A null [borderWidth] resolves from the policy.
+ *
+ * Remains a composable factory (ENC-1114 remainder): its only call sites
+ * are the two `PromptHeaderDivider` states, so the never-skipped cost is
+ * not at surface fan-out; migrating it in this change would exceed the
+ * diff budget already spent on [enclaveSurface].
  */
 @Composable
 fun Modifier.enclaveSurfaceEdges(
@@ -219,10 +337,10 @@ fun Modifier.enclaveSurfaceEdges(
     borderWidth: Dp? = null,
     outlined: Boolean = false,
 ): Modifier {
-    val policy = EnclaveThemeAccessor.surfacePolicy
     val border =
         resolveSurfaceBorder(
-            policy = policy,
+            policy = EnclaveThemeAccessor.surfacePolicy,
+            colors = EnclaveThemeAccessor.colors,
             outlined = outlined,
             borderColor = borderColor,
             explicitBorderWidth = borderWidth,
@@ -313,3 +431,357 @@ internal fun Modifier.enclaveSurfaceClipClickable(
         onClick = onClick,
     )
 }
+
+/**
+ * Element for [enclaveSurface]/[enclaveMenuSurface] (ENC-1114). A null
+ * [backgroundColor] is the menu sentinel (resolves to `surfaceRaised` in
+ * the node); null [shadowColor]/[shadowOffset]/[shape] resolve from the
+ * active spec in the draw phase.
+ */
+private data class EnclaveSurfaceElement(
+    private val backgroundColor: Color?,
+    private val borderColor: Color?,
+    private val withShadow: Boolean,
+    private val shadowColor: Color?,
+    private val shadowOffset: Dp?,
+    private val shape: Shape?,
+    private val outlined: Boolean,
+) : ModifierNodeElement<EnclaveSurfaceNode>() {
+    override fun create(): EnclaveSurfaceNode =
+        EnclaveSurfaceNode(
+            backgroundColor = backgroundColor,
+            borderColor = borderColor,
+            withShadow = withShadow,
+            shadowColor = shadowColor,
+            shadowOffset = shadowOffset,
+            shape = shape,
+            outlined = outlined,
+        )
+
+    override fun update(node: EnclaveSurfaceNode) {
+        node.backgroundColor = backgroundColor
+        node.borderColor = borderColor
+        node.withShadow = withShadow
+        node.shadowColor = shadowColor
+        node.shadowOffset = shadowOffset
+        node.shape = shape
+        node.outlined = outlined
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "enclaveSurface"
+    }
+}
+
+private class EnclaveSurfaceNode(
+    backgroundColor: Color?,
+    borderColor: Color?,
+    withShadow: Boolean,
+    shadowColor: Color?,
+    shadowOffset: Dp?,
+    shape: Shape?,
+    outlined: Boolean,
+) : Modifier.Node(),
+    DrawModifierNode,
+    CompositionLocalConsumerModifierNode,
+    ObserverModifierNode,
+    SemanticsModifierNode {
+
+    override val isImportantForBounds: Boolean = false
+
+    var backgroundColor: Color? = backgroundColor
+    var borderColor: Color? = borderColor
+    var withShadow: Boolean = withShadow
+    var shadowColor: Color? = shadowColor
+    var shadowOffset: Dp? = shadowOffset
+    var shape: Shape? = shape
+    var outlined: Boolean = outlined
+
+    private var lastSize: Size = Size.Unspecified
+    private var lastLayoutDirection: LayoutDirection? = null
+    private var lastShape: Shape? = null
+    private var lastOutline: Outline? = null
+    private var lastShadowPath: Path? = null
+    private var tmpOutline: Outline? = null
+
+    private var borderLayer: GraphicsLayer? = null
+    private var genericMaskPath: Path? = null
+    private var genericMaskOutline: Outline.Generic? = null
+    private var roundedBorderPath: Path? = null
+    private var roundedBorderInsetPath: Path? = null
+    private var lastRoundedRect: RoundRect? = null
+    private var lastRoundedStrokeWidth: Float = Float.NaN
+
+    override fun onAttach() {
+        observeReads { currentValueOf(LocalEnclaveTheme) }
+    }
+
+    override fun onDetach() {
+        borderLayer?.let {
+            requireGraphicsContext().releaseGraphicsLayer(it)
+            borderLayer = null
+        }
+    }
+
+    override fun onObservedReadsChanged() {
+        resetOutlineCache()
+        invalidateDraw()
+        invalidateSemantics()
+        observeReads { currentValueOf(LocalEnclaveTheme) }
+    }
+
+    override fun ContentDrawScope.draw() {
+        val spec = currentValueOf(LocalEnclaveTheme)
+        val resolvedShape = shape ?: spec.shapes.panel
+        val outline = obtainOutline(resolvedShape)
+        if (withShadow && spec.elevations.useHardShadow) {
+            val shadowPath =
+                lastShadowPath ?: Path().apply { addOutline(outline) }.also { lastShadowPath = it }
+            val offsetPx = (shadowOffset ?: spec.elevations.buttonShadowOffset).toPx()
+            withTransform({ translate(left = offsetPx, top = offsetPx) }) {
+                drawPath(shadowPath, shadowColor ?: spec.elevations.hardShadowColor)
+            }
+        }
+        val fillColor = backgroundColor ?: spec.colors.surfaceRaised
+        if (resolvedShape === RectangleShape) {
+            drawRect(fillColor)
+        } else {
+            drawOutline(outline, fillColor)
+        }
+        drawContent()
+        val border =
+            resolveSurfaceBorder(
+                policy = spec.surfacePolicy,
+                colors = spec.colors,
+                outlined = outlined,
+                borderColor = borderColor,
+            )
+        if (border != null) {
+            drawBorder(outline = outline, width = border.width, color = border.color)
+        }
+    }
+
+    override fun SemanticsPropertyReceiver.applySemantics() {
+        val spec = currentValueOf(LocalEnclaveTheme)
+        shape = this@EnclaveSurfaceNode.shape ?: spec.shapes.panel
+        backgroundColor = ColorProducer {
+            this@EnclaveSurfaceNode.backgroundColor ?: spec.colors.surfaceRaised
+        }
+    }
+
+    private fun resetOutlineCache() {
+        lastSize = Size.Unspecified
+        lastLayoutDirection = null
+        lastShape = null
+        lastOutline = null
+        lastShadowPath = null
+        genericMaskOutline = null
+        lastRoundedRect = null
+        lastRoundedStrokeWidth = Float.NaN
+    }
+
+    private fun ContentDrawScope.obtainOutline(resolvedShape: Shape): Outline {
+        if (size == lastSize && layoutDirection == lastLayoutDirection && lastShape == resolvedShape) {
+            return lastOutline!!
+        }
+        observeReads { tmpOutline = resolvedShape.createOutline(size, layoutDirection, this) }
+        val outline = tmpOutline!!
+        tmpOutline = null
+        lastOutline = outline
+        lastSize = size
+        lastLayoutDirection = layoutDirection
+        lastShape = resolvedShape
+        lastShadowPath = null
+        return outline
+    }
+
+    /**
+     * Solid-color border replicating foundation 1.13.1 `BorderLogic`
+     * (bounds = outline bounds, the default fix flag): width is ceiled,
+     * stroke clamped to half the smaller bound, fill-area fallback when
+     * the stroke consumes the shape.
+     */
+    private fun ContentDrawScope.drawBorder(outline: Outline, width: Dp, color: Color) {
+        val widthPx =
+            when (width) {
+                Dp.Hairline -> 1f
+                Dp.Unspecified -> 0f
+                else -> ceil(width.toPx())
+            }
+        if (widthPx <= 0f) return
+        val bounds = outline.bounds
+        if (bounds.isEmpty) return
+        when (outline) {
+            is Outline.Generic -> drawGenericBorder(outline, widthPx, color)
+            is Outline.Rounded -> drawRoundedBorder(outline, widthPx, color, bounds)
+            is Outline.Rectangle -> drawRectangleBorder(widthPx, color, bounds)
+        }
+    }
+
+    private fun strokeWidthPx(widthPx: Float, bounds: Rect): Float =
+        min(ceil(widthPx.coerceAtLeast(0f)), ceil(bounds.minDimension / 2)).coerceAtLeast(0f)
+
+    private fun fillArea(strokeWidth: Float, bounds: Rect): Boolean =
+        (strokeWidth * 2) > bounds.minDimension
+
+    private fun borderTopLeft(strokeWidth: Float, bounds: Rect): Offset {
+        val halfStroke = strokeWidth / 2
+        return Offset(bounds.left + halfStroke, bounds.top + halfStroke)
+    }
+
+    private fun borderSize(strokeWidth: Float, bounds: Rect): Size =
+        Size(bounds.width - strokeWidth, bounds.height - strokeWidth)
+
+    private fun ContentDrawScope.drawRectangleBorder(widthPx: Float, color: Color, bounds: Rect) {
+        val stroke = strokeWidthPx(widthPx, bounds)
+        val fill = fillArea(stroke, bounds)
+        drawRect(
+            color = color,
+            topLeft = if (fill) bounds.topLeft else borderTopLeft(stroke, bounds),
+            size = if (fill) bounds.size else borderSize(stroke, bounds),
+            style = if (fill) Fill else Stroke(stroke),
+        )
+    }
+
+    private fun ContentDrawScope.drawRoundedBorder(
+        outline: Outline.Rounded,
+        widthPx: Float,
+        color: Color,
+        bounds: Rect,
+    ) {
+        val roundRect = outline.roundRect
+        if (roundRect.isSimple) {
+            drawSimpleRoundedBorder(roundRect = roundRect, widthPx = widthPx, color = color, bounds = bounds)
+        } else {
+            drawNonSimpleRoundedBorder(roundRect = roundRect, widthPx = widthPx, color = color, bounds = bounds)
+        }
+    }
+
+    private fun ContentDrawScope.drawSimpleRoundedBorder(
+        roundRect: RoundRect,
+        widthPx: Float,
+        color: Color,
+        bounds: Rect,
+    ) {
+        val stroke = strokeWidthPx(widthPx, bounds)
+        val cornerRadius = roundRect.topLeftCornerRadius
+        val halfStroke = stroke / 2
+        when {
+            fillArea(stroke, bounds) -> {
+                drawRoundRect(
+                    color = color,
+                    topLeft = bounds.topLeft,
+                    size = bounds.size,
+                    cornerRadius = cornerRadius,
+                )
+            }
+            cornerRadius.x < halfStroke -> {
+                clipRect(
+                    bounds.left + stroke,
+                    bounds.top + stroke,
+                    bounds.right - stroke,
+                    bounds.bottom - stroke,
+                    clipOp = ClipOp.Difference,
+                ) {
+                    drawRoundRect(
+                        color = color,
+                        topLeft = bounds.topLeft,
+                        size = bounds.size,
+                        cornerRadius = cornerRadius,
+                    )
+                }
+            }
+            else -> {
+                drawRoundRect(
+                    color = color,
+                    topLeft = borderTopLeft(stroke, bounds),
+                    size = borderSize(stroke, bounds),
+                    cornerRadius = cornerRadius.shrunk(halfStroke),
+                    style = Stroke(stroke),
+                )
+            }
+        }
+    }
+
+    private fun CornerRadius.shrunk(value: Float): CornerRadius =
+        CornerRadius(maxOf(0f, x - value), maxOf(0f, y - value))
+
+    private fun ContentDrawScope.drawNonSimpleRoundedBorder(
+        roundRect: RoundRect,
+        widthPx: Float,
+        color: Color,
+        bounds: Rect,
+    ) {
+        val stroke = strokeWidthPx(widthPx, bounds)
+        if (lastRoundedRect != roundRect || lastRoundedStrokeWidth != stroke) {
+            val fill = fillArea(stroke, bounds)
+            val path = (roundedBorderPath ?: Path().also { roundedBorderPath = it }).apply {
+                reset()
+                addRoundRect(roundRect)
+                if (!fill) {
+                    val insetPath =
+                        (roundedBorderInsetPath ?: Path().also { roundedBorderInsetPath = it }).apply {
+                            reset()
+                            addRoundRect(
+                                RoundRect(
+                                    left = roundRect.left + stroke,
+                                    top = roundRect.top + stroke,
+                                    right = roundRect.right - stroke,
+                                    bottom = roundRect.bottom - stroke,
+                                    topLeftCornerRadius = roundRect.topLeftCornerRadius.shrunk(stroke),
+                                    topRightCornerRadius = roundRect.topRightCornerRadius.shrunk(stroke),
+                                    bottomLeftCornerRadius = roundRect.bottomLeftCornerRadius.shrunk(stroke),
+                                    bottomRightCornerRadius = roundRect.bottomRightCornerRadius.shrunk(stroke),
+                                ),
+                            )
+                        }
+                    op(this, insetPath, PathOperation.Difference)
+                }
+            }
+            lastRoundedRect = roundRect
+            lastRoundedStrokeWidth = stroke
+            roundedBorderPath = path
+        }
+        drawPath(roundedBorderPath!!, color)
+    }
+
+    private fun ContentDrawScope.drawGenericBorder(outline: Outline.Generic, widthPx: Float, color: Color) {
+        val pathBounds = outline.path.bounds
+        if (pathBounds.isEmpty) return
+        val stroke = strokeWidthPx(widthPx, pathBounds)
+        if (fillArea(stroke, pathBounds)) {
+            drawPath(outline.path, color)
+            return
+        }
+        val maskPath =
+            if (genericMaskOutline === outline) {
+                genericMaskPath!!
+            } else {
+                Path().apply {
+                    addRect(pathBounds)
+                    op(this, outline.path, PathOperation.Difference)
+                }.also {
+                    genericMaskPath = it
+                    genericMaskOutline = outline
+                }
+            }
+        val pathBoundsSize =
+            IntSize(ceil(pathBounds.width).toInt(), ceil(pathBounds.height).toInt())
+        val layer =
+            borderLayer
+                ?: requireGraphicsContext().createGraphicsLayer().also { borderLayer = it }
+        layer.compositingStrategy = CompositingStrategy.Offscreen
+        translate(pathBounds.left, pathBounds.top) {
+            layer.record(pathBoundsSize) {
+                translate(-pathBounds.left, -pathBounds.top) {
+                    drawPath(outline.path, color, style = Stroke(stroke * 2))
+                    scale((size.width + 1) / size.width, (size.height + 1) / size.height) {
+                        drawPath(maskPath, color, blendMode = BlendMode.Clear)
+                    }
+                }
+            }
+            drawLayer(layer)
+        }
+    }
+}
+
