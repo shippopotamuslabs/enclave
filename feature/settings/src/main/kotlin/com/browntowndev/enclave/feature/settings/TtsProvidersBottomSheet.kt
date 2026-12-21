@@ -26,10 +26,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwipeToDeleteRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwipeToDeleteRow
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
@@ -80,10 +80,9 @@ fun TtsProvidersBottomSheet(
  * Sheet body extracted from the modal wrapper (ENC-433, ENC-431
  * `ByokAssetListView` precedent) so the screenshot suite renders the
  * production rows. Provider rows are the spec-sourced
- * `SettingsProviderCard`. The swipe-to-delete background keeps the
- * bridged MaterialTheme error container every sibling sheet uses
- * (ENC-431 precedent): saturated spec `error` behind the rounded card
- * corners fringe-antialiased pink in the goldens.
+ * `SettingsProviderCard`. Swipe-to-delete is owned by
+ * `EnclaveSwipeToDeleteRow` (ENC-793), which carries the bridged
+ * MaterialTheme error container background every sibling sheet uses.
  */
 @Composable
 internal fun TtsProvidersSheetContent(

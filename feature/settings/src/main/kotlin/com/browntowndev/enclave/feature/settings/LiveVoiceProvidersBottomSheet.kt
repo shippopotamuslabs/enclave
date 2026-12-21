@@ -25,10 +25,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAssetUi
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwipeToDeleteRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwipeToDeleteRow
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
@@ -93,9 +93,8 @@ fun LiveVoiceProvidersBottomSheet(
  * Sheet body extracted so the screenshot harness can stage it (ENC-434,
  * ENC-445 precedent; a live modal sheet records blank). Renders from the
  * spec unchanged: [EnclaveSheetHeader] chrome, spec-typed
- * [SettingsProviderCard] rows on the panel shape, and the sanctioned
- * bridge-fed `errorContainer` swipe background (same pair ENC-431 left
- * in `ByokBottomSheet`).
+ * [SettingsProviderCard] rows on the panel shape, with
+ * swipe-to-delete owned by `EnclaveSwipeToDeleteRow` (ENC-793).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
