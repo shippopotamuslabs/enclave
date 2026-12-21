@@ -1,0 +1,54 @@
+package com.browntowndev.enclave.domain.model.inference
+
+/**
+ * TTS provider policy (ENC-788): one record per provider holding its default
+ * model ID, model-discovery eligibility, and custom base-URL eligibility.
+ * Presentation reads these values (via `ApiProviderUi` mirrors); neither side
+ * hardcodes them. Provider eligibility for TTS configuration itself lives on
+ * [ApiProvider.supportsMediaGeneration]; the per-provider voices stay in
+ * [TtsVoices]. A null default model ID means the provider has no TTS default;
+ * both pre-move consumers gated on discovery eligibility (Google/fal.ai), so
+ * the previous `else -> "gemini-3.1-flash-tts-preview"` fallback was never
+ * displayed or persisted for any other provider.
+ */
+object TtsProviderPolicy {
+    private data class ProviderPolicy(
+        val defaultModelId: String?,
+        val supportsModelDiscovery: Boolean,
+        val supportsCustomBaseUrl: Boolean,
+    )
+
+    private val noTtsPolicy =
+        ProviderPolicy(defaultModelId = null, supportsModelDiscovery = false, supportsCustomBaseUrl = false)
+
+    private fun policyFor(provider: ApiProvider): ProviderPolicy =
+        when (provider) {
+            ApiProvider.GOOGLE ->
+                ProviderPolicy(
+                    defaultModelId = "gemini-3.1-flash-tts-preview",
+                    supportsModelDiscovery = true,
+                    supportsCustomBaseUrl = false,
+                )
+            ApiProvider.FAL ->
+                ProviderPolicy(
+                    defaultModelId = "fal-ai/minimax/speech-02-hd",
+                    supportsModelDiscovery = true,
+                    supportsCustomBaseUrl = true,
+                )
+            ApiProvider.OPENAI ->
+                ProviderPolicy(
+                    defaultModelId = null,
+                    supportsModelDiscovery = false,
+                    supportsCustomBaseUrl = true,
+                )
+            else -> noTtsPolicy
+        }
+
+    fun defaultModelId(provider: ApiProvider): String? = policyFor(provider).defaultModelId
+
+    /** Providers whose model list can be discovered (and then picked) in the TTS form. */
+    fun supportsModelDiscovery(provider: ApiProvider): Boolean = policyFor(provider).supportsModelDiscovery
+
+    /** Providers whose TTS endpoint accepts a user-supplied base URL override. */
+    fun supportsCustomBaseUrl(provider: ApiProvider): Boolean = policyFor(provider).supportsCustomBaseUrl
+}
