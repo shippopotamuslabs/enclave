@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.titlegen
 import ai.onnxruntime.OrtEnvironment
 import android.content.Context
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
-import com.browntowndev.enclave.core.infrastructure.inference.sha256Hex
+import com.browntowndev.enclave.core.infrastructure.inference.shortSha256Hex
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.ModelConfig
@@ -77,7 +77,7 @@ object TitleGenHarnessDiagnostics {
         val tokenizerPath = utilityModelFilePort.resolveUtilityModelPath(UtilityType.TITLE_GENERATOR_TOKENIZER)
         val encoderFile = encoderPath?.let(::File)
         val encoderSize = encoderFile?.takeIf { it.exists() }?.length()
-        val encoderShaPrefix = encoderFile?.takeIf { it.exists() }?.let { it.sha256Hex().take(16) }
+        val encoderShaPrefix = encoderFile?.takeIf { it.exists() }?.let { it.shortSha256Hex() }
 
         val unresolved =
             when {
@@ -304,7 +304,7 @@ object TitleGenHarnessDiagnostics {
             return "no title-generator files under ${modelsDir.absolutePath}"
         }
         return titleFiles.joinToString(prefix = "onDisk=[", postfix = "]") { file ->
-            "${file.name}:${file.length()}b:${file.sha256Hex().take(16)}"
+            "${file.name}:${file.length()}b:${file.shortSha256Hex()}"
         }
     }
 

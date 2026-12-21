@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.telemetry
 
 import com.browntowndev.enclave.domain.model.inference.appendonly.SidecarMarkerSpan
 import com.browntowndev.enclave.domain.model.inference.appendonly.findNextSidecarMarkerSpan
-import com.browntowndev.enclave.domain.util.sha256Hex
+import com.browntowndev.enclave.domain.util.shortSha256Hex
 import com.openai.models.chat.completions.ChatCompletionMessageParam
 import com.openai.models.chat.completions.ChatCompletionSystemMessageParam
 
@@ -97,17 +97,17 @@ internal object PromptCacheSidecarDiagnostics {
         stableSystemPrompt: String,
         messages: List<ChatCompletionMessageParam>,
     ): SidecarManifest {
-        val stableHash = stableSystemPrompt.sha256Hex().take(16)
+        val stableHash = stableSystemPrompt.shortSha256Hex()
         val frozenHashes = frozenOnWire.map { it.textHash }.toSet()
-        val liveHash = liveSidecarText?.let { it.sha256Hex().take(16) }
-        val preRetrievalHash = preRetrievalSidecarText?.let { it.sha256Hex().take(16) }
+        val liveHash = liveSidecarText?.let { it.shortSha256Hex() }
+        val preRetrievalHash = preRetrievalSidecarText?.let { it.shortSha256Hex() }
         val wirePlacements =
             messages.mapIndexedNotNull { index, param ->
                 if (!param.isSystem()) {
                     return@mapIndexedNotNull null
                 }
                 val text = param.asSystem().contentOrThrow().wireContentText()
-                val hash = text.sha256Hex().take(16)
+                val hash = text.shortSha256Hex()
                 val kind =
                     when {
                         hash == stableHash -> "stable_system"
@@ -159,7 +159,7 @@ internal object PromptCacheSidecarDiagnostics {
                 spans += UserContentSidecarSpan(
                     wireIndex = wireIndex,
                     markerId = currentSpan.markerId,
-                    bodyHash = blockText.sha256Hex().take(16),
+                    bodyHash = blockText.shortSha256Hex(),
                     length = blockText.length,
                 )
                 span = findNextSidecarMarkerSpan(text, startIndex = currentSpan.blockEndInclusive + 1)
@@ -267,7 +267,7 @@ internal object PromptCacheSidecarDiagnostics {
         val probe = wireJsonBody.substring(contentStart, probeEnd)
         return SystemJsonSpan(
             roleCharOffset = roleIndex,
-            contentHash = probe.sha256Hex().take(16),
+            contentHash = probe.shortSha256Hex(),
             contentLength = estimateJsonStringLength(wireJsonBody, contentStart),
         )
     }
@@ -345,7 +345,7 @@ internal object PromptCacheSidecarDiagnostics {
 
     fun formatBlock0(wireJsonBody: String): String {
         val block = wireJsonBody.take(CACHE_BLOCK_CHAR_ESTIMATE)
-        return "block0Len=${block.length} block0Hash=${block.sha256Hex().take(16)}"
+        return "block0Len=${block.length} block0Hash=${block.shortSha256Hex()}"
     }
 
     fun formatEarlyJsonBreak(
@@ -375,7 +375,7 @@ internal object PromptCacheSidecarDiagnostics {
     ): SidecarSlotCapture =
         SidecarSlotCapture(
             mappedInsertIndex = mappedInsertIndex,
-            textHash = text.sha256Hex().take(16),
+            textHash = text.shortSha256Hex(),
             textLength = text.length,
         )
 

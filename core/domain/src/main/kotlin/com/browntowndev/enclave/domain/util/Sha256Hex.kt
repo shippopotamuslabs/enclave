@@ -24,3 +24,9 @@ fun ByteArray.sha256Hex(): String = MessageDigest.getInstance("SHA-256").digest(
 
 /** Lowercase hex SHA-256 of this string's UTF-8 bytes. */
 fun String.sha256Hex(): String = toByteArray(Charsets.UTF_8).sha256Hex()
+
+/** First 16 hex chars of the SHA-256 of these bytes (diagnostics correlation ids). */
+fun ByteArray.shortSha256Hex(): String = sha256Hex().take(16)
+
+/** First 16 hex chars of the SHA-256 of this string's UTF-8 bytes (diagnostics correlation ids). */
+fun String.shortSha256Hex(): String = sha256Hex().take(16)

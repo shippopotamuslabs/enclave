@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference.telemetry
 
 import com.browntowndev.enclave.domain.util.SharedTextPatterns
-import com.browntowndev.enclave.domain.util.sha256Hex
+import com.browntowndev.enclave.domain.util.shortSha256Hex
 import com.openai.models.chat.completions.ChatCompletionAssistantMessageParam
 import com.openai.models.chat.completions.ChatCompletionMessageParam
 import com.openai.models.chat.completions.ChatCompletionSystemMessageParam
@@ -54,9 +54,9 @@ internal object PromptCachePrefixDiagnostics {
         liveSidecarPresent: Boolean,
     ): PrefixShape =
         PrefixShape(
-            systemHash = systemPrompt.sha256Hex().take(16),
-            toolsHash = toolNames.sorted().joinToString(",").sha256Hex().take(16),
-            wireHash = messages.toWireFingerprint().sha256Hex().take(16),
+            systemHash = systemPrompt.shortSha256Hex(),
+            toolsHash = toolNames.sorted().joinToString(",").shortSha256Hex(),
+            wireHash = messages.toWireFingerprint().shortSha256Hex(),
             frozenSidecarCount = frozenSidecarCount,
             liveSidecarPresent = liveSidecarPresent,
             wireMessageCount = messages.size,

@@ -27,3 +27,6 @@ fun File.sha256Hex(): String {
     }
     return digest.digest().toLowercaseHex()
 }
+
+/** First 16 hex chars of this file's streamed SHA-256 (diagnostics correlation ids). */
+fun File.shortSha256Hex(): String = sha256Hex().take(16)

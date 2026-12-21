@@ -27,4 +27,12 @@ class FileSha256HexTest {
             file.sha256Hex(),
         )
     }
+
+    @Test
+    fun `short file hash is the first 16 hex chars of the full digest`() {
+        val empty = File(tempDir, "empty-short.bin").apply { writeBytes(ByteArray(0)) }
+        assertEquals("e3b0c44298fc1c14", empty.shortSha256Hex())
+        val abc = File(tempDir, "abc-short.bin").apply { writeBytes("abc".toByteArray(Charsets.UTF_8)) }
+        assertEquals("ba7816bf8f01cfea", abc.shortSha256Hex())
+    }
 }

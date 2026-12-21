@@ -38,6 +38,16 @@ class Sha256HexTest {
     }
 
     @Test
+    fun `short variants are the first 16 hex chars of the full digest`() {
+        // Independently computed (FIPS 180-4 vectors truncated to 16 chars).
+        assertEquals("e3b0c44298fc1c14", "".shortSha256Hex())
+        assertEquals("e3b0c44298fc1c14", ByteArray(0).shortSha256Hex())
+        assertEquals("ba7816bf8f01cfea", "abc".shortSha256Hex())
+        assertEquals("ba7816bf8f01cfea", "abc".toByteArray(Charsets.UTF_8).shortSha256Hex())
+        assertEquals("3c48591d8d098a45", "héllo".shortSha256Hex())
+    }
+
+    @Test
     fun `toLowercaseHex formats negative and small bytes as two unsigned digits`() {
         assertEquals(
             "ff800500",
