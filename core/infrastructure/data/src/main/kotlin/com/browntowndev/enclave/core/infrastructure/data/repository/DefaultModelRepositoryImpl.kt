@@ -18,6 +18,7 @@ import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
+import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import kotlinx.coroutines.flow.Flow
@@ -61,6 +62,8 @@ class DefaultModelRepositoryImpl
             ttsProviderId: TtsProviderId?,
             mediaProviderId: MediaProviderId?,
             liveVoiceProviderId: com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId?,
+            source: ModelSource?,
+            providedModelId: String?,
         ) {
             val entity =
                 DefaultModelEntity(
@@ -70,6 +73,8 @@ class DefaultModelRepositoryImpl
                     ttsProviderId = ttsProviderId,
                     mediaProviderId = mediaProviderId,
                     liveVoiceProviderId = liveVoiceProviderId,
+                    source = source,
+                    providedModelId = providedModelId,
                     pendingSync = 1,
                 )
             defaultModelsDao.upsert(entity)
@@ -197,7 +202,9 @@ class DefaultModelRepositoryImpl
                 displayName = displayName,
                 providerName = providerName,
                 presetName = presetName,
-                modelId = modelId,
+                modelId = modelId ?: entity.providedModelId?.takeIf { it.isNotBlank() },
+                source = entity.source,
+                providedModelId = entity.providedModelId,
             )
         }
 
@@ -301,7 +308,9 @@ class DefaultModelRepositoryImpl
                             }
                         else -> null
                     },
-                modelId = apiModelId?.takeIf { it.isNotBlank() },
+                modelId = resolveViewModelId(),
+                source = source,
+                providedModelId = providedModelId,
                 providerName =
                     when {
                         localConfigId != null -> "Local"
@@ -312,6 +321,10 @@ class DefaultModelRepositoryImpl
                         else -> null
                     },
             )
+
+        private fun DefaultModelAssignmentView.resolveViewModelId(): String? =
+            apiModelId?.takeIf { it.isNotBlank() }
+                ?: providedModelId?.takeIf { it.isNotBlank() }
 
         private fun decryptField(
             stored: String,

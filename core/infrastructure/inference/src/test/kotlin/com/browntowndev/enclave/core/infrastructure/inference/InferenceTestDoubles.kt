@@ -761,8 +761,19 @@ class FakeFailingDefaultModelRepository :
         ttsProviderId: com.browntowndev.enclave.domain.model.config.TtsProviderId?,
         mediaProviderId: com.browntowndev.enclave.domain.model.config.MediaProviderId?,
         liveVoiceProviderId: com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId?,
+        source: com.browntowndev.enclave.domain.model.inference.ModelSource?,
+        providedModelId: String?,
     ) {
-        delegate.setDefault(modelType, localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId)
+        delegate.setDefault(
+            modelType,
+            localConfigId,
+            apiConfigId,
+            ttsProviderId,
+            mediaProviderId,
+            liveVoiceProviderId,
+            source,
+            providedModelId,
+        )
     }
 
     override suspend fun clearDefault(modelType: ModelType) {

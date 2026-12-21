@@ -28,6 +28,7 @@ import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
+import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -511,5 +512,79 @@ class DefaultModelRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             repo.setDefault(ModelType.VISION, apiConfigId = configId)
 
             assertEquals(1, defaultModelsDao.getDefault(ModelType.VISION)?.pendingSync)
+        }
+
+    @Test
+    fun `getDefault returns persisted PROVIDED source and catalog id`() =
+        runTest {
+            seedDefault(
+                DefaultModelEntity(
+                    modelType = ModelType.MAIN,
+                    source = ModelSource.PROVIDED,
+                    providedModelId = "provided-catalog-model-1",
+                ),
+            )
+
+            val result = repo.getDefault(ModelType.MAIN)
+
+            assertEquals(ModelSource.PROVIDED, result?.source)
+            assertEquals("provided-catalog-model-1", result?.providedModelId)
+            assertEquals("provided-catalog-model-1", result?.modelId)
+            assertNull(result?.localConfigId)
+            assertNull(result?.apiConfigId)
+        }
+
+    @Test
+    fun `getDefault maps legacy null-source row to null source`() =
+        runTest {
+            val configId = LocalModelConfigurationId("cfg-legacy")
+            val modelId = LocalModelId("model-legacy")
+            seedLocalModel(modelId, displayName = "Legacy")
+            seedLocalConfig(configId, modelId, storedDisplayName = localEncryption.encryptString("Legacy preset"))
+            seedDefault(DefaultModelEntity(modelType = ModelType.MAIN, localConfigId = configId, apiConfigId = null))
+
+            val result = repo.getDefault(ModelType.MAIN)
+
+            assertNull(result?.source)
+            assertNull(result?.providedModelId)
+            assertEquals(configId, result?.localConfigId)
+        }
+
+    @Test
+    fun `observeDefaults carries PROVIDED source and catalog id from the view query`() =
+        runTest {
+            seedDefault(
+                DefaultModelEntity(
+                    modelType = ModelType.THINKING,
+                    source = ModelSource.PROVIDED,
+                    providedModelId = "provided-thinking-1",
+                ),
+            )
+
+            repo.observeDefaults().test {
+                val assignment = awaitItem().single { it.modelType == ModelType.THINKING }
+                assertEquals(ModelSource.PROVIDED, assignment.source)
+                assertEquals("provided-thinking-1", assignment.providedModelId)
+                assertEquals("provided-thinking-1", assignment.modelId)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `setDefault PROVIDED persists source and catalog id across re-read`() =
+        runTest {
+            repo.setDefault(
+                ModelType.MAIN,
+                source = ModelSource.PROVIDED,
+                providedModelId = "provided-catalog-model-9",
+            )
+
+            // Re-read through a fresh repository over the same DAO (restart).
+            val restartedRepo = buildRepository(localEncryption)
+            val result = restartedRepo.getDefault(ModelType.MAIN)
+
+            assertEquals(ModelSource.PROVIDED, result?.source)
+            assertEquals("provided-catalog-model-9", result?.providedModelId)
+            assertEquals(1, syncTrigger.triggerCalls)
         }
 }

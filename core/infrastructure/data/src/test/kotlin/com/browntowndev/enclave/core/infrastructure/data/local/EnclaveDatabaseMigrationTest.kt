@@ -438,7 +438,7 @@ class EnclaveDatabaseMigrationTest {
                 .build()
 
         try {
-            assertEquals(9, db.openHelper.writableDatabase.version)
+            assertEquals(10, db.openHelper.writableDatabase.version)
         } finally {
             db.close()
         }
@@ -690,6 +690,59 @@ class EnclaveDatabaseMigrationTest {
             }
         }
         assertEquals("ggml-base.en.bin", whisperFile)
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-9-10-001")
+    fun scnMigration9To10001_databaseMigration9To10AddsProvidedColumnsAndPreservesRows() {
+        val migratedDb =
+            runMigrationPath(
+                "migration-test-db-9-10",
+                9,
+                listOf(EnclaveDatabaseMigrations.MIGRATION_9_10),
+                targetVersion = 10,
+                seed = { db ->
+                    db.execSQL(
+                        "INSERT INTO default_models (model_type, local_config_id, api_config_id, " +
+                            "tts_provider_id, media_provider_id, live_voice_provider_id, updated_at, " +
+                            "pending_sync, deleted) VALUES ('main', NULL, NULL, NULL, NULL, NULL, 42, 0, 0)",
+                    )
+                },
+            )
+
+        assertEquals(10, migratedDb.version)
+
+        val columnTypes =
+            buildMap {
+                val cursor = migratedDb.query("PRAGMA table_info('default_models')")
+                cursor.use {
+                    while (it.moveToNext()) {
+                        put(
+                            it.getString(it.getColumnIndexOrThrow("name")),
+                            it.getString(it.getColumnIndexOrThrow("type")),
+                        )
+                    }
+                }
+            }
+        assertEquals("TEXT", columnTypes["source"]?.uppercase())
+        assertEquals("TEXT", columnTypes["provided_model_id"]?.uppercase())
+
+        var sourceIsNull = false
+        var providedModelIdIsNull = false
+        var storedUpdatedAt = -1
+        val rowCursor =
+            migratedDb.query(
+                "SELECT source, provided_model_id, updated_at FROM default_models WHERE model_type='main'",
+            )
+        rowCursor.use {
+            assertTrue(it.moveToFirst())
+            sourceIsNull = it.isNull(0)
+            providedModelIdIsNull = it.isNull(1)
+            storedUpdatedAt = it.getInt(2)
+        }
+        assertTrue(sourceIsNull)
+        assertTrue(providedModelIdIsNull)
+        assertEquals(42, storedUpdatedAt)
     }
 
     @Test

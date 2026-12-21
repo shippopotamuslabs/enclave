@@ -35,6 +35,7 @@ import com.browntowndev.enclave.domain.model.download.FileProgress
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
+import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
 import com.browntowndev.enclave.application.port.download.ModelDownloadOrchestratorPort
@@ -418,6 +419,8 @@ class FakeDefaultModelPort : DefaultModelPort {
         ttsProviderId: TtsProviderId?,
         mediaProviderId: MediaProviderId?,
         liveVoiceProviderId: com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId?,
+        source: ModelSource?,
+        providedModelId: String?,
     ) {
         val assignment =
             DefaultModelAssignment(
@@ -427,6 +430,8 @@ class FakeDefaultModelPort : DefaultModelPort {
                 ttsProviderId,
                 mediaProviderId,
                 liveVoiceProviderId,
+                source = source,
+                providedModelId = providedModelId,
             )
         _defaults.value = _defaults.value.filter { it.modelType != modelType } + assignment
     }

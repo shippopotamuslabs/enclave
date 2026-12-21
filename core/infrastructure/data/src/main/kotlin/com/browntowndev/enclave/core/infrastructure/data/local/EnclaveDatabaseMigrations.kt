@@ -161,9 +161,30 @@ object EnclaveDatabaseMigrations {
             }
         }
 
+    // ENC-1152 (authorized schema v10): Provided assignments persist their
+    // routing source + catalog model id on default_models. Existing rows get
+    // NULLs, which the factory resolves exactly as legacy rows did before.
+    val MIGRATION_9_10 =
+        object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE default_models ADD COLUMN source TEXT")
+                db.execSQL("ALTER TABLE default_models ADD COLUMN provided_model_id TEXT")
+            }
+        }
+
     /** Canonical ordered migration chain; DataModule and certification tests both derive from this list. */
     val ALL_MIGRATIONS: List<Migration> =
-        listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+        listOf(
+            MIGRATION_1_2,
+            MIGRATION_2_3,
+            MIGRATION_3_4,
+            MIGRATION_4_5,
+            MIGRATION_5_6,
+            MIGRATION_6_7,
+            MIGRATION_7_8,
+            MIGRATION_8_9,
+            MIGRATION_9_10,
+        )
 
     /** Current schema version, derived from the chain tail (never hand-maintained separately). */
     val CURRENT_VERSION: Int = ALL_MIGRATIONS.last().endVersion

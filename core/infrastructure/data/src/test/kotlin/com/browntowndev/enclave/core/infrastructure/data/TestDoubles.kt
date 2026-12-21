@@ -2134,6 +2134,8 @@ class FakeDefaultModelsDao : DefaultModelsDao {
                         mediaModelName = null,
                         mediaCapability = null,
                         liveVoiceProviderId = entity.liveVoiceProviderId,
+                        source = entity.source,
+                        providedModelId = entity.providedModelId,
                     )
                 }
         }

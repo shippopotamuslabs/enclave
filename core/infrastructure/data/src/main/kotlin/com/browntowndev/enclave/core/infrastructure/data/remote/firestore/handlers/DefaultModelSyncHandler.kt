@@ -35,6 +35,8 @@ internal class DefaultModelSyncHandler(
             "tts_provider_id" to local.ttsProviderId?.value,
             "media_provider_id" to local.mediaProviderId?.value,
             "live_voice_provider_id" to local.liveVoiceProviderId?.value,
+            "source" to local.source?.name,
+            "provided_model_id" to local.providedModelId,
             "updated_at" to local.updatedAt,
             "deleted" to local.deleted,
         )
@@ -47,6 +49,8 @@ internal class DefaultModelSyncHandler(
             ttsProviderId = doc.getString("tts_provider_id")?.let { TtsProviderId(it) },
             mediaProviderId = doc.getString("media_provider_id")?.let { MediaProviderId(it) },
             liveVoiceProviderId = doc.getString("live_voice_provider_id")?.let { LiveVoiceProviderId(it) },
+            source = doc.getString("source")?.let { runCatching { ModelSource.valueOf(it) }.getOrNull() },
+            providedModelId = doc.getString("provided_model_id"),
             updatedAt = doc.getLong("updated_at") ?: 0L,
             deleted = doc.getBoolean("deleted") ?: false,
         )

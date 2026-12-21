@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
+import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import kotlinx.coroutines.flow.Flow
@@ -35,6 +36,8 @@ class FakeDefaultModelRepositoryWithCalls : DefaultModelPort {
         ttsProviderId: TtsProviderId?,
         mediaProviderId: MediaProviderId?,
         liveVoiceProviderId: LiveVoiceProviderId?,
+        source: ModelSource?,
+        providedModelId: String?,
     ) {
         val current = _defaults.value.toMutableMap()
         current[modelType] =
@@ -45,6 +48,8 @@ class FakeDefaultModelRepositoryWithCalls : DefaultModelPort {
                 ttsProviderId = ttsProviderId,
                 mediaProviderId = mediaProviderId,
                 liveVoiceProviderId = liveVoiceProviderId,
+                source = source,
+                providedModelId = providedModelId,
             )
         _defaults.value = current
     }

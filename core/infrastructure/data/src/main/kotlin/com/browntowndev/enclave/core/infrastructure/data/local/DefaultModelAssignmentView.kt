@@ -9,6 +9,7 @@ import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
 data class DefaultModelAssignmentView(
@@ -58,4 +59,8 @@ data class DefaultModelAssignmentView(
     val liveVoiceProviderName: ApiProvider? = null,
     @ColumnInfo(name = "liveVoiceVoiceName")
     val liveVoiceVoiceName: String? = null,
+    @ColumnInfo(name = "source")
+    val source: ModelSource? = null,
+    @ColumnInfo(name = "providedModelId")
+    val providedModelId: String? = null,
 )
