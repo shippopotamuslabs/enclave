@@ -10,6 +10,9 @@ interface MediaProviderDao {
     @Query("SELECT * FROM media_providers WHERE id = :id AND deleted = 0")
     suspend fun getMediaProvider(id: String): MediaProviderEntity?
 
+    @Query("SELECT EXISTS(SELECT 1 FROM media_providers WHERE id = :id)")
+    suspend fun existsByIdIncludingDeleted(id: String): Boolean
+
     @Query("SELECT * FROM media_providers WHERE deleted = 0 ORDER BY updated_at DESC")
     fun observeAllMediaProviders(): Flow<List<MediaProviderEntity>>
 

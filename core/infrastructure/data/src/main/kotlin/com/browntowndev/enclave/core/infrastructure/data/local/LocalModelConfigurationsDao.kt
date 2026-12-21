@@ -14,6 +14,9 @@ interface LocalModelConfigurationsDao {
     @Query("SELECT * FROM local_model_configurations WHERE id = :id AND deleted = 0")
     suspend fun getById(id: LocalModelConfigurationId): LocalModelConfigurationEntity?
 
+    @Query("SELECT EXISTS(SELECT 1 FROM local_model_configurations WHERE id = :id)")
+    suspend fun existsByIdIncludingDeleted(id: LocalModelConfigurationId): Boolean
+
     @Query("SELECT * FROM local_model_configurations WHERE local_model_id = :localModelId AND display_name = :displayName AND deleted = 0")
     suspend fun getByModelIdAndName(
         localModelId: LocalModelId,
