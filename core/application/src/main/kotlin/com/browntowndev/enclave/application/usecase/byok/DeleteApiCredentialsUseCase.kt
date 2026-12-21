@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.byok
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.resolveDefaultModelTarget
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
@@ -75,8 +76,11 @@ class DeleteApiCredentialsUseCaseImpl
                 modelTypes.forEach { modelType ->
                     defaultModelRepository.setDefault(
                         modelType = modelType,
-                        localConfigId = replacementLocalConfigId,
-                        apiConfigId = replacementApiConfigId,
+                        target =
+                            resolveDefaultModelTarget(
+                                localConfigId = replacementLocalConfigId,
+                                apiConfigId = replacementApiConfigId,
+                            ),
                     )
                 }
             }

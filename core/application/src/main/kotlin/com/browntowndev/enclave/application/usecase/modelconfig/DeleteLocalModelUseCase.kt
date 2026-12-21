@@ -4,6 +4,7 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
+import com.browntowndev.enclave.domain.model.config.resolveDefaultModelTarget
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.application.port.download.ModelFileScannerPort
@@ -101,9 +102,12 @@ open class DeleteLocalModelUseCase
                 modelTypes.forEach { modelType ->
                     defaultModelRepository.setDefault(
                         modelType = modelType,
-                        localConfigId = replacementLocalConfigId,
-                        apiConfigId = replacementApiConfigId,
-                        mediaProviderId = replacementMediaProviderId,
+                        target =
+                            resolveDefaultModelTarget(
+                                localConfigId = replacementLocalConfigId,
+                                apiConfigId = replacementApiConfigId,
+                                mediaProviderId = replacementMediaProviderId,
+                            ),
                     )
                 }
             }

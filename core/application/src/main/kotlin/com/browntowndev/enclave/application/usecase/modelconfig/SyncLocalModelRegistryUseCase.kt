@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.modelconfig
 
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
+import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.SlotResolvedLocalModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -105,7 +106,7 @@ open class SyncLocalModelRegistryUseCase
                     }
 
                 if (assignAsDefault && existingAssignment == null) {
-                    defaultModelRepository.setDefault(modelType, localConfigId = persistedConfigId, apiConfigId = null)
+                    defaultModelRepository.setDefault(modelType, target = DefaultModelTarget.Local(persistedConfigId))
                 }
 
                 val finalAsset =

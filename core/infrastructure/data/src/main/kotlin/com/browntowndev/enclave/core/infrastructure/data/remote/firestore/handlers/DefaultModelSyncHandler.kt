@@ -41,19 +41,62 @@ internal class DefaultModelSyncHandler(
             "deleted" to local.deleted,
         )
 
-    override fun fromFirestore(doc: DocumentSnapshot) =
-        DefaultModelEntity(
+    /**
+     * Decodes one remote document, or returns null (skip) when the document
+     * cannot satisfy the entity invariant: unknown source values map to null
+     * above, but a document carrying `provided_model_id` beside a null/unknown
+     * source, a PROVIDED doc with a blank/missing catalog id or any FK, or a
+     * non-PROVIDED doc whose FK count is not exactly one would throw
+     * [IllegalArgumentException] in [DefaultModelEntity]'s init on every sync
+     * attempt. Validation happens before construction so one bad document is
+     * skipped with a warning and valid documents still apply. Legacy
+     * null-source documents with exactly one FK and no provided id decode
+     * exactly as before.
+     */
+    override fun fromFirestore(doc: DocumentSnapshot): DefaultModelEntity? {
+        val localConfigId = doc.getString("local_config_id")?.let { LocalModelConfigurationId(it) }
+        val apiConfigId = doc.getString("api_config_id")?.let { ApiModelConfigurationId(it) }
+        val ttsProviderId = doc.getString("tts_provider_id")?.let { TtsProviderId(it) }
+        val mediaProviderId = doc.getString("media_provider_id")?.let { MediaProviderId(it) }
+        val liveVoiceProviderId = doc.getString("live_voice_provider_id")?.let { LiveVoiceProviderId(it) }
+        val source = doc.getString("source")?.let { runCatching { ModelSource.valueOf(it) }.getOrNull() }
+        val providedModelId = doc.getString("provided_model_id")
+        val fkCount =
+            listOf(localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId).count { it != null }
+        val invalidReason =
+            if (source == ModelSource.PROVIDED) {
+                when {
+                    providedModelId.isNullOrBlank() -> "PROVIDED document has a blank or missing provided_model_id"
+                    fkCount != 0 -> "PROVIDED document carries $fkCount config FK(s)"
+                    else -> null
+                }
+            } else {
+                when {
+                    providedModelId != null -> "non-PROVIDED document carries provided_model_id"
+                    fkCount != 1 -> "non-PROVIDED document has $fkCount FK(s), expected exactly one"
+                    else -> null
+                }
+            }
+        if (invalidReason != null) {
+            ctx.loggingPort.warning(
+                FirestoreSyncContext.TAG,
+                "Skipping invalid DefaultModel document ${doc.id}: $invalidReason",
+            )
+            return null
+        }
+        return DefaultModelEntity(
             modelType = ModelType.valueOf(doc.id),
-            localConfigId = doc.getString("local_config_id")?.let { LocalModelConfigurationId(it) },
-            apiConfigId = doc.getString("api_config_id")?.let { ApiModelConfigurationId(it) },
-            ttsProviderId = doc.getString("tts_provider_id")?.let { TtsProviderId(it) },
-            mediaProviderId = doc.getString("media_provider_id")?.let { MediaProviderId(it) },
-            liveVoiceProviderId = doc.getString("live_voice_provider_id")?.let { LiveVoiceProviderId(it) },
-            source = doc.getString("source")?.let { runCatching { ModelSource.valueOf(it) }.getOrNull() },
-            providedModelId = doc.getString("provided_model_id"),
+            localConfigId = localConfigId,
+            apiConfigId = apiConfigId,
+            ttsProviderId = ttsProviderId,
+            mediaProviderId = mediaProviderId,
+            liveVoiceProviderId = liveVoiceProviderId,
+            source = source,
+            providedModelId = providedModelId,
             updatedAt = doc.getLong("updated_at") ?: 0L,
             deleted = doc.getBoolean("deleted") ?: false,
         )
+    }
 
     override suspend fun upsertLocal(
         entity: DefaultModelEntity,
@@ -76,9 +119,13 @@ internal class DefaultModelSyncHandler(
     /**
      * [FirestoreSyncDependencyGraph.defaultModelsMissingReferencedParent] already guards
      * the event-applier path on the Firestore side; this handler instead checks the typed
-     * slots for a local parent row, mirroring MessageSyncHandler. Entity requires exactly
-     * one non-null slot, so at most one check fires; a blank slot id exists nowhere and
-     * skips. Null slots apply as before.
+     * slots for a local parent row, mirroring MessageSyncHandler. Non-PROVIDED entities
+     * require exactly one non-null slot, so at most one check fires; a blank slot id
+     * exists nowhere and skips. PROVIDED assignments legitimately carry zero slots
+     * (catalog id only, no local parent row) and are handled by the explicit first
+     * branch below rather than by falling through the elvis chain — a future source
+     * variant must extend this dispatch deliberately instead of silently bypassing
+     * the parent guard.
      */
     private suspend fun missingParentSkipFor(entity: DefaultModelEntity): UpsertLocalOutcome.Skipped? {
         suspend fun check(
@@ -93,6 +140,9 @@ internal class DefaultModelSyncHandler(
                 parentKind = parentKind,
                 parentId = parentId,
             )
+
+        // PROVIDED catalog assignments have no local parent row to guard.
+        if (entity.source == ModelSource.PROVIDED) return null
 
         return entity.localConfigId?.let { id ->
             check("LocalModelConfig", id.value) { ctx.daos.localModelConfigurationsDao.existsByIdIncludingDeleted(id) }

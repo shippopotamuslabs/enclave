@@ -21,6 +21,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderEntity
 import com.browntowndev.enclave.core.infrastructure.data.security.CryptoAtRestEncryptionService
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.MediaCapability
@@ -488,7 +489,7 @@ class DefaultModelRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             seedLocalModel(modelId, displayName = "Model")
             seedLocalConfig(configId, modelId, storedDisplayName = "Config")
 
-            repo.setDefault(ModelType.MAIN, localConfigId = configId)
+            repo.setDefault(ModelType.MAIN, DefaultModelTarget.Local(configId))
 
             assertEquals(1, syncTrigger.triggerCalls)
         }
@@ -509,7 +510,7 @@ class DefaultModelRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             seedApiCredentials(credId, storedDisplayName = "Creds")
             seedApiConfig(configId, credId, modelId = "gpt-4o", storedDisplayName = "Cfg")
 
-            repo.setDefault(ModelType.VISION, apiConfigId = configId)
+            repo.setDefault(ModelType.VISION, DefaultModelTarget.Api(configId))
 
             assertEquals(1, defaultModelsDao.getDefault(ModelType.VISION)?.pendingSync)
         }
@@ -575,8 +576,7 @@ class DefaultModelRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
         runTest {
             repo.setDefault(
                 ModelType.MAIN,
-                source = ModelSource.PROVIDED,
-                providedModelId = "provided-catalog-model-9",
+                DefaultModelTarget.Provided("provided-catalog-model-9"),
             )
 
             // Re-read through a fresh repository over the same DAO (restart).

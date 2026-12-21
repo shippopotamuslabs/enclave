@@ -1,12 +1,7 @@
 package com.browntowndev.enclave.application.port.repository
 
-import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
-import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
-import com.browntowndev.enclave.domain.model.config.MediaProviderId
-import com.browntowndev.enclave.domain.model.config.TtsProviderId
-import com.browntowndev.enclave.domain.model.inference.ModelSource
+import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.flow.Flow
 
@@ -15,15 +10,15 @@ interface DefaultModelPort {
 
     fun observeDefaults(): Flow<List<DefaultModelAssignment>>
 
+    /**
+     * Assigns [target] to the [modelType] slot. The sealed [target] owns the
+     * exactly-one-target invariant by construction (ENC-1152); implementations
+     * map it onto the persisted columns without widening this signature for
+     * future source variants.
+     */
     suspend fun setDefault(
         modelType: ModelType,
-        localConfigId: LocalModelConfigurationId? = null,
-        apiConfigId: ApiModelConfigurationId? = null,
-        ttsProviderId: TtsProviderId? = null,
-        mediaProviderId: MediaProviderId? = null,
-        liveVoiceProviderId: LiveVoiceProviderId? = null,
-        source: ModelSource? = null,
-        providedModelId: String? = null,
+        target: DefaultModelTarget,
     )
 
     suspend fun clearDefault(modelType: ModelType)
