@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -92,12 +93,17 @@ fun Modifier.enclaveHardShadow(
     color: Color,
     shape: Shape = EnclaveNeoTokens.shape,
 ): Modifier =
-    drawBehind {
-        val offsetPx = offset.toPx()
+    drawWithCache {
+        // The outline Path depends only on size/layoutDirection/shape, so it is
+        // built once and reused across redraws until the cache invalidates
+        // (size change, or a new modifier element from recomposition).
         val outline = shape.createOutline(size, layoutDirection, this)
         val path = Path().apply { addOutline(outline) }
-        withTransform({ translate(left = offsetPx, top = offsetPx) }) {
-            drawPath(path, color)
+        onDrawBehind {
+            val offsetPx = offset.toPx()
+            withTransform({ translate(left = offsetPx, top = offsetPx) }) {
+                drawPath(path, color)
+            }
         }
     }
 
