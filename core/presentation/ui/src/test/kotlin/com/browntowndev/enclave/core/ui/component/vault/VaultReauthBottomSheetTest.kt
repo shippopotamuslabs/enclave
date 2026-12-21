@@ -2,21 +2,21 @@ package com.browntowndev.enclave.core.ui.component.vault
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import com.browntowndev.enclave.core.ui.component.vault.VaultAuthUiState
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import org.junit.Rule
-import org.junit.Test
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class VaultReauthBottomSheetTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     private val authenticatedUser =
         VaultAuthUiState.Authenticated(
@@ -30,7 +30,7 @@ class VaultReauthBottomSheetTest {
 
     @Test
     fun bottomSheetShowsPasswordFieldButHidesGoogleSignIn() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 VaultReauthBottomSheet(
                     authState = authenticatedUser,
@@ -46,15 +46,15 @@ class VaultReauthBottomSheetTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Welcome back, Ada").assertExists()
-        composeTestRule.onNodeWithText("Enclave Password").assertExists()
-        composeTestRule.onNodeWithText("Unlock").assertExists()
-        composeTestRule.onNodeWithText("Sign in with Google for sync").assertDoesNotExist()
+        composeExtension.onNodeWithText("Welcome back, Ada").assertExists()
+        composeExtension.onNodeWithText("Enclave Password").assertExists()
+        composeExtension.onNodeWithText("Unlock").assertExists()
+        composeExtension.onNodeWithText("Sign in with Google for sync").assertDoesNotExist()
     }
 
     @Test
     fun bottomSheetHidesBiometricToggle() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 VaultReauthBottomSheet(
                     authState = authenticatedUser,
@@ -70,12 +70,12 @@ class VaultReauthBottomSheetTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Biometric Unlock").assertDoesNotExist()
+        composeExtension.onNodeWithText("Biometric Unlock").assertDoesNotExist()
     }
 
     @Test
     fun bottomSheetSurfacesInlineErrorMessage() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 VaultReauthBottomSheet(
                     authState = authenticatedUser,
@@ -91,12 +91,12 @@ class VaultReauthBottomSheetTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Incorrect Vault Password").assertExists()
+        composeExtension.onNodeWithText("Incorrect Vault Password").assertExists()
     }
 
     @Test
     fun confirmDialogOverlaysSheetAndShowsReplaceLocalLabel() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 VaultReauthBottomSheet(
                     authState = authenticatedUser,
@@ -112,14 +112,14 @@ class VaultReauthBottomSheetTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Replace local data with cloud?").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Replace local").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Cancel").assertIsDisplayed()
+        composeExtension.onNodeWithText("Replace local data with cloud?").assertIsDisplayed()
+        composeExtension.onNodeWithText("Replace local").assertIsDisplayed()
+        composeExtension.onNodeWithText("Cancel").assertIsDisplayed()
     }
 
     @Test
     fun confirmDialogShowsReplacingSpinnerWhileReconciling() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 VaultReauthBottomSheet(
                     authState = authenticatedUser,
@@ -135,7 +135,7 @@ class VaultReauthBottomSheetTest {
             }
         }
 
-        composeTestRule.onNodeWithText("  Replacing...").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Replace local").assertIsNotDisplayed()
+        composeExtension.onNodeWithText("  Replacing...").assertIsDisplayed()
+        composeExtension.onNodeWithText("Replace local").assertIsNotDisplayed()
     }
 }

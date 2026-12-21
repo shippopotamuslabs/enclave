@@ -1,25 +1,24 @@
 package com.browntowndev.enclave.core.ui.component.assignment
 
-import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
-
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import org.junit.Rule
-import org.junit.Test
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class AssignmentSelectionBottomSheetTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     @Test
     fun `S03 — Local Models and API Models tabs are visible when both asset lists are non-empty`() {
@@ -61,7 +60,7 @@ class AssignmentSelectionBottomSheetTest {
                 ),
             )
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             AssignmentSelectionContent(
                 slotLabel = "Other",
                 localAssets = localAssets,
@@ -74,8 +73,8 @@ class AssignmentSelectionBottomSheetTest {
             )
         }
 
-        composeTestRule.onNodeWithText("Local Models").assertIsDisplayed()
-        composeTestRule.onNodeWithText("API Models").assertIsDisplayed()
+        composeExtension.onNodeWithText("Local Models").assertIsDisplayed()
+        composeExtension.onNodeWithText("API Models").assertIsDisplayed()
     }
 
     @Test
@@ -136,7 +135,7 @@ class AssignmentSelectionBottomSheetTest {
 
     @Test
     fun `S15 — Empty state shows no options message and Confirm is disabled`() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             AssignmentSelectionContent(
                 slotLabel = "Other",
                 localAssets = emptyList(),
@@ -149,7 +148,7 @@ class AssignmentSelectionBottomSheetTest {
             )
         }
 
-        composeTestRule.onNodeWithText("No options available.").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Confirm").assertIsNotEnabled()
+        composeExtension.onNodeWithText("No options available.").assertIsDisplayed()
+        composeExtension.onNodeWithText("Confirm").assertIsNotEnabled()
     }
 }
