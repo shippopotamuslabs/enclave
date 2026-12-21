@@ -13,6 +13,7 @@ import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.opentelemetry.android.Incubating
 import io.opentelemetry.android.agent.OpenTelemetryRumInitializer
+import io.opentelemetry.api.GlobalOpenTelemetry
 import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -48,6 +49,9 @@ class OtelSdkInitializer
         private val observeEntitlementStateUseCase: ObserveEntitlementStateUseCase,
         @InternalTelemetryLogging private val loggingPort: LocalLoggingPort,
     ) {
+        @Volatile
+        private var lastHeaderDecision: String? = null
+
         @OptIn(Incubating::class)
         fun initialize() {
             FirebaseAvailability.ensureFirebaseApp(context)
@@ -56,36 +60,52 @@ class OtelSdkInitializer
             }
             val projectId = FirebaseAvailability.configBackedProjectId(context) ?: return
             try {
-                OpenTelemetryRumInitializer.initialize(context) {
-                    disableTracing()
-                    httpExport {
-                        baseUrl = otlpProxyBaseUrl(projectId)
-                        headerSupplier {
-                            // Consent/entitlement gate at export time: records the SDK
-                            // buffered while opted in are not delivered while opted out
-                            // or not entitled (the proxy would reject them anyway).
-                            if (!errorTrackingGate.isAutomaticErrorTrackingEnabled() ||
-                                observeEntitlementStateUseCase().value is EntitlementState.NotEntitled
-                            ) {
-                                emptyMap()
-                            } else {
-                                tokenCache.authorizationHeader()?.let { mapOf("Authorization" to it) } ?: emptyMap()
+                val rum =
+                    OpenTelemetryRumInitializer.initialize(context) {
+                        disableTracing()
+                        httpExport {
+                            baseUrl = otlpProxyBaseUrl(projectId)
+                            headerSupplier {
+                                val gateEnabled = errorTrackingGate.isAutomaticErrorTrackingEnabled()
+                                val entitlement = observeEntitlementStateUseCase().value
+                                val authHeader = tokenCache.authorizationHeader()
+                                val (headers, decision) =
+                                    resolveExportHeaders(
+                                        gateEnabled = gateEnabled,
+                                        entitlement = entitlement,
+                                        authorizationHeader = authHeader,
+                                    )
+                                if (decision != lastHeaderDecision) {
+                                    lastHeaderDecision = decision
+                                    if (headers.isEmpty()) {
+                                        loggingPort.warning(TAG, "OTLP export header decision=$decision")
+                                    } else {
+                                        loggingPort.info(TAG, "OTLP export header decision=$decision")
+                                    }
+                                }
+                                headers
                             }
                         }
+                        diskBuffering {
+                            enabled(true)
+                        }
+                        instrumentations {
+                            activity { enabled(false) }
+                            fragment { enabled(false) }
+                            crashReporter { enabled(false) }
+                            anrReporter { enabled(false) }
+                            slowRenderingReporter { enabled(false) }
+                            networkMonitoring { enabled(false) }
+                            screenOrientation { enabled(false) }
+                        }
                     }
-                    diskBuffering {
-                        enabled(true)
-                    }
-                    instrumentations {
-                        activity { enabled(false) }
-                        fragment { enabled(false) }
-                        crashReporter { enabled(false) }
-                        anrReporter { enabled(false) }
-                        slowRenderingReporter { enabled(false) }
-                        networkMonitoring { enabled(false) }
-                        screenOrientation { enabled(false) }
-                    }
-                }
+                // ENC-1128: OpenTelemetryRumBuilder.build() calls
+                // OpenTelemetrySdkBuilder.build(), NOT buildAndRegisterGlobal().
+                // Without this call, GlobalOpenTelemetry.get() in
+                // OtelTelemetryEmitter stays a no-op and zero app logs/metrics
+                // ever reach the exporter.
+                GlobalOpenTelemetry.set(rum.openTelemetry)
+                loggingPort.info(TAG, "OpenTelemetry SDK initialized and registered globally")
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -100,3 +120,27 @@ class OtelSdkInitializer
             private const val TAG = "OtelSdkInitializer"
         }
     }
+
+/**
+ * Pure consent/entitlement/token decision for the OTLP header supplier.
+ * Returns the headers map alongside a bounded, token-free diagnostic code
+ * (`gate_off`, `not_entitled`, `cache_empty`, or `token_attached`).
+ */
+internal fun resolveExportHeaders(
+    gateEnabled: Boolean,
+    entitlement: EntitlementState,
+    authorizationHeader: String?,
+): Pair<Map<String, String>, String> {
+    val entitlementClass = entitlement::class.simpleName ?: "Unknown"
+    val tokenCached = authorizationHeader != null
+    return when {
+        !gateEnabled ->
+            emptyMap<String, String>() to "gate_off(entitlement=$entitlementClass,tokenCached=$tokenCached)"
+        entitlement is EntitlementState.NotEntitled ->
+            emptyMap<String, String>() to "not_entitled(entitlement=$entitlementClass,tokenCached=$tokenCached)"
+        authorizationHeader == null ->
+            emptyMap<String, String>() to "cache_empty(entitlement=$entitlementClass,tokenCached=false)"
+        else ->
+            mapOf("Authorization" to authorizationHeader) to "token_attached(entitlement=$entitlementClass,tokenCached=true)"
+    }
+}

@@ -216,6 +216,23 @@ export async function handleOtlpProxyRequest(
         nowMs: () => deps.nowMs,
     });
     if (!gate.ok) {
+        const status =
+            gate.code === 'unauthenticated'
+                ? 401
+                : gate.code === 'permission-denied'
+                    ? 403
+                    : 429;
+        // Token-free diagnostic: never log Authorization header or token material.
+        console.warn(
+            JSON.stringify({
+                event: 'otel_proxy_gate_rejected',
+                signal,
+                status,
+                gateCode: gate.code,
+                reason: gate.reason ?? gate.code,
+                ...(gate.authErrorCode ? { authErrorCode: gate.authErrorCode } : {}),
+            }),
+        );
         if (gate.code === 'unauthenticated') {
             return errorResponse(401, 'User must be logged in to upload telemetry.');
         }

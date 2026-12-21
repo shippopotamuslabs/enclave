@@ -109,6 +109,32 @@ class TelemetryRouterTest {
         // Raw message/tag are never used as custom-key names (ENC-271 breadcrumb rule).
         verify(exactly = 0) { crashlytics.setCustomKey("LogTag", any<String>()) }
         verify(exactly = 0) { crashlytics.setCustomKey("Message", any<String>()) }
+        verify(exactly = 0) { crashlytics.setCustomKey(TelemetryCorrelationAttributes.CORRELATION_ID, any<String>()) }
+    }
+
+    @Test
+    fun `mirrors non-blank correlation id as Crashlytics custom key for Ref lookup`() {
+        router().recordExceptionalFailure(
+            tag = "TestTag",
+            message = "Test message",
+            throwable = RuntimeException("Test exception"),
+            correlationId = "6DUC-X6FG",
+        )
+
+        assertEquals(
+            listOf(
+                "setCustomKey:${TelemetryCorrelationAttributes.SESSION_ID}",
+                "setCustomKey:${TelemetryCorrelationAttributes.INSTALL_ID_HASH}",
+                "setCustomKey:${TelemetryCorrelationAttributes.APP_VERSION}",
+                "setCustomKey:${TelemetryCorrelationAttributes.CORRELATION_ID}",
+                "log",
+                "recordException",
+            ),
+            callOrder,
+        )
+        verify {
+            crashlytics.setCustomKey(TelemetryCorrelationAttributes.CORRELATION_ID, "6DUC-X6FG")
+        }
     }
 
     @Test

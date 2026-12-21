@@ -41,7 +41,11 @@ class FirebaseIdTokenCache(
     suspend fun refresh() {
         cached =
             try {
-                idTokenProvider.idToken()
+                idTokenProvider.idToken().also { token ->
+                    if (token == null) {
+                        loggingPort.warning(TAG, "Firebase ID token refresh returned null (no cached token update)")
+                    }
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -58,13 +62,18 @@ class FirebaseIdTokenCache(
             return
         }
         listenerRegistered = true
-        firebaseAuth.addAuthStateListener { auth ->
-            if (auth.currentUser == null) {
-                cached = null
-            } else {
-                scope.launch { refresh() }
-            }
-        }
+        // IdTokenListener fires on sign-in, sign-out, and silent hourly ID token
+        // rotations; AuthStateListener alone misses rotations, leaving stale JWTs.
+        firebaseAuth.addIdTokenListener(
+            FirebaseAuth.IdTokenListener { auth ->
+                if (auth.currentUser == null) {
+                    cached = null
+                    loggingPort.warning(TAG, "Firebase auth cleared cached ID token (signed out)")
+                } else {
+                    scope.launch { refresh() }
+                }
+            },
+        )
         if (firebaseAuth.currentUser != null) {
             scope.launch { refresh() }
         }

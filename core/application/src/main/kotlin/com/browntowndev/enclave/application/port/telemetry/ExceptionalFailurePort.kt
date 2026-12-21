@@ -14,5 +14,16 @@ interface ExceptionalFailurePort {
         throwable: Throwable,
     )
 
+    /**
+     * Records an exceptional failure with an optional support [correlationId]
+     * mirrored as a Crashlytics custom key for BigQuery Ref-code lookup.
+     */
+    fun recordExceptionalFailure(
+        tag: String,
+        message: String,
+        throwable: Throwable,
+        correlationId: String?,
+    ) = recordExceptionalFailure(tag, message, throwable)
+
     fun setExceptionalTrackingEnabled(enabled: Boolean)
 }

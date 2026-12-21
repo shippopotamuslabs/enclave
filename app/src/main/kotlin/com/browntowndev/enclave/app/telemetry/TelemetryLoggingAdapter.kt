@@ -75,7 +75,16 @@ class TelemetryLoggingAdapter
             message: String,
             throwable: Throwable,
         ) {
+            recordExceptionalFailure(tag, message, throwable, correlationId = null)
+        }
+
+        override fun recordExceptionalFailure(
+            tag: String,
+            message: String,
+            throwable: Throwable,
+            correlationId: String?,
+        ) {
             localLoggingPort.error(tag, message, throwable)
-            exceptionalFailurePort.recordExceptionalFailure(tag, message, throwable)
+            exceptionalFailurePort.recordExceptionalFailure(tag, message, throwable, correlationId)
         }
     }

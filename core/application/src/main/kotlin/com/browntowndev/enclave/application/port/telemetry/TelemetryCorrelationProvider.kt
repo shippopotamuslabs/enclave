@@ -22,6 +22,7 @@ object TelemetryCorrelationAttributes {
     const val SESSION_ID = "session.id"
     const val INSTALL_ID_HASH = "enclave.install.id_hash"
     const val APP_VERSION = "app.version"
+    const val CORRELATION_ID = "correlation.id"
 }
 
 /**

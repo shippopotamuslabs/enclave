@@ -41,6 +41,15 @@ class TelemetryRouter
             message: String,
             throwable: Throwable,
         ) {
+            recordExceptionalFailure(tag, message, throwable, correlationId = null)
+        }
+
+        override fun recordExceptionalFailure(
+            tag: String,
+            message: String,
+            throwable: Throwable,
+            correlationId: String?,
+        ) {
             if (!errorTrackingGate.isAutomaticErrorTrackingEnabled()) {
                 return
             }
@@ -56,6 +65,12 @@ class TelemetryRouter
                     crashlytics.setCustomKey(TelemetryCorrelationAttributes.SESSION_ID, correlation.sessionId)
                     crashlytics.setCustomKey(TelemetryCorrelationAttributes.INSTALL_ID_HASH, correlation.installIdHash)
                     crashlytics.setCustomKey(TelemetryCorrelationAttributes.APP_VERSION, correlation.appVersion)
+                    correlationId?.takeIf { it.isNotBlank() }?.let { ref ->
+                        crashlytics.setCustomKey(
+                            TelemetryCorrelationAttributes.CORRELATION_ID,
+                            TelemetryPiiScrubber.scrub(ref).orEmpty(),
+                        )
+                    }
                 }
                 crashlytics.log("$tag: $scrubbedMessage")
                 crashlytics.recordException(sanitizedThrowable)

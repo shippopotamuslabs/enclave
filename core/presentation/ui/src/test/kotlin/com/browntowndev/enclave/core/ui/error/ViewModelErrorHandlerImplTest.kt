@@ -115,17 +115,18 @@ class ViewModelErrorHandlerImplTest {
                 expectNoEvents()
             }
 
+            val outcome = telemetryPort.emittedOperationOutcomes.single()
             assertEquals(
                 listOf(
                     FakeLoggingPort.ErrorCall(
                         "app.initialize",
                         "Critical failure during app initialization",
                         cause,
+                        correlationId = outcome.correlationId,
                     ),
                 ),
                 loggingPort.exceptionalCalls,
             )
-            val outcome = telemetryPort.emittedOperationOutcomes.single()
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
             assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
@@ -257,7 +258,14 @@ class ViewModelErrorHandlerImplTest {
             }
 
             assertEquals(
-                listOf(FakeLoggingPort.ErrorCall("chat.message.send", "Failed to send message", throwable)),
+                listOf(
+                    FakeLoggingPort.ErrorCall(
+                        "chat.message.send",
+                        "Failed to send message",
+                        throwable,
+                        correlationId = telemetryPort.emittedOperationOutcomes.single().correlationId,
+                    ),
+                ),
                 loggingPort.exceptionalCalls,
             )
             val outcome = telemetryPort.emittedOperationOutcomes.single()

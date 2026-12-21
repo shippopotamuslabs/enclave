@@ -106,9 +106,20 @@ export type HttpProxyGateRejectionCode =
     | 'permission-denied'
     | 'resource-exhausted';
 
+export type HttpProxyGateRejectionReason =
+    | 'missing_bearer'
+    | 'verify_failed'
+    | 'permission-denied'
+    | 'resource-exhausted';
+
 export type HttpProxyGateOutcome =
     | { ok: true; uid: string }
-    | { ok: false; code: HttpProxyGateRejectionCode };
+    | {
+          ok: false;
+          code: HttpProxyGateRejectionCode;
+          reason?: HttpProxyGateRejectionReason;
+          authErrorCode?: string;
+      };
 
 export interface HttpProxyGateDeps {
     authorization: string | string[] | undefined;
@@ -123,9 +134,10 @@ export interface HttpProxyGateDeps {
 /**
  * Runs the shared proxy gate in order: Bearer-token presence, ID-token
  * verification, entitlement assert, per-user rate limit. Expected
- * rejections return `{ ok: false, code }`; unexpected dependency errors
- * (non-`permission-denied` entitlement failures, non-`resource-exhausted`
- * rate-limit failures) propagate to the caller unchanged.
+ * rejections return `{ ok: false, code, reason, authErrorCode? }`; unexpected
+ * dependency errors (non-`permission-denied` entitlement failures,
+ * non-`resource-exhausted` rate-limit failures) propagate to the caller
+ * unchanged.
  */
 export async function runHttpProxyGate(deps: HttpProxyGateDeps): Promise<HttpProxyGateOutcome> {
     const authorization = Array.isArray(deps.authorization)
@@ -133,20 +145,28 @@ export async function runHttpProxyGate(deps: HttpProxyGateDeps): Promise<HttpPro
         : deps.authorization;
     const idToken = parseBearerToken(authorization);
     if (idToken === null) {
-        return { ok: false, code: 'unauthenticated' };
+        return { ok: false, code: 'unauthenticated', reason: 'missing_bearer' };
     }
     let uid: string;
     try {
         uid = (await deps.verifyIdToken(idToken)).uid;
-    } catch {
-        return { ok: false, code: 'unauthenticated' };
+    } catch (error) {
+        const authErrorCode = httpErrorCode(error);
+        return {
+            ok: false,
+            code: 'unauthenticated',
+            reason: 'verify_failed',
+            ...(typeof authErrorCode === 'string' && authErrorCode.length > 0
+                ? { authErrorCode }
+                : {}),
+        };
     }
 
     try {
         await deps.assertEntitled(uid);
     } catch (error) {
         if (httpErrorCode(error) === 'permission-denied') {
-            return { ok: false, code: 'permission-denied' };
+            return { ok: false, code: 'permission-denied', reason: 'permission-denied' };
         }
         throw error;
     }
@@ -155,7 +175,7 @@ export async function runHttpProxyGate(deps: HttpProxyGateDeps): Promise<HttpPro
         await deps.rateLimiter.assertAndRecord(uid, deps.nowMs());
     } catch (error) {
         if (httpErrorCode(error) === 'resource-exhausted') {
-            return { ok: false, code: 'resource-exhausted' };
+            return { ok: false, code: 'resource-exhausted', reason: 'resource-exhausted' };
         }
         throw error;
     }

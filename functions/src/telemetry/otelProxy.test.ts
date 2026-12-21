@@ -137,6 +137,50 @@ describe('otelProxy (ENC-482)', () => {
             expect(forwarder.calls).to.have.lengthOf(0);
         });
 
+        it('logs bounded token-free gate rejection reasons on 401 (ENC-1128)', async () => {
+            const warnings: string[] = [];
+            const originalWarn = console.warn;
+            console.warn = (...args: unknown[]) => {
+                warnings.push(args.map(String).join(' '));
+            };
+            try {
+                const forwarder = new RecordingForwarder();
+                await handleOtlpProxyRequest(
+                    makeRequest({ authorization: undefined }),
+                    makeDeps(forwarder),
+                );
+                const expiredError = new Error('expired') as Error & { code: string };
+                expiredError.code = 'auth/id-token-expired';
+                await handleOtlpProxyRequest(
+                    makeRequest({ authorization: 'Bearer super-secret-jwt' }),
+                    makeDeps(forwarder, {
+                        verifyIdToken: async () => {
+                            throw expiredError;
+                        },
+                    }),
+                );
+            } finally {
+                console.warn = originalWarn;
+            }
+            expect(warnings).to.have.lengthOf(2);
+            expect(JSON.parse(warnings[0])).to.deep.equal({
+                event: 'otel_proxy_gate_rejected',
+                signal: 'logs',
+                status: 401,
+                gateCode: 'unauthenticated',
+                reason: 'missing_bearer',
+            });
+            expect(JSON.parse(warnings[1])).to.deep.equal({
+                event: 'otel_proxy_gate_rejected',
+                signal: 'logs',
+                status: 401,
+                gateCode: 'unauthenticated',
+                reason: 'verify_failed',
+                authErrorCode: 'auth/id-token-expired',
+            });
+            expect(warnings.join(' ')).to.not.include('super-secret-jwt');
+        });
+
         it('rejects authenticated callers without entitlement with 403', async () => {
             setEntitlementFirestoreGetter(async () => undefined);
             const forwarder = new RecordingForwarder();
