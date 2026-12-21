@@ -126,10 +126,8 @@ internal class ApiModelConfigSyncHandler(
     ): UpsertLocalOutcome {
         missingParentSkip(
             parentExists = ctx.daos.apiCredentialsDao.getByIdIncludingDeleted(entity.apiCredentialsId) != null,
-            entityKind = "ApiModelConfig",
-            entityId = entity.id.value,
-            parentKind = "ApiCredentials",
-            parentId = entity.apiCredentialsId.value,
+            entityKind = "ApiModelConfig", entityId = entity.id.value,
+            parentKind = "ApiCredentials", parentId = entity.apiCredentialsId.value,
         )?.let { return it }
         val existing = ctx.daos.apiModelConfigurationsDao.getById(entity.id)
         if (existing == null || entity.updatedAt >= existing.updatedAt) {
