@@ -112,6 +112,30 @@ class CacMcpClient
             callTimeoutMs: Long? = null,
         ): String {
             require(toolName in ALLOWED_TOOLS) { "CAC tool not allowlisted: $toolName" }
+            return executeAllowedTool(endpoint, toolName, arguments, callTimeoutMs)
+        }
+
+        /**
+         * Dedicated gate for the two setup-session tools that have no authenticated
+         * HTTP route on the CAC daemon (ENC-1132). Kept separate from [ALLOWED_TOOLS]
+         * so generic session callers cannot invoke environment authoring tools.
+         */
+        internal suspend fun callEnvironmentSetupTool(
+            endpoint: CacEndpoint,
+            toolName: String,
+            arguments: JsonObject,
+            callTimeoutMs: Long? = null,
+        ): String {
+            require(toolName in ENV_SETUP_TOOLS) { "CAC environment setup tool not allowlisted: $toolName" }
+            return executeAllowedTool(endpoint, toolName, arguments, callTimeoutMs)
+        }
+
+        private suspend fun executeAllowedTool(
+            endpoint: CacEndpoint,
+            toolName: String,
+            arguments: JsonObject,
+            callTimeoutMs: Long?,
+        ): String {
             ensureInitialized(endpoint)
             val requestId = nextRequestId()
             val params =
@@ -301,9 +325,11 @@ class CacMcpClient
 
             /**
              * Compile-time v1 tool allowlist (ENC-386): the `session.*` run tools
-             * plus `env.list`/`env.get`. Setup-session tools (`env.setup_*`,
-             * `env.set_script`, ...), `session.post_message`, and
-             * `session.set_waiting`/`clear_waiting` are excluded.
+             * plus `env.list`/`env.get`. Authoring tools (`env.set_script`,
+             * `env.request_approval`) live in [ENV_SETUP_TOOLS] only, and
+             * `env.setup_start` / `env.publish` stay excluded because HTTP routes
+             * exist. `session.post_message` and `session.set_waiting`/`clear_waiting`
+             * remain excluded.
              */
             val ALLOWED_TOOLS =
                 setOf(
@@ -323,6 +349,13 @@ class CacMcpClient
                     "session.stop",
                     "env.list",
                     "env.get",
+                )
+
+            /** Setup-session tools with no HTTP route on CAC, reachable only via [callEnvironmentSetupTool]. */
+            val ENV_SETUP_TOOLS =
+                setOf(
+                    "env.set_script",
+                    "env.request_approval",
                 )
         }
     }

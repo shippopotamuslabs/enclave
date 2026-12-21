@@ -18,7 +18,11 @@ internal const val HTTP_CONFLICT = 409
 internal const val HTTP_PAYLOAD_TOO_LARGE = 413
 
 internal fun encodeDashboardPathSegment(value: String): String =
-    URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("+", "%20")
+    when (value) {
+        "." -> "%2E"
+        ".." -> "%2E%2E"
+        else -> URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("+", "%20")
+    }
 
 /** Outcome of one dashboard Management API call after token acquisition. */
 internal sealed interface CacDashboardCall {
@@ -50,9 +54,15 @@ internal class CacDashboardHttp(
 
     suspend fun post(path: String): CacDashboardCall = execute("POST", path)
 
+    suspend fun postJson(
+        path: String,
+        jsonBody: String,
+    ): CacDashboardCall = execute("POST", path, jsonBody)
+
     private suspend fun execute(
         method: String,
         path: String,
+        jsonBody: String = "",
     ): CacDashboardCall {
         val token =
             try {
@@ -67,7 +77,7 @@ internal class CacDashboardHttp(
                 .header("Accept", "application/json")
         val request =
             if (method == "POST") {
-                builder.post("".toRequestBody("application/json".toMediaType())).build()
+                builder.post(jsonBody.toRequestBody("application/json".toMediaType())).build()
             } else {
                 builder.get().build()
             }
@@ -79,3 +89,40 @@ internal class CacDashboardHttp(
         }
     }
 }
+
+/** Unwraps a dashboard call to its body, mapping HTTP and transport failures to exceptions. */
+internal fun CacDashboardCall.unwrapOrThrow(
+    name: String,
+    conflictAsState: Boolean = false,
+): String =
+    when (this) {
+        is CacDashboardCall.Body -> body
+        is CacDashboardCall.Http -> throw mapDashboardHttpError(name, this, conflictAsState)
+        is CacDashboardCall.Failed -> throw diagnostic.toRemoteException()
+    }
+
+internal fun mapDashboardHttpError(
+    name: String,
+    result: CacDashboardCall.Http,
+    conflictAsState: Boolean,
+): Throwable {
+    val message = parseErrorMessage(result.body)
+    return when {
+        conflictAsState && result.code == HTTP_CONFLICT ->
+            IllegalStateException(message ?: "Revision conflict for '$name'")
+        conflictAsState && result.code == HTTP_NOT_FOUND ->
+            IllegalStateException(message ?: "Environment '$name' not found")
+        result.code == HTTP_UNAUTHORIZED -> CacRemoteException.Unauthorized
+        else -> CacRemoteException.DaemonError(message ?: "HTTP ${result.code}")
+    }
+}
+
+internal fun CacConnectionDiagnostic.toRemoteException(): CacRemoteException =
+    when (this) {
+        CacConnectionDiagnostic.NOT_CONFIGURED -> CacRemoteException.NotConfigured
+        CacConnectionDiagnostic.INVALID_URL -> CacRemoteException.InvalidUrl
+        CacConnectionDiagnostic.UNAUTHORIZED -> CacRemoteException.Unauthorized
+        CacConnectionDiagnostic.UNREACHABLE -> CacRemoteException.Unreachable()
+        CacConnectionDiagnostic.NOT_MCP_ENDPOINT -> CacRemoteException.NotMcpEndpoint
+        else -> CacRemoteException.TransportIo()
+    }

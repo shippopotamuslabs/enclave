@@ -87,7 +87,9 @@ fun CacEnvironmentReviewCard(
         Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
         ReviewRow(label = copy.nameLabel, value = state.name)
         ReviewRow(label = copy.repositoryLabel, value = state.repoSlug)
-        ReviewRow(label = copy.computeLabel, value = "${state.computeLabel} (${state.computeDetail})")
+        if (state.computeLabel.isNotBlank()) {
+            ReviewRow(label = copy.computeLabel, value = "${state.computeLabel} (${state.computeDetail})")
+        }
         ReviewRow(label = copy.statusLabel, value = copy.statusText(state.status))
         Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
         Text(
