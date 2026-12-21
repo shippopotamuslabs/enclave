@@ -397,6 +397,8 @@ class FakeStudioAlbumDao(
 
     override suspend fun getAlbumById(id: String): StudioAlbumEntity? = entities[id]
 
+    override suspend fun existsByIdIncludingDeleted(id: String): Boolean = entities.containsKey(id)
+
     override suspend fun softDeleteById(
         id: String,
         timestamp: Long,

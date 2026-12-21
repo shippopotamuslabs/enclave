@@ -46,6 +46,9 @@ interface StudioAlbumDao {
     @Query("SELECT * FROM studio_albums WHERE id = :id AND deleted = 0")
     suspend fun getAlbumById(id: String): StudioAlbumEntity?
 
+    @Query("SELECT EXISTS(SELECT 1 FROM studio_albums WHERE id = :id)")
+    suspend fun existsByIdIncludingDeleted(id: String): Boolean
+
     @Query("UPDATE studio_albums SET deleted = 1, pending_sync = 1, updated_at = :timestamp WHERE id = :id")
     suspend fun softDeleteById(
         id: String,

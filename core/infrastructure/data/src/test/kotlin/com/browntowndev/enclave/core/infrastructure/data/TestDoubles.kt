@@ -460,6 +460,13 @@ class FakeChatDao : ChatDao() {
             chatsById[id]?.takeUnless { it.deleted }
         }
 
+    override suspend fun existsByIdIncludingDeleted(id: ChatId): Boolean =
+        if (chatsById.isEmpty()) {
+            chatByIdResult?.id == id
+        } else {
+            chatsById.containsKey(id)
+        }
+
     override suspend fun getChatsByIds(ids: List<ChatId>): List<ChatEntity> =
         ids.mapNotNull { chatsById[it]?.takeUnless { chat -> chat.deleted } }
 
@@ -1403,6 +1410,8 @@ class FakeStudioAlbumDao : StudioAlbumDao {
 
     override suspend fun getAlbumById(id: String): StudioAlbumEntity? =
         albumsById[id]?.takeUnless { it.deleted }
+
+    override suspend fun existsByIdIncludingDeleted(id: String): Boolean = albumsById.containsKey(id)
 
     override suspend fun softDeleteById(
         id: String,
