@@ -14,6 +14,7 @@ import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.cac.isValidGitHubConnectUrl
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -123,12 +124,12 @@ class GitHubConnectionViewModelTest {
     @Test
     fun loadFailure_showsFailedStateThenRefreshRecovers() =
         runTest {
-            port.failWith = CacConnectionDiagnostic.TRANSPORT_IO
+            port.failure = GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
             viewModel.uiState.test {
                 assertEquals(GitHubSectionUiState.Loading, awaitItem())
                 viewModel.refresh()
                 assertEquals(GitHubSectionUiState.Failed(GITHUB_LOAD_FAILED_COPY), awaitItem())
-                port.failWith = null
+                port.failure = null
                 seedConnected()
                 viewModel.refresh()
                 assertEquals(connectedUi, awaitItem())
@@ -136,10 +137,9 @@ class GitHubConnectionViewModelTest {
             }
         }
     @Test
-    fun loadFailure_non401DaemonError_reportsExceptionalWithDiagnosticAndStatus_uiStateUnchanged() =
+    fun loadFailure_non401DaemonError_reportsExceptionalWithDiagnosticAndErrorType_uiStateUnchanged() =
         runTest {
-            port.failWith = CacConnectionDiagnostic.TRANSPORT_IO
-            port.failHttpStatus = 500
+            port.failure = GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, OperationErrorType.HTTP_5XX)
             viewModel.uiState.test {
                 assertEquals(GitHubSectionUiState.Loading, awaitItem())
                 viewModel.refresh()
@@ -149,17 +149,20 @@ class GitHubConnectionViewModelTest {
             val request = errorHandler.handledRequests.single()
             assertEquals("settings.github.connection.load", request.operationName)
             assertEquals(FailureClassification.EXCEPTIONAL, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
             val devMessage = request.devMessage.orEmpty()
             assertTrue(devMessage.contains(CacConnectionDiagnostic.TRANSPORT_IO.name), "devMessage: $devMessage")
-            assertTrue(devMessage.contains("500"), "devMessage: $devMessage")
+            assertTrue(devMessage.contains(OperationErrorType.HTTP_5XX.name), "devMessage: $devMessage")
+            assertFalse(devMessage.contains("500"), "devMessage: $devMessage")
             val causeMessage = request.cause?.message.orEmpty()
             assertTrue(causeMessage.contains(CacConnectionDiagnostic.TRANSPORT_IO.name), "cause: $causeMessage")
-            assertTrue(causeMessage.contains("500"), "cause: $causeMessage")
+            assertTrue(causeMessage.contains(OperationErrorType.HTTP_5XX.name), "cause: $causeMessage")
+            assertFalse(causeMessage.contains("500"), "cause: $causeMessage")
         }
     @Test
     fun loadFailure_notConfigured_hidesSectionAndDoesNotReport() =
         runTest {
-            port.failWith = CacConnectionDiagnostic.NOT_CONFIGURED
+            port.failure = GitHubConnectionResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
             viewModel.uiState.test {
                 assertEquals(GitHubSectionUiState.Loading, awaitItem())
                 viewModel.refresh()

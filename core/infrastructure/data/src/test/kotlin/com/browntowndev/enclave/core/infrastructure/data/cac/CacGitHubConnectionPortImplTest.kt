@@ -4,6 +4,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.Fireba
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -63,9 +64,25 @@ class CacGitHubConnectionPortImplTest {
     fun unauthorizedAndServerError_areFailuresNotDisconnected() =
         runTest {
             server.enqueue(StubResponse(401, """{"error":"unauthorized"}"""))
-            assertEquals(GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED, 401), port.getConnectionState())
+            assertEquals(
+                GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED, OperationErrorType.AUTH_UNAUTHENTICATED),
+                port.getConnectionState(),
+            )
             server.enqueue(StubResponse(500, "boom"))
-            assertEquals(GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, 500), port.getConnectionState())
+            assertEquals(
+                GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, OperationErrorType.HTTP_5XX),
+                port.getConnectionState(),
+            )
+            server.enqueue(StubResponse(429, """{"error":"rate_limited"}"""))
+            assertEquals(
+                GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, OperationErrorType.RATE_LIMITED),
+                port.getConnectionState(),
+            )
+            server.enqueue(StubResponse(404, """{"error":"not_found"}"""))
+            assertEquals(
+                GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, OperationErrorType.HTTP_4XX),
+                port.getConnectionState(),
+            )
         }
     @Test
     fun malformedJson_isFailure() =
@@ -99,7 +116,10 @@ class CacGitHubConnectionPortImplTest {
             server.enqueue(StubResponse(404, """{"error":"no github app installation is registered"}"""))
             assertEquals(GitHubConnectionResult.Success(Unit), port.disconnect())
             server.enqueue(StubResponse(401, """{"error":"unauthorized"}"""))
-            assertEquals(GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED, 401), port.disconnect())
+            assertEquals(
+                GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED, OperationErrorType.AUTH_UNAUTHENTICATED),
+                port.disconnect(),
+            )
         }
     @Test
     fun dto_unknownFieldsIgnored_installationIdDropped() {

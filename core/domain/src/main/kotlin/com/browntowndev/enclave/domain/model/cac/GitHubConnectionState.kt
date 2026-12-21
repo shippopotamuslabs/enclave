@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.domain.model.cac
 
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+
 /**
  * The tenant's GitHub connection state for CAC (ENC-1024).
  *
@@ -18,14 +20,14 @@ sealed interface GitHubConnectionState {
 /**
  * Typed outcome for a GitHub connection read (ENC-1024).
  *
- * [Failure.httpStatus] carries the daemon's HTTP status when the failure
- * came from an answered HTTP call (ENC-1090); it is reporting-only and
- * never carries response bodies or credentials.
+ * [Failure.errorType] is the bounded telemetry taxonomy mapped from the
+ * daemon's HTTP status at the transport boundary (ENC-1090); raw HTTP
+ * codes, response bodies and credentials never enter this type.
  */
 sealed interface GitHubConnectionResult<out T> {
     data class Success<out T>(val value: T) : GitHubConnectionResult<T>
     data class Failure(
         val diagnostic: CacConnectionDiagnostic,
-        val httpStatus: Int? = null,
+        val errorType: OperationErrorType = OperationErrorType.UNKNOWN,
     ) : GitHubConnectionResult<Nothing>
 }

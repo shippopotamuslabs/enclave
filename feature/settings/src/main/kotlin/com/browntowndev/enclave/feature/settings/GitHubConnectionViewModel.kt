@@ -13,7 +13,6 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
-import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,12 +25,6 @@ internal const val GITHUB_LOAD_FAILED_COPY = "Could not load your GitHub connect
 internal const val GITHUB_CONNECT_FAILED_COPY = "Could not open GitHub sign-in. Try again."
 internal const val GITHUB_DISCONNECT_FAILED_COPY = "Disconnect failed. Your connection is still active. Try again."
 internal const val GITHUB_CONNECTION_LOAD_OPERATION = "settings.github.connection.load"
-private const val HTTP_UNAUTHORIZED = 401
-private const val HTTP_TOO_MANY_REQUESTS = 429
-private const val HTTP_CLIENT_ERROR_MIN = 400
-private const val HTTP_CLIENT_ERROR_MAX = 499
-private const val HTTP_SERVER_ERROR_MIN = 500
-private const val HTTP_SERVER_ERROR_MAX = 599
 
 /** Presentation state for the signed-in-only GitHub section (ENC-1024). Carries no tokens or ids. */
 @Immutable
@@ -160,29 +153,20 @@ class GitHubConnectionViewModel
         /**
          * ENC-1090: a failed load records one exceptional failure at this
          * boundary (crash sink plus operation outcome via the handler);
-         * the diagnostic and daemon HTTP status ride the dev message and
-         * cause — never a token or response body. UI state is unchanged.
+         * the diagnostic and bounded error type ride the dev message and
+         * cause — never a raw HTTP code, token or response body. UI state
+         * is unchanged.
          */
         private fun reportLoadFailure(failure: GitHubConnectionResult.Failure) {
             val devMessage =
-                "GitHub connection load failed: diagnostic=${failure.diagnostic} httpStatus=${failure.httpStatus}"
+                "GitHub connection load failed: diagnostic=${failure.diagnostic} errorType=${failure.errorType}"
             errorHandler.handleExceptional(
                 operationName = GITHUB_CONNECTION_LOAD_OPERATION,
                 cause = IllegalStateException(devMessage),
                 devMessage = devMessage,
-                errorType = failure.httpStatus.toLoadOperationErrorType(),
+                errorType = failure.errorType,
             )
         }
-
-        private fun Int?.toLoadOperationErrorType(): OperationErrorType =
-            when {
-                this == null -> OperationErrorType.UNKNOWN
-                this == HTTP_UNAUTHORIZED -> OperationErrorType.AUTH_UNAUTHENTICATED
-                this == HTTP_TOO_MANY_REQUESTS -> OperationErrorType.RATE_LIMITED
-                this in HTTP_CLIENT_ERROR_MIN..HTTP_CLIENT_ERROR_MAX -> OperationErrorType.HTTP_4XX
-                this in HTTP_SERVER_ERROR_MIN..HTTP_SERVER_ERROR_MAX -> OperationErrorType.HTTP_5XX
-                else -> OperationErrorType.UNKNOWN
-            }
 
         private fun GitHubConnectionState.toUiState(): GitHubSectionUiState =
             when (this) {

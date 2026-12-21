@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.cac.GitHubConnectionPort
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -91,11 +92,14 @@ class CacGitHubConnectionPortImpl
             val result = if (method == "POST") dashboardHttp.post(path) else dashboardHttp.get(path)
             return when (result) {
                 is CacDashboardCall.Body -> GitHubConnectionResult.Success(result.body)
-                is CacDashboardCall.Http -> when {
-                    result.code == HTTP_UNAUTHORIZED ->
-                        GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED, result.code)
-                    result.code == HTTP_NOT_FOUND && notFoundAsSuccess -> GitHubConnectionResult.Success("")
-                    else -> GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, result.code)
+                is CacDashboardCall.Http -> {
+                    val errorType = OperationErrorType.fromHttpStatus(result.code)
+                    when {
+                        result.code == HTTP_UNAUTHORIZED ->
+                            GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED, errorType)
+                        result.code == HTTP_NOT_FOUND && notFoundAsSuccess -> GitHubConnectionResult.Success("")
+                        else -> GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, errorType)
+                    }
                 }
                 is CacDashboardCall.Failed -> GitHubConnectionResult.Failure(result.diagnostic)
             }

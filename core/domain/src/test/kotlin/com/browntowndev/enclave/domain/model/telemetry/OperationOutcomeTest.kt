@@ -62,6 +62,15 @@ class OperationOutcomeTest {
     }
 
     @Test
+    fun `error type maps http status to bounded taxonomy`() {
+        assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, OperationErrorType.fromHttpStatus(401))
+        assertEquals(OperationErrorType.RATE_LIMITED, OperationErrorType.fromHttpStatus(429))
+        assertEquals(OperationErrorType.HTTP_4XX, OperationErrorType.fromHttpStatus(404))
+        assertEquals(OperationErrorType.HTTP_5XX, OperationErrorType.fromHttpStatus(503))
+        assertEquals(OperationErrorType.UNKNOWN, OperationErrorType.fromHttpStatus(null))
+    }
+
+    @Test
     fun `outcome kind codes round-trip and unknown codes decode as failure`() {
         assertEquals("success", OperationOutcomeKind.SUCCESS.code)
         assertEquals("failure", OperationOutcomeKind.FAILURE.code)

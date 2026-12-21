@@ -22,7 +22,7 @@ class GitHubConnectionUseCasesTest {
             fake.seededState = GitHubConnectionResult.Success(connected)
             assertEquals(GitHubConnectionResult.Success(connected), getConnection())
             assertEquals(1, fake.stateCalls)
-            fake.failWith = CacConnectionDiagnostic.UNAUTHORIZED
+            fake.failure = GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED)
             assertEquals(
                 GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED),
                 getConnection(),
@@ -34,7 +34,7 @@ class GitHubConnectionUseCasesTest {
         runTest {
             fake.seededConnectUrl = GitHubConnectionResult.Success("https://example.com/connect")
             assertEquals(GitHubConnectionResult.Success("https://example.com/connect"), getConnectUrl())
-            fake.failWith = CacConnectionDiagnostic.UNREACHABLE
+            fake.failure = GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNREACHABLE)
             assertEquals(GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNREACHABLE), getConnectUrl())
         }
 

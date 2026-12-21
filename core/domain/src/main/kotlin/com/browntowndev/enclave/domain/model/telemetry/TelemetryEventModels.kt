@@ -79,6 +79,27 @@ enum class OperationErrorType(
 
     companion object {
         fun fromCode(code: String): OperationErrorType = entries.firstOrNull { it.code == code } ?: UNKNOWN
+
+        /**
+         * Maps a raw HTTP status onto the bounded taxonomy at the transport
+         * boundary, so raw codes never enter domain/presentation (ENC-1090).
+         * Null and non-error statuses decode as [UNKNOWN].
+         */
+        fun fromHttpStatus(httpStatus: Int?): OperationErrorType =
+            when {
+                httpStatus == HTTP_UNAUTHORIZED -> AUTH_UNAUTHENTICATED
+                httpStatus == HTTP_TOO_MANY_REQUESTS -> RATE_LIMITED
+                httpStatus in HTTP_CLIENT_ERROR_MIN..HTTP_CLIENT_ERROR_MAX -> HTTP_4XX
+                httpStatus in HTTP_SERVER_ERROR_MIN..HTTP_SERVER_ERROR_MAX -> HTTP_5XX
+                else -> UNKNOWN
+            }
+
+        private const val HTTP_UNAUTHORIZED = 401
+        private const val HTTP_TOO_MANY_REQUESTS = 429
+        private const val HTTP_CLIENT_ERROR_MIN = 400
+        private const val HTTP_CLIENT_ERROR_MAX = 499
+        private const val HTTP_SERVER_ERROR_MIN = 500
+        private const val HTTP_SERVER_ERROR_MAX = 599
     }
 }
 
