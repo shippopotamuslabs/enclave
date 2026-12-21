@@ -385,10 +385,6 @@ class ChatViewModel
             )
             providerAuthCoordinator.start(viewModelScope)
 
-            liveVoiceCoordinator.onChatIdPersisted = { chatId ->
-                inferenceOrchestrator.adoptChatId(chatId)
-            }
-
             viewModelScope.launch {
                 val persistedMode = getSelectedChatMode().first()
                 chatInputCoordinator.onModeChange(ChatModeMapper.run { persistedMode.toUi() })
@@ -806,6 +802,7 @@ class ChatViewModel
             liveVoiceCoordinator.start(
                 scope = viewModelScope,
                 chatId = uiState.value.chatId?.let { ChatId(it) },
+                onChatIdPersisted = inferenceOrchestrator::adoptChatId,
             )
         }
 
