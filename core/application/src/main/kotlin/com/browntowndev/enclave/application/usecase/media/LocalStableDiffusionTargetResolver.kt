@@ -60,10 +60,8 @@ open class LocalStableDiffusionTargetResolver
                             family = descriptor.family,
                             relativePackSubdir = descriptor.relativeModelDir,
                         )
-                    LocalImageGenerationBackendKind.CPU_MNN -> {
-                        val modelsDir = parentDirPath(modelFilePath) ?: modelFilePath
-                        LocalImageGenerationPaths.resolveMnnModelDir(modelsDir)
-                    }
+                    LocalImageGenerationBackendKind.CPU_MNN ->
+                        LocalImageGenerationPaths.resolveMnnModelDirForFile(modelFilePath)
                     else -> modelFilePath
                 }
 
@@ -94,20 +92,3 @@ open class LocalStableDiffusionTargetResolver
             const val NOT_COMPATIBLE = "Assigned local model is not compatible with image generation."
         }
     }
-
-/**
- * Parent directory of a file [path] as a string, mirroring `java.io.File.parentFile`
- * semantics for the path shapes [LocalStableDiffusionTargetResolver] receives:
- * no separator means no parent, a root-level file's parent is the root, and any
- * other absolute path's parent is the path up to its last separator. Relative
- * paths with a separator keep `File`'s working-directory absolutization.
- */
-private fun parentDirPath(path: String): String? {
-    val idx = path.lastIndexOf('/')
-    return when {
-        idx < 0 -> null
-        idx == 0 -> "/"
-        path.startsWith("/") -> path.substring(0, idx)
-        else -> System.getProperty("user.dir") + "/" + path.substring(0, idx)
-    }
-}

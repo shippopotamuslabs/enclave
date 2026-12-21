@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.app
 
+import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
 import com.browntowndev.enclave.core.infrastructure.inference.ConversationManagerImpl
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
@@ -33,8 +34,9 @@ class EngineModuleTest {
             // FakeActiveModelProvider has no configuration, so lookups return null.
             val manager =
                 ConversationManagerImpl(
+                    modelIntegrityVerifier = com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier(),
                     monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    externalFilesDir = { null },
+                    externalFilesDirectory = ExternalFilesDirectoryPort { null },
                     localModelRepository = FakeLocalModelPort(),
                     activeModelProvider = FakeActiveModelProvider(),
                     loggingPort = FakeLoggingPort(),

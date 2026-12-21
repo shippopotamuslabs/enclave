@@ -97,7 +97,7 @@ class InferenceFactoryImpl
         private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
         private val cacSessionLifecyclePort: CacSessionLifecyclePort = NoopCacSessionLifecyclePort,
         private val entitlementPort: EntitlementPort = AlwaysEntitledEntitlementPort,
-        private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort = Sha256ModelFileIntegrityVerifier,
+        private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort,
         private val cryptoManager: CryptoManagerPort? = null,
     ) : InferenceFactoryPort {
         companion object {

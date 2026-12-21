@@ -1,5 +1,6 @@
-package com.browntowndev.enclave.core.infrastructure.inference
+package com.browntowndev.enclave.core.infrastructure.data.download
 
+import com.browntowndev.enclave.application.port.download.HashingPort
 import org.junit.jupiter.api.Assertions.assertDoesNotThrow
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
@@ -7,9 +8,22 @@ import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.security.MessageDigest
 
-class Sha256ModelFileIntegrityVerifierTest {
+class ModelFileIntegrityVerifierImplTest {
     @TempDir
     lateinit var tempDir: File
+
+    private val realHashingPort =
+        object : HashingPort {
+            override fun calculateMd5(filePath: String): String = ""
+
+            override fun calculateSha256(filePath: String): String =
+                MessageDigest
+                    .getInstance("SHA-256")
+                    .digest(File(filePath).readBytes())
+                    .joinToString("") { "%02x".format(it) }
+        }
+
+    private val verifier = ModelFileIntegrityVerifierImpl(realHashingPort)
 
     @Test
     fun `verifyFile accepts valid file matching size and sha256 case-insensitively`() {
@@ -18,7 +32,7 @@ class Sha256ModelFileIntegrityVerifierTest {
         val sha256 = sha256Hex(bytes).uppercase()
 
         assertDoesNotThrow {
-            Sha256ModelFileIntegrityVerifier.verifyFile(
+            verifier.verifyFile(
                 filePath = file.absolutePath,
                 expectedSha256 = sha256,
                 expectedSizeInBytes = bytes.size.toLong(),
@@ -35,16 +49,16 @@ class Sha256ModelFileIntegrityVerifierTest {
         val mismatchedSize = File(tempDir, "short.gguf").apply { writeBytes(bytes) }
 
         assertThrows(SecurityException::class.java) {
-            Sha256ModelFileIntegrityVerifier.verifyFile(tampered.absolutePath, "", null)
+            verifier.verifyFile(tampered.absolutePath, "", null)
         }
         assertThrows(SecurityException::class.java) {
-            Sha256ModelFileIntegrityVerifier.verifyFile(missing.absolutePath, sha256, null)
+            verifier.verifyFile(missing.absolutePath, sha256, null)
         }
         assertThrows(SecurityException::class.java) {
-            Sha256ModelFileIntegrityVerifier.verifyFile(tampered.absolutePath, sha256, bytes.size.toLong())
+            verifier.verifyFile(tampered.absolutePath, sha256, bytes.size.toLong())
         }
         assertThrows(SecurityException::class.java) {
-            Sha256ModelFileIntegrityVerifier.verifyFile(mismatchedSize.absolutePath, sha256, bytes.size.toLong() + 1)
+            verifier.verifyFile(mismatchedSize.absolutePath, sha256, bytes.size.toLong() + 1)
         }
     }
 

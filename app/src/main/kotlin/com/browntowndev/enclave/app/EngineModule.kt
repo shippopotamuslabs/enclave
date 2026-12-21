@@ -2,6 +2,7 @@ package com.browntowndev.enclave.app
 
 import android.content.Context
 import android.os.Debug
+import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.application.media.EncryptedMediaFileCipher
 import com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
 import com.browntowndev.enclave.application.port.inference.ChatTitleGeneratorPort
@@ -105,12 +106,13 @@ abstract class EngineModule {
             toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort,
             toolSearchResolverPort: ToolSearchResolverPort,
             modelIntegrityVerifier: ModelFileIntegrityVerifierPort,
+            externalFilesDirectory: ExternalFilesDirectoryPort,
             outboundToolConfirmationPort: OutboundToolConfirmationPort,
             cryptoManager: CryptoManagerPort,
             toolArgumentsCodecPort: ToolArgumentsCodecPort,
         ): ConversationManagerPort =
             ConversationManagerImpl(
-                externalFilesDir = { context.getExternalFilesDir(null)?.absolutePath },
+                externalFilesDirectory = externalFilesDirectory,
                 localModelRepository = localModelRepository,
                 activeModelProvider = activeModelProvider,
                 loggingPort = loggingPort,

@@ -82,6 +82,7 @@ class InferenceFactoryImplTest {
 
         factory =
             InferenceFactoryImpl(
+                modelIntegrityVerifier = com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier(),
                 openRouterAppInfo = OpenRouterAppInfo(packageName = "com.browntowndev.enclave", label = "Enclave"),
                 llamaInferenceFiles = FakeLlamaInferenceFiles(),
                 defaultModelRepository = defaultModelRepository,

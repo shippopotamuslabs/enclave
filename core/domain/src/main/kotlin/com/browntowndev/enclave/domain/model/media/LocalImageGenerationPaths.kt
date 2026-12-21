@@ -59,6 +59,10 @@ object LocalImageGenerationPaths {
             LocalImageGenerationModelFamily.SD15 -> REQUIRED_SD15_QNN_FILES
         }
 
+    /** Resolves the CPU/MNN launch dir for a downloaded model *file* path (parent derivation included). */
+    fun resolveMnnModelDirForFile(resolvedFilePath: String): String =
+        resolveMnnModelDir(File(resolvedFilePath).parentFile?.absolutePath ?: resolvedFilePath)
+
     fun resolveMnnModelDir(downloadedModelParentDir: String): String =
         resolveSubdirOrParent(downloadedModelParentDir, SD15_CPU_SUBDIR, ::hasMnnArtifacts)
 

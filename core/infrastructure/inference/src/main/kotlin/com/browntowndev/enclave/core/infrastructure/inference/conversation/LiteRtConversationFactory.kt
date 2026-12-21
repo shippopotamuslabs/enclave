@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.conversation
 
+import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.google.ai.edge.litertlm.Backend
@@ -21,7 +22,7 @@ internal typealias LiteRtEngineCreator = (
 ) -> Engine
 
 internal class LiteRtConversationFactory(
-    private val externalFilesDir: () -> String?,
+    private val externalFilesDirectory: ExternalFilesDirectoryPort,
     private val cache: ConversationSignatureCache,
     private val loggingPort: LoggingPort,
     private val memoryDiagnostics: MemoryDiagnostics,
@@ -151,7 +152,7 @@ internal class LiteRtConversationFactory(
 
     private fun cacheDirFor(modelPath: String): String? =
         if (modelPath.startsWith("/data/local/tmp")) {
-            externalFilesDir()
+            externalFilesDirectory.externalFilesDir()
         } else {
             null
         }
@@ -162,9 +163,9 @@ internal class LiteRtConversationFactory(
 }
 
 internal fun resolveModelPath(
-    externalFilesDir: String?,
+    externalFilesDirPath: String?,
     filename: String,
 ): String {
-    val modelsDir = File(externalFilesDir, "models")
+    val modelsDir = File(externalFilesDirPath, "models")
     return File(modelsDir, filename).absolutePath
 }

@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
@@ -84,7 +85,10 @@ class ModelLoadIntegrityVerificationTest {
                     modelType = ModelType.FAST,
                     toolEnvelopeParserPort = FakeToolEnvelopeParserPort(),
                     toolStreamGatePort = FakeToolStreamGatePort(),
-                    modelIntegrityVerifier = Sha256ModelFileIntegrityVerifier,
+                    modelIntegrityVerifier =
+                        com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier().apply {
+                            failure = SecurityException("Model file SHA-256 mismatch")
+                        },
                 )
 
             val events = service.sendPrompt("hello").toList()
@@ -142,7 +146,10 @@ class ModelLoadIntegrityVerificationTest {
                     modelType = ModelType.VISION,
                     toolEnvelopeParserPort = FakeToolEnvelopeParserPort(),
                     toolStreamGatePort = FakeToolStreamGatePort(),
-                    modelIntegrityVerifier = Sha256ModelFileIntegrityVerifier,
+                    modelIntegrityVerifier =
+                        com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier().apply {
+                            failure = SecurityException("Model file SHA-256 mismatch")
+                        },
                 )
 
             val events = service.sendPrompt("describe image").toList()
@@ -186,7 +193,7 @@ class ModelLoadIntegrityVerificationTest {
             ConversationManagerImpl(
                 monotonicToolActivation = InMemoryMonotonicToolActivationStore(),
                 toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
-                externalFilesDir = { context.getExternalFilesDir(null)?.absolutePath },
+                externalFilesDirectory = ExternalFilesDirectoryPort { context.getExternalFilesDir(null)?.absolutePath },
                 imageToPngBytes = { error("No image expected") },
                 localModelRepository = localModelRepository,
                 activeModelProvider = activeModelProvider,
@@ -194,7 +201,10 @@ class ModelLoadIntegrityVerificationTest {
                 toolExecutor = FakeToolExecutor(),
                 embeddingEnginePort = FakeEmbeddingEngine(),
                 toolSearchResolverPort = FakeToolSearchResolverPort(),
-                modelIntegrityVerifier = Sha256ModelFileIntegrityVerifier,
+                modelIntegrityVerifier =
+                        com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier().apply {
+                            failure = SecurityException("Model file SHA-256 mismatch")
+                        },
             )
 
         assertThrows(SecurityException::class.java) {

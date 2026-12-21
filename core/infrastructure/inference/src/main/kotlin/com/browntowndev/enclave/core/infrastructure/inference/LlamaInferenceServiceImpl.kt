@@ -63,7 +63,7 @@ class LlamaInferenceServiceImpl
         @Suppress("UnusedPrivateProperty") // Injected for mutation tests; streaming holdback lives in core/agent.
         private val toolStreamGatePort: ToolStreamGatePort,
         private val telemetrySupport: InferenceTelemetrySupport? = null,
-        private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort = Sha256ModelFileIntegrityVerifier,
+        private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort,
     ) : RustCompatibleInferenceService {
         companion object {
             private const val TAG = "LlamaInferenceService"
