@@ -135,7 +135,7 @@ class GitHubPrUseCasesTest {
     @Test
     fun `port failures pass through every use case`() =
         runTest {
-            port.failWith = CacConnectionDiagnostic.UNAUTHORIZED
+            port.failure = GitHubPrResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED)
             assertEquals(
                 GitHubPrResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED),
                 fetchSession(GitHubPrFixtures.SESSION_ID),

@@ -5,6 +5,7 @@ import com.browntowndev.enclave.core.testing.CacWorkingDiffFixtures
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffResult
 import com.browntowndev.enclave.domain.model.cac.GitHubDiffLineKind
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -72,7 +73,7 @@ class CacWorkingDiffPortImplTest {
         runTest {
             server.enqueue(StubResponse(401, """{"error":"unauthorized: dashboard auth required"}"""))
             assertEquals(
-                CacWorkingDiffResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED),
+                CacWorkingDiffResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED, OperationErrorType.AUTH_UNAUTHENTICATED),
                 port.fetchWorkingDiff(CacWorkingDiffFixtures.SESSION_ID),
             )
             server.enqueue(StubResponse(404, """{"error":"unknown session"}"""))
@@ -86,7 +87,12 @@ class CacWorkingDiffPortImplTest {
             assertEquals(CacWorkingDiffResult.NoGitBaseline, port.fetchWorkingDiff(CacWorkingDiffFixtures.SESSION_ID))
             server.enqueue(StubResponse(500, """{"error":"git diff failed"}"""))
             assertEquals(
-                CacWorkingDiffResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO),
+                CacWorkingDiffResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, OperationErrorType.HTTP_5XX),
+                port.fetchWorkingDiff(CacWorkingDiffFixtures.SESSION_ID),
+            )
+            server.enqueue(StubResponse(429, """{"error":"rate limited"}"""))
+            assertEquals(
+                CacWorkingDiffResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, OperationErrorType.RATE_LIMITED),
                 port.fetchWorkingDiff(CacWorkingDiffFixtures.SESSION_ID),
             )
         }

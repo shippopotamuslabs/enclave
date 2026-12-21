@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.cac
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.toConnectionDiagnostic
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -28,6 +29,7 @@ internal sealed interface CacDashboardCall {
     data class Http(
         val code: Int,
         val body: String,
+        val errorType: OperationErrorType,
     ) : CacDashboardCall
 
     data class Failed(
@@ -71,7 +73,8 @@ internal class CacDashboardHttp(
             }
         return when (val result = executeCacHttp(okHttpClient.newCall(request))) {
             is CacHttpCallResult.Success -> CacDashboardCall.Body(result.body)
-            is CacHttpCallResult.HttpError -> CacDashboardCall.Http(result.code, result.body)
+            is CacHttpCallResult.HttpError ->
+                CacDashboardCall.Http(result.code, result.body, OperationErrorType.fromHttpStatus(result.code))
             is CacHttpCallResult.Failure -> CacDashboardCall.Failed(result.diagnostic)
         }
     }

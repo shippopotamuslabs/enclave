@@ -8,6 +8,7 @@ import com.browntowndev.enclave.core.testing.CacWorkingDiffFixtures
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
 import com.browntowndev.enclave.core.testing.FakeCacWorkingDiffPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.cac.CacWorkingDiffLoadUi
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
@@ -16,6 +17,8 @@ import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiff
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffResult
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,6 +28,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -36,10 +40,12 @@ class CacWorkingDiffViewModelTest {
     private lateinit var port: FakeCacWorkingDiffPort
     private lateinit var bindingStore: FakeCacChatBindingStorePort
     private lateinit var entitlementPort: FakeEntitlementPort
+    private val errorHandler = FakeViewModelErrorHandler()
     private lateinit var viewModel: CacWorkingDiffViewModel
 
     @BeforeEach
     fun setup() {
+        errorHandler.handledRequests.clear()
         port = FakeCacWorkingDiffPort()
         bindingStore = FakeCacChatBindingStorePort()
         entitlementPort = FakeEntitlementPort(EntitlementState.Entitled())
@@ -69,17 +75,48 @@ class CacWorkingDiffViewModelTest {
         }
 
     @Test
-    fun unauthorizedFetch_mapsToDaemonError() =
+    fun daemonFailure_mapsToDaemonErrorAndReportsExceptional() =
         runTest {
             subscribeUiState()
             seedBinding(CacWorkingDiffFixtures.CLEAN_CHAT_ID, CacWorkingDiffFixtures.CLEAN_SESSION_ID)
-            port.failure = CacWorkingDiffResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED)
+            port.failure =
+                CacWorkingDiffResult.Failure(
+                    CacConnectionDiagnostic.TRANSPORT_IO,
+                    OperationErrorType.HTTP_5XX,
+                )
             viewModel.load(CacWorkingDiffFixtures.CLEAN_CHAT_ID)
             advanceUntilIdle()
             assertEquals(
                 CacWorkingDiffScreenState.Failed(CacWorkingDiffFailureUi.DaemonError),
                 viewModel.uiState.value.screen,
             )
+            val request = errorHandler.handledRequests.single()
+            assertEquals("chat.workingdiff.load", request.operationName)
+            assertEquals(FailureClassification.EXCEPTIONAL, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            val devMessage = request.devMessage.orEmpty()
+            assertTrue(devMessage.contains(CacConnectionDiagnostic.TRANSPORT_IO.name), "devMessage: $devMessage")
+            assertTrue(devMessage.contains(OperationErrorType.HTTP_5XX.name), "devMessage: $devMessage")
+            assertFalse(devMessage.contains("500"), "devMessage: $devMessage")
+        }
+
+    @Test
+    fun unexpectedFailure_reportsExceptionalAndMapsToDaemonError() =
+        runTest {
+            subscribeUiState()
+            seedBinding(CacWorkingDiffFixtures.CLEAN_CHAT_ID, CacWorkingDiffFixtures.CLEAN_SESSION_ID)
+            port.throwUnexpected = true
+            viewModel.load(CacWorkingDiffFixtures.CLEAN_CHAT_ID)
+            advanceUntilIdle()
+            assertEquals(
+                CacWorkingDiffScreenState.Failed(CacWorkingDiffFailureUi.DaemonError),
+                viewModel.uiState.value.screen,
+            )
+            val request = errorHandler.handledRequests.single()
+            assertEquals("chat.workingdiff.load", request.operationName)
+            assertEquals(FailureClassification.EXCEPTIONAL, request.classification)
+            assertEquals("CAC working diff load failed unexpectedly", request.devMessage)
+            assertTrue(request.cause is IllegalStateException)
         }
 
     @Test
@@ -111,6 +148,7 @@ class CacWorkingDiffViewModelTest {
                 CacWorkingDiffScreenState.Failed(CacWorkingDiffFailureUi.DaemonError),
                 viewModel.uiState.value.screen,
             )
+            assertTrue(errorHandler.handledRequests.isEmpty())
         }
 
     @Test
@@ -146,6 +184,7 @@ class CacWorkingDiffViewModelTest {
         CacWorkingDiffViewModel(
             FetchChatWorkingDiffUseCase(bindingStore, fetchSession, entitlementPort),
             ObserveEntitlementStateUseCase(entitlementPort),
+            errorHandler,
         )
 
     private fun TestScope.subscribeUiState() {

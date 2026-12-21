@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.application.port.cac.GitHubPrPort
-import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.GitHubFileDiff
 import com.browntowndev.enclave.domain.model.cac.GitHubMergeBlockReason
 import com.browntowndev.enclave.domain.model.cac.GitHubPrResult
@@ -14,11 +13,12 @@ import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestRef
 
 /** In-memory [GitHubPrPort] fake (ENC-1067 / ENC-1069): seeded fixtures, failure toggle, merge mutation. */
 class FakeGitHubPrPort : GitHubPrPort {
-    var failWith: CacConnectionDiagnostic? = null
+    var failure: GitHubPrResult.Failure? = null
     var notConnected: Boolean = false
     var noBoundRepository: Boolean = false
     var noHeadBranch: Boolean = false
     var throwUnexpected: Boolean = false
+    var throwOnDetail: Boolean = false
     private val pullRequests = linkedMapOf<GitHubSessionPullRequestRef, GitHubPullRequest>()
     private val diffs = mutableMapOf<GitHubSessionPullRequestRef, List<GitHubFileDiff>>()
     private val reviews = mutableMapOf<GitHubSessionPullRequestRef, GitHubPullRequestReviewSnapshot>()
@@ -33,6 +33,12 @@ class FakeGitHubPrPort : GitHubPrPort {
         diffs.clear()
         reviews.clear()
         sessionLinks.clear()
+        failure = null
+        notConnected = false
+        noBoundRepository = false
+        noHeadBranch = false
+        throwUnexpected = false
+        throwOnDetail = false
         seed(
             GitHubPrFixtures.SESSION_ID,
             GitHubPrFixtures.mergeReadyPullRequest,
@@ -96,6 +102,7 @@ class FakeGitHubPrPort : GitHubPrPort {
     override suspend fun fetchSessionPullRequestDetail(
         ref: GitHubSessionPullRequestRef,
     ): GitHubPrResult<GitHubSessionPullRequestDetail> {
+        if (throwOnDetail) throw IllegalStateException("unexpected detail failure")
         unavailable()?.let { return it }
         val pr = pullRequests[ref] ?: return GitHubPrResult.NotFound
         val review = reviews[ref] ?: return GitHubPrResult.NotFound
@@ -129,7 +136,7 @@ class FakeGitHubPrPort : GitHubPrPort {
             notConnected -> GitHubPrResult.NotConnected
             noBoundRepository -> GitHubPrResult.NoBoundRepository
             noHeadBranch -> GitHubPrResult.NoHeadBranch
-            failWith != null -> GitHubPrResult.Failure(requireNotNull(failWith))
+            failure != null -> requireNotNull(failure)
             else -> null
         }
     }

@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.domain.model.cac
 
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+
 /**
  * Typed outcome for GitHub PR operations (ENC-1067 / ENC-1069). Ports never throw.
  * Transport failures reuse [CacConnectionDiagnostic]; [NotConnected] is GitHub
@@ -25,8 +27,14 @@ sealed interface GitHubPrResult<out T> {
         val reason: GitHubMergeBlockReason,
     ) : GitHubPrResult<Nothing>
 
+    /**
+     * [errorType] is the bounded telemetry taxonomy mapped from the
+     * daemon's HTTP status at the transport boundary (ENC-1090); raw HTTP
+     * codes, response bodies and credentials never enter this type.
+     */
     data class Failure(
         val diagnostic: CacConnectionDiagnostic,
+        val errorType: OperationErrorType = OperationErrorType.UNKNOWN,
     ) : GitHubPrResult<Nothing>
 }
 
