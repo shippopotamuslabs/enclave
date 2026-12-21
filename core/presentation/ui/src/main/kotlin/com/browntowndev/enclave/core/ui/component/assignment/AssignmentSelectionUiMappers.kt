@@ -43,7 +43,13 @@ class ApiModelAssetUiMapper
                 credentialsId = asset.credentials.id.value,
                 displayName = asset.credentials.displayName,
                 provider = asset.credentials.provider.toAssignmentUi(),
-                baseUrl = asset.credentials.baseUrl ?: asset.credentials.provider.defaultBaseUrl(),
+                // Stored-URL migration lives here, in the mapping layer (ENC-788):
+                // legacy provider URLs are migrated before any composable sees them.
+                baseUrl =
+                    com.browntowndev.enclave.domain.model.inference.StoredProviderBaseUrlMigration.migrate(
+                        provider = asset.credentials.provider,
+                        baseUrl = asset.credentials.baseUrl ?: asset.credentials.provider.defaultBaseUrl(),
+                    ),
                 credentialAlias = asset.credentials.credentialAlias,
                 configurations = asset.configurations.map(::mapConfig),
             )

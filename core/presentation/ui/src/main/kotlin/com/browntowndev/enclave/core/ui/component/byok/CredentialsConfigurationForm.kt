@@ -50,11 +50,7 @@ fun CredentialsConfigurationForm(
                     asset = asset,
                     onAssetChange = onAssetChange,
                 )
-            ApiProviderUi.DEEPSEEK ->
-                DeepSeekBaseUrlField(
-                    asset = asset,
-                    onAssetChange = onAssetChange,
-                )
+            ApiProviderUi.DEEPSEEK -> DeepSeekBaseUrlField()
             else ->
                 EnclaveOutlinedTextField(
                     value = asset.baseUrl ?: "",
