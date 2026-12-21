@@ -17,7 +17,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -28,10 +27,10 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomShee
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwipeToDeleteRow
+import com.browntowndev.enclave.core.ui.component.enclave.rememberHideAndNavigate
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,15 +44,8 @@ fun MediaProvidersBottomSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var pendingDeleteTarget by remember { mutableStateOf<MediaProviderAssetUi?>(null) }
-    val scope = rememberCoroutineScope()
 
-    val hideAndNavigate: (() -> Unit) -> Unit = { onNavigate ->
-        scope.launch {
-            sheetState.hide()
-            onNavigate()
-            onDismiss()
-        }
-    }
+    val hideAndNavigate = rememberHideAndNavigate(sheetState, onDismiss)
 
     EnclaveModalBottomSheet(
         onDismissRequest = onDismiss,
