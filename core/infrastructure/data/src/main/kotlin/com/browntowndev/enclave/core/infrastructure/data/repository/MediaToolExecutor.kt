@@ -8,7 +8,7 @@ import com.browntowndev.enclave.domain.model.media.GeneratedMediaAsset
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.usecase.media.GenerateMediaUseCase
-import com.browntowndev.enclave.application.usecase.media.MediaGenerationRequestMapper
+import com.browntowndev.enclave.domain.mapper.MediaGenerationRequestMapper
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray

@@ -6,7 +6,7 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
-import com.browntowndev.enclave.application.usecase.chat.ChatTitleSanitizer
+import com.browntowndev.enclave.domain.util.ChatTitleSanitizer
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import java.io.File
 import java.security.MessageDigest

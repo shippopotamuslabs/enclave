@@ -10,7 +10,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
-import com.browntowndev.enclave.application.usecase.chat.ChatTurnTiming
+import com.browntowndev.enclave.domain.util.ChatTurnTiming
 import com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import kotlinx.coroutines.CoroutineScope

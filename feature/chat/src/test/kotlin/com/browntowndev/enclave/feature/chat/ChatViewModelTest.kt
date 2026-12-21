@@ -7,7 +7,7 @@ import com.browntowndev.enclave.application.port.media.SpeechState
 import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.application.port.repository.UiSelectionPort
-import com.browntowndev.enclave.application.usecase.chat.UserPromptResult
+import com.browntowndev.enclave.domain.model.chat.UserPromptResult
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatPort

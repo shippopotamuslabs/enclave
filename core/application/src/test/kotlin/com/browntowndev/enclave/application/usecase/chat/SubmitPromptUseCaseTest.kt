@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.domain.model.chat.SubmitPromptRequest
+import com.browntowndev.enclave.domain.model.chat.UserPromptResult
 import com.browntowndev.enclave.domain.util.SystemClock
 
 import com.browntowndev.enclave.application.usecase.FakeChatPort

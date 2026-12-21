@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.application.port.inference.ChatTitleGeneratorPort
 import com.browntowndev.enclave.application.port.repository.ChatPort
+import com.browntowndev.enclave.domain.util.ChatTitleSanitizer
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 

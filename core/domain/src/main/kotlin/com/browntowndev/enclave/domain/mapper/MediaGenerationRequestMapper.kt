@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.application.usecase.media
+package com.browntowndev.enclave.domain.mapper
 
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.inference.GenerateImageToolParams

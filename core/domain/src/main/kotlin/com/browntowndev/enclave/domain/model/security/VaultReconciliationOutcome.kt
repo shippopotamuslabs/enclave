@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.application.usecase.security
+package com.browntowndev.enclave.domain.model.security
 
 /**
  * Result of comparing the locally-cached vault material against the user's Firestore vault

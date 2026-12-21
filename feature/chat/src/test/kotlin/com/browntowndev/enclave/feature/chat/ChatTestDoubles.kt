@@ -63,7 +63,7 @@ import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocum
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
-import com.browntowndev.enclave.application.usecase.chat.AssistantPlaceholderResult
+import com.browntowndev.enclave.domain.model.chat.AssistantPlaceholderResult
 import com.browntowndev.enclave.application.usecase.chat.ChatCapablePresets
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.CreateAssistantPlaceholderUseCase
@@ -83,9 +83,9 @@ import com.browntowndev.enclave.application.usecase.chat.PersistVoiceTurnUseCase
 import com.browntowndev.enclave.application.usecase.chat.ProcessFileAttachmentUseCase
 import com.browntowndev.enclave.application.usecase.chat.RollbackPromptSubmissionUseCase
 import com.browntowndev.enclave.application.usecase.chat.StageImageAttachmentUseCase
-import com.browntowndev.enclave.application.usecase.chat.SubmitPromptRequest
+import com.browntowndev.enclave.domain.model.chat.SubmitPromptRequest
 import com.browntowndev.enclave.application.usecase.chat.SubmitPromptUseCase
-import com.browntowndev.enclave.application.usecase.chat.UserPromptResult
+import com.browntowndev.enclave.domain.model.chat.UserPromptResult
 import com.browntowndev.enclave.application.usecase.inference.CancelInferenceUseCase
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.application.usecase.inference.InferenceType

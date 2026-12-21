@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.application.usecase.media
+package com.browntowndev.enclave.domain.mapper
 
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId

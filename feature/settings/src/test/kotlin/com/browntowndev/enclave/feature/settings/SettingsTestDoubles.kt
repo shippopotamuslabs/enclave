@@ -984,13 +984,13 @@ class FakeUnlockVaultFromStoredMetadataUseCase(
 class FakeDetectVaultReconciliationStateUseCase(
     private val events: MutableList<String>? = null,
 ) : DetectVaultReconciliationStateUseCase(FakeCryptoManagerPort(), FakeVaultMetadataPort(), FakeCloudSyncPort()) {
-    var result: Result<com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome> =
-        Result.success(com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome.NoCloudVault)
+    var result: Result<com.browntowndev.enclave.domain.model.security.VaultReconciliationOutcome> =
+        Result.success(com.browntowndev.enclave.domain.model.security.VaultReconciliationOutcome.NoCloudVault)
     val calls = mutableListOf<String>()
 
     override suspend fun invoke(
         password: String,
-    ): Result<com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome> {
+    ): Result<com.browntowndev.enclave.domain.model.security.VaultReconciliationOutcome> {
         calls += password
         events?.add("detect")
         return result
@@ -1007,11 +1007,11 @@ class FakeAdoptCloudVaultUseCase :
         FakeCloudSyncPort(),
     ) {
     val calls =
-        mutableListOf<com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome.MismatchRequiresClobber>()
+        mutableListOf<com.browntowndev.enclave.domain.model.security.VaultReconciliationOutcome.MismatchRequiresClobber>()
     var result: Result<Unit> = Result.success(Unit)
 
     override suspend fun invoke(
-        payload: com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome.MismatchRequiresClobber,
+        payload: com.browntowndev.enclave.domain.model.security.VaultReconciliationOutcome.MismatchRequiresClobber,
     ): Result<Unit> {
         calls += payload
         return result

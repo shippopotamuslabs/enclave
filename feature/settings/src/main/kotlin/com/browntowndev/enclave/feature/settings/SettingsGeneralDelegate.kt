@@ -14,7 +14,7 @@ import com.browntowndev.enclave.application.usecase.security.DetectVaultReconcil
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
 import com.browntowndev.enclave.application.usecase.security.StartInitialSyncUseCase
 import com.browntowndev.enclave.application.usecase.security.UnlockVaultFromStoredMetadataUseCase
-import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
+import com.browntowndev.enclave.domain.model.security.VaultReconciliationOutcome
 import com.browntowndev.enclave.application.usecase.settings.SettingsAuthUseCases
 import com.browntowndev.enclave.application.usecase.security.VaultCryptoUseCase
 import com.browntowndev.enclave.application.usecase.security.VaultMetadataUseCase

@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.application.usecase.chat
+package com.browntowndev.enclave.domain.util
 
 import com.browntowndev.enclave.domain.util.SharedTextPatterns
 

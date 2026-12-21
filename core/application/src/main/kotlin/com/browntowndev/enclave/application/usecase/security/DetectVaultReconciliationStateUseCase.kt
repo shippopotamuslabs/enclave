@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.security.VaultMetadataPort
 import com.browntowndev.enclave.application.port.security.parseSalt
 import com.browntowndev.enclave.application.port.security.unwrapDekWithFallback
+import com.browntowndev.enclave.domain.model.security.VaultReconciliationOutcome
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import javax.inject.Inject
 

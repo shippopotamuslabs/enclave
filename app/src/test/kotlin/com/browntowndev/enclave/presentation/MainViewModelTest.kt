@@ -13,7 +13,7 @@ import com.browntowndev.enclave.application.port.repository.SyncProgress
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
-import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
+import com.browntowndev.enclave.domain.model.security.VaultReconciliationOutcome
 import com.browntowndev.enclave.testing.MainViewModelTestFixture
 import javax.crypto.Cipher
 import kotlinx.coroutines.ExperimentalCoroutinesApi

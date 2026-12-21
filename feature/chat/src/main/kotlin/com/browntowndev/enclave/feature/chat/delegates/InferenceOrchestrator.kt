@@ -19,9 +19,9 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
-import com.browntowndev.enclave.application.usecase.chat.ChatTurnTiming
+import com.browntowndev.enclave.domain.util.ChatTurnTiming
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
-import com.browntowndev.enclave.application.usecase.chat.SubmitPromptRequest
+import com.browntowndev.enclave.domain.model.chat.SubmitPromptRequest
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.application.usecase.chat.UpdateChatMessageUseCase
 import com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase
