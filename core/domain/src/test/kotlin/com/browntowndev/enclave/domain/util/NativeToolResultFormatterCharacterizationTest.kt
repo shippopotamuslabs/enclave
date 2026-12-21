@@ -12,7 +12,9 @@ import org.junit.jupiter.api.Test
 /**
  * ENC-934 characterization pins for [NativeToolResultFormatter.truncateToolResult]
  * written before extracting helpers, so the refactor must preserve these
- * exact edge behaviors.
+ * exact edge behaviors. Only scenarios not already pinned by
+ * [NativeToolResultFormatterTest] or [NativeToolResultFormatterExtendedTest]
+ * are kept here.
  */
 @Tag("characterization")
 class NativeToolResultFormatterCharacterizationTest {
@@ -42,19 +44,6 @@ class NativeToolResultFormatterCharacterizationTest {
     }
 
     @Test
-    fun `characterization empty results returns input verbatim`() {
-        val input = """{"results": []}"""
-        val result =
-            NativeToolResultFormatter.truncateToolResult(
-                resultJson = input,
-                contextWindowTokens = 1000,
-                estimatedUsedTokens = 0,
-                bufferTokens = 100,
-            )
-        assertEquals(input, result)
-    }
-
-    @Test
     fun `characterization non-object json falls back to degraded truncation`() {
         val input = "\"" + "y".repeat(8000) + "\""
         val result =
@@ -67,55 +56,6 @@ class NativeToolResultFormatterCharacterizationTest {
         // degraded: available 100 tokens -> maxChars 400
         assertEquals(400 + "... (truncated for context)".length, result.length)
         assertTrue(result.endsWith("... (truncated for context)"))
-    }
-
-    @Test
-    fun `characterization degraded invalid json within budget returns input unchanged`() {
-        val input = "not json at all"
-        val result =
-            NativeToolResultFormatter.truncateToolResult(
-                resultJson = input,
-                contextWindowTokens = 4096,
-                estimatedUsedTokens = 100,
-                bufferTokens = 100,
-            )
-        assertEquals(input, result)
-    }
-
-    @Test
-    fun `characterization exact truncated length at char budget without modelId`() {
-        val longContent = "A".repeat(8000)
-        val resultJson = """{"results":[{"content":"$longContent","title":"T"}]}"""
-        val result =
-            NativeToolResultFormatter.truncateToolResult(
-                resultJson = resultJson,
-                contextWindowTokens = 1000,
-                estimatedUsedTokens = 800,
-                bufferTokens = 100,
-            )
-        val item = Json.parseToJsonElement(result).jsonObject["results"]!!.jsonArray[0].jsonObject
-        val content = item["content"]!!.jsonPrimitive.content
-        // available 100 tokens, 1 result -> maxCharsPerResult = 400
-        assertEquals(400 + "... (truncated for context)".length, content.length)
-        assertEquals("T", item["title"]!!.jsonPrimitive.content)
-    }
-
-    @Test
-    fun `characterization floor budgets keep tiny per-result slice at 100 chars`() {
-        val resultJson = """{"results":[{"content":"${"A".repeat(1000)}"},{"content":"${"B".repeat(1000)}"}]}"""
-        val result =
-            NativeToolResultFormatter.truncateToolResult(
-                resultJson = resultJson,
-                contextWindowTokens = 500,
-                estimatedUsedTokens = 400,
-                bufferTokens = 50,
-            )
-        val results = Json.parseToJsonElement(result).jsonObject["results"]!!.jsonArray
-        // available 50, /2 = 25 tokens -> maxChars = max(100, 100) = 100
-        for (element in results) {
-            val content = element.jsonObject["content"]!!.jsonPrimitive.content
-            assertEquals(100 + "... (truncated for context)".length, content.length)
-        }
     }
 
     @Test
@@ -148,28 +88,5 @@ class NativeToolResultFormatterCharacterizationTest {
         assertEquals("q", payload["query"]!!.jsonPrimitive.content)
         assertEquals("1", payload["total"]!!.jsonPrimitive.content)
         assertTrue(payload["results"]!!.jsonArray[0].jsonObject["content"]!!.jsonPrimitive.content.endsWith("... (truncated for context)"))
-    }
-
-    @Test
-    fun `characterization token counter throw falls back to degraded path`() {
-        val failing =
-            object : TokenCounter {
-                override fun countTokens(
-                    text: String,
-                    modelName: String?,
-                ): Int = throw IllegalStateException("boom")
-            }
-        val resultJson = """{"results":[{"content":"${"A".repeat(8000)}"}]}"""
-        val result =
-            NativeToolResultFormatter.truncateToolResult(
-                resultJson = resultJson,
-                contextWindowTokens = 1000,
-                estimatedUsedTokens = 800,
-                bufferTokens = 100,
-                tokenCounter = failing,
-                modelId = "test-model",
-            )
-        assertTrue(result.length <= 400 + "... (truncated for context)".length)
-        assertTrue(result.endsWith("... (truncated for context)"))
     }
 }

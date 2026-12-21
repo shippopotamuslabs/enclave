@@ -67,7 +67,7 @@ class NativeToolResultFormatterTest {
         val item = payload["results"]!!.jsonArray[0].jsonObject
         val content = item["content"]!!.jsonPrimitive.content
 
-        assertTrue(content.length <= 400 + 100, "Content should be truncated to available budget")
+        assertEquals(400 + "... (truncated for context)".length, content.length, "Content should be truncated to available budget")
         assertTrue(content.endsWith("... (truncated for context)"), "Content should have truncation suffix")
         assertEquals("Search Result", item["title"]!!.jsonPrimitive.content, "Title should remain untouched")
     }
@@ -150,7 +150,7 @@ class NativeToolResultFormatterTest {
 
         for (i in 0 until 3) {
             val content = results[i].jsonObject["content"]!!.jsonPrimitive.content
-            assertTrue(content.length <= 100 + 100, "Result $i should be truncated to floor budget of 100")
+            assertEquals(100 + "... (truncated for context)".length, content.length, "Result $i should be truncated to floor budget of 100")
         }
     }
 
