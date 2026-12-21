@@ -186,6 +186,10 @@ class ApiProviderModelPolicyTest {
         assertFalse(support.supportsReasoningEffort)
         assertTrue(support.supportsTopK)
         assertTrue(support.supportsMaxTokens)
+        // Pin: temperature/topP are not listed in the GOOGLE branch, so they
+        // stay at the `true` default even though minP is hidden.
+        assertTrue(support.supportsTemperature)
+        assertTrue(support.supportsTopP)
         assertFalse(support.supportsMinP)
         assertFalse(support.supportsFrequencyPenalty)
         assertFalse(support.supportsPresencePenalty)
@@ -216,6 +220,7 @@ class ApiProviderModelPolicyTest {
     fun `openai nano models are treated as reasoning models for sampling restrictions`() {
         assertTrue(ApiProviderModelPolicy.isOpenAiReasoningModel("gpt-5.4-nano"))
         assertTrue(ApiProviderModelPolicy.isOpenAiReasoningModel("openai/gpt-5.4-nano"))
+        assertTrue(ApiProviderModelPolicy.isOpenAiReasoningModel("o1-mini"))
 
         val support =
             ApiProviderModelPolicy.parameterSupport(
@@ -225,6 +230,56 @@ class ApiProviderModelPolicyTest {
 
         assertFalse(support.supportsTemperature)
         assertFalse(support.supportsTopP)
+        assertTrue(support.supportsMaxTokens)
+        assertTrue(support.supportsTopK)
+        assertFalse(support.supportsMinP)
+        assertFalse(support.supportsFrequencyPenalty)
+        assertFalse(support.supportsPresencePenalty)
+        assertTrue(support.supportsReasoningEffort)
+    }
+
+    @Test
+    fun `non-reasoning openai falls through to all-default support`() {
+        // Pin: the OPENAI branch is guarded by isOpenAiReasoningModel, so a
+        // plain chat model gets the `else` result — every flag true,
+        // including reasoning effort.
+        val support =
+            ApiProviderModelPolicy.parameterSupport(
+                provider = ApiProvider.OPENAI,
+                modelId = "gpt-4o",
+            )
+
+        assertTrue(support.supportsMaxTokens)
+        assertTrue(support.supportsTemperature)
+        assertTrue(support.supportsTopP)
+        assertTrue(support.supportsTopK)
+        assertTrue(support.supportsMinP)
+        assertTrue(support.supportsFrequencyPenalty)
+        assertTrue(support.supportsPresencePenalty)
+        assertTrue(support.supportsReasoningEffort)
+    }
+
+    @Test
+    fun `openrouter and fal fall through to all-default support`() {
+        listOf(
+            ApiProvider.OPENROUTER to "some/model",
+            ApiProvider.FAL to "fal-ai/some/model",
+        ).forEach { (provider, modelId) ->
+            val support =
+                ApiProviderModelPolicy.parameterSupport(
+                    provider = provider,
+                    modelId = modelId,
+                )
+
+            assertTrue(support.supportsMaxTokens, modelId)
+            assertTrue(support.supportsTemperature, modelId)
+            assertTrue(support.supportsTopP, modelId)
+            assertTrue(support.supportsTopK, modelId)
+            assertTrue(support.supportsMinP, modelId)
+            assertTrue(support.supportsFrequencyPenalty, modelId)
+            assertTrue(support.supportsPresencePenalty, modelId)
+            assertTrue(support.supportsReasoningEffort, modelId)
+        }
     }
 
     @Test
@@ -375,6 +430,27 @@ class ApiProviderModelPolicyTest {
         assertFalse(support.supportsTopP)
         assertFalse(support.supportsReasoningEffort)
         assertTrue(support.supportsMaxTokens)
+        assertTrue(support.supportsTopK)
+        assertTrue(support.supportsMinP)
+        assertTrue(support.supportsFrequencyPenalty)
+        assertTrue(support.supportsPresencePenalty)
+    }
+
+    @Test
+    fun `prefixed deepseek reasoner id still matches after normalization`() {
+        val support =
+            ApiProviderModelPolicy.parameterSupport(
+                provider = ApiProvider.DEEPSEEK,
+                modelId = "deepseek/deepseek-reasoner",
+            )
+        assertTrue(support.supportsMaxTokens)
+        assertFalse(support.supportsTemperature)
+        assertFalse(support.supportsTopP)
+        assertTrue(support.supportsTopK)
+        assertTrue(support.supportsMinP)
+        assertTrue(support.supportsFrequencyPenalty)
+        assertTrue(support.supportsPresencePenalty)
+        assertFalse(support.supportsReasoningEffort)
     }
 
     @Test
@@ -387,6 +463,31 @@ class ApiProviderModelPolicyTest {
         assertTrue(support.supportsTemperature)
         assertTrue(support.supportsTopP)
         assertTrue(support.supportsMaxTokens)
+        assertTrue(support.supportsTopK)
+        assertTrue(support.supportsMinP)
+        assertTrue(support.supportsFrequencyPenalty)
+        assertTrue(support.supportsPresencePenalty)
+        assertFalse(support.supportsReasoningEffort)
+    }
+
+    @Test
+    fun `deepseek chat ignores reasoning budget`() {
+        // Pin: direct reasoning is V4-only, so a chat model keeps sampling
+        // controls at any budget.
+        val support =
+            ApiProviderModelPolicy.parameterSupport(
+                provider = ApiProvider.DEEPSEEK,
+                modelId = "deepseek-chat",
+                reasoningBudget = 2048,
+            )
+        assertTrue(support.supportsMaxTokens)
+        assertTrue(support.supportsTemperature)
+        assertTrue(support.supportsTopP)
+        assertTrue(support.supportsTopK)
+        assertTrue(support.supportsMinP)
+        assertTrue(support.supportsFrequencyPenalty)
+        assertTrue(support.supportsPresencePenalty)
+        assertFalse(support.supportsReasoningEffort)
     }
 
     @Test
@@ -400,6 +501,32 @@ class ApiProviderModelPolicyTest {
         assertFalse(support.supportsTemperature)
         assertFalse(support.supportsTopP)
         assertTrue(support.supportsMaxTokens)
+        assertTrue(support.supportsTopK)
+        assertTrue(support.supportsMinP)
+        assertTrue(support.supportsFrequencyPenalty)
+        assertTrue(support.supportsPresencePenalty)
+        assertFalse(support.supportsReasoningEffort)
+    }
+
+    @Test
+    fun `deepseek V4 with zero or negative budget keeps sampling`() {
+        // Pin: sampling is hidden only when reasoningBudget > 0.
+        listOf(0, -1).forEach { budget ->
+            val support =
+                ApiProviderModelPolicy.parameterSupport(
+                    provider = ApiProvider.DEEPSEEK,
+                    modelId = "deepseek-v4-pro",
+                    reasoningBudget = budget,
+                )
+            assertTrue(support.supportsMaxTokens, "budget=$budget")
+            assertTrue(support.supportsTemperature, "budget=$budget")
+            assertTrue(support.supportsTopP, "budget=$budget")
+            assertTrue(support.supportsTopK, "budget=$budget")
+            assertTrue(support.supportsMinP, "budget=$budget")
+            assertTrue(support.supportsFrequencyPenalty, "budget=$budget")
+            assertTrue(support.supportsPresencePenalty, "budget=$budget")
+            assertFalse(support.supportsReasoningEffort, "budget=$budget")
+        }
     }
 
     @Test
@@ -429,6 +556,8 @@ class ApiProviderModelPolicyTest {
                 modelId = "grok-4.20-multi-agent-0309",
             )
         assertFalse(multiAgent.supportsMaxTokens)
+        assertTrue(multiAgent.supportsTemperature)
+        assertTrue(multiAgent.supportsTopP)
         assertFalse(multiAgent.supportsTopK)
         assertFalse(multiAgent.supportsMinP)
         assertFalse(multiAgent.supportsFrequencyPenalty)
@@ -442,11 +571,21 @@ class ApiProviderModelPolicyTest {
             )
         assertFalse(grok420Reasoning.supportsReasoningEffort)
 
+        // Pin: matchesXaiGrok420Family requires the "grok-4.20-" prefix, and
+        // the reasoning-family matcher does not claim bare "grok-4.20", so
+        // this id keeps maxTokens and both penalties.
         val grok420 =
             ApiProviderModelPolicy.parameterSupport(
                 provider = ApiProvider.XAI,
                 modelId = "grok-4.20",
             )
+        assertTrue(grok420.supportsMaxTokens)
+        assertTrue(grok420.supportsTemperature)
+        assertTrue(grok420.supportsTopP)
+        assertFalse(grok420.supportsTopK)
+        assertFalse(grok420.supportsMinP)
+        assertTrue(grok420.supportsFrequencyPenalty)
+        assertTrue(grok420.supportsPresencePenalty)
         assertFalse(grok420.supportsReasoningEffort)
 
         val grok41Fast =
@@ -484,6 +623,81 @@ class ApiProviderModelPolicyTest {
         assertTrue(grok4NonReasoning.supportsFrequencyPenalty)
         assertTrue(grok4NonReasoning.supportsPresencePenalty)
     }
+
+    @Test
+    fun `xai grok-4-3 drops maxTokens and penalties but keeps reasoning effort`() {
+        val support =
+            ApiProviderModelPolicy.parameterSupport(
+                provider = ApiProvider.XAI,
+                modelId = "grok-4.3",
+            )
+        assertFalse(support.supportsMaxTokens)
+        assertTrue(support.supportsTemperature)
+        assertTrue(support.supportsTopP)
+        assertFalse(support.supportsTopK)
+        assertFalse(support.supportsMinP)
+        assertFalse(support.supportsFrequencyPenalty)
+        assertFalse(support.supportsPresencePenalty)
+        assertTrue(support.supportsReasoningEffort)
+    }
+
+    @Test
+    fun `xai grok-3 hides penalties and reasoning effort`() {
+        val support =
+            ApiProviderModelPolicy.parameterSupport(
+                provider = ApiProvider.XAI,
+                modelId = "grok-3",
+            )
+        assertTrue(support.supportsMaxTokens)
+        assertTrue(support.supportsTemperature)
+        assertTrue(support.supportsTopP)
+        assertFalse(support.supportsTopK)
+        assertFalse(support.supportsMinP)
+        assertFalse(support.supportsFrequencyPenalty)
+        assertFalse(support.supportsPresencePenalty)
+        assertFalse(support.supportsReasoningEffort)
+    }
+
+    @Test
+    fun `xai grok-code-fast-1 is not a reasoning model for penalty purposes`() {
+        val support =
+            ApiProviderModelPolicy.parameterSupport(
+                provider = ApiProvider.XAI,
+                modelId = "grok-code-fast-1",
+            )
+        assertTrue(support.supportsMaxTokens)
+        assertTrue(support.supportsTemperature)
+        assertTrue(support.supportsTopP)
+        assertFalse(support.supportsTopK)
+        assertFalse(support.supportsMinP)
+        assertTrue(support.supportsFrequencyPenalty)
+        assertTrue(support.supportsPresencePenalty)
+        assertFalse(support.supportsReasoningEffort)
+    }
+
+    @Test
+    fun `parameterSupport embeds the reasoningPolicy for the same provider and model`() {
+        val embedded =
+            ApiProviderModelPolicy.parameterSupport(
+                provider = ApiProvider.XAI,
+                modelId = "grok-4.3",
+            ).reasoningPolicy
+
+        assertEquals(
+            listOf(
+                ApiReasoningEffort.NONE,
+                ApiReasoningEffort.LOW,
+                ApiReasoningEffort.MEDIUM,
+                ApiReasoningEffort.HIGH,
+            ),
+            embedded.supportedEfforts,
+        )
+        assertEquals(
+            ApiProviderModelPolicy.reasoningPolicy(ApiProvider.XAI, "grok-4.3"),
+            embedded,
+        )
+    }
+
     @Test
     fun `filterMediaModels narrows by capability provider and required tasks` () {
         val models =
