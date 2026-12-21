@@ -21,6 +21,7 @@ const RAW_KEY = 'sk-test-raw-key-do-not-leak';
 const VALID_TOKEN = 'valid-' + 'token';
 const VALID_AUTH_HEADER = 'Bearer ' + VALID_TOKEN;
 const VALID_MODEL = 'openai/gpt-5';
+const PERIOD_KEY = 'm_2023-11';
 
 class FakeRequest extends EventEmitter {
     method?: string = 'POST';
@@ -211,6 +212,41 @@ async function run(
         deps,
     );
     return res;
+}
+
+interface LedgerSettlementExpectation {
+    status: string;
+    inputTokens: number;
+    outputTokens: number;
+    reasoningTokens?: number;
+    costMicroUsd: number;
+    reservedMicroUsd: number;
+    settledMicroUsd: number;
+}
+
+async function expectLedgerSettlement(
+    ledger: UsageLedgerRepository,
+    expected: LedgerSettlementExpectation,
+): Promise<void> {
+    expect(await ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+    const entry = await ledger.getEntry('alice', PERIOD_KEY, 'res-1');
+    expect(entry).to.not.equal(undefined);
+    expect(entry).to.deep.include({
+        kind: 'tokens',
+        model: VALID_MODEL,
+        inputTokens: expected.inputTokens,
+        outputTokens: expected.outputTokens,
+        ...(expected.reasoningTokens !== undefined
+            ? { reasoningTokens: expected.reasoningTokens }
+            : {}),
+        costMicroUsd: expected.costMicroUsd,
+        reservedMicroUsd: expected.reservedMicroUsd,
+        status: expected.status,
+        reservationId: 'res-1',
+    });
+    const summary = await ledger.getSummary('alice', PERIOD_KEY);
+    expect(summary?.settledTokensMicroUsd).to.equal(expected.settledMicroUsd);
+    expect(summary?.reservedTokensMicroUsd).to.equal(0);
 }
 
 async function waitFor(condition: () => boolean): Promise<void> {
@@ -502,6 +538,13 @@ describe('inferenceProxy (ENC-740)', () => {
     });
 
     describe('streaming', () => {
+        function toolChunk(delta: Record<string, unknown>, finishReason: string | null) {
+            return {
+                choices: [{ index: 0, delta, finish_reason: finishReason }],
+                usage: null,
+            };
+        }
+
         function sseStream(parts: string[]): ReadableStream<Uint8Array> {
             const encoder = new TextEncoder();
             return new ReadableStream<Uint8Array>({
@@ -565,59 +608,34 @@ describe('inferenceProxy (ENC-740)', () => {
             };
             const toolCallId = 'call_abc123';
             const upstreamChunks = [
-                {
-                    choices: [
-                        {
-                            index: 0,
-                            delta: {
-                                role: 'assistant',
-                                content: null,
-                                tool_calls: [
-                                    {
-                                        index: 0,
-                                        id: toolCallId,
-                                        type: 'function',
-                                        function: { name: 'get_weather', arguments: '' },
-                                    },
-                                ],
+                toolChunk(
+                    {
+                        role: 'assistant',
+                        content: null,
+                        tool_calls: [
+                            {
+                                index: 0,
+                                id: toolCallId,
+                                type: 'function',
+                                function: { name: 'get_weather', arguments: '' },
                             },
-                            finish_reason: null,
-                        },
-                    ],
-                    usage: null,
-                },
-                {
-                    choices: [
-                        {
-                            index: 0,
-                            delta: {
-                                tool_calls: [
-                                    { index: 0, function: { arguments: '{"city":' } },
-                                ],
-                            },
-                            finish_reason: null,
-                        },
-                    ],
-                    usage: null,
-                },
-                {
-                    choices: [
-                        {
-                            index: 0,
-                            delta: {
-                                tool_calls: [
-                                    { index: 0, function: { arguments: '"San Francisco"}' } },
-                                ],
-                            },
-                            finish_reason: null,
-                        },
-                    ],
-                    usage: null,
-                },
-                {
-                    choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }],
-                    usage: null,
-                },
+                        ],
+                    },
+                    null,
+                ),
+                toolChunk(
+                    { tool_calls: [{ index: 0, function: { arguments: '{"city":' } }] },
+                    null,
+                ),
+                toolChunk(
+                    {
+                        tool_calls: [
+                            { index: 0, function: { arguments: '"San Francisco"}' } },
+                        ],
+                    },
+                    null,
+                ),
+                toolChunk({}, 'tool_calls'),
                 { choices: [], usage },
             ];
             const sseText =
@@ -695,21 +713,17 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(usageEvents).to.have.lengthOf(1);
             expect(usageEvents[0].outcome).to.equal('completed');
             expect(usageEvents[0].usage).to.deep.equal(usage);
-            expect(await ledger.getHold('alice', 'm_2023-11', 'res-1')).to.equal(undefined);
-            const entry = await ledger.getEntry('alice', 'm_2023-11', 'res-1');
-            expect(entry).to.deep.include({
-                kind: 'tokens',
-                model: VALID_MODEL,
+            // Reserved estimate: prompt est. 64 tokens (message + tools JSON)
+            // -> ceil(1.25 * (64*1.25 + 16384*10)) = 204900.
+            await expectLedgerSettlement(ledger, {
+                status: 'completed',
                 inputTokens: 9,
                 outputTokens: 4,
                 reasoningTokens: 2,
                 costMicroUsd: 600,
-                status: 'completed',
-                reservationId: 'res-1',
+                reservedMicroUsd: 204900,
+                settledMicroUsd: 600,
             });
-            const summary = await ledger.getSummary('alice', 'm_2023-11');
-            expect(summary?.settledTokensMicroUsd).to.equal(600);
-            expect(summary?.reservedTokensMicroUsd).to.equal(0);
             res.expectNoRawKey();
         });
 
@@ -893,13 +907,16 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(usageEvents).to.have.lengthOf(1);
             expect(usageEvents[0].outcome).to.equal('aborted');
             expect(usageEvents[0].usage).to.deep.equal(usage);
-            expect(await ledger.getHold('alice', 'm_2023-11', 'res-1')).to.equal(undefined);
-            const entry = await ledger.getEntry('alice', 'm_2023-11', 'res-1');
-            expect(entry).to.deep.include({
+            // No numeric cost in the captured usage, so settlement falls
+            // back to the reserved estimate (same 'hi' estimate as the
+            // happy streaming settle test: 204802).
+            await expectLedgerSettlement(ledger, {
+                status: 'aborted',
                 inputTokens: 2,
                 outputTokens: 1,
-                status: 'aborted',
-                reservationId: 'res-1',
+                costMicroUsd: 204802,
+                reservedMicroUsd: 204802,
+                settledMicroUsd: 204802,
             });
         });
     });
@@ -951,7 +968,6 @@ describe('inferenceProxy (ENC-740)', () => {
     });
 
     describe('metering (ENC-741)', () => {
-        const PERIOD_KEY = 'm_2023-11';
 
         it('maps allowance_exhausted to 402 with the frozen body and never fetches', async () => {
             const usageMeter: UsageMeter = {
@@ -1051,25 +1067,17 @@ describe('inferenceProxy (ENC-740)', () => {
             );
             expect(res.writeHeadStatus).to.equal(200);
             expect(usageEvents).to.have.lengthOf(1);
-            expect(await ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
-            const entry = await ledger.getEntry('alice', PERIOD_KEY, 'res-1');
-            expect(entry).to.not.equal(undefined);
             // Estimate for gpt-5, 'hi' (1 prompt token), reasoning cap 16384:
             // ceil(1.25 * (1*1.25 + 16384*10)) = 204802.
-            expect(entry).to.deep.include({
-                kind: 'tokens',
-                model: VALID_MODEL,
+            await expectLedgerSettlement(ledger, {
+                status: 'completed',
                 inputTokens: 5,
                 outputTokens: 3,
                 reasoningTokens: 2,
                 costMicroUsd: 400,
                 reservedMicroUsd: 204802,
-                status: 'completed',
-                reservationId: 'res-1',
+                settledMicroUsd: 400,
             });
-            const summary = await ledger.getSummary('alice', PERIOD_KEY);
-            expect(summary?.settledTokensMicroUsd).to.equal(400);
-            expect(summary?.reservedTokensMicroUsd).to.equal(0);
         });
 
         it('disconnect mid-stream settles aborted at the estimate', async () => {
