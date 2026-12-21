@@ -82,12 +82,7 @@ private fun HistoryItemsSample() {
             )
             Spacer(modifier = Modifier.height(16.dp))
             HistoryChatSkeletonItem(
-                shimmer =
-                    EnclaveShimmer(
-                        progressState = progressState,
-                        baseColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.05f),
-                        highlightColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.15f),
-                    ),
+                shimmer = EnclaveShimmer.fixed(progressState = progressState),
             )
         }
     }

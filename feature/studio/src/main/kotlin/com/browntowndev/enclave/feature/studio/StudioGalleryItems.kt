@@ -245,11 +245,7 @@ private fun GeneratingPlaceholderItem(modifier: Modifier = Modifier) {
             modifier
                 .aspectRatio(1f)
                 .fillMaxWidth()
-                .shimmerEffect(
-                    progressState = shimmer.progressState,
-                    baseColor = shimmer.baseColor,
-                    highlightColor = shimmer.highlightColor,
-                ),
+                .shimmerEffect(shimmer),
     )
 }
 

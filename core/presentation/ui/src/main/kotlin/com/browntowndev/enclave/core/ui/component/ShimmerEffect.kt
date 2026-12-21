@@ -90,7 +90,39 @@ class EnclaveShimmer(
     val progressState: State<Float>,
     val baseColor: Color,
     val highlightColor: Color,
-)
+) {
+    companion object {
+        /**
+         * An [EnclaveShimmer] frozen at a fixed [progressState], for
+         * previews and screenshot samples that need a deterministic frame.
+         * Colors default to the canonical [rememberEnclaveShimmer]
+         * defaults so samples cannot drift from production rendering.
+         */
+        @Composable
+        fun fixed(
+            progressState: State<Float>,
+            baseColor: Color = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.05f),
+            highlightColor: Color = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.15f),
+        ): EnclaveShimmer =
+            EnclaveShimmer(
+                progressState = progressState,
+                baseColor = baseColor,
+                highlightColor = highlightColor,
+            )
+    }
+}
+
+/**
+ * Applies [shimmer]'s animated sweep to this composable's background.
+ * This is the public entry point for non-Box shimmer sites; the
+ * three-argument overload below stays for the shared implementation.
+ */
+fun Modifier.shimmerEffect(shimmer: EnclaveShimmer): Modifier =
+    shimmerEffect(
+        progressState = shimmer.progressState,
+        baseColor = shimmer.baseColor,
+        highlightColor = shimmer.highlightColor,
+    )
 
 /**
  * Remembers the canonical Enclave shimmer: a 0f..1f progress animated over
@@ -141,11 +173,7 @@ fun EnclaveSkeletonBox(
         modifier =
             modifier
                 .clip(shape)
-                .shimmerEffect(
-                    progressState = shimmer.progressState,
-                    baseColor = shimmer.baseColor,
-                    highlightColor = shimmer.highlightColor,
-                ),
+                .shimmerEffect(shimmer),
         content = content,
     )
 }

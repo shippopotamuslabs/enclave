@@ -399,12 +399,7 @@ fun PreviewDefaultAssignmentsCard() {
                         .take(3),
                 onEditAssignment = {},
                 isLoading = false,
-                shimmer =
-                    EnclaveShimmer(
-                        progressState = remember { mutableStateOf(0f) },
-                        baseColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.05f),
-                        highlightColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.15f),
-                    ),
+                shimmer = EnclaveShimmer.fixed(progressState = remember { mutableStateOf(0f) }),
                 skeletonCount = 2,
             )
         }

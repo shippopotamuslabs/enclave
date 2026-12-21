@@ -68,11 +68,7 @@ fun VideoThumbnail(
             modifier =
                 modifier
                     .background(Color.Black)
-                    .shimmerEffect(
-                        progressState = shimmer.progressState,
-                        baseColor = shimmer.baseColor,
-                        highlightColor = shimmer.highlightColor,
-                    ),
+                    .shimmerEffect(shimmer),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
