@@ -128,14 +128,7 @@ internal class FirestoreListenerCoordinator(
             bufferFutureEvents(userId, events)
 
             val lastApplied = syncStateStore.lastAppliedSequence(userId)
-            val contiguousEvents = mutableListOf<FirestoreSyncEvent>()
-            walkContiguousRun(
-                startingSequence = lastApplied + 1,
-                consumeFromBuffer = false,
-            ) { sequence, event ->
-                contiguousEvents.add(event)
-                sequence + 1
-            }
+            val contiguousEvents = peekContiguousRun(startingSequence = lastApplied + 1)
             if (contiguousEvents.isNotEmpty()) {
                 cache?.prefetch(userId, contiguousEvents)
             }
@@ -161,73 +154,113 @@ internal class FirestoreListenerCoordinator(
     }
 
     /**
-     * Walks the contiguous run of [pendingLiveEvents] starting at [startingSequence],
-     * handing each event to [action] in sequence order. The walk stops at the
-     * first missing sequence (a gap), or when [action] returns null. [action]
-     * returns the next sequence to visit, which lets the apply drain re-derive
-     * it from the persisted cursor after each successful apply while the
-     * prefetch walk simply advances by one. When [consumeFromBuffer] is set,
-     * each event is removed from the buffer before [action] runs (the caller
-     * re-buffers it on failure); otherwise events are only peeked at. Callers
-     * must hold [eventApplyMutex].
+     * Peeks at the contiguous run of [pendingLiveEvents] starting at
+     * [startingSequence] — without removing anything — in sequence order, up
+     * to the first missing sequence (a gap). Callers must hold
+     * [eventApplyMutex].
+     */
+    private suspend fun peekContiguousRun(startingSequence: Long): List<FirestoreSyncEvent> {
+        val contiguousEvents = mutableListOf<FirestoreSyncEvent>()
+        walkContiguousRun(
+            startingSequence = startingSequence,
+            takeEvent = { sequence -> pendingLiveEvents[sequence] },
+        ) { sequence, event ->
+            contiguousEvents.add(event)
+            ContiguousWalkStep.Continue(nextSequence = sequence + 1)
+        }
+        return contiguousEvents
+    }
+
+    /**
+     * The single contiguous-sequence walk shared by [peekContiguousRun] and
+     * the apply drain in [drainContiguousEvents]. Each visited event is
+     * supplied by [takeEvent] (peeking at or consuming from
+     * [pendingLiveEvents]) and handed to [action], which decides whether the
+     * walk continues at a following sequence or stops early. The walk also
+     * stops — without [action] running — when [takeEvent] finds no event for
+     * the next sequence (a gap). Callers must hold [eventApplyMutex].
      */
     private suspend fun walkContiguousRun(
         startingSequence: Long,
-        consumeFromBuffer: Boolean,
-        action: suspend (sequence: Long, event: FirestoreSyncEvent) -> Long?,
-    ) {
+        takeEvent: (sequence: Long) -> FirestoreSyncEvent?,
+        action: suspend (sequence: Long, event: FirestoreSyncEvent) -> ContiguousWalkStep,
+    ): ContiguousWalkOutcome {
         var sequence = startingSequence
-        while (true) {
-            val event =
-                if (consumeFromBuffer) {
-                    pendingLiveEvents.remove(sequence)
-                } else {
-                    pendingLiveEvents[sequence]
-                } ?: break
-            sequence = action(sequence, event) ?: break
+        var outcome = ContiguousWalkOutcome.ReachedGap
+        var runEnded = false
+        while (!runEnded) {
+            val event = takeEvent(sequence)
+            if (event == null) {
+                runEnded = true
+            } else {
+                when (val step = action(sequence, event)) {
+                    is ContiguousWalkStep.Continue -> sequence = step.nextSequence
+                    ContiguousWalkStep.Stop -> {
+                        outcome = ContiguousWalkOutcome.StoppedByAction
+                        runEnded = true
+                    }
+                }
+            }
         }
+        return outcome
+    }
+
+    /** How a single step of [walkContiguousRun] ends: advance, or stop early. */
+    private sealed interface ContiguousWalkStep {
+        data class Continue(
+            val nextSequence: Long,
+        ) : ContiguousWalkStep
+
+        data object Stop : ContiguousWalkStep
+    }
+
+    /** Why [walkContiguousRun] finished. */
+    private enum class ContiguousWalkOutcome {
+        /** [takeEvent] found no event for the next sequence (a gap). */
+        ReachedGap,
+
+        /** [ContiguousWalkStep.Stop] ended the walk early. */
+        StoppedByAction,
     }
 
     private suspend fun drainContiguousEvents(userId: String) {
         var lastApplied = syncStateStore.lastAppliedSequence(userId)
         pruneAppliedEvents(lastApplied)
-        var stoppedEarly = false
-        walkContiguousRun(
-            startingSequence = lastApplied + 1,
-            consumeFromBuffer = true,
-        ) { nextSequence, event ->
-            val outcome =
-                suspendRunCatching {
-                    syncEventApplier.apply(userId, event)
+        val walkOutcome =
+            walkContiguousRun(
+                startingSequence = lastApplied + 1,
+                takeEvent = { sequence -> pendingLiveEvents.remove(sequence) },
+            ) { sequence, event ->
+                val applyOutcome =
+                    suspendRunCatching {
+                        syncEventApplier.apply(userId, event)
+                    }
+                val failure = applyOutcome.exceptionOrNull()
+                if (failure != null) {
+                    val recovery = feedIntegrityRecovery
+                    if (failure is SyncFeedSequenceGapException && recovery != null) {
+                        recovery.recoverFromSequenceGap(userId, failure.expectedSequence)
+                        return@walkContiguousRun ContiguousWalkStep.Stop
+                    }
+                    pendingLiveEvents[sequence] = event
+                    if (failure is SyncFeedSequenceGapException) throw failure
+                    if (failure is CancellationException) throw failure
+                    ctx.loggingPort.error(
+                        FirestoreSyncContext.TAG,
+                        "sync_events listener apply failed at sequence $sequence",
+                        failure,
+                    )
+                    return@walkContiguousRun ContiguousWalkStep.Stop
                 }
-            val failure = outcome.exceptionOrNull()
-            if (failure != null) {
-                val recovery = feedIntegrityRecovery
-                if (failure is SyncFeedSequenceGapException && recovery != null) {
-                    stoppedEarly = true
-                    recovery.recoverFromSequenceGap(userId, failure.expectedSequence)
-                    return@walkContiguousRun null
+                val result = applyOutcome.getOrThrow()
+                if (result.lastAppliedSequence > lastApplied) {
+                    lastApplied = result.lastAppliedSequence
+                    syncStateStore.setLastAppliedSequence(userId, lastApplied)
+                    pruneAppliedEvents(lastApplied)
                 }
-                pendingLiveEvents[nextSequence] = event
-                if (failure is SyncFeedSequenceGapException) throw failure
-                if (failure is CancellationException) throw failure
-                ctx.loggingPort.error(
-                    FirestoreSyncContext.TAG,
-                    "sync_events listener apply failed at sequence $nextSequence",
-                    failure,
-                )
-                stoppedEarly = true
-                return@walkContiguousRun null
+                ContiguousWalkStep.Continue(nextSequence = lastApplied + 1)
             }
-            val result = outcome.getOrThrow()
-            if (result.lastAppliedSequence > lastApplied) {
-                lastApplied = result.lastAppliedSequence
-                syncStateStore.setLastAppliedSequence(userId, lastApplied)
-                pruneAppliedEvents(lastApplied)
-            }
-            lastApplied + 1
-        }
-        if (stoppedEarly) return
+        if (walkOutcome == ContiguousWalkOutcome.StoppedByAction) return
         val nextPending = pendingLiveEvents.firstKeyOrNull()
         if (nextPending != null && nextPending > lastApplied + 1) {
             ctx.loggingPort.warning(
