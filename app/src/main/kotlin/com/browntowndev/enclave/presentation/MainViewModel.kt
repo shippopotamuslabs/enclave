@@ -542,7 +542,7 @@ class MainViewModel
                 if (it is AppStartupState.Ready) {
                     it.copy(
                         cloudSyncDeferred = true,
-                        vaultErrorMessage = failureMessage ?: "Failed to start cloud sync",
+                        vaultErrorMessage = "Failed to start cloud sync",
                         unlockSyncProgress = null,
                         unlockSyncStatus = null,
                     )
