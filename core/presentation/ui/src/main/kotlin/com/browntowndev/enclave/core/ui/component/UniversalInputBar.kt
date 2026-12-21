@@ -52,16 +52,12 @@ import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -629,64 +625,32 @@ fun SoundWave(
     state: SpeechState.Listening,
     modifier: Modifier = Modifier,
 ) {
-    // Ring buffer of recent amplified volumes; the oldest sample sits at
-    // (writeIndex - sampleCount) mod capacity. Preallocated so volume
-    // updates and redraws allocate no lists.
-    val waveBuffer = remember { FloatArray(SOUND_WAVE_HISTORY_SIZE) }
-    var waveWriteIndex by remember { mutableIntStateOf(0) }
-    var waveSampleCount by remember { mutableIntStateOf(0) }
+    val history = remember { WaveformHistory(SOUND_WAVE_HISTORY_SIZE) }
     val primaryColor = MaterialTheme.colorScheme.primary
     val silenceColor = MaterialTheme.colorScheme.surfaceVariant
 
     LaunchedEffect(state.volume) {
         val amplified = (state.volume * 8f).coerceIn(0f, 1f)
         // Each emission is recorded twice, matching the previous append.
-        repeat(2) {
-            waveBuffer[waveWriteIndex] = amplified
-            waveWriteIndex = (waveWriteIndex + 1) % SOUND_WAVE_HISTORY_SIZE
-            if (waveSampleCount < SOUND_WAVE_HISTORY_SIZE) {
-                waveSampleCount += 1
-            }
-        }
+        history.append(amplified)
+        history.append(amplified)
     }
 
     Canvas(
         modifier = modifier.fillMaxSize(),
     ) {
-        val barWidth = 4.dp.toPx()
-        val spacing = 3.dp.toPx()
-        val barStep = barWidth + spacing
-        val maxBars = (size.width / barStep).toInt()
-        val displayCount = minOf(waveSampleCount, maxBars)
-        val startX = size.width - displayCount * barStep
-        val minBarHeight = 4.dp.toPx()
-        val cornerRadius = CornerRadius(barWidth / 2, barWidth / 2)
+        val barStepPx =
+            waveformBarStepPx(WaveformBarMetrics.barWidth.toPx(), WaveformBarMetrics.spacing.toPx())
+        val maxBars = waveformMaxBars(size.width, barStepPx, minimumOne = false)
+        val displayCount = minOf(history.size, maxBars)
+        val windowStart = history.windowStart(displayCount)
 
-        if (displayCount > 0) {
-            val oldestIndex =
-                (waveWriteIndex - waveSampleCount + SOUND_WAVE_HISTORY_SIZE) %
-                    SOUND_WAVE_HISTORY_SIZE
-            var bufferIndex = oldestIndex + (waveSampleCount - displayCount)
-            if (bufferIndex >= SOUND_WAVE_HISTORY_SIZE) {
-                bufferIndex -= SOUND_WAVE_HISTORY_SIZE
-            }
-            for (index in 0 until displayCount) {
-                val vol = waveBuffer[bufferIndex]
-                bufferIndex += 1
-                if (bufferIndex == SOUND_WAVE_HISTORY_SIZE) {
-                    bufferIndex = 0
-                }
-                val h = (vol * size.height).coerceIn(minBarHeight, size.height)
-                val x = startX + index * barStep
-                val y = (size.height - h) / 2f
-
-                drawRoundRect(
-                    color = if (vol <= 0.01f) silenceColor else primaryColor,
-                    topLeft = Offset(x, y),
-                    size = Size(barWidth, h),
-                    cornerRadius = cornerRadius,
-                )
-            }
+        drawWaveformBars(
+            displayCount = displayCount,
+            activeColor = primaryColor,
+            silenceColor = silenceColor,
+        ) { index ->
+            history[windowStart + index]
         }
     }
 }
