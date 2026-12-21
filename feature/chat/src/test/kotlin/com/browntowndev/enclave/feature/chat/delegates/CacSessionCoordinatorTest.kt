@@ -449,11 +449,11 @@ class CacSessionCoordinatorTest {
             coordinator.onRepoRetry(backgroundScope)
             runCurrent()
             assertEquals(GitHubRepoPickerUiState.Empty, coordinator.uiState.value.chooser?.repoPicker)
-            gitHubPort.failWith = CacConnectionDiagnostic.TRANSPORT_IO
+            gitHubPort.failure = GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
             coordinator.onRepoRetry(backgroundScope)
             runCurrent()
             assertEquals(GitHubRepoPickerUiState.Failed(), coordinator.uiState.value.chooser?.repoPicker)
-            gitHubPort.failWith = null
+            gitHubPort.failure = null
             gitHubPort.seededState = GitHubConnectionResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
             coordinator.onRepoRetry(backgroundScope)
             runCurrent()
