@@ -300,10 +300,14 @@ class CacMcpClient
             val HTTP_REDIRECT_RANGE = 300..399
 
             /**
-             * Compile-time v1 tool allowlist (ENC-386): the `session.*` run tools
-             * plus `env.list`/`env.get`. Setup-session tools (`env.setup_*`,
-             * `env.set_script`, ...), `session.post_message`, and
-             * `session.set_waiting`/`clear_waiting` are excluded.
+             * Compile-time tool allowlist (ENC-386, ENC-1132): the `session.*`
+             * run tools, `env.list`/`env.get`, plus `env.set_script` and
+             * `env.request_approval` (which have no authenticated HTTP route
+             * on the CAC daemon). `env.setup_start` and `env.publish` stay
+             * excluded because `POST /api/environments` and
+             * `POST /api/environments/:name/publish` are used over HTTP.
+             * `session.post_message` and `session.set_waiting`/`clear_waiting`
+             * remain excluded.
              */
             val ALLOWED_TOOLS =
                 setOf(
@@ -323,6 +327,8 @@ class CacMcpClient
                     "session.stop",
                     "env.list",
                     "env.get",
+                    "env.set_script",
+                    "env.request_approval",
                 )
         }
     }

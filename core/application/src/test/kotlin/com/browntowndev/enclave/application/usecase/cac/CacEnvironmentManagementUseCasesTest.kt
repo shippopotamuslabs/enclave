@@ -124,5 +124,40 @@ class CacEnvironmentManagementUseCasesTest {
             )
             assertTrue(get("e") is CacEnvironmentResult.RemoteFailure)
             assertTrue(approve("e", "t") is CacEnvironmentResult.RemoteFailure)
+            assertTrue(PublishCacEnvironmentUseCase(port)("e", "t") is CacEnvironmentResult.RemoteFailure)
+            assertTrue(ListCacEnvironmentSummariesUseCase(port)() is CacEnvironmentResult.RemoteFailure)
+        }
+
+    @Test
+    fun `publish and list succeed and reject blank or stale input`() =
+        runTest {
+            val port = FakeCacEnvironmentManagementPort()
+            val save = SaveCacEnvironmentDraftUseCase(port)
+            val approve = ApproveCacEnvironmentUseCase(port)
+            val publish = PublishCacEnvironmentUseCase(port)
+            val list = ListCacEnvironmentSummariesUseCase(port)
+
+            val saved =
+                (
+                    save(
+                        CacEnvironmentDraft(
+                            name = "my-env",
+                            repoSlug = "org/repo",
+                            setupScript = "echo setup",
+                        ),
+                    ) as CacEnvironmentResult.Success
+                ).value
+            assertEquals(CacEnvironmentResult.InvalidInput, publish(" ", saved.revisionToken))
+            assertEquals(CacEnvironmentResult.InvalidInput, publish("my-env", " "))
+            assertEquals(CacEnvironmentResult.RevisionMismatch, publish("my-env", "stale"))
+
+            approve("my-env", saved.revisionToken)
+            val published = publish("my-env", saved.revisionToken)
+            assertTrue(published is CacEnvironmentResult.Success)
+            assertEquals(CacEnvironmentStatus.PUBLISHING, (published as CacEnvironmentResult.Success).value.status)
+
+            val all = list()
+            assertTrue(all is CacEnvironmentResult.Success)
+            assertEquals(listOf("my-env"), (all as CacEnvironmentResult.Success).value.map { it.name })
         }
 }

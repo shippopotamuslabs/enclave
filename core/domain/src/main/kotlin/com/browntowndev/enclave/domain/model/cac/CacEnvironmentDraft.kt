@@ -53,18 +53,27 @@ data class CacEnvironmentDraft(
 }
 
 /**
- * Server-returned summary presented on the human approval screen (ENC-814).
- * Approval binds to [revisionToken], which covers the full reviewed revision
- * (repository slug, compute specification, and setup script).
+ * Summary presented on the human approval screen and Workbench list (ENC-814, ENC-1132).
+ * For daemon-backed environments, [revisionToken], [scriptHash], [scriptRevision],
+ * [version], [checkpointRef], and error fields come from the daemon; [computeSpec]
+ * is null because the daemon does not model compute sizing. For local-only drafts
+ * that have not been submitted to the daemon, [isLocalDraftOnly] is true and
+ * [revisionToken]/[scriptHash] are empty.
  */
 data class CacEnvironmentApprovalSummary(
     val name: String,
     val repoSlug: String,
-    val computeSpec: CacComputeSpec,
+    val computeSpec: CacComputeSpec? = null,
     val setupScript: String,
     val scriptHash: String,
     val revisionToken: String,
     val status: CacEnvironmentStatus,
+    val scriptRevision: Int? = null,
+    val version: Int = 0,
+    val checkpointRef: String? = null,
+    val publishError: String? = null,
+    val checkpointError: String? = null,
+    val isLocalDraftOnly: Boolean = false,
 )
 
 enum class CacEnvironmentValidationError {

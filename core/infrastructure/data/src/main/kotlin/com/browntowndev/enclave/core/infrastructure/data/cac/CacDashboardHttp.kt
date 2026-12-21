@@ -50,9 +50,15 @@ internal class CacDashboardHttp(
 
     suspend fun post(path: String): CacDashboardCall = execute("POST", path)
 
+    suspend fun postJson(
+        path: String,
+        jsonBody: String,
+    ): CacDashboardCall = execute("POST", path, jsonBody)
+
     private suspend fun execute(
         method: String,
         path: String,
+        jsonBody: String = "",
     ): CacDashboardCall {
         val token =
             try {
@@ -67,7 +73,7 @@ internal class CacDashboardHttp(
                 .header("Accept", "application/json")
         val request =
             if (method == "POST") {
-                builder.post("".toRequestBody("application/json".toMediaType())).build()
+                builder.post(jsonBody.toRequestBody("application/json".toMediaType())).build()
             } else {
                 builder.get().build()
             }

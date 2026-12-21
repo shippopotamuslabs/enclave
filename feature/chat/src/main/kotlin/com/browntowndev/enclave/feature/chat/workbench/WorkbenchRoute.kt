@@ -193,13 +193,18 @@ fun WorkbenchScreen(
                             CacEnvironmentReviewUiState(
                                 name = review.name,
                                 repoSlug = review.repoSlug,
-                                computeLabel = resources.WorkbenchComputeLabel(review.computeOption),
+                                computeLabel =
+                                    review.computeOption?.let { resources.WorkbenchComputeLabel(it) }.orEmpty(),
                                 computeDetail =
-                                    resources.getString(
-                                        R.string.workbench_review_compute_detail,
-                                        review.vcpu,
-                                        review.ramGb,
-                                    ),
+                                    if (review.vcpu != null && review.ramGb != null) {
+                                        resources.getString(
+                                            R.string.workbench_review_compute_detail,
+                                            review.vcpu,
+                                            review.ramGb,
+                                        )
+                                    } else {
+                                        ""
+                                    },
                                 setupScript = review.setupScript,
                                 scriptHash = review.scriptHash,
                                 status = review.status,

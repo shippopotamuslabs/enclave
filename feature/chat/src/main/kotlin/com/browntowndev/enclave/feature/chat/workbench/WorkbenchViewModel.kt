@@ -60,9 +60,9 @@ enum class WorkbenchMessageUi {
 data class WorkbenchReviewUi(
     val name: String,
     val repoSlug: String,
-    val computeOption: CacComputeOptionUi,
-    val vcpu: Int,
-    val ramGb: Int,
+    val computeOption: CacComputeOptionUi?,
+    val vcpu: Int?,
+    val ramGb: Int?,
     val setupScript: String,
     val scriptHash: String,
     val status: CacEnvironmentReviewStatusUi,
@@ -473,13 +473,14 @@ internal fun CacEnvironmentApprovalSummary.toReviewUi(): WorkbenchReviewUi =
         repoSlug = repoSlug,
         computeOption =
             when (computeSpec) {
+                null -> null
                 CacComputeSpec.Small -> CacComputeOptionUi.Small
                 CacComputeSpec.Medium -> CacComputeOptionUi.Medium
                 CacComputeSpec.Large -> CacComputeOptionUi.Large
                 is CacComputeSpec.Custom -> CacComputeOptionUi.Custom
             },
-        vcpu = computeSpec.vcpu,
-        ramGb = computeSpec.ramGb,
+        vcpu = computeSpec?.vcpu,
+        ramGb = computeSpec?.ramGb,
         setupScript = setupScript,
         scriptHash = scriptHash,
         status =

@@ -17,7 +17,10 @@ import com.browntowndev.enclave.core.infrastructure.data.cac.CacEndpointResolver
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacEnvironmentManagementPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacGitHubConnectionPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacGitHubPrPortImpl
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacGatewayUrlProvider
+import com.browntowndev.enclave.core.infrastructure.data.cac.CacMcpClient
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacSessionPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacWorkingDiffPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.FirebaseCacGatewayUrlProvider
@@ -88,6 +91,21 @@ abstract class DataCacRepositoryModule {
             @CacHttpClient okHttpClient: OkHttpClient,
             endpointResolver: CacEndpointResolver,
         ): CacGitHubPrPortImpl = CacGitHubPrPortImpl(okHttpClient, endpointResolver)
+
+        @Provides
+        @Singleton
+        fun provideCacEnvironmentManagementPortImpl(
+            @CacHttpClient okHttpClient: OkHttpClient,
+            endpointResolver: CacEndpointResolver,
+            mcpClient: CacMcpClient,
+            dataStore: DataStore<Preferences>,
+        ): CacEnvironmentManagementPortImpl =
+            CacEnvironmentManagementPortImpl(
+                okHttpClient = okHttpClient,
+                endpointResolver = endpointResolver,
+                mcpClient = mcpClient,
+                dataStore = dataStore,
+            )
     }
 
     @Binds

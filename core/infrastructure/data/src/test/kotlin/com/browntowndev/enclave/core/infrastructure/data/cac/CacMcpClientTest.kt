@@ -183,6 +183,9 @@ class CacMcpClientTest {
                 client.callTool(CAC_TEST_ENDPOINT, "env.publish", buildJsonObject {})
             }
             assertThrows<IllegalArgumentException> {
+                client.callTool(CAC_TEST_ENDPOINT, "env.setup_start", buildJsonObject {})
+            }
+            assertThrows<IllegalArgumentException> {
                 client.callTool(CAC_TEST_ENDPOINT, "session.set_waiting", buildJsonObject {})
             }
 

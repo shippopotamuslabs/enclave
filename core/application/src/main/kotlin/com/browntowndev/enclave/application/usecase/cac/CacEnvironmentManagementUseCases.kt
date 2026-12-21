@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.cac.CacEnvironmentDraft
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentValidationError
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.validateEnvironmentDraft
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
 /**
@@ -94,10 +95,56 @@ class ApproveCacEnvironmentUseCase
                         expectedRevisionToken = normalizedToken,
                     ),
                 )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: IllegalStateException) {
                 CacEnvironmentResult.RevisionMismatch
             } catch (error: CacRemoteException) {
                 CacEnvironmentResult.RemoteFailure(error)
             }
         }
+    }
+
+class PublishCacEnvironmentUseCase
+    @Inject
+    constructor(
+        private val port: CacEnvironmentManagementPort,
+    ) {
+        suspend operator fun invoke(
+            name: String,
+            expectedRevisionToken: String,
+        ): CacEnvironmentResult<CacEnvironmentApprovalSummary> {
+            val normalizedName = name.trim()
+            val normalizedToken = expectedRevisionToken.trim()
+            if (normalizedName.isEmpty() || normalizedToken.isEmpty()) {
+                return CacEnvironmentResult.InvalidInput
+            }
+            return try {
+                CacEnvironmentResult.Success(
+                    port.publishEnvironment(
+                        name = normalizedName,
+                        expectedRevisionToken = normalizedToken,
+                    ),
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: IllegalStateException) {
+                CacEnvironmentResult.RevisionMismatch
+            } catch (error: CacRemoteException) {
+                CacEnvironmentResult.RemoteFailure(error)
+            }
+        }
+    }
+
+class ListCacEnvironmentSummariesUseCase
+    @Inject
+    constructor(
+        private val port: CacEnvironmentManagementPort,
+    ) {
+        suspend operator fun invoke(): CacEnvironmentResult<List<CacEnvironmentApprovalSummary>> =
+            try {
+                CacEnvironmentResult.Success(port.listEnvironments())
+            } catch (error: CacRemoteException) {
+                CacEnvironmentResult.RemoteFailure(error)
+            }
     }
