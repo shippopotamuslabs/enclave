@@ -1,12 +1,10 @@
 package com.browntowndev.enclave.feature.settings
 
 import android.content.Intent
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -56,18 +54,12 @@ internal fun SettingsRoute(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = rememberSettingsSnackbarHostState(viewModel)
     val context = LocalContext.current
     val openSubscription =
         onOpenSubscription ?: {
             context.startActivity(Intent(Intent.ACTION_VIEW, ENCLAVE_SUBSCRIBE_URL.toUri()))
         }
-
-    LaunchedEffect(viewModel) {
-        viewModel.snackbarMessages.collect { message ->
-            snackbarHostState.showSnackbar(message)
-        }
-    }
 
     SettingsScreen(
         uiState = uiState,
