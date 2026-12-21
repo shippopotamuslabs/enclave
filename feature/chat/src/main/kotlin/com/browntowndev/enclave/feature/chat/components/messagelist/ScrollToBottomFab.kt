@@ -12,6 +12,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
@@ -25,6 +27,11 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * when the fade-out completes. Reading the animated alpha in Composition to
  * gate visibility would recompose this FAB on every frame of the 300 ms
  * fade (ENC-1106).
+ *
+ * Interaction is gated on the plain [visible] boolean rather than the
+ * animated alpha: while a fade-out runs the node is still composed for the
+ * visual fade, but it is disabled and hidden from accessibility semantics,
+ * since alpha alone does not affect hit testing or focus (ENC-1106).
  */
 @Composable
 internal fun ScrollToBottomFab(
@@ -50,7 +57,16 @@ internal fun ScrollToBottomFab(
             onClick = onClick,
             icon = Icons.Default.KeyboardArrowDown,
             contentDescription = "Scroll to bottom",
-            modifier = modifier.graphicsLayer { this.alpha = alpha.value },
+            modifier =
+                modifier
+                    .then(
+                        if (visible) {
+                            Modifier
+                        } else {
+                            Modifier.semantics(mergeDescendants = true) { hideFromAccessibility() }
+                        },
+                    ).graphicsLayer { this.alpha = alpha.value },
+            enabled = visible,
             // Documented container exception (ENC-976): this button floats
             // over scrolling content instead of sitting on a bar, so it keeps
             // its surface container and shadow; the icon tint stays the
