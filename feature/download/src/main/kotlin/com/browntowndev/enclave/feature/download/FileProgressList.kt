@@ -79,6 +79,7 @@ internal fun FileProgressList(
                 items(
                     items = files,
                     key = { it.sha256 },
+                    contentType = { "download_file" },
                 ) { file ->
                     FileProgressItem(
                         file = file,
@@ -98,6 +99,7 @@ internal fun FileProgressList(
                 items(
                     items = optionalPacks,
                     key = { "optional-${it.packId}" },
+                    contentType = { "optional_pack" },
                 ) { pack ->
                     OptionalPackCard(
                         pack = pack,

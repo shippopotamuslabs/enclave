@@ -187,6 +187,7 @@ internal fun StudioGalleryList(
             items(
                 items = galleryRows.filter { it.mediaItems.isNotEmpty() },
                 key = { row -> studioGalleryRowKey(row.mediaItems) },
+                contentType = { "gallery_row" },
             ) { row ->
                 GalleryGridRow(
                     rowItems = row.mediaItems,
@@ -202,6 +203,7 @@ internal fun StudioGalleryList(
                 itemsIndexed(
                     items = remainingPlaceholderRows,
                     key = { rowIndex, _ -> "$PLACEHOLDER_ROW_KEY_PREFIX${index}_$rowIndex" },
+                    contentType = { "gallery_placeholder_row" },
                 ) { _, row ->
                     GalleryGridRow(
                         rowItems = emptyList(),
@@ -248,6 +250,7 @@ internal fun StudioGalleryList(
             items(
                 items = (0 until generationPlaceholderCount).chunked(GRID_COLUMNS),
                 key = { row -> "$PLACEHOLDER_ROW_KEY_PREFIX${row.first()}" },
+                contentType = { "gallery_placeholder_row" },
             ) { row ->
                 GalleryGridRow(
                     rowItems = emptyList(),

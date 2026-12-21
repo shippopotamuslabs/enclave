@@ -52,7 +52,7 @@ internal fun AlbumSkeletonGrid(
         horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
     ) {
-        items(count = 6, key = { index -> "album-skeleton-$index" }) {
+        items(count = 6, key = { index -> "album-skeleton-$index" }, contentType = { "album_skeleton" }) {
             AlbumSkeletonItem(shimmer = shimmer)
         }
     }

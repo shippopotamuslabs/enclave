@@ -158,7 +158,7 @@ fun HistoryScreen(
             }
 
             if (uiState.isLoading) {
-                items(5, key = { index -> "history-skeleton-$index" }) {
+                items(5, key = { index -> "history-skeleton-$index" }, contentType = { "history_skeleton" }) {
                     HistoryChatSkeletonItem(
                         shimmer = shimmer,
                         modifier = historyListItemModifier(),
@@ -175,6 +175,7 @@ fun HistoryScreen(
                     items(
                         items = uiState.pinnedChats,
                         key = { it.id },
+                        contentType = { chat -> if (chat.isSyncing) "history_skeleton" else "history_chat" },
                     ) { chat ->
                         if (chat.isSyncing) {
                             HistoryChatSkeletonItem(
@@ -204,6 +205,7 @@ fun HistoryScreen(
                     items(
                         items = uiState.otherChats,
                         key = { it.id },
+                        contentType = { chat -> if (chat.isSyncing) "history_skeleton" else "history_chat" },
                     ) { chat ->
                         if (chat.isSyncing) {
                             HistoryChatSkeletonItem(
