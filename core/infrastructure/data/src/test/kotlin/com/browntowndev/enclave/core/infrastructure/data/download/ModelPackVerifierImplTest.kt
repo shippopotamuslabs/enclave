@@ -79,7 +79,7 @@ class ModelPackVerifierImplTest {
             )
         verifier =
             ModelPackVerifierImpl(
-                ExternalFilesDirectoryPort { externalFilesDir },
+                ExternalFilesDirectoryPort { externalFilesDir.absolutePath },
                 hashingPort,
             )
     }

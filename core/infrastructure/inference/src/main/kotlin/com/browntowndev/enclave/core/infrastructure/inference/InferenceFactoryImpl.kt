@@ -5,7 +5,6 @@ import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.cac.NoopCacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
 import com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
-import com.browntowndev.enclave.application.port.download.Sha256ModelFileIntegrityVerifier
 import com.browntowndev.enclave.application.port.inference.AgentLoopPort
 import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
 import com.browntowndev.enclave.application.port.inference.CommittedInferenceTranscriptPort

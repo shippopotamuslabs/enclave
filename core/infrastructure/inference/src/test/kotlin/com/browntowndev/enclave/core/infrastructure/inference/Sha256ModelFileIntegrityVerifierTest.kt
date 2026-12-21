@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.application.port.download
+package com.browntowndev.enclave.core.infrastructure.inference
 
 import org.junit.jupiter.api.Assertions.assertDoesNotThrow
 import org.junit.jupiter.api.Assertions.assertThrows

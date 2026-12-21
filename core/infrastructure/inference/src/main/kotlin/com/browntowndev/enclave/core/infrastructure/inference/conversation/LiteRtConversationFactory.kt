@@ -21,7 +21,7 @@ internal typealias LiteRtEngineCreator = (
 ) -> Engine
 
 internal class LiteRtConversationFactory(
-    private val externalFilesDir: () -> File?,
+    private val externalFilesDir: () -> String?,
     private val cache: ConversationSignatureCache,
     private val loggingPort: LoggingPort,
     private val memoryDiagnostics: MemoryDiagnostics,
@@ -151,7 +151,7 @@ internal class LiteRtConversationFactory(
 
     private fun cacheDirFor(modelPath: String): String? =
         if (modelPath.startsWith("/data/local/tmp")) {
-            externalFilesDir()?.absolutePath
+            externalFilesDir()
         } else {
             null
         }
@@ -162,7 +162,7 @@ internal class LiteRtConversationFactory(
 }
 
 internal fun resolveModelPath(
-    externalFilesDir: File?,
+    externalFilesDir: String?,
     filename: String,
 ): String {
     val modelsDir = File(externalFilesDir, "models")

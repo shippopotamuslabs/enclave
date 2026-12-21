@@ -110,7 +110,7 @@ abstract class EngineModule {
             toolArgumentsCodecPort: ToolArgumentsCodecPort,
         ): ConversationManagerPort =
             ConversationManagerImpl(
-                externalFilesDir = { context.getExternalFilesDir(null) },
+                externalFilesDir = { context.getExternalFilesDir(null)?.absolutePath },
                 localModelRepository = localModelRepository,
                 activeModelProvider = activeModelProvider,
                 loggingPort = loggingPort,

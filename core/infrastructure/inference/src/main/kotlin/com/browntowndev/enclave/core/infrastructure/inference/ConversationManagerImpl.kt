@@ -2,7 +2,6 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import androidx.annotation.VisibleForTesting
 import com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
-import com.browntowndev.enclave.application.port.download.Sha256ModelFileIntegrityVerifier
 import com.browntowndev.enclave.application.port.inference.AgentPolicyPort
 import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
 import com.browntowndev.enclave.application.port.inference.ConversationTelemetryContext
@@ -53,7 +52,7 @@ import kotlinx.coroutines.withContext
  */
 class ConversationManagerImpl
     constructor(
-        private val externalFilesDir: () -> File?,
+        private val externalFilesDir: () -> String?,
         private val localModelRepository: LocalModelPort,
         private val activeModelProvider: ActiveModelProviderPort,
         private val loggingPort: LoggingPort,
