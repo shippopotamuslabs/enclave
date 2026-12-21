@@ -10,6 +10,7 @@ import com.browntowndev.enclave.domain.model.cac.CacEnvironmentApprovalSummary
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentDraft
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.domain.model.cac.isValidEnvironmentName
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
@@ -27,8 +28,7 @@ import javax.inject.Singleton
  *   `POST /api/environments/:name/publish` go over [CacDashboardHttp] with the
  *   user's Firebase ID token.
  * - `env.set_script` and `env.request_approval` have no authenticated HTTP route
- *   on the daemon, so they go over [CacMcpClient] (which resolves to the
- *   authenticated ENC-1030 gateway in production).
+ *   on the daemon, so they go over [CacMcpClient.callEnvironmentSetupTool].
  *
  * Local DataStore holds unsubmitted drafts only (never fake hashes, revision
  * tokens, or approvals). Once submitted to the daemon, daemon state is the
@@ -47,75 +47,94 @@ class CacEnvironmentManagementPortImpl
 
         override suspend fun saveEnvironmentDraft(draft: CacEnvironmentDraft): CacEnvironmentApprovalSummary {
             val normalized = draft.normalized()
-            var mayCacheLocalDraft = true
-            try {
-                val existing = fetchDaemonEnvironment(normalized.name)
-                if (existing != null) {
-                    val status = CacEnvironmentStatus.fromWire(existing.status)
-                    if (status in LOCKED_FOR_NEW_SETUP_STATUSES) {
-                        mayCacheLocalDraft = false
-                        throw CacRemoteException.DaemonError(
-                            "Environment '${normalized.name}' is ${existing.status}; publish or reject it first",
-                        )
-                    }
-                    if (!existing.repo.isNullOrBlank() && existing.repo != normalized.repoSlug) {
-                        mayCacheLocalDraft = false
-                        throw CacRemoteException.DaemonError(
-                            "Environment '${normalized.name}' is bound to ${existing.repo}, not ${normalized.repoSlug}",
-                        )
-                    }
-                }
-                val sessionId = resolveSetupSessionId(normalized, existing)
-                val endpoint = endpointResolver.resolveEndpoint()
-                submitScriptAndRequestApproval(endpoint, sessionId, normalized.setupScript)
-                clearLocalDraft(normalized.name)
-                return fetchDaemonEnvironment(normalized.name)?.toDomain()
-                    ?: throw CacRemoteException.DaemonError(
-                        "Environment '${normalized.name}' was not found after requesting approval",
-                    )
-            } catch (error: CacRemoteException) {
-                if (mayCacheLocalDraft) {
-                    cacheLocalDraft(normalized)
-                }
-                throw error
+            require(isValidEnvironmentName(normalized.name)) { "Invalid environment name" }
+            // Phase 1: check daemon state before any caching try-block so locked
+            // or repo-mismatched daemon environments never cache a conflicting draft.
+            val existing = fetchAndValidateForSetup(normalized)
+            // Phase 2: submit to daemon; only failures before approval-request
+            // completion cache the unsubmitted draft locally.
+            val approval = submitOrCacheLocalDraft(normalized, existing)
+            // Phase 3: submission succeeded — clear local draft and never re-cache
+            // even if the follow-up read fails.
+            clearLocalDraft(normalized.name)
+            return refetchOrFallback(normalized.name) {
+                CacEnvironmentApprovalSummary.Daemon(
+                    name = approval.environment,
+                    repoSlug = normalized.repoSlug,
+                    setupScript = normalized.setupScript,
+                    status = CacEnvironmentStatus.fromWire(approval.status),
+                    scriptHash = approval.scriptSha256,
+                    revisionToken = formatDaemonRevisionToken(approval.scriptRevision, approval.scriptSha256),
+                    scriptRevision = approval.scriptRevision,
+                )
             }
         }
 
         override suspend fun getEnvironmentForApproval(name: String): CacEnvironmentApprovalSummary? {
             val trimmed = name.trim()
-            fetchDaemonEnvironment(trimmed)?.let { return it.toDomain() }
-            return readLocalDraft(trimmed)?.toDomain()
+            if (!isValidEnvironmentName(trimmed)) return null
+            return try {
+                fetchDaemonEnvironment(trimmed)?.toDomain() ?: readLocalDraft(trimmed)?.toDomain()
+            } catch (error: CacRemoteException) {
+                readLocalDraft(trimmed)?.toDomain() ?: throw error
+            }
         }
 
         override suspend fun approveEnvironment(
             name: String,
             expectedRevisionToken: String,
         ): CacEnvironmentApprovalSummary =
-            postRevisionBoundAction(
-                name = name,
-                expectedRevisionToken = expectedRevisionToken,
-                action = "approve",
-            )
+            postRevisionBoundAction(name, expectedRevisionToken, "approve", CacEnvironmentStatus.APPROVED)
 
         override suspend fun publishEnvironment(
             name: String,
             expectedRevisionToken: String,
         ): CacEnvironmentApprovalSummary =
-            postRevisionBoundAction(
-                name = name,
-                expectedRevisionToken = expectedRevisionToken,
-                action = "publish",
-            )
+            postRevisionBoundAction(name, expectedRevisionToken, "publish", CacEnvironmentStatus.PUBLISHING)
 
         override suspend fun listEnvironments(): List<CacEnvironmentApprovalSummary> {
+            val localDrafts = readAllLocalDrafts().map { it.toDomain() }
             val daemonEnvs =
-                fetchDaemonEnvironmentList()
-                    .filter { !it.curated && !it.archived }
-                    .map { it.toDomain() }
+                try {
+                    fetchDaemonEnvironmentList()
+                        .filter { !it.curated && !it.archived }
+                        .map { it.toDomain() }
+                } catch (error: CacRemoteException) {
+                    if (localDrafts.isNotEmpty()) return localDrafts
+                    throw error
+                }
             val daemonNames = daemonEnvs.mapTo(hashSetOf()) { it.name }
-            val localDrafts = readAllLocalDrafts().filter { it.name !in daemonNames }.map { it.toDomain() }
-            return daemonEnvs + localDrafts
+            return daemonEnvs + localDrafts.filter { it.name !in daemonNames }
         }
+
+        private suspend fun fetchAndValidateForSetup(draft: CacEnvironmentDraft): DaemonEnvironmentDto? {
+            val existing = fetchDaemonEnvironment(draft.name) ?: return null
+            val status = CacEnvironmentStatus.fromWire(existing.status)
+            if (status in LOCKED_FOR_NEW_SETUP_STATUSES) {
+                throw CacRemoteException.DaemonError(
+                    "Environment '${draft.name}' is ${existing.status}; publish or reject it first",
+                )
+            }
+            if (!existing.repo.isNullOrBlank() && existing.repo != draft.repoSlug) {
+                throw CacRemoteException.DaemonError(
+                    "Environment '${draft.name}' is bound to ${existing.repo}, not ${draft.repoSlug}",
+                )
+            }
+            return existing
+        }
+
+        private suspend fun submitOrCacheLocalDraft(
+            draft: CacEnvironmentDraft,
+            existing: DaemonEnvironmentDto?,
+        ): DaemonApprovalRequestedDto =
+            try {
+                val sessionId = resolveSetupSessionId(draft, existing)
+                val endpoint = endpointResolver.resolveEndpoint()
+                submitScriptAndRequestApproval(endpoint, sessionId, draft.setupScript)
+            } catch (error: CacRemoteException) {
+                cacheLocalDraft(draft)
+                throw error
+            }
 
         private suspend fun resolveSetupSessionId(
             draft: CacEnvironmentDraft,
@@ -130,19 +149,16 @@ class CacEnvironmentManagementPortImpl
                         put("repo", draft.repoSlug)
                     }
                 }.toString()
-            return when (val result = dashboardHttp.postJson("/api/environments", payload)) {
-                is CacDashboardCall.Body -> decodeCacPayload<DaemonSetupStartedDto>(result.body).sessionId
-                is CacDashboardCall.Http -> throw mapHttpError(result)
-                is CacDashboardCall.Failed -> throw result.diagnostic.toRemoteException()
-            }
+            val body = unwrapDashboardCall(dashboardHttp.postJson("/api/environments", payload), draft.name)
+            return decodeCacPayload<DaemonSetupStartedDto>(body).sessionId
         }
 
         private suspend fun submitScriptAndRequestApproval(
             endpoint: CacEndpoint,
             sessionId: String,
             setupScript: String,
-        ) {
-            mcpClient.callTool(
+        ): DaemonApprovalRequestedDto {
+            mcpClient.callEnvironmentSetupTool(
                 endpoint = endpoint,
                 toolName = TOOL_ENV_SET_SCRIPT,
                 arguments =
@@ -152,20 +168,22 @@ class CacEnvironmentManagementPortImpl
                     },
             )
             val approvalText =
-                mcpClient.callTool(
+                mcpClient.callEnvironmentSetupTool(
                     endpoint = endpoint,
                     toolName = TOOL_ENV_REQUEST_APPROVAL,
                     arguments = buildJsonObject { put("session_id", sessionId) },
                 )
-            decodeCacPayload<DaemonApprovalRequestedDto>(approvalText)
+            return decodeCacPayload<DaemonApprovalRequestedDto>(approvalText)
         }
 
         private suspend fun postRevisionBoundAction(
             name: String,
             expectedRevisionToken: String,
             action: String,
+            resultingStatus: CacEnvironmentStatus,
         ): CacEnvironmentApprovalSummary {
             val trimmed = name.trim()
+            require(isValidEnvironmentName(trimmed)) { "Invalid environment name" }
             val (revision, sha256) =
                 parseDaemonRevisionToken(expectedRevisionToken)
                     ?: throw IllegalStateException("Revision token mismatch for '$trimmed'")
@@ -176,61 +194,66 @@ class CacEnvironmentManagementPortImpl
                 }.toString()
             val encodedName = encodeDashboardPathSegment(trimmed)
             val call = dashboardHttp.postJson("/api/environments/$encodedName/$action", payload)
-            requireDashboardSuccess(trimmed, call)
-            return fetchDaemonEnvironment(trimmed)?.toDomain()
-                ?: throw CacRemoteException.DaemonError("Environment '$trimmed' missing after $action")
-        }
-
-        private fun requireDashboardSuccess(
-            name: String,
-            result: CacDashboardCall,
-        ) {
-            val error =
-                when (result) {
-                    is CacDashboardCall.Body -> null
-                    is CacDashboardCall.Http -> mapRevisionBoundHttpError(name, result)
-                    is CacDashboardCall.Failed -> result.diagnostic.toRemoteException()
-                }
-            if (error != null) throw error
-        }
-
-        private fun mapRevisionBoundHttpError(
-            name: String,
-            result: CacDashboardCall.Http,
-        ): Throwable {
-            val message = parseErrorMessage(result.body)
-            return when (result.code) {
-                HTTP_CONFLICT -> IllegalStateException(message ?: "Revision conflict for '$name'")
-                HTTP_NOT_FOUND -> IllegalStateException(message ?: "Environment '$name' not found")
-                HTTP_UNAUTHORIZED -> CacRemoteException.Unauthorized
-                else -> CacRemoteException.DaemonError(message ?: "HTTP ${result.code}")
+            unwrapDashboardCall(call, trimmed, conflictAsState = true)
+            return refetchOrFallback(trimmed) {
+                CacEnvironmentApprovalSummary.Daemon(
+                    name = trimmed,
+                    repoSlug = "",
+                    setupScript = "",
+                    status = resultingStatus,
+                    scriptHash = sha256,
+                    revisionToken = formatDaemonRevisionToken(revision, sha256),
+                    scriptRevision = revision,
+                )
             }
         }
+
+        private suspend fun refetchOrFallback(
+            name: String,
+            fallback: () -> CacEnvironmentApprovalSummary.Daemon,
+        ): CacEnvironmentApprovalSummary.Daemon =
+            try {
+                fetchDaemonEnvironment(name)?.toDomain() ?: fallback()
+            } catch (_: CacRemoteException) {
+                fallback()
+            }
 
         private suspend fun fetchDaemonEnvironment(name: String): DaemonEnvironmentDto? {
             val encodedName = encodeDashboardPathSegment(name)
-            return when (val result = dashboardHttp.get("/api/environments/$encodedName")) {
-                is CacDashboardCall.Body -> decodeCacPayload<DaemonEnvironmentDto>(result.body)
-                is CacDashboardCall.Http -> {
-                    if (result.code == HTTP_NOT_FOUND) null else throw mapHttpError(result)
-                }
-                is CacDashboardCall.Failed -> throw result.diagnostic.toRemoteException()
-            }
+            val call = dashboardHttp.get("/api/environments/$encodedName")
+            if (call is CacDashboardCall.Http && call.code == HTTP_NOT_FOUND) return null
+            return decodeCacPayload<DaemonEnvironmentDto>(unwrapDashboardCall(call, name))
         }
 
-        private suspend fun fetchDaemonEnvironmentList(): List<DaemonEnvironmentDto> =
-            when (val result = dashboardHttp.get("/api/environments")) {
-                is CacDashboardCall.Body -> decodeCacPayload<List<DaemonEnvironmentDto>>(result.body)
-                is CacDashboardCall.Http -> throw mapHttpError(result)
+        private suspend fun fetchDaemonEnvironmentList(): List<DaemonEnvironmentDto> {
+            val body = unwrapDashboardCall(dashboardHttp.get("/api/environments"), "environments")
+            return decodeCacPayload<List<DaemonEnvironmentDto>>(body)
+        }
+
+        private fun unwrapDashboardCall(
+            result: CacDashboardCall,
+            name: String,
+            conflictAsState: Boolean = false,
+        ): String =
+            when (result) {
+                is CacDashboardCall.Body -> result.body
+                is CacDashboardCall.Http -> throw mapDashboardHttpError(name, result, conflictAsState)
                 is CacDashboardCall.Failed -> throw result.diagnostic.toRemoteException()
             }
 
-        private fun mapHttpError(result: CacDashboardCall.Http): CacRemoteException {
+        private fun mapDashboardHttpError(
+            name: String,
+            result: CacDashboardCall.Http,
+            conflictAsState: Boolean,
+        ): Throwable {
             val message = parseErrorMessage(result.body)
-            return if (result.code == HTTP_UNAUTHORIZED) {
-                CacRemoteException.Unauthorized
-            } else {
-                CacRemoteException.DaemonError(message ?: "HTTP ${result.code}")
+            return when {
+                conflictAsState && result.code == HTTP_CONFLICT ->
+                    IllegalStateException(message ?: "Revision conflict for '$name'")
+                conflictAsState && result.code == HTTP_NOT_FOUND ->
+                    IllegalStateException(message ?: "Environment '$name' not found")
+                result.code == HTTP_UNAUTHORIZED -> CacRemoteException.Unauthorized
+                else -> CacRemoteException.DaemonError(message ?: "HTTP ${result.code}")
             }
         }
 

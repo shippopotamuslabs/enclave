@@ -18,7 +18,11 @@ internal const val HTTP_CONFLICT = 409
 internal const val HTTP_PAYLOAD_TOO_LARGE = 413
 
 internal fun encodeDashboardPathSegment(value: String): String =
-    URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("+", "%20")
+    when (value) {
+        "." -> "%2E"
+        ".." -> "%2E%2E"
+        else -> URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("+", "%20")
+    }
 
 /** Outcome of one dashboard Management API call after token acquisition. */
 internal sealed interface CacDashboardCall {

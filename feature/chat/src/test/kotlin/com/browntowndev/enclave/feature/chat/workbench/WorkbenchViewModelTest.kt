@@ -133,9 +133,10 @@ class WorkbenchViewModelTest {
             assertTrue(review != null)
             assertEquals("enclave-dev", review!!.name)
             assertEquals("octocat/enclave", review.repoSlug)
-            assertEquals(CacComputeOptionUi.Medium, review.computeOption)
-            assertEquals(4, review.vcpu)
-            assertEquals(8, review.ramGb)
+            assertEquals(null, review.computeOption)
+            assertEquals(null, review.vcpu)
+            assertEquals(null, review.ramGb)
+            assertEquals(com.browntowndev.enclave.domain.model.cac.CacComputeSpec.Medium, environmentPort.computeSpecFor("enclave-dev"))
             assertEquals(64, review.scriptHash.length)
             assertEquals(CacEnvironmentReviewStatusUi.PendingApproval, review.status)
         }

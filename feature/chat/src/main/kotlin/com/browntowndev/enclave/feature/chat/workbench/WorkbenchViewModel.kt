@@ -308,7 +308,7 @@ class WorkbenchViewModel
                         )
                     when (val result = saveEnvironmentDraft(draft)) {
                         is CacEnvironmentResult.Success -> {
-                            pendingRevisionToken = result.value.revisionToken
+                            pendingRevisionToken = (result.value as? CacEnvironmentApprovalSummary.Daemon)?.revisionToken
                             _uiState.update {
                                 it.copy(step = WorkbenchStepUi.Review(review = result.value.toReviewUi()))
                             }
@@ -362,7 +362,7 @@ class WorkbenchViewModel
         ) {
             when (val result = getEnvironmentForApproval(environmentName)) {
                 is CacEnvironmentResult.Success -> {
-                    pendingRevisionToken = result.value.revisionToken
+                    pendingRevisionToken = (result.value as? CacEnvironmentApprovalSummary.Daemon)?.revisionToken
                     _uiState.update {
                         it.copy(
                             step =
@@ -406,7 +406,7 @@ class WorkbenchViewModel
                 try {
                     when (val result = approveEnvironment(review.name, token)) {
                         is CacEnvironmentResult.Success -> {
-                            pendingRevisionToken = result.value.revisionToken
+                            pendingRevisionToken = (result.value as? CacEnvironmentApprovalSummary.Daemon)?.revisionToken
                             _uiState.update {
                                 it.copy(step = WorkbenchStepUi.Review(review = result.value.toReviewUi()))
                             }
@@ -468,28 +468,43 @@ internal fun CacEnvironmentValidationError.toUi(): CacEnvironmentFormErrorUi =
 
 /** Maps a domain summary to review presentation fields: enums and raw numbers only, no display copy. */
 internal fun CacEnvironmentApprovalSummary.toReviewUi(): WorkbenchReviewUi =
-    WorkbenchReviewUi(
-        name = name,
-        repoSlug = repoSlug,
-        computeOption =
-            when (computeSpec) {
-                null -> null
-                CacComputeSpec.Small -> CacComputeOptionUi.Small
-                CacComputeSpec.Medium -> CacComputeOptionUi.Medium
-                CacComputeSpec.Large -> CacComputeOptionUi.Large
-                is CacComputeSpec.Custom -> CacComputeOptionUi.Custom
-            },
-        vcpu = computeSpec?.vcpu,
-        ramGb = computeSpec?.ramGb,
-        setupScript = setupScript,
-        scriptHash = scriptHash,
-        status =
-            when (status) {
-                CacEnvironmentStatus.DRAFT -> CacEnvironmentReviewStatusUi.Draft
-                CacEnvironmentStatus.PENDING_APPROVAL -> CacEnvironmentReviewStatusUi.PendingApproval
-                CacEnvironmentStatus.APPROVED -> CacEnvironmentReviewStatusUi.Approved
-                CacEnvironmentStatus.PUBLISHING -> CacEnvironmentReviewStatusUi.Publishing
-                CacEnvironmentStatus.PUBLISHED -> CacEnvironmentReviewStatusUi.Published
-                CacEnvironmentStatus.UNKNOWN -> CacEnvironmentReviewStatusUi.Unknown
-            },
-    )
+    when (this) {
+        is CacEnvironmentApprovalSummary.Daemon ->
+            WorkbenchReviewUi(
+                name = name,
+                repoSlug = repoSlug,
+                computeOption = null,
+                vcpu = null,
+                ramGb = null,
+                setupScript = setupScript,
+                scriptHash = scriptHash,
+                status = status.toReviewStatusUi(),
+            )
+        is CacEnvironmentApprovalSummary.LocalDraft ->
+            WorkbenchReviewUi(
+                name = name,
+                repoSlug = repoSlug,
+                computeOption =
+                    when (computeSpec) {
+                        CacComputeSpec.Small -> CacComputeOptionUi.Small
+                        CacComputeSpec.Medium -> CacComputeOptionUi.Medium
+                        CacComputeSpec.Large -> CacComputeOptionUi.Large
+                        is CacComputeSpec.Custom -> CacComputeOptionUi.Custom
+                    },
+                vcpu = computeSpec.vcpu,
+                ramGb = computeSpec.ramGb,
+                setupScript = setupScript,
+                scriptHash = "",
+                status = CacEnvironmentReviewStatusUi.Draft,
+            )
+    }
+
+private fun CacEnvironmentStatus.toReviewStatusUi(): CacEnvironmentReviewStatusUi =
+    when (this) {
+        CacEnvironmentStatus.DRAFT -> CacEnvironmentReviewStatusUi.Draft
+        CacEnvironmentStatus.PENDING_APPROVAL -> CacEnvironmentReviewStatusUi.PendingApproval
+        CacEnvironmentStatus.APPROVED -> CacEnvironmentReviewStatusUi.Approved
+        CacEnvironmentStatus.PUBLISHING -> CacEnvironmentReviewStatusUi.Publishing
+        CacEnvironmentStatus.PUBLISHED -> CacEnvironmentReviewStatusUi.Published
+        CacEnvironmentStatus.UNKNOWN -> CacEnvironmentReviewStatusUi.Unknown
+    }

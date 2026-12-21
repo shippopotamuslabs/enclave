@@ -54,27 +54,39 @@ data class CacEnvironmentDraft(
 
 /**
  * Summary presented on the human approval screen and Workbench list (ENC-814, ENC-1132).
- * For daemon-backed environments, [revisionToken], [scriptHash], [scriptRevision],
- * [version], [checkpointRef], and error fields come from the daemon; [computeSpec]
- * is null because the daemon does not model compute sizing. For local-only drafts
- * that have not been submitted to the daemon, [isLocalDraftOnly] is true and
- * [revisionToken]/[scriptHash] are empty.
+ * Explicitly separates daemon-backed environments (authoritative hash, revision token,
+ * version, checkpoint, and error fields; no compute sizing) from local-only drafts
+ * (unsubmitted draft with local compute sizing and no approval authority).
  */
-data class CacEnvironmentApprovalSummary(
-    val name: String,
-    val repoSlug: String,
-    val computeSpec: CacComputeSpec? = null,
-    val setupScript: String,
-    val scriptHash: String,
-    val revisionToken: String,
-    val status: CacEnvironmentStatus,
-    val scriptRevision: Int? = null,
-    val version: Int = 0,
-    val checkpointRef: String? = null,
-    val publishError: String? = null,
-    val checkpointError: String? = null,
-    val isLocalDraftOnly: Boolean = false,
-)
+sealed interface CacEnvironmentApprovalSummary {
+    val name: String
+    val repoSlug: String
+    val setupScript: String
+    val status: CacEnvironmentStatus
+
+    data class Daemon(
+        override val name: String,
+        override val repoSlug: String,
+        override val setupScript: String,
+        override val status: CacEnvironmentStatus,
+        val scriptHash: String,
+        val revisionToken: String,
+        val scriptRevision: Int? = null,
+        val version: Int = 0,
+        val checkpointRef: String? = null,
+        val publishError: String? = null,
+        val checkpointError: String? = null,
+    ) : CacEnvironmentApprovalSummary
+
+    data class LocalDraft(
+        override val name: String,
+        override val repoSlug: String,
+        override val setupScript: String,
+        val computeSpec: CacComputeSpec,
+    ) : CacEnvironmentApprovalSummary {
+        override val status: CacEnvironmentStatus = CacEnvironmentStatus.DRAFT
+    }
+}
 
 enum class CacEnvironmentValidationError {
     BLANK_NAME,
@@ -82,10 +94,16 @@ enum class CacEnvironmentValidationError {
     BLANK_SETUP_SCRIPT,
 }
 
+/** Rejects blank names and URL dot segments (`.` / `..`). */
+fun isValidEnvironmentName(name: String): Boolean {
+    val trimmed = name.trim()
+    return trimmed.isNotEmpty() && trimmed != "." && trimmed != ".."
+}
+
 fun validateEnvironmentDraft(draft: CacEnvironmentDraft): List<CacEnvironmentValidationError> {
     val normalized = draft.normalized()
     return buildList {
-        if (normalized.name.isBlank()) {
+        if (!isValidEnvironmentName(normalized.name)) {
             add(CacEnvironmentValidationError.BLANK_NAME)
         }
         if (!isValidGitHubRepoSlug(normalized.repoSlug)) {

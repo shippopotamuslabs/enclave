@@ -29,6 +29,12 @@ internal fun parseDaemonRevisionToken(token: String): Pair<Int, String>? {
     return revision to sha
 }
 
+private data class ActiveDaemonRevision(
+    val script: String,
+    val revision: Int?,
+    val sha256: String?,
+)
+
 @Serializable
 internal data class DaemonEnvironmentDto(
     val name: String,
@@ -52,36 +58,51 @@ internal data class DaemonEnvironmentDto(
     val curated: Boolean = false,
     val archived: Boolean = false,
 ) {
-    fun toDomain(): CacEnvironmentApprovalSummary {
+    /**
+     * Selects `(script, revision, sha256)` atomically for the environment's
+     * lifecycle state so partial or mismatched daemon fields never mix one
+     * revision's script with another revision's hash/token.
+     */
+    fun toDomain(): CacEnvironmentApprovalSummary.Daemon {
         val domainStatus = CacEnvironmentStatus.fromWire(status)
-        val activeRevision =
-            when (domainStatus) {
-                CacEnvironmentStatus.PENDING_APPROVAL -> pendingScriptRevision ?: scriptRevision
-                CacEnvironmentStatus.APPROVED -> approvedScriptRevision ?: scriptRevision
-                else -> scriptRevision
-            }
-        val activeSha =
-            when (domainStatus) {
-                CacEnvironmentStatus.PENDING_APPROVAL -> pendingScriptSha256 ?: scriptSha256
-                CacEnvironmentStatus.APPROVED -> approvedScriptSha256 ?: scriptSha256
-                else -> scriptSha256
-            }
-        return CacEnvironmentApprovalSummary(
+        val active = selectActiveRevision(domainStatus)
+        return CacEnvironmentApprovalSummary.Daemon(
             name = name,
             repoSlug = repo.orEmpty(),
-            computeSpec = null,
-            setupScript = currentScript ?: publishedScript.orEmpty(),
-            scriptHash = activeSha.orEmpty(),
-            revisionToken = formatDaemonRevisionToken(activeRevision, activeSha),
+            setupScript = active.script,
             status = domainStatus,
-            scriptRevision = activeRevision,
+            scriptHash = active.sha256.orEmpty(),
+            revisionToken = formatDaemonRevisionToken(active.revision, active.sha256),
+            scriptRevision = active.revision,
             version = version,
             checkpointRef = publishedCheckpointRef ?: checkpointRef,
             publishError = lastPublishError?.message?.takeIf { it.isNotBlank() },
             checkpointError = lastCheckpointError?.message?.takeIf { it.isNotBlank() },
-            isLocalDraftOnly = false,
         )
     }
+
+    private fun selectActiveRevision(domainStatus: CacEnvironmentStatus): ActiveDaemonRevision =
+        when (domainStatus) {
+            CacEnvironmentStatus.PENDING_APPROVAL ->
+                if (pendingScriptRevision != null && !pendingScriptSha256.isNullOrBlank()) {
+                    ActiveDaemonRevision(currentScript.orEmpty(), pendingScriptRevision, pendingScriptSha256)
+                } else {
+                    ActiveDaemonRevision(currentScript.orEmpty(), null, null)
+                }
+            CacEnvironmentStatus.APPROVED ->
+                if (approvedScriptRevision != null && !approvedScriptSha256.isNullOrBlank()) {
+                    ActiveDaemonRevision(currentScript.orEmpty(), approvedScriptRevision, approvedScriptSha256)
+                } else {
+                    ActiveDaemonRevision(currentScript.orEmpty(), null, null)
+                }
+            CacEnvironmentStatus.PUBLISHED ->
+                ActiveDaemonRevision(
+                    script = currentScript ?: publishedScript.orEmpty(),
+                    revision = scriptRevision,
+                    sha256 = scriptSha256,
+                )
+            else -> ActiveDaemonRevision(currentScript.orEmpty(), scriptRevision, scriptSha256)
+        }
 }
 
 @Serializable
@@ -104,6 +125,35 @@ internal data class DaemonApprovalRequestedDto(
     @SerialName("script_sha256") val scriptSha256: String,
 )
 
+private enum class ComputeKindDto {
+    SMALL,
+    MEDIUM,
+    LARGE,
+    CUSTOM,
+    ;
+
+    fun toSpec(
+        vcpu: Int,
+        ramGb: Int,
+    ): CacComputeSpec =
+        when (this) {
+            SMALL -> CacComputeSpec.Small
+            MEDIUM -> CacComputeSpec.Medium
+            LARGE -> CacComputeSpec.Large
+            CUSTOM -> CacComputeSpec.Custom(vcpu = vcpu.coerceAtLeast(1), ramGb = ramGb.coerceAtLeast(1))
+        }
+
+    companion object {
+        fun from(spec: CacComputeSpec): ComputeKindDto =
+            when (spec) {
+                CacComputeSpec.Small -> SMALL
+                CacComputeSpec.Medium -> MEDIUM
+                CacComputeSpec.Large -> LARGE
+                is CacComputeSpec.Custom -> CUSTOM
+            }
+    }
+}
+
 /**
  * Local DataStore representation of an unsubmitted draft only (ENC-1132).
  * Older stored records that included fake local hash/token/status fields
@@ -119,41 +169,22 @@ internal data class LocalEnvironmentDraftDto(
     val ramGb: Int,
     val setupScript: String,
 ) {
-    fun toDomain(): CacEnvironmentApprovalSummary =
-        CacEnvironmentApprovalSummary(
+    fun toDomain(): CacEnvironmentApprovalSummary.LocalDraft {
+        val kind = ComputeKindDto.entries.firstOrNull { it.name == computeKind } ?: ComputeKindDto.CUSTOM
+        return CacEnvironmentApprovalSummary.LocalDraft(
             name = name,
             repoSlug = repoSlug,
-            computeSpec =
-                when (computeKind) {
-                    KIND_SMALL -> CacComputeSpec.Small
-                    KIND_MEDIUM -> CacComputeSpec.Medium
-                    KIND_LARGE -> CacComputeSpec.Large
-                    else -> CacComputeSpec.Custom(vcpu = vcpu.coerceAtLeast(1), ramGb = ramGb.coerceAtLeast(1))
-                },
+            computeSpec = kind.toSpec(vcpu, ramGb),
             setupScript = setupScript,
-            scriptHash = "",
-            revisionToken = "",
-            status = CacEnvironmentStatus.DRAFT,
-            isLocalDraftOnly = true,
         )
+    }
 
     companion object {
-        private const val KIND_SMALL = "SMALL"
-        private const val KIND_MEDIUM = "MEDIUM"
-        private const val KIND_LARGE = "LARGE"
-        private const val KIND_CUSTOM = "CUSTOM"
-
         fun from(draft: CacEnvironmentDraft): LocalEnvironmentDraftDto =
             LocalEnvironmentDraftDto(
                 name = draft.name,
                 repoSlug = draft.repoSlug,
-                computeKind =
-                    when (draft.computeSpec) {
-                        CacComputeSpec.Small -> KIND_SMALL
-                        CacComputeSpec.Medium -> KIND_MEDIUM
-                        CacComputeSpec.Large -> KIND_LARGE
-                        is CacComputeSpec.Custom -> KIND_CUSTOM
-                    },
+                computeKind = ComputeKindDto.from(draft.computeSpec).name,
                 vcpu = draft.computeSpec.vcpu,
                 ramGb = draft.computeSpec.ramGb,
                 setupScript = draft.setupScript,

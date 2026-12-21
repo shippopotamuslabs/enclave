@@ -2,6 +2,7 @@ package com.browntowndev.enclave.application.usecase.cac
 
 import com.browntowndev.enclave.core.testing.FakeCacEnvironmentManagementPort
 import com.browntowndev.enclave.domain.model.cac.CacComputeSpec
+import com.browntowndev.enclave.domain.model.cac.CacEnvironmentApprovalSummary
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentDraft
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentValidationError
@@ -31,10 +32,10 @@ class CacEnvironmentManagementUseCasesTest {
                     ),
                 )
             assertTrue(saved is CacEnvironmentResult.Success)
-            val summary = (saved as CacEnvironmentResult.Success).value
+            val summary = (saved as CacEnvironmentResult.Success).value as CacEnvironmentApprovalSummary.Daemon
             assertEquals("my-env", summary.name)
             assertEquals("org/repo", summary.repoSlug)
-            assertEquals(CacComputeSpec.Custom(vcpu = 4, ramGb = 12), summary.computeSpec)
+            assertEquals(CacComputeSpec.Custom(vcpu = 4, ramGb = 12), port.computeSpecFor("my-env"))
             assertEquals(CacEnvironmentStatus.PENDING_APPROVAL, summary.status)
 
             val fetched = get("my-env")
@@ -62,7 +63,7 @@ class CacEnvironmentManagementUseCasesTest {
                             setupScript = "echo aaaa",
                         ),
                     ) as CacEnvironmentResult.Success
-                ).value
+                ).value as CacEnvironmentApprovalSummary.Daemon
             val second =
                 (
                     save(
@@ -72,7 +73,7 @@ class CacEnvironmentManagementUseCasesTest {
                             setupScript = "echo bbbb",
                         ),
                     ) as CacEnvironmentResult.Success
-                ).value
+                ).value as CacEnvironmentApprovalSummary.Daemon
 
             assertNotEquals(first.scriptHash, second.scriptHash)
             assertNotEquals(first.revisionToken, second.revisionToken)
@@ -83,7 +84,7 @@ class CacEnvironmentManagementUseCasesTest {
         }
 
     @Test
-    fun `save returns Invalid for invalid draft`() =
+    fun `save returns Invalid for invalid draft including dot segments`() =
         runTest {
             val save = SaveCacEnvironmentDraftUseCase(FakeCacEnvironmentManagementPort())
             val result = save(CacEnvironmentDraft(name = "", repoSlug = "../..", setupScript = ""))
@@ -97,18 +98,28 @@ class CacEnvironmentManagementUseCasesTest {
                 ),
                 result,
             )
+            assertTrue(
+                save(CacEnvironmentDraft(name = "..", repoSlug = "org/repo", setupScript = "echo hi")) is CacEnvironmentResult.Invalid,
+            )
+            assertTrue(
+                save(CacEnvironmentDraft(name = ".", repoSlug = "org/repo", setupScript = "echo hi")) is CacEnvironmentResult.Invalid,
+            )
         }
 
     @Test
-    fun `get and approve return InvalidInput on blank arguments`() =
+    fun `get approve and publish return InvalidInput on blank or dot-segment arguments`() =
         runTest {
             val port = FakeCacEnvironmentManagementPort()
             val get = GetCacEnvironmentForApprovalUseCase(port)
             val approve = ApproveCacEnvironmentUseCase(port)
+            val publish = PublishCacEnvironmentUseCase(port)
 
             assertEquals(CacEnvironmentResult.InvalidInput, get("  "))
+            assertEquals(CacEnvironmentResult.InvalidInput, get(".."))
             assertEquals(CacEnvironmentResult.InvalidInput, approve("env", " "))
             assertEquals(CacEnvironmentResult.InvalidInput, approve(" ", "token"))
+            assertEquals(CacEnvironmentResult.InvalidInput, approve(".", "token"))
+            assertEquals(CacEnvironmentResult.InvalidInput, publish("..", "token"))
         }
 
     @Test
@@ -146,7 +157,7 @@ class CacEnvironmentManagementUseCasesTest {
                             setupScript = "echo setup",
                         ),
                     ) as CacEnvironmentResult.Success
-                ).value
+                ).value as CacEnvironmentApprovalSummary.Daemon
             assertEquals(CacEnvironmentResult.InvalidInput, publish(" ", saved.revisionToken))
             assertEquals(CacEnvironmentResult.InvalidInput, publish("my-env", " "))
             assertEquals(CacEnvironmentResult.RevisionMismatch, publish("my-env", "stale"))
