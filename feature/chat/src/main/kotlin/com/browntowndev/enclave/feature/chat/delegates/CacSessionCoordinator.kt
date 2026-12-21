@@ -12,6 +12,7 @@ import com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacProgressPollingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase
+import com.browntowndev.enclave.application.usecase.chat.CreateChatUseCase
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentApprovalPromptUiState
@@ -25,6 +26,7 @@ import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
+import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.toUi
 import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
@@ -81,11 +83,15 @@ class CacSessionCoordinator
         private val startCacProgressPollingUseCase: StartCacProgressPollingUseCase,
         private val stopCacProgressPollingUseCase: StopCacProgressPollingUseCase,
         private val observeEntitlementStateUseCase: ObserveEntitlementStateUseCase,
+        private val createChatUseCase: CreateChatUseCase,
         private val errorHandler: ViewModelErrorHandler,
         private val loggingPort: LoggingPort,
     ) {
         private val _uiState = MutableStateFlow(CacSessionUiState())
         val uiState: StateFlow<CacSessionUiState> = _uiState.asStateFlow()
+
+        /** Invoked when [openChooser] persists a new chat for a fresh unsaved session. */
+        var onChatIdPersisted: ((ChatId) -> Unit)? = null
 
         private var started = false
         private var chatIdState: StateFlow<String?>? = null
@@ -98,6 +104,8 @@ class CacSessionCoordinator
         private var coordinatorScope: CoroutineScope? = null
         private var lastBannerPhase: CacSessionPhaseUi? = null
         private var lastDerivedBanner: CacSessionBannerUi? = null
+        private var pendingChooserChatId: String? = null
+        private var isCreatingChatForChooser = false
 
         fun start(
             scope: CoroutineScope,
@@ -152,10 +160,14 @@ class CacSessionCoordinator
                     startJob?.cancel()
                     startJob = null
                     lastBannerPhase = null
+                    val preserveChooser = chatId != null && chatId == pendingChooserChatId
+                    if (chatId != null) {
+                        pendingChooserChatId = null
+                    }
                     _uiState.update {
                         it.copy(
                             banner = null,
-                            chooser = null,
+                            chooser = if (preserveChooser) it.chooser else null,
                             pendingStartConfirm = null,
                             pendingEnvironmentApproval = null,
                             isStarting = false,
@@ -189,14 +201,47 @@ class CacSessionCoordinator
                 _uiState.update { it.copy(pendingPaywall = true) }
                 return
             }
-            val banner = _uiState.value.banner
-            val blocked =
-                _uiState.value.access != CacAccessUi.Live ||
-                    chatIdState?.value == null ||
-                    _uiState.value.isStarting ||
-                    lastBinding?.pendingStop == true ||
-                    (banner != null && !banner.phase.isTerminalPhase())
-            if (blocked) return
+            if (isChooserBlocked(_uiState.value, lastBinding?.pendingStop == true)) return
+            if (chatIdState?.value == null && pendingChooserChatId == null) {
+                if (isCreatingChatForChooser) return
+                val persistCallback = onChatIdPersisted
+                if (persistCallback == null) {
+                    errorHandler.handleExpected(
+                        operationName = ChatOperationNames.CAC_SESSION_START,
+                        userMessage = "Open a saved chat to start a remote session.",
+                        cause = IllegalStateException("No chat is open and no persistence callback is registered"),
+                        devMessage = "Failed to open CAC chooser for unpersisted chat",
+                    )
+                    return
+                }
+                isCreatingChatForChooser = true
+                scope.launch {
+                    try {
+                        val newChatId = createChatUseCase()
+                        pendingChooserChatId = newChatId.value
+                        persistCallback(newChatId)
+                        openChooserForReadyChat(scope)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        pendingChooserChatId = null
+                        errorHandler.handleExpected(
+                            operationName = ChatOperationNames.CAC_SESSION_START,
+                            userMessage = "Could not create a chat for this remote session.",
+                            cause = error,
+                            devMessage = "Failed to create chat for CAC chooser",
+                        )
+                    } finally {
+                        isCreatingChatForChooser = false
+                    }
+                }
+                return
+            }
+            openChooserForReadyChat(scope)
+        }
+
+        private fun openChooserForReadyChat(scope: CoroutineScope) {
+            if (isChooserBlocked(_uiState.value, lastBinding?.pendingStop == true)) return
             val savedEnvironment =
                 settingsFlow
                     ?.value
@@ -350,7 +395,7 @@ class CacSessionCoordinator
             val confirm = _uiState.value.pendingStartConfirm ?: return
             if (_uiState.value.isStarting) return
             _uiState.update { it.copy(pendingStartConfirm = null, isStarting = true) }
-            val chatId = chatIdState?.value
+            val chatId = chatIdState?.value ?: pendingChooserChatId
             if (chatId == null) {
                 _uiState.update { it.copy(isStarting = false) }
                 errorHandler.handleExpected(
@@ -533,33 +578,44 @@ class CacSessionCoordinator
             }
         }
 
-        private fun CacSessionChooserUiState.withEnvironments(
-            result: Result<List<CacEnvironmentInfo>>,
-            savedEnvironment: String,
-        ): CacSessionChooserUiState {
-            val environments = result.getOrNull()
-            if (environments == null) {
-                return copy(
-                    isLoadingEnvironments = false,
-                    environments = listOfNotNull(savedEnvironment.takeIf { it.isNotBlank() }),
-                    envLoadFailed = true,
-                )
-            }
-            val options =
-                environments.map { it.name }.ifEmpty {
-                    listOfNotNull(savedEnvironment.takeIf { it.isNotBlank() })
-                }
-            return copy(
-                isLoadingEnvironments = false,
-                environments = options,
-                selectedEnvironment =
-                    options.firstOrNull { it == selectedEnvironment } ?: options.firstOrNull().orEmpty(),
-                envLoadFailed = false,
-            )
-        }
-
         private companion object {
             const val TAG = "CacSessionCoordinator"
         }
     }
+
+private fun isChooserBlocked(
+    state: CacSessionUiState,
+    isPendingStop: Boolean,
+): Boolean {
+    val banner = state.banner
+    return state.access != CacAccessUi.Live ||
+        state.isStarting ||
+        isPendingStop ||
+        (banner != null && !banner.phase.isTerminalPhase())
+}
+
+private fun CacSessionChooserUiState.withEnvironments(
+    result: Result<List<CacEnvironmentInfo>>,
+    savedEnvironment: String,
+): CacSessionChooserUiState {
+    val environments = result.getOrNull()
+    if (environments == null) {
+        return copy(
+            isLoadingEnvironments = false,
+            environments = listOfNotNull(savedEnvironment.takeIf { it.isNotBlank() }),
+            envLoadFailed = true,
+        )
+    }
+    val options =
+        environments.map { it.name }.ifEmpty {
+            listOfNotNull(savedEnvironment.takeIf { it.isNotBlank() })
+        }
+    return copy(
+        isLoadingEnvironments = false,
+        environments = options,
+        selectedEnvironment =
+            options.firstOrNull { it == selectedEnvironment } ?: options.firstOrNull().orEmpty(),
+        envLoadFailed = false,
+    )
+}
 

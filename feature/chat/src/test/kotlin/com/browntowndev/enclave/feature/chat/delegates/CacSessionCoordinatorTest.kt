@@ -356,9 +356,36 @@ class CacSessionCoordinatorTest {
         }
 
     @Test
-    fun `chooser cannot open for an unpersisted chat`() =
+    fun `openChooser creates and binds a chat when invoked from an unpersisted chat`() =
+        runTest {
+            sessionPort.environments = listOf(env("stratum"))
+            chatIdFlow.value = null
+            var persistedChatId: String? = null
+            coordinator.onChatIdPersisted = { chatId ->
+                persistedChatId = chatId.value
+            }
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+
+            assertTrue(persistedChatId != null)
+            assertEquals("stratum", coordinator.uiState.value.chooser?.selectedEnvironment)
+            assertTrue(sessionPort.toolCalls.contains("listEnvironments"))
+
+            // Async emission of the newly persisted chat id keeps the chooser open.
+            chatIdFlow.value = persistedChatId
+            runCurrent()
+
+            assertEquals("stratum", coordinator.uiState.value.chooser?.selectedEnvironment)
+        }
+
+    @Test
+    fun `openChooser surfaces an error instead of no-oping when chat is unpersisted and no callback is wired`() =
         runTest {
             chatIdFlow.value = null
+            coordinator.onChatIdPersisted = null
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
             runCurrent()
 
@@ -367,6 +394,10 @@ class CacSessionCoordinatorTest {
 
             assertEquals(null, coordinator.uiState.value.chooser)
             assertTrue(sessionPort.toolCalls.none { it == "listEnvironments" })
+            assertEquals(
+                listOf("Open a saved chat to start a remote session."),
+                errorHandler.handledUserMessages,
+            )
         }
 
     @Test

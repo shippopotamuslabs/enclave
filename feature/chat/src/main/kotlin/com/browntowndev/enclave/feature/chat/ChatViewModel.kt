@@ -388,6 +388,9 @@ class ChatViewModel
             liveVoiceCoordinator.onChatIdPersisted = { chatId ->
                 inferenceOrchestrator.adoptChatId(chatId)
             }
+            cacSessionCoordinator.onChatIdPersisted = { chatId ->
+                inferenceOrchestrator.adoptChatId(chatId)
+            }
 
             viewModelScope.launch {
                 val persistedMode = getSelectedChatMode().first()

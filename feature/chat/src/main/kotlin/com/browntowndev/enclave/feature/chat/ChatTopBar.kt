@@ -265,13 +265,6 @@ internal fun ChatTopBarOverflowMenuContent(
             },
             enabled = menu.enabled,
             onClick = onCodingEnvironmentClick,
-            trailingIcon = {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = EnclaveThemeAccessor.colors.textMuted,
-                )
-            },
         )
     }
 }
