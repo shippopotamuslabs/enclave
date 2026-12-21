@@ -52,6 +52,7 @@ import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -621,18 +622,32 @@ fun UniversalVoiceTrailingAction(
     }
 }
 
+private const val SOUND_WAVE_HISTORY_SIZE = 100
+
 @Composable
 fun SoundWave(
     state: SpeechState.Listening,
     modifier: Modifier = Modifier,
 ) {
-    var volumes by remember { mutableStateOf(listOf<Float>()) }
+    // Ring buffer of recent amplified volumes; the oldest sample sits at
+    // (writeIndex - sampleCount) mod capacity. Preallocated so volume
+    // updates and redraws allocate no lists.
+    val waveBuffer = remember { FloatArray(SOUND_WAVE_HISTORY_SIZE) }
+    var waveWriteIndex by remember { mutableIntStateOf(0) }
+    var waveSampleCount by remember { mutableIntStateOf(0) }
     val primaryColor = MaterialTheme.colorScheme.primary
     val silenceColor = MaterialTheme.colorScheme.surfaceVariant
 
     LaunchedEffect(state.volume) {
         val amplified = (state.volume * 8f).coerceIn(0f, 1f)
-        volumes = (volumes + listOf(amplified, amplified)).takeLast(100)
+        // Each emission is recorded twice, matching the previous append.
+        repeat(2) {
+            waveBuffer[waveWriteIndex] = amplified
+            waveWriteIndex = (waveWriteIndex + 1) % SOUND_WAVE_HISTORY_SIZE
+            if (waveSampleCount < SOUND_WAVE_HISTORY_SIZE) {
+                waveSampleCount += 1
+            }
+        }
     }
 
     Canvas(
@@ -640,22 +655,38 @@ fun SoundWave(
     ) {
         val barWidth = 4.dp.toPx()
         val spacing = 3.dp.toPx()
-        val maxBars = (size.width / (barWidth + spacing)).toInt()
+        val barStep = barWidth + spacing
+        val maxBars = (size.width / barStep).toInt()
+        val displayCount = minOf(waveSampleCount, maxBars)
+        val startX = size.width - displayCount * barStep
+        val minBarHeight = 4.dp.toPx()
+        val cornerRadius = CornerRadius(barWidth / 2, barWidth / 2)
 
-        val displayVolumes = volumes.takeLast(maxBars)
-        val startX = size.width - displayVolumes.size * (barWidth + spacing)
+        if (displayCount > 0) {
+            val oldestIndex =
+                (waveWriteIndex - waveSampleCount + SOUND_WAVE_HISTORY_SIZE) %
+                    SOUND_WAVE_HISTORY_SIZE
+            var bufferIndex = oldestIndex + (waveSampleCount - displayCount)
+            if (bufferIndex >= SOUND_WAVE_HISTORY_SIZE) {
+                bufferIndex -= SOUND_WAVE_HISTORY_SIZE
+            }
+            for (index in 0 until displayCount) {
+                val vol = waveBuffer[bufferIndex]
+                bufferIndex += 1
+                if (bufferIndex == SOUND_WAVE_HISTORY_SIZE) {
+                    bufferIndex = 0
+                }
+                val h = (vol * size.height).coerceIn(minBarHeight, size.height)
+                val x = startX + index * barStep
+                val y = (size.height - h) / 2f
 
-        displayVolumes.forEachIndexed { index, vol ->
-            val h = (vol * size.height).coerceIn(4.dp.toPx(), size.height)
-            val x = startX + index * (barWidth + spacing)
-            val y = (size.height - h) / 2f
-
-            drawRoundRect(
-                color = if (vol <= 0.01f) silenceColor else primaryColor,
-                topLeft = Offset(x, y),
-                size = Size(barWidth, h),
-                cornerRadius = CornerRadius(barWidth / 2, barWidth / 2),
-            )
+                drawRoundRect(
+                    color = if (vol <= 0.01f) silenceColor else primaryColor,
+                    topLeft = Offset(x, y),
+                    size = Size(barWidth, h),
+                    cornerRadius = cornerRadius,
+                )
+            }
         }
     }
 }

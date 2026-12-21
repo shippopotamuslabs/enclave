@@ -444,29 +444,35 @@ private fun LiveVoiceWaveform(
         val idlePulse = idlePulseState?.value
         val barWidth = 4.dp.toPx()
         val spacing = 3.dp.toPx()
-        val maxBars = (size.width / (barWidth + spacing)).toInt().coerceAtLeast(1)
-        val displayVolumes =
-            if (isActive) {
-                volumes.takeLast(maxBars)
-            } else {
-                List(maxBars) { index ->
+        val barStep = barWidth + spacing
+        val maxBars = (size.width / barStep).toInt().coerceAtLeast(1)
+        // Read the visible window by index instead of materializing a
+        // takeLast/List copy per frame. Indices stay window-relative,
+        // preserving the modulateBarVolume phase alignment.
+        val displayCount = if (isActive) minOf(volumes.size, maxBars) else maxBars
+        val startIndex = if (isActive) volumes.size - displayCount else 0
+        val startX = size.width - displayCount * barStep
+        val minBarHeight = 4.dp.toPx()
+        val cornerRadius = CornerRadius(barWidth / 2, barWidth / 2)
+
+        for (index in 0 until displayCount) {
+            val volume =
+                if (isActive) {
+                    volumes[startIndex + index]
+                } else {
                     val phase = index.toFloat() / maxBars
                     (idlePulse ?: IDLE_WAVE_LEVEL) * (0.6f + phase * 0.4f)
                 }
-            }
-        val startX = size.width - displayVolumes.size * (barWidth + spacing)
-
-        displayVolumes.forEachIndexed { index, volume ->
             val modulatedVolume = modulateBarVolume(volume, index, wavePhase)
-            val h = (modulatedVolume * size.height).coerceIn(4.dp.toPx(), size.height)
-            val x = startX + index * (barWidth + spacing)
+            val h = (modulatedVolume * size.height).coerceIn(minBarHeight, size.height)
+            val x = startX + index * barStep
             val y = (size.height - h) / 2f
 
             drawRoundRect(
                 color = if (modulatedVolume > SILENCE_THRESHOLD) activeColor else silenceColor,
                 topLeft = Offset(x, y),
                 size = Size(barWidth, h),
-                cornerRadius = CornerRadius(barWidth / 2, barWidth / 2),
+                cornerRadius = cornerRadius,
             )
         }
     }
