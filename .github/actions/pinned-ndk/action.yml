@@ -36,7 +36,7 @@ runs:
         echo "key=${RUNNER_OS}-ndk-zips-v1-${versions}" >> "$GITHUB_OUTPUT"
     - id: restore
       if: steps.key.outputs.versions != ''
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ~/.cache/pinned-ndk-zips
         key: ${{ steps.key.outputs.key }}
@@ -50,7 +50,7 @@ runs:
     # Saved only on a key miss, and only after every zip passed its
     # sha256 check above, so a corrupt zip is never written to the cache.
     - if: steps.key.outputs.versions != '' && steps.restore.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: ~/.cache/pinned-ndk-zips
         key: ${{ steps.key.outputs.key }}
