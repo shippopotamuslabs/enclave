@@ -1,13 +1,10 @@
 package com.browntowndev.enclave.architecture
 
-import com.lemonappdev.konsist.api.Konsist
 import com.lemonappdev.konsist.api.KoModifier
 import com.lemonappdev.konsist.api.container.KoScope
 import com.lemonappdev.konsist.api.declaration.KoClassDeclaration
-import com.lemonappdev.konsist.api.declaration.KoFileDeclaration
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import java.io.File
 
 /**
  * Cross-module real-AST core checks for Enclave (ENC-784 slice 1).
@@ -34,23 +31,35 @@ import java.io.File
  *   `@Inject` services without `invoke`, plural `*UseCases` facades and
  *   `*UseCaseImpl` interface implementations, invoke-only helpers
  *   without `@Inject`) and are reported in the PR body, not encoded.
- * - Forbidden imports: checked over import directives plus
- *   fully-qualified references in comment/string-stripped body text, so
- *   neither an alias nor an inline `java.io.File(...)` /
- *   `@javax.inject.Inject` slips past. Forbidding `javax.inject.*`
- *   subsumes the `@Inject` / `@Named` / `@Singleton` annotations.
- *   Known violations live only in named exemptions below, each with its
- *   reason; removing an exemption entry passes automatically, adding a
- *   new violation anywhere else fails the architecture test.
+ * - Forbidden imports: checked over import directives plus references
+ *   in comment/string-stripped body text (template interpolations
+ *   preserved), so no spelling slips past: fully-qualified
+ *   (`java.io.File(...)`, `@javax.inject.Inject`), the `kotlin.io.File`
+ *   typealias (also a default import, so unqualified `File` tokens are
+ *   forbidden outright), and package aliases (`import java.io as io`,
+ *   `import javax as j` — the bare package imports are forbidden).
+ *   Forbidding `javax.inject.*` subsumes the `@Inject` / `@Named` /
+ *   `@Singleton` annotations. Known violations live only in named
+ *   exemptions below, each with its reason; removing an exemption entry
+ *   passes automatically, adding a new violation anywhere else fails
+ *   the architecture test.
  */
 class CoreArchitectureKonsistTest {
-    private val domainScope: KoScope by lazy { loadScope("core/domain/src/main/kotlin") }
-    private val applicationScope: KoScope by lazy { loadScope("core/application/src/main/kotlin") }
+    private val domainScope: KoScope by lazy {
+        ArchitectureTestSupport.loadScope("core/domain/src/main/kotlin")
+    }
+    private val applicationScope: KoScope by lazy {
+        ArchitectureTestSupport.loadScope("core/application/src/main/kotlin")
+    }
     private val portScope: KoScope by lazy {
-        applicationScope.slice { file -> file.path.contains("/application/port/") }
+        applicationScope.slice { file ->
+            ArchitectureTestSupport.normalizedPath(file.path).contains("/application/port/")
+        }
     }
     private val useCaseScope: KoScope by lazy {
-        applicationScope.slice { file -> file.path.contains("/application/usecase/") }
+        applicationScope.slice { file ->
+            ArchitectureTestSupport.normalizedPath(file.path).contains("/application/usecase/")
+        }
     }
 
     @Test
@@ -80,7 +89,9 @@ class CoreArchitectureKonsistTest {
             ports
                 .filter { iface -> !iface.name.endsWith("Port") }
                 .filter { iface -> (iface.fullyQualifiedName ?: iface.name) !in EXEMPT_NON_PORT_SUPPORT_TYPES }
-                .map { iface -> "${iface.fullyQualifiedName} (${relativePath(iface.containingFile)})" }
+                .map { iface ->
+                    "${iface.fullyQualifiedName} (${ArchitectureTestSupport.relativePath(iface.containingFile)})"
+                }
                 .sorted()
 
         assertTrue(
@@ -119,7 +130,9 @@ class CoreArchitectureKonsistTest {
         val violations =
             singleOpUseCases
                 .filter { koClass -> !koClass.name.endsWith("UseCase") }
-                .map { koClass -> "${koClass.fullyQualifiedName} (${relativePath(koClass.containingFile)})" }
+                .map { koClass ->
+                    "${koClass.fullyQualifiedName} (${ArchitectureTestSupport.relativePath(koClass.containingFile)})"
+                }
                 .sorted()
 
         assertTrue(
@@ -170,12 +183,67 @@ class CoreArchitectureKonsistTest {
         )
     }
 
+    @Test
+    fun `forbidden kinds reject alias kotlin io and unqualified spellings`() {
+        assertTrue(ForbiddenKind.FILE.isForbiddenImport("kotlin.io.File"))
+        assertTrue(ForbiddenKind.FILE.isForbiddenImport("kotlin.io.*"))
+        assertTrue(ForbiddenKind.FILE.isForbiddenImport("java.io"))
+        assertTrue(ForbiddenKind.INJECT.isForbiddenImport("javax"))
+        assertTrue(ForbiddenKind.CRYPTO.isForbiddenImport("javax.crypto.*"))
+        assertTrue(ForbiddenKind.FILE.bodyRegex.containsMatchIn("val f = File(\"x\")"))
+        assertTrue(ForbiddenKind.FILE.bodyRegex.containsMatchIn("kotlin.io.File(\"x\")"))
+        assertTrue(ForbiddenKind.INJECT.bodyRegex.containsMatchIn("@javax.inject.Inject"))
+    }
+
+    @Test
+    fun `stripper preserves interpolation code but blanks nested literals`() {
+        val interpolated =
+            ArchitectureTestSupport.stripCommentsAndStrings("val s = \"" + '$' + "{java.io.File(\"x\")}\"")
+        assertTrue(ForbiddenKind.FILE.bodyRegex.containsMatchIn(interpolated), interpolated)
+        val nested =
+            ArchitectureTestSupport.stripCommentsAndStrings("val s = \"" + '$' + "{\"javax.crypto.Cipher\"}")
+        assertTrue(!ForbiddenKind.CRYPTO.bodyRegex.containsMatchIn(nested), nested)
+    }
+
+    /**
+     * Each kind is the single definition of its matching rules: exact
+     * forbidden imports (including the bare parent packages `java.io` /
+     * `kotlin.io` / `javax`, which is what package-alias imports such
+     * as `import java.io as io` or `import javax as j` look like once
+     * the alias is stripped), forbidden import prefixes, and the body
+     * regex. The `FILE` body regex is the single token `File`: it
+     * matches `java.io.File` / `kotlin.io.File` (the `kotlin.io`
+     * typealias, also reachable with no import via the default
+     * `kotlin.io.*` import), aliased `io.File`, and unqualified `File`.
+     */
     private enum class ForbiddenKind(
-        val prefix: String,
+        val label: String,
+        val forbiddenImports: Set<String>,
+        val forbiddenImportPrefixes: List<String>,
+        val bodyRegex: Regex,
     ) {
-        INJECT("javax.inject."),
-        FILE("java.io.File"),
-        CRYPTO("javax.crypto."),
+        INJECT(
+            label = "javax.inject",
+            forbiddenImports = setOf("javax.inject", "javax"),
+            forbiddenImportPrefixes = listOf("javax.inject."),
+            bodyRegex = Regex("""\bjavax\.inject\."""),
+        ),
+        FILE(
+            label = "java.io.File",
+            forbiddenImports = setOf("java.io.File", "kotlin.io.File", "java.io.*", "kotlin.io.*", "java.io", "kotlin.io"),
+            forbiddenImportPrefixes = emptyList(),
+            bodyRegex = Regex("""\bFile\b"""),
+        ),
+        CRYPTO(
+            label = "javax.crypto",
+            forbiddenImports = setOf("javax.crypto", "javax"),
+            forbiddenImportPrefixes = listOf("javax.crypto."),
+            bodyRegex = Regex("""\bjavax\.crypto\."""),
+        ),
+        ;
+
+        fun isForbiddenImport(fqName: String): Boolean =
+            fqName in forbiddenImports || forbiddenImportPrefixes.any { prefix -> fqName.startsWith(prefix) }
     }
 
     private fun KoClassDeclaration.hasInjectPrimaryConstructor(): Boolean =
@@ -184,201 +252,23 @@ class CoreArchitectureKonsistTest {
     private fun KoClassDeclaration.hasOperatorInvoke(): Boolean =
         functions().any { fn -> fn.name == "invoke" && fn.hasOperatorModifier }
 
-    private fun repoRoot(): File = File(System.getProperty("enclave.repoRoot") ?: ".").absoluteFile
-
-    private fun loadScope(relativeDir: String): KoScope {
-        val dir = File(repoRoot(), relativeDir)
-        require(dir.isDirectory) { "No source directory found at ${dir.absolutePath}" }
-        // Absolute paths via the external-directory entry point, mirroring
-        // PresentationArchitectureKonsistTest (ENC-890).
-        return Konsist.scopeFromExternalDirectory(dir.absolutePath)
-    }
-
-    private fun relativePath(file: KoFileDeclaration): String {
-        val filePath = file.path.replace('\\', '/')
-        val rootPath = repoRoot().absolutePath.replace('\\', '/')
-        return if (filePath.startsWith("$rootPath/")) {
-            filePath.removePrefix("$rootPath/")
-        } else {
-            filePath
-        }
-    }
-
-    private fun importFqNames(file: KoFileDeclaration): List<String> =
-        file.imports.map { imp ->
-            imp.text.trim().removePrefix("import ").trim().substringBefore(" as ").trim()
-        }
-
-    private fun isForbiddenImport(
-        fqName: String,
-        kind: ForbiddenKind,
-    ): Boolean =
-        when (kind) {
-            ForbiddenKind.INJECT -> fqName == "javax.inject" || fqName.startsWith("javax.inject.")
-            ForbiddenKind.FILE -> fqName == "java.io.File" || fqName == "java.io.*"
-            ForbiddenKind.CRYPTO -> fqName == "javax.crypto" || fqName.startsWith("javax.crypto.")
-        }
-
-    private fun bodyReferenceRegex(kind: ForbiddenKind): Regex =
-        when (kind) {
-            ForbiddenKind.INJECT -> Regex("""\bjavax\.inject\.""")
-            ForbiddenKind.FILE -> Regex("""\bjava\.io\.File\b""")
-            ForbiddenKind.CRYPTO -> Regex("""\bjavax\.crypto\.""")
-        }
-
     private fun forbiddenViolations(
         scope: KoScope,
         exemptPaths: Set<String>,
         kind: ForbiddenKind,
     ): List<String> {
         val violations = mutableListOf<String>()
-        val bodyRegex = bodyReferenceRegex(kind)
         scope.files.forEach { file ->
-            val relative = relativePath(file)
+            val relative = ArchitectureTestSupport.relativePath(file)
             if (relative in exemptPaths) return@forEach
-            importFqNames(file)
-                .filter { fqName -> isForbiddenImport(fqName, kind) }
+            ArchitectureTestSupport.importFqNames(file)
+                .filter { fqName -> kind.isForbiddenImport(fqName) }
                 .forEach { fqName -> violations += "$relative imports $fqName" }
-            if (bodyRegex.containsMatchIn(bodyTextWithoutImports(file))) {
-                violations += "$relative references ${kind.prefix} fully-qualified"
+            if (kind.bodyRegex.containsMatchIn(ArchitectureTestSupport.bodyTextWithoutImports(file))) {
+                violations += "$relative references ${kind.label}"
             }
         }
         return violations.sorted()
-    }
-
-    private fun bodyTextWithoutImports(file: KoFileDeclaration): String =
-        stripCommentsAndStrings(file.text)
-            .lineSequence()
-            .map { line -> if (line.trimStart().startsWith("import ")) "" else line }
-            .joinToString("\n")
-
-    /**
-     * Blanks out comments and string/char literal contents (preserving
-     * newlines and offsets) so fully-qualified reference scanning cannot
-     * be fooled by mentions inside comments or strings. Mirrors the
-     * stripper in `PresentationArchitectureKonsistTest` (ENC-890).
-     */
-    private fun stripCommentsAndStrings(code: String): String {
-        val out = StringBuilder(code.length)
-        var index = 0
-
-        fun blank(
-            char: Char,
-            target: StringBuilder,
-        ) {
-            target.append(if (char == '\n') '\n' else ' ')
-        }
-
-        var state = 0 // 0 code, 1 line comment, 2 block comment, 3 string, 4 raw string, 5 char
-        var blockDepth = 0
-        while (index < code.length) {
-            val char = code[index]
-            val next = code.getOrNull(index + 1)
-            when (state) {
-                0 ->
-                    when {
-                        char == '/' && next == '/' -> {
-                            out.append("  ")
-                            index += 2
-                            state = 1
-                        }
-                        char == '/' && next == '*' -> {
-                            out.append("  ")
-                            index += 2
-                            state = 2
-                            blockDepth = 1
-                        }
-                        char == '"' && next == '"' && code.getOrNull(index + 2) == '"' -> {
-                            out.append("   ")
-                            index += 3
-                            state = 4
-                        }
-                        char == '"' -> {
-                            out.append(' ')
-                            index++
-                            state = 3
-                        }
-                        char == '\'' -> {
-                            out.append(' ')
-                            index++
-                            state = 5
-                        }
-                        else -> {
-                            out.append(char)
-                            index++
-                        }
-                    }
-                1 -> {
-                    if (char == '\n') {
-                        state = 0
-                        out.append('\n')
-                    } else {
-                        out.append(' ')
-                    }
-                    index++
-                }
-                2 ->
-                    when {
-                        char == '/' && next == '*' -> {
-                            blockDepth++
-                            out.append("  ")
-                            index += 2
-                        }
-                        char == '*' && next == '/' -> {
-                            blockDepth--
-                            out.append("  ")
-                            index += 2
-                            if (blockDepth == 0) state = 0
-                        }
-                        else -> {
-                            blank(char, out)
-                            index++
-                        }
-                    }
-                3 ->
-                    when {
-                        char == '\\' -> {
-                            out.append("  ")
-                            index += 2
-                        }
-                        char == '"' -> {
-                            out.append(' ')
-                            index++
-                            state = 0
-                        }
-                        else -> {
-                            blank(char, out)
-                            index++
-                        }
-                    }
-                4 ->
-                    if (char == '"' && next == '"' && code.getOrNull(index + 2) == '"') {
-                        out.append("   ")
-                        index += 3
-                        state = 0
-                    } else {
-                        blank(char, out)
-                        index++
-                    }
-                else ->
-                    when {
-                        char == '\\' -> {
-                            out.append("  ")
-                            index += 2
-                        }
-                        char == '\'' -> {
-                            out.append(' ')
-                            index++
-                            state = 0
-                        }
-                        else -> {
-                            blank(char, out)
-                            index++
-                        }
-                    }
-            }
-        }
-        return out.toString()
     }
 
     companion object {

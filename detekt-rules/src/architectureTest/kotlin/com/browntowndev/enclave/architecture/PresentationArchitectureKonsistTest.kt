@@ -1,12 +1,13 @@
 package com.browntowndev.enclave.architecture
 
-import com.lemonappdev.konsist.api.Konsist
 import com.lemonappdev.konsist.api.container.KoScope
 import com.lemonappdev.konsist.api.declaration.KoFunctionDeclaration
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.File
+
+private typealias FileImports = ArchitectureTestSupport.FileImports
 
 /**
  * Cross-module real-AST presentation checks for Enclave (ENC-890).
@@ -54,11 +55,6 @@ class PresentationArchitectureKonsistTest {
         val isNavGraphRegistration: Boolean,
         val navControllerParams: List<String>,
         val navBackStackEntryParams: List<String>,
-    )
-
-    private data class FileImports(
-        val localNameToFqName: Map<String, String>,
-        val wildcardPackages: Set<String>,
     )
 
     @Test
@@ -162,19 +158,11 @@ class PresentationArchitectureKonsistTest {
             packageName.endsWith(".navigation") ||
             packageName.contains(".navigation.")
 
-    private fun repoRoot(): File = File(System.getProperty("enclave.repoRoot") ?: ".").absoluteFile
-
     private fun loadPresentationScope(): KoScope {
-        val root = repoRoot()
-        val dirs = presentationSourceDirs(root).map { dir -> dir.absolutePath }
+        val root = ArchitectureTestSupport.repoRoot()
+        val dirs = presentationSourceDirs(root)
         require(dirs.isNotEmpty()) { "No presentation source directories found under ${root.absolutePath}" }
-        // Absolute paths via the external-directory entry point: plain
-        // `scopeFromDirectory` prepends Konsist's own cwd-derived project
-        // path to its argument (doubling absolute paths and making loading
-        // depend on the test JVM working directory).
-        return dirs
-            .map { dir -> Konsist.scopeFromExternalDirectory(dir) }
-            .reduce { acc, scope -> acc + scope }
+        return ArchitectureTestSupport.loadScopes(dirs)
     }
 
     private fun presentationSourceDirs(root: File): List<File> {
@@ -232,14 +220,7 @@ class PresentationArchitectureKonsistTest {
         fn: KoFunctionDeclaration,
         packageName: String,
     ): String {
-        val filePath = fn.containingFile.path.replace('\\', '/')
-        val rootPath = repoRoot().absolutePath.replace('\\', '/')
-        val relativePath =
-            if (filePath.startsWith("$rootPath/")) {
-                filePath.removePrefix("$rootPath/")
-            } else {
-                filePath
-            }
+        val relativePath = ArchitectureTestSupport.relativePath(fn.containingFile)
         val receiverPrefix =
             fn.receiverType?.text?.replace(Regex("\\s+"), "")?.let { "$it." } ?: ""
         val paramTypes =
@@ -265,7 +246,7 @@ class PresentationArchitectureKonsistTest {
     ): Set<String> {
         val result = linkedSetOf<String>()
         val unknownKey = "unknown:$consumerKey"
-        val imports = collectFileImports(fn)
+        val imports = ArchitectureTestSupport.collectFileImports(fn.containingFile)
         val binderLocalNames = binderLocalNames(fn, imports)
         if (binderLocalNames.isEmpty()) return result
         val typeParameterNames = fn.typeParameters.map { it.name }.toSet()
@@ -285,7 +266,7 @@ class PresentationArchitectureKonsistTest {
 
         // Direct body bindings attributed to this function (not nested
         // lambdas, local functions, or object/class bodies).
-        val sanitizedText = stripCommentsAndStrings(fn.text)
+        val sanitizedText = ArchitectureTestSupport.stripCommentsAndStrings(fn.text)
         val signatureEnd = signatureEndIndex(sanitizedText)
         val bodyBraceIndex = bodyBraceIndex(sanitizedText, signatureEnd)
         findBinderCalls(sanitizedText, binderLocalNames).forEach { match ->
@@ -330,7 +311,7 @@ class PresentationArchitectureKonsistTest {
         expressionText: String,
         binderLocalNames: Set<String>,
     ): BinderMatch? {
-        val sanitized = stripCommentsAndStrings(expressionText)
+        val sanitized = ArchitectureTestSupport.stripCommentsAndStrings(expressionText)
         val match = findBinderCalls(sanitized, binderLocalNames).firstOrNull() ?: return null
         val prefix = sanitized.substring(0, match.range.first).trim()
         return if (prefix.isEmpty() || prefix == "(") match else null
@@ -622,154 +603,6 @@ class PresentationArchitectureKonsistTest {
         val normalized = rawTypeText.replace(Regex("\\s+"), "")
         val pattern = Regex("(^|[.<,(])" + Regex.escape(simpleTypeName) + "\\??($|[>,)])")
         return pattern.containsMatchIn(normalized)
-    }
-
-    /**
-     * Blanks out comments and string/char literal contents (preserving
-     * newlines and offsets) so textual call scanning cannot be fooled by
-     * mentions inside comments or strings. String-template interpolations
-     * are treated as literal text: a binder call embedded in a template is
-     * not recognized (accepted limitation; templates cannot appear where a
-     * composable binds a ViewModel in practice).
-     */
-    private fun stripCommentsAndStrings(code: String): String {
-        val out = StringBuilder(code.length)
-        var index = 0
-
-        fun blank(
-            char: Char,
-            target: StringBuilder,
-        ) {
-            target.append(if (char == '\n') '\n' else ' ')
-        }
-
-        var state = 0 // 0 code, 1 line comment, 2 block comment, 3 string, 4 raw string, 5 char
-        var blockDepth = 0
-        while (index < code.length) {
-            val char = code[index]
-            val next = code.getOrNull(index + 1)
-            when (state) {
-                0 ->
-                    when {
-                        char == '/' && next == '/' -> {
-                            out.append("  ")
-                            index += 2
-                            state = 1
-                        }
-                        char == '/' && next == '*' -> {
-                            out.append("  ")
-                            index += 2
-                            state = 2
-                            blockDepth = 1
-                        }
-                        char == '"' && next == '"' && code.getOrNull(index + 2) == '"' -> {
-                            out.append("   ")
-                            index += 3
-                            state = 4
-                        }
-                        char == '"' -> {
-                            out.append(' ')
-                            index++
-                            state = 3
-                        }
-                        char == '\'' -> {
-                            out.append(' ')
-                            index++
-                            state = 5
-                        }
-                        else -> {
-                            out.append(char)
-                            index++
-                        }
-                    }
-                1 -> {
-                    if (char == '\n') {
-                        state = 0
-                        out.append('\n')
-                    } else {
-                        out.append(' ')
-                    }
-                    index++
-                }
-                2 ->
-                    when {
-                        char == '/' && next == '*' -> {
-                            blockDepth++
-                            out.append("  ")
-                            index += 2
-                        }
-                        char == '*' && next == '/' -> {
-                            blockDepth--
-                            out.append("  ")
-                            index += 2
-                            if (blockDepth == 0) state = 0
-                        }
-                        else -> {
-                            blank(char, out)
-                            index++
-                        }
-                    }
-                3 ->
-                    when {
-                        char == '\\' -> {
-                            out.append("  ")
-                            index += 2
-                        }
-                        char == '"' -> {
-                            out.append(' ')
-                            index++
-                            state = 0
-                        }
-                        else -> {
-                            blank(char, out)
-                            index++
-                        }
-                    }
-                4 ->
-                    if (char == '"' && next == '"' && code.getOrNull(index + 2) == '"') {
-                        out.append("   ")
-                        index += 3
-                        state = 0
-                    } else {
-                        blank(char, out)
-                        index++
-                    }
-                else ->
-                    when {
-                        char == '\\' -> {
-                            out.append("  ")
-                            index += 2
-                        }
-                        char == '\'' -> {
-                            out.append(' ')
-                            index++
-                            state = 0
-                        }
-                        else -> {
-                            blank(char, out)
-                            index++
-                        }
-                    }
-            }
-        }
-        return out.toString()
-    }
-
-    private fun collectFileImports(fn: KoFunctionDeclaration): FileImports {
-        val localNameToFqName = mutableMapOf<String, String>()
-        val wildcardPackages = mutableSetOf<String>()
-        fn.containingFile.imports.forEach { imp ->
-            val directiveText = imp.text.trim().removePrefix("import ").trim()
-            val fqName = directiveText.substringBefore(" as ").trim()
-            if (fqName.endsWith(".*")) {
-                wildcardPackages += fqName.removeSuffix(".*")
-                return@forEach
-            }
-            val alias = directiveText.substringAfter(" as ", "").trim().takeIf { it.isNotEmpty() }
-            val localName = alias ?: fqName.substringAfterLast('.')
-            localNameToFqName[localName] = fqName
-        }
-        return FileImports(localNameToFqName, wildcardPackages)
     }
 
     companion object {
