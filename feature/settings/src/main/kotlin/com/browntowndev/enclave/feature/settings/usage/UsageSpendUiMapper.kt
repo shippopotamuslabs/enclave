@@ -54,6 +54,7 @@ class UsageSpendUiMapper
         fun mapUsageSpend(
             summary: UsageSpendSummary,
             isVisible: Boolean,
+            providedResult: ProvidedMonthlyUsageResult? = null,
         ): UsageSpendSheetUiState {
             val hasProviders = summary.providerBreakdown.isNotEmpty()
             return UsageSpendSheetUiState(
@@ -75,6 +76,7 @@ class UsageSpendUiMapper
                     } else {
                         null
                     },
+                providedUsage = mapProvidedUsage(providedResult, isVisible),
             )
         }
 

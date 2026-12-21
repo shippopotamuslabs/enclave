@@ -391,12 +391,7 @@ val assignmentRows =
                     usageSpendUiMapper.mapUsageSpend(
                         summary = usageSpendSummary,
                         isVisible = sheetVisibility.usageSpend,
-                    ).copy(
-                        providedUsage =
-                            usageSpendUiMapper.mapProvidedUsage(
-                                result = providedMonthlyUsageResult,
-                                isVisible = sheetVisibility.usageSpend,
-                            ),
+                        providedResult = providedMonthlyUsageResult,
                     ),
                 localModelsSheet =
                     LocalModelsSheetUiState(

@@ -12,10 +12,22 @@ import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.modelconfig.LocalModelPresenceRow
 import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
 import com.browntowndev.enclave.domain.model.config.LocalModelId
+import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult
+import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 
 internal object SettingsUiStateFlowCombiner {
+    internal fun observeUsageSpendSlice(sources: SettingsUiStateSources): Flow<SettingsUsageSpendSlice> =
+        with(sources) {
+            combine(usageSpendSummary, providedMonthlyUsageResult) { summary, provided ->
+                SettingsUsageSpendSlice(
+                    usageSpendSummary = summary,
+                    providedMonthlyUsageResult = provided,
+                )
+            }
+        }
+
     internal fun observePresenceSlice(sources: SettingsUiStateSources): Flow<SettingsPresenceSlice> =
         with(sources) {
             combine(modelPackRows, localModelPresence) { packs, presence ->
@@ -165,6 +177,11 @@ internal object SettingsUiStateFlowCombiner {
             }
         }
 }
+
+internal data class SettingsUsageSpendSlice(
+    val usageSpendSummary: UsageSpendSummary,
+    val providedMonthlyUsageResult: ProvidedMonthlyUsageResult?,
+)
 
 internal data class SettingsPresenceSlice(
     val modelPackRows: List<ModelPackSettingsRow>,

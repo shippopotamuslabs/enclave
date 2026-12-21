@@ -20,7 +20,11 @@ import {
 } from '../security/httpProxyGuard';
 import { resolveAllowance } from './plans';
 import { LEDGER_API_SERVICE_ACCOUNT } from './usageLedgerApi';
-import { UsageLedgerRepository, usdToMicro } from './usageLedger';
+import {
+    computeRemainingMicroUsd,
+    UsageLedgerRepository,
+    usdToMicro,
+} from './usageLedger';
 import { createFirestoreUsageLedgerRepository } from './usageLedgerFirestore';
 
 /**
@@ -109,12 +113,13 @@ export async function handleProvidedUsageRequest(
         const reservedTokensMicroUsd = summary?.reservedTokensMicroUsd ?? 0;
         const reservedComputeMicroUsd = summary?.reservedComputeMicroUsd ?? 0;
         const allowanceMicroUsd = usdToMicro(resolved.allowanceUsd);
-        const remainingMicroUsd =
-            allowanceMicroUsd -
-            settledTokensMicroUsd -
-            settledComputeMicroUsd -
-            reservedTokensMicroUsd -
-            reservedComputeMicroUsd;
+        const remainingMicroUsd = computeRemainingMicroUsd({
+            allowanceMicroUsd,
+            settledTokensMicroUsd,
+            settledComputeMicroUsd,
+            reservedTokensMicroUsd,
+            reservedComputeMicroUsd,
+        });
         res.status(200).json({
             ok: true,
             periodKey: resolved.periodKey,

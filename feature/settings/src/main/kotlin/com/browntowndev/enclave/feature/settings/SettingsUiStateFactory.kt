@@ -212,12 +212,11 @@ class SettingsUiStateFactory
                 SettingsUiStateFlowCombiner.observeRepositorySlice(sources),
                 SettingsUiStateFlowCombiner.observeEditorSlice(sources),
                 SettingsUiStateFlowCombiner.observeSearchAndVaultSlice(sources),
-                combine(sources.usageSpendSummary, sources.providedMonthlyUsageResult) { summary, provided ->
-                    summary to provided
-                },
+                SettingsUiStateFlowCombiner.observeUsageSpendSlice(sources),
                 SettingsUiStateFlowCombiner.observePresenceSlice(sources),
-            ) { repository, editor, searchAndVault, usageSpendAndProvided, presenceSlice ->
-                val (usageSpendSummary, providedMonthlyUsageResult) = usageSpendAndProvided
+            ) { repository, editor, searchAndVault, usageSpendSlice, presenceSlice ->
+                val usageSpendSummary = usageSpendSlice.usageSpendSummary
+                val providedMonthlyUsageResult = usageSpendSlice.providedMonthlyUsageResult
                 val modelPackRows = presenceSlice.modelPackRows
                 val localModelPresence = presenceSlice.localModelPresence
                 assembler.create(

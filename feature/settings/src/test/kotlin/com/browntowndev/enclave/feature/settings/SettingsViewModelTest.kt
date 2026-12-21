@@ -371,7 +371,7 @@ class SettingsViewModelTest {
                     ),
                 observeEntitlementStateUseCase = ObserveEntitlementStateUseCase(entitlementPort),
                 observeUsageSpendSummaryUseCase = testUsageSpendSummaryUseCase(),
-                getProvidedMonthlyUsageUseCase = testProvidedMonthlyUsageUseCase(providedMonthlyUsageFake),
+                usageSpendDelegate = testUsageSpendDelegate(providedMonthlyUsageFake),
                 generalDelegate = generalDelegate,
                 memoriesDelegate = memoriesDelegate,
                 dataControlsDelegate = dataControlsDelegate,
@@ -454,6 +454,64 @@ class SettingsViewModelTest {
 
             assertEquals(
                 ProvidedUsageSectionUi.Error("Sign-in expired"),
+                viewModel.uiState.value.usageSpend.providedUsage,
+            )
+        }
+
+    @Test
+    fun `reopening usage sheet cancels in-flight fetch and clears prior result`() =
+        runTest {
+            providedMonthlyUsageFake.result =
+                ProvidedMonthlyUsageResult.Success(
+                    ProvidedMonthlyUsage(
+                        periodKey = "m_2026-12",
+                        planKey = "freeAccess",
+                        allowanceMicroUsd = 50_000_000,
+                        settledTokensMicroUsd = 12_500_000,
+                        settledComputeMicroUsd = 3_250_000,
+                        reservedTokensMicroUsd = 0,
+                        reservedComputeMicroUsd = 750_000,
+                        periodEndMillis = 1_798_761_600_000,
+                    ),
+                )
+            viewModel.onShowUsageSpendSheet(true)
+            advanceUntilIdle()
+            assertTrue(
+                viewModel.uiState.value.usageSpend.providedUsage is ProvidedUsageSectionUi.Success,
+            )
+            assertEquals(1, providedMonthlyUsageFake.invocationCount)
+
+            // Reopen with a hanging fetch: the prior result clears to Loading.
+            providedMonthlyUsageFake.hangUntilCancelled = true
+            viewModel.onShowUsageSpendSheet(false)
+            viewModel.onShowUsageSpendSheet(true)
+            advanceUntilIdle()
+            assertEquals(
+                ProvidedUsageSectionUi.Loading,
+                viewModel.uiState.value.usageSpend.providedUsage,
+            )
+            assertEquals(2, providedMonthlyUsageFake.invocationCount)
+
+            // Reopen again: the hanging fetch is cancelled, still Loading.
+            viewModel.onShowUsageSpendSheet(false)
+            viewModel.onShowUsageSpendSheet(true)
+            advanceUntilIdle()
+            assertEquals(1, providedMonthlyUsageFake.cancellationCount)
+            assertEquals(3, providedMonthlyUsageFake.invocationCount)
+            assertEquals(
+                ProvidedUsageSectionUi.Loading,
+                viewModel.uiState.value.usageSpend.providedUsage,
+            )
+
+            // Final reopen completes and applies the fresh result.
+            providedMonthlyUsageFake.hangUntilCancelled = false
+            providedMonthlyUsageFake.result = ProvidedMonthlyUsageResult.SignedOut
+            viewModel.onShowUsageSpendSheet(false)
+            viewModel.onShowUsageSpendSheet(true)
+            advanceUntilIdle()
+            assertEquals(2, providedMonthlyUsageFake.cancellationCount)
+            assertEquals(
+                ProvidedUsageSectionUi.Hidden,
                 viewModel.uiState.value.usageSpend.providedUsage,
             )
         }
@@ -1530,6 +1588,6 @@ class SettingsViewModelTest {
 
 internal fun testUsageSpendSummaryUseCase(): ObserveUsageSpendSummaryUseCase = FakeObserveUsageSpendSummaryUseCase()
 
-internal fun testProvidedMonthlyUsageUseCase(
+internal fun testUsageSpendDelegate(
     fake: FakeGetProvidedMonthlyUsageUseCase = FakeGetProvidedMonthlyUsageUseCase(),
-): FakeGetProvidedMonthlyUsageUseCase = fake
+): SettingsUsageSpendDelegate = SettingsUsageSpendDelegate(fake)

@@ -1,7 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
-import com.browntowndev.enclave.application.port.inference.ProvidedInferenceEndpointPort
+import com.browntowndev.enclave.application.port.inference.PROVIDED_INFERENCE_PROXY_FUNCTION
+import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
@@ -17,10 +18,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -46,13 +43,13 @@ class ProvidedInferenceServiceImpl(
     private val catalogModelId: String,
     private val modelType: ModelType,
     private val tokenPort: ProvidedInferenceTokenPort,
-    private val endpointPort: ProvidedInferenceEndpointPort,
+    private val endpointPort: ProvidedEndpointsPort,
     private val loggingPort: LoggingPort,
     private val okHttpClient: OkHttpClient = OkHttpClient(),
 ) : RustCompatibleInferenceService {
     private val sseParser = ProvidedSseParser(loggingPort)
 
-    override val baseUrl: String? get() = endpointPort.endpointUrl()
+    override val baseUrl: String? get() = endpointPort.url(PROVIDED_INFERENCE_PROXY_FUNCTION)
 
     override fun sendPrompt(
         prompt: String,
@@ -88,7 +85,7 @@ class ProvidedInferenceServiceImpl(
                 tokenPort.idToken()?.takeIf { it.isNotBlank() }
                     ?: throw ProvidedInferenceException.Unauthenticated()
             val endpoint =
-                endpointPort.endpointUrl()?.takeIf { it.isNotBlank() }
+                endpointPort.url(PROVIDED_INFERENCE_PROXY_FUNCTION)?.takeIf { it.isNotBlank() }
                     ?: throw InferenceModelNotConfiguredException(
                         "Provided inference endpoint is not configured.",
                     )
@@ -127,27 +124,9 @@ class ProvidedInferenceServiceImpl(
         onTextToken: suspend (String) -> Unit,
         onThinkingToken: suspend (String) -> Unit,
     ): AgentModelTurnResult {
-        val call = okHttpClient.newCall(request)
-        val response =
-            withContext(Dispatchers.IO) {
-                // Continuation cancellation fires immediately (unlike Job
-                // completion handlers): cancelling the collector cancels
-                // the in-flight call and unblocks execute.
-                suspendCancellableCoroutine<Response> { cont ->
-                    cont.invokeOnCancellation { call.cancel() }
-                    try {
-                        if (cont.isActive) {
-                            val executed = call.execute()
-                            // If resume loses a cancellation race the Response
-                            // is dropped, so close it from the cancellation
-                            // handler instead of leaking the connection.
-                            cont.resume(executed) { runCatching { executed.close() } }
-                        }
-                    } catch (e: Throwable) {
-                        if (cont.isActive) cont.resumeWithException(e)
-                    }
-                }
-            }
+        // Shared cancellable execute (ProvidedHttpSupport); the live
+        // response is then consumed incrementally as SSE below.
+        val response = ProvidedHttpSupport.executeCall(okHttpClient.newCall(request))
         return response.use { resp ->
             if (!resp.isSuccessful) throw mapHttpError(resp)
             consumeSse(resp, onTextToken, onThinkingToken)
@@ -155,43 +134,16 @@ class ProvidedInferenceServiceImpl(
     }
 
     private suspend fun mapHttpError(response: Response): ProvidedInferenceException {
-        // Blocking error-body read runs on IO, never the caller dispatcher.
-        val text =
-            withContext(Dispatchers.IO) {
-                try {
-                    response.body?.string().orEmpty()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    loggingPort.debug(TAG, "Failed to read Provided error body: ${e.message}")
-                    ""
-                }
-            }
-        var code = ""
-        var message = ""
-        if (text.isNotBlank()) {
-            val root =
-                try {
-                    Json.parseToJsonElement(text) as? JsonObject
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    loggingPort.debug(TAG, "Failed to parse Provided error body: ${e.message}")
-                    null
-                }
-            val error = root?.get("error") as? JsonObject
-            code = (error?.get("code") as? JsonPrimitive)?.contentOrNull.orEmpty()
-            message = (error?.get("message") as? JsonPrimitive)?.contentOrNull.orEmpty()
-        }
-        loggingPort.warning(TAG, "Provided inference HTTP ${response.code} code=$code")
+        val info = ProvidedHttpSupport.readErrorInfo(response, loggingPort, TAG)
+        loggingPort.warning(TAG, "Provided inference HTTP ${response.code} code=${info.code}")
         return when {
-            response.code == HTTP_UNAUTHORIZED || code == "unauthenticated" -> ProvidedInferenceException.Unauthenticated()
-            response.code == HTTP_PAYMENT_REQUIRED || code == "allowance_exhausted" -> ProvidedInferenceException.AllowanceExhausted()
-            response.code == HTTP_FORBIDDEN || code == "entitlement_required" || code == "key_not_provisioned" ->
-                ProvidedInferenceException.EntitlementRequired(code.ifBlank { "entitlement_required" })
-            response.code == HTTP_TOO_MANY_REQUESTS || code == "rate_limited" -> ProvidedInferenceException.RateLimited()
-            else -> ProvidedInferenceException.Upstream(response.code, code.ifBlank { "upstream_error" })
-        }.also { if (message.isNotBlank()) loggingPort.debug(TAG, "Provided inference error: $message") }
+            response.code == HTTP_UNAUTHORIZED || info.code == "unauthenticated" -> ProvidedInferenceException.Unauthenticated()
+            response.code == HTTP_PAYMENT_REQUIRED || info.code == "allowance_exhausted" -> ProvidedInferenceException.AllowanceExhausted()
+            response.code == HTTP_FORBIDDEN || info.code == "entitlement_required" || info.code == "key_not_provisioned" ->
+                ProvidedInferenceException.EntitlementRequired(info.code.ifBlank { "entitlement_required" })
+            response.code == HTTP_TOO_MANY_REQUESTS || info.code == "rate_limited" -> ProvidedInferenceException.RateLimited()
+            else -> ProvidedInferenceException.Upstream(response.code, info.code.ifBlank { "upstream_error" })
+        }.also { if (info.message.isNotBlank()) loggingPort.debug(TAG, "Provided inference error: ${info.message}") }
     }
 
     private suspend fun consumeSse(

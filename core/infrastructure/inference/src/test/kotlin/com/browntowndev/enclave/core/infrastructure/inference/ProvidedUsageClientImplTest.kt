@@ -2,7 +2,8 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
-import com.browntowndev.enclave.core.testing.FakeProvidedUsageEndpointPort
+import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
+import com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort
 import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsage
 import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult
 import kotlinx.coroutines.runBlocking
@@ -26,6 +27,7 @@ class ProvidedUsageClientImplTest {
         bodyText: String,
         token: String? = "test-id-token",
         endpointUrl: String? = "https://example.test/providedUsage",
+        tokenPortOverride: ProvidedInferenceTokenPort? = null,
     ): ProvidedUsageClientImpl {
         val interceptor =
             Interceptor { chain ->
@@ -41,8 +43,8 @@ class ProvidedUsageClientImplTest {
                     .build()
             }
         return ProvidedUsageClientImpl(
-            tokenPort = FakeProvidedInferenceTokenPort(token),
-            endpointPort = FakeProvidedUsageEndpointPort(url = endpointUrl),
+            tokenPort = tokenPortOverride ?: FakeProvidedInferenceTokenPort(token),
+            endpointPort = FakeProvidedEndpointsPort(usageUrl = endpointUrl),
             loggingPort = FakeLoggingPort(),
             okHttpClient = OkHttpClient.Builder().addInterceptor(interceptor).build(),
         )
@@ -129,5 +131,23 @@ class ProvidedUsageClientImplTest {
                 result is ProvidedMonthlyUsageResult.Unavailable,
                 "was $result",
             )
+        }
+
+    @Test
+    fun `token provider throwing maps to unavailable not exception`() =
+        runBlocking {
+            val throwing =
+                ProvidedInferenceTokenPort { throw IllegalStateException("token boom") }
+            val result =
+                clientWith(bodyText = successBody(), tokenPortOverride = throwing).monthlyUsage()
+            assertEquals(ProvidedMonthlyUsageResult.Unavailable("unavailable"), result)
+        }
+
+    @Test
+    fun `malformed endpoint url maps to unavailable not exception`() =
+        runBlocking {
+            val result =
+                clientWith(bodyText = successBody(), endpointUrl = "not-a-valid-url").monthlyUsage()
+            assertEquals(ProvidedMonthlyUsageResult.Unavailable("unavailable"), result)
         }
 }

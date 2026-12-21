@@ -1,18 +1,13 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.application.port.inference.PROVIDED_USAGE_FUNCTION
+import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.application.port.inference.ProvidedMonthlyUsagePort
-import com.browntowndev.enclave.application.port.inference.ProvidedUsageEndpointPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsage
 import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -30,21 +25,38 @@ import javax.inject.Singleton
  * [ProvidedMonthlyUsageResult] variants instead of throwing, and a
  * missing token maps to `SignedOut` (never an invented request).
  * The uid is taken only from the ID token server-side; the client
- * sends no uid and no body.
+ * sends no uid and no body. Request execution and HTTP-error parsing
+ * are shared with the inference client via [ProvidedHttpSupport];
+ * [monthlyUsage] never throws (cancellation aside) — every failure,
+ * including token/endpoint/request construction, maps into the
+ * sealed result.
  */
 @Singleton
 class ProvidedUsageClientImpl
     @Inject
     constructor(
         private val tokenPort: ProvidedInferenceTokenPort,
-        private val endpointPort: ProvidedUsageEndpointPort,
+        private val endpointPort: ProvidedEndpointsPort,
         private val loggingPort: LoggingPort,
         private val okHttpClient: OkHttpClient,
     ) : ProvidedMonthlyUsagePort {
-        override suspend fun monthlyUsage(): ProvidedMonthlyUsageResult {
+        override suspend fun monthlyUsage(): ProvidedMonthlyUsageResult =
+            try {
+                fetchMonthlyUsage()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                loggingPort.warning(TAG, "Provided usage request failed: ${e.message}")
+                ProvidedMonthlyUsageResult.Unavailable(CODE_NETWORK)
+            } catch (e: Exception) {
+                loggingPort.warning(TAG, "Provided usage request failed: ${e.message}")
+                ProvidedMonthlyUsageResult.Unavailable(CODE_UNAVAILABLE)
+            }
+
+        private suspend fun fetchMonthlyUsage(): ProvidedMonthlyUsageResult {
             val idToken = tokenPort.idToken()?.takeIf { it.isNotBlank() }
                 ?: return ProvidedMonthlyUsageResult.SignedOut
-            val endpoint = endpointPort.endpointUrl()?.takeIf { it.isNotBlank() }
+            val endpoint = endpointPort.url(PROVIDED_USAGE_FUNCTION)?.takeIf { it.isNotBlank() }
                 ?: return ProvidedMonthlyUsageResult.Unavailable(CODE_NOT_CONFIGURED)
             val request =
                 Request
@@ -54,32 +66,7 @@ class ProvidedUsageClientImpl
                     .header("Accept", "application/json")
                     .get()
                     .build()
-            val call = okHttpClient.newCall(request)
-            val text =
-                try {
-                    withContext(Dispatchers.IO) {
-                        suspendCancellableCoroutine<Pair<Int, String>> { cont ->
-                            cont.invokeOnCancellation { call.cancel() }
-                            try {
-                                if (cont.isActive) {
-                                    val result =
-                                        call.execute().use { response ->
-                                            response.code to response.body?.string().orEmpty()
-                                        }
-                                    cont.resume(result) {}
-                                }
-                            } catch (e: Throwable) {
-                                if (cont.isActive) cont.resumeWithException(e)
-                            }
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: IOException) {
-                    loggingPort.warning(TAG, "Provided usage request failed: ${e.message}")
-                    return ProvidedMonthlyUsageResult.Unavailable(CODE_NETWORK)
-                }
-            val (status, body) = text
+            val (status, body) = ProvidedHttpSupport.executeText(okHttpClient, request)
             if (status == HTTP_OK) {
                 return parseSuccess(body)
                     ?: ProvidedMonthlyUsageResult.Unavailable(CODE_MALFORMED)
@@ -88,7 +75,7 @@ class ProvidedUsageClientImpl
         }
 
         private fun parseSuccess(body: String): ProvidedMonthlyUsageResult.Success? {
-            val root = parseObject(body) ?: return null
+            val root = ProvidedHttpSupport.parseObject(body, loggingPort, TAG) ?: return null
             if ((root["ok"] as? JsonPrimitive)?.contentOrNull != "true") return null
             val strings = stringFields(root, "periodKey", "planKey") ?: return null
             val longs =
@@ -137,34 +124,22 @@ class ProvidedUsageClientImpl
             status: Int,
             body: String,
         ): ProvidedMonthlyUsageResult {
-            val root = parseObject(body)
-            val error = root?.get("error") as? JsonObject
-            val code = (error?.get("code") as? JsonPrimitive)?.contentOrNull.orEmpty()
-            loggingPort.warning(TAG, "Provided usage HTTP $status code=$code")
+            val info = ProvidedHttpSupport.parseErrorInfo(status, body, loggingPort, TAG)
+            loggingPort.warning(TAG, "Provided usage HTTP $status code=${info.code}")
             return when {
-                status == HTTP_UNAUTHORIZED || code == "unauthenticated" ->
+                status == HTTP_UNAUTHORIZED || info.code == "unauthenticated" ->
                     ProvidedMonthlyUsageResult.Unauthenticated
 
-                status == HTTP_FORBIDDEN || code == "entitlement_required" ->
-                    ProvidedMonthlyUsageResult.EntitlementRequired(code.ifBlank { "entitlement_required" })
+                status == HTTP_FORBIDDEN || info.code == "entitlement_required" ->
+                    ProvidedMonthlyUsageResult.EntitlementRequired(info.code.ifBlank { "entitlement_required" })
 
-                status == HTTP_TOO_MANY_REQUESTS || code == "rate_limited" ->
+                status == HTTP_TOO_MANY_REQUESTS || info.code == "rate_limited" ->
                     ProvidedMonthlyUsageResult.RateLimited
 
                 else ->
-                    ProvidedMonthlyUsageResult.Unavailable(code.ifBlank { "upstream_error" })
+                    ProvidedMonthlyUsageResult.Unavailable(info.code.ifBlank { "upstream_error" })
             }
         }
-
-        private fun parseObject(body: String): JsonObject? =
-            try {
-                Json.parseToJsonElement(body) as? JsonObject
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                loggingPort.debug(TAG, "Failed to parse Provided usage body: ${e.message}")
-                null
-            }
 
         private companion object {
             const val TAG = "ProvidedUsage"
@@ -175,5 +150,6 @@ class ProvidedUsageClientImpl
             const val CODE_NOT_CONFIGURED = "not_configured"
             const val CODE_NETWORK = "network_error"
             const val CODE_MALFORMED = "malformed_response"
+            const val CODE_UNAVAILABLE = "unavailable"
         }
     }

@@ -18,7 +18,7 @@ import com.browntowndev.enclave.application.port.inference.MonotonicToolActivati
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferenceTranscriptPort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
-import com.browntowndev.enclave.application.port.inference.ProvidedInferenceEndpointPort
+import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
@@ -102,7 +102,7 @@ class InferenceFactoryImpl
         private val entitlementPort: EntitlementPort = AlwaysEntitledEntitlementPort,
         private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort,
         private val providedTokenPort: ProvidedInferenceTokenPort,
-        private val providedEndpointPort: ProvidedInferenceEndpointPort,
+        private val providedEndpointPort: ProvidedEndpointsPort,
         private val providedHttpClient: okhttp3.OkHttpClient,
         private val cryptoManager: CryptoManagerPort? = null,
     ) : InferenceFactoryPort {

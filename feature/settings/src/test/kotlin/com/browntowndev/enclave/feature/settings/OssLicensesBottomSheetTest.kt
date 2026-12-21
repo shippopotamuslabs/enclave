@@ -554,9 +554,9 @@ private fun buildMinimalViewModel(): SettingsViewModel {
         observeUsageSpendSummaryUseCase =
             com.browntowndev.enclave.feature.settings
                 .testUsageSpendSummaryUseCase(),
-        getProvidedMonthlyUsageUseCase =
+        usageSpendDelegate =
             com.browntowndev.enclave.feature.settings
-                .testProvidedMonthlyUsageUseCase(),
+                .testUsageSpendDelegate(),
         generalDelegate = generalDelegate,
         memoriesDelegate = SettingsMemoriesDelegate(settingsUseCases.preferences, settingsUseCases.memories, errorHandler),
         dataControlsDelegate = SettingsDataControlsDelegate(settingsUseCases.dataControls, settingsUseCases.preferences, errorHandler),

@@ -143,6 +143,8 @@ import com.browntowndev.enclave.application.usecase.settings.UpdateShowSearchPro
 import com.browntowndev.enclave.application.usecase.settings.UpdateThemeUseCase
 import com.browntowndev.enclave.application.usecase.settings.UpdateXSearchEnabledUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -231,7 +233,25 @@ class FakeObserveActiveUtilityModelsUseCase : ObserveActiveUtilityModelsUseCase(
 class FakeGetProvidedMonthlyUsageUseCase(
     var result: ProvidedMonthlyUsageResult = ProvidedMonthlyUsageResult.SignedOut,
 ) : GetProvidedMonthlyUsageUseCase(FakeProvidedMonthlyUsagePort()) {
-    override suspend fun invoke(): ProvidedMonthlyUsageResult = result
+    var invocationCount = 0
+
+    var cancellationCount = 0
+
+    /** When true, invoke suspends until cancelled (records the cancellation). */
+    var hangUntilCancelled = false
+
+    override suspend fun invoke(): ProvidedMonthlyUsageResult {
+        invocationCount++
+        if (hangUntilCancelled) {
+            try {
+                awaitCancellation()
+            } catch (e: CancellationException) {
+                cancellationCount++
+                throw e
+            }
+        }
+        return result
+    }
 }
 
 /** Flow-backed [ObserveUsageSpendSummaryUseCase] fake (ENC-28). */
