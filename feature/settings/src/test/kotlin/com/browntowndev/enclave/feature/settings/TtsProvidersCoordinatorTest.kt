@@ -3,14 +3,18 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 
@@ -211,5 +215,78 @@ class TtsProvidersCoordinatorTest {
                 ),
                 apiProviderUseCases.discoverApiModels.calls,
             )
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `fieldChange marking saved asset default sets default without refetch`() =
+        runTest {
+            val assignments = FakeSettingsAssignmentUseCases()
+            val google = ApiProvider.GOOGLE.toAssignmentUi()
+            val state = MutableStateFlow(TtsProvidersTransientState(assetDraft = TtsProviderAssetUi(id = "tts-9", provider = google)))
+            val asset = TtsProviderAssetUi(id = "tts-9", provider = google, useAsDefault = true)
+            coordinator.onTtsAssetFieldChange(this, state, MutableStateFlow("k"), assignments, asset)
+            advanceUntilIdle()
+            assertEquals(TtsProviderId("tts-9"), assignments.setDefaultModel.calls.single().ttsProviderId)
+            assertTrue(apiProviderUseCases.discoverApiModels.calls.isEmpty())
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `fieldChange provider change clears reusable credential, refetches; blank fetch is no-op`() =
+        runTest {
+            val google = ApiProvider.GOOGLE.toAssignmentUi()
+            val idle = MutableStateFlow(TtsProvidersTransientState(assetDraft = TtsProviderAssetUi(provider = google)))
+            coordinator.onFetchTtsModels(this, idle, MutableStateFlow(""))
+            advanceUntilIdle()
+            assertTrue(apiProviderUseCases.discoverApiModels.calls.isEmpty())
+            val state =
+                MutableStateFlow(
+                    TtsProvidersTransientState(
+                        assetDraft = TtsProviderAssetUi(provider = google),
+                        selectedReusableApiCredentialAlias = "reuse",
+                        selectedReusableApiCredentialName = "Reuse",
+                        discoveredApiModels = listOf(com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel(id = "old")),
+                    ),
+                )
+            val asset = TtsProviderAssetUi(provider = ApiProvider.OPENAI.toAssignmentUi())
+            coordinator.onTtsAssetFieldChange(this, state, MutableStateFlow("k"), FakeSettingsAssignmentUseCases(), asset)
+            advanceUntilIdle()
+            assertNull(state.value.selectedReusableApiCredentialAlias)
+            assertEquals(ApiProvider.OPENAI, apiProviderUseCases.discoverApiModels.calls.single().provider)
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `save success sets default from returned id, resets state and calls onSuccess`() =
+        runTest {
+            val assignments = FakeSettingsAssignmentUseCases()
+            val draft = TtsProviderAssetUi(displayName = "D", provider = ApiProvider.GOOGLE.toAssignmentUi(), voiceName = "v", credentialAlias = "alias1", useAsDefault = true)
+            val state = MutableStateFlow(TtsProvidersTransientState(assetDraft = draft, selectedReusableApiCredentialAlias = "reuse"))
+            var succeeded = false
+            coordinator.onSaveTtsProvider(this, state, MutableStateFlow(""), assignments) { succeeded = true }
+            advanceUntilIdle()
+            assertEquals("reuse", ttsUseCases.saveTtsProvider.calls.single().sourceCredentialAlias)
+            assertEquals(TtsProviderId("tts-1"), assignments.setDefaultModel.calls.single().ttsProviderId)
+            assertEquals(TtsProvidersTransientState(), state.value)
+            assertTrue(succeeded)
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `save failure retains draft, skips onSuccess, routes error; delete forwards id`() =
+        runTest {
+            ttsUseCases.saveTtsProvider.result = Result.failure(IllegalStateException("boom"))
+            val draft = TtsProviderAssetUi(provider = ApiProvider.GOOGLE.toAssignmentUi())
+            val state = MutableStateFlow(TtsProvidersTransientState(assetDraft = draft))
+            var succeeded = false
+            coordinator.onSaveTtsProvider(this, state, MutableStateFlow("k"), FakeSettingsAssignmentUseCases()) { succeeded = true }
+            advanceUntilIdle()
+            assertEquals(draft, state.value.assetDraft)
+            assertFalse(succeeded)
+            assertTrue(errorHandler.handledOperationNames.contains("settings.providers.tts.save"))
+            coordinator.onDeleteTtsProviderAsset(this, TtsProviderId("tts-7"))
+            advanceUntilIdle()
+            assertEquals(listOf(TtsProviderId("tts-7")), ttsUseCases.deleteTtsProvider.calls)
         }
 }
