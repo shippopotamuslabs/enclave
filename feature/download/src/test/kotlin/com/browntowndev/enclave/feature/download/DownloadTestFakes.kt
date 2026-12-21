@@ -133,21 +133,3 @@ fun optionalSdxlAsset(): LocalModelAsset =
             ),
         configurations = emptyList(),
     )
-
-/** Shared optional chat asset used by the download ViewModel suites. */
-fun optionalChatAsset(): LocalModelAsset =
-    LocalModelAsset(
-        metadata =
-            LocalModelMetadata(
-                id = LocalModelId("chat-1"),
-                displayName = "Local Chat",
-                huggingFaceModelName = "test/chat",
-                remoteFileName = "chat.gguf",
-                localFileName = "chat.gguf",
-                sha256 = "chat-sha",
-                sizeInBytes = 256L,
-                modelFileFormat = ModelFileFormat.GGUF,
-                requirement = CatalogAssetRequirement.OPTIONAL,
-            ),
-        configurations = emptyList(),
-    )
