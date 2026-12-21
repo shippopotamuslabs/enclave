@@ -11,7 +11,7 @@ import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
-import com.browntowndev.enclave.application.port.download.HashingPort
+import com.browntowndev.enclave.domain.util.sha256Hex
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
@@ -40,23 +40,11 @@ class ModelFileScannerTest {
         modelsDir.deleteRecursively()
         modelsDir.mkdirs()
 
-        val realHashingPort =
-            object : HashingPort {
-                override fun calculateMd5(filePath: String): String = ""
-
-                override fun calculateSha256(filePath: String): String =
-                    java.security.MessageDigest
-                        .getInstance("SHA-256")
-                        .digest(File(filePath).readBytes())
-                        .joinToString("") { "%02x".format(it) }
-            }
-
         scanner =
             ModelFileScanner(
                 externalFilesDirectory = ExternalFilesDirectoryPort { tempDir.absolutePath },
                 localModelRepository = FakeLocalModelPort(),
                 activeModelProvider = FakeActiveModelProvider(),
-                hashingPort = realHashingPort,
                 logger = FakeLoggingPort(),
             )
     }
@@ -414,11 +402,7 @@ class ModelFileScannerTest {
     fun `scan marks QNN zip pack as localZipInstallModels when extracted files deleted and verified zip kept`() =
         runTest {
             val zipBytes = ByteArray(100)
-            val actualSha =
-                java.security.MessageDigest
-                    .getInstance("SHA-256")
-                    .digest(zipBytes)
-                    .joinToString("") { "%02x".format(it) }
+            val actualSha = zipBytes.sha256Hex()
             val asset =
                 createQnnPackAsset(
                     filename = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",

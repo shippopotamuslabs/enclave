@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.security.MessageDigest
+import java.util.Base64
 
 /** Spec vectors for the ENC-921 shared file SHA-256 helper. */
 class FileSha256HexTest {
@@ -46,6 +47,20 @@ class FileSha256HexTest {
             file.sha256Hex(),
             file.hashWith { MessageDigest.getInstance("SHA-256") }.toLowercaseHex(),
         )
+    }
+
+    @Test
+    fun `hashWith MD5 Base64 matches the hello world vector`() {
+        val file = File(tempDir, "hello-md5.bin").apply { writeBytes("hello world".toByteArray(Charsets.UTF_8)) }
+        val raw = file.hashWith { MessageDigest.getInstance("MD5") }
+        assertEquals("XrY7u+Ae7tCTyyK7j1rNww==", Base64.getEncoder().encodeToString(raw))
+    }
+
+    @Test
+    fun `hashWith MD5 Base64 matches the empty vector`() {
+        val file = File(tempDir, "empty-md5-b64.bin").apply { writeBytes(ByteArray(0)) }
+        val raw = file.hashWith { MessageDigest.getInstance("MD5") }
+        assertEquals("1B2M2Y8AsgTpgAmY7PhCfg==", Base64.getEncoder().encodeToString(raw))
     }
 
     @Test

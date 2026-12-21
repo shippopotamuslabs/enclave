@@ -8,7 +8,6 @@ import androidx.work.Data
 import androidx.work.ListenableWorker
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
-import com.browntowndev.enclave.application.port.download.HashingPort
 import com.browntowndev.enclave.application.usecase.FakeUtilityModelPort
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
@@ -177,12 +176,6 @@ class DownloadFinalizeWorkerTest {
             calls += Call(modelType, localConfigId)
             return SetDefaultModelOutcome.Success
         }
-    }
-
-    private class FakeHashingPort : HashingPort {
-        override fun calculateMd5(filePath: String): String = ""
-
-        override fun calculateSha256(filePath: String): String = ""
     }
 
     private lateinit var context: Context
@@ -1337,7 +1330,6 @@ class DownloadFinalizeWorkerTest {
             val packVerifier =
                 ModelPackVerifierImpl(
                     ExternalFilesDirectoryPort { context.getExternalFilesDir(null)?.absolutePath },
-                    FakeHashingPort(),
                 )
             val completeness =
                 packVerifier.verifyPack(
