@@ -23,7 +23,6 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacComputeSpec
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentApprovalSummary
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentDraft
-import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentValidationError
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.toConnectionDiagnostic
@@ -34,6 +33,8 @@ import com.browntowndev.enclave.domain.model.cac.toCacAccess
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.feature.chat.CacAccessUi
+import com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi
+import com.browntowndev.enclave.feature.chat.toReviewStatusUi
 import com.browntowndev.enclave.feature.chat.toUi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -92,18 +93,6 @@ data class WorkbenchReviewUi(
     val publishError: String? = null,
     val isPublishing: Boolean = false,
     val isSubmittingDraft: Boolean = false,
-)
-
-/** One environment row in the Setup list (ENC-1132): presentation fields only. */
-@Immutable
-data class WorkbenchEnvironmentRowUi(
-    val name: String,
-    val repoSlug: String,
-    val status: CacEnvironmentReviewStatusUi,
-    val version: Int? = null,
-    val checkpointRef: String? = null,
-    val publishError: String? = null,
-    val isLocalDraft: Boolean = false,
 )
 
 /** Setup environment list state (ENC-1132), mirroring [GitHubRepoPickerUiState]. */
@@ -927,14 +916,4 @@ internal fun WorkbenchReviewUi.toComputeSpecOrNull(): CacComputeSpec? =
                 null
             }
         null -> null
-    }
-
-private fun CacEnvironmentStatus.toReviewStatusUi(): CacEnvironmentReviewStatusUi =
-    when (this) {
-        CacEnvironmentStatus.DRAFT -> CacEnvironmentReviewStatusUi.Draft
-        CacEnvironmentStatus.PENDING_APPROVAL -> CacEnvironmentReviewStatusUi.PendingApproval
-        CacEnvironmentStatus.APPROVED -> CacEnvironmentReviewStatusUi.Approved
-        CacEnvironmentStatus.PUBLISHING -> CacEnvironmentReviewStatusUi.Publishing
-        CacEnvironmentStatus.PUBLISHED -> CacEnvironmentReviewStatusUi.Published
-        CacEnvironmentStatus.UNKNOWN -> CacEnvironmentReviewStatusUi.Unknown
     }

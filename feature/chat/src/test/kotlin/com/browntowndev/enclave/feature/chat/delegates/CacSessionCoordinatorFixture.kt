@@ -110,5 +110,18 @@ class CacSessionCoordinatorFixture {
         status = status,
     )
 
-    fun env(name: String) = CacEnvironmentInfo(name = name, status = CacEnvironmentStatus.PUBLISHED)
+    fun env(
+        name: String,
+        repoSlug: String = "",
+        status: CacEnvironmentStatus = CacEnvironmentStatus.PUBLISHED,
+        version: Int = 0,
+        checkpointRef: String? = null,
+    ) =
+        CacEnvironmentInfo(
+            name = name,
+            status = status,
+            version = version,
+            repoSlug = repoSlug,
+            checkpointRef = checkpointRef,
+        )
 }

@@ -2,6 +2,8 @@ package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
+import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewStatusUi
+import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
@@ -9,6 +11,8 @@ import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
 import com.browntowndev.enclave.feature.chat.CacAccessUi
+import com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi
+import com.browntowndev.enclave.feature.chat.filteredByChooserQuery
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
@@ -38,7 +42,20 @@ class CacSessionCoordinatorTest {
         status: CacSessionStatus = CacSessionStatus.RUNNING,
     ) = fixture.binding(chatId = chatId, status = status)
 
-    private fun env(name: String) = fixture.env(name)
+    private fun env(
+        name: String,
+        repoSlug: String = "",
+        status: CacEnvironmentStatus = CacEnvironmentStatus.PUBLISHED,
+        version: Int = 0,
+        checkpointRef: String? = null,
+    ) =
+        fixture.env(
+            name = name,
+            repoSlug = repoSlug,
+            status = status,
+            version = version,
+            checkpointRef = checkpointRef,
+        )
 
     @Test
     fun `signed-out entitlement hides the CAC surface`() =
@@ -193,7 +210,7 @@ class CacSessionCoordinatorTest {
             runCurrent()
 
             val chooser = coordinator.uiState.value.chooser
-            assertEquals(listOf("stratum", "cac-live-test", "default"), chooser?.environments)
+            assertEquals(listOf("stratum", "cac-live-test", "default"), chooser?.environments?.map { it.name })
             assertEquals("stratum", chooser?.selectedEnvironment)
             assertEquals("cac-live-test", chooser?.project)
             assertEquals(false, chooser?.isLoadingEnvironments)
@@ -210,10 +227,104 @@ class CacSessionCoordinatorTest {
             runCurrent()
 
             val chooser = coordinator.uiState.value.chooser
-            assertEquals(listOf("stratum"), chooser?.environments)
+            assertEquals(listOf("stratum"), chooser?.environments?.map { it.name })
             assertEquals("stratum", chooser?.selectedEnvironment)
             assertEquals(true, chooser?.envLoadFailed)
         }
+
+    @Test
+    fun `chooser rows carry bound repo status version and checkpoint`() =
+        runTest {
+            sessionPort.environments =
+                listOf(
+                    env(
+                        "enclave",
+                        repoSlug = "shippopotamuslabs/enclave",
+                        status = CacEnvironmentStatus.PUBLISHED,
+                        version = 3,
+                        checkpointRef = "ckpt-abc",
+                    ),
+                    env("drafty", repoSlug = "a/one", status = CacEnvironmentStatus.DRAFT),
+                )
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+
+            val rows = coordinator.uiState.value.chooser?.environments
+            assertEquals(2, rows?.size)
+            assertEquals("shippopotamuslabs/enclave", rows?.firstOrNull()?.repoSlug)
+            assertEquals(CacEnvironmentReviewStatusUi.Published, rows?.firstOrNull()?.status)
+            assertEquals(3, rows?.firstOrNull()?.version)
+            assertEquals("ckpt-abc", rows?.firstOrNull()?.checkpointRef)
+            assertEquals(CacEnvironmentReviewStatusUi.Draft, rows?.getOrNull(1)?.status)
+        }
+
+    @Test
+    fun `chooser search query and repo section toggle update sheet state`() =
+        runTest {
+            sessionPort.environments = listOf(env("stratum"))
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+
+            assertEquals(false, coordinator.uiState.value.chooser?.isRepoSectionExpanded)
+            coordinator.onRepoSectionToggled()
+            assertEquals(true, coordinator.uiState.value.chooser?.isRepoSectionExpanded)
+            coordinator.onRepoSectionToggled()
+            assertEquals(false, coordinator.uiState.value.chooser?.isRepoSectionExpanded)
+
+            coordinator.onChooserSearchQueryChange("stra")
+            assertEquals("stra", coordinator.uiState.value.chooser?.searchQuery)
+        }
+
+    @Test
+    fun `chooser query blank passes rows through unchanged`() {
+        val rows =
+            listOf(
+                WorkbenchEnvironmentRowUi(name = "enclave", repoSlug = "shippopotamuslabs/enclave"),
+                WorkbenchEnvironmentRowUi(name = "stratum", repoSlug = "shippopotamuslabs/stratum"),
+            )
+
+        assertEquals(rows, rows.filteredByChooserQuery(""))
+        assertEquals(rows, rows.filteredByChooserQuery("   "))
+        assertTrue(rows === rows.filteredByChooserQuery(""))
+    }
+
+    @Test
+    fun `chooser query matches name ignoreCase with trim`() {
+        val rows =
+            listOf(
+                WorkbenchEnvironmentRowUi(name = "enclave", repoSlug = "shippopotamuslabs/enclave"),
+                WorkbenchEnvironmentRowUi(name = "stratum", repoSlug = "shippopotamuslabs/stratum"),
+            )
+
+        assertEquals(listOf(rows[0]), rows.filteredByChooserQuery("  ENC "))
+    }
+
+    @Test
+    fun `chooser query matches repoSlug ignoreCase`() {
+        val rows =
+            listOf(
+                WorkbenchEnvironmentRowUi(name = "enclave", repoSlug = "shippopotamuslabs/enclave"),
+                WorkbenchEnvironmentRowUi(name = "stratum", repoSlug = "shippopotamuslabs/stratum"),
+            )
+
+        assertEquals(listOf(rows[1]), rows.filteredByChooserQuery("STRATUM"))
+        assertEquals(listOf(rows[0]), rows.filteredByChooserQuery("shippopotamuslabs/enclave"))
+    }
+
+    @Test
+    fun `chooser query with no match returns empty`() {
+        val rows =
+            listOf(
+                WorkbenchEnvironmentRowUi(name = "enclave", repoSlug = "shippopotamuslabs/enclave"),
+            )
+
+        assertEquals(emptyList<WorkbenchEnvironmentRowUi>(), rows.filteredByChooserQuery("missing"))
+    }
 
     @Test
     fun `confirming start creates the binding and the banner follows`() =

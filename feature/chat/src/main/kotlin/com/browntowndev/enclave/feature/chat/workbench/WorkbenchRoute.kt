@@ -55,6 +55,7 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.chat.CacAccessGate
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.R
+import com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi
 
 /**
  * Workbench route (ENC-814): hosts the environment setup flow. The agent
@@ -337,13 +338,7 @@ private fun WorkbenchEnvironmentRow(
             if (row.isLocalDraft) {
                 add(resources.getString(R.string.workbench_env_list_local_draft))
             }
-            if (row.version != null && row.version > 0) {
-                add(resources.getString(R.string.workbench_env_version, row.version))
-            }
-            if (!row.checkpointRef.isNullOrBlank()) {
-                val ref = row.checkpointRef
-                add(if (ref.length > 12) "${ref.take(12)}…" else ref)
-            }
+            addAll(resources.environmentVersionCheckpointSegments(row.version, row.checkpointRef))
         }
     Column(
         modifier =
@@ -387,6 +382,20 @@ private fun WorkbenchEnvironmentRow(
         }
     }
 }
+
+/** Shared version/checkpoint detail segments for environment rows: version label plus 12-char checkpoint truncation. */
+internal fun Resources.environmentVersionCheckpointSegments(
+    version: Int?,
+    checkpointRef: String?,
+): List<String> =
+    buildList {
+        if (version != null && version > 0) {
+            add(getString(R.string.workbench_env_version, version))
+        }
+        if (!checkpointRef.isNullOrBlank()) {
+            add(if (checkpointRef.length > 12) "${checkpointRef.take(12)}…" else checkpointRef)
+        }
+    }
 
 /** Resolves a [WorkbenchMessageUi] to its string resource (ENC-814). */
 fun Resources.WorkbenchMessageText(message: WorkbenchMessageUi): String =

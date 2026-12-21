@@ -141,4 +141,7 @@ internal data class CacEnvironmentDto(
     val name: String,
     val status: String,
     val version: Int = 0,
+    val repo: String? = null,
+    @SerialName("checkpoint_ref") val checkpointRef: String? = null,
+    @SerialName("published_checkpoint_ref") val publishedCheckpointRef: String? = null,
 )

@@ -28,10 +28,14 @@ enum class CacEnvironmentStatus {
 /**
  * Projection of the daemon's folded environment state: only the fields the
  * connection test and environment picker consume. Script bodies, revisions,
- * and publish metadata stay in the daemon.
+ * and publish metadata stay in the daemon. [repoSlug] is the GitHub repo
+ * bound at creation (ENC-1013), blank when none is bound; [checkpointRef]
+ * is the published checkpoint when one exists (ENC-1130).
  */
 data class CacEnvironmentInfo(
     val name: String,
     val status: CacEnvironmentStatus,
     val version: Int = 0,
+    val repoSlug: String = "",
+    val checkpointRef: String? = null,
 )
