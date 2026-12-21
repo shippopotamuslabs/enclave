@@ -8,6 +8,7 @@ import androidx.core.content.ContextCompat
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import com.browntowndev.enclave.domain.model.config.ProvidedTtsAsset
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.media.TtsPlaybackControllerPort
@@ -84,7 +85,14 @@ class TtsPlaybackController
                             return@launch
                         }
 
-                        val apiKey = getApiKeyUseCase.getApiKey(ttsAsset.credentialAlias)
+                        // Provided TTS (ENC-1158) has no user credential:
+                        // the server holds the upstream key.
+                        val apiKey =
+                            if (ProvidedTtsAsset.isProvidedTts(ttsAsset)) {
+                                ""
+                            } else {
+                                getApiKeyUseCase.getApiKey(ttsAsset.credentialAlias)
+                            }
                         if (apiKey == null) {
                             statusFlow.value = TtsPlaybackStatus.Error("API key not found for TTS provider: ${ttsAsset.displayName}")
                             return@launch

@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedModelSelectionUseCase
+import com.browntowndev.enclave.domain.model.config.ProvidedTtsAsset
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.inference.TtsServiceFactoryPort
 import com.browntowndev.enclave.application.port.media.AudioPlayerPort
@@ -25,11 +26,17 @@ class PlayTtsAudioUseCase
                 selection.ttsAsset
                     ?: return Result.failure(IllegalStateException("Assigned TTS model selection is invalid."))
 
+            // Provided TTS (ENC-1158) carries no user credential; see
+            // PlayStreamingTtsAudioUseCase.
             val apiKey =
-                apiKeyProvider.getApiKey(ttsAsset.credentialAlias)
-                    ?: return Result.failure(
-                        IllegalStateException("API key not found for TTS provider: ${ttsAsset.displayName}"),
-                    )
+                if (ProvidedTtsAsset.isProvidedTts(ttsAsset)) {
+                    ""
+                } else {
+                    apiKeyProvider.getApiKey(ttsAsset.credentialAlias)
+                        ?: return Result.failure(
+                            IllegalStateException("API key not found for TTS provider: ${ttsAsset.displayName}"),
+                        )
+                }
 
             return suspendRunCatching {
                 val ttsService =

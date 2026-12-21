@@ -449,6 +449,17 @@ val assignmentRows =
                         isVisible = ttsState.isSheetOpen,
                         assets = ttsModels,
                         selectedAsset = refreshedSelectedTtsAsset,
+                        // Provided TTS (ENC-1158): signed-in only, mirroring
+                        // the Provided chat picker gating. Signed-out users
+                        // see no cloud entry here and local/BYOK assignment
+                        // is unchanged.
+                        providedTtsAsset =
+                            providedTtsAssetUi(
+                                isSignedIn = authState is AuthState.Authenticated,
+                                isDefault =
+                                    defaultTtsProviderId ==
+                                        com.browntowndev.enclave.domain.model.config.ProvidedTtsAsset.ID,
+                            ),
                     ),
                 ttsProviderEditor =
                     TtsProviderEditorUiState(

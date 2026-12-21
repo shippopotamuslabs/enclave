@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedModelSelectionUseCase
+import com.browntowndev.enclave.domain.model.config.ProvidedTtsAsset
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.TtsAudioChunk
 import com.browntowndev.enclave.application.port.inference.TtsServiceFactoryPort
@@ -67,8 +68,15 @@ class PlayStreamingTtsAudioUseCase
                         return@flow
                     }
 
+                    // Provided TTS (ENC-1158) has no user credential: the
+                    // server holds the upstream key and the client sends
+                    // the signed-in ID token instead.
                     val apiKey =
-                        apiKeyProvider.getApiKey(ttsAsset.credentialAlias)
+                        if (ProvidedTtsAsset.isProvidedTts(ttsAsset)) {
+                            ""
+                        } else {
+                            apiKeyProvider.getApiKey(ttsAsset.credentialAlias)
+                        }
                     if (apiKey == null) {
                         val failure =
                             IllegalStateException("API key not found for TTS provider: ${ttsAsset.displayName}")

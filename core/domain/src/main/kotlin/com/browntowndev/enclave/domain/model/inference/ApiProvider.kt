@@ -14,6 +14,16 @@ enum class ApiProvider(
     FAL("fal.ai"),
     ZAI("Z.ai"),
     DEEPSEEK("DeepSeek"),
+
+    /**
+     * Enclave Provided pool (ENC-1158): not a BYOK provider — no user key,
+     * no custom base URL, never offered in BYOK editors. [supportsMediaGeneration]
+     * stays false so the BYOK TTS form never offers it; the Provided TTS
+     * entry reaches the TTS assignment picker through the synthetic
+     * `ProvidedTtsAsset` instead. Chat Provided models keep their separate
+     * catalog/assignment path and do not use this entry.
+     */
+    PROVIDED("Provided"),
     ;
 
     fun defaultBaseUrl(): String? =
@@ -30,7 +40,7 @@ enum class ApiProvider(
     val supportsChat: Boolean
         get() =
             when (this) {
-                FAL -> false
+                FAL, PROVIDED -> false
                 ANTHROPIC, OPENAI, OPENROUTER, XAI, GOOGLE, ZAI, DEEPSEEK -> true
             }
 
@@ -39,7 +49,7 @@ enum class ApiProvider(
         get() =
             when (this) {
                 OPENROUTER, XAI -> true
-                ANTHROPIC, OPENAI, GOOGLE, FAL, ZAI, DEEPSEEK -> false
+                ANTHROPIC, OPENAI, GOOGLE, FAL, ZAI, DEEPSEEK, PROVIDED -> false
             }
 
     /** Providers whose APIs serve media generation and TTS configuration. */
@@ -47,14 +57,14 @@ enum class ApiProvider(
         get() =
             when (this) {
                 OPENAI, XAI, GOOGLE, FAL -> true
-                ANTHROPIC, OPENROUTER, ZAI, DEEPSEEK -> false
+                ANTHROPIC, OPENROUTER, ZAI, DEEPSEEK, PROVIDED -> false
             }
 
     val supportsRealtimeVoice: Boolean
         get() =
             when (this) {
                 OPENAI, GOOGLE, XAI -> true
-                ANTHROPIC, OPENROUTER, FAL, ZAI, DEEPSEEK -> false
+                ANTHROPIC, OPENROUTER, FAL, ZAI, DEEPSEEK, PROVIDED -> false
             }
 
     /** Default sampling temperature for a newly created BYOK preset. */

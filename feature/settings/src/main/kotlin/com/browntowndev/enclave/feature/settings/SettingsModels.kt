@@ -278,6 +278,13 @@ data class TtsProvidersSheetUiState(
     val isVisible: Boolean = false,
     val assets: List<TtsProviderAssetUi> = emptyList(),
     val selectedAsset: TtsProviderAssetUi? = null,
+    /**
+     * Synthetic Provided TTS entry (ENC-1158), offered only in the TTS
+     * assignment picker and only when signed in; null when signed out.
+     * Kept out of [assets] so the BYOK manage/edit sheet never tries to
+     * edit a credential-less synthetic row.
+     */
+    val providedTtsAsset: TtsProviderAssetUi? = null,
 )
 
 @Immutable

@@ -280,6 +280,9 @@ enum class ApiProviderUi(
     FAL("fal.ai"),
     ZAI("Z.ai"),
     DEEPSEEK("DeepSeek"),
+
+    /** Enclave Provided pool (ENC-1158); mirrors domain `ApiProvider.PROVIDED`. */
+    PROVIDED("Provided"),
     ;
 
     // Policy values derive from the domain provider (single source of truth);

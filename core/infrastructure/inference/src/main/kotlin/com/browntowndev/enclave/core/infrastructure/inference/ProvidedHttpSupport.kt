@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -67,7 +68,7 @@ internal object ProvidedHttpSupport {
     /** Reads (on IO) and parses the error info of a failed [response]. */
     suspend fun readErrorInfo(
         response: Response,
-        loggingPort: LoggingPort,
+        loggingPort: LocalLoggingPort,
         tag: String,
     ): ProvidedHttpErrorInfo {
         val text =
@@ -88,7 +89,7 @@ internal object ProvidedHttpSupport {
     fun parseErrorInfo(
         status: Int,
         body: String,
-        loggingPort: LoggingPort,
+        loggingPort: LocalLoggingPort,
         tag: String,
     ): ProvidedHttpErrorInfo {
         if (body.isBlank()) return ProvidedHttpErrorInfo(status, "", "")
@@ -103,7 +104,7 @@ internal object ProvidedHttpSupport {
 
     fun parseObject(
         body: String,
-        loggingPort: LoggingPort,
+        loggingPort: LocalLoggingPort,
         tag: String,
     ): JsonObject? =
         try {

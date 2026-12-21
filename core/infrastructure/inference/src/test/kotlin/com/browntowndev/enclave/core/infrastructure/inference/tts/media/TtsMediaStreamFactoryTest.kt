@@ -2,6 +2,8 @@ package com.browntowndev.enclave.core.infrastructure.inference.tts.media
 
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.core.infrastructure.inference.AndroidLoggingAdapter
+import com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort
+import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
 import com.browntowndev.enclave.core.infrastructure.inference.FakeGoogleGenAiClientProviderPort
 import com.browntowndev.enclave.core.infrastructure.inference.FakeOpenAiClientProviderPort
 import com.browntowndev.enclave.core.infrastructure.inference.GoogleGenAiClientProviderPort
@@ -29,6 +31,8 @@ class TtsMediaStreamFactoryTest {
                 openAiClientProvider = openAiClientProvider,
                 googleClientProvider = googleClientProvider,
                 logger = logger,
+                providedTokenPort = FakeProvidedInferenceTokenPort(),
+                providedEndpointsPort = FakeProvidedEndpointsPort(),
             )
     }
 
@@ -51,6 +55,13 @@ class TtsMediaStreamFactoryTest {
         val service = factory.create(ApiProvider.GOOGLE, "google-test", null)
         assertNotNull(service)
         assertTrue(service is GoogleMediaStreamService)
+    }
+
+    @Test
+    fun `create returns service for PROVIDED provider`() {
+        val service = factory.create(ApiProvider.PROVIDED, "", null)
+        assertNotNull(service)
+        assertTrue(service is ProvidedMediaStreamService)
     }
 
     @Test

@@ -21,6 +21,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
+import com.browntowndev.enclave.domain.model.config.ProvidedTtsAsset
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -263,5 +264,23 @@ class ResolveAssignedModelSelectionUseCaseTest {
 
             assertNull(result)
             assertEquals(1, liveVoiceProviderRepository.getLiveVoiceProvidersCallCount)
+        }
+
+    @Test
+    fun `provided tts assignment resolves the synthetic asset without a repository row`() =
+        runTest {
+            val assignment =
+                DefaultModelAssignment(
+                    modelType = ModelType.TTS,
+                    ttsProviderId = ProvidedTtsAsset.ID,
+                )
+            val defaultModelRepository = FakeDefaultModelPort()
+            defaultModelRepository.seed(assignment)
+            // Empty TTS repository: resolution must not need a persisted row.
+            val useCase = buildUseCase(defaultModelRepository = defaultModelRepository)
+
+            val result = useCase(ModelType.TTS)
+
+            assertEquals(ProvidedTtsAsset.asset, result?.ttsAsset)
         }
 }

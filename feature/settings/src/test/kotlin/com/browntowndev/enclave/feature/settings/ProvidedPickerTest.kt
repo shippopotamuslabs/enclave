@@ -49,4 +49,23 @@ class ProvidedPickerTest {
         assertTrue(selectableProvidedAssetsForSlot(ModelType.IMAGE_GENERATION, isSignedIn = true).isEmpty())
         assertTrue(selectableProvidedAssetsForSlot(ModelType.VISION, isSignedIn = true).isEmpty())
     }
+
+    @Test
+    fun `provided tts entry is offered signed-in only and never displaces an existing default`() {
+        val signedOut = providedTtsAssetUi(isSignedIn = false, isDefault = false)
+        assertEquals(null, signedOut)
+
+        val offered = providedTtsAssetUi(isSignedIn = true, isDefault = false)
+        assertEquals("provided-tts", offered?.id)
+        assertEquals("Provided", offered?.displayName)
+        assertEquals("alloy", offered?.voiceName)
+        assertEquals(
+            com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.PROVIDED,
+            offered?.provider,
+        )
+        assertEquals(false, offered?.useAsDefault)
+
+        val assigned = providedTtsAssetUi(isSignedIn = true, isDefault = true)
+        assertEquals(true, assigned?.useAsDefault)
+    }
 }

@@ -26,6 +26,8 @@ const val PROVIDED_X_SEARCH_FUNCTION = "providedXSearch"
 
 /** Gen 2 function name for provided one-shot transcription (ENC-1157). */
 const val PROVIDED_TRANSCRIPTION_FUNCTION = "providedTranscription"
+/** Gen 2 function name for Provided streaming TTS (ENC-1158). */
+const val PROVIDED_TTS_FUNCTION = "providedTts"
 
 /**
  * Supplies the signed-in user's Firebase ID token for Provided (proxy)

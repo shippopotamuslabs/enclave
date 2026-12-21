@@ -183,7 +183,15 @@ fun ModelConfigurationScreen(
                     isTtsSlot || isLiveVoiceSlot || isMediaSlot -> emptyList()
                     else -> uiState.apiProvidersSheet.assets
                 }
-            val ttsAssets = if (isTtsSlot) uiState.ttsProvidersSheet.assets else emptyList()
+            val ttsAssets =
+                if (isTtsSlot) {
+                    // Provided TTS (ENC-1158) joins the assignment picker
+                    // only (never the BYOK manage sheet); null signed-out.
+                    uiState.ttsProvidersSheet.assets +
+                        listOfNotNull(uiState.ttsProvidersSheet.providedTtsAsset)
+                } else {
+                    emptyList()
+                }
             val liveVoiceAssets =
                 if (isLiveVoiceSlot) {
                     uiState.liveVoiceProvidersSheet.assets
