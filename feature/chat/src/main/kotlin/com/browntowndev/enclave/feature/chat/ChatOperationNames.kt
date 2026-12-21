@@ -8,4 +8,5 @@ package com.browntowndev.enclave.feature.chat
 internal object ChatOperationNames {
     const val IMAGE_PREPARE = "chat.images.prepare"
     const val CAC_SESSION_START = "chat.cac.session.start"
+    const val CAC_ENVIRONMENT_BIND = "chat.cac.environment.bind"
 }

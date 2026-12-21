@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.cac.CacEnvironmentDraft
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentValidationError
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.isValidEnvironmentName
+import com.browntowndev.enclave.domain.model.cac.isValidGitHubRepoSlug
 import com.browntowndev.enclave.domain.model.cac.validateEnvironmentDraft
 import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
@@ -119,6 +120,29 @@ class PublishCacEnvironmentUseCase
             expectedRevisionToken: String,
         ): CacEnvironmentResult<CacEnvironmentApprovalSummary> =
             runRevisionBoundAction(name, expectedRevisionToken, port::publishEnvironment)
+    }
+
+class BindCacEnvironmentRepoUseCase
+    @Inject
+    constructor(
+        private val port: CacEnvironmentManagementPort,
+    ) {
+        suspend operator fun invoke(
+            name: String,
+            repoSlug: String,
+        ): CacEnvironmentResult<CacEnvironmentApprovalSummary> {
+            val normalizedName = name.trim()
+            val normalizedRepo = repoSlug.trim()
+            if (!isValidEnvironmentName(normalizedName)) {
+                return CacEnvironmentResult.InvalidInput
+            }
+            if (!isValidGitHubRepoSlug(normalizedRepo)) {
+                return CacEnvironmentResult.Invalid(listOf(CacEnvironmentValidationError.INVALID_REPO_SLUG))
+            }
+            return runEnvironmentCall {
+                CacEnvironmentResult.Success(port.createEnvironment(normalizedName, normalizedRepo))
+            }
+        }
     }
 
 class ListCacEnvironmentSummariesUseCase

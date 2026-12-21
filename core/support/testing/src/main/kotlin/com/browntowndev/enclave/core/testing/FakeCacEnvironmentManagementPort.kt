@@ -17,6 +17,12 @@ class FakeCacEnvironmentManagementPort : CacEnvironmentManagementPort {
     private val computeSpecs = linkedMapOf<String, CacComputeSpec>()
     var remoteError: CacRemoteException? = null
 
+    /** When set, [createEnvironment] summaries carry this name instead of the requested one (daemon normalization). */
+    var createEnvironmentNameOverride: String? = null
+
+    /** When positive, [createEnvironment] suspends for this long first (in-flight bind tests). */
+    var createEnvironmentDelayMillis: Long = 0
+
     fun computeSpecFor(name: String): CacComputeSpec? = computeSpecs[name.trim()]
 
     /** Seeds a daemon summary or local draft as if already stored (ENC-1132 tests). */
@@ -65,6 +71,32 @@ class FakeCacEnvironmentManagementPort : CacEnvironmentManagementPort {
             )
         computeSpecs[normalized.name] = normalized.computeSpec
         environments[normalized.name] = summary
+        return summary
+    }
+
+    override suspend fun createEnvironment(
+        name: String,
+        repoSlug: String,
+    ): CacEnvironmentApprovalSummary {
+        if (createEnvironmentDelayMillis > 0) kotlinx.coroutines.delay(createEnvironmentDelayMillis)
+        remoteError?.let { throw it }
+        val key = name.trim()
+        val repo = repoSlug.trim()
+        environments[key]?.let { existing ->
+            if (existing.repoSlug.isNotBlank() && existing.repoSlug != repo) {
+                throw CacRemoteException.DaemonError("Environment '$key' is bound to ${existing.repoSlug}, not $repo")
+            }
+        }
+        val summary =
+            CacEnvironmentApprovalSummary.Daemon(
+                name = createEnvironmentNameOverride ?: key,
+                repoSlug = repo,
+                setupScript = "",
+                scriptHash = "",
+                revisionToken = "",
+                status = CacEnvironmentStatus.DRAFT,
+            )
+        environments[key] = summary
         return summary
     }
 

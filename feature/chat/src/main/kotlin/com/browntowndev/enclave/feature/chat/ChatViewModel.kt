@@ -825,11 +825,13 @@ class ChatViewModel
 
         fun onCacChooserEnvironmentSelected(environment: String) = cacSessionCoordinator.onEnvironmentSelected(environment)
 
-        fun onCacChooserProjectChange(project: String) = cacSessionCoordinator.onProjectChange(project)
-
         fun onCacChooserSearchQueryChange(query: String) = cacSessionCoordinator.onChooserSearchQueryChange(query)
 
-        fun onCacRepoSectionToggled() = cacSessionCoordinator.onRepoSectionToggled()
+        fun onCacFromGitHubClick() = cacSessionCoordinator.onFromGitHubClicked()
+
+        fun onCacRepoPickerBack() = cacSessionCoordinator.onRepoPickerBack()
+
+        fun onCacRepoPickerContinueClick() = cacSessionCoordinator.onRepoPickerContinue(viewModelScope)
 
         fun onCacChooserRepositorySelected(repository: String) = cacSessionCoordinator.onRepositorySelected(repository)
 
@@ -864,9 +866,9 @@ class ChatViewModel
 
         fun onCacStartConfirmed() = cacSessionCoordinator.confirmStart(viewModelScope)
 
-        fun onCacStartDismissed() = cacSessionCoordinator.dismissStartConfirm()
+        fun onCacStartDismissed() = cacSessionCoordinator.dismissPendingSheets()
 
-        fun onCacPaywallDismissed() = cacSessionCoordinator.dismissPaywall()
+        fun onCacPaywallDismissed() = cacSessionCoordinator.dismissPendingSheets()
 
         fun onCacWorkbenchClick(onNavigateToWorkbench: () -> Unit) {
             cacSessionCoordinator.onCacAccessClick(onNavigateToWorkbench)

@@ -213,6 +213,11 @@ object ChatViewModelTestSupport {
                             .FakeCacEnvironmentManagementPort(),
                     ),
                 getGitHubConnectUrlUseCase = com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase(cacGitHubPort),
+                bindCacEnvironmentRepoUseCase =
+                    com.browntowndev.enclave.application.usecase.cac.BindCacEnvironmentRepoUseCase(
+                        com.browntowndev.enclave.core.testing
+                            .FakeCacEnvironmentManagementPort(),
+                    ),
                 stopIdleCacSessionsUseCase =
                     com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase(
                         cacLifecyclePort,

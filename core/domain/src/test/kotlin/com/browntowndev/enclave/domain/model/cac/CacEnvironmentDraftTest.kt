@@ -49,8 +49,22 @@ class CacEnvironmentDraftTest {
     }
 
     @Test
+    fun `leading-dot and trailing-char repo slugs are accepted`() {
+        val validSlugs = listOf("owner/.github", "owner/repo.", "owner/repo-", "owner/repo_", "owner/-repo")
+        validSlugs.forEach { slug ->
+            val draft =
+                CacEnvironmentDraft(
+                    name = "env",
+                    repoSlug = slug,
+                    setupScript = "echo ok",
+                )
+            assertTrue(validateEnvironmentDraft(draft).isEmpty(), "Expected valid slug '$slug'")
+        }
+    }
+
+    @Test
     fun `dot-segment and malformed repo slugs are rejected`() {
-        val invalidSlugs = listOf("../..", "a/..", "./repo", "owner/-repo", "owner/repo.", "no-slash", "")
+        val invalidSlugs = listOf("../..", "a/..", "./repo", "no-slash", "", "owner/.", "owner/..", "owner/a..b", "/repo", "owner/", "a/b/c")
         invalidSlugs.forEach { slug ->
             val draft =
                 CacEnvironmentDraft(
@@ -64,6 +78,30 @@ class CacEnvironmentDraftTest {
                 "Expected INVALID_REPO_SLUG for '$slug'",
             )
         }
+    }
+
+    @Test
+    fun `derived environment names cover slug shapes`() {
+        assertEquals("owner-name", deriveEnvironmentName("owner/name"))
+        assertEquals("owner-my.repo", deriveEnvironmentName("owner/my.repo"))
+        assertEquals("owner", deriveEnvironmentName("owner/.."))
+        assertEquals("owner-weird--name", deriveEnvironmentName("owner/weird\$\$name"))
+        assertEquals("repo", deriveEnvironmentName(""))
+        assertEquals("default-repo", deriveEnvironmentName("default"))
+        assertEquals("owner-default", deriveEnvironmentName("owner/default"))
+
+        val long = deriveEnvironmentName("owner/" + "a".repeat(70))
+        assertEquals(64, long.length)
+        assertTrue(long.startsWith("owner-"))
+    }
+
+    @Test
+    fun `derived environment names strip leading dots and collapse dot-dot`() {
+        assertEquals("github-repo", deriveEnvironmentName(".github/repo"))
+        assertEquals("owner-.github", deriveEnvironmentName("owner/.github"))
+        assertEquals("foo", deriveEnvironmentName("../foo"))
+        assertEquals("owner-a.b", deriveEnvironmentName("owner/a..b"))
+        assertEquals("Owner-Name", deriveEnvironmentName("Owner/Name"))
     }
 
     @Test

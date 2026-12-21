@@ -130,38 +130,110 @@ fun CacChooserBrowseNeoDarkPreview() {
 }
 
 @PreviewTest
-@Preview(name = "CacChooserRepo Tonal Light", showBackground = true)
+@Preview(name = "CacChooserPicker Tonal Light", showBackground = true)
 @Composable
-fun CacChooserRepoTonalLightPreview() {
+fun CacChooserPickerTonalLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveGlassHost { CacChooserRepoSample() }
+        EnclaveGlassHost { CacChooserPickerSample() }
     }
 }
 
 @PreviewTest
-@Preview(name = "CacChooserRepo Tonal Dark", showBackground = true)
+@Preview(name = "CacChooserPicker Tonal Dark", showBackground = true)
 @Composable
-fun CacChooserRepoTonalDarkPreview() {
+fun CacChooserPickerTonalDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclaveGlassHost { CacChooserRepoSample() }
+        EnclaveGlassHost { CacChooserPickerSample() }
     }
 }
 
 @PreviewTest
-@Preview(name = "CacChooserRepo Neo Light", showBackground = true)
+@Preview(name = "CacChooserPicker Neo Light", showBackground = true)
 @Composable
-fun CacChooserRepoNeoLightPreview() {
+fun CacChooserPickerNeoLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveGlassHost { CacChooserRepoSample() }
+        EnclaveGlassHost { CacChooserPickerSample() }
     }
 }
 
 @PreviewTest
-@Preview(name = "CacChooserRepo Neo Dark", showBackground = true)
+@Preview(name = "CacChooserPicker Neo Dark", showBackground = true)
 @Composable
-fun CacChooserRepoNeoDarkPreview() {
+fun CacChooserPickerNeoDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclaveGlassHost { CacChooserRepoSample() }
+        EnclaveGlassHost { CacChooserPickerSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChooserPickerSelected Tonal Light", showBackground = true)
+@Composable
+fun CacChooserPickerSelectedTonalLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        EnclaveGlassHost { CacChooserPickerSelectedSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChooserPickerSelected Tonal Dark", showBackground = true)
+@Composable
+fun CacChooserPickerSelectedTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        EnclaveGlassHost { CacChooserPickerSelectedSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChooserPickerSelected Neo Light", showBackground = true)
+@Composable
+fun CacChooserPickerSelectedNeoLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        EnclaveGlassHost { CacChooserPickerSelectedSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChooserPickerSelected Neo Dark", showBackground = true)
+@Composable
+fun CacChooserPickerSelectedNeoDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        EnclaveGlassHost { CacChooserPickerSelectedSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChooserJustAdded Tonal Light", showBackground = true)
+@Composable
+fun CacChooserJustAddedTonalLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        EnclaveGlassHost { CacChooserJustAddedSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChooserJustAdded Tonal Dark", showBackground = true)
+@Composable
+fun CacChooserJustAddedTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        EnclaveGlassHost { CacChooserJustAddedSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChooserJustAdded Neo Light", showBackground = true)
+@Composable
+fun CacChooserJustAddedNeoLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        EnclaveGlassHost { CacChooserJustAddedSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChooserJustAdded Neo Dark", showBackground = true)
+@Composable
+fun CacChooserJustAddedNeoDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        EnclaveGlassHost { CacChooserJustAddedSample() }
     }
 }
 
@@ -264,14 +336,13 @@ private fun CacChooserBrowseSample() {
                         ),
                 ),
             onEnvironmentSelected = {},
-            onProjectChange = {},
             onStartClick = {},
         )
     }
 }
 
 @Composable
-private fun CacChooserRepoSample() {
+private fun CacChooserPickerSample() {
     EnclaveStagedSheet {
         CacSessionChooserContent(
             chooser =
@@ -288,15 +359,89 @@ private fun CacChooserRepoSample() {
                             WorkbenchEnvironmentRowUi(name = "default"),
                         ),
                     selectedEnvironment = "enclave",
-                    project = "shippopotamuslabs/enclave",
+                    project = "",
                     repoPicker =
                         GitHubRepoPickerUiState.Ready(
-                            listOf("shippopotamuslabs/enclave", "shippopotamuslabs/stratum"),
+                            listOf(
+                                "shippopotamuslabs/enclave",
+                                "shippopotamuslabs/stratum",
+                                "octocat/new-thing",
+                            ),
                         ),
-                    isRepoSectionExpanded = true,
+                    step = CacChooserStepUi.RepoPicker(),
                 ),
             onEnvironmentSelected = {},
-            onProjectChange = {},
+            onStartClick = {},
+        )
+    }
+}
+
+@Composable
+private fun CacChooserPickerSelectedSample() {
+    EnclaveStagedSheet {
+        CacSessionChooserContent(
+            chooser =
+                CacSessionChooserUiState(
+                    environments =
+                        listOf(
+                            WorkbenchEnvironmentRowUi(
+                                name = "enclave",
+                                repoSlug = "shippopotamuslabs/enclave",
+                                status = CacEnvironmentReviewStatusUi.Published,
+                                version = 3,
+                                checkpointRef = "ckpt-9f2ab41cd7",
+                            ),
+                            WorkbenchEnvironmentRowUi(name = "default"),
+                        ),
+                    selectedEnvironment = "enclave",
+                    project = "octocat/new-thing",
+                    repoPicker =
+                        GitHubRepoPickerUiState.Ready(
+                            listOf(
+                                "shippopotamuslabs/enclave",
+                                "shippopotamuslabs/stratum",
+                                "octocat/new-thing",
+                            ),
+                        ),
+                    step = CacChooserStepUi.RepoPicker(),
+                ),
+            onEnvironmentSelected = {},
+            onStartClick = {},
+        )
+    }
+}
+
+@Composable
+private fun CacChooserJustAddedSample() {
+    EnclaveStagedSheet {
+        CacSessionChooserContent(
+            chooser =
+                CacSessionChooserUiState(
+                    environments =
+                        listOf(
+                            WorkbenchEnvironmentRowUi(
+                                name = "enclave",
+                                repoSlug = "shippopotamuslabs/enclave",
+                                status = CacEnvironmentReviewStatusUi.Published,
+                                version = 3,
+                                checkpointRef = "ckpt-9f2ab41cd7",
+                            ),
+                            WorkbenchEnvironmentRowUi(
+                                name = "octocat-new-thing",
+                                repoSlug = "octocat/new-thing",
+                                status = CacEnvironmentReviewStatusUi.Draft,
+                            ),
+                            WorkbenchEnvironmentRowUi(name = "default"),
+                        ),
+                    selectedEnvironment = "octocat-new-thing",
+                    project = "octocat/new-thing",
+                    repoPicker =
+                        GitHubRepoPickerUiState.Ready(
+                            listOf("shippopotamuslabs/enclave", "octocat/new-thing"),
+                        ),
+                    justAddedEnvironment = "octocat-new-thing",
+                ),
+            onEnvironmentSelected = {},
             onStartClick = {},
         )
     }
@@ -322,10 +467,9 @@ private fun CacChooserConnectSample() {
                     selectedEnvironment = "enclave",
                     project = "shippopotamuslabs/enclave",
                     repoPicker = GitHubRepoPickerUiState.Disconnected(),
-                    isRepoSectionExpanded = true,
+                    step = CacChooserStepUi.RepoPicker(),
                 ),
             onEnvironmentSelected = {},
-            onProjectChange = {},
             onStartClick = {},
         )
     }

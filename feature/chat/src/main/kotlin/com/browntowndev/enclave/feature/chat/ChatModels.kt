@@ -10,6 +10,7 @@ import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.core.ui.cac.ProviderAuthCardUiState
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackPromptUi
 import com.browntowndev.enclave.domain.model.cac.CacAccess
+import com.browntowndev.enclave.domain.model.cac.CacEnvironmentApprovalSummary
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.feature.chat.stats.ChatStatsSheetUiState
 import com.browntowndev.enclave.feature.chat.stats.ResponseStatsSheetUiState
@@ -466,6 +467,28 @@ data class WorkbenchEnvironmentRowUi(
     val isLocalDraft: Boolean = false,
 )
 
+/** Maps a domain summary to one Setup/chooser environment row (ENC-1130/ENC-1132): presentation fields only. */
+internal fun CacEnvironmentApprovalSummary.toEnvironmentRowUi(): WorkbenchEnvironmentRowUi =
+    when (this) {
+        is CacEnvironmentApprovalSummary.Daemon ->
+            WorkbenchEnvironmentRowUi(
+                name = name,
+                repoSlug = repoSlug,
+                status = status.toReviewStatusUi(),
+                version = version,
+                checkpointRef = checkpointRef,
+                publishError = publishError,
+                isLocalDraft = false,
+            )
+        is CacEnvironmentApprovalSummary.LocalDraft ->
+            WorkbenchEnvironmentRowUi(
+                name = name,
+                repoSlug = repoSlug,
+                status = CacEnvironmentReviewStatusUi.Draft,
+                isLocalDraft = true,
+            )
+    }
+
 /** Whole-sheet chooser search (ENC-1130): blank query passes through; otherwise name/repoSlug contains, ignoreCase. */
 internal fun List<WorkbenchEnvironmentRowUi>.filteredByChooserQuery(query: String): List<WorkbenchEnvironmentRowUi> {
     if (query.isBlank()) return this
@@ -476,6 +499,30 @@ internal fun List<WorkbenchEnvironmentRowUi>.filteredByChooserQuery(query: Strin
     }
 }
 
+/**
+ * Chooser step state (ENC-1130): each step owns its search query and the
+ * picker step owns its bind state, so invalid combinations (binding while
+ * browsing, a picker query on the browse step) are unrepresentable.
+ */
+sealed interface CacChooserStepUi {
+    data class Browse(
+        val searchQuery: String = "",
+    ) : CacChooserStepUi
+
+    data class RepoPicker(
+        val searchQuery: String = "",
+        val binding: BindState = BindState.Idle,
+    ) : CacChooserStepUi {
+        sealed interface BindState {
+            data object Idle : BindState
+
+            data object Binding : BindState
+
+            data object Failed : BindState
+        }
+    }
+}
+
 data class CacSessionChooserUiState(
     val isLoadingEnvironments: Boolean = false,
     val environments: List<WorkbenchEnvironmentRowUi> = emptyList(),
@@ -483,9 +530,25 @@ data class CacSessionChooserUiState(
     val project: String = "",
     val envLoadFailed: Boolean = false,
     val repoPicker: GitHubRepoPickerUiState = GitHubRepoPickerUiState.Hidden,
-    val searchQuery: String = "",
-    val isRepoSectionExpanded: Boolean = false,
-)
+    val step: CacChooserStepUi = CacChooserStepUi.Browse(),
+    val justAddedEnvironment: String? = null,
+) {
+    /**
+     * True when the selected row exists but is not published yet (ENC-1130):
+     * the daemon rejects named-env sessions until PUBLISHED, so starting
+     * stays blocked locally. Published/Unknown/no-row stay unblocked and the
+     * daemon remains the authority (Unknown covers saved fallbacks).
+     */
+    val isStartBlocked: Boolean
+        get() =
+            environments.firstOrNull { it.name == selectedEnvironment }?.status in
+                setOf(
+                    CacEnvironmentReviewStatusUi.Draft,
+                    CacEnvironmentReviewStatusUi.PendingApproval,
+                    CacEnvironmentReviewStatusUi.Approved,
+                    CacEnvironmentReviewStatusUi.Publishing,
+                )
+}
 
 data class CacSessionStartConfirmUi(
     val environment: String,
@@ -503,9 +566,10 @@ data class CacSessionActions(
     val onWorkingDiffClick: () -> Unit = {},
     val onPullRequestClick: () -> Unit = {},
     val onChooserEnvironmentSelected: (String) -> Unit = {},
-    val onChooserProjectChange: (String) -> Unit = {},
     val onChooserSearchQueryChange: (String) -> Unit = {},
-    val onRepoSectionToggled: () -> Unit = {},
+    val onFromGitHubClick: () -> Unit = {},
+    val onRepoPickerBack: () -> Unit = {},
+    val onRepoPickerContinueClick: () -> Unit = {},
     val onManualEnvironmentClick: () -> Unit = {},
     val repoPickerActions: GitHubRepoPickerActions = GitHubRepoPickerActions(),
     val onChooserStartClick: () -> Unit = {},

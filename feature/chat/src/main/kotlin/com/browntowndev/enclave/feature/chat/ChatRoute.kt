@@ -316,9 +316,10 @@ fun ChatRoute(
                         uiState.chatId?.let(onNavigateToPullRequest)
                     },
                     onChooserEnvironmentSelected = viewModel::onCacChooserEnvironmentSelected,
-                    onChooserProjectChange = viewModel::onCacChooserProjectChange,
                     onChooserSearchQueryChange = viewModel::onCacChooserSearchQueryChange,
-                    onRepoSectionToggled = viewModel::onCacRepoSectionToggled,
+                    onFromGitHubClick = viewModel::onCacFromGitHubClick,
+                    onRepoPickerBack = viewModel::onCacRepoPickerBack,
+                    onRepoPickerContinueClick = viewModel::onCacRepoPickerContinueClick,
                     onManualEnvironmentClick = {
                         viewModel.onCacChooserDismiss()
                         viewModel.onCacWorkbenchClick(onNavigateToWorkbench)

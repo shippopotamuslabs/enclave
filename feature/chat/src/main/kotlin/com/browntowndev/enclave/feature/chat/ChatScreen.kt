@@ -264,12 +264,13 @@ fun ChatScreen(
                 CacSessionChooserBottomSheet(
                     chooser = chooser,
                     onEnvironmentSelected = cacSessionActions.onChooserEnvironmentSelected,
-                    onProjectChange = cacSessionActions.onChooserProjectChange,
                     onStartClick = cacSessionActions.onChooserStartClick,
                     onDismiss = cacSessionActions.onChooserDismiss,
                     repoPickerActions = cacSessionActions.repoPickerActions,
                     onSearchQueryChange = cacSessionActions.onChooserSearchQueryChange,
-                    onRepoSectionToggled = cacSessionActions.onRepoSectionToggled,
+                    onFromGitHubClick = cacSessionActions.onFromGitHubClick,
+                    onRepoPickerBack = cacSessionActions.onRepoPickerBack,
+                    onRepoPickerContinueClick = cacSessionActions.onRepoPickerContinueClick,
                     onManualEnvironmentClick = cacSessionActions.onManualEnvironmentClick,
                     onChooserResume = cacSessionActions.onChooserResume,
                 )

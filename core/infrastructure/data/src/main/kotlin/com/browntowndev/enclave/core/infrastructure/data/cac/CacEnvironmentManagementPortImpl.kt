@@ -69,6 +69,26 @@ class CacEnvironmentManagementPortImpl
             }
         }
 
+        override suspend fun createEnvironment(
+            name: String,
+            repoSlug: String,
+        ): CacEnvironmentApprovalSummary {
+            val trimmedName = name.trim()
+            val trimmedRepo = repoSlug.trim()
+            require(isValidEnvironmentName(trimmedName)) { "Invalid environment name" }
+            postCreateEnvironment(trimmedName, trimmedRepo)
+            return refetchOrFallback(trimmedName) {
+                CacEnvironmentApprovalSummary.Daemon(
+                    name = trimmedName,
+                    repoSlug = trimmedRepo,
+                    setupScript = "",
+                    status = CacEnvironmentStatus.DRAFT,
+                    scriptHash = "",
+                    revisionToken = "",
+                )
+            }
+        }
+
         override suspend fun getEnvironmentForApproval(name: String): CacEnvironmentApprovalSummary? {
             val trimmed = name.trim()
             if (!isValidEnvironmentName(trimmed)) return null
@@ -135,21 +155,27 @@ class CacEnvironmentManagementPortImpl
                 throw error
             }
 
+        private suspend fun postCreateEnvironment(
+            name: String,
+            repoSlug: String?,
+        ): DaemonSetupStartedDto {
+            val payload =
+                buildJsonObject {
+                    put("environment", name)
+                    if (repoSlug != null) put("repo", repoSlug)
+                }.toString()
+            val body = dashboardHttp.postJson("/api/environments", payload).unwrapOrThrow(name)
+            return decodeCacPayload<DaemonSetupStartedDto>(body)
+        }
+
         private suspend fun resolveSetupSessionId(
             draft: CacEnvironmentDraft,
             existing: DaemonEnvironmentDto?,
         ): String {
             val liveSessionId = existing?.setupSessionId?.takeIf { existing.setupSessionLive && it.isNotBlank() }
             if (liveSessionId != null) return liveSessionId
-            val payload =
-                buildJsonObject {
-                    put("environment", draft.name)
-                    if (existing == null || existing.repo == draft.repoSlug) {
-                        put("repo", draft.repoSlug)
-                    }
-                }.toString()
-            val body = dashboardHttp.postJson("/api/environments", payload).unwrapOrThrow(draft.name)
-            return decodeCacPayload<DaemonSetupStartedDto>(body).sessionId
+            val repo = draft.repoSlug.takeIf { existing == null || existing.repo == draft.repoSlug }
+            return postCreateEnvironment(draft.name, repo).sessionId
         }
 
         private suspend fun submitScriptAndRequestApproval(

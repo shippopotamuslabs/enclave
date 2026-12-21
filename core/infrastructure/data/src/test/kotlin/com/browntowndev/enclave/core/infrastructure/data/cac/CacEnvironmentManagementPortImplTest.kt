@@ -309,4 +309,45 @@ class CacEnvironmentManagementPortImplTest {
             assertEquals("", summary.scriptHash)
             assertEquals("", summary.revisionToken)
         }
+
+    @Test
+    fun `createEnvironment posts environment and repo then returns refetched summary`() =
+        runTest {
+            server.enqueue(
+                StubResponse(
+                    201,
+                    """{"ok":true,"session_id":"setup-9","environment":"enclave-dev","repo":"shippopotamuslabs/enclave"}""",
+                ),
+            )
+            server.enqueue(StubResponse(200, envJson(status = "draft")))
+
+            val summary = port.createEnvironment("enclave-dev", "shippopotamuslabs/enclave") as CacEnvironmentApprovalSummary.Daemon
+
+            assertEquals(CacEnvironmentStatus.DRAFT, summary.status)
+            assertEquals("shippopotamuslabs/enclave", summary.repoSlug)
+            assertEquals("Bearer fb-id-token", server.requests[0].authorization)
+            val postBody = Json.parseToJsonElement(server.requests[0].body).jsonObject
+            assertEquals("enclave-dev", postBody["environment"]?.jsonPrimitive?.content)
+            assertEquals("shippopotamuslabs/enclave", postBody["repo"]?.jsonPrimitive?.content)
+        }
+
+    @Test
+    fun `createEnvironment falls back to draft summary when refetch fails`() =
+        runTest {
+            server.enqueue(
+                StubResponse(
+                    201,
+                    """{"ok":true,"session_id":"setup-9","environment":"enclave-dev","repo":"shippopotamuslabs/enclave"}""",
+                ),
+            )
+            server.enqueue(StubResponse(500, """{"error":"boom"}"""))
+
+            val summary = port.createEnvironment("enclave-dev", "shippopotamuslabs/enclave") as CacEnvironmentApprovalSummary.Daemon
+
+            assertEquals(CacEnvironmentStatus.DRAFT, summary.status)
+            assertEquals("enclave-dev", summary.name)
+            assertEquals("shippopotamuslabs/enclave", summary.repoSlug)
+            assertEquals("", summary.scriptHash)
+            assertEquals("", summary.revisionToken)
+        }
 }

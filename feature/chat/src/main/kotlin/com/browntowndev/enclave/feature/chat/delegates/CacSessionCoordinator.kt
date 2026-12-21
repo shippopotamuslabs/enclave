@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.cac.BindCacEnvironmentRepoUseCase
 import com.browntowndev.enclave.application.usecase.cac.CacEnvironmentResult
 import com.browntowndev.enclave.application.usecase.cac.GetCacEnvironmentForApprovalUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
@@ -22,12 +23,15 @@ import com.browntowndev.enclave.core.ui.cac.toRepoPickerUiState
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
+import com.browntowndev.enclave.domain.model.cac.deriveEnvironmentName
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.feature.chat.CacAccessUi
+import com.browntowndev.enclave.feature.chat.CacChooserStepUi
 import com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi
+import com.browntowndev.enclave.feature.chat.toEnvironmentRowUi
 import com.browntowndev.enclave.feature.chat.toReviewStatusUi
 import com.browntowndev.enclave.feature.chat.toUi
 import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
@@ -83,6 +87,7 @@ class CacSessionCoordinator
         private val getGitHubConnectionUseCase: GetGitHubConnectionUseCase,
         private val getCacEnvironmentForApprovalUseCase: GetCacEnvironmentForApprovalUseCase,
         private val getGitHubConnectUrlUseCase: GetGitHubConnectUrlUseCase,
+        private val bindCacEnvironmentRepoUseCase: BindCacEnvironmentRepoUseCase,
         private val stopIdleCacSessionsUseCase: StopIdleCacSessionsUseCase,
         private val startCacProgressPollingUseCase: StartCacProgressPollingUseCase,
         private val stopCacProgressPollingUseCase: StopCacProgressPollingUseCase,
@@ -100,6 +105,7 @@ class CacSessionCoordinator
         private var derivation = CacBannerDerivation()
         private var lastBinding: CacChatBinding? = null
         private var startJob: Job? = null
+        private var bindJob: Job? = null
         private var repoLoadJob: Job? = null
         private var pollingChatId: String? = null
         private var coordinatorScope: CoroutineScope? = null
@@ -122,6 +128,10 @@ class CacSessionCoordinator
                     val returningToLive =
                         access == CacAccessUi.Live && _uiState.value.access != CacAccessUi.Live
                     val visibleBanner = lastDerivedBanner.takeIf { access == CacAccessUi.Live }
+                    if (access != CacAccessUi.Live) {
+                        bindJob?.cancel()
+                        bindJob = null
+                    }
                     _uiState.update { state ->
                         state.copy(
                             access = access,
@@ -158,6 +168,8 @@ class CacSessionCoordinator
                     lastDerivedBanner = null
                     startJob?.cancel()
                     startJob = null
+                    bindJob?.cancel()
+                    bindJob = null
                     lastBannerPhase = null
                     _uiState.update {
                         it.copy(
@@ -217,6 +229,8 @@ class CacSessionCoordinator
                             selectedEnvironment = savedEnvironment,
                             project = savedProject,
                             repoPicker = GitHubRepoPickerUiState.Loading,
+                            step = CacChooserStepUi.Browse(),
+                            justAddedEnvironment = null,
                         ),
                 )
             }
@@ -302,29 +316,121 @@ class CacSessionCoordinator
 
         fun onEnvironmentSelected(environment: String) {
             _uiState.update { state ->
-                state.chooser?.let { state.copy(chooser = it.copy(selectedEnvironment = environment)) } ?: state
+                state.chooser?.let {
+                    state.copy(chooser = it.copy(selectedEnvironment = environment, justAddedEnvironment = null))
+                } ?: state
             }
         }
 
-        fun onProjectChange(project: String) {
-            _uiState.update { state ->
-                state.chooser?.let { state.copy(chooser = it.copy(project = project)) } ?: state
+        /** Whole-sheet/picker search text (ENC-1130): UI-only, routed to the current step. */
+        fun onChooserSearchQueryChange(query: String) =
+            updateChooser { chooser ->
+                when (val step = chooser.step) {
+                    is CacChooserStepUi.Browse -> chooser.copy(step = step.copy(searchQuery = query))
+                    is CacChooserStepUi.RepoPicker -> chooser.copy(step = step.copy(searchQuery = query))
+                }
             }
+
+        /** Enters the repo-picker step (ENC-1130); a no-op while GitHub is hidden. */
+        fun onFromGitHubClicked() {
+            if (_uiState.value.chooser?.repoPicker == GitHubRepoPickerUiState.Hidden) return
+            updateChooser { it.toRepoPickerStep() }
         }
 
-        /** Whole-sheet search text (ENC-1130): UI-only, applied by the sheet. */
-        fun onChooserSearchQueryChange(query: String) = updateChooser { it.copy(searchQuery = query) }
+        fun onRepoPickerBack() {
+            bindJob?.cancel()
+            bindJob = null
+            updateChooser { it.toBrowseStep() }
+        }
 
-        /** Reveals or hides the GitHub repo section under the creation options (ENC-1130). */
-        fun onRepoSectionToggled() = updateChooser { it.copy(isRepoSectionExpanded = !it.isRepoSectionExpanded) }
+        /**
+         * Continue from the repo picker (ENC-1130): select the environment
+         * already bound to the picked repo without a bind call, otherwise
+         * create+bind a derived-name environment on the daemon.
+         */
+        fun onRepoPickerContinue(scope: CoroutineScope) {
+            val chooser = _uiState.value.chooser ?: return
+            val repo = chooser.validPickerRepo(isLive = _uiState.value.access == CacAccessUi.Live) ?: return
+            val existing = chooser.environments.firstOrNull { it.repoSlug == repo }
+            if (existing != null) {
+                updateChooser {
+                    it.toBrowseStep().copy(
+                        selectedEnvironment = existing.name,
+                        project = repo,
+                        justAddedEnvironment = null,
+                    )
+                }
+                return
+            }
+            val name = deriveEnvironmentName(repo)
+            bindJob?.cancel()
+            updateChooser { it.withPickerBinding(CacChooserStepUi.RepoPicker.BindState.Binding) }
+            bindJob =
+                scope.launch {
+                    when (val result = bindCacEnvironmentRepoUseCase(name, repo)) {
+                        is CacEnvironmentResult.Success -> {
+                            val row = result.value.toEnvironmentRowUi()
+                            _uiState.update { state ->
+                                val current = state.chooser ?: return@update state
+                                if (!current.isPickerBindingRepo(repo)) {
+                                    state.copy(chooser = current.clearedPickerBinding())
+                                } else {
+                                    val rows =
+                                        if (current.environments.any { it.name == row.name }) {
+                                            current.environments.map { if (it.name == row.name) row else it }
+                                        } else {
+                                            current.environments + row
+                                        }
+                                    state.copy(
+                                        chooser =
+                                            current.toBrowseStep().copy(
+                                                environments = rows,
+                                                selectedEnvironment = row.name,
+                                                project = repo,
+                                                justAddedEnvironment = row.name,
+                                            ),
+                                    )
+                                }
+                            }
+                        }
+                        else -> {
+                            val stillCurrent = _uiState.value.chooser?.isPickerBindingRepo(repo) == true
+                            _uiState.update { state ->
+                                val current = state.chooser ?: return@update state
+                                if (!current.isPickerBindingRepo(repo)) {
+                                    state.copy(chooser = current.clearedPickerBinding())
+                                } else {
+                                    state.copy(
+                                        chooser =
+                                            current.withPickerBinding(
+                                                CacChooserStepUi.RepoPicker.BindState.Failed,
+                                            ),
+                                    )
+                                }
+                            }
+                            if (stillCurrent && result is CacEnvironmentResult.RemoteFailure) {
+                                errorHandler.handleExpected(
+                                    operationName = ChatOperationNames.CAC_ENVIRONMENT_BIND,
+                                    userMessage = cacRemoteExceptionCopy(result.error),
+                                    cause = result.error,
+                                    devMessage = "Failed to bind CAC environment repo",
+                                )
+                            }
+                        }
+                    }
+                }
+        }
 
         fun dismissChooser() {
             repoLoadJob?.cancel()
+            bindJob?.cancel()
+            bindJob = null
             _uiState.update { it.copy(chooser = null) }
         }
 
         fun requestStart() {
             val chooser = _uiState.value.chooser ?: return
+            if (chooser.isStartBlocked) return
             if (chooser.selectedEnvironment.isBlank()) return
             if (!repoPickerAllowsSubmit(chooser.repoPicker, chooser.project)) return
             if (_uiState.value.access != CacAccessUi.Live) return
@@ -340,12 +446,9 @@ class CacSessionCoordinator
             }
         }
 
-        fun dismissStartConfirm() {
-            _uiState.update { it.copy(pendingStartConfirm = null) }
-        }
-
-        fun dismissPaywall() {
-            _uiState.update { it.copy(pendingPaywall = false) }
+        /** Dismisses the transient start-confirm and paywall sheets (mutually exclusive). */
+        fun dismissPendingSheets() {
+            _uiState.update { it.copy(pendingStartConfirm = null, pendingPaywall = false) }
         }
 
         fun onCacAccessClick(onLive: () -> Unit) {
@@ -551,6 +654,34 @@ private fun isChooserBlocked(
 
 private fun savedEnvironmentRows(savedEnvironment: String): List<WorkbenchEnvironmentRowUi> =
     listOfNotNull(savedEnvironment.takeIf { it.isNotBlank() }?.let { WorkbenchEnvironmentRowUi(name = it) })
+
+/** The picked repo when Continue may proceed, else null (ENC-1130). */
+private fun CacSessionChooserUiState.validPickerRepo(isLive: Boolean): String? {
+    val pickerStep = step as? CacChooserStepUi.RepoPicker ?: return null
+    if (project.isBlank() || pickerStep.binding == CacChooserStepUi.RepoPicker.BindState.Binding || !isLive) return null
+    val picker = repoPicker as? GitHubRepoPickerUiState.Ready ?: return null
+    return project.takeIf { it in picker.repositories }
+}
+
+/** Step transitions (ENC-1130): the next step is constructed in one place. */
+private fun CacSessionChooserUiState.toBrowseStep(): CacSessionChooserUiState =
+    copy(step = CacChooserStepUi.Browse())
+
+private fun CacSessionChooserUiState.toRepoPickerStep(): CacSessionChooserUiState =
+    copy(step = CacChooserStepUi.RepoPicker())
+
+private fun CacSessionChooserUiState.withPickerBinding(binding: CacChooserStepUi.RepoPicker.BindState): CacSessionChooserUiState {
+    val pickerStep = step as? CacChooserStepUi.RepoPicker ?: return this
+    return copy(step = pickerStep.copy(binding = binding))
+}
+
+/** True while the picker step is still showing [repo] captured at bind launch. */
+private fun CacSessionChooserUiState.isPickerBindingRepo(repo: String): Boolean =
+    step is CacChooserStepUi.RepoPicker && project == repo
+
+/** Clears a stale bind state via the fresh state (ENC-1130): picker returns to Idle. */
+private fun CacSessionChooserUiState.clearedPickerBinding(): CacSessionChooserUiState =
+    withPickerBinding(CacChooserStepUi.RepoPicker.BindState.Idle)
 
 private fun CacEnvironmentInfo.toRowUi() =
     WorkbenchEnvironmentRowUi(
