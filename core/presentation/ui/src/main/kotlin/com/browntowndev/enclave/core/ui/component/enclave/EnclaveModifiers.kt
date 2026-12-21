@@ -165,21 +165,20 @@ private class OutlineCache {
         cachedOutline = null
     }
 
-    fun outline(
-        node: ObserverModifierNode,
+    fun <T> outline(
+        node: T,
         density: Density,
         shape: Shape,
         size: Size,
         layoutDirection: LayoutDirection,
         extraReads: () -> Unit = {},
-    ): Outline {
+    ): Outline where T : Modifier.Node, T : ObserverModifierNode {
         val cached = cachedOutline
-        if (
-            cached != null &&
-                cachedShape == shape &&
-                cachedSize == size &&
-                cachedLayoutDirection == layoutDirection
-        ) {
+        val shapeMatches = cachedShape == shape
+        val sizeMatches = cachedSize == size
+        val layoutDirectionMatches = cachedLayoutDirection == layoutDirection
+        val isCacheValid = shapeMatches && sizeMatches && layoutDirectionMatches
+        if (cached != null && isCacheValid) {
             return cached
         }
         node.observeReads {
@@ -330,9 +329,9 @@ private fun resolveSurfaceBorder(
  * are the only nullable inputs, and each means exactly one thing —
  * resolve from the active spec in the draw phase (same values the
  * former composable defaults read). Identical draw order/primitives
- * to the former modifier chain: shadow path, shaped fill, border,
- * content — the border paints under the content, as the former
- * `background(...).enclaveBorder(...)` chain did (review F5). The
+ * to the former modifier chain: shadow path, shaped fill, content,
+ * border last — the border paints over content edges, matching the
+ * shipped output pinned by the screenshot goldens (review F5). The
  * border replicates foundation 1.13.1 `BorderLogic` for a solid color
  * in [EnclaveBorderRenderer] (a delegating node cannot chain multiple
  * draw delegates safely).
@@ -630,8 +629,10 @@ private class EnclaveSurfaceNode(
                 // theme and shape reads together (review F7).
                 this@EnclaveSurfaceNode.currentValueOf(LocalEnclaveTheme)
             }
-        // Former chain order (review F5): shadow, shaped fill, border,
-        // then content — the border paints under the content.
+        // Draw order: shadow, shaped fill, content, border last — the
+        // border paints over content edges, matching the shipped output
+        // (screenshot goldens). Painting it under content changed pixels
+        // at overlap spots (review F5 reverted on that evidence).
         if (withShadow && spec.elevations.useHardShadow) {
             val shadowPath = obtainShadowPath(outline)
             val offsetPx = (shadowOffset ?: spec.elevations.buttonShadowOffset).toPx()
@@ -652,15 +653,17 @@ private class EnclaveSurfaceNode(
                 outlined = outlined,
                 borderColor = borderColor,
             )
-        if (border != null) {
-            borderRenderer.drawBorder(
-                outline = outline,
-                width = border.width,
-                color = border.color,
-                graphicsContext = { this@EnclaveSurfaceNode.requireGraphicsContext() },
-            )
-        }
         drawContent()
+        if (border != null) {
+            with(borderRenderer) {
+                drawBorder(
+                    outline = outline,
+                    width = border.width,
+                    color = border.color,
+                    graphicsContext = { this@EnclaveSurfaceNode.requireGraphicsContext() },
+                )
+            }
+        }
     }
 
     override fun SemanticsPropertyReceiver.applySemantics() {
