@@ -3,29 +3,26 @@ package com.browntowndev.enclave.feature.chat.components.messagelist
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Dp
@@ -184,8 +181,12 @@ private fun MessageListContent(
         val density = LocalDensity.current
         val targetMinHeightPx = with(density) { activeInteractionMinHeight.toPx() }
         val itemSpacingPx = with(density) { itemSpacing.toPx() }
+        // Heights live only in the Layout phase (ENC-1096): items record their
+        // measured height into this plain (non-snapshot) tracker from a layout
+        // pass, and the bottom spacer reads the tracker from its own layout
+        // pass. No snapshot state is written during layout or read in
+        // Composition, so streaming height changes never recompose this scope.
         val heightTracker = remember(chatId) { MessageListHeightTracker() }
-        var heightLayoutGeneration by remember(chatId) { mutableIntStateOf(0) }
 
         val activeTurnMessageHeightKeys =
             if (latestUserMessageIndex != -1) {
@@ -195,40 +196,6 @@ private fun MessageListContent(
             } else {
                 emptyList()
             }
-        val activeTurnContentHeightPx =
-            remember(
-                heightLayoutGeneration,
-                latestUserMessageIndex,
-                messages.size,
-                targetMinHeightPx,
-                itemSpacingPx,
-            ) {
-                messageListActiveTurnContentHeightPx(
-                    itemHeightsPx = activeTurnMessageHeightKeys.map { key -> heightTracker.get(key) ?: 0 },
-                    itemSpacingPx = itemSpacingPx,
-                )
-            }
-        val bottomSpacerHeightPx =
-            remember(
-                heightLayoutGeneration,
-                latestUserMessageIndex,
-                activeTurnContentHeightPx,
-                targetMinHeightPx,
-                itemSpacingPx,
-            ) {
-                if (latestUserMessageIndex != -1) {
-                    messageListBottomSpacerHeightPx(
-                        targetMinHeightPx = targetMinHeightPx,
-                        activeTurnContentHeightPx = activeTurnContentHeightPx,
-                        bottomSpacerSpacingPx = itemSpacingPx,
-                    )
-                } else {
-                    0
-                }
-            }
-        val bottomSpacerHeight = with(density) { bottomSpacerHeightPx.toDp() }
-
-        val hasBottomSpacer = bottomSpacerHeightPx > 0
         val fabScrollTargetIndex =
             if (messages.isNotEmpty()) {
                 messageListScrollTargetLazyIndex(
@@ -279,37 +246,48 @@ private fun MessageListContent(
                 val heightKey = message.messageListHeightKey()
                 val heightModifier =
                     remember(heightKey) {
-                        Modifier.onSizeChanged { size ->
-                            if (heightTracker.onSizeChanged(heightKey, size.height)) {
-                                heightLayoutGeneration++
+                        Modifier.layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            heightTracker.onSizeChanged(heightKey, placeable.height)
+                            layout(placeable.width, placeable.height) {
+                                placeable.placeRelative(0, 0)
                             }
                         }
                     }
-                MessageListItem(
-                    message = message,
-                    activeToolCallBanner =
-                        resolveActiveToolCallBanner(
-                            message = message,
-                            activeIndicatorMessageId = activeIndicatorMessageId,
-                            activeToolCallBanner = activeToolCallBanner,
-                        ),
-                    hasTtsProviderAssigned = hasTtsProviderAssigned,
-                    isPlayingTts = isPlayingTts,
-                    isLoadingTts = isLoadingTts,
-                    isPausedTts = isPausedTts,
-                    chatMode = chatMode,
-                    callbacks = callbacks,
-                    isPreview = isPreview,
-                    modifier = heightModifier,
-                )
-            }
-
-            if (hasBottomSpacer) {
-                item(
-                    key = "bottom_spacer",
-                    contentType = "bottom_spacer",
-                ) {
-                    Spacer(modifier = Modifier.height(bottomSpacerHeight))
+                val itemContent: @Composable () -> Unit = {
+                    MessageListItem(
+                        message = message,
+                        activeToolCallBanner =
+                            resolveActiveToolCallBanner(
+                                message = message,
+                                activeIndicatorMessageId = activeIndicatorMessageId,
+                                activeToolCallBanner = activeToolCallBanner,
+                            ),
+                        hasTtsProviderAssigned = hasTtsProviderAssigned,
+                        isPlayingTts = isPlayingTts,
+                        isLoadingTts = isLoadingTts,
+                        isPausedTts = isPausedTts,
+                        chatMode = chatMode,
+                        callbacks = callbacks,
+                        isPreview = isPreview,
+                        modifier = heightModifier,
+                    )
+                }
+                if (index == messages.lastIndex && latestUserMessageIndex != -1) {
+                    // The spacer rides inside the last item so its height can
+                    // resolve in the Layout phase without the lazy arrangement
+                    // adding item spacing in front of a zero-height spacer.
+                    Column {
+                        itemContent()
+                        MessageListBottomSpacer(
+                            heightTracker = heightTracker,
+                            activeTurnMessageHeightKeys = activeTurnMessageHeightKeys,
+                            targetMinHeightPx = targetMinHeightPx,
+                            itemSpacingPx = itemSpacingPx,
+                        )
+                    }
+                } else {
+                    itemContent()
                 }
             }
         }
@@ -329,6 +307,50 @@ private fun MessageListContent(
                     .padding(end = 12.dp, bottom = 12.dp),
         )
     }
+}
+
+/**
+ * Bottom spacer that keeps the active turn at the active-interaction minimum
+ * height. Its height is resolved inside its own layout pass from the heights
+ * the active-turn items recorded in [heightTracker] during their layout
+ * passes, so no Composition-phase state is involved (ENC-1096). The element
+ * height includes the item spacing that the lazy arrangement previously added
+ * in front of the standalone spacer item; it collapses to zero when the
+ * active turn already meets the minimum height.
+ */
+@Composable
+private fun MessageListBottomSpacer(
+    heightTracker: MessageListHeightTracker,
+    activeTurnMessageHeightKeys: List<String>,
+    targetMinHeightPx: Float,
+    itemSpacingPx: Float,
+) {
+    Spacer(
+        modifier =
+            Modifier.layout { measurable, constraints ->
+                val activeTurnContentHeightPx =
+                    messageListActiveTurnContentHeightPx(
+                        itemHeightsPx = activeTurnMessageHeightKeys.map { key -> heightTracker.get(key) ?: 0 },
+                        itemSpacingPx = itemSpacingPx,
+                    )
+                val elementHeightPx =
+                    messageListBottomSpacerElementHeightPx(
+                        targetMinHeightPx = targetMinHeightPx,
+                        activeTurnContentHeightPx = activeTurnContentHeightPx,
+                        itemSpacingPx = itemSpacingPx,
+                    )
+                val placeable =
+                    measurable.measure(
+                        constraints.copy(
+                            minHeight = elementHeightPx,
+                            maxHeight = elementHeightPx,
+                        ),
+                    )
+                layout(placeable.width, elementHeightPx) {
+                    placeable.placeRelative(0, 0)
+                }
+            },
+    )
 }
 
 private fun ChatMessage.messageListHeightKey(): String = "$chatId:$id"

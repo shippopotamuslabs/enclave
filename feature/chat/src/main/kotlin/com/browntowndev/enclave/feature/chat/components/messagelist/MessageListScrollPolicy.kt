@@ -64,6 +64,29 @@ internal fun messageListBottomSpacerHeightPx(
     return maxOf(0f, remaining).roundToInt()
 }
 
+/**
+ * Height of the bottom-spacer element that rides inside the last lazy item
+ * (ENC-1096). When a spacer is needed, the element also carries the item
+ * spacing the lazy arrangement previously inserted before the standalone
+ * spacer item, so the total trailing geometry is unchanged. When no spacer
+ * is needed the element collapses to zero instead of leaving a stray
+ * spacing gap behind the last message.
+ */
+internal fun messageListBottomSpacerElementHeightPx(
+    targetMinHeightPx: Float,
+    activeTurnContentHeightPx: Int,
+    itemSpacingPx: Float,
+): Int {
+    val spacerHeightPx =
+        messageListBottomSpacerHeightPx(
+            targetMinHeightPx = targetMinHeightPx,
+            activeTurnContentHeightPx = activeTurnContentHeightPx,
+            bottomSpacerSpacingPx = itemSpacingPx,
+        )
+    if (spacerHeightPx <= 0) return 0
+    return spacerHeightPx + itemSpacingPx.coerceAtLeast(0f).roundToInt()
+}
+
 internal fun resolveMessageListProgrammaticScrollAction(
     initialScrollDone: Boolean,
     messagesNotEmpty: Boolean,
