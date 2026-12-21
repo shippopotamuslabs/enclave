@@ -18,6 +18,14 @@ class NativeToolResultFormatterTest {
     }
 
     @Test
+    fun `toolOutboundBlockedResultJson builds the outbound-blocked payload`() {
+        assertEquals(
+            """{"error":"outbound_tool_blocked","reason":"User declined outbound network request after private vault access."}""",
+            NativeToolResultFormatter.toolOutboundBlockedResultJson(),
+        )
+    }
+
+    @Test
     fun `toolErrorResultJson builds error payloads with fallback message`() {
         assertEquals(
             """{"error":"boom"}""",

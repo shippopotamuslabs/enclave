@@ -21,6 +21,7 @@ import com.browntowndev.enclave.application.usecase.inference.ExecuteToolCallUse
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.application.usecase.inference.ObserveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.application.usecase.inference.ObserveToolExecutionEventsUseCase
+import com.browntowndev.enclave.application.usecase.inference.ParseAppendBlocksArtifactIdUseCase
 import com.browntowndev.enclave.application.usecase.inference.ParseWebSearchResultUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResolveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.application.usecase.media.CaptureRealtimeAudioUseCase
@@ -271,6 +272,7 @@ object ChatViewModelTestSupport {
                 loggingPort = loggingPort,
                 activeChatTurnSnapshotUseCase = ActiveChatTurnSnapshotUseCase(activeChatTurnSnapshotPort),
                 parseWebSearchResultUseCase = ParseWebSearchResultUseCase(),
+                parseAppendBlocksArtifactIdUseCase = ParseAppendBlocksArtifactIdUseCase(),
                 clock = SystemClock(),
             )
         val artifactExportCoordinator =

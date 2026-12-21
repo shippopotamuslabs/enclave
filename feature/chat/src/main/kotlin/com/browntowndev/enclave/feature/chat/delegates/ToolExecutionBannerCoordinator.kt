@@ -11,8 +11,8 @@ import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.application.usecase.inference.ObserveToolExecutionEventsUseCase
+import com.browntowndev.enclave.application.usecase.inference.ParseAppendBlocksArtifactIdUseCase
 import com.browntowndev.enclave.application.usecase.inference.ParseWebSearchResultUseCase
-import com.browntowndev.enclave.domain.util.AppendBlocksToolResultParser
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.malformedReasonOrNull
 import com.browntowndev.enclave.domain.util.parsedOrNull
@@ -39,6 +39,7 @@ class ToolExecutionBannerCoordinator
         private val loggingPort: LoggingPort,
         private val activeChatTurnSnapshotUseCase: ActiveChatTurnSnapshotUseCase,
         private val parseWebSearchResultUseCase: ParseWebSearchResultUseCase,
+        private val parseAppendBlocksArtifactIdUseCase: ParseAppendBlocksArtifactIdUseCase,
         private val clock: Clock,
     ) {
         private val _activeToolCallBanner = MutableStateFlow<ToolCallBannerUi?>(null)
@@ -246,7 +247,7 @@ class ToolExecutionBannerCoordinator
         }
 
         private fun parseArtifactIdFromResult(resultJson: String?): String? =
-            AppendBlocksToolResultParser.artifactIdFromResultJson(resultJson)
+            parseAppendBlocksArtifactIdUseCase.execute(resultJson)
 
         private companion object {
             private const val TAG = "ToolExecutionBannerCoordinator"

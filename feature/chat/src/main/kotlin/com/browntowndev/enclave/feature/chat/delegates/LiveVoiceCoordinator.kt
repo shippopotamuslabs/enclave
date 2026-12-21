@@ -604,7 +604,11 @@ class LiveVoiceCoordinator
                                 val approved = requestOutboundToolConfirmationUseCase(chatId, event.name)
                                 if (!approved) {
                                     loggingPort.warning(TAG, "Blocked tainted Live Voice outbound tool=${event.name}")
-                                    liveVoiceSessionController.sendToolResult(event.callId, event.name, OUTBOUND_TOOL_BLOCKED_JSON)
+                                    liveVoiceSessionController.sendToolResult(
+                                        event.callId,
+                                        event.name,
+                                        NativeToolResultFormatter.toolOutboundBlockedResultJson(),
+                                    )
                                     return@launch
                                 }
                             }
@@ -839,8 +843,6 @@ class LiveVoiceCoordinator
             private const val TAG = "LiveVoiceCoordinator"
             private val ALLOWED_LIVE_VOICE_TOOLS: Set<String> =
                 LiveVoiceToolset.tools.map { it.name }.toSet()
-            private const val OUTBOUND_TOOL_BLOCKED_JSON =
-                """{"error":"outbound_tool_blocked","reason":"User declined outbound network request after private vault access."}"""
             private const val CAPTURE_SAMPLE_RATE_OPENAI_HZ = 24_000
             private const val CAPTURE_SAMPLE_RATE_GOOGLE_HZ = 16_000
             private const val LISTENING_MIC_UPLOAD_GAIN = 1.75f

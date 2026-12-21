@@ -164,6 +164,13 @@ object NativeToolResultFormatter {
             put("error", message ?: "tool execution failed")
         }.toString()
 
+    /** Tool-result payload when the user declines a tainted outbound live-voice tool call (ENC-788). */
+    fun toolOutboundBlockedResultJson(): String =
+        buildJsonObject {
+            put("error", "outbound_tool_blocked")
+            put("reason", "User declined outbound network request after private vault access.")
+        }.toString()
+
     /**
      * Parses URLs from model output, handling both comma-separated strings and JSON-like arrays.
      */
