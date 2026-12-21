@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
@@ -22,13 +21,9 @@ fun ZaiEndpointSelectionField(
     asset: ApiModelAssetUi,
     onAssetChange: (ApiModelAssetUi) -> Unit,
 ) {
+    // Stored URLs arrive already migrated by ApiModelAssetUiMapper (ENC-788);
+    // this field only derives the selected preset for display.
     val endpoint = ZaiEndpoint.resolveEndpoint(asset.baseUrl)
-
-    LaunchedEffect(asset.baseUrl) {
-        if (ZaiEndpoint.storedUrlNeedsMigration(asset.baseUrl)) {
-            onAssetChange(asset.copy(baseUrl = endpoint.baseUrl))
-        }
-    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(

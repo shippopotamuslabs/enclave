@@ -110,6 +110,10 @@ enum class ZaiEndpoint(
             val trimmed = baseUrl?.trim()?.trimEnd('/') ?: return false
             return trimmed != PUBLIC.baseUrl && trimmed != CODING.baseUrl
         }
+
+        /** The stored URL after migration: the resolved preset URL when migration is needed, else the input. */
+        fun migrateStoredUrl(baseUrl: String?): String? =
+            if (storedUrlNeedsMigration(baseUrl)) resolveEndpoint(baseUrl).baseUrl else baseUrl
     }
 }
 
@@ -130,5 +134,31 @@ enum class DeepSeekEndpoint(
             val trimmed = baseUrl?.trim()?.trimEnd('/') ?: return false
             return trimmed != OFFICIAL.baseUrl
         }
+
+        /** The stored URL after migration: the official URL when migration is needed, else the input. */
+        fun migrateStoredUrl(baseUrl: String?): String? =
+            if (storedUrlNeedsMigration(baseUrl)) resolveEndpoint(baseUrl).baseUrl else baseUrl
     }
+}
+
+/**
+ * Stored base-URL migration for providers with a closed set of supported
+ * endpoints (ENC-788). Pure domain policy: given a provider and its stored
+ * base URL, returns the URL that should replace it, or the input unchanged
+ * when no migration is needed. A null input stays null so the caller's
+ * provider default still applies.
+ *
+ * Applied when a stored asset is mapped for presentation (see
+ * `ApiModelAssetUiMapper`); composables never migrate URLs themselves.
+ */
+object StoredProviderBaseUrlMigration {
+    fun migrate(
+        provider: ApiProvider,
+        baseUrl: String?,
+    ): String? =
+        when (provider) {
+            ApiProvider.ZAI -> ZaiEndpoint.migrateStoredUrl(baseUrl)
+            ApiProvider.DEEPSEEK -> DeepSeekEndpoint.migrateStoredUrl(baseUrl)
+            else -> baseUrl
+        }
 }

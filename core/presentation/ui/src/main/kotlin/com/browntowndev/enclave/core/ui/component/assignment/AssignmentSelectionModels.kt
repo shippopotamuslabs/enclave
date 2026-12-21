@@ -45,6 +45,16 @@ data class MediaProviderAssetUi(
     val useAsDefault: Boolean = false,
 )
 
+/**
+ * Presentation form of a stored API-model asset.
+ *
+ * Invariant (ENC-788): [baseUrl] is already migrated for providers with a
+ * closed set of supported endpoints (Z.ai, DeepSeek) — legacy stored URLs
+ * never reach this type. Stored assets must therefore be produced by
+ * `ApiModelAssetUiMapper`, which applies `StoredProviderBaseUrlMigration`;
+ * direct constructions are reserved for fresh drafts whose [baseUrl] is a
+ * provider default or a supported preset URL.
+ */
 @Immutable
 data class ApiModelAssetUi(
     val credentialsId: String,
@@ -53,7 +63,17 @@ data class ApiModelAssetUi(
     val baseUrl: String?,
     val credentialAlias: String,
     val configurations: List<ApiModelConfigUi>,
-)
+) {
+    init {
+        // Enforcement of the invariant above (ENC-788): construction or copy
+        // with an unmigrated closed-set URL fails fast instead of silently
+        // displaying one URL while saving another.
+        require(baseUrl == migratedBaseUrlFor(provider, baseUrl)) {
+            "ApiModelAssetUi baseUrl must already be migrated for closed-set providers; " +
+                "build stored assets via ApiModelAssetUiMapper"
+        }
+    }
+}
 
 @Immutable
 data class ReusableApiCredentialUi(

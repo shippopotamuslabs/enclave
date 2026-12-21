@@ -8,8 +8,6 @@ import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDropdownField
-import com.browntowndev.enclave.domain.model.inference.DeepSeekEndpoint
-import com.browntowndev.enclave.domain.model.inference.ZaiEndpoint
 
 /**
  * Base-URL outcome of a provider switch: DeepSeek/Z.ai force their official endpoints;
@@ -23,8 +21,11 @@ fun nextBaseUrlForProviderSwitch(
     newProvider: ApiProviderUi,
 ): String? =
     when {
-        newProvider == ApiProviderUi.DEEPSEEK -> DeepSeekEndpoint.OFFICIAL.baseUrl
-        newProvider == ApiProviderUi.ZAI -> ZaiEndpoint.PUBLIC.baseUrl
+        // Closed-set providers force their endpoint on switch; the URL comes
+        // from the provider policy (ApiProvider.defaultBaseUrl), not a
+        // presentation-side endpoint constant.
+        newProvider == ApiProviderUi.DEEPSEEK || newProvider == ApiProviderUi.ZAI ->
+            newProvider.defaultBaseUrl
         previousProvider == ApiProviderUi.ZAI -> newProvider.defaultBaseUrl
         currentBaseUrl.isNullOrBlank() || currentBaseUrl == previousProvider.defaultBaseUrl ->
             newProvider.defaultBaseUrl

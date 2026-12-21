@@ -25,6 +25,7 @@ import com.browntowndev.enclave.domain.model.inference.ApiModelParameterSupport
 import com.browntowndev.enclave.domain.model.inference.ApiReasoningControlStyle
 import com.browntowndev.enclave.domain.model.inference.ApiReasoningPolicy
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
+import com.browntowndev.enclave.domain.model.inference.StoredProviderBaseUrlMigration
 
 private object LocalModelAssetConstants {
     val dashGgufRegex = Regex("-GGUF$", RegexOption.IGNORE_CASE)
@@ -35,6 +36,16 @@ private object LocalModelAssetConstants {
     val dotTxtRegex = Regex("\\.txt$", RegexOption.IGNORE_CASE)
 }
 
+/**
+ * The presentation-side entry to the domain stored-URL migration policy
+ * (ENC-788): returns [baseUrl] unchanged unless [provider] is a closed-set
+ * provider whose stored URL needs migration.
+ */
+internal fun migratedBaseUrlFor(
+    provider: ApiProviderUi,
+    baseUrl: String?,
+): String? = StoredProviderBaseUrlMigration.migrate(provider.toDomain(), baseUrl)
+
 class ApiModelAssetUiMapper
     @Inject
     constructor() {
@@ -43,7 +54,15 @@ class ApiModelAssetUiMapper
                 credentialsId = asset.credentials.id.value,
                 displayName = asset.credentials.displayName,
                 provider = asset.credentials.provider.toAssignmentUi(),
-                baseUrl = asset.credentials.baseUrl ?: asset.credentials.provider.defaultBaseUrl(),
+                // Stored-URL migration lives here, in the mapping layer (ENC-788):
+                // legacy provider URLs are migrated before any composable sees
+                // them, and the provider default applies only when no stored
+                // URL survives migration.
+                baseUrl =
+                    StoredProviderBaseUrlMigration.migrate(
+                        provider = asset.credentials.provider,
+                        baseUrl = asset.credentials.baseUrl,
+                    ) ?: asset.credentials.provider.defaultBaseUrl(),
                 credentialAlias = asset.credentials.credentialAlias,
                 configurations = asset.configurations.map(::mapConfig),
             )
