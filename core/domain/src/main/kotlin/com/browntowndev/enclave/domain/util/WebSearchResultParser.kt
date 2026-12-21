@@ -13,7 +13,6 @@ import kotlinx.serialization.json.jsonPrimitive
 object WebSearchResultParser {
     private val json = Json { ignoreUnknownKeys = true }
 
-
     /**
      * Parses the JSON result from a web search tool into a list of [WebSearchSource] objects.
      *
@@ -25,82 +24,83 @@ object WebSearchResultParser {
         resultJson: String,
     ): ParseOutcome<List<WebSearchSource>> {
         if (resultJson.isBlank()) return ParseOutcome.NotThisFormat
-        val sources = mutableListOf<WebSearchSource>()
         return try {
-            val jsonElement = json.parseToJsonElement(resultJson)
-
-            when (jsonElement) {
-                is JsonArray -> {
-                    // Handle X search result (JsonArray of posts)
-                    jsonElement.forEach { post ->
-                        val postObj = post.jsonObject
-                        val content =
-                            postObj["text"]?.jsonPrimitive?.content
-                                ?: postObj["content"]?.jsonPrimitive?.content
-                        val url = postObj["url"]?.jsonPrimitive?.content
-                        val title =
-                            postObj["user_name"]?.jsonPrimitive?.content
-                                ?: postObj["username"]?.jsonPrimitive?.content
-                                ?: "X Post"
-
-                        if (!content.isNullOrBlank() && !url.isNullOrBlank()) {
-                            sources.add(
-                                WebSearchSource(
-                                    messageId = messageId,
-                                    title = title,
-                                    url = url,
-                                    content = content,
-                                    score = postObj["impact_score"]?.jsonPrimitive?.double ?: 1.0,
-                                ),
-                            )
-                        }
-                    }
-                    ParseOutcome.Parsed(sources)
-                }
-
-                is JsonObject -> {
-                    // Handle standard web search format (Tavily/Exa/Google) or X thread response.
-                    // Some formats carry results in "results" or "data".
-                    val results = jsonElement["results"]?.jsonArray ?: jsonElement["data"]?.jsonArray
-                    if (results == null) {
-                        ParseOutcome.NotThisFormat
-                    } else {
-                        results.forEach { itemElement ->
-                            val item = itemElement.jsonObject
-                            val content =
-                                item["text"]?.jsonPrimitive?.content
-                                    ?: item["content"]?.jsonPrimitive?.content
-                            val url = item["url"]?.jsonPrimitive?.content
-                            val title =
-                                item["user_name"]?.jsonPrimitive?.content
-                                    ?: item["username"]?.jsonPrimitive?.content
-                                    ?: item["title"]?.jsonPrimitive?.content
-                                    ?: "Source"
-                            val score =
-                                item["impact_score"]?.jsonPrimitive?.double
-                                    ?: item["score"]?.jsonPrimitive?.double
-                                    ?: 0.0
-
-                            if (!url.isNullOrBlank() && !content.isNullOrBlank()) {
-                                sources.add(
-                                    WebSearchSource(
-                                        messageId = messageId,
-                                        title = title,
-                                        url = url,
-                                        content = content,
-                                        score = score,
-                                    ),
-                                )
-                            }
-                        }
-                        ParseOutcome.Parsed(sources)
-                    }
-                }
-
+            when (val jsonElement = json.parseToJsonElement(resultJson)) {
+                // Handle X search result (JsonArray of posts)
+                is JsonArray -> ParseOutcome.Parsed(parsePostArray(messageId, jsonElement))
+                // Handle standard web search format (Tavily/Exa/Google) or X thread response.
+                is JsonObject -> parseResultsObject(messageId, jsonElement)
                 else -> ParseOutcome.NotThisFormat
             }
         } catch (_: Exception) {
             ParseOutcome.Malformed("invalid search result payload")
         }
     }
+
+    private fun parsePostArray(
+        messageId: MessageId,
+        posts: JsonArray,
+    ): List<WebSearchSource> = posts.mapNotNull { post -> postToSource(messageId, post.jsonObject) }
+
+    private fun postToSource(
+        messageId: MessageId,
+        postObj: JsonObject,
+    ): WebSearchSource? {
+        val content = postObj.contentText()
+        val url = postObj.stringField("url")
+        val title =
+            postObj.stringField("user_name")
+                ?: postObj.stringField("username")
+                ?: "X Post"
+        if (content.isNullOrBlank() || url.isNullOrBlank()) return null
+        return WebSearchSource(
+            messageId = messageId,
+            title = title,
+            url = url,
+            content = content,
+            score = postObj.doubleField("impact_score") ?: 1.0,
+        )
+    }
+
+    private fun parseResultsObject(
+        messageId: MessageId,
+        root: JsonObject,
+    ): ParseOutcome<List<WebSearchSource>> {
+        // Some formats carry results in "results" or "data".
+        val results = root["results"]?.jsonArray ?: root["data"]?.jsonArray ?: return ParseOutcome.NotThisFormat
+        return ParseOutcome.Parsed(
+            results.mapNotNull { itemElement -> resultToSource(messageId, itemElement.jsonObject) },
+        )
+    }
+
+    private fun resultToSource(
+        messageId: MessageId,
+        item: JsonObject,
+    ): WebSearchSource? {
+        val content = item.contentText()
+        val url = item.stringField("url")
+        val title =
+            item.stringField("user_name")
+                ?: item.stringField("username")
+                ?: item.stringField("title")
+                ?: "Source"
+        val score =
+            item.doubleField("impact_score")
+                ?: item.doubleField("score")
+                ?: 0.0
+        if (url.isNullOrBlank() || content.isNullOrBlank()) return null
+        return WebSearchSource(
+            messageId = messageId,
+            title = title,
+            url = url,
+            content = content,
+            score = score,
+        )
+    }
+
+    private fun JsonObject.stringField(name: String): String? = this[name]?.jsonPrimitive?.content
+
+    private fun JsonObject.doubleField(name: String): Double? = this[name]?.jsonPrimitive?.double
+
+    private fun JsonObject.contentText(): String? = stringField("text") ?: stringField("content")
 }
