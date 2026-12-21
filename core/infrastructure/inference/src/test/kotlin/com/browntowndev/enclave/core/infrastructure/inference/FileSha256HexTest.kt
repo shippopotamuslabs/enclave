@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.application.util
+package com.browntowndev.enclave.core.infrastructure.inference
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test

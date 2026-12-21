@@ -2,11 +2,11 @@ package com.browntowndev.enclave.core.infrastructure.inference.titlegen
 
 import ai.onnxruntime.OrtEnvironment
 import android.content.Context
+import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
+import com.browntowndev.enclave.core.infrastructure.inference.sha256Hex
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.ModelConfig
-import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
-import com.browntowndev.enclave.application.util.sha256Hex
 import com.browntowndev.enclave.domain.util.ChatTitleSanitizer
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import java.io.File

@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
 import com.browntowndev.enclave.application.port.download.HashingPort
-import com.browntowndev.enclave.application.util.sha256Hex
 import java.io.File
 import java.security.MessageDigest
 import java.util.Base64

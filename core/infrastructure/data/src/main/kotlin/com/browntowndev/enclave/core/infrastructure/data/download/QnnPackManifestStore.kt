@@ -2,7 +2,6 @@ package com.browntowndev.enclave.core.infrastructure.data.download
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
-import com.browntowndev.enclave.application.util.sha256Hex
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
