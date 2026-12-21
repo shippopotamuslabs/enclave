@@ -1,10 +1,8 @@
 package com.browntowndev.enclave.feature.settings
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,12 +19,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -36,8 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.cac.GITHUB_INSTALLATIONS_URL
 import com.browntowndev.enclave.core.ui.cac.openGitHubUrl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconTile
-import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveNavRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
@@ -226,25 +221,12 @@ internal fun ConnectorsScreen(
 
 @Composable
 private fun ConnectorRow(entry: ConnectorEntry, onClick: () -> Unit) {
-    EnclavePanel {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onClick)
-                    .testTag("connector_${entry.id}")
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            EnclaveIconTile(icon = entry.icon, contentDescription = null)
-            Column(modifier = Modifier.weight(1f)) {
-                Text(entry.name, style = EnclaveThemeAccessor.spec.typography.bodyLarge, fontWeight = FontWeight.Bold,
-                    color = EnclaveThemeAccessor.colors.textPrimary)
-                Text(entry.description, style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                    color = EnclaveThemeAccessor.colors.textMuted, maxLines = 2)
-            }
-            EnclaveTextButton(text = entry.actionLabel, onClick = onClick)
-        }
-    }
+    EnclaveNavRow(
+        title = entry.name,
+        subtitle = entry.description,
+        icon = entry.icon,
+        onClick = onClick,
+        modifier = Modifier.testTag("connector_${entry.id}"),
+        trailingContent = { EnclaveTextButton(text = entry.actionLabel, onClick = onClick) },
+    )
 }
