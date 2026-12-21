@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeProvidedInferenceEndpointPort
+import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
@@ -133,6 +135,80 @@ class ProvidedInferenceServiceImplTest {
             assertTrue(body.contains(""""model":"openai/gpt-5""""), body)
             assertTrue(body.contains(""""stream":true"""), body)
             assertTrue(!body.contains("apiKey") && !body.contains("api_key"), body)
+        }
+
+    @Test
+    fun `delta-less terminal length chunk maps to MaxTokens with and without DONE`() =
+        runBlocking {
+            for (withDone in listOf(true, false)) {
+                val bodyText =
+                    """data: {"choices":[{"delta":{"content":"partial"},"finish_reason":null}]}""" + "\n" +
+                        """data: {"choices":[{"finish_reason":"length"}]}""" + "\n" +
+                        if (withDone) "data: [DONE]\n" else ""
+                val service = serviceWith(body = sseBody(bodyText))
+                val result =
+                    service.completeSingleTurn(
+                        sessionMessages = messages(),
+                        systemPrompt = "",
+                        contextSidecars = null,
+                        availableTools = emptyList(),
+                        allowToolCall = false,
+                        onTextToken = {},
+                        onThinkingToken = {},
+                        options = GenerationOptions(reasoningBudget = 0),
+                    )
+                assertEquals("partial", result.assistantText, "withDone=$withDone")
+                assertEquals(AgentFinishReason.MaxTokens, result.finishReason, "withDone=$withDone")
+            }
+        }
+
+    @Test
+    fun `malformed choices and delta shapes are skipped without crashing the turn`() =
+        runBlocking {
+            val bodyText =
+                """data: {"choices":null}""" + "\n" +
+                    """data: {"choices":[{"delta":null,"finish_reason":null}]}""" + "\n" +
+                    """data: {"choices":[{"delta":{"content":{"x":1},"tool_calls":[42,{"index":0,"id":"c1","function":{"name":"web_search","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}""" + "\n" +
+                    "data: [DONE]\n"
+            val service = serviceWith(body = sseBody(bodyText))
+            val result =
+                service.completeSingleTurn(
+                    sessionMessages = messages(),
+                    systemPrompt = "",
+                    contextSidecars = null,
+                    availableTools = emptyList(),
+                    allowToolCall = true,
+                    onTextToken = {},
+                    onThinkingToken = {},
+                    options = GenerationOptions(reasoningBudget = 0),
+                )
+            assertEquals(1, result.toolCalls.size)
+            assertEquals("web_search", result.toolCalls[0].name)
+            assertEquals(AgentFinishReason.ToolUse, result.finishReason)
+        }
+
+    @Test
+    fun `index-less tool_call continuations append to the same streamed call`() =
+        runBlocking {
+            val bodyText =
+                """data: {"choices":[{"delta":{"tool_calls":[{"id":"call_1","function":{"name":"web_search","arguments":"{\"q\":"}}]},"finish_reason":null}]}""" + "\n" +
+                    """data: {"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"\"cats\"}"}}]},"finish_reason":"tool_calls"}]}""" + "\n" +
+                    "data: [DONE]\n"
+            val service = serviceWith(body = sseBody(bodyText))
+            val result =
+                service.completeSingleTurn(
+                    sessionMessages = messages(),
+                    systemPrompt = "",
+                    contextSidecars = null,
+                    availableTools = emptyList(),
+                    allowToolCall = true,
+                    onTextToken = {},
+                    onThinkingToken = {},
+                    options = GenerationOptions(reasoningBudget = 0),
+                )
+            assertEquals(1, result.toolCalls.size)
+            assertEquals("call_1", result.toolCalls[0].id)
+            assertEquals("""{"q":"cats"}""", result.toolCalls[0].argumentsJson)
         }
 
     @Test

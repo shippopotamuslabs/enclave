@@ -51,6 +51,25 @@ class DefaultModelAssignmentUiMapperTest {
     }
 
     @Test
+    fun `PROVIDED assignment surfaces catalog id instead of None Assigned`() {
+        val assignment =
+            DefaultModelAssignment(
+                modelType = ModelType.MAIN,
+                source = ModelSource.PROVIDED,
+                providedModelId = "openai/gpt-5",
+            )
+
+        val ui = assignment.toUi()
+
+        assertEquals(ModelSourceUi.PROVIDED, ui.source)
+        assertEquals(ModelSource.PROVIDED, ui.source.toDomain())
+        assertEquals(ModelSource.PROVIDED.toUi(), ModelSourceUi.PROVIDED)
+        assertEquals("openai/gpt-5", ui.currentModelName)
+        assertEquals("openai/gpt-5", ui.modelId)
+        assertEquals("openai/gpt-5", ui.assignmentRowDisplay.modelName)
+    }
+
+    @Test
     fun `API assignment row shows preset provider and model id`() {
         val display =
             DefaultModelAssignmentUi(

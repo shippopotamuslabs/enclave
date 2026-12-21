@@ -102,25 +102,24 @@ internal fun SearchProviderUi.toDomain(): com.browntowndev.enclave.domain.model.
         SearchProviderUi.EXA -> com.browntowndev.enclave.domain.model.settings.SearchProvider.EXA
     }
 
-/** Mirror of domain model source (ENC-651). */
+/** Mirror of domain model source (ENC-651); PROVIDED added by ENC-1148 so the round trip stays total/injective. */
 @Immutable
 enum class ModelSourceUi {
-    ON_DEVICE, API,
+    ON_DEVICE, API, PROVIDED,
 }
 
 internal fun com.browntowndev.enclave.domain.model.inference.ModelSource.toUi(): ModelSourceUi =
     when (this) {
         com.browntowndev.enclave.domain.model.inference.ModelSource.ON_DEVICE -> ModelSourceUi.ON_DEVICE
         com.browntowndev.enclave.domain.model.inference.ModelSource.API -> ModelSourceUi.API
-        // ENC-1148 slice: no picker/UI for Provided yet; map to API so
-        // exhaustive whens compile without inventing presentation copy.
-        com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED -> ModelSourceUi.API
+        com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED -> ModelSourceUi.PROVIDED
     }
 
 internal fun ModelSourceUi.toDomain(): com.browntowndev.enclave.domain.model.inference.ModelSource =
     when (this) {
         ModelSourceUi.ON_DEVICE -> com.browntowndev.enclave.domain.model.inference.ModelSource.ON_DEVICE
         ModelSourceUi.API -> com.browntowndev.enclave.domain.model.inference.ModelSource.API
+        ModelSourceUi.PROVIDED -> com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED
     }
 
 @Immutable

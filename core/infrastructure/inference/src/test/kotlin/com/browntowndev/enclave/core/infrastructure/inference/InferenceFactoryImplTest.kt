@@ -19,6 +19,8 @@ import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeProvidedInferenceEndpointPort
+import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
@@ -1110,21 +1112,32 @@ class InferenceFactoryImplTest {
         }
 
     @Test
-    fun `withInferenceService fails PROVIDED assignment without catalog model id instead of falling back`() =
-        runTest {
-            defaultModelRepository.seed(
+    fun `PROVIDED assignment without catalog model id is rejected at construction instead of falling back`() {
+        // ENC-1148 invariant: PROVIDED requires a non-blank providedModelId,
+        // enforced by DefaultModelAssignment.init, so an invalid assignment
+        // can never reach the factory (which keeps its not-configured guard).
+        val thrown =
+            runCatching {
                 DefaultModelAssignment(
                     modelType = ModelType.MAIN,
                     source = com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED,
-                ),
-            )
+                )
+            }.exceptionOrNull()
 
-            val thrown =
-                runCatching {
-                    factory.withInferenceService(ModelType.MAIN) { it }
-                }.exceptionOrNull()
+        assertTrue(thrown is IllegalArgumentException, "expected IllegalArgumentException but was $thrown")
+    }
 
-            assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
-            assertTrue(openAiClientProvider.getClientRequests.isEmpty())
-        }
+    @Test
+    fun `non-PROVIDED assignment carrying providedModelId is rejected at construction`() {
+        val thrown =
+            runCatching {
+                DefaultModelAssignment(
+                    modelType = ModelType.MAIN,
+                    source = com.browntowndev.enclave.domain.model.inference.ModelSource.ON_DEVICE,
+                    providedModelId = "openai/gpt-5",
+                )
+            }.exceptionOrNull()
+
+        assertTrue(thrown is IllegalArgumentException, "expected IllegalArgumentException but was $thrown")
+    }
 }

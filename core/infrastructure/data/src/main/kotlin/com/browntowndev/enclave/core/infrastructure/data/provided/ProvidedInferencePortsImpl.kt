@@ -4,6 +4,7 @@ import android.content.Context
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceEndpointPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.core.infrastructure.data.FirebaseAvailability
+import com.browntowndev.enclave.core.infrastructure.data.cloudFunctionsUrl
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -14,8 +15,7 @@ import javax.inject.Singleton
  * (ENC-1148), mirroring `cacGatewayUrl`: the project id comes from the
  * Firebase app config shipped with the APK; it is not a credential.
  */
-fun inferenceProxyUrl(projectId: String): String =
-    "https://us-central1-$projectId.cloudfunctions.net/inferenceProxy"
+fun inferenceProxyUrl(projectId: String): String = cloudFunctionsUrl(projectId, "inferenceProxy")
 
 /**
  * Production [ProvidedInferenceTokenPort]: delegates to the existing

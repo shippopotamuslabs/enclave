@@ -161,6 +161,16 @@ class InferenceFactoryImpl
                 decryptBytesProvider = { mediaDecryptor() },
             )
 
+        private val providedServiceResolver =
+            ProvidedInferenceServiceResolver(
+                cache = activeCache,
+                tokenPort = providedTokenPort,
+                endpointPort = providedEndpointPort,
+                httpClient = providedHttpClient,
+                loggingPort = loggingPort,
+                rustLoopWrapperFactory = rustLoopWrapperFactory,
+            )
+
         private val localServiceResolver =
             LocalInferenceServiceResolver(
                 localModelRepository = localModelRepository,
@@ -219,7 +229,7 @@ class InferenceFactoryImpl
                 try {
                     withContext(Dispatchers.IO) {
                         if (defaultAssignment?.source == ModelSource.PROVIDED) {
-                            resolveOrCreateProvidedService(modelType, defaultAssignment)
+                            providedServiceResolver.resolveOrCreateProvidedService(modelType, defaultAssignment)
                         } else {
                             localServiceResolver.resolveService(modelType, defaultAssignment)
                         }
@@ -284,47 +294,6 @@ class InferenceFactoryImpl
                 defaultAssignment?.apiConfigId != null -> InferenceType.BYOK
                 else -> InferenceType.ON_DEVICE
             }
-
-        /**
-         * Provided resolution (ENC-1148): builds/caches the proxy client for
-         * the assignment's catalog model id. Never touches BYOK credentials
-         * or on-device engines, and never falls back to either on failure —
-         * a missing catalog id is a hard not-configured error.
-         */
-        private suspend fun resolveOrCreateProvidedService(
-            modelType: ModelType,
-            assignment: DefaultModelAssignment,
-        ): LlmInferencePort {
-            val catalogModelId =
-                assignment.providedModelId?.takeIf { it.isNotBlank() }
-                    ?: assignment.modelId?.takeIf { it.isNotBlank() }
-                    ?: throw InferenceModelNotConfiguredException(
-                        "Provided model for $modelType requires a catalog model id.",
-                    )
-            val requestedIdentity =
-                ServiceIdentity.Provided(modelType = modelType, modelId = catalogModelId)
-            return activeCache.withLock {
-                if (activeCache.identityFor(modelType) == requestedIdentity) {
-                    return@withLock requireNotNull(activeCache.serviceFor(modelType)) {
-                        "Active service for $modelType was checked present above"
-                    }
-                }
-                activeCache.removeServiceFor(modelType)
-                val raw =
-                    ProvidedInferenceServiceImpl(
-                        catalogModelId = catalogModelId,
-                        modelType = modelType,
-                        tokenPort = providedTokenPort,
-                        endpointPort = providedEndpointPort,
-                        loggingPort = loggingPort,
-                        okHttpClient = providedHttpClient,
-                    )
-                val finalService = rustLoopWrapperFactory.wrapWithRustLoop(raw, "PROVIDED", modelType)
-                activeCache.store(modelType, requestedIdentity, finalService)
-                return@withLock finalService
-            }
-        }
-
 
         override suspend fun <T> withRawApiServiceForConfig(
             configId: ApiModelConfigurationId,

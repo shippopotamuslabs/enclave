@@ -875,15 +875,3 @@ class RecordingWebSocket : okhttp3.WebSocket {
     }
 }
 
-/** Fake for the Provided inference token port (ENC-1148). */
-class FakeProvidedInferenceTokenPort(var token: String? = "test-id-token") :
-    com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort {
-    override suspend fun idToken(): String? = token
-}
-
-/** Fake for the Provided inference endpoint port (ENC-1148). */
-class FakeProvidedInferenceEndpointPort(
-    var url: String? = "https://example.test/inferenceProxy",
-) : com.browntowndev.enclave.application.port.inference.ProvidedInferenceEndpointPort {
-    override fun endpointUrl(): String? = url
-}
