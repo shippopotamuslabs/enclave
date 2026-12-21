@@ -1,24 +1,23 @@
 package com.browntowndev.enclave.feature.chat
 
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import org.junit.Assert.assertEquals
-import org.junit.Rule
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 import java.util.concurrent.atomic.AtomicInteger
 
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class ChatTopBarOtherEntryTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     // Regression-capture: the dropdown renders Fast/Thinking/Council (each calls
     // onModeChange) followed by a separate "Other" item that calls onOtherClick
@@ -27,7 +26,7 @@ class ChatTopBarOtherEntryTest {
     // fail if OTHER is removed or reordered.
     @Test
     fun `S01 — Other menu item appears below Council in mode dropdown`() {
-        composeTestRule.setContent {
+        composeExtension.rule.setContent {
             EnclaveTheme {
                 ChatTopBar(
                     selectedMode = ChatModeUi.FAST,
@@ -40,16 +39,16 @@ class ChatTopBarOtherEntryTest {
 
         // Expand the mode dropdown by clicking the title ("Fast" is unambiguous
         // before expansion — only the title shows it).
-        composeTestRule.onNodeWithText("Fast").performClick()
+        composeExtension.rule.onNodeWithText("Fast").performClick()
 
         // After expansion, "Thinking", "Council", and "Other" only appear in
         // the dropdown (not the title, which shows "Fast"). Verify they exist.
-        composeTestRule.onNodeWithText("Thinking").assertExists()
-        composeTestRule.onNodeWithText("Council").assertExists()
-        composeTestRule.onNodeWithText("Other").assertExists()
+        composeExtension.rule.onNodeWithText("Thinking").assertExists()
+        composeExtension.rule.onNodeWithText("Council").assertExists()
+        composeExtension.rule.onNodeWithText("Other").assertExists()
 
         // "Fast" now appears in both the title and the dropdown item (2 nodes).
-        composeTestRule.onAllNodesWithText("Fast").assertCountEquals(2)
+        composeExtension.rule.onAllNodesWithText("Fast").assertCountEquals(2)
     }
 
     @Test
@@ -57,7 +56,7 @@ class ChatTopBarOtherEntryTest {
         val otherClickCount = AtomicInteger(0)
         val modeChangeCount = AtomicInteger(0)
 
-        composeTestRule.setContent {
+        composeExtension.rule.setContent {
             EnclaveTheme {
                 ChatTopBar(
                     selectedMode = ChatModeUi.FAST,
@@ -70,10 +69,10 @@ class ChatTopBarOtherEntryTest {
         }
 
         // Expand dropdown (title "Fast" is unambiguous before expansion)
-        composeTestRule.onNodeWithText("Fast").performClick()
+        composeExtension.rule.onNodeWithText("Fast").performClick()
 
         // Tap "Other" — only in dropdown, unambiguous
-        composeTestRule.onNodeWithText("Other").performClick()
+        composeExtension.rule.onNodeWithText("Other").performClick()
 
         assertEquals(1, otherClickCount.get())
         assertEquals(0, modeChangeCount.get())
@@ -81,7 +80,7 @@ class ChatTopBarOtherEntryTest {
 
     @Test
     fun `S13 — Top bar title shows Other when OTHER mode is active`() {
-        composeTestRule.setContent {
+        composeExtension.rule.setContent {
             EnclaveTheme {
                 ChatTopBar(
                     selectedMode = ChatModeUi.OTHER,
@@ -92,6 +91,6 @@ class ChatTopBarOtherEntryTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Other").assertExists()
+        composeExtension.rule.onNodeWithText("Other").assertExists()
     }
 }

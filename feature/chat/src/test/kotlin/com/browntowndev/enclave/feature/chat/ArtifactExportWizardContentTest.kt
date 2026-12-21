@@ -3,28 +3,27 @@ package com.browntowndev.enclave.feature.chat
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.feature.chat.artifactexport.ArtifactExportWizardContent
-import org.junit.Rule
-import org.junit.Test
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 import org.robolectric.annotation.Config
 
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Config(instrumentedPackages = ["androidx.loader.content"])
 @Tag("slow")
 class ArtifactExportWizardContentTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     @Test
     fun `format step continue disabled until format selected`() {
-        composeTestRule.setContent {
+        composeExtension.rule.setContent {
             EnclaveTheme {
                 ArtifactExportWizardContent(
                     state =
@@ -47,12 +46,12 @@ class ArtifactExportWizardContentTest {
                 )
             }
         }
-        composeTestRule.onNodeWithText("Next").assertIsNotEnabled()
+        composeExtension.rule.onNodeWithText("Next").assertIsNotEnabled()
     }
 
     @Test
     fun `when format preselected next is enabled`() {
-        composeTestRule.setContent {
+        composeExtension.rule.setContent {
             EnclaveTheme {
                 ArtifactExportWizardContent(
                     state =
@@ -75,13 +74,13 @@ class ArtifactExportWizardContentTest {
                 )
             }
         }
-        composeTestRule.onNodeWithText("Next").assertExists()
-        composeTestRule.onNodeWithText("Next").assertIsEnabled()
+        composeExtension.rule.onNodeWithText("Next").assertExists()
+        composeExtension.rule.onNodeWithText("Next").assertIsEnabled()
     }
 
     @Test
     fun `destination step shows share and download`() {
-        composeTestRule.setContent {
+        composeExtension.rule.setContent {
             EnclaveTheme {
                 ArtifactExportWizardContent(
                     state =
@@ -104,13 +103,13 @@ class ArtifactExportWizardContentTest {
                 )
             }
         }
-        composeTestRule.onNodeWithText("Share").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Download").assertIsDisplayed()
+        composeExtension.rule.onNodeWithText("Share").assertIsDisplayed()
+        composeExtension.rule.onNodeWithText("Download").assertIsDisplayed()
     }
 
     @Test
     fun `error message is displayed in sheet`() {
-        composeTestRule.setContent {
+        composeExtension.rule.setContent {
             EnclaveTheme {
                 ArtifactExportWizardContent(
                     state =
@@ -134,12 +133,12 @@ class ArtifactExportWizardContentTest {
                 )
             }
         }
-        composeTestRule.onNodeWithText("Export failed").assertIsDisplayed()
+        composeExtension.rule.onNodeWithText("Export failed").assertIsDisplayed()
     }
 
     @Test
     fun `exporting state displays progress and disables action`() {
-        composeTestRule.setContent {
+        composeExtension.rule.setContent {
             EnclaveTheme {
                 ArtifactExportWizardContent(
                     state =
@@ -162,7 +161,7 @@ class ArtifactExportWizardContentTest {
                 )
             }
         }
-        composeTestRule.onNodeWithText("Exporting…").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Export").assertIsNotEnabled()
+        composeExtension.rule.onNodeWithText("Exporting…").assertIsDisplayed()
+        composeExtension.rule.onNodeWithText("Export").assertIsNotEnabled()
     }
 }
