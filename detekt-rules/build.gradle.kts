@@ -29,7 +29,7 @@ tasks.withType<Test> {
 }
 
 tasks.register<Test>("architectureTest") {
-    description = "Runs cross-module Konsist real-AST presentation architecture checks."
+    description = "Runs cross-module Konsist real-AST architecture checks (presentation + core)."
     group = JavaBasePlugin.VERIFICATION_GROUP
     testClassesDirs = architectureTest.output.classesDirs
     classpath = architectureTest.runtimeClasspath
@@ -37,7 +37,12 @@ tasks.register<Test>("architectureTest") {
     systemProperty("enclave.repoRoot", rootProject.projectDir.absolutePath)
     inputs.files(
         rootProject.fileTree(rootProject.projectDir) {
-            include("app/src/main/**/*.kt", "feature/*/src/main/**/*.kt")
+            include(
+                "app/src/main/**/*.kt",
+                "feature/*/src/main/**/*.kt",
+                "core/domain/src/main/**/*.kt",
+                "core/application/src/main/**/*.kt",
+            )
         },
     )
 }
