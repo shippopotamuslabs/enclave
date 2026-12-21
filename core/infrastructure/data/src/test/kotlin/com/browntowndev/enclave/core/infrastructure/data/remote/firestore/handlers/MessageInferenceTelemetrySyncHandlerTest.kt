@@ -6,16 +6,14 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handl
 
 import com.browntowndev.enclave.core.infrastructure.data.FakeMessageDaos
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageDao
-import com.browntowndev.enclave.core.infrastructure.data.local.MessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageInferenceTelemetryDao
+import com.browntowndev.enclave.core.infrastructure.data.testParentMessage
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toEntity
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FakeMessageInferenceTelemetryDao
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.testSyncContext
 import com.browntowndev.enclave.core.infrastructure.data.remote.testFirestoreSyncDaos
-import com.browntowndev.enclave.domain.model.chat.MessageState
-import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.telemetry.TelemetryTestFixtures
 import com.google.firebase.firestore.DocumentSnapshot
 import io.mockk.mockk
@@ -41,7 +39,9 @@ class MessageInferenceTelemetrySyncHandlerTest {
 
     @BeforeEach
     fun setup() {
-        messageDaos.store.putMessage(parentMessage())
+        messageDaos.store.putMessage(
+            testParentMessage(TelemetryTestFixtures.mOpenAi1, TelemetryTestFixtures.chat1),
+        )
         handler = MessageInferenceTelemetrySyncHandler(createContext(telemetryDao, messageDaos.dao))
     }
 
@@ -83,7 +83,9 @@ class MessageInferenceTelemetrySyncHandlerTest {
             assertTrue(first is UpsertLocalOutcome.Skipped, "child before parent must skip, was $first")
             assertTrue(telemetryDao.entities.isEmpty(), "nothing may be inserted before the parent lands")
 
-            orderingMessageDaos.store.putMessage(parentMessage())
+            orderingMessageDaos.store.putMessage(
+                testParentMessage(TelemetryTestFixtures.mOpenAi1, TelemetryTestFixtures.chat1),
+            )
             val second =
                 orderingHandler.upsertLocal(entity, mockk<DocumentSnapshot>(relaxed = true), overwrite = false)
 
@@ -95,7 +97,9 @@ class MessageInferenceTelemetrySyncHandlerTest {
     fun `upsertLocal writes telemetry when parent message is soft-deleted`() =
         runTest {
             val deletedParentDaos = FakeMessageDaos()
-            deletedParentDaos.store.putMessage(parentMessage(deleted = true))
+            deletedParentDaos.store.putMessage(
+                testParentMessage(TelemetryTestFixtures.mOpenAi1, TelemetryTestFixtures.chat1, deleted = true),
+            )
             val deletedParentHandler =
                 MessageInferenceTelemetrySyncHandler(createContext(telemetryDao, deletedParentDaos.dao))
             val entity =
@@ -111,16 +115,6 @@ class MessageInferenceTelemetrySyncHandlerTest {
             assertEquals(UpsertLocalOutcome.Applied, outcome)
             assertEquals(entity, telemetryDao.entities[entity.id])
         }
-
-    private fun parentMessage(deleted: Boolean = false) =
-        MessageEntity(
-            id = TelemetryTestFixtures.mOpenAi1,
-            chatId = TelemetryTestFixtures.chat1,
-            content = "",
-            role = Role.ASSISTANT,
-            messageState = MessageState.COMPLETE,
-            deleted = deleted,
-        )
 
     @Test
     fun `upsertLocal coalesces null token fields on equal updated_at`() =

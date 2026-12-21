@@ -3,7 +3,6 @@ package com.browntowndev.enclave.core.infrastructure.data.local.dao.message
 import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Transaction
-import com.browntowndev.enclave.core.infrastructure.data.local.MessageEntity
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
@@ -18,8 +17,8 @@ interface MessageQueryDao {
     @Query("SELECT * FROM message WHERE id = :id AND deleted = 0")
     suspend fun getMessageById(id: MessageId): MessageWithFiles?
 
-    @Query("SELECT * FROM message WHERE id = :id")
-    suspend fun getByIdIncludingDeleted(id: MessageId): MessageEntity?
+    @Query("SELECT EXISTS(SELECT 1 FROM message WHERE id = :id)")
+    suspend fun existsByIdIncludingDeleted(id: MessageId): Boolean
 
     @Transaction
     @Query(

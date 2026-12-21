@@ -91,7 +91,7 @@ internal class MessageFileSyncHandler(
         // cloud collection in dependency order on a later pass, so the doc gets
         // another chance once its parent lands. The check includes soft-deleted
         // rows: they still exist physically and satisfy the foreign key.
-        if (ctx.daos.messageDao.getByIdIncludingDeleted(MessageId(entity.messageId)) == null) {
+        if (!ctx.daos.messageDao.existsByIdIncludingDeleted(MessageId(entity.messageId))) {
             return UpsertLocalOutcome.Skipped(
                 "MessageFile ${entity.id} references missing Message ${entity.messageId}",
             )

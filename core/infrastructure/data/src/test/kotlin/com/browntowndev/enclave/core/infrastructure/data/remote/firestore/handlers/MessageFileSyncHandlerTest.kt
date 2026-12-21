@@ -16,6 +16,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FakeMe
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.testSyncContext
 import com.browntowndev.enclave.core.infrastructure.data.remote.testFirestoreSyncDaos
+import com.browntowndev.enclave.core.infrastructure.data.testParentMessage
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -99,7 +100,7 @@ class MessageFileSyncHandlerTest {
             assertTrue(first is UpsertLocalOutcome.Skipped, "child before parent must skip, was $first")
             assertTrue(fileDao.filesById.isEmpty(), "nothing may be inserted before the parent lands")
 
-            messageDaos.store.putMessage(parentMessage())
+            messageDaos.store.putMessage(testParentMessage(MessageId("message-1"), ChatId("chat-1")))
             val second = handler.upsertLocal(entity, mockk<DocumentSnapshot>(relaxed = true), overwrite = false)
 
             assertEquals(UpsertLocalOutcome.Applied, second)
@@ -110,7 +111,9 @@ class MessageFileSyncHandlerTest {
     fun `upsertLocal writes file when parent message is soft-deleted`() =
         runTest {
             val messageDaos = FakeMessageDaos()
-            messageDaos.store.putMessage(parentMessage(deleted = true))
+            messageDaos.store.putMessage(
+                testParentMessage(MessageId("message-1"), ChatId("chat-1"), deleted = true),
+            )
             val fileDao = FakeMessageFileDao()
             val handler = handlerWith(messageDaos, fileDao)
             val entity = fileEntity()
@@ -139,16 +142,6 @@ class MessageFileSyncHandlerTest {
             content = "notes",
             mimeType = MimeType.PLAIN_TEXT,
             updatedAt = 1L,
-        )
-
-    private fun parentMessage(deleted: Boolean = false) =
-        MessageEntity(
-            id = MessageId("message-1"),
-            chatId = ChatId("chat-1"),
-            content = "content",
-            role = Role.USER,
-            messageState = MessageState.COMPLETE,
-            deleted = deleted,
         )
 
     private fun createContext(messageDao: MessageDao): FirestoreSyncContext =

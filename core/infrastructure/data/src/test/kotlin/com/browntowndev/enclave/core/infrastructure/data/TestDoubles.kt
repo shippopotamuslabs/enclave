@@ -96,6 +96,7 @@ import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
+import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -2232,6 +2233,20 @@ class FakeMediaProviderDao : MediaProviderDao {
     }
 }
 
+/** Parent message row for message-child sync-handler guard tests. */
+internal fun testParentMessage(
+    id: MessageId,
+    chatId: ChatId,
+    deleted: Boolean = false,
+) = MessageEntity(
+    id = id,
+    chatId = chatId,
+    content = "content",
+    role = Role.ASSISTANT,
+    messageState = MessageState.COMPLETE,
+    deleted = deleted,
+)
+
 /**
  * Shared in-memory store behind the fake message sub-DAOs, so writes through
  * [FakeMessageCommandDao] / [FakeMessageSyncCommandDao] are visible to
@@ -2289,7 +2304,12 @@ class FakeMessageQueryDao(
                 ?.let { store.withFiles(it) }
         }
 
-    override suspend fun getByIdIncludingDeleted(id: MessageId): MessageEntity? = store.messagesById[id]
+    override suspend fun existsByIdIncludingDeleted(id: MessageId): Boolean =
+        if (store.messagesById.isEmpty()) {
+            messageByIdResult?.message?.id == id
+        } else {
+            store.messagesById.containsKey(id)
+        }
 
     override fun getMessages(ids: List<MessageId>): Flow<List<MessageWithFiles>> =
         store.messagesFlow.map { messages ->
