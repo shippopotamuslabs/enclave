@@ -31,5 +31,6 @@ object NoOpLoggingPort : LoggingPort {
         tag: String,
         message: String,
         throwable: Throwable,
+        correlationId: String?,
     ) = Unit
 }

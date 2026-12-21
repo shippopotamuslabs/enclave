@@ -743,6 +743,7 @@ class RustLoopVolatileTurnContextCommitTest {
             tag: String,
             message: String,
             throwable: Throwable,
+            correlationId: String?,
         ) {
             error(tag, message, throwable)
         }

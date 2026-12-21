@@ -42,7 +42,7 @@ class WorkerOperationTelemetryTest {
 
         override fun error(tag: String, message: String, throwable: Throwable?) = Unit
 
-        override fun recordExceptionalFailure(tag: String, message: String, throwable: Throwable) {
+        override fun recordExceptionalFailure(tag: String, message: String, throwable: Throwable, correlationId: String?) {
             recordFailure?.let { throw it }
             exceptionalCalls += Triple(tag, message, throwable)
         }

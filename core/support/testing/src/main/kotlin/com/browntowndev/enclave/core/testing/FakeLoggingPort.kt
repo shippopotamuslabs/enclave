@@ -49,10 +49,6 @@ class FakeLoggingPort : LoggingPort {
         errorCalls += ErrorCall(tag, message, throwable)
     }
 
-    override fun recordExceptionalFailure(tag: String, message: String, throwable: Throwable) {
-        recordExceptionalFailure(tag, message, throwable, correlationId = null)
-    }
-
     override fun recordExceptionalFailure(
         tag: String,
         message: String,

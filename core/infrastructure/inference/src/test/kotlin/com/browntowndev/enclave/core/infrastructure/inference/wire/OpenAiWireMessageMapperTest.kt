@@ -145,7 +145,7 @@ private object NoopLoggingPort : LoggingPort {
     override fun warning(tag: String, message: String) {}
     override fun error(tag: String, message: String, throwable: Throwable?) {}
 
-    override fun recordExceptionalFailure(tag: String, message: String, throwable: Throwable) {
+    override fun recordExceptionalFailure(tag: String, message: String, throwable: Throwable, correlationId: String?) {
         error(tag, message, throwable)
     }
 }
