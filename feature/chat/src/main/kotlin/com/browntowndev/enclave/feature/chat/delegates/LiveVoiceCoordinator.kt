@@ -21,10 +21,10 @@ import com.browntowndev.enclave.application.usecase.media.StreamingAudioPlayback
 import com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase
 import com.browntowndev.enclave.application.usecase.chat.PersistVoiceTurnUseCase
 import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
+import com.browntowndev.enclave.application.usecase.inference.ParseWebSearchResultUseCase
 import com.browntowndev.enclave.application.usecase.inference.RegisterAllowedExtractUrlsUseCase
 import com.browntowndev.enclave.application.usecase.inference.RequestOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.domain.util.NativeToolResultFormatter
-import com.browntowndev.enclave.domain.util.WebSearchResultParser
 import com.browntowndev.enclave.domain.util.malformedReasonOrNull
 import com.browntowndev.enclave.domain.util.parsedOrNull
 import com.browntowndev.enclave.domain.util.suspendRunCatching
@@ -71,6 +71,7 @@ class LiveVoiceCoordinator
         private val voiceChatAudioRouteUseCase: VoiceChatAudioRouteUseCase,
         private val registerAllowedExtractUrlsUseCase: RegisterAllowedExtractUrlsUseCase,
         private val requestOutboundToolConfirmationUseCase: RequestOutboundToolConfirmationUseCase,
+        private val parseWebSearchResultUseCase: ParseWebSearchResultUseCase,
         private val activeChatIdOwner: ActiveChatIdOwner,
     ) {
         private val _state = MutableStateFlow<LiveVoiceUiState>(LiveVoiceUiState.Idle)
@@ -624,7 +625,7 @@ class LiveVoiceCoordinator
                             if (generation != sessionGeneration) return@launch
                             taintTracker.recordToolCompleted(event.name)
                             val webSearchOutcome =
-                                WebSearchResultParser.parse(
+                                parseWebSearchResultUseCase.execute(
                                     messageId = assistantMessageId,
                                     resultJson = result.resultJson,
                                 )

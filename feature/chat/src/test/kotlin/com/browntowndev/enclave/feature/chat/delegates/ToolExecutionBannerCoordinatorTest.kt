@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.application.usecase.inference.ObserveToolExecutionEventsUseCase
+import com.browntowndev.enclave.application.usecase.inference.ParseWebSearchResultUseCase
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
@@ -93,6 +94,7 @@ class ToolExecutionBannerCoordinatorTest {
                     observeToolExecutionEventsUseCase = ObserveToolExecutionEventsUseCase(eventPort),
                     loggingPort = FakeLoggingPort(),
                     activeChatTurnSnapshotUseCase = ActiveChatTurnSnapshotUseCase(snapshotPort),
+                    parseWebSearchResultUseCase = ParseWebSearchResultUseCase(),
                     clock = SystemClock(),
                 )
             coordinator.start(
@@ -135,6 +137,7 @@ class ToolExecutionBannerCoordinatorTest {
                     observeToolExecutionEventsUseCase = ObserveToolExecutionEventsUseCase(eventPort),
                     loggingPort = FakeLoggingPort(),
                     activeChatTurnSnapshotUseCase = ActiveChatTurnSnapshotUseCase(snapshotPort),
+                    parseWebSearchResultUseCase = ParseWebSearchResultUseCase(),
                     clock = SystemClock(),
                 )
             coordinator.start(
