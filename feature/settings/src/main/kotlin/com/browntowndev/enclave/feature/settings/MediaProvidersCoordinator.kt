@@ -69,8 +69,7 @@ internal class MediaProvidersCoordinator
                             apiKey = apiKey.takeIf { it.isNotBlank() },
                         )
                     },
-                    deleteById = { _, id -> mediaUseCases.deleteMediaProvider(id) },
-                    deleteOnly = { id -> mediaUseCases.deleteMediaProvider(id) },
+                    delete = { _, id -> mediaUseCases.deleteMediaProvider(id) },
                     labels =
                         ProviderAssetLabels(
                             fetch = ProviderAssetLabel("settings.providers.media.models.fetch",
@@ -101,16 +100,12 @@ internal class MediaProvidersCoordinator
             assignmentsUseCases: SettingsAssignmentUseCases,
             asset: MediaProviderAssetUi,
         ) {
-            val previousDraft = mediaState.value.assetDraft ?: mediaState.value.selectedAsset
-            val discoveryScopeChanged =
-                previousDraft?.provider != asset.provider || previousDraft?.baseUrl != asset.baseUrl ||
-                    previousDraft?.credentialAlias != asset.credentialAlias ||
-                    previousDraft?.capability != asset.capability
-            support.fieldChange(scope, mediaState, currentApiKey, assignmentsUseCases, asset)
+            val previousModelName = (mediaState.value.assetDraft ?: mediaState.value.selectedAsset)?.modelName
+            val discoveryScopeChanged = support.fieldChange(scope, mediaState, currentApiKey, assignmentsUseCases, asset)
             if (discoveryScopeChanged) {
                 apiState.update { it.copy(discoveredApiModels = emptyList(), discoveredApiModelScope = null) }
             } else if (
-                previousDraft?.modelName != asset.modelName && asset.provider == ApiProviderUi.FAL &&
+                previousModelName != asset.modelName && asset.provider == ApiProviderUi.FAL &&
                 asset.modelName.isNotBlank()
             ) {
                 enrichFalModelTasksIfNeeded(scope, mediaState, currentApiKey, asset)

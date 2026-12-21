@@ -27,19 +27,24 @@ internal data class ProviderAssetLabels(
  * Only the hooks that genuinely vary between provider kinds; state
  * transformers live on [ProviderAssetTransientState], IDs flow typed via [ID].
  * The asset-aware hooks (filter, defaults, discovery scope, save alias)
- * exist for Media, whose slots/filtering depend on capability and tasks.
+ * exist for Media, whose slots/filtering depend on capability and tasks;
+ * kinds without capability-specific scope or alias handling use the defaults.
  */
-internal data class ProviderAssetOps<A, ID>(
+internal data class ProviderAssetOps<A : ProviderAssetUi<*>, ID>(
     val newDraft: () -> A,
     val selectedModelIdFor: (A) -> String?,
     val filterModels: (List<DiscoveredApiModel>, ApiProvider, A) -> List<DiscoveredApiModel>,
     val setDefaultForId: suspend (SettingsAssignmentUseCases, ID, A) -> Unit,
     val clearDefault: suspend (SettingsAssignmentUseCases, A) -> Unit,
-    val discoveryScopeChanged: (A?, A) -> Boolean,
-    val saveCredentialAlias: (String?, A, String) -> String?,
+    val discoveryScopeChanged: (A?, A) -> Boolean = { previous, asset ->
+        previous?.provider != asset.provider || previous?.baseUrl != asset.baseUrl ||
+            previous?.credentialAlias != asset.credentialAlias
+    },
+    val saveCredentialAlias: (String?, A, String) -> String? = { selected, _, apiKey ->
+        if (apiKey.isBlank()) selected else null
+    },
     val saveDraft: suspend (A, String, String?) -> ID,
-    val deleteById: suspend (SettingsAssignmentUseCases, ID) -> Unit,
-    val deleteOnly: suspend (ID) -> Unit,
+    val delete: suspend (SettingsAssignmentUseCases?, ID) -> Unit,
     val labels: ProviderAssetLabels,
 )
 
@@ -89,7 +94,7 @@ internal class ProviderAssetCoordinatorSupport<A, ID>(
         currentApiKey: MutableStateFlow<String>,
         assignmentsUseCases: SettingsAssignmentUseCases,
         asset: A,
-    ) {
+    ): Boolean {
         val previousDraft = state.value.assetDraft ?: state.value.selectedAsset
         val discoveryScopeChanged = ops.discoveryScopeChanged(previousDraft, asset)
         state.update { it.withFieldChanged(asset) }
@@ -106,6 +111,7 @@ internal class ProviderAssetCoordinatorSupport<A, ID>(
             state.update { it.withDiscoveryCleared() }
             fetchModels(scope, state, currentApiKey)
         }
+        return discoveryScopeChanged
     }
     fun select(
         scope: CoroutineScope,
@@ -135,8 +141,6 @@ internal class ProviderAssetCoordinatorSupport<A, ID>(
             onSuccess()
         }
     }
-    fun delete(scope: CoroutineScope, id: ID, assignmentsUseCases: SettingsAssignmentUseCases) =
-        scope.launch(handler(ops.labels.delete)) { ops.deleteById(assignmentsUseCases, id) }
-    fun delete(scope: CoroutineScope, id: ID) =
-        scope.launch(handler(ops.labels.delete)) { ops.deleteOnly(id) }
+    fun delete(scope: CoroutineScope, id: ID, assignmentsUseCases: SettingsAssignmentUseCases? = null) =
+        scope.launch(handler(ops.labels.delete)) { ops.delete(assignmentsUseCases, id) }
 }

@@ -35,15 +35,14 @@ internal class LiveVoiceProvidersCoordinator
                             .failureOrNull()?.let { throw it }
                     },
                     clearDefault = { assignments, _ -> assignments.clearDefaultModel(ModelType.LIVE_VOICE) },
-                    discoveryScopeChanged = { previous, asset ->
-                        previous?.provider != asset.provider ||
-                            previous?.baseUrl != asset.baseUrl ||
-                            previous?.credentialAlias != asset.credentialAlias
-                    },
-                    saveCredentialAlias = { selected, _, apiKey -> if (apiKey.isBlank()) selected else null },
                     saveDraft = { asset, apiKey, sourceAlias -> saveLiveVoiceDraft(liveVoiceUseCases, asset, apiKey, sourceAlias) },
-                    deleteById = { assignments, id -> deleteLiveVoiceProviderWithDefaultClearing(liveVoiceUseCases, assignments, id) },
-                    deleteOnly = { id -> liveVoiceUseCases.deleteLiveVoiceProvider(id) },
+                    delete = { assignments, id ->
+                        if (assignments == null) {
+                            liveVoiceUseCases.deleteLiveVoiceProvider(id)
+                        } else {
+                            deleteLiveVoiceProviderWithDefaultClearing(liveVoiceUseCases, assignments, id)
+                        }
+                    },
                     labels =
                         ProviderAssetLabels(
                             fetch = ProviderAssetLabel(

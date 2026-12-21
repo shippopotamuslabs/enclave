@@ -38,12 +38,6 @@ internal class TtsProvidersCoordinator
                             .failureOrNull()?.let { throw it }
                     },
                     clearDefault = { assignments, _ -> assignments.clearDefaultModel(ModelType.TTS) },
-                    discoveryScopeChanged = { previous, asset ->
-                        previous?.provider != asset.provider ||
-                            previous?.baseUrl != asset.baseUrl ||
-                            previous?.credentialAlias != asset.credentialAlias
-                    },
-                    saveCredentialAlias = { selected, _, apiKey -> if (apiKey.isBlank()) selected else null },
                     saveDraft = { asset, apiKey, sourceAlias ->
                         ttsUseCases.saveTtsProvider(
                             TtsProviderDraft(
@@ -55,8 +49,7 @@ internal class TtsProvidersCoordinator
                             ),
                         ).getOrNull() ?: throw IllegalStateException("Operation failed")
                     },
-                    deleteById = { _, id -> ttsUseCases.deleteTtsProvider(id) },
-                    deleteOnly = { id -> ttsUseCases.deleteTtsProvider(id) },
+                    delete = { _, id -> ttsUseCases.deleteTtsProvider(id) },
                     labels =
                         ProviderAssetLabels(
                             fetch = ProviderAssetLabel("settings.providers.tts.models.fetch", "Failed to fetch TTS provider models",
