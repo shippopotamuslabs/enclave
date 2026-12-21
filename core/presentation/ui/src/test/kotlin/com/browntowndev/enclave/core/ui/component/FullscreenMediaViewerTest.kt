@@ -4,30 +4,30 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class FullscreenMediaViewerTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     @Test
     fun imageMedia_rendersImageSlot() {
         var imageRendered = false
         var videoRendered = false
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 FullscreenMediaViewer(
                     localUri = "file:///preview-image.png",
@@ -52,11 +52,11 @@ class FullscreenMediaViewerTest {
             }
         }
 
-        composeTestRule.runOnIdle {
+        composeExtension.runOnIdle {
             assertTrue(imageRendered)
             assertFalse(videoRendered)
         }
-        composeTestRule.onNodeWithTag("image-slot").assertIsDisplayed()
+        composeExtension.onNodeWithTag("image-slot").assertIsDisplayed()
     }
 
     @Test
@@ -64,7 +64,7 @@ class FullscreenMediaViewerTest {
         var imageRendered = false
         var videoRendered = false
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 FullscreenMediaViewer(
                     localUri = "file:///preview-video.mp4",
@@ -89,10 +89,10 @@ class FullscreenMediaViewerTest {
             }
         }
 
-        composeTestRule.runOnIdle {
+        composeExtension.runOnIdle {
             assertTrue(videoRendered)
             assertFalse(imageRendered)
         }
-        composeTestRule.onNodeWithTag("video-slot").assertIsDisplayed()
+        composeExtension.onNodeWithTag("video-slot").assertIsDisplayed()
     }
 }

@@ -49,8 +49,10 @@ import org.jetbrains.kotlin.psi.KtImportDirective
  * Four `:feature:chat` Compose tests migrated to the bridged
  * JUnit 5 Compose extension in a later ENC-903 slice.
  * Five `:core:presentation:ui` Compose tests migrated to the shared
- * `ComposeRuleExtension` bridge in a later ENC-903 slice; the remaining
- * ui Compose-rule files stay allowlisted.
+ * `ComposeRuleExtension` bridge in a later ENC-903 slice.
+ * Six `:core:presentation:ui` Compose tests migrated to the shared
+ * `ComposeRuleExtension` bridge in a later ENC-903 slice; no ui
+ * Compose-rule files remain allowlisted.
  *
  * Bridge carve-out (deliberate, not an oversight):
  * already-JUnit 5 bridged tests are NOT allowlisted: they use the shared
@@ -157,13 +159,6 @@ class ForbiddenJUnit4InTests(config: Config) : Rule(config) {
         // to JUnit 5; never add entries.
         private val ALLOWLISTED_FILE_SUFFIXES: Set<String> =
             setOf(
-                "/core/presentation/ui/src/test/kotlin/com/browntowndev/enclave/core/ui/component/FullscreenMediaDetailTest.kt",
-                "/core/presentation/ui/src/test/kotlin/com/browntowndev/enclave/core/ui/component/FullscreenMediaViewerTest.kt",
-                "/core/presentation/ui/src/test/kotlin/com/browntowndev/enclave/core/ui/component/VideoPlayerTest.kt",
-                "/core/presentation/ui/src/test/kotlin/com/browntowndev/enclave/core/ui/component/markdown/StreamableMarkdownTextRecompositionTest.kt",
-                "/core/presentation/ui/src/test/kotlin/com/browntowndev/enclave/core/ui/component/sheet/CustomAnimationPromptPaneTest.kt",
-                "/core/presentation/ui/src/test/kotlin/com/browntowndev/enclave/core/ui/component/sheet/MoveToAlbumBottomSheetTest.kt",
-
                 "/feature/chat/src/test/kotlin/com/browntowndev/enclave/feature/chat/components/StreamingResponseHapticEffectLifecycleTest.kt",
                 "/feature/chat/src/test/kotlin/com/browntowndev/enclave/feature/chat/components/StreamingResponseHapticEffectTest.kt",
                 "/feature/chat/src/test/kotlin/com/browntowndev/enclave/feature/chat/components/assistantresponse/AssistantResponseActionRowTelemetryTest.kt",

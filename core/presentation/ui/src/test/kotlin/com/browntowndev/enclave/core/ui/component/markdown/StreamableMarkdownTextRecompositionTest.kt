@@ -3,18 +3,18 @@ package com.browntowndev.enclave.core.ui.component.markdown
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.sp
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.LlmBodyTextStyle
 import com.browntowndev.enclave.core.ui.theme.NeoBrutalistSpec
 import com.browntowndev.enclave.core.ui.theme.markdownTheme
-import org.junit.Assert.assertEquals
-import org.junit.Rule
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
 /**
  * Verifies that markdownTheme() is memoised inside StreamableMarkdownText so the
@@ -25,11 +25,11 @@ import org.robolectric.RobolectricTestRunner
  * so the factory is invoked only once per composable lifetime regardless of how many times
  * `isStreaming` or other inputs change.
  */
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class StreamableMarkdownTextRecompositionTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     @Test
     fun `markdownTheme applies custom body style when provided`() {
@@ -57,7 +57,7 @@ class StreamableMarkdownTextRecompositionTest {
             }
         var isStreaming by mutableStateOf(false)
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 StreamableMarkdownText(
                     markdown = "Hello world",
@@ -67,17 +67,17 @@ class StreamableMarkdownTextRecompositionTest {
             }
         }
 
-        assertEquals("themeFactory must be called exactly once at initial composition", 1, factoryCallCount)
+        assertEquals(1, factoryCallCount, "themeFactory must be called exactly once at initial composition")
 
         // Simulate token-by-token isStreaming toggles that drive recomposition during inference.
-        composeTestRule.runOnIdle { isStreaming = true }
-        composeTestRule.runOnIdle { isStreaming = false }
-        composeTestRule.runOnIdle { isStreaming = true }
+        composeExtension.runOnIdle { isStreaming = true }
+        composeExtension.runOnIdle { isStreaming = false }
+        composeExtension.runOnIdle { isStreaming = true }
 
         assertEquals(
-            "themeFactory must not be called again on recomposition — remember { themeFactory() } must be in place",
             1,
             factoryCallCount,
+            "themeFactory must not be called again on recomposition — remember { themeFactory() } must be in place",
         )
     }
 }
