@@ -75,6 +75,10 @@ internal fun ProfileBuilderScreen(
                 EnclaveWizardStepBar(
                     currentStep = uiState.currentStep,
                     totalSteps = PROFILE_BUILDER_TOTAL_STEPS,
+                    modifier =
+                        Modifier.padding(
+                            horizontal = EnclaveThemeAccessor.screenHorizontalPadding,
+                        ),
                 )
             }
         },

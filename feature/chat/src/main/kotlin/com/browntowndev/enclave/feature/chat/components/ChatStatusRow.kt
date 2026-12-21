@@ -5,36 +5,47 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.ShimmerText
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 /**
- * The shared chat status row (ENC-793): the animated orb plus a status
- * label slot, unified from the four indicator rows (thinking,
- * processing, generating, engine loading) that each hand-rolled the
- * same orb + offset + spacing.
+ * The shared chat status row (ENC-793): a 46dp leading slot (the
+ * animated orb by default), the -11dp offset, 5dp gap, and the shared
+ * 8dp vertical padding, unified from the status rows (thinking,
+ * processing, generating, engine loading, thought-for header) that each
+ * hand-rolled the same chrome. The caller's [modifier] applies after
+ * the offset, so click targets and ripples align with the shifted
+ * content, as the original rows ordered it.
  */
 @Composable
 fun ChatStatusRow(
     modifier: Modifier = Modifier,
+    verticalPadding: Dp = 8.dp,
+    leading: @Composable () -> Unit = {
+        DynamicThinkingAnimation(
+            modifier = Modifier.size(46.dp),
+        )
+    },
     content: @Composable RowScope.() -> Unit,
 ) {
     Row(
         modifier =
-            modifier
+            Modifier
+                .padding(vertical = verticalPadding)
                 .fillMaxWidth()
-                .offset(x = (-11).dp),
+                .offset(x = (-11).dp)
+                .then(modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        DynamicThinkingAnimation(
-            modifier = Modifier.size(46.dp),
-        )
+        leading()
 
         Spacer(modifier = Modifier.width(5.dp))
 

@@ -1,11 +1,7 @@
 package com.browntowndev.enclave.feature.chat.components
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 
 /**
  * Generating indicator for Council mode non-final steps.
@@ -14,11 +10,7 @@ import androidx.compose.ui.unit.dp
  */
 @Composable
 fun GeneratingIndicator(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.padding(top = 8.dp, bottom = 8.dp).fillMaxWidth(),
-    ) {
-        ChatStatusRow {
-            ChatStatusLabel(text = "Responding...")
-        }
+    ChatStatusRow(modifier = modifier) {
+        ChatStatusLabel(text = "Responding...")
     }
 }

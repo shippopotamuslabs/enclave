@@ -16,19 +16,24 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * Segmented step progress bar for wizard flows (ENC-793): [totalSteps]
  * segments, filled through [currentStep] in the accent color, promoted
  * from the profile builder where it was a private composable.
+ *
+ * [currentStep] is 0-based: segments 0..currentStep render filled. The
+ * bar carries no horizontal padding; callers inset it (the profile
+ * builder passes the screen horizontal padding in [modifier]).
  */
 @Composable
 fun EnclaveWizardStepBar(
     currentStep: Int,
     totalSteps: Int,
+    modifier: Modifier = Modifier,
 ) {
     val primary = EnclaveThemeAccessor.colors.accent
     val dim = EnclaveThemeAccessor.colors.borderStrong
     Row(
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
-                .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding, vertical = 12.dp),
+                .padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         repeat(totalSteps) { step ->

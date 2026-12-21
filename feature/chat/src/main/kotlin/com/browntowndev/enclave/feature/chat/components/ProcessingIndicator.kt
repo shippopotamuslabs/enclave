@@ -1,10 +1,8 @@
 package com.browntowndev.enclave.feature.chat.components
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 
 /**
@@ -17,7 +15,7 @@ fun ProcessingIndicator(
     modifier: Modifier = Modifier,
 ) {
     ChatStatusRow(
-        modifier = modifier.padding(top = 8.dp, bottom = 8.dp),
+        modifier = modifier,
     ) {
         AnimatedContent(
             targetState = toolCallBanner,

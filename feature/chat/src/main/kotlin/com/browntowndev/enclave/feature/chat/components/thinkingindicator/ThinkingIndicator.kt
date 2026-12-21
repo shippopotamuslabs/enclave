@@ -46,15 +46,9 @@ fun ThinkingIndicator(
             Modifier
         }
 
-    Column(
-        modifier =
-            modifier
-                .padding(top = 8.dp, bottom = 8.dp)
-                .fillMaxWidth(),
+    ChatStatusRow(
+        modifier = modifier.then(rowInteractionModifier),
     ) {
-        ChatStatusRow(
-            modifier = Modifier.then(rowInteractionModifier),
-        ) {
             AnimatedContent(
                 targetState = toolCallBanner,
                 modifier = Modifier.weight(1f),
@@ -69,7 +63,6 @@ fun ThinkingIndicator(
                     )
                 }
             }
-        }
     }
 }
 
