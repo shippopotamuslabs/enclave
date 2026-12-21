@@ -15,7 +15,6 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.media.EncryptedMediaFileFormat
 import com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
-import com.browntowndev.enclave.application.port.download.Sha256ModelFileIntegrityVerifier
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
@@ -64,7 +63,7 @@ class LlamaInferenceServiceImpl
         @Suppress("UnusedPrivateProperty") // Injected for mutation tests; streaming holdback lives in core/agent.
         private val toolStreamGatePort: ToolStreamGatePort,
         private val telemetrySupport: InferenceTelemetrySupport? = null,
-        private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort = Sha256ModelFileIntegrityVerifier,
+        private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort,
     ) : RustCompatibleInferenceService {
         companion object {
             private const val TAG = "LlamaInferenceService"

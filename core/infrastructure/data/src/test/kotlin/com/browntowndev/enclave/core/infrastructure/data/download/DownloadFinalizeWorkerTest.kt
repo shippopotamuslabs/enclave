@@ -1336,7 +1336,7 @@ class DownloadFinalizeWorkerTest {
             assertFalse(LocalImageGenerationPaths.hasSdxlQnnArtifacts(packDir))
             val packVerifier =
                 ModelPackVerifierImpl(
-                    ExternalFilesDirectoryPort { context.getExternalFilesDir(null) },
+                    ExternalFilesDirectoryPort { context.getExternalFilesDir(null)?.absolutePath },
                     FakeHashingPort(),
                 )
             val completeness =
@@ -1759,7 +1759,7 @@ class DownloadFinalizeWorkerTest {
 
             val realInstaller =
                 Sd15QnnPackInstaller(
-                    externalFilesDirectory = ExternalFilesDirectoryPort { context.getExternalFilesDir(null) },
+                    externalFilesDirectory = ExternalFilesDirectoryPort { context.getExternalFilesDir(null)?.absolutePath },
                     logger = loggingPort,
                     manifestStore = QnnPackManifestStore(File(tempDir, "internal-manifests").apply { mkdirs() }),
                 )

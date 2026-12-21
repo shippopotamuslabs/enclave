@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
@@ -18,7 +19,6 @@ import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.application.port.download.Sha256ModelFileIntegrityVerifier
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
@@ -85,7 +85,10 @@ class ModelLoadIntegrityVerificationTest {
                     modelType = ModelType.FAST,
                     toolEnvelopeParserPort = FakeToolEnvelopeParserPort(),
                     toolStreamGatePort = FakeToolStreamGatePort(),
-                    modelIntegrityVerifier = Sha256ModelFileIntegrityVerifier,
+                    modelIntegrityVerifier =
+                        com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier().apply {
+                            failure = SecurityException("Model file SHA-256 mismatch")
+                        },
                 )
 
             val events = service.sendPrompt("hello").toList()
@@ -143,7 +146,10 @@ class ModelLoadIntegrityVerificationTest {
                     modelType = ModelType.VISION,
                     toolEnvelopeParserPort = FakeToolEnvelopeParserPort(),
                     toolStreamGatePort = FakeToolStreamGatePort(),
-                    modelIntegrityVerifier = Sha256ModelFileIntegrityVerifier,
+                    modelIntegrityVerifier =
+                        com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier().apply {
+                            failure = SecurityException("Model file SHA-256 mismatch")
+                        },
                 )
 
             val events = service.sendPrompt("describe image").toList()
@@ -187,7 +193,7 @@ class ModelLoadIntegrityVerificationTest {
             ConversationManagerImpl(
                 monotonicToolActivation = InMemoryMonotonicToolActivationStore(),
                 toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
-                externalFilesDir = { context.getExternalFilesDir(null) },
+                externalFilesDirectory = ExternalFilesDirectoryPort { context.getExternalFilesDir(null)?.absolutePath },
                 imageToPngBytes = { error("No image expected") },
                 localModelRepository = localModelRepository,
                 activeModelProvider = activeModelProvider,
@@ -195,7 +201,10 @@ class ModelLoadIntegrityVerificationTest {
                 toolExecutor = FakeToolExecutor(),
                 embeddingEnginePort = FakeEmbeddingEngine(),
                 toolSearchResolverPort = FakeToolSearchResolverPort(),
-                modelIntegrityVerifier = Sha256ModelFileIntegrityVerifier,
+                modelIntegrityVerifier =
+                        com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier().apply {
+                            failure = SecurityException("Model file SHA-256 mismatch")
+                        },
             )
 
         assertThrows(SecurityException::class.java) {

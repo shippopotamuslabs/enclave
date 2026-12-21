@@ -29,7 +29,7 @@ class Sd15QnnPackInstallerTest {
 
     private fun installer(filesDir: File): Sd15QnnPackInstaller =
         Sd15QnnPackInstaller(
-            externalFilesDirectory = ExternalFilesDirectoryPort { filesDir },
+            externalFilesDirectory = ExternalFilesDirectoryPort { filesDir.absolutePath },
             logger = FakeLoggingPort(),
             manifestStore = QnnPackManifestStore(File(tempDir, "internal").apply { mkdirs() }),
         )

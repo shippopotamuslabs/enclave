@@ -3,6 +3,7 @@
 
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
 import app.cash.turbine.test
 import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
@@ -52,7 +53,7 @@ class TeardownLoggingTest {
             ConversationManagerImpl(
                 monotonicToolActivation = InMemoryMonotonicToolActivationStore(),
                 toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
-                externalFilesDir = { null },
+                externalFilesDirectory = ExternalFilesDirectoryPort { null },
                 imageToPngBytes = { error("No image expected") },
                 localModelRepository = localModelRepository,
                 activeModelProvider = activeModelProvider,
