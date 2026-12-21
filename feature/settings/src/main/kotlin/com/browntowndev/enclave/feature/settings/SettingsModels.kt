@@ -455,7 +455,7 @@ internal val DefaultModelAssignmentUi.assignmentRowDisplay: AssignmentRowDisplay
             ModelSourceUi.PROVIDED ->
                 AssignmentRowDisplay(
                     presetName = presetName.toReadableAssignmentLabel() ?: currentModelName,
-                    providerName = providerName ?: "Enclave",
+                    providerName = providerName ?: PROVIDED_PROVIDER_LABEL,
                     modelName = modelId.toReadableAssignmentLabel() ?: currentModelName.toReadableAssignmentLabel(),
                 )
             ModelSourceUi.API ->

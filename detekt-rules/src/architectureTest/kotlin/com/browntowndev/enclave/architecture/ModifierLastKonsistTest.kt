@@ -822,13 +822,6 @@ class ModifierLastKonsistTest {
                 "com.browntowndev.enclave.core.ui.component.VideoThumbnail(videoUri:String?" +
                     "=,contentDescription:String?=,modifier:Modifier=Modifier,thumbnail:Bitmap?" +
                     "=null,onThumbnailMeasured:((Float)->Unit)?=null)",
-                "com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionC" +
-                    "ontent(modifier:Modifier=Modifier,slotLabel:String=,localAssets:List<Local" +
-                    "ModelAssetUi>=,apiAssets:List<ApiModelAssetUi>=,ttsAssets:List<TtsProvider" +
-                    "AssetUi>=,liveVoiceAssets:List<LiveVoiceProviderAssetUi>=,mediaAssets:List" +
-                    "<MediaProviderAssetUi>=,onDismiss:()->Unit=,onBack:(()->Unit)?=null,onSele" +
-                    "ct:(localId:String?,apiId:String?,ttsId:String?,mediaId:String?,liveVoiceI" +
-                    "d:String?,)->Unit=)",
                 "com.browntowndev.enclave.core.ui.component.byok.ApiKeyWithReuseSection(reu" +
                     "sableCredentials:List<ReusableApiCredentialUi>=,selectedReusableCredential" +
                     ":ReusableApiCredentialUi?=,canUseStoredCredential:Boolean=,apiKey:String=," +

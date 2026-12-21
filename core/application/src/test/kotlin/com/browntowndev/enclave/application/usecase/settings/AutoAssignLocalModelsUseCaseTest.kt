@@ -62,6 +62,7 @@ private class RecordingSetDefaultModelUseCase : SetDefaultModelUseCase {
         ttsProviderId: TtsProviderId?,
         mediaProviderId: MediaProviderId?,
         liveVoiceProviderId: LiveVoiceProviderId?,
+        providedModelId: String?,
     ): SetDefaultModelOutcome {
         calls += Call(modelType, localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId)
         return if (outcomeQueue.isEmpty()) SetDefaultModelOutcome.Success else outcomeQueue.removeAt(0)

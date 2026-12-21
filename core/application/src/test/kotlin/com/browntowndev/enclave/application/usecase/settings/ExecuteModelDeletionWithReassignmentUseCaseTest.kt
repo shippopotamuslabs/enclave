@@ -136,6 +136,7 @@ private class DeletionRecordingSetDefaultModelUseCase : SetDefaultModelUseCase {
         ttsProviderId: TtsProviderId?,
         mediaProviderId: MediaProviderId?,
         liveVoiceProviderId: LiveVoiceProviderId?,
+        providedModelId: String?,
     ): SetDefaultModelOutcome {
         calls += Call(modelType, localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId)
         return outcomeToReturn

@@ -1030,6 +1030,7 @@ internal class SettingsViewModel
             ttsProviderId: TtsProviderId? = null,
             mediaProviderId: MediaProviderId? = null,
             liveVoiceProviderId: com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId? = null,
+            providedModelId: String? = null,
         ) = assignmentsDelegate.onSetDefaultModel(
             viewModelScope,
             _assignmentState,
@@ -1039,6 +1040,7 @@ internal class SettingsViewModel
             ttsProviderId,
             mediaProviderId,
             liveVoiceProviderId,
+            providedModelId,
         )
 
         fun onShowAssignmentDialog(

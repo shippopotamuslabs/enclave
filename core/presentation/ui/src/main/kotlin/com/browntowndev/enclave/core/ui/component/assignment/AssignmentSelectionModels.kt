@@ -53,6 +53,14 @@ data class LiveVoiceProviderAssetUi(
     override val assetId: LiveVoiceProviderId get() = LiveVoiceProviderId(id)
 }
 
+/** One Provided catalog row in the assignment picker (ENC-1154); [modelId] is the catalog id. */
+@Immutable
+data class ProvidedModelAssetUi(
+    val modelId: String,
+    val displayName: String,
+    val isMultimodal: Boolean = false,
+)
+
 @Immutable
 data class MediaProviderAssetUi(
     override val id: String = "",

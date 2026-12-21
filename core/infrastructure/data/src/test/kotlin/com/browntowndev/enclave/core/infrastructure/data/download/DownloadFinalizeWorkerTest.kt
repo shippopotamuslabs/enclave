@@ -172,7 +172,8 @@ class DownloadFinalizeWorkerTest {
             ttsProviderId: TtsProviderId?,
             mediaProviderId: MediaProviderId?,
             liveVoiceProviderId: LiveVoiceProviderId?,
-        ): SetDefaultModelOutcome {
+        providedModelId: String?,
+    ): SetDefaultModelOutcome {
             calls += Call(modelType, localConfigId)
             return SetDefaultModelOutcome.Success
         }

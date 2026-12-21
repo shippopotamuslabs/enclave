@@ -534,6 +534,7 @@ class ChatViewModel
             @Suppress("UnusedParameter") ttsId: String?,
             @Suppress("UnusedParameter") mediaId: String?,
             @Suppress("UnusedParameter") liveVoiceId: String?,
+            @Suppress("UnusedParameter") providedId: String? = null,
         ) {
             val sheetAssets = modelOverrideSheetAssetsFlow.value
             when {

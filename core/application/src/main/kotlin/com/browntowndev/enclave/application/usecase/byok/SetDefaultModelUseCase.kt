@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
+import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
 import com.browntowndev.enclave.domain.model.config.resolveDefaultModelTarget
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
@@ -33,6 +34,21 @@ import java.io.File
 import javax.inject.Inject
 
 private val CHAT_SLOT_TYPES = setOf(ModelType.MAIN, ModelType.THINKING)
+
+/**
+ * Chat slots a Provided catalog model may fill (ENC-1154): the General Chat
+ * and Crew Mode slots the settings picker offers local/API chat models for.
+ * Vision, TTS, Live Voice, and media slots stay out of scope.
+ */
+private val PROVIDED_CHAT_SLOT_TYPES =
+    setOf(
+        ModelType.FAST,
+        ModelType.THINKING,
+        ModelType.MAIN,
+        ModelType.DRAFT_ONE,
+        ModelType.DRAFT_TWO,
+        ModelType.FINAL_SYNTHESIS,
+    )
 
 /**
  * Typed outcome of [SetDefaultModelUseCase]. Expected rejections are values,
@@ -102,6 +118,7 @@ interface SetDefaultModelUseCase {
         ttsProviderId: TtsProviderId? = null,
         mediaProviderId: MediaProviderId? = null,
         liveVoiceProviderId: LiveVoiceProviderId? = null,
+        providedModelId: String? = null,
     ): SetDefaultModelOutcome
 }
 
@@ -132,7 +149,17 @@ class SetDefaultModelUseCaseImpl
             ttsProviderId: TtsProviderId?,
             mediaProviderId: MediaProviderId?,
             liveVoiceProviderId: LiveVoiceProviderId?,
+            providedModelId: String?,
         ): SetDefaultModelOutcome {
+            val providedRejection = providedAssignmentRejection(modelType, providedModelId)
+            if (providedRejection != null) return providedRejection
+            if (providedModelId != null &&
+                listOfNotNull(localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId).isNotEmpty()
+            ) {
+                return SetDefaultModelOutcome.InvalidAssignment(
+                    "Provided model cannot be assigned beside another model.",
+                )
+            }
             val rejection =
                 when {
                     modelType in CHAT_SLOT_TYPES && apiConfigId != null ->
@@ -184,12 +211,31 @@ class SetDefaultModelUseCaseImpl
                         ttsProviderId = ttsProviderId,
                         mediaProviderId = mediaProviderId,
                         liveVoiceProviderId = liveVoiceProviderId,
+                        providedModelId = providedModelId,
                     ),
             )
             if (localConfigId != null) {
                 recordChosenPackDecision(localConfigId)
             }
             return SetDefaultModelOutcome.Success
+        }
+
+        private fun providedAssignmentRejection(
+            modelType: ModelType,
+            providedModelId: String?,
+        ): SetDefaultModelOutcome.InvalidAssignment? {
+            if (providedModelId == null) return null
+            if (modelType !in PROVIDED_CHAT_SLOT_TYPES) {
+                return SetDefaultModelOutcome.InvalidAssignment(
+                    "Provided models can only be assigned to chat slots.",
+                )
+            }
+            if (ProvidedModelCatalog.findByModelId(providedModelId) == null) {
+                return SetDefaultModelOutcome.InvalidAssignment(
+                    "Provided model '$providedModelId' is not in the available catalog.",
+                )
+            }
+            return null
         }
 
         private suspend fun recordChosenPackDecision(localConfigId: LocalModelConfigurationId) {

@@ -76,7 +76,7 @@ internal fun SettingsRoute(
         onShowOssLicensesSheet = viewModel::onShowOssLicensesSheet,
         onShowVisionSettingsSheet = viewModel::onShowVisionSettingsSheet,
         onNavigateToModelConfigure = onNavigateToModelConfigure,
-        onSetDefaultModel = { modelType, localId, apiId, ttsId, mediaId, liveVoiceId ->
+        onSetDefaultModel = { modelType, localId, apiId, ttsId, mediaId, liveVoiceId, providedId ->
             viewModel.onSetDefaultModel(
                 modelType.toDomain(),
                 localId?.let { LocalModelConfigurationId(it) },
@@ -84,6 +84,7 @@ internal fun SettingsRoute(
                 ttsId?.let { TtsProviderId(it) },
                 mediaId?.let { MediaProviderId(it) },
                 liveVoiceId?.let { LiveVoiceProviderId(it) },
+                providedModelId = providedId,
             )
         },
         onShowLocalModelsSheet = viewModel::onShowModelConfigSheet,

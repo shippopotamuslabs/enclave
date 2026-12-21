@@ -46,7 +46,10 @@ fun AssignmentSelectionBottomSheet(
         ttsId: String?,
         mediaId: String?,
         liveVoiceId: String?,
+        providedId: String?,
     ) -> Unit,
+    providedAssets: List<ProvidedModelAssetUi> = emptyList(),
+    selectedProvidedModelId: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -64,6 +67,8 @@ fun AssignmentSelectionBottomSheet(
             ttsAssets = ttsAssets,
             liveVoiceAssets = liveVoiceAssets,
             mediaAssets = mediaAssets,
+            providedAssets = providedAssets,
+            selectedProvidedModelId = selectedProvidedModelId,
             onDismiss = onDismiss,
             onSelect = onSelect,
         )
@@ -86,7 +91,6 @@ private sealed interface AssignmentSelectionView {
 @Suppress("CyclomaticComplexMethod")
 @Composable
 fun AssignmentSelectionContent(
-    modifier: Modifier = Modifier,
     slotLabel: String,
     localAssets: List<LocalModelAssetUi>,
     apiAssets: List<ApiModelAssetUi>,
@@ -101,25 +105,32 @@ fun AssignmentSelectionContent(
         ttsId: String?,
         mediaId: String?,
         liveVoiceId: String?,
+        providedId: String?,
     ) -> Unit,
+    providedAssets: List<ProvidedModelAssetUi> = emptyList(),
+    selectedProvidedModelId: String? = null,
+    modifier: Modifier = Modifier,
 ) {
     var selectedLocalId by remember { mutableStateOf<String?>(null) }
     var selectedApiId by remember { mutableStateOf<String?>(null) }
     var selectedTtsId by remember { mutableStateOf<String?>(null) }
     var selectedMediaId by remember { mutableStateOf<String?>(null) }
     var selectedLiveVoiceId by remember { mutableStateOf<String?>(null) }
+    var selectedProvidedId by remember { mutableStateOf(selectedProvidedModelId) }
     val hasLocalTab = localAssets.isNotEmpty()
     val hasApiTab = apiAssets.isNotEmpty()
     val hasTtsTab = ttsAssets.isNotEmpty()
     val hasLiveVoiceTab = liveVoiceAssets.isNotEmpty()
     val hasMediaTab = mediaAssets.isNotEmpty()
-    var selectedTabIndex by remember(hasLocalTab, hasApiTab, hasTtsTab, hasLiveVoiceTab, hasMediaTab) {
+    val hasProvidedTab = providedAssets.isNotEmpty()
+    var selectedTabIndex by remember(hasLocalTab, hasApiTab, hasTtsTab, hasLiveVoiceTab, hasMediaTab, hasProvidedTab) {
         mutableIntStateOf(0)
     }
     val tabs =
         buildList {
             if (hasLocalTab) add("Local Models")
             if (hasApiTab) add("API Models")
+            if (hasProvidedTab) add("Provided Models")
             if (hasTtsTab) add("TTS Providers")
             if (hasLiveVoiceTab) add("Live Voice Providers")
             if (hasMediaTab) add("Media Providers")
@@ -180,10 +191,10 @@ fun AssignmentSelectionContent(
                             targetState =
                                 when {
                                     hasLocalTab &&
-                                        (hasApiTab || hasTtsTab || hasLiveVoiceTab || hasMediaTab) ->
+                                        (hasApiTab || hasProvidedTab || hasTtsTab || hasLiveVoiceTab || hasMediaTab) ->
                                         selectedTabIndex
                                     hasLocalTab -> 0
-                                    hasApiTab || hasTtsTab || hasLiveVoiceTab || hasMediaTab -> selectedTabIndex
+                                    hasApiTab || hasProvidedTab || hasTtsTab || hasLiveVoiceTab || hasMediaTab -> selectedTabIndex
                                     else -> 0
                                 },
                             label = "AssignmentSelectionTabTransition",
@@ -223,6 +234,25 @@ fun AssignmentSelectionContent(
                                             )
                                         }
                                     }
+                                    "Provided Models" -> {
+                                        items(providedAssets, key = { "provided_${it.modelId}" }) { asset ->
+                                            EnclaveChevronCard(
+                                                title = asset.displayName,
+                                                subtitle = asset.modelId,
+                                                footer = "Provided",
+                                                isMultimodal = asset.isMultimodal,
+                                                isSelected = selectedProvidedId == asset.modelId,
+                                                onClick = {
+                                                    selectedProvidedId = asset.modelId
+                                                    selectedLocalId = null
+                                                    selectedApiId = null
+                                                    selectedTtsId = null
+                                                    selectedMediaId = null
+                                                    selectedLiveVoiceId = null
+                                                },
+                                            )
+                                        }
+                                    }
                                     "TTS Providers" -> {
                                         items(ttsAssets, key = { "tts_${it.id}" }) { asset ->
                                             EnclaveChevronCard(
@@ -236,6 +266,7 @@ fun AssignmentSelectionContent(
                                                     selectedApiId = null
                                                     selectedMediaId = null
                                                     selectedLiveVoiceId = null
+                                                    selectedProvidedId = null
                                                 },
                                             )
                                         }
@@ -253,6 +284,7 @@ fun AssignmentSelectionContent(
                                                     selectedApiId = null
                                                     selectedTtsId = null
                                                     selectedMediaId = null
+                                                    selectedProvidedId = null
                                                 },
                                             )
                                         }
@@ -270,6 +302,7 @@ fun AssignmentSelectionContent(
                                                     selectedApiId = null
                                                     selectedTtsId = null
                                                     selectedLiveVoiceId = null
+                                                    selectedProvidedId = null
                                                 },
                                             )
                                         }
@@ -306,6 +339,7 @@ fun AssignmentSelectionContent(
                                 onClick = {
                                     selectedLocalId = config.id
                                     selectedApiId = null
+                                    selectedProvidedId = null
                                 },
                             )
                         }
@@ -329,6 +363,7 @@ fun AssignmentSelectionContent(
                                 onClick = {
                                     selectedApiId = config.id
                                     selectedLocalId = null
+                                    selectedProvidedId = null
                                 },
                             )
                         }
@@ -358,6 +393,7 @@ fun AssignmentSelectionContent(
                         selectedTtsId,
                         selectedMediaId,
                         selectedLiveVoiceId,
+                        selectedProvidedId,
                     )
                 },
                 enabled =
@@ -365,7 +401,8 @@ fun AssignmentSelectionContent(
                         selectedApiId != null ||
                         selectedTtsId != null ||
                         selectedMediaId != null ||
-                        selectedLiveVoiceId != null,
+                        selectedLiveVoiceId != null ||
+                        selectedProvidedId != null,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -400,7 +437,38 @@ private fun PreviewAssignmentSelectionContent() {
             liveVoiceAssets = emptyList(),
             mediaAssets = emptyList(),
             onDismiss = {},
-            onSelect = { _, _, _, _, _ -> },
+            onSelect = { _, _, _, _, _, _ -> },
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Assignment Selection Provided")
+@Composable
+private fun PreviewAssignmentSelectionProvided() {
+    EnclaveTheme {
+        AssignmentSelectionContent(
+            modifier = Modifier.padding(bottom = 32.dp),
+            slotLabel = "Main",
+            localAssets = emptyList(),
+            apiAssets = emptyList(),
+            ttsAssets = emptyList(),
+            liveVoiceAssets = emptyList(),
+            mediaAssets = emptyList(),
+            providedAssets =
+                listOf(
+                    ProvidedModelAssetUi(
+                        modelId = "openai/gpt-5",
+                        displayName = "OpenAI: GPT-5",
+                        isMultimodal = true,
+                    ),
+                    ProvidedModelAssetUi(
+                        modelId = "deepseek/deepseek-chat-v3.1",
+                        displayName = "DeepSeek: DeepSeek V3.1",
+                    ),
+                ),
+            selectedProvidedModelId = "openai/gpt-5",
+            onDismiss = {},
+            onSelect = { _, _, _, _, _, _ -> },
         )
     }
 }

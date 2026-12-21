@@ -31,6 +31,7 @@ import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
+import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendKind
@@ -121,6 +122,71 @@ class SetDefaultModelUseCaseTest {
             assertEquals(SetDefaultModelOutcome.Success, outcome)
             val assignment = repository.getDefault(ModelType.THINKING)
             assertEquals(LocalModelConfigurationId("1"), assignment?.localConfigId)
+        }
+
+    @Test
+    fun `set MAIN chat slot to Provided catalog model`() =
+        runTest {
+            val outcome =
+                useCase(
+                    ModelType.MAIN,
+                    localConfigId = null,
+                    apiConfigId = null,
+                    providedModelId = "openai/gpt-5",
+                )
+
+            assertEquals(SetDefaultModelOutcome.Success, outcome)
+            val assignment = repository.getDefault(ModelType.MAIN)
+            assertEquals(ModelSource.PROVIDED, assignment?.source)
+            assertEquals("openai/gpt-5", assignment?.providedModelId)
+            assertEquals("openai/gpt-5", assignment?.effectiveModelId)
+            assertNull(assignment?.apiConfigId)
+            assertNull(assignment?.localConfigId)
+        }
+
+    @Test
+    fun `Provided assignment is rejected for non-chat slots`() =
+        runTest {
+            val outcome =
+                useCase(
+                    ModelType.TTS,
+                    localConfigId = null,
+                    apiConfigId = null,
+                    providedModelId = "openai/gpt-5",
+                )
+
+            assertTrue(outcome is SetDefaultModelOutcome.InvalidAssignment)
+            assertNull(repository.getDefault(ModelType.TTS))
+        }
+
+    @Test
+    fun `Provided assignment is rejected for unknown catalog ids`() =
+        runTest {
+            val outcome =
+                useCase(
+                    ModelType.FAST,
+                    localConfigId = null,
+                    apiConfigId = null,
+                    providedModelId = "nope/unknown",
+                )
+
+            assertTrue(outcome is SetDefaultModelOutcome.InvalidAssignment)
+            assertNull(repository.getDefault(ModelType.FAST))
+        }
+
+    @Test
+    fun `Provided assignment beside another target is rejected`() =
+        runTest {
+            val outcome =
+                useCase(
+                    ModelType.MAIN,
+                    localConfigId = null,
+                    apiConfigId = ApiModelConfigurationId("5"),
+                    providedModelId = "openai/gpt-5",
+                )
+
+            assertTrue(outcome is SetDefaultModelOutcome.InvalidAssignment)
+            assertNull(repository.getDefault(ModelType.MAIN))
         }
 
     @Test

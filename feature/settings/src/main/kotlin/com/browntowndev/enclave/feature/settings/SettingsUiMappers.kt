@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.usecase.settings.ReassignmentCandida
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
+import com.browntowndev.enclave.core.ui.component.assignment.ProvidedModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
 import com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi
@@ -12,6 +13,8 @@ import com.browntowndev.enclave.core.ui.component.byok.filterDiscoveredModels
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
+import com.browntowndev.enclave.domain.model.config.ProvidedCatalogModel
+import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import javax.inject.Inject
@@ -82,48 +85,54 @@ class ReassignmentOptionUiMapper
 private const val MODEL_SETTINGS_DECRYPT_MESSAGE =
     "Could not read your model settings. Unlock your vault with your password and try again."
 
-internal fun DefaultModelAssignment.toUi(isMultimodal: Boolean = false): DefaultModelAssignmentUi =
-    DefaultModelAssignmentUi(
+/** Source label for Provided assignments (ENC-1154), distinct from BYOK API rows. */
+internal const val PROVIDED_PROVIDER_LABEL = "Provided"
+
+internal fun ProvidedCatalogModel.toUi(): ProvidedModelAssetUi =
+    ProvidedModelAssetUi(
+        modelId = modelId,
+        displayName = displayName,
+        isMultimodal = isMultimodal,
+    )
+
+private fun DefaultModelAssignment.providedLabel(): String? =
+    if (source != ModelSource.PROVIDED) {
+        null
+    } else {
+        ProvidedModelCatalog.findByModelId(providedModelId)?.displayName
+            ?: providedModelId?.takeIf { it.isNotBlank() }
+            ?: modelId
+    }
+
+private val DefaultModelAssignment.hasConfigTarget: Boolean
+    get() =
+        localConfigId != null || apiConfigId != null || ttsProviderId != null ||
+            mediaProviderId != null || liveVoiceProviderId != null
+
+internal fun DefaultModelAssignment.toUi(isMultimodal: Boolean = false): DefaultModelAssignmentUi {
+    val providedLabel = providedLabel()
+    val unreadableLabel = if (hasConfigTarget) MODEL_SETTINGS_DECRYPT_MESSAGE else null
+    return DefaultModelAssignmentUi(
         modelType = modelType.toUi(),
         source =
             when {
                 source == ModelSource.PROVIDED -> ModelSourceUi.PROVIDED
-                apiConfigId != null -> ModelSourceUi.API
                 localConfigId != null -> ModelSourceUi.ON_DEVICE
-                ttsProviderId != null -> ModelSourceUi.API // TTS is also API-based for now
-                liveVoiceProviderId != null -> ModelSourceUi.API
                 else -> ModelSourceUi.API
             },
-        currentModelName =
-            displayName
-                ?: when {
-                    source == ModelSource.PROVIDED ->
-                        providedModelId?.takeIf { it.isNotBlank() } ?: modelId ?: "None Assigned"
-                    localConfigId != null ||
-                        apiConfigId != null ||
-                        ttsProviderId != null ||
-                        mediaProviderId != null ||
-                        liveVoiceProviderId != null ->
-                        MODEL_SETTINGS_DECRYPT_MESSAGE
-                    else -> "None Assigned"
-                },
+        currentModelName = displayName ?: providedLabel ?: unreadableLabel ?: "None Assigned",
         displayLabel = modelType.displayLabel,
-        providerName = providerName,
-        presetName =
-            presetName
-                ?: when {
-                    source == ModelSource.PROVIDED ->
-                        providedModelId?.takeIf { it.isNotBlank() } ?: modelId
-                    localConfigId != null ||
-                        apiConfigId != null ||
-                        ttsProviderId != null ||
-                        liveVoiceProviderId != null ->
-                        MODEL_SETTINGS_DECRYPT_MESSAGE
-                    else -> null
-                },
+        providerName =
+            if (source == ModelSource.PROVIDED) {
+                providerName ?: PROVIDED_PROVIDER_LABEL
+            } else {
+                providerName
+            },
+        presetName = presetName ?: providedLabel ?: unreadableLabel,
         modelId = if (source == ModelSource.PROVIDED) providedModelId ?: modelId else modelId,
         isMultimodal = isMultimodal,
     )
+}
 
 internal fun blankApiModelAssetDraft(): ApiModelAssetUi =
     ApiModelAssetUi(

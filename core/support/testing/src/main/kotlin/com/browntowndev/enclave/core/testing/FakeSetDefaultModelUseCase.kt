@@ -12,7 +12,7 @@ import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 /**
  * Recording [SetDefaultModelUseCase] fake (ENC-28; consolidated under ENC-784).
  *
- * [Args]/[calls] record all six slots in call order.
+ * [Args]/[calls] record all seven slots in call order.
  */
 class FakeSetDefaultModelUseCase : SetDefaultModelUseCase {
     data class Args(
@@ -22,6 +22,7 @@ class FakeSetDefaultModelUseCase : SetDefaultModelUseCase {
         val ttsProviderId: TtsProviderId?,
         val mediaProviderId: MediaProviderId?,
         val liveVoiceProviderId: LiveVoiceProviderId?,
+        val providedModelId: String? = null,
     )
 
     val calls = mutableListOf<Args>()
@@ -35,8 +36,9 @@ class FakeSetDefaultModelUseCase : SetDefaultModelUseCase {
         ttsProviderId: TtsProviderId?,
         mediaProviderId: MediaProviderId?,
         liveVoiceProviderId: LiveVoiceProviderId?,
+        providedModelId: String?,
     ): SetDefaultModelOutcome {
-        calls += Args(modelType, localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId)
+        calls += Args(modelType, localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId, providedModelId)
         return outcomeToReturn
     }
 }

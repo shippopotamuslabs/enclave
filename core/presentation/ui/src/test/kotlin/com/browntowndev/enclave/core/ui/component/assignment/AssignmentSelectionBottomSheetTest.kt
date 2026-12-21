@@ -69,7 +69,7 @@ class AssignmentSelectionBottomSheetTest {
                 liveVoiceAssets = emptyList(),
                 mediaAssets = emptyList(),
                 onDismiss = {},
-                onSelect = { _, _, _, _, _ -> },
+                onSelect = { _, _, _, _, _, _ -> },
             )
         }
 
@@ -88,7 +88,7 @@ class AssignmentSelectionBottomSheetTest {
                 liveVoiceAssets = emptyList(),
                 mediaAssets = emptyList(),
                 onDismiss = {},
-                onSelect = { _, _, _, _, _ -> },
+                onSelect = { _, _, _, _, _, _ -> },
             )
         }
 

@@ -690,6 +690,7 @@ class FakeChatSetDefaultModelUseCase : SetDefaultModelUseCase {
         ttsProviderId: com.browntowndev.enclave.domain.model.config.TtsProviderId?,
         mediaProviderId: com.browntowndev.enclave.domain.model.config.MediaProviderId?,
         liveVoiceProviderId: LiveVoiceProviderId?,
+        providedModelId: String?,
     ): SetDefaultModelOutcome {
         calls += Args(modelType, localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId)
         return outcomeToReturn

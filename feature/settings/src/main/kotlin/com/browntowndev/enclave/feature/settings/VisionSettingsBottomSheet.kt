@@ -30,6 +30,7 @@ fun VisionSettingsBottomSheet(
         String?,
         String?,
         String?,
+        String?,
     ) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -54,7 +55,7 @@ fun VisionSettingsBottomSheet(
                     mediaAssets = emptyList(),
                     onDismiss = onDismiss,
                     onBack = { isDrilledDown = false },
-                    onSelect = { localId, apiId, ttsId, mediaId, liveVoiceId ->
+                    onSelect = { localId, apiId, ttsId, mediaId, liveVoiceId, _ ->
                         onSetDefaultModel(
                             ModelTypeUi.VISION,
                             localId,
@@ -62,6 +63,7 @@ fun VisionSettingsBottomSheet(
                             ttsId,
                             mediaId,
                             liveVoiceId,
+                            null,
                         )
                         isDrilledDown = false
                     },

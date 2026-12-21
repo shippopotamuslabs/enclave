@@ -39,6 +39,7 @@ internal class SettingsAssignmentsDelegate
             ttsProviderId: TtsProviderId? = null,
             mediaProviderId: MediaProviderId? = null,
             liveVoiceProviderId: LiveVoiceProviderId? = null,
+            providedModelId: String? = null,
         ) {
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
@@ -55,6 +56,7 @@ internal class SettingsAssignmentsDelegate
                     ttsProviderId = ttsProviderId,
                     mediaProviderId = mediaProviderId,
                     liveVoiceProviderId = liveVoiceProviderId,
+                    providedModelId = providedModelId,
                 ).failureOrNull()?.let { throw it }
                 onShowAssignmentDialog(assignmentState, false, null)
             }
