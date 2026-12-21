@@ -12,14 +12,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.work.WorkManager
 import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
 import com.browntowndev.enclave.application.port.download.FileDownloaderPort
-import com.browntowndev.enclave.application.port.download.HashingPort
 import com.browntowndev.enclave.application.port.download.ModelUrlProviderPort
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadNotificationManager
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadProgressTracker
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadSpeedTracker
-import com.browntowndev.enclave.core.infrastructure.data.download.HashingService
 import com.browntowndev.enclave.core.infrastructure.data.download.remote.DynamicModelUrlProvider
 import com.browntowndev.enclave.core.infrastructure.data.download.remote.FirebaseGemmaModelDownloadUrlResolver
 import com.browntowndev.enclave.core.infrastructure.data.download.remote.HttpFileDownloader
@@ -215,10 +213,6 @@ object DataModule {
     @Singleton
     fun provideDownloadProgressTracker(speedTracker: DownloadSpeedTrackerPort): DownloadProgressTracker =
         DownloadProgressTracker(speedTracker)
-
-    @Provides
-    @Singleton
-    fun provideHashingService(): HashingPort = HashingService()
 
     @Provides
     @Singleton

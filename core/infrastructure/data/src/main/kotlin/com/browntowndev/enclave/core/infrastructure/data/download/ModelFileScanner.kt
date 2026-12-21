@@ -15,7 +15,6 @@ import com.browntowndev.enclave.domain.model.download.QnnPackResolution
 import com.browntowndev.enclave.domain.model.download.QnnPackUtilityLookup
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
-import com.browntowndev.enclave.application.port.download.HashingPort
 import com.browntowndev.enclave.application.port.download.ModelFileScannerPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
@@ -33,7 +32,6 @@ class ModelFileScanner
         private val externalFilesDirectory: ExternalFilesDirectoryPort,
         private val localModelRepository: LocalModelPort,
         private val activeModelProvider: ActiveModelProviderPort,
-        private val hashingPort: HashingPort,
         private val logger: LoggingPort,
     ) : ModelFileScannerPort {
         companion object {
@@ -250,8 +248,8 @@ class ModelFileScanner
                 ) {
                     val zipFile = getSafeFile(modelsDir, expectedAsset.metadata.localFileName)
                     runCatching {
-                        hashingPort
-                            .calculateSha256(zipFile.absolutePath)
+                        zipFile
+                            .sha256Hex()
                             .equals(expectedAsset.metadata.sha256, ignoreCase = true)
                     }.getOrDefault(false)
                 }

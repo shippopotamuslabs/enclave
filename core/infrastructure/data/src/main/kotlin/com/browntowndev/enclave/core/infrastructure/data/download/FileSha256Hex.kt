@@ -19,8 +19,8 @@ fun File.sha256Hex(): String = hashWith { MessageDigest.getInstance("SHA-256") }
 
 /**
  * Raw streamed digest of this file's contents from a fresh [MessageDigest]
- * per call (ENC-921). Single streaming loop shared by SHA-256 hex here and
- * MD5 Base64 in [HashingService]; callers keep their own output encoding.
+ * per call (ENC-921). The single streaming loop behind `File.sha256Hex()`
+ * above; callers needing another digest keep their own output encoding.
  * A supplier (not an instance) keeps each call on a pristine digest.
  */
 internal fun File.hashWith(digestSupplier: () -> MessageDigest): ByteArray {
