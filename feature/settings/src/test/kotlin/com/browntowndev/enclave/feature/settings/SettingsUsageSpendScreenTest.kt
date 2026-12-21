@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendBottomSheet
 import org.junit.jupiter.api.Tag
@@ -18,7 +19,7 @@ class SettingsUsageSpendScreenTest {
 
     @Test
     fun `TEL_007 settings lifetime view shows provider spend totals`() {
-        composeExtension.rule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 UsageSpendBottomSheet(
                     state =
@@ -39,21 +40,21 @@ class SettingsUsageSpendScreenTest {
             }
         }
 
-        composeExtension.rule.onNodeWithTag("usage_spend_period").assertExists()
-        composeExtension.rule.onNodeWithTag("usage_spend_total").assertExists()
-        composeExtension.rule.onNodeWithText("OpenAI").assertExists()
-        composeExtension.rule.onNodeWithText("$0.002500").assertExists()
-        composeExtension.rule.onNodeWithText("Anthropic").assertExists()
-        composeExtension.rule.onNodeWithText("$0.003000").assertExists()
-        composeExtension.rule.onNodeWithText("OpenRouter").assertExists()
-        composeExtension.rule.onNodeWithText("$0.001200").assertExists()
-        composeExtension.rule.onNodeWithText("LiteRT").assertExists()
-        composeExtension.rule.onNodeWithText("Unknown").assertExists()
+        composeExtension.onNodeWithTag("usage_spend_period").assertExists()
+        composeExtension.onNodeWithTag("usage_spend_total").assertExists()
+        composeExtension.onNodeWithText("OpenAI").assertExists()
+        composeExtension.onNodeWithText("$0.002500").assertExists()
+        composeExtension.onNodeWithText("Anthropic").assertExists()
+        composeExtension.onNodeWithText("$0.003000").assertExists()
+        composeExtension.onNodeWithText("OpenRouter").assertExists()
+        composeExtension.onNodeWithText("$0.001200").assertExists()
+        composeExtension.onNodeWithText("LiteRT").assertExists()
+        composeExtension.onNodeWithText("Unknown").assertExists()
     }
 
     @Test
     fun `TEL_012 settings sheet surfaces missing cost turn count`() {
-        composeExtension.rule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 UsageSpendBottomSheet(
                     state =
@@ -72,8 +73,8 @@ class SettingsUsageSpendScreenTest {
             }
         }
 
-        composeExtension.rule.onNodeWithTag("telemetry_metric_missing_cost").assertExists()
-        composeExtension.rule.onNodeWithText("1").assertExists()
-        composeExtension.rule.onNodeWithText("LiteRT").assertExists()
+        composeExtension.onNodeWithTag("telemetry_metric_missing_cost").assertExists()
+        composeExtension.onNodeWithText("1").assertExists()
+        composeExtension.onNodeWithText("LiteRT").assertExists()
     }
 }

@@ -8,6 +8,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -61,7 +62,7 @@ class AssignmentSelectionExtractionRegressionTest {
                 ),
             )
 
-        composeExtension.rule.setContent {
+        composeExtension.setContent {
             AssignmentSelectionContent(
                 slotLabel = "Main",
                 localAssets = localAssets,
@@ -74,10 +75,10 @@ class AssignmentSelectionExtractionRegressionTest {
             )
         }
 
-        composeExtension.rule.onNodeWithText("Assign Model to Main").assertIsDisplayed()
-        composeExtension.rule.onNodeWithText("Local Models").assertIsDisplayed()
-        composeExtension.rule.onNodeWithText("API Models").assertIsDisplayed()
-        composeExtension.rule.onNodeWithText("Cancel").assertIsDisplayed()
-        composeExtension.rule.onNodeWithText("Confirm").assertIsDisplayed()
+        composeExtension.onNodeWithText("Assign Model to Main").assertIsDisplayed()
+        composeExtension.onNodeWithText("Local Models").assertIsDisplayed()
+        composeExtension.onNodeWithText("API Models").assertIsDisplayed()
+        composeExtension.onNodeWithText("Cancel").assertIsDisplayed()
+        composeExtension.onNodeWithText("Confirm").assertIsDisplayed()
     }
 }

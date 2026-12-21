@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Tag
@@ -41,7 +42,7 @@ class LocalModelsSheetPresenceTest {
 
     @Test
     fun absentConfiguredModel_showsPresetCountNotDownloadedLabelAndDownloadAction() {
-        composeExtension.rule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 LocalModelAssetListView(
                     modelPacks = emptyList(),
@@ -59,16 +60,16 @@ class LocalModelsSheetPresenceTest {
             }
         }
 
-        composeExtension.rule.onNodeWithText("1 Preset(s)").assertIsDisplayed()
-        composeExtension.rule.onNodeWithText(ModelPackUiMapper.LABEL_NOT_CHOSEN).assertIsDisplayed()
-        composeExtension.rule.onNodeWithContentDescription("Download Model Qwen Absent").assertIsDisplayed()
+        composeExtension.onNodeWithText("1 Preset(s)").assertIsDisplayed()
+        composeExtension.onNodeWithText(ModelPackUiMapper.LABEL_NOT_CHOSEN).assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Download Model Qwen Absent").assertIsDisplayed()
     }
 
     @Test
     fun absentConfiguredModel_tapOpensPresets_downloadIconDownloads() {
         val selected = mutableListOf<LocalModelAssetUi>()
         val downloads = mutableListOf<String>()
-        composeExtension.rule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 LocalModelAssetListView(
                     modelPacks = emptyList(),
@@ -86,11 +87,11 @@ class LocalModelsSheetPresenceTest {
             }
         }
 
-        composeExtension.rule.onNodeWithText("Qwen Absent").performClick()
+        composeExtension.onNodeWithText("Qwen Absent").performClick()
         assertEquals(listOf(absentConfiguredAsset), selected)
         assertEquals(emptyList<String>(), downloads)
 
-        composeExtension.rule.onNodeWithContentDescription("Download Model Qwen Absent").performClick()
+        composeExtension.onNodeWithContentDescription("Download Model Qwen Absent").performClick()
         assertEquals(listOf("qwen-absent"), downloads)
     }
 
