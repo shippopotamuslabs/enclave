@@ -247,7 +247,7 @@ class ToolExecutionBannerCoordinator
         }
 
         private fun parseArtifactIdFromResult(resultJson: String?): String? =
-            parseAppendBlocksArtifactIdUseCase.execute(resultJson).parsedOrNull()
+            parseAppendBlocksArtifactIdUseCase.execute(resultJson)
 
         private companion object {
             private const val TAG = "ToolExecutionBannerCoordinator"

@@ -18,7 +18,6 @@ import com.browntowndev.enclave.application.usecase.chat.StageImageAttachmentUse
 import com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.application.usecase.inference.CancelInferenceUseCase
 import com.browntowndev.enclave.application.usecase.inference.ExecuteToolCallUseCase
-import com.browntowndev.enclave.application.usecase.inference.FormatLiveVoiceToolResultUseCase
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.application.usecase.inference.ObserveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.application.usecase.inference.ObserveToolExecutionEventsUseCase
@@ -325,7 +324,6 @@ object ChatViewModelTestSupport {
                         outboundToolConfirmationPort,
                     ),
                 parseWebSearchResultUseCase = ParseWebSearchResultUseCase(),
-                formatLiveVoiceToolResultUseCase = FormatLiveVoiceToolResultUseCase(),
                 activeChatIdOwner = inferenceOrchestrator,
             )
 
