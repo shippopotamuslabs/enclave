@@ -35,6 +35,7 @@ dependencies {
     implementation(project(":core:domain"))
     implementation(project(":core:application"))
     testImplementation(testFixtures(project(":core:domain")))
+    testImplementation(testFixtures(project(":core:presentation:ui")))
     implementation(project(":core:presentation:ui"))
 
     // AndroidX Core
