@@ -102,11 +102,13 @@ open class ListenToSpeechUseCase
                         val samples = utteranceBuffer.toFloatArray()
                         var rawTranscript: String? = null
                         var usedLocalFallback = false
+                        var cloudFailure: ProvidedTranscriptionResult? = null
                         if (transcriptionMode == TranscriptionMode.CLOUD) {
                             val cloudResult = providedTranscriptionPort.transcribe(WavEncoder.encode(samples))
                             if (cloudResult is ProvidedTranscriptionResult.Success && cloudResult.text.isNotBlank()) {
                                 rawTranscript = cloudResult.text.trim()
                             } else {
+                                cloudFailure = cloudResult
                                 usedLocalFallback = true
                             }
                         }
@@ -115,7 +117,13 @@ open class ListenToSpeechUseCase
                                 val modelPath =
                                     utilityModelFilePort.resolveUtilityModelPath(UtilityType.WHISPER)
                                 if (modelPath == null) {
-                                    send(SpeechState.Error("Whisper model is not downloaded."))
+                                    send(
+                                        SpeechState.Error(
+                                            cloudFailure?.let { failure ->
+                                                "${cloudFailureMessage(failure)} Local Whisper model is not downloaded."
+                                            } ?: "Whisper model is not downloaded.",
+                                        ),
+                                    )
                                     return@channelFlow
                                 }
                                 whisperInferencePort.initialize(modelPath)
@@ -148,6 +156,22 @@ open class ListenToSpeechUseCase
                     }
                     trySend(SpeechState.Idle)
                 }
+            }
+
+        private fun cloudFailureMessage(result: ProvidedTranscriptionResult): String =
+            when (result) {
+                is ProvidedTranscriptionResult.Success -> "Cloud transcription returned no text."
+                ProvidedTranscriptionResult.SignedOut -> "Cloud transcription needs you to sign in."
+                ProvidedTranscriptionResult.Unauthenticated ->
+                    "Cloud transcription session expired. Sign in again."
+                ProvidedTranscriptionResult.RateLimited ->
+                    "Cloud transcription is busy. Try again in a moment."
+                is ProvidedTranscriptionResult.EntitlementRequired ->
+                    "Cloud transcription needs a plan that includes it."
+                ProvidedTranscriptionResult.AllowanceExhausted ->
+                    "Cloud transcription allowance is used up for now."
+                is ProvidedTranscriptionResult.Unavailable ->
+                    "Cloud transcription is unavailable right now."
             }
 
         private fun FloatArray.calculateEnergy(): AudioEnergy {

@@ -194,6 +194,40 @@ class ListenToSpeechUseCaseTest {
         }
 
     @Test
+    fun invoke_cloudFailureWithoutLocalModel_emitsCloudReflectingError() =
+        runTest {
+            val clock = FakeClock()
+            val whisper = FakeWhisperInference(transcripts = ArrayDeque(listOf("local words")))
+            val useCase =
+                createUseCase(
+                    audioCapture = FakeAudioCapture(speechChunks(clock), clock),
+                    whisper = whisper,
+                    utilityModelFile = FakeUtilityModelFile(path = null),
+                    clock = clock,
+                    settings = cloudSettings(),
+                    cloud = ProvidedTranscriptionPort { ProvidedTranscriptionResult.SignedOut },
+                )
+
+            useCase(stopSignal = MutableStateFlow(false)).test {
+                assertEquals(SpeechState.ModelLoading, awaitItem())
+                assertIs<SpeechState.Listening>(awaitItem())
+                assertIs<SpeechState.Listening>(awaitItem())
+                assertIs<SpeechState.Listening>(awaitItem())
+                assertIs<SpeechState.Listening>(awaitItem())
+                assertEquals(SpeechState.Transcribing, awaitItem())
+                assertEquals(
+                    SpeechState.Error(
+                        "Cloud transcription needs you to sign in. Local Whisper model is not downloaded.",
+                    ),
+                    awaitItem(),
+                )
+                assertEquals(SpeechState.Idle, awaitItem())
+                awaitComplete()
+            }
+            assertEquals(0, whisper.transcribeCalls)
+        }
+
+    @Test
     fun invoke_polishedStyleOutsidePromptMode_staysRaw() =
         runTest {
             val clock = FakeClock()

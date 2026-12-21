@@ -63,6 +63,26 @@ class SpeechInputCoordinator
             }
         }
 
+        /** Drops any pending undo (ENC-1157): listening restart/stop, or input sent/cleared. */
+        fun clearUndoState() {
+            lastRawText = null
+            lastFinalText = null
+            _canUndoCleanup.value = false
+        }
+
+        /**
+         * Clears pending undo when the input no longer holds the inserted
+         * text (user edit, send/clear, edit-message, restored prompt), so
+         * [undoCleanup] cannot resurrect stale raw text over newer input.
+         * The dictation insertion itself passes the inserted text through
+         * [ChatViewModel]'s input path, which still matches [lastFinalText].
+         */
+        fun onInputChanged(currentInput: String) {
+            if (lastFinalText != null && currentInput != lastFinalText) {
+                clearUndoState()
+            }
+        }
+
         fun observeResults(
             scope: CoroutineScope,
             onFinalText: (String) -> Unit,
@@ -110,6 +130,7 @@ class SpeechInputCoordinator
             scope: CoroutineScope,
             currentInput: String,
         ) {
+            clearUndoState()
             _stopSpeechSignal.value = false
             speechJob?.cancel()
             speechJob =
@@ -122,6 +143,7 @@ class SpeechInputCoordinator
         }
 
         fun stopListening() {
+            clearUndoState()
             speechJob?.cancel()
             speechJob = null
             _speechState.value = SpeechState.Idle

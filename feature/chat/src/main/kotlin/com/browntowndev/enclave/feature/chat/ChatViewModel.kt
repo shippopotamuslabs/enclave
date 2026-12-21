@@ -399,6 +399,7 @@ class ChatViewModel
 
             inferenceOrchestrator.promptTooLargeFailures
                 .onEach { failure ->
+                    speechInputCoordinator.onInputChanged(failure.prompt)
                     chatInputCoordinator.onInputChange(failure.prompt)
                     _chatErrorMessages.send(R.string.chat_prompt_too_large)
                 }.launchIn(viewModelScope)
@@ -478,7 +479,10 @@ class ChatViewModel
             )
         }
 
-        fun onInputChange(inputText: String) = chatInputCoordinator.onInputChange(inputText)
+        fun onInputChange(inputText: String) {
+            speechInputCoordinator.onInputChanged(inputText)
+            chatInputCoordinator.onInputChange(inputText)
+        }
 
         /** ENC-1157: revert a dictation cleanup back to the raw transcript in one tap. */
         fun onUndoDictationCleanup() {
@@ -487,7 +491,10 @@ class ChatViewModel
             }
         }
 
-        fun onEditMessage(message: String) = chatInputCoordinator.onInputChange(message)
+        fun onEditMessage(message: String) {
+            speechInputCoordinator.onInputChanged(message)
+            chatInputCoordinator.onInputChange(message)
+        }
 
         fun onPlayTts(text: String) {
             ttsController.onPlayTts(
@@ -718,7 +725,10 @@ class ChatViewModel
                     selectedImageUris = selectedImageUris,
                     fileAttachments = fileAttachments,
                     initialChatId = initialChatId,
-                    onInputCleared = { chatInputCoordinator.clearInput() },
+                    onInputCleared = {
+                        speechInputCoordinator.clearUndoState()
+                        chatInputCoordinator.clearInput()
+                    },
                 )
             }
         }
