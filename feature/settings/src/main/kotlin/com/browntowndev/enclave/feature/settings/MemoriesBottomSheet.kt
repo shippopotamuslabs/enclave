@@ -19,12 +19,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBox
@@ -34,9 +30,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.dialog.EnclaveConfirmDialog
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDropdownField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
@@ -256,7 +253,6 @@ private fun MemoryEditView(
     onSave: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxWidth().fillMaxHeight(),
@@ -268,38 +264,17 @@ private fun MemoryEditView(
             onBackClick = onCancel,
         )
 
-        ExposedDropdownMenuBox(
-            expanded = expanded,
-            onExpandedChange = { expanded = !expanded },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            EnclaveOutlinedTextField(
-                value = draft.category.displayName,
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("Category") },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                modifier =
-                    Modifier
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable)
-                        .fillMaxWidth(),
-            )
-
-            ExposedDropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-            ) {
-                MemoryCategoryUi.entries.forEach { category ->
-                    DropdownMenuItem(
-                        text = { Text(category.displayName) },
-                        onClick = {
-                            onUpdateDraft(draft.text, category)
-                            expanded = false
-                        },
-                    )
-                }
-            }
-        }
+        EnclaveDropdownField(
+            label = "Category",
+            selectedLabel = draft.category.displayName,
+            options = MemoryCategoryUi.entries,
+            onOptionSelected = { category ->
+                onUpdateDraft(draft.text, category)
+            },
+            optionLabel = { it.displayName },
+            anchorType = ExposedDropdownMenuAnchorType.PrimaryEditable,
+            menuModifier = Modifier,
+        )
 
         Column(modifier = Modifier.fillMaxWidth().weight(1f)) {
             EnclaveOutlinedTextField(

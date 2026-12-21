@@ -5,18 +5,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
@@ -24,8 +15,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.PersistentTooltip
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDropdownField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -36,7 +27,6 @@ fun TuningConfiguration(
     onConfigChange: (ApiModelConfigUi) -> Unit,
 ) {
     val reasoningPolicy = parameterSupport.reasoningPolicy
-    var reasoningDropdownExpanded by remember(config.reasoningEffort, reasoningPolicy) { mutableStateOf(false) }
 
     if (parameterSupport.supportsTopK) {
         EnclaveOutlinedTextField(
@@ -56,49 +46,21 @@ fun TuningConfiguration(
     }
 
     if (parameterSupport.supportsReasoningEffort) {
-        ExposedDropdownMenuBox(
-            expanded = reasoningDropdownExpanded,
-            onExpandedChange = { reasoningDropdownExpanded = it },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            EnclaveOutlinedTextField(
-                value = reasoningSelectionLabel(config.reasoningEffort, reasoningPolicy),
-                onValueChange = {},
-                readOnly = true,
-                label = {
-                    Text(if (reasoningPolicy.controlStyle == ApiReasoningControlStyleUi.XAI_MULTI_AGENT) "Agent Count" else "Reasoning")
+        EnclaveDropdownField(
+            label = if (reasoningPolicy.controlStyle == ApiReasoningControlStyleUi.XAI_MULTI_AGENT) "Agent Count" else "Reasoning",
+            selectedLabel = reasoningSelectionLabel(config.reasoningEffort, reasoningPolicy),
+            options = reasoningOptions(reasoningPolicy),
+            onOptionSelected = { option ->
+                onConfigChange(config.copy(reasoningEffort = option.effort))
+            },
+            optionLabel = { it.label },
+            placeholder =
+                if (reasoningPolicy.controlStyle == ApiReasoningControlStyleUi.XAI_MULTI_AGENT) {
+                    "Select agent count"
+                } else {
+                    "Select reasoning level"
                 },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = reasoningDropdownExpanded) },
-                modifier =
-                    Modifier
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                        .fillMaxWidth(),
-                placeholder = {
-                    Text(
-                        if (reasoningPolicy.controlStyle == ApiReasoningControlStyleUi.XAI_MULTI_AGENT) {
-                            "Select agent count"
-                        } else {
-                            "Select reasoning level"
-                        },
-                    )
-                },
-            )
-            ExposedDropdownMenu(
-                expanded = reasoningDropdownExpanded,
-                onDismissRequest = { reasoningDropdownExpanded = false },
-                modifier = Modifier.enclaveMenuSurface(),
-            ) {
-                reasoningOptions(reasoningPolicy).forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(option.label) },
-                        onClick = {
-                            onConfigChange(config.copy(reasoningEffort = option.effort))
-                            reasoningDropdownExpanded = false
-                        },
-                    )
-                }
-            }
-        }
+        )
 
         Text(
             text =
