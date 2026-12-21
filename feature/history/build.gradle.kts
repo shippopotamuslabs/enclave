@@ -69,6 +69,7 @@ dependencies {
     testImplementation(libs.mockk.agent)
     testImplementation(libs.turbine)
     testImplementation(libs.robolectric)
+    testImplementation(libs.robolectric.junit.platform)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
