@@ -1,9 +1,9 @@
 package com.browntowndev.enclave.feature.studio
 
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
@@ -26,7 +26,7 @@ class StudioImageSettingsUiTest {
     val capabilities =
       LocalImageGenerationModelPolicy.providerCapabilitiesFor(LocalImageGenerationModelId.SDXL_QNN)
 
-    composeExtension.rule.setContent {
+    composeExtension.setContent {
       EnclaveTheme {
         StudioOptionsSheetContent(
           state =
@@ -47,9 +47,9 @@ class StudioImageSettingsUiTest {
       }
     }
 
-    composeExtension.rule.onNodeWithText("Resolution").performScrollTo().assertIsDisplayed()
-    composeExtension.rule.onNodeWithText("1024x1024").performScrollTo().assertIsDisplayed()
-    composeExtension.rule.onNodeWithText("Quality").assertDoesNotExist()
+    composeExtension.onNodeWithText("Resolution").performScrollTo().assertIsDisplayed()
+    composeExtension.onNodeWithText("1024x1024").performScrollTo().assertIsDisplayed()
+    composeExtension.onNodeWithText("Quality").assertDoesNotExist()
   }
 
   @Test
@@ -57,7 +57,7 @@ class StudioImageSettingsUiTest {
     val capabilities =
       LocalImageGenerationModelPolicy.providerCapabilitiesFor(LocalImageGenerationModelId.SDXL_QNN)
 
-    composeExtension.rule.setContent {
+    composeExtension.setContent {
       EnclaveTheme {
         StudioOptionsSheetContent(
           state =
@@ -78,13 +78,13 @@ class StudioImageSettingsUiTest {
       }
     }
 
-    composeExtension.rule.onNodeWithText("Diffusion Steps").performScrollTo().assertIsDisplayed()
-    composeExtension.rule.onNodeWithText("8").performScrollTo().assertIsDisplayed()
-    composeExtension.rule.onNodeWithText("12").performScrollTo().assertIsDisplayed()
-    composeExtension.rule.onNodeWithText("16").performScrollTo().assertIsDisplayed()
-    composeExtension.rule.onNodeWithText("20").performScrollTo().assertIsDisplayed()
-    composeExtension.rule.onNodeWithText("24").performScrollTo().assertIsDisplayed()
-    composeExtension.rule.onNodeWithText("30").performScrollTo().assertIsDisplayed()
+    composeExtension.onNodeWithText("Diffusion Steps").performScrollTo().assertIsDisplayed()
+    composeExtension.onNodeWithText("8").performScrollTo().assertIsDisplayed()
+    composeExtension.onNodeWithText("12").performScrollTo().assertIsDisplayed()
+    composeExtension.onNodeWithText("16").performScrollTo().assertIsDisplayed()
+    composeExtension.onNodeWithText("20").performScrollTo().assertIsDisplayed()
+    composeExtension.onNodeWithText("24").performScrollTo().assertIsDisplayed()
+    composeExtension.onNodeWithText("30").performScrollTo().assertIsDisplayed()
   }
 
   @Test
@@ -92,7 +92,7 @@ class StudioImageSettingsUiTest {
     val capabilities =
       LocalImageGenerationModelPolicy.providerCapabilitiesFor(LocalImageGenerationModelId.SD15_QNN)
 
-    composeExtension.rule.setContent {
+    composeExtension.setContent {
       EnclaveTheme {
         StudioOptionsSheetContent(
           state =
@@ -112,10 +112,10 @@ class StudioImageSettingsUiTest {
       }
     }
 
-    composeExtension.rule.onNodeWithText("Resolution").performScrollTo().assertIsDisplayed()
-    composeExtension.rule.onNodeWithText("512x512").performScrollTo().assertIsDisplayed()
-    composeExtension.rule.onNodeWithText("Quality").assertDoesNotExist()
-    composeExtension.rule.onNodeWithText("Diffusion Steps").assertDoesNotExist()
+    composeExtension.onNodeWithText("Resolution").performScrollTo().assertIsDisplayed()
+    composeExtension.onNodeWithText("512x512").performScrollTo().assertIsDisplayed()
+    composeExtension.onNodeWithText("Quality").assertDoesNotExist()
+    composeExtension.onNodeWithText("Diffusion Steps").assertDoesNotExist()
   }
 
   @Test
@@ -123,7 +123,7 @@ class StudioImageSettingsUiTest {
     val capabilities =
       LocalImageGenerationModelPolicy.providerCapabilitiesFor(LocalImageGenerationModelId.SDXL_QNN)
 
-    composeExtension.rule.setContent {
+    composeExtension.setContent {
       EnclaveTheme {
         StudioOptionsSheetContent(
           state =
@@ -146,8 +146,8 @@ class StudioImageSettingsUiTest {
       }
     }
 
-    composeExtension.rule.onNodeWithText("Edit Strength").performScrollTo().assertIsDisplayed()
-    composeExtension.rule.onNodeWithText("40%").performScrollTo().assertIsDisplayed()
+    composeExtension.onNodeWithText("Edit Strength").performScrollTo().assertIsDisplayed()
+    composeExtension.onNodeWithText("40%").performScrollTo().assertIsDisplayed()
   }
 
   @Test
@@ -155,7 +155,7 @@ class StudioImageSettingsUiTest {
     val capabilities =
       LocalImageGenerationModelPolicy.providerCapabilitiesFor(LocalImageGenerationModelId.SDXL_QNN)
 
-    composeExtension.rule.setContent {
+    composeExtension.setContent {
       EnclaveTheme {
         StudioOptionsSheetContent(
           state =
@@ -176,6 +176,6 @@ class StudioImageSettingsUiTest {
       }
     }
 
-    composeExtension.rule.onNodeWithText("Edit Strength").assertDoesNotExist()
+    composeExtension.onNodeWithText("Edit Strength").assertDoesNotExist()
   }
 }

@@ -84,6 +84,7 @@ dependencies {
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(project(":core:support:testing"))
     testImplementation(testFixtures(project(":core:domain")))
+    testImplementation(testFixtures(project(":core:presentation:ui")))
     testImplementation(libs.turbine)
     // ENC-626: :core:presentation:ui harness now comes from the central AGP
     // test-suite convention in root build.gradle.kts.

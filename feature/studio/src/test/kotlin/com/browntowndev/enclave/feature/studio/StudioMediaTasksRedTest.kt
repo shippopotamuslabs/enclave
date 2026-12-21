@@ -5,7 +5,6 @@ import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import app.cash.turbine.test
@@ -35,6 +34,7 @@ import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaAction
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -252,26 +252,26 @@ class StudioMediaTasksRedTest {
     fun `UI-01 image reference picker shown but disabled without edit model`() {
         composeReferenceDock(mediaType = MediaCapability.IMAGE, hasImageEditModel = false)
 
-        composeExtension.rule.onNodeWithContentDescription("Reference image").assertIsDisplayed()
-        composeExtension.rule.onNodeWithContentDescription("Reference image").assertIsNotEnabled()
-        composeExtension.rule.onNodeWithText(STUDIO_REFERENCE_IMAGE_EDIT_UNAVAILABLE).assertDoesNotExist()
+        composeExtension.onNodeWithContentDescription("Reference image").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Reference image").assertIsNotEnabled()
+        composeExtension.onNodeWithText(STUDIO_REFERENCE_IMAGE_EDIT_UNAVAILABLE).assertDoesNotExist()
     }
 
     @Test
     fun `UI-02 image reference picker shown when edit model is present`() {
         composeReferenceDock(mediaType = MediaCapability.IMAGE)
 
-        composeExtension.rule.onNodeWithContentDescription("Reference image").assertIsDisplayed()
-        composeExtension.rule.onNodeWithContentDescription("Reference image").assertIsEnabled()
+        composeExtension.onNodeWithContentDescription("Reference image").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Reference image").assertIsEnabled()
     }
 
     @Test
     fun `UI-03 video reference picker shown but disabled without image-to-video model`() {
         composeReferenceDock(mediaType = MediaCapability.VIDEO, hasImageToVideoModel = false)
 
-        composeExtension.rule.onNodeWithContentDescription("Reference image").assertIsDisplayed()
-        composeExtension.rule.onNodeWithContentDescription("Reference image").assertIsNotEnabled()
-        composeExtension.rule.onNodeWithText(STUDIO_REFERENCE_I2V_UNAVAILABLE).assertDoesNotExist()
+        composeExtension.onNodeWithContentDescription("Reference image").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Reference image").assertIsNotEnabled()
+        composeExtension.onNodeWithText(STUDIO_REFERENCE_I2V_UNAVAILABLE).assertDoesNotExist()
     }
 
     @Test
@@ -323,7 +323,7 @@ class StudioMediaTasksRedTest {
         hasImageEditModel: Boolean = true,
         hasImageToVideoModel: Boolean = true,
     ) {
-        composeExtension.rule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 StudioInputDock(
                     prompt = "",
