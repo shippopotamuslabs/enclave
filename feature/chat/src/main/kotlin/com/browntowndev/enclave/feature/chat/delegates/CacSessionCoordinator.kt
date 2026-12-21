@@ -51,6 +51,9 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** Connect-failure copy for the chooser's connect view, mirroring settings' GITHUB_CONNECT_FAILED_COPY (ENC-1024). */
+internal const val CAC_GITHUB_CONNECT_FAILED_COPY = "Could not open GitHub sign-in. Try again."
+
 /**
  * Owns CAC remote-session UI state for chat (ENC-384/ENC-1032):
  * entitlement-gated availability, the persistent session banner, the
@@ -267,6 +270,16 @@ class CacSessionCoordinator
                 }
             }
         }
+        /**
+         * Silent repo reload when the chooser sheet resumes (ENC-1130): a
+         * no-op while the sheet is closed, and loadRepositories never sets
+         * Loading first, so the current picker stays put until fresh state
+         * lands (e.g. Disconnected -> Ready after an in-place connect).
+         */
+        fun refreshRepositories(scope: CoroutineScope) {
+            val project = _uiState.value.chooser?.project ?: return
+            loadRepositories(scope, project)
+        }
         fun onRepositorySelected(repository: String) = updateChooser { it.copy(project = repository) }
         fun onRepoRetry(scope: CoroutineScope) {
             updateChooser { it.copy(repoPicker = GitHubRepoPickerUiState.Loading) }
@@ -281,7 +294,7 @@ class CacSessionCoordinator
         }
         fun onBrowserOpenFailed(error: Exception) {
             loggingPort.debug(TAG, "CAC repo picker browser open failed (" + error.javaClass.simpleName + ")")
-            updateChooser { it.copy(repoPicker = GitHubRepoPickerUiState.Failed()) }
+            updateChooser { it.copy(repoPicker = GitHubRepoPickerUiState.Disconnected(CAC_GITHUB_CONNECT_FAILED_COPY)) }
         }
         private fun updateChooser(transform: (CacSessionChooserUiState) -> CacSessionChooserUiState) {
             _uiState.update { state -> state.chooser?.let { state.copy(chooser = transform(it)) } ?: state }
@@ -335,16 +348,10 @@ class CacSessionCoordinator
             _uiState.update { it.copy(pendingPaywall = false) }
         }
 
-        fun showPaywall() {
-            if (_uiState.value.access == CacAccessUi.Paywall) {
-                _uiState.update { it.copy(pendingPaywall = true) }
-            }
-        }
-
         fun onCacAccessClick(onLive: () -> Unit) {
             when (_uiState.value.access) {
                 CacAccessUi.Live -> onLive()
-                CacAccessUi.Paywall -> showPaywall()
+                CacAccessUi.Paywall -> _uiState.update { it.copy(pendingPaywall = true) }
                 CacAccessUi.Hidden -> Unit
             }
         }

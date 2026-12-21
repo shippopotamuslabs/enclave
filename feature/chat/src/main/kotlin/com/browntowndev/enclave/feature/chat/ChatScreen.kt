@@ -271,6 +271,7 @@ fun ChatScreen(
                     onSearchQueryChange = cacSessionActions.onChooserSearchQueryChange,
                     onRepoSectionToggled = cacSessionActions.onRepoSectionToggled,
                     onManualEnvironmentClick = cacSessionActions.onManualEnvironmentClick,
+                    onChooserResume = cacSessionActions.onChooserResume,
                 )
             }
 

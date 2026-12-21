@@ -27,12 +27,17 @@ import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -223,6 +228,22 @@ private fun bannerPhaseLabel(banner: CacSessionBannerUi): String =
         CacSessionPhaseUi.STOPPED -> stringResource(R.string.cac_banner_stopped)
     }
 
+/** Runs [onResume] on ON_RESUME, skipping the attach-time dispatch when already resumed (mirrors settings' RefreshOnResume). */
+@Composable
+private fun RefreshChooserOnResume(onResume: () -> Unit) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, onResume) {
+        var resumedAtAttach = lifecycleOwner.lifecycle.currentState == Lifecycle.State.RESUMED
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (resumedAtAttach) resumedAtAttach = false else onResume()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+}
+
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun CacSessionChooserBottomSheet(
@@ -235,7 +256,11 @@ fun CacSessionChooserBottomSheet(
     onSearchQueryChange: (String) -> Unit = {},
     onRepoSectionToggled: () -> Unit = {},
     onManualEnvironmentClick: () -> Unit = {},
+    onChooserResume: () -> Unit = {},
 ) {
+    // Returning from the GitHub connect browser flow resumes the sheet:
+    // silently refresh the picker so Disconnected flips to Ready (ENC-1130).
+    RefreshChooserOnResume(onChooserResume)
     EnclaveModalBottomSheet(onDismissRequest = onDismiss) {
         CacSessionChooserContent(
             chooser = chooser,
@@ -300,12 +325,20 @@ internal fun CacSessionChooserContent(
                 onClick = onRepoSectionToggled,
             )
             if (chooser.isRepoSectionExpanded) {
-                GitHubRepoPicker(
-                    state = chooser.repoPicker,
-                    selectedRepository = chooser.project,
-                    actions = repoPickerActions,
-                    copy = chatRepoPickerCopy(),
-                )
+                val picker = chooser.repoPicker
+                if (picker is GitHubRepoPickerUiState.Disconnected) {
+                    CacChooserConnectView(
+                        message = picker.message,
+                        onConnect = repoPickerActions.onConnect,
+                    )
+                } else {
+                    GitHubRepoPicker(
+                        state = picker,
+                        selectedRepository = chooser.project,
+                        actions = repoPickerActions,
+                        copy = chatRepoPickerCopy(),
+                    )
+                }
             }
         }
 
@@ -381,6 +414,53 @@ internal fun CacSessionChooserContent(
                 !chooser.isLoadingEnvironments &&
                 chooser.selectedEnvironment.isNotBlank() &&
                 repoPickerAllowsSubmit(chooser.repoPicker, chooser.project),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/**
+ * In-place GitHub connect view for the chooser's repo section (ENC-1130):
+ * shown instead of the shared picker while Disconnected. [message] carries
+ * the last connect failure and stays visible above the button until the
+ * picker reloads on resume.
+ */
+@Composable
+private fun CacChooserConnectView(
+    message: String?,
+    onConnect: () -> Unit,
+) {
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_github_mark),
+            contentDescription = null,
+            tint = EnclaveThemeAccessor.colors.textPrimary,
+            modifier = Modifier.size(40.dp),
+        )
+        Text(
+            text = stringResource(R.string.cac_chooser_connect_body),
+            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+            color = EnclaveThemeAccessor.colors.textMuted,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        if (!message.isNullOrBlank()) {
+            Text(
+                text = message,
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.error,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        }
+        EnclavePrimaryButton(
+            text = stringResource(R.string.cac_chooser_repo_connect_action),
+            onClick = onConnect,
             modifier = Modifier.fillMaxWidth(),
         )
     }

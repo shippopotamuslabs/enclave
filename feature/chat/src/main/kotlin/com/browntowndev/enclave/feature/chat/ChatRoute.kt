@@ -336,6 +336,7 @@ fun ChatRoute(
                         ),
                     onChooserStartClick = viewModel::onCacStartSessionClick,
                     onChooserDismiss = viewModel::onCacChooserDismiss,
+                    onChooserResume = viewModel::onCacChooserResume,
                     onEnvironmentApprovalClick = { environmentName ->
                         viewModel.onCacEnvironmentApprovalHandled()
                         onNavigateToWorkbenchReview(environmentName)
