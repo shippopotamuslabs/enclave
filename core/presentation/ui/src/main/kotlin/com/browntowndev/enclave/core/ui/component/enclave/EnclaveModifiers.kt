@@ -20,6 +20,7 @@ import androidx.compose.ui.geometry.isSimple
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsContext
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -52,6 +53,7 @@ import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.backgroundColor
 import androidx.compose.ui.semantics.shape
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -60,6 +62,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveColors
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassStyle
 import com.browntowndev.enclave.core.ui.theme.EnclaveSurfacePolicy
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeSpec
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.GlassStyleResolver
 import com.browntowndev.enclave.core.ui.theme.LocalEnclaveTheme
@@ -138,6 +141,61 @@ fun Modifier.enclaveHardShadow(
     shape: Shape = EnclaveNeoTokens.shape,
 ): Modifier = this.then(EnclaveHardShadowElement(offset, color, shape))
 
+/**
+ * Shared shape-outline cache for [EnclaveHardShadowNode] and
+ * [EnclaveSurfaceNode] (ENC-1114 review F3): one invalidation policy for
+ * both nodes — the outline is cached per (shape, size, layoutDirection),
+ * and [invalidate] drops the entry so the next [outline] call re-creates
+ * it under `observeReads`. [extraReads] runs inside the same
+ * `observeReads` block as `createOutline`, so the node's single active
+ * observation covers every read source; a second subscription would
+ * replace the first (review F7).
+ */
+private class OutlineCache {
+    private var cachedShape: Shape? = null
+    private var cachedSize: Size = Size.Unspecified
+    private var cachedLayoutDirection: LayoutDirection? = null
+    private var cachedOutline: Outline? = null
+    private var tmpOutline: Outline? = null
+
+    fun invalidate() {
+        cachedShape = null
+        cachedSize = Size.Unspecified
+        cachedLayoutDirection = null
+        cachedOutline = null
+    }
+
+    fun outline(
+        node: ObserverModifierNode,
+        density: Density,
+        shape: Shape,
+        size: Size,
+        layoutDirection: LayoutDirection,
+        extraReads: () -> Unit = {},
+    ): Outline {
+        val cached = cachedOutline
+        if (
+            cached != null &&
+                cachedShape == shape &&
+                cachedSize == size &&
+                cachedLayoutDirection == layoutDirection
+        ) {
+            return cached
+        }
+        node.observeReads {
+            extraReads()
+            tmpOutline = shape.createOutline(size, layoutDirection, density)
+        }
+        val outline = requireNotNull(tmpOutline) { "createOutline must produce an outline" }
+        tmpOutline = null
+        cachedOutline = outline
+        cachedShape = shape
+        cachedSize = size
+        cachedLayoutDirection = layoutDirection
+        return outline
+    }
+}
+
 private data class EnclaveHardShadowElement(
     private val offset: Dp,
     private val color: Color,
@@ -149,6 +207,12 @@ private data class EnclaveHardShadowElement(
         node.offset = offset
         node.color = color
         node.shape = shape
+        // update() fires only when this element is unequal to the previous
+        // one (data-class equals), so invalidating here redraws exactly on
+        // input change and never on equality (review F1). Node fields are
+        // plain vars, not snapshot state: without this the node reuses the
+        // stale shadow until an unrelated invalidation.
+        node.invalidateDraw()
     }
 
     override fun InspectorInfo.inspectableProperties() {
@@ -157,23 +221,19 @@ private data class EnclaveHardShadowElement(
 }
 
 private class EnclaveHardShadowNode(
-    offset: Dp,
-    color: Color,
-    shape: Shape,
+    var offset: Dp,
+    var color: Color,
+    var shape: Shape,
 ) : Modifier.Node(), DrawModifierNode, ObserverModifierNode {
 
-    var offset: Dp = offset
-    var color: Color = color
-    var shape: Shape = shape
-
+    private val outlineCache = OutlineCache()
     private var cachedPath: Path? = null
-    private var cachedShape: Shape? = null
-    private var cachedSize: Size = Size.Unspecified
-    private var cachedLayoutDirection: LayoutDirection? = null
-    private var tmpOutline: Outline? = null
+    private var cachedPathOutline: Outline? = null
 
     override fun onObservedReadsChanged() {
+        outlineCache.invalidate()
         cachedPath = null
+        cachedPathOutline = null
         invalidateDraw()
     }
 
@@ -187,23 +247,22 @@ private class EnclaveHardShadowNode(
     }
 
     private fun ContentDrawScope.obtainPath(): Path {
+        val outline =
+            outlineCache.outline(
+                node = this@EnclaveHardShadowNode,
+                density = this,
+                shape = shape,
+                size = size,
+                layoutDirection = layoutDirection,
+            )
         val cached = cachedPath
-        val shapeMatches = shape == cachedShape
-        val sizeMatches = size == cachedSize
-        val layoutDirectionMatches = layoutDirection == cachedLayoutDirection
-        val isCacheValid = shapeMatches && sizeMatches && layoutDirectionMatches
-        if (cached != null && isCacheValid) {
+        if (cached != null && cachedPathOutline === outline) {
             return cached
         }
-        observeReads { tmpOutline = shape.createOutline(size, layoutDirection, this) }
-        val outline = requireNotNull(tmpOutline) { "createOutline must produce an outline" }
-        val path = Path().apply { addOutline(outline) }
-        tmpOutline = null
-        cachedPath = path
-        cachedShape = shape
-        cachedSize = size
-        cachedLayoutDirection = layoutDirection
-        return path
+        return Path().apply { addOutline(outline) }.also {
+            cachedPath = it
+            cachedPathOutline = outline
+        }
     }
 }
 
@@ -268,11 +327,15 @@ private fun resolveSurfaceBorder(
  * Resolution lives in [resolveSurfaceBorder]; this keeps only rendering.
  *
  * Node-backed (ENC-1114): null [shadowColor]/[shadowOffset]/[shape]
- * resolve from the active spec in the draw phase (same values the former
- * composable defaults read). Identical draw order/primitives: shadow
- * path, shaped fill, content, foundation border — the border replicates
- * foundation 1.13.1 `BorderLogic` for a solid color (a delegating node
- * cannot chain multiple draw delegates safely).
+ * are the only nullable inputs, and each means exactly one thing —
+ * resolve from the active spec in the draw phase (same values the
+ * former composable defaults read). Identical draw order/primitives
+ * to the former modifier chain: shadow path, shaped fill, border,
+ * content — the border paints under the content, as the former
+ * `background(...).enclaveBorder(...)` chain did (review F5). The
+ * border replicates foundation 1.13.1 `BorderLogic` for a solid color
+ * in [EnclaveBorderRenderer] (a delegating node cannot chain multiple
+ * draw delegates safely).
  */
 fun Modifier.enclaveSurface(
     backgroundColor: Color,
@@ -292,6 +355,7 @@ fun Modifier.enclaveSurface(
             shadowOffset = shadowOffset,
             shape = shape,
             outlined = outlined,
+            isMenuSurface = false,
         ),
     )
 
@@ -302,8 +366,9 @@ fun Modifier.enclaveSurface(
  * both from the spec policy). Single owner for the menu chrome every
  * `DropdownMenu` in the app must use.
  *
- * A null element backgroundColor is the menu sentinel: the node resolves
- * `surfaceRaised`, and a null borderColor resolves exactly as the former
+ * Menu mode is the element's explicit `isMenuSurface` flag (review F4):
+ * the node resolves the fill to `surfaceRaised` from the flag, not from
+ * a null color. A null borderColor resolves exactly as the former
  * explicit `borderStrong` did (borderless Tonal default draws nothing;
  * otherwise the non-borderless fallback is `borderStrong`).
  */
@@ -317,6 +382,7 @@ fun Modifier.enclaveMenuSurface(): Modifier =
             shadowOffset = null,
             shape = null,
             outlined = false,
+            isMenuSurface = true,
         ),
     )
 
@@ -404,7 +470,10 @@ fun Modifier.enclaveSurfaceEdges(
  * shadow is not clipped while the indication drawn by `clickable` is.
  * Defaults mirror [enclaveSurface] (panel shape, elevation shadow) with
  * `enabled = true` and a null indication; a null [interactionSource] is
- * remembered internally.
+ * remembered internally. Null [shadowColor]/[shadowOffset] pass through
+ * to the surface node, which resolves the same spec values in its draw
+ * phase — one resolution path for every caller (review F4); callers
+ * that pass explicit values keep them verbatim.
  */
 @Composable
 internal fun Modifier.enclaveSurfaceClipClickable(
@@ -416,8 +485,8 @@ internal fun Modifier.enclaveSurfaceClipClickable(
     backgroundColor: Color,
     borderColor: Color?,
     withShadow: Boolean,
-    shadowColor: Color = enclaveShadowColor(),
-    shadowOffset: Dp = enclaveButtonShadowOffset(),
+    shadowColor: Color? = null,
+    shadowOffset: Dp? = null,
     outlined: Boolean = false,
 ): Modifier {
     val resolvedIndication = indication ?: LocalIndication.current
@@ -439,10 +508,11 @@ internal fun Modifier.enclaveSurfaceClipClickable(
 }
 
 /**
- * Element for [enclaveSurface]/[enclaveMenuSurface] (ENC-1114). A null
- * [backgroundColor] is the menu sentinel (resolves to `surfaceRaised` in
- * the node); null [shadowColor]/[shadowOffset]/[shape] resolve from the
- * active spec in the draw phase.
+ * Element for [enclaveSurface]/[enclaveMenuSurface] (ENC-1114). Menu mode
+ * is the explicit [isMenuSurface] flag (the fill resolves to
+ * `surfaceRaised` from it — review F4); null
+ * [shadowColor]/[shadowOffset]/[shape] resolve from the active spec in
+ * the draw phase.
  */
 private data class EnclaveSurfaceElement(
     private val backgroundColor: Color?,
@@ -452,6 +522,7 @@ private data class EnclaveSurfaceElement(
     private val shadowOffset: Dp?,
     private val shape: Shape?,
     private val outlined: Boolean,
+    private val isMenuSurface: Boolean,
 ) : ModifierNodeElement<EnclaveSurfaceNode>() {
     override fun create(): EnclaveSurfaceNode =
         EnclaveSurfaceNode(
@@ -462,6 +533,7 @@ private data class EnclaveSurfaceElement(
             shadowOffset = shadowOffset,
             shape = shape,
             outlined = outlined,
+            isMenuSurface = isMenuSurface,
         )
 
     override fun update(node: EnclaveSurfaceNode) {
@@ -472,6 +544,16 @@ private data class EnclaveSurfaceElement(
         node.shadowOffset = shadowOffset
         node.shape = shape
         node.outlined = outlined
+        node.isMenuSurface = isMenuSurface
+        // update() fires only on element inequality (data-class equals),
+        // so this invalidates exactly on input change — selection,
+        // enabled, and animated-press corners reach the node here —
+        // and never when equal (review F1). The outline cache keys on
+        // (shape, size, layoutDirection) equality and the shadow path on
+        // the outline instance, so they recompute only when the shape
+        // actually changed.
+        node.invalidateDraw()
+        node.invalidateSemantics()
     }
 
     override fun InspectorInfo.inspectableProperties() {
@@ -480,13 +562,14 @@ private data class EnclaveSurfaceElement(
 }
 
 private class EnclaveSurfaceNode(
-    backgroundColor: Color?,
-    borderColor: Color?,
-    withShadow: Boolean,
-    shadowColor: Color?,
-    shadowOffset: Dp?,
-    shape: Shape?,
-    outlined: Boolean,
+    var backgroundColor: Color?,
+    var borderColor: Color?,
+    var withShadow: Boolean,
+    var shadowColor: Color?,
+    var shadowOffset: Dp?,
+    var shape: Shape?,
+    var outlined: Boolean,
+    var isMenuSurface: Boolean,
 ) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode,
@@ -495,66 +578,73 @@ private class EnclaveSurfaceNode(
 
     override val isImportantForBounds: Boolean = false
 
-    var backgroundColor: Color? = backgroundColor
-    var borderColor: Color? = borderColor
-    var withShadow: Boolean = withShadow
-    var shadowColor: Color? = shadowColor
-    var shadowOffset: Dp? = shadowOffset
-    var shape: Shape? = shape
-    var outlined: Boolean = outlined
-
-    private var lastSize: Size = Size.Unspecified
-    private var lastLayoutDirection: LayoutDirection? = null
-    private var lastShape: Shape? = null
-    private var lastOutline: Outline? = null
+    private val outlineCache = OutlineCache()
+    private val borderRenderer = EnclaveBorderRenderer()
     private var lastShadowPath: Path? = null
-    private var tmpOutline: Outline? = null
-
-    private var borderLayer: GraphicsLayer? = null
-    private var genericMaskPath: Path? = null
-    private var genericMaskOutline: Outline.Generic? = null
-    private var roundedBorderPath: Path? = null
-    private var roundedBorderInsetPath: Path? = null
-    private var lastRoundedRect: RoundRect? = null
-    private var lastRoundedStrokeWidth: Float = Float.NaN
+    private var lastShadowOutline: Outline? = null
 
     override fun onAttach() {
         observeReads { currentValueOf(LocalEnclaveTheme) }
     }
 
     override fun onDetach() {
-        borderLayer?.let {
-            requireGraphicsContext().releaseGraphicsLayer(it)
-            borderLayer = null
-        }
+        borderRenderer.release(requireGraphicsContext())
     }
 
     override fun onObservedReadsChanged() {
         resetOutlineCache()
         invalidateDraw()
         invalidateSemantics()
+        // Re-subscribe theme reads only; the cache reset above guarantees
+        // the next draw misses in OutlineCache.outline, whose combined
+        // theme+shape observeReads block then becomes the single active
+        // observation again (review F7). Until that draw, the theme-only
+        // subscription keeps theme changes observable.
         observeReads { currentValueOf(LocalEnclaveTheme) }
     }
 
+    /** Resolved shape shared by [draw] and [applySemantics] (review F6). */
+    private fun resolveShape(spec: EnclaveThemeSpec): Shape = shape ?: spec.shapes.panel
+
+    /** Resolved fill shared by [draw] and [applySemantics] (review F6). */
+    private fun resolveFillColor(spec: EnclaveThemeSpec): Color =
+        if (isMenuSurface) {
+            spec.colors.surfaceRaised
+        } else {
+            backgroundColor ?: spec.colors.surfaceRaised
+        }
+
     override fun ContentDrawScope.draw() {
         val spec = currentValueOf(LocalEnclaveTheme)
-        val resolvedShape = shape ?: spec.shapes.panel
-        val outline = obtainOutline(resolvedShape)
+        val resolvedShape = resolveShape(spec)
+        val outline =
+            outlineCache.outline(
+                node = this@EnclaveSurfaceNode,
+                density = this,
+                shape = resolvedShape,
+                size = size,
+                layoutDirection = layoutDirection,
+            ) {
+                // Same observeReads block as the shape read inside
+                // OutlineCache.outline: one active observation covers
+                // theme and shape reads together (review F7).
+                this@EnclaveSurfaceNode.currentValueOf(LocalEnclaveTheme)
+            }
+        // Former chain order (review F5): shadow, shaped fill, border,
+        // then content — the border paints under the content.
         if (withShadow && spec.elevations.useHardShadow) {
-            val shadowPath =
-                lastShadowPath ?: Path().apply { addOutline(outline) }.also { lastShadowPath = it }
+            val shadowPath = obtainShadowPath(outline)
             val offsetPx = (shadowOffset ?: spec.elevations.buttonShadowOffset).toPx()
             withTransform({ translate(left = offsetPx, top = offsetPx) }) {
                 drawPath(shadowPath, shadowColor ?: spec.elevations.hardShadowColor)
             }
         }
-        val fillColor = backgroundColor ?: spec.colors.surfaceRaised
+        val fillColor = resolveFillColor(spec)
         if (resolvedShape === RectangleShape) {
             drawRect(fillColor)
         } else {
             drawOutline(outline, fillColor)
         }
-        drawContent()
         val border =
             resolveSurfaceBorder(
                 policy = spec.surfacePolicy,
@@ -563,42 +653,78 @@ private class EnclaveSurfaceNode(
                 borderColor = borderColor,
             )
         if (border != null) {
-            drawBorder(outline = outline, width = border.width, color = border.color)
+            borderRenderer.drawBorder(
+                outline = outline,
+                width = border.width,
+                color = border.color,
+                graphicsContext = { this@EnclaveSurfaceNode.requireGraphicsContext() },
+            )
         }
+        drawContent()
     }
 
     override fun SemanticsPropertyReceiver.applySemantics() {
         val spec = currentValueOf(LocalEnclaveTheme)
-        shape = this@EnclaveSurfaceNode.shape ?: spec.shapes.panel
-        backgroundColor = ColorProducer {
-            this@EnclaveSurfaceNode.backgroundColor ?: spec.colors.surfaceRaised
+        shape = resolveShape(spec)
+        backgroundColor = ColorProducer { resolveFillColor(spec) }
+    }
+
+    private fun obtainShadowPath(outline: Outline): Path {
+        val cached = lastShadowPath
+        if (cached != null && lastShadowOutline === outline) {
+            return cached
+        }
+        return Path().apply { addOutline(outline) }.also {
+            lastShadowPath = it
+            lastShadowOutline = outline
         }
     }
 
     private fun resetOutlineCache() {
-        lastSize = Size.Unspecified
-        lastLayoutDirection = null
-        lastShape = null
-        lastOutline = null
+        outlineCache.invalidate()
         lastShadowPath = null
+        lastShadowOutline = null
+        borderRenderer.resetCaches()
+    }
+}
+
+/**
+ * Solid-color border renderer owned by [EnclaveSurfaceNode] — the single
+ * upgrade point for the vendored border logic (review F2): it replicates
+ * foundation 1.13.1 `BorderLogic` (pinned in
+ * `gradle/libs.versions.toml`); on a foundation bump, diff this class
+ * against the new `BorderLogic` and re-port any upstream fix. The logic
+ * lives here rather than in node delegates because a
+ * `DelegatingModifierNode` cannot chain multiple draw delegates safely
+ * in 1.13.1 (`LayoutNodeDrawScope.nextDrawNode` walks the owner spine
+ * child, skipping sibling delegates while dispatch invokes each —
+ * content would redraw per delegate).
+ *
+ * Owns the generic-mask and rounded-path caches plus the offscreen
+ * layer lifecycle; [resetCaches] mirrors the node's former
+ * `resetOutlineCache` border invalidation (mask/rounded keys only —
+ * the reusable `Path` buffers intentionally survive).
+ */
+private class EnclaveBorderRenderer {
+    private var borderLayer: GraphicsLayer? = null
+    private var genericMaskPath: Path? = null
+    private var genericMaskOutline: Outline.Generic? = null
+    private var roundedBorderPath: Path? = null
+    private var roundedBorderInsetPath: Path? = null
+    private var lastRoundedRect: RoundRect? = null
+    private var lastRoundedStrokeWidth: Float = Float.NaN
+
+    fun resetCaches() {
         genericMaskOutline = null
         lastRoundedRect = null
         lastRoundedStrokeWidth = Float.NaN
     }
 
-    private fun ContentDrawScope.obtainOutline(resolvedShape: Shape): Outline {
-        if (size == lastSize && layoutDirection == lastLayoutDirection && lastShape == resolvedShape) {
-            return requireNotNull(lastOutline) { "Cached outline missing" }
+    fun release(graphicsContext: GraphicsContext) {
+        borderLayer?.let {
+            graphicsContext.releaseGraphicsLayer(it)
+            borderLayer = null
         }
-        observeReads { tmpOutline = resolvedShape.createOutline(size, layoutDirection, this) }
-        val outline = requireNotNull(tmpOutline) { "createOutline must produce an outline" }
-        tmpOutline = null
-        lastOutline = outline
-        lastSize = size
-        lastLayoutDirection = layoutDirection
-        lastShape = resolvedShape
-        lastShadowPath = null
-        return outline
     }
 
     /**
@@ -607,7 +733,12 @@ private class EnclaveSurfaceNode(
      * stroke clamped to half the smaller bound, fill-area fallback when
      * the stroke consumes the shape.
      */
-    private fun ContentDrawScope.drawBorder(outline: Outline, width: Dp, color: Color) {
+    fun ContentDrawScope.drawBorder(
+        outline: Outline,
+        width: Dp,
+        color: Color,
+        graphicsContext: () -> GraphicsContext,
+    ) {
         val widthPx =
             when (width) {
                 Dp.Hairline -> 1f
@@ -618,7 +749,7 @@ private class EnclaveSurfaceNode(
         val bounds = outline.bounds
         if (bounds.isEmpty) return
         when (outline) {
-            is Outline.Generic -> drawGenericBorder(outline, widthPx, color)
+            is Outline.Generic -> drawGenericBorder(outline, widthPx, color, graphicsContext)
             is Outline.Rounded -> drawRoundedBorder(outline, widthPx, color, bounds)
             is Outline.Rectangle -> drawRectangleBorder(widthPx, color, bounds)
         }
@@ -751,7 +882,12 @@ private class EnclaveSurfaceNode(
         drawPath(requireNotNull(roundedBorderPath) { "Rounded border path missing" }, color)
     }
 
-    private fun ContentDrawScope.drawGenericBorder(outline: Outline.Generic, widthPx: Float, color: Color) {
+    private fun ContentDrawScope.drawGenericBorder(
+        outline: Outline.Generic,
+        widthPx: Float,
+        color: Color,
+        graphicsContext: () -> GraphicsContext,
+    ) {
         val pathBounds = outline.path.getBounds()
         if (pathBounds.isEmpty) return
         val stroke = strokeWidthPx(widthPx, pathBounds)
@@ -775,7 +911,7 @@ private class EnclaveSurfaceNode(
             IntSize(ceil(pathBounds.width).toInt(), ceil(pathBounds.height).toInt())
         val layer =
             borderLayer
-                ?: requireGraphicsContext().createGraphicsLayer().also { borderLayer = it }
+                ?: graphicsContext().createGraphicsLayer().also { borderLayer = it }
         layer.compositingStrategy = CompositingStrategy.Offscreen
         translate(pathBounds.left, pathBounds.top) {
             layer.record(pathBoundsSize) {
