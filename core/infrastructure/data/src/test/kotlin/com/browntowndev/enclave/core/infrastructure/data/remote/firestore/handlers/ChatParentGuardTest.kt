@@ -1,5 +1,7 @@
 @file:Suppress("ForbiddenMockKInTests")
 
+// MockK retained only for the Firebase Firestore SDK surface (DocumentSnapshot), which has no JVM fake.
+
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers
 
 import com.browntowndev.enclave.core.infrastructure.data.FakeChatDao
