@@ -6,13 +6,16 @@ import com.browntowndev.enclave.application.usecase.cac.FetchChatWorkingDiffUseC
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.core.ui.cac.CacWorkingDiffLoadUi
 import com.browntowndev.enclave.core.ui.cac.toLoadUi
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiff
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffResult
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
+import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.toUi
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -23,6 +26,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+internal const val WORKING_DIFF_LOAD_OPERATION = "chat.workingdiff.load"
+
 /** Loads the chat's CAC working diff and keeps expand state (ENC-1070). */
 @HiltViewModel
 class CacWorkingDiffViewModel
@@ -30,6 +35,7 @@ class CacWorkingDiffViewModel
     constructor(
         private val fetchChatWorkingDiff: FetchChatWorkingDiffUseCase,
         private val observeEntitlementState: ObserveEntitlementStateUseCase,
+        private val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
         private val session = MutableStateFlow<WorkingDiffSession>(WorkingDiffSession.Loading())
         private val screenState = MutableStateFlow<CacWorkingDiffScreenState>(CacWorkingDiffScreenState.Loading)
@@ -63,18 +69,31 @@ class CacWorkingDiffViewModel
             publish(WorkingDiffSession.Loading(normalized))
             loadJob =
                 viewModelScope.launch {
-                    when (val result = fetchChatWorkingDiff(normalized)) {
-                        is CacWorkingDiffResult.Success -> publishLoaded(normalized, result.value)
-                        CacWorkingDiffResult.InvalidInput ->
-                            fail(normalized, CacWorkingDiffFailureUi.MissingChat)
-                        CacWorkingDiffResult.NotFound ->
-                            fail(normalized, CacWorkingDiffFailureUi.UnknownSession)
-                        CacWorkingDiffResult.WorkspaceUnavailable ->
-                            fail(normalized, CacWorkingDiffFailureUi.WorkspaceUnavailable)
-                        CacWorkingDiffResult.NoGitBaseline ->
-                            fail(normalized, CacWorkingDiffFailureUi.NoGitBaseline)
-                        is CacWorkingDiffResult.Failure ->
-                            fail(normalized, CacWorkingDiffFailureUi.DaemonError)
+                    try {
+                        when (val result = fetchChatWorkingDiff(normalized)) {
+                            is CacWorkingDiffResult.Success -> publishLoaded(normalized, result.value)
+                            CacWorkingDiffResult.InvalidInput ->
+                                fail(normalized, CacWorkingDiffFailureUi.MissingChat)
+                            CacWorkingDiffResult.NotFound ->
+                                fail(normalized, CacWorkingDiffFailureUi.UnknownSession)
+                            CacWorkingDiffResult.WorkspaceUnavailable ->
+                                fail(normalized, CacWorkingDiffFailureUi.WorkspaceUnavailable)
+                            CacWorkingDiffResult.NoGitBaseline ->
+                                fail(normalized, CacWorkingDiffFailureUi.NoGitBaseline)
+                            is CacWorkingDiffResult.Failure -> {
+                                reportFailure(result)
+                                fail(normalized, CacWorkingDiffFailureUi.DaemonError)
+                            }
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        errorHandler.handleExceptional(
+                            operationName = WORKING_DIFF_LOAD_OPERATION,
+                            cause = error,
+                            devMessage = "CAC working diff load failed unexpectedly",
+                        )
+                        fail(normalized, CacWorkingDiffFailureUi.DaemonError)
                     }
                 }
         }
@@ -104,6 +123,23 @@ class CacWorkingDiffViewModel
                     diff = diff,
                     expandedPaths = diff.files.map { it.path }.toSet(),
                 ),
+            )
+        }
+
+        /**
+         * ENC-1090: a typed daemon/transport failure records one exceptional
+         * failure at this boundary; NOT_CONFIGURED is a missing precondition
+         * (for example signed out), not a bug, and stays unreported. UI state
+         * is unchanged by reporting.
+         */
+        private fun reportFailure(failure: CacWorkingDiffResult.Failure) {
+            if (failure.diagnostic == CacConnectionDiagnostic.NOT_CONFIGURED) return
+            val devMessage = "CAC working diff load failed: diagnostic=${failure.diagnostic} errorType=${failure.errorType}"
+            errorHandler.handleExceptional(
+                operationName = WORKING_DIFF_LOAD_OPERATION,
+                cause = IllegalStateException(devMessage),
+                devMessage = devMessage,
+                errorType = failure.errorType,
             )
         }
 

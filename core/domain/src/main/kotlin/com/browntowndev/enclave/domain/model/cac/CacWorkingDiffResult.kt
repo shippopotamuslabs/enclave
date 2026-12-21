@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.domain.model.cac
 
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+
 /**
  * Typed outcome for CAC working-diff fetches (ENC-1070). Ports never throw.
  * [WorkspaceUnavailable] and [NoGitBaseline] are the daemon 409s; neither
@@ -18,7 +20,13 @@ sealed interface CacWorkingDiffResult<out T> {
 
     data object NoGitBaseline : CacWorkingDiffResult<Nothing>
 
+    /**
+     * [errorType] is the bounded telemetry taxonomy mapped from the
+     * daemon's HTTP status at the transport boundary (ENC-1090); raw HTTP
+     * codes, response bodies and credentials never enter this type.
+     */
     data class Failure(
         val diagnostic: CacConnectionDiagnostic,
+        val errorType: OperationErrorType = OperationErrorType.UNKNOWN,
     ) : CacWorkingDiffResult<Nothing>
 }

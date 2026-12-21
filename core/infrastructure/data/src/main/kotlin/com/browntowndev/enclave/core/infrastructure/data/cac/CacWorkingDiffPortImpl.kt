@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.cac.CacWorkingDiffPort
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiff
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffResult
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.serialization.SerializationException
 import okhttp3.OkHttpClient
 import javax.inject.Singleton
@@ -47,16 +48,17 @@ class CacWorkingDiffPortImpl
 
         private fun mapHttpError(result: CacDashboardCall.Http): CacWorkingDiffResult<Nothing> {
             val message = parseErrorMessage(result.body)
+            val errorType = OperationErrorType.fromHttpStatus(result.code)
             return when (result.code) {
-                HTTP_UNAUTHORIZED -> CacWorkingDiffResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED)
+                HTTP_UNAUTHORIZED -> CacWorkingDiffResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED, errorType)
                 HTTP_NOT_FOUND -> CacWorkingDiffResult.NotFound
                 HTTP_CONFLICT ->
                     when (message) {
                         ERROR_WORKSPACE_UNAVAILABLE -> CacWorkingDiffResult.WorkspaceUnavailable
                         ERROR_NO_GIT_BASELINE -> CacWorkingDiffResult.NoGitBaseline
-                        else -> CacWorkingDiffResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
+                        else -> CacWorkingDiffResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, errorType)
                     }
-                else -> CacWorkingDiffResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
+                else -> CacWorkingDiffResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, errorType)
             }
         }
     }

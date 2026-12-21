@@ -10,6 +10,7 @@ import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestReviewSnapshot
 import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestDetail
 import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestRef
 import com.browntowndev.enclave.domain.model.cac.mapSuccess
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.serialization.SerializationException
 import okhttp3.OkHttpClient
 import javax.inject.Singleton
@@ -88,12 +89,13 @@ class CacGitHubPrPortImpl
 
         private fun mapHttpError(result: CacDashboardCall.Http): GitHubPrResult<Nothing> {
             val message = parseErrorMessage(result.body)
+            val errorType = OperationErrorType.fromHttpStatus(result.code)
             return when (result.code) {
-                HTTP_UNAUTHORIZED -> GitHubPrResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED)
+                HTTP_UNAUTHORIZED -> GitHubPrResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED, errorType)
                 HTTP_NOT_FOUND -> GitHubPrResult.NotFound
                 HTTP_BAD_REQUEST, HTTP_PAYLOAD_TOO_LARGE -> GitHubPrResult.InvalidInput
-                HTTP_CONFLICT -> mapConflict(message)
-                else -> GitHubPrResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
+                HTTP_CONFLICT -> mapConflict(message, errorType)
+                else -> GitHubPrResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, errorType)
             }
         }
 
@@ -124,12 +126,15 @@ class CacGitHubPrPortImpl
             }
         }
 
-        private fun mapConflict(message: String?): GitHubPrResult<Nothing> =
+        private fun mapConflict(
+            message: String?,
+            errorType: OperationErrorType,
+        ): GitHubPrResult<Nothing> =
             when (message) {
                 ERROR_NO_REPOSITORY -> GitHubPrResult.NoBoundRepository
                 ERROR_NO_HEAD_BRANCH -> GitHubPrResult.NoHeadBranch
                 ERROR_MINTING_UNCONFIGURED, ERROR_NO_INSTALLATION -> GitHubPrResult.NotConnected
-                else -> GitHubPrResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
+                else -> GitHubPrResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, errorType)
             }
 
         private fun <T> parseBody(block: () -> T): GitHubPrResult<T> =

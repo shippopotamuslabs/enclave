@@ -11,10 +11,12 @@ import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestReviewSnapshot
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestState
 import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestDetail
 import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestRef
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 
 /** In-memory [GitHubPrPort] fake (ENC-1067 / ENC-1069): seeded fixtures, failure toggle, merge mutation. */
 class FakeGitHubPrPort : GitHubPrPort {
     var failWith: CacConnectionDiagnostic? = null
+    var failErrorType: OperationErrorType = OperationErrorType.UNKNOWN
     var notConnected: Boolean = false
     var noBoundRepository: Boolean = false
     var noHeadBranch: Boolean = false
@@ -129,7 +131,7 @@ class FakeGitHubPrPort : GitHubPrPort {
             notConnected -> GitHubPrResult.NotConnected
             noBoundRepository -> GitHubPrResult.NoBoundRepository
             noHeadBranch -> GitHubPrResult.NoHeadBranch
-            failWith != null -> GitHubPrResult.Failure(requireNotNull(failWith))
+            failWith != null -> GitHubPrResult.Failure(requireNotNull(failWith), failErrorType)
             else -> null
         }
     }
