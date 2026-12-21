@@ -208,19 +208,6 @@ fun SettingsScreen(
             }
 
             item {
-                EnclaveSectionHeader(text = "Connectors")
-                EnclaveSettingsSection {
-                    EnclaveNavRow(
-                        title = "Connectors",
-                        subtitle = "Connect and manage external accounts",
-                        icon = Icons.Default.Extension,
-                        onClick = onNavigateToConnectors,
-                        modifier = Modifier.testTag("connectors_row"),
-                    )
-                }
-            }
-
-            item {
                 EnclaveSectionHeader(text = "Appearance")
                 ThemeFamilySelection(
                     selectedFamily = uiState.home.themeFamily,
@@ -248,6 +235,19 @@ fun SettingsScreen(
                         icon = Icons.Default.Cloud,
                         checked = uiState.home.backgroundInferenceEnabled,
                         onCheckedChange = onBackgroundInferenceChange,
+                    )
+                }
+            }
+
+            item {
+                EnclaveSectionHeader(text = "Connectors")
+                EnclaveSettingsSection {
+                    EnclaveNavRow(
+                        title = "Connectors",
+                        subtitle = "Connect and manage external accounts",
+                        icon = Icons.Default.Extension,
+                        onClick = onNavigateToConnectors,
+                        modifier = Modifier.testTag("connectors_row"),
                     )
                 }
             }
