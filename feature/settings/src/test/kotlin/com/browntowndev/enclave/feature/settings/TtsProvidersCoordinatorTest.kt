@@ -5,7 +5,9 @@ import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -280,7 +282,10 @@ class TtsProvidersCoordinatorTest {
             val draft = TtsProviderAssetUi(provider = ApiProvider.GOOGLE.toAssignmentUi())
             val state = MutableStateFlow(TtsProvidersTransientState(assetDraft = draft))
             var succeeded = false
-            coordinator.onSaveTtsProvider(this, state, MutableStateFlow("k"), FakeSettingsAssignmentUseCases()) { succeeded = true }
+            // Production scope is viewModelScope (supervisor): the save failure throws into the
+            // launch CoroutineExceptionHandler instead of being caught into state.
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            coordinator.onSaveTtsProvider(scope, state, MutableStateFlow("k"), FakeSettingsAssignmentUseCases()) { succeeded = true }
             advanceUntilIdle()
             assertEquals(draft, state.value.assetDraft)
             assertFalse(succeeded)
