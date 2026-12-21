@@ -809,12 +809,13 @@ class PresentationArchitectureKonsistTest {
                         "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/ByokCustomHeadersScreen.kt:ByokCustomHeadersRoute(()->Unit,SettingsViewModel)",
                         "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/MediaConfigureScreen.kt:MediaConfigureRoute(()->Unit,SettingsViewModel)",
                         "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/ModelConfigurationScreen.kt:ModelConfigurationRoute(()->Unit,SettingsViewModel)",
-                        "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/SettingsRoute.kt:SettingsRoute(()->Unit,()->Unit,(ModelTypeUi)->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,(()->Unit)?,SettingsViewModel,GitHubConnectionViewModel)",
+                        "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/SettingsRoute.kt:SettingsRoute(()->Unit,()->Unit,(ModelTypeUi)->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,(()->Unit)?,SettingsViewModel)",
                     ),
-                // ENC-1024: Settings GitHub section + CAC configure repo picker share one VM instance type
+                // ENC-1024/ENC-1086: Connectors list + GitHub detail each bind their own destination-scoped instance
                 "com.browntowndev.enclave.feature.settings.GitHubConnectionViewModel" to
                     setOf(
-                        "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/SettingsRoute.kt:SettingsRoute(()->Unit,()->Unit,(ModelTypeUi)->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,(()->Unit)?,SettingsViewModel,GitHubConnectionViewModel)",
+                        "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/ConnectorsScreen.kt:ConnectorsRoute(()->Unit,(String)->Unit,GitHubConnectionViewModel)",
+                        "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/ConnectorsScreen.kt:GitHubConnectorRoute(()->Unit,GitHubConnectionViewModel)",
                     ),
                 // Single Chat screen + its ChatNavGraph host/shared wrappers
                 "com.browntowndev.enclave.feature.chat.ChatViewModel" to

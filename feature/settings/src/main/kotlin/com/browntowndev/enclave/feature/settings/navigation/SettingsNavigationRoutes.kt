@@ -12,6 +12,8 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.feature.settings.ByokConfigureRoute
 import com.browntowndev.enclave.feature.settings.ByokCustomHeadersRoute
+import com.browntowndev.enclave.feature.settings.ConnectorsRoute
+import com.browntowndev.enclave.feature.settings.GitHubConnectorRoute
 import com.browntowndev.enclave.feature.settings.LocalModelConfigureRoute
 import com.browntowndev.enclave.feature.settings.MediaConfigureRoute
 import com.browntowndev.enclave.feature.settings.ModelConfigurationRoute
@@ -59,6 +61,9 @@ internal fun NavGraphBuilder.settingsMainRoute(
                 },
                 onNavigateToMediaConfigure = {
                     onNavigate(SettingsDestination.MEDIA_CONFIGURE)
+                },
+                onNavigateToConnectors = {
+                    onNavigate(SettingsDestination.CONNECTORS)
                 },
                 viewModel = hiltViewModel(settingsGraphEntry(backStackEntry, graphBackStackEntry)),
             )
@@ -240,6 +245,43 @@ internal fun NavGraphBuilder.settingsModelConfigureRoute(
                 viewModel = hiltViewModel(settingsGraphEntry(backStackEntry, graphBackStackEntry)),
             )
         }
+    }
+}
+
+/**
+ * Shared registration for connectors detail routes (ENC-1086): the settings
+ * transitions plus the EnclaveGlassHost wrapper (ENC-431 precedent; Neo
+ * ignores the host). ViewModels stay destination-scoped per route — the
+ * GitHub ViewModel is deliberately not graph-shared across destinations
+ * (ForbiddenSharedGraphViewModel sanction covers SettingsViewModel only).
+ */
+private fun NavGraphBuilder.settingsDetailRoute(route: String, content: @Composable () -> Unit) {
+    composable(
+        route = route,
+        enterTransition = { settingsEnterTransition() },
+        exitTransition = { settingsExitTransition() },
+        popEnterTransition = { settingsPopEnterTransition() },
+        popExitTransition = { settingsPopExitTransition() },
+    ) {
+        EnclaveGlassHost { content() }
+    }
+}
+
+internal fun NavGraphBuilder.settingsConnectorsRoute(
+    onNavigate: (String) -> Unit,
+    onPopBackStack: () -> Unit,
+) {
+    settingsDetailRoute(SettingsDestination.CONNECTORS) {
+        ConnectorsRoute(
+            onNavigateBack = { onPopBackStack() },
+            onNavigateToDestination = onNavigate,
+        )
+    }
+}
+
+internal fun NavGraphBuilder.settingsGitHubConnectorRoute(onPopBackStack: () -> Unit) {
+    settingsDetailRoute(SettingsDestination.CONNECTOR_GITHUB) {
+        GitHubConnectorRoute(onNavigateBack = { onPopBackStack() })
     }
 }
 
