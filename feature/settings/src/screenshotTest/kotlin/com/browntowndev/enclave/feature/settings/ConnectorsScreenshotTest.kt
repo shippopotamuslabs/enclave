@@ -59,6 +59,7 @@ private fun ConnectorsSample(state: GitHubSectionUiState, darkTheme: Boolean, fa
             ConnectorsScreen(
                 entries = listOfNotNull(gitHubConnectorEntry(state)),
                 isLoading = state == GitHubSectionUiState.Loading,
+                loadingText = "Loading your GitHub connection...",
                 query = "",
                 onQueryChange = {},
                 onEntryClick = {},

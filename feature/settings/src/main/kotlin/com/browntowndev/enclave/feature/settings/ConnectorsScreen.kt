@@ -44,6 +44,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
+import com.browntowndev.enclave.feature.settings.navigation.SettingsDestination
 
 internal const val GITHUB_CONNECTOR_ID = "github"
 
@@ -55,6 +56,7 @@ internal data class ConnectorEntry(
     val description: String,
     val isConnected: Boolean,
     val actionLabel: String,
+    val destination: String,
 )
 
 internal data class ConnectorSectionUi(val title: String, val entries: List<ConnectorEntry>)
@@ -82,46 +84,38 @@ internal fun connectorSections(entries: List<ConnectorEntry>, query: String): Li
     )
 }
 
-/**
- * Maps the live GitHub section state to its connector entry (ENC-1086).
- * Loading and Hidden yield no entry, following the existing section's
- * semantics: loading showed only its loading copy (never a Connect
- * action), and Hidden (signed-out or not-configured) showed nothing —
- * so neither can flash the wrong section.
- */
-internal fun gitHubConnectorEntry(state: GitHubSectionUiState): ConnectorEntry? =
-    when (state) {
+/** Maps live GitHub state to its entry (ENC-1086); Loading/Hidden yield none, per existing section semantics. */
+internal fun gitHubConnectorEntry(state: GitHubSectionUiState): ConnectorEntry? {
+    fun entry(description: String, connected: Boolean, action: String) = ConnectorEntry(
+        GITHUB_CONNECTOR_ID, Icons.Default.Code, "GitHub", description, connected, action,
+        SettingsDestination.CONNECTOR_GITHUB,
+    )
+    return when (state) {
         GitHubSectionUiState.Hidden, GitHubSectionUiState.Loading -> null
-        is GitHubSectionUiState.Failed ->
-            ConnectorEntry(GITHUB_CONNECTOR_ID, Icons.Default.Code, "GitHub", state.message, false, "Connect")
-        is GitHubSectionUiState.Disconnected ->
-            ConnectorEntry(
-                GITHUB_CONNECTOR_ID, Icons.Default.Code, "GitHub",
-                state.message ?: "Connect your GitHub account.", false, "Connect",
-            )
-        is GitHubSectionUiState.Connected ->
-            ConnectorEntry(GITHUB_CONNECTOR_ID, Icons.Default.Code, "GitHub", "Connected as ${state.accountLogin}", true, "View")
+        is GitHubSectionUiState.Failed -> entry(state.message, false, "Connect")
+        is GitHubSectionUiState.Disconnected -> entry(state.message ?: "Connect your GitHub account.", false, "Connect")
+        is GitHubSectionUiState.Connected -> entry("Connected as ${state.accountLogin}", true, "View")
     }
+}
 
 @Composable
 internal fun ConnectorsRoute(
     onNavigateBack: () -> Unit,
-    onNavigateToGitHub: () -> Unit,
+    onNavigateToDestination: (String) -> Unit,
     gitHubViewModel: GitHubConnectionViewModel = hiltViewModel(),
 ) {
     val gitHubState by gitHubViewModel.uiState.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     // Load only until the VM settles (its initial state); re-entry keeps the known
     // row instead of flashing Loading. The VM self-gates on auth (signed-out -> Hidden).
-    LaunchedEffect(Unit) {
-        if (gitHubViewModel.uiState.value == GitHubSectionUiState.Loading) gitHubViewModel.refresh()
-    }
+    LaunchedEffect(Unit) { if (gitHubViewModel.uiState.value == GitHubSectionUiState.Loading) gitHubViewModel.refresh() }
     ConnectorsScreen(
         entries = listOfNotNull(gitHubConnectorEntry(gitHubState)),
         isLoading = gitHubState == GitHubSectionUiState.Loading,
+        loadingText = "Loading your GitHub connection...",
         query = query,
         onQueryChange = { query = it },
-        onEntryClick = { entry -> if (entry.id == GITHUB_CONNECTOR_ID) onNavigateToGitHub() },
+        onEntryClick = { entry -> onNavigateToDestination(entry.destination) },
         onNavigateBack = onNavigateBack,
     )
 }
@@ -135,20 +129,9 @@ internal fun GitHubConnectorRoute(
     val gitHubState by gitHubViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // Fresh destination-scoped VM starts in Loading: load on entry, then reload on
-    // resume (browser connect-flow return). The resume dispatched when the observer
-    // attaches to an already-resumed lifecycle is skipped via resumedAtAttach.
+    // resume (browser connect-flow return) via RefreshOnResume.
     LaunchedEffect(Unit) { gitHubViewModel.refresh() }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, gitHubViewModel) {
-        var resumedAtAttach = lifecycleOwner.lifecycle.currentState == Lifecycle.State.RESUMED
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                if (resumedAtAttach) resumedAtAttach = false else gitHubViewModel.refresh()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    RefreshOnResume { gitHubViewModel.refresh() }
     EnclaveTabScaffold(
         horizontalPadding = EnclaveThemeAccessor.screenHorizontalPadding,
         overlayTopBar = true,
@@ -179,10 +162,27 @@ internal fun GitHubConnectorRoute(
     }
 }
 
+/** Runs [onResume] on ON_RESUME, skipping the attach-time dispatch when already resumed. */
+@Composable
+private fun RefreshOnResume(onResume: () -> Unit) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, onResume) {
+        var resumedAtAttach = lifecycleOwner.lifecycle.currentState == Lifecycle.State.RESUMED
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (resumedAtAttach) resumedAtAttach = false else onResume()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+}
+
 @Composable
 internal fun ConnectorsScreen(
     entries: List<ConnectorEntry>,
     isLoading: Boolean,
+    loadingText: String,
     query: String,
     onQueryChange: (String) -> Unit,
     onEntryClick: (ConnectorEntry) -> Unit,
@@ -208,13 +208,9 @@ internal fun ConnectorsScreen(
                 )
             }
             if (isLoading) {
-                item { Text(text = "Loading your GitHub connection...") }
+                item { Text(text = loadingText) }
             } else if (sections.isEmpty()) {
-                item {
-                    Text(
-                        text = if (query.isBlank()) "No connectors available." else "No connectors match your search.",
-                    )
-                }
+                item { Text(text = if (query.isBlank()) "No connectors available." else "No connectors match your search.") }
             }
             sections.forEach { section ->
                 item(key = "header_${section.title}") {

@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test
 
 class ConnectorsScreenTest {
     private fun entry(id: String, name: String, description: String, connected: Boolean) =
-        ConnectorEntry(id, Icons.Default.Code, name, description, connected, if (connected) "View" else "Connect")
+        ConnectorEntry(id, Icons.Default.Code, name, description, connected, if (connected) "View" else "Connect", "dest/$id")
 
     private val gitHubConnected = entry("github", "GitHub", "Connected as octocat", true)
     private val gitHubAvailable = entry("github", "GitHub", "Connect your GitHub account.", false)
@@ -44,6 +44,7 @@ class ConnectorsScreenTest {
         assertTrue(connected.isConnected)
         assertEquals("View", connected.actionLabel)
         assertEquals("Connected as octocat", connected.description)
+        assertEquals("connectors/github", connected.destination)
         for (state in listOf<GitHubSectionUiState>(GitHubSectionUiState.Disconnected(), GitHubSectionUiState.Failed("boom"))) {
             val available = gitHubConnectorEntry(state)!!
             assertTrue(!available.isConnected)

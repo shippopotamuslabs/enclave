@@ -274,7 +274,7 @@ internal fun NavGraphBuilder.settingsConnectorsRoute(
     settingsDetailRoute(SettingsDestination.CONNECTORS) {
         ConnectorsRoute(
             onNavigateBack = { onPopBackStack() },
-            onNavigateToGitHub = { onNavigate(SettingsDestination.CONNECTOR_GITHUB) },
+            onNavigateToDestination = onNavigate,
         )
     }
 }
