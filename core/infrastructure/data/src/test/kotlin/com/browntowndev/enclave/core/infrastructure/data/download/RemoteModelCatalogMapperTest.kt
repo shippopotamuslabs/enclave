@@ -118,7 +118,7 @@ class RemoteModelCatalogMapperTest {
                             ),
                         ),
                 ),
-            )
+            )!!
 
         assertEquals(ModelType.IMAGE_GENERATION, pack.slot)
         assertEquals(UtilityType.ONNX_MODEL, pack.members.single().utilityType)
@@ -149,7 +149,7 @@ class RemoteModelCatalogMapperTest {
     }
 
     @Test
-    fun mapPack_dropsMembersWithUnknownUtilityType() {
+    fun mapPack_dropsWholePackWhenAnyMemberHasUnknownUtilityType() {
         val pack =
             RemoteModelCatalogMapper.mapPack(
                 RemoteModelPackDto(
@@ -172,8 +172,7 @@ class RemoteModelCatalogMapperTest {
                 ),
             )
 
-        assertEquals(1, pack.members.size)
-        assertEquals("pack.zip", pack.members.single().fileName)
+        assertEquals(null, pack)
     }
 
     @Test
@@ -224,7 +223,7 @@ class RemoteModelCatalogMapperTest {
                     members = emptyList(),
                     requirement = "optional",
                 ),
-            )
+            )!!
         val essentialPack =
             RemoteModelCatalogMapper.mapPack(
                 RemoteModelPackDto(
@@ -234,7 +233,7 @@ class RemoteModelCatalogMapperTest {
                     members = emptyList(),
                     requirement = "essential",
                 ),
-            )
+            )!!
 
         assertEquals(CatalogAssetRequirement.ESSENTIAL, essentialAsset.requirement)
         assertEquals(CatalogAssetRequirement.OPTIONAL, optionalAsset.requirement)
@@ -280,7 +279,7 @@ class RemoteModelCatalogMapperTest {
                     slot = "image_generation",
                     members = emptyList(),
                 ),
-            )
+            )!!
 
         assertEquals(CatalogAssetRequirement.ESSENTIAL, whisperAsset.requirement)
         assertEquals(CatalogAssetRequirement.ESSENTIAL, embeddingAsset.requirement)

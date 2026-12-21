@@ -249,13 +249,14 @@ private fun fallbackDownloadModelsResult(): DownloadModelsResult =
 fun DownloadModelsResultUi.toDomain(): DownloadModelsResult =
     DownloadModelsResult(
         allModels =
-            allModels.mapKeys { (name, _) -> ModelType.valueOf(name) }
-                .mapValues { (_, asset) -> asset.toDomain() },
-        utilityAssets = utilityAssets.map { it.toDomain() },
-        modelsToDownload = modelsToDownload.map { it.toDomain() },
+            allModels.entries.mapNotNull { (name, asset) ->
+                asset.toDomainOrNull()?.let { ModelType.valueOf(name) to it }
+            }.toMap(),
+        utilityAssets = utilityAssets.mapNotNull { it.toDomainOrNull() },
+        modelsToDownload = modelsToDownload.mapNotNull { it.toDomainOrNull() },
         scanResult = scanResult.toDomain(),
-        optionalModelsToDownload = optionalModelsToDownload.map { it.toDomain() },
-        availableToRedownload = availableToRedownload.map { it.toDomain() },
+        optionalModelsToDownload = optionalModelsToDownload.mapNotNull { it.toDomainOrNull() },
+        availableToRedownload = availableToRedownload.mapNotNull { it.toDomainOrNull() },
         imageGenerationPackMemberSha256s = imageGenerationPackMemberSha256s,
         imageEditPackMemberSha256s = imageEditPackMemberSha256s,
     )
@@ -272,12 +273,12 @@ private fun ModelScanResult.toUi(): ModelScanResultUi =
 
 private fun ModelScanResultUi.toDomain(): ModelScanResult =
     ModelScanResult(
-        missingModels = missingModels.map { it.toDomain() },
+        missingModels = missingModels.mapNotNull { it.toDomainOrNull() },
         partialDownloads = partialDownloads,
         allValid = allValid,
         directoryError = directoryError,
-        invalidModels = invalidModels.map { it.toDomain() },
-        localZipInstallModels = localZipInstallModels.map { it.toDomain() },
+        invalidModels = invalidModels.mapNotNull { it.toDomainOrNull() },
+        localZipInstallModels = localZipInstallModels.mapNotNull { it.toDomainOrNull() },
     )
 
 private fun LocalModelAsset.toUi(): DownloadLocalModelAssetUi =
@@ -286,11 +287,19 @@ private fun LocalModelAsset.toUi(): DownloadLocalModelAssetUi =
         configurations = configurations.map { it.toUi() },
     )
 
-private fun DownloadLocalModelAssetUi.toDomain(): LocalModelAsset =
-    LocalModelAsset(
+/**
+ * Drops assets whose non-null utilityType no longer resolves (retired types),
+ * instead of reclassifying a utility asset as a non-utility slot model.
+ */
+private fun DownloadLocalModelAssetUi.toDomainOrNull(): LocalModelAsset? {
+    if (metadata.utilityType != null && UtilityType.fromApiValue(metadata.utilityType) == null) {
+        return null
+    }
+    return LocalModelAsset(
         metadata = metadata.toDomain(),
         configurations = configurations.map { it.toDomain() },
     )
+}
 
 private fun LocalModelMetadata.toUi(): DownloadLocalModelMetadataUi =
     DownloadLocalModelMetadataUi(
@@ -325,7 +334,9 @@ private fun DownloadLocalModelMetadataUi.toDomain(): LocalModelMetadata =
         sizeInBytes = sizeInBytes,
         modelFileFormat = ModelFileFormat.valueOf(modelFileFormat),
         source = DownloadSource.valueOf(source),
-        utilityType = utilityType?.let { runCatching { UtilityType.valueOf(it) }.getOrNull() },
+        // Canonical lenient UtilityType parser (name or apiValue); retired
+        // names resolve to null here, and toDomainOrNull drops those assets.
+        utilityType = UtilityType.fromApiValue(utilityType),
         isMultimodal = isMultimodal,
         mmprojRemoteFileName = mmprojRemoteFileName,
         mmprojLocalFileName = mmprojLocalFileName,
