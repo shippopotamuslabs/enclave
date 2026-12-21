@@ -12,7 +12,6 @@ import com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacProgressPollingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase
-import com.browntowndev.enclave.application.usecase.chat.CreateChatUseCase
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentApprovalPromptUiState
@@ -83,15 +82,11 @@ class CacSessionCoordinator
         private val startCacProgressPollingUseCase: StartCacProgressPollingUseCase,
         private val stopCacProgressPollingUseCase: StopCacProgressPollingUseCase,
         private val observeEntitlementStateUseCase: ObserveEntitlementStateUseCase,
-        private val createChatUseCase: CreateChatUseCase,
         private val errorHandler: ViewModelErrorHandler,
         private val loggingPort: LoggingPort,
     ) {
         private val _uiState = MutableStateFlow(CacSessionUiState())
         val uiState: StateFlow<CacSessionUiState> = _uiState.asStateFlow()
-
-        /** Invoked when [openChooser] persists a new chat for a fresh unsaved session. */
-        var onChatIdPersisted: ((ChatId) -> Unit)? = null
 
         private var started = false
         private var chatIdState: StateFlow<String?>? = null
@@ -104,8 +99,6 @@ class CacSessionCoordinator
         private var coordinatorScope: CoroutineScope? = null
         private var lastBannerPhase: CacSessionPhaseUi? = null
         private var lastDerivedBanner: CacSessionBannerUi? = null
-        private var pendingChooserChatId: String? = null
-        private var isCreatingChatForChooser = false
 
         fun start(
             scope: CoroutineScope,
@@ -160,14 +153,10 @@ class CacSessionCoordinator
                     startJob?.cancel()
                     startJob = null
                     lastBannerPhase = null
-                    val preserveChooser = chatId != null && chatId == pendingChooserChatId
-                    if (chatId != null) {
-                        pendingChooserChatId = null
-                    }
                     _uiState.update {
                         it.copy(
                             banner = null,
-                            chooser = if (preserveChooser) it.chooser else null,
+                            chooser = null,
                             pendingStartConfirm = null,
                             pendingEnvironmentApproval = null,
                             isStarting = false,
@@ -201,46 +190,6 @@ class CacSessionCoordinator
                 _uiState.update { it.copy(pendingPaywall = true) }
                 return
             }
-            if (isChooserBlocked(_uiState.value, lastBinding?.pendingStop == true)) return
-            if (chatIdState?.value == null && pendingChooserChatId == null) {
-                if (isCreatingChatForChooser) return
-                val persistCallback = onChatIdPersisted
-                if (persistCallback == null) {
-                    errorHandler.handleExpected(
-                        operationName = ChatOperationNames.CAC_SESSION_START,
-                        userMessage = "Open a saved chat to start a remote session.",
-                        cause = IllegalStateException("No chat is open and no persistence callback is registered"),
-                        devMessage = "Failed to open CAC chooser for unpersisted chat",
-                    )
-                    return
-                }
-                isCreatingChatForChooser = true
-                scope.launch {
-                    try {
-                        val newChatId = createChatUseCase()
-                        pendingChooserChatId = newChatId.value
-                        persistCallback(newChatId)
-                        openChooserForReadyChat(scope)
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: Exception) {
-                        pendingChooserChatId = null
-                        errorHandler.handleExpected(
-                            operationName = ChatOperationNames.CAC_SESSION_START,
-                            userMessage = "Could not create a chat for this remote session.",
-                            cause = error,
-                            devMessage = "Failed to create chat for CAC chooser",
-                        )
-                    } finally {
-                        isCreatingChatForChooser = false
-                    }
-                }
-                return
-            }
-            openChooserForReadyChat(scope)
-        }
-
-        private fun openChooserForReadyChat(scope: CoroutineScope) {
             if (isChooserBlocked(_uiState.value, lastBinding?.pendingStop == true)) return
             val savedEnvironment =
                 settingsFlow
@@ -391,24 +340,17 @@ class CacSessionCoordinator
             }
         }
 
-        fun confirmStart(scope: CoroutineScope) {
+        fun confirmStart(
+            scope: CoroutineScope,
+            ensurePersistedChatId: suspend () -> ChatId,
+        ) {
             val confirm = _uiState.value.pendingStartConfirm ?: return
             if (_uiState.value.isStarting) return
             _uiState.update { it.copy(pendingStartConfirm = null, isStarting = true) }
-            val chatId = chatIdState?.value ?: pendingChooserChatId
-            if (chatId == null) {
-                _uiState.update { it.copy(isStarting = false) }
-                errorHandler.handleExpected(
-                    operationName = ChatOperationNames.CAC_SESSION_START,
-                    userMessage = "Open a saved chat to start a remote session.",
-                    cause = IllegalStateException("No chat is open"),
-                    devMessage = "Failed to start CAC session",
-                )
-                return
-            }
             startJob =
                 scope.launch {
                     try {
+                        val chatId = chatIdState?.value ?: ensurePersistedChatId().value
                         startCacSessionUseCase(
                             chatId = chatId,
                             environment = confirm.environment,

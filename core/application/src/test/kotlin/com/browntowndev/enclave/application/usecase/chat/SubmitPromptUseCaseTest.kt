@@ -181,7 +181,12 @@ class SubmitPromptUseCaseTest {
             val chatRepository = FakeChatPort()
             val transactionProvider = FakeTransactionProvider()
             val realCreateUser =
-                CreateUserMessageUseCase(transactionProvider, messageRepository, chatRepository, clock = SystemClock())
+                CreateUserMessageUseCase(
+                    transactionProvider,
+                    messageRepository,
+                    CreateChatUseCase(chatRepository, SystemClock()),
+                    clock = SystemClock(),
+                )
             val realPlaceholder = CreateAssistantPlaceholderUseCase(messageRepository)
             val submitUseCase =
                 SubmitPromptUseCase(

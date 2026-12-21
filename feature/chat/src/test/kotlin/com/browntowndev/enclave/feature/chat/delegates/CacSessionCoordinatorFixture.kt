@@ -11,20 +11,17 @@ import com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacProgressPollingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase
-import com.browntowndev.enclave.application.usecase.chat.CreateChatUseCase
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
 import com.browntowndev.enclave.core.testing.FakeCacEnvironmentManagementPort
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeCacSessionProgressStarterPort
-import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeGitHubConnectionPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
-import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
@@ -43,7 +40,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * object owns the fakes, the coordinator, and the seed helpers.
  */
 class CacSessionCoordinatorFixture {
-    val chatPort = FakeChatPort()
     val lifecyclePort = FakeCacSessionLifecyclePort()
     val settingsPort = FakeSettingsPort()
     val errorHandler = FakeViewModelErrorHandler()
@@ -70,7 +66,6 @@ class CacSessionCoordinatorFixture {
             startCacProgressPollingUseCase = StartCacProgressPollingUseCase(starterPort),
             stopCacProgressPollingUseCase = StopCacProgressPollingUseCase(starterPort),
             observeEntitlementStateUseCase = ObserveEntitlementStateUseCase(entitlementPort),
-            createChatUseCase = CreateChatUseCase(chatPort, TestClock()),
             errorHandler = errorHandler,
             loggingPort = FakeLoggingPort(),
         )

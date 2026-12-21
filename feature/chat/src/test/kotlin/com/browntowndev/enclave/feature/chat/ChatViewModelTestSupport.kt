@@ -239,11 +239,6 @@ object ChatViewModelTestSupport {
                             com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
                         ),
                     ),
-                createChatUseCase =
-                    com.browntowndev.enclave.application.usecase.chat.CreateChatUseCase(
-                        chatRepository = chatRepository,
-                        clock = com.browntowndev.enclave.core.testing.TestClock(),
-                    ),
                 errorHandler = errorHandler,
                 loggingPort = loggingPort,
             )

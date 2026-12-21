@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 
 import com.browntowndev.enclave.domain.util.SystemClock
 
+import com.browntowndev.enclave.application.usecase.chat.CreateChatUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
@@ -305,7 +306,12 @@ class FakeShareRepositoryPort : SharePort {
 /** Recording [SubmitPromptUseCase] fake (ENC-28). */
 class FakeSubmitPromptUseCase :
     SubmitPromptUseCase(
-        CreateUserMessageUseCase(FakeTransactionProvider(), FakeMessagePort(), FakeChatPort(), clock = SystemClock()),
+        CreateUserMessageUseCase(
+            FakeTransactionProvider(),
+            FakeMessagePort(),
+            CreateChatUseCase(FakeChatPort(), SystemClock()),
+            clock = SystemClock(),
+        ),
         FakeCreateAssistantPlaceholderUseCase(),
         RollbackPromptSubmissionUseCase(FakeMessagePort(), FakeChatPort(), FakeTransactionProvider()),
         FakeCloudSyncPort(),
@@ -511,7 +517,12 @@ class FakeLiveVoiceSessionUseCase :
 /** Recording [PersistVoiceTurnUseCase] fake (ENC-28). */
 class FakePersistVoiceTurnUseCase :
     PersistVoiceTurnUseCase(
-        CreateUserMessageUseCase(FakeTransactionProvider(), FakeMessagePort(), FakeChatPort(), clock = SystemClock()),
+        CreateUserMessageUseCase(
+            FakeTransactionProvider(),
+            FakeMessagePort(),
+            CreateChatUseCase(FakeChatPort(), SystemClock()),
+            clock = SystemClock(),
+        ),
         FakeMessagePort(),
         FakeChatPort(),
         FakeGenerateChatTitleUseCase(),
@@ -844,6 +855,8 @@ class RecordingInferenceOrchestrator(
 
 /** [ChatUseCases] fake with individually configurable member fakes (ENC-28). */
 class FakeChatUseCases(
+    override val createChatUseCase: CreateChatUseCase =
+        CreateChatUseCase(FakeChatPort(), SystemClock()),
     override val createAssistantPlaceholderUseCase: FakeCreateAssistantPlaceholderUseCase =
         FakeCreateAssistantPlaceholderUseCase(),
     override val submitPromptUseCase: FakeSubmitPromptUseCase = FakeSubmitPromptUseCase(),

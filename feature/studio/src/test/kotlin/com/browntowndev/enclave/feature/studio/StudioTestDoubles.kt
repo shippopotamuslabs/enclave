@@ -83,6 +83,8 @@ class FakeChatUseCases(
     private fun unused(): Nothing =
         throw UnsupportedOperationException("Not used by studio tests")
 
+    override val createChatUseCase: com.browntowndev.enclave.application.usecase.chat.CreateChatUseCase
+        get() = unused()
     override val createAssistantPlaceholderUseCase: CreateAssistantPlaceholderUseCase
         get() = unused()
     override val submitPromptUseCase: SubmitPromptUseCase

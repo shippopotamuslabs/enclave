@@ -48,7 +48,13 @@ class CreateUserMessageUseCaseTest {
         transactionProvider = FakeTransactionProvider()
         messageRepository = FakeMessagePort()
         chatRepository = FakeChatPort()
-        createUserMessageUseCase = CreateUserMessageUseCase(transactionProvider, messageRepository, chatRepository, clock = SystemClock())
+        createUserMessageUseCase =
+            CreateUserMessageUseCase(
+                transactionProvider,
+                messageRepository,
+                CreateChatUseCase(chatRepository, SystemClock()),
+                clock = SystemClock(),
+            )
     }
 
     // ========================================================================

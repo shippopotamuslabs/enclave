@@ -21,8 +21,9 @@ open class CreateChatUseCase
         open suspend operator fun invoke(
             name: String = DEFAULT_CHAT_NAME,
             scheduleCloudSync: Boolean = true,
+            createdAtMillis: Long? = null,
         ): ChatId {
-            val now = Date(clock.currentTimeMillis())
+            val now = Date(createdAtMillis ?: clock.currentTimeMillis())
             val newChat =
                 Chat(
                     id = ChatId(UUID.randomUUID().toString()),

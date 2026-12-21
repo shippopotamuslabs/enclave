@@ -100,6 +100,17 @@ class InferenceOrchestratorSessionTest {
     }
 
     @Test
+    fun `ensurePersistedChatId creates and adopts once when no chat is active`() =
+        kotlinx.coroutines.test.runTest {
+            val first = orchestrator.ensurePersistedChatId()
+            val second = orchestrator.ensurePersistedChatId()
+
+            assertEquals(first, second)
+            assertEquals(first, orchestrator.currentChatId.value)
+            assertEquals(first.value, savedStateHandle.get<String>("chatId"))
+        }
+
+    @Test
     @DisplayName("SC-PERF-05 — sync with null navChatId is a no-op and preserves navigation chatId")
     fun scPerf05_syncNullIsNoOpAndPreservesSavedState() {
         orchestrator.seedCurrentChatId(ChatId("chat-a"))

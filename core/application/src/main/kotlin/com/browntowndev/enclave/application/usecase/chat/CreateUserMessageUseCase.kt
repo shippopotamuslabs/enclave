@@ -1,15 +1,10 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.TransactionProvider
-import com.browntowndev.enclave.domain.model.chat.Chat
-import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.SharedTextPatterns
-import java.util.Date
-import java.util.UUID
 import javax.inject.Inject
 
 /**
@@ -34,7 +29,7 @@ open class CreateUserMessageUseCase
     constructor(
         private val transactionProvider: TransactionProvider,
         private val messageRepository: MessagePort,
-        private val chatRepository: ChatPort,
+        private val createChatUseCase: CreateChatUseCase,
         private val clock: Clock,
     ) {
         /**
@@ -52,23 +47,20 @@ open class CreateUserMessageUseCase
             transactionProvider.runInTransaction {
                 // If message.chatId is null, create a new chat and update message.chatId
                 if (message.chatId == null) {
-                    val now = Date(clock.currentTimeMillis())
+                    val nowMillis = clock.currentTimeMillis()
                     val chatName = generateChatName(message.content.text)
-                    val newChat =
-                        Chat(
-                            id = ChatId(UUID.randomUUID().toString()),
+                    val newChatId =
+                        createChatUseCase(
                             name = chatName,
-                            created = now,
-                            lastModified = now,
-                            pinned = false,
+                            scheduleCloudSync = scheduleCloudSync,
+                            createdAtMillis = nowMillis,
                         )
-                    val newChatId = chatRepository.createChat(newChat, scheduleCloudSync)
-                    val updatedMessage = message.copy(chatId = newChatId, createdAt = now.time)
+                    val updatedMessage = message.copy(chatId = newChatId, createdAt = nowMillis)
                     val userMessageId = messageRepository.saveMessage(updatedMessage)
                     UserPromptResult(
                         userMessageId = userMessageId,
                         chatId = newChatId,
-                        userMessageCreatedAtMillis = now.time,
+                        userMessageCreatedAtMillis = nowMillis,
                     )
                 } else {
                     val chatId = checkNotNull(message.chatId)
@@ -103,7 +95,7 @@ open class CreateUserMessageUseCase
         private fun generateChatName(content: String): String {
             // Empty content returns default name
             if (content.isBlank()) {
-                return "New Chat"
+                return CreateChatUseCase.DEFAULT_CHAT_NAME
             }
 
             val words = content.split(SharedTextPatterns.WHITESPACE_REGEX)

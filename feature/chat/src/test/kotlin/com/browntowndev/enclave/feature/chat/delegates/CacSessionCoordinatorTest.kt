@@ -231,7 +231,7 @@ class CacSessionCoordinatorTest {
             assertEquals("cac-live-test", confirm?.project)
             assertEquals(null, coordinator.uiState.value.chooser)
 
-            coordinator.confirmStart(backgroundScope)
+            coordinator.confirmStart(backgroundScope) { error("chat already persisted") }
             runCurrent()
             assertTrue(lifecyclePort.calls.contains("createAndBind:chat-1"))
             assertEquals(
@@ -252,7 +252,7 @@ class CacSessionCoordinatorTest {
             runCurrent()
             coordinator.requestStart()
 
-            coordinator.confirmStart(backgroundScope)
+            coordinator.confirmStart(backgroundScope) { error("chat already persisted") }
             runCurrent()
 
             assertEquals(null, coordinator.uiState.value.pendingStartConfirm)
@@ -345,7 +345,7 @@ class CacSessionCoordinatorTest {
             runCurrent()
             coordinator.requestStart()
 
-            coordinator.confirmStart(backgroundScope)
+            coordinator.confirmStart(backgroundScope) { error("chat already persisted") }
             assertEquals(true, coordinator.uiState.value.isStarting)
             coordinator.openChooser(backgroundScope)
             runCurrent()
@@ -356,48 +356,51 @@ class CacSessionCoordinatorTest {
         }
 
     @Test
-    fun `openChooser creates and binds a chat when invoked from an unpersisted chat`() =
+    fun `openChooser works in a fresh chat without persisting until confirmStart`() =
         runTest {
             sessionPort.environments = listOf(env("stratum"))
             chatIdFlow.value = null
-            var persistedChatId: String? = null
-            coordinator.onChatIdPersisted = { chatId ->
-                persistedChatId = chatId.value
-            }
+            var ensureCalls = 0
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
             runCurrent()
 
             coordinator.openChooser(backgroundScope)
             runCurrent()
 
-            assertTrue(persistedChatId != null)
             assertEquals("stratum", coordinator.uiState.value.chooser?.selectedEnvironment)
             assertTrue(sessionPort.toolCalls.contains("listEnvironments"))
+            assertEquals(0, ensureCalls)
 
-            // Async emission of the newly persisted chat id keeps the chooser open.
-            chatIdFlow.value = persistedChatId
+            coordinator.requestStart()
+            coordinator.confirmStart(backgroundScope) {
+                ensureCalls++
+                com.browntowndev.enclave.domain.model.chat.ChatId("fresh-chat-1")
+            }
             runCurrent()
 
-            assertEquals("stratum", coordinator.uiState.value.chooser?.selectedEnvironment)
+            assertEquals(1, ensureCalls)
+            assertTrue(lifecyclePort.calls.contains("createAndBind:fresh-chat-1"))
         }
 
     @Test
-    fun `openChooser surfaces an error instead of no-oping when chat is unpersisted and no callback is wired`() =
+    fun `confirmStart surfaces an error when persisting a fresh chat fails`() =
         runTest {
+            sessionPort.environments = listOf(env("stratum"))
             chatIdFlow.value = null
-            coordinator.onChatIdPersisted = null
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
             runCurrent()
 
             coordinator.openChooser(backgroundScope)
             runCurrent()
+            coordinator.requestStart()
+            coordinator.confirmStart(backgroundScope) {
+                throw IllegalStateException("disk full")
+            }
+            runCurrent()
 
-            assertEquals(null, coordinator.uiState.value.chooser)
-            assertTrue(sessionPort.toolCalls.none { it == "listEnvironments" })
-            assertEquals(
-                listOf("Open a saved chat to start a remote session."),
-                errorHandler.handledUserMessages,
-            )
+            assertEquals(false, coordinator.uiState.value.isStarting)
+            assertTrue(lifecyclePort.calls.none { it.startsWith("createAndBind:") })
+            assertEquals(1, errorHandler.handledRequests.size)
         }
 
     @Test

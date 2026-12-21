@@ -5,6 +5,7 @@ import javax.inject.Inject
 class ChatUseCasesImpl
     @Inject
     constructor(
+        override val createChatUseCase: CreateChatUseCase,
         override val createAssistantPlaceholderUseCase: CreateAssistantPlaceholderUseCase,
         override val submitPromptUseCase: SubmitPromptUseCase,
         override val mergeDbMessagesWithOptimisticUseCase: MergeDbMessagesWithOptimisticUseCase,

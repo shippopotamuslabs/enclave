@@ -8,6 +8,11 @@ import kotlinx.coroutines.flow.Flow
 
 interface ChatUseCases {
     /**
+     * Persists an empty chat on demand.
+     */
+    val createChatUseCase: CreateChatUseCase
+
+    /**
      * Persists the assistant placeholder after the user message is saved.
      */
     val createAssistantPlaceholderUseCase: CreateAssistantPlaceholderUseCase
