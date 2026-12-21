@@ -1,7 +1,6 @@
-package com.browntowndev.enclave.application.usecase.profile
+package com.browntowndev.enclave.domain.util
 
 import com.browntowndev.enclave.domain.model.profile.ConversationScoringPolicy
-import com.browntowndev.enclave.domain.util.SharedTextPatterns
 import kotlin.math.max
 import kotlin.math.min
 

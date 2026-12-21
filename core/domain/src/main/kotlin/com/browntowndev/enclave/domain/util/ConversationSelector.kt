@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.application.usecase.profile
+package com.browntowndev.enclave.domain.util
 
 import com.browntowndev.enclave.domain.model.profile.ConversationScoringPolicy
 
