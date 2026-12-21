@@ -233,7 +233,7 @@ class TtsProvidersCoordinatorTest {
 
     @Test
     @Tag("characterization")
-    fun `fieldChange provider change clears reusable credential, refetches; blank fetch is no-op`() =
+    fun `fieldChange provider change clears reusable credential and refetches, blank fetch is no-op`() =
         runTest {
             val google = ApiProvider.GOOGLE.toAssignmentUi()
             val idle = MutableStateFlow(TtsProvidersTransientState(assetDraft = TtsProviderAssetUi(provider = google)))
@@ -274,7 +274,7 @@ class TtsProvidersCoordinatorTest {
 
     @Test
     @Tag("characterization")
-    fun `save failure retains draft, skips onSuccess, routes error; delete forwards id`() =
+    fun `save failure retains draft, skips onSuccess, routes error, delete forwards id`() =
         runTest {
             ttsUseCases.saveTtsProvider.result = Result.failure(IllegalStateException("boom"))
             val draft = TtsProviderAssetUi(provider = ApiProvider.GOOGLE.toAssignmentUi())
