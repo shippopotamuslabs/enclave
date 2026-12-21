@@ -10,6 +10,7 @@ import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestReviewSnapshot
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestState
 import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestDetail
 import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestRef
+import kotlinx.coroutines.CompletableDeferred
 
 /** In-memory [GitHubPrPort] fake (ENC-1067 / ENC-1069): seeded fixtures, failure toggle, merge mutation. */
 class FakeGitHubPrPort : GitHubPrPort {
@@ -20,6 +21,9 @@ class FakeGitHubPrPort : GitHubPrPort {
     var throwUnexpected: Boolean = false
     var linkedFetchCount: Int = 0
         private set
+    var mergeCallCount: Int = 0
+        private set
+    var linkedFetchGate: CompletableDeferred<Unit>? = null
     var throwOnDetail: Boolean = false
     private val pullRequests = linkedMapOf<GitHubSessionPullRequestRef, GitHubPullRequest>()
     private val diffs = mutableMapOf<GitHubSessionPullRequestRef, List<GitHubFileDiff>>()
@@ -40,6 +44,8 @@ class FakeGitHubPrPort : GitHubPrPort {
         noBoundRepository = false
         noHeadBranch = false
         throwUnexpected = false
+        linkedFetchCount = 0
+        mergeCallCount = 0
         throwOnDetail = false
         seed(
             GitHubPrFixtures.SESSION_ID,
@@ -75,6 +81,7 @@ class FakeGitHubPrPort : GitHubPrPort {
 
     override suspend fun fetchSessionLinkedPullRequests(sessionId: String): GitHubPrResult<List<GitHubPullRequest>> {
         linkedFetchCount++
+        linkedFetchGate?.await()
         unavailable()?.let { return it }
         val numbers = sessionLinks[sessionId] ?: return GitHubPrResult.NotFound
         return GitHubPrResult.Success(
@@ -119,6 +126,7 @@ class FakeGitHubPrPort : GitHubPrPort {
     }
 
     override suspend fun mergePullRequest(ref: GitHubSessionPullRequestRef): GitHubPrResult<GitHubPullRequest> {
+        mergeCallCount++
         unavailable()?.let { return it }
         val current = pullRequests[ref] ?: return GitHubPrResult.NotFound
         if (!current.canMerge()) {
