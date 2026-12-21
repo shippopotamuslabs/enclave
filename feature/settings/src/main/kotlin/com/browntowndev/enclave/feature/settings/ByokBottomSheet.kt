@@ -42,6 +42,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwipeToDeleteRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
+import com.browntowndev.enclave.core.ui.component.enclave.rememberHideAndNavigate
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import kotlinx.coroutines.launch
@@ -81,13 +82,7 @@ fun ByokBottomSheet(
     var pendingDeleteTarget by remember { mutableStateOf<ByokDeleteTarget?>(null) }
     val scope = rememberCoroutineScope()
 
-    val hideAndNavigate: (() -> Unit) -> Unit = { onNavigate ->
-        scope.launch {
-            sheetState.hide()
-            onNavigate()
-            onDismiss()
-        }
-    }
+    val hideAndNavigate = rememberHideAndNavigate(sheetState, onDismiss)
 
     EnclaveModalBottomSheet(
         onDismissRequest = onDismiss,

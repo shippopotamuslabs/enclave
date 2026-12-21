@@ -11,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
@@ -19,6 +18,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
 import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
+import com.browntowndev.enclave.core.ui.component.enclave.rememberHideAndNavigate
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import kotlinx.coroutines.launch
 
@@ -55,15 +55,8 @@ fun LocalModelsBottomSheetContent(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var pendingDeleteTarget by remember { mutableStateOf<LocalDeleteTarget?>(null) }
-    val scope = rememberCoroutineScope()
 
-    val hideAndNavigate: (() -> Unit) -> Unit = { onNavigate ->
-        scope.launch {
-            sheetState.hide()
-            onNavigate()
-            onDismiss()
-        }
-    }
+    val hideAndNavigate = rememberHideAndNavigate(sheetState, onDismiss)
 
     EnclaveModalBottomSheet(
         onDismissRequest = onDismiss,
