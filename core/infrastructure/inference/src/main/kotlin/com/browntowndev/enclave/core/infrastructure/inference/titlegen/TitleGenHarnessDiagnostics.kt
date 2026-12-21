@@ -77,7 +77,7 @@ object TitleGenHarnessDiagnostics {
         val tokenizerPath = utilityModelFilePort.resolveUtilityModelPath(UtilityType.TITLE_GENERATOR_TOKENIZER)
         val encoderFile = encoderPath?.let(::File)
         val encoderSize = encoderFile?.takeIf { it.exists() }?.length()
-        val encoderShaPrefix = encoderFile?.takeIf { it.exists() }?.let { sha256Prefix(it) }
+        val encoderShaPrefix = encoderFile?.takeIf { it.exists() }?.let { it.sha256Hex().take(16) }
 
         val unresolved =
             when {
@@ -285,8 +285,6 @@ object TitleGenHarnessDiagnostics {
             failureDetail = detail,
         )
 
-    private fun sha256Prefix(file: File): String = file.sha256Hex().take(16)
-
     private fun describeTitleAssetsOnDisk(context: Context): String {
         val modelsDir = File(context.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
         if (!modelsDir.exists()) {
@@ -306,7 +304,7 @@ object TitleGenHarnessDiagnostics {
             return "no title-generator files under ${modelsDir.absolutePath}"
         }
         return titleFiles.joinToString(prefix = "onDisk=[", postfix = "]") { file ->
-            "${file.name}:${file.length()}b:${sha256Prefix(file)}"
+            "${file.name}:${file.length()}b:${file.sha256Hex().take(16)}"
         }
     }
 

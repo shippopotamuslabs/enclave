@@ -97,17 +97,17 @@ internal object PromptCacheSidecarDiagnostics {
         stableSystemPrompt: String,
         messages: List<ChatCompletionMessageParam>,
     ): SidecarManifest {
-        val stableHash = shortHash(stableSystemPrompt)
+        val stableHash = stableSystemPrompt.sha256Hex().take(16)
         val frozenHashes = frozenOnWire.map { it.textHash }.toSet()
-        val liveHash = liveSidecarText?.let(::shortHash)
-        val preRetrievalHash = preRetrievalSidecarText?.let(::shortHash)
+        val liveHash = liveSidecarText?.let { it.sha256Hex().take(16) }
+        val preRetrievalHash = preRetrievalSidecarText?.let { it.sha256Hex().take(16) }
         val wirePlacements =
             messages.mapIndexedNotNull { index, param ->
                 if (!param.isSystem()) {
                     return@mapIndexedNotNull null
                 }
                 val text = param.asSystem().contentOrThrow().wireContentText()
-                val hash = shortHash(text)
+                val hash = text.sha256Hex().take(16)
                 val kind =
                     when {
                         hash == stableHash -> "stable_system"
@@ -159,7 +159,7 @@ internal object PromptCacheSidecarDiagnostics {
                 spans += UserContentSidecarSpan(
                     wireIndex = wireIndex,
                     markerId = currentSpan.markerId,
-                    bodyHash = shortHash(blockText),
+                    bodyHash = blockText.sha256Hex().take(16),
                     length = blockText.length,
                 )
                 span = findNextSidecarMarkerSpan(text, startIndex = currentSpan.blockEndInclusive + 1)
@@ -267,7 +267,7 @@ internal object PromptCacheSidecarDiagnostics {
         val probe = wireJsonBody.substring(contentStart, probeEnd)
         return SystemJsonSpan(
             roleCharOffset = roleIndex,
-            contentHash = shortHash(probe),
+            contentHash = probe.sha256Hex().take(16),
             contentLength = estimateJsonStringLength(wireJsonBody, contentStart),
         )
     }
@@ -345,7 +345,7 @@ internal object PromptCacheSidecarDiagnostics {
 
     fun formatBlock0(wireJsonBody: String): String {
         val block = wireJsonBody.take(CACHE_BLOCK_CHAR_ESTIMATE)
-        return "block0Len=${block.length} block0Hash=${shortHash(block)}"
+        return "block0Len=${block.length} block0Hash=${block.sha256Hex().take(16)}"
     }
 
     fun formatEarlyJsonBreak(
@@ -375,7 +375,7 @@ internal object PromptCacheSidecarDiagnostics {
     ): SidecarSlotCapture =
         SidecarSlotCapture(
             mappedInsertIndex = mappedInsertIndex,
-            textHash = shortHash(text),
+            textHash = text.sha256Hex().take(16),
             textLength = text.length,
         )
 
@@ -426,6 +426,4 @@ internal object PromptCacheSidecarDiagnostics {
             isArrayOfContentParts() -> asArrayOfContentParts().joinToString("|") { it.textOrThrow() }
             else -> "content_parts"
         }
-
-    private fun shortHash(value: String): String = value.sha256Hex().take(16)
 }

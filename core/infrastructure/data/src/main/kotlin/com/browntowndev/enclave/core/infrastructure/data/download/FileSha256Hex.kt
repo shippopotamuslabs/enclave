@@ -15,8 +15,16 @@ import java.security.MessageDigest
  * hex-encoding primitive stays single-homed in
  * `domain.util.toLowercaseHex`; only this streaming loop is duplicated.
  */
-fun File.sha256Hex(): String {
-    val digest = MessageDigest.getInstance("SHA-256")
+fun File.sha256Hex(): String = hashWith { MessageDigest.getInstance("SHA-256") }.toLowercaseHex()
+
+/**
+ * Raw streamed digest of this file's contents from a fresh [MessageDigest]
+ * per call (ENC-921). Single streaming loop shared by SHA-256 hex here and
+ * MD5 Base64 in [HashingService]; callers keep their own output encoding.
+ * A supplier (not an instance) keeps each call on a pristine digest.
+ */
+internal fun File.hashWith(digestSupplier: () -> MessageDigest): ByteArray {
+    val digest = digestSupplier()
     inputStream().buffered().use { input ->
         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
         while (true) {
@@ -25,5 +33,5 @@ fun File.sha256Hex(): String {
             digest.update(buffer, 0, read)
         }
     }
-    return digest.digest().toLowercaseHex()
+    return digest.digest()
 }

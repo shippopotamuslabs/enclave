@@ -36,6 +36,8 @@ class HashingServiceTest {
         assertEquals(hash1, hash2)
         // MD5 Base64 encoded is 24 characters
         assertEquals(24, hash1.length)
+        // Exact vector: MD5("hello world") Base64
+        assertEquals("XrY7u+Ae7tCTyyK7j1rNww==", hash1)
     }
 
     @Test
@@ -49,6 +51,8 @@ class HashingServiceTest {
 
         // Then: Verify hash is computed (Base64 encoded is 24 chars)
         assertEquals(24, hash.length)
+        // Exact vector: MD5("") Base64
+        assertEquals("1B2M2Y8AsgTpgAmY7PhCfg==", hash)
     }
 
     @Test

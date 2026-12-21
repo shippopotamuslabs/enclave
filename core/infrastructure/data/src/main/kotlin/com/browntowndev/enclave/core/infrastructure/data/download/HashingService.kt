@@ -7,21 +7,23 @@ import java.util.Base64
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * [HashingPort] impl: path-based hashing for the download verifiers.
+ *
+ * Kept alongside the lower-level `File.sha256Hex()` extension (used directly
+ * by callers already holding a `File`, e.g. the QNN pack store/installer):
+ * the port is the injectable seam the verifier callers and their tests
+ * script, and it alone owns the MD5-Base64 encoding. Both paths stream
+ * through the one [hashWith] loop in this module.
+ */
 @Singleton
 class HashingService
     @Inject
     constructor() : HashingPort {
         override fun calculateMd5(filePath: String): String {
-            val digest = MessageDigest.getInstance("MD5")
-            File(filePath).inputStream().use { inputStream ->
-                val buffer = ByteArray(8192)
-                var bytesRead: Int
-                while (inputStream.read(buffer).also { bytesRead = it } != -1) {
-                    digest.update(buffer, 0, bytesRead)
-                }
-            }
+            val raw = File(filePath).hashWith { MessageDigest.getInstance("MD5") }
             // Use java.util.Base64 (NO_WRAP equivalent)
-            return Base64.getEncoder().encodeToString(digest.digest())
+            return Base64.getEncoder().encodeToString(raw)
         }
 
         // Hex encoding matches what HuggingFace provides for SHA-256.

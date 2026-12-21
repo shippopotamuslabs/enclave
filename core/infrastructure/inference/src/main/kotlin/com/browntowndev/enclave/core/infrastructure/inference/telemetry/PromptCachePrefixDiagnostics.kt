@@ -54,9 +54,9 @@ internal object PromptCachePrefixDiagnostics {
         liveSidecarPresent: Boolean,
     ): PrefixShape =
         PrefixShape(
-            systemHash = shortHash(systemPrompt),
-            toolsHash = shortHash(toolNames.sorted().joinToString(",")),
-            wireHash = shortHash(messages.toWireFingerprint()),
+            systemHash = systemPrompt.sha256Hex().take(16),
+            toolsHash = toolNames.sorted().joinToString(",").sha256Hex().take(16),
+            wireHash = messages.toWireFingerprint().sha256Hex().take(16),
             frozenSidecarCount = frozenSidecarCount,
             liveSidecarPresent = liveSidecarPresent,
             wireMessageCount = messages.size,
@@ -237,6 +237,4 @@ internal object PromptCachePrefixDiagnostics {
             isArrayOfContentParts() -> asArrayOfContentParts().joinToString("|") { it.textOrThrow() }
             else -> "content_parts"
         }
-
-    private fun shortHash(value: String): String = value.sha256Hex().take(16)
 }
