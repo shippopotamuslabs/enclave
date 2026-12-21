@@ -95,6 +95,7 @@ class TelemetryRouterTest {
                 "setCustomKey:${TelemetryCorrelationAttributes.SESSION_ID}",
                 "setCustomKey:${TelemetryCorrelationAttributes.INSTALL_ID_HASH}",
                 "setCustomKey:${TelemetryCorrelationAttributes.APP_VERSION}",
+                "setCustomKey:${TelemetryCorrelationAttributes.CORRELATION_ID}",
                 "log",
                 "recordException",
             ),
@@ -104,12 +105,12 @@ class TelemetryRouterTest {
             crashlytics.setCustomKey(TelemetryCorrelationAttributes.SESSION_ID, "session-123")
             crashlytics.setCustomKey(TelemetryCorrelationAttributes.INSTALL_ID_HASH, "install-hash-abc")
             crashlytics.setCustomKey(TelemetryCorrelationAttributes.APP_VERSION, "9.9.9")
+            crashlytics.setCustomKey(TelemetryCorrelationAttributes.CORRELATION_ID, "")
             crashlytics.log("TestTag: Test message")
         }
         // Raw message/tag are never used as custom-key names (ENC-271 breadcrumb rule).
         verify(exactly = 0) { crashlytics.setCustomKey("LogTag", any<String>()) }
         verify(exactly = 0) { crashlytics.setCustomKey("Message", any<String>()) }
-        verify(exactly = 0) { crashlytics.setCustomKey(TelemetryCorrelationAttributes.CORRELATION_ID, any<String>()) }
     }
 
     @Test

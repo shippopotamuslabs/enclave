@@ -40,14 +40,6 @@ class TelemetryRouter
             tag: String,
             message: String,
             throwable: Throwable,
-        ) {
-            recordExceptionalFailure(tag, message, throwable, correlationId = null)
-        }
-
-        override fun recordExceptionalFailure(
-            tag: String,
-            message: String,
-            throwable: Throwable,
             correlationId: String?,
         ) {
             if (!errorTrackingGate.isAutomaticErrorTrackingEnabled()) {
@@ -65,12 +57,14 @@ class TelemetryRouter
                     crashlytics.setCustomKey(TelemetryCorrelationAttributes.SESSION_ID, correlation.sessionId)
                     crashlytics.setCustomKey(TelemetryCorrelationAttributes.INSTALL_ID_HASH, correlation.installIdHash)
                     crashlytics.setCustomKey(TelemetryCorrelationAttributes.APP_VERSION, correlation.appVersion)
-                    correlationId?.takeIf { it.isNotBlank() }?.let { ref ->
-                        crashlytics.setCustomKey(
-                            TelemetryCorrelationAttributes.CORRELATION_ID,
-                            TelemetryPiiScrubber.scrub(ref).orEmpty(),
-                        )
-                    }
+                    // Crashlytics custom keys persist globally until overwritten; clear
+                    // with "" when absent so a later failure never inherits a stale Ref.
+                    val refValue =
+                        correlationId
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { TelemetryPiiScrubber.scrub(it).orEmpty() }
+                            .orEmpty()
+                    crashlytics.setCustomKey(TelemetryCorrelationAttributes.CORRELATION_ID, refValue)
                 }
                 crashlytics.log("$tag: $scrubbedMessage")
                 crashlytics.recordException(sanitizedThrowable)

@@ -102,14 +102,6 @@ class FakeExceptionalFailurePort : ExceptionalFailurePort {
         tag: String,
         message: String,
         throwable: Throwable,
-    ) {
-        recordExceptionalFailure(tag, message, throwable, correlationId = null)
-    }
-
-    override fun recordExceptionalFailure(
-        tag: String,
-        message: String,
-        throwable: Throwable,
         correlationId: String?,
     ) {
         recordedFailures += RecordedFailure(tag, message, throwable, correlationId)

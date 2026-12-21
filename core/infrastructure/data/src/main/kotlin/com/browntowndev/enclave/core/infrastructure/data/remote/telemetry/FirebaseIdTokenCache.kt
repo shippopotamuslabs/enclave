@@ -39,22 +39,21 @@ class FirebaseIdTokenCache(
     fun authorizationHeader(): String? = cached?.let { "Bearer $it" }
 
     suspend fun refresh() {
-        cached =
-            try {
-                idTokenProvider.idToken().also { token ->
-                    if (token == null) {
-                        loggingPort.warning(TAG, "Firebase ID token refresh returned null (no cached token update)")
-                    }
-                }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                loggingPort.warning(
-                    TAG,
-                    "Failed to refresh Firebase ID token: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
-                )
-                cached
+        try {
+            val token = idTokenProvider.idToken()
+            if (token != null) {
+                cached = token
+            } else {
+                loggingPort.warning(TAG, "Firebase ID token refresh returned null (keeping existing cached token)")
             }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            loggingPort.warning(
+                TAG,
+                "Failed to refresh Firebase ID token: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
+            )
+        }
     }
 
     fun start(firebaseAuth: FirebaseAuth) {

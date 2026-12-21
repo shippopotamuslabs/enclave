@@ -8,12 +8,6 @@ package com.browntowndev.enclave.application.port.telemetry
  * the fact; the router decides the store. Plain types only, no SDK.
  */
 interface ExceptionalFailurePort {
-    fun recordExceptionalFailure(
-        tag: String,
-        message: String,
-        throwable: Throwable,
-    )
-
     /**
      * Records an exceptional failure with an optional support [correlationId]
      * mirrored as a Crashlytics custom key for BigQuery Ref-code lookup.
@@ -23,7 +17,13 @@ interface ExceptionalFailurePort {
         message: String,
         throwable: Throwable,
         correlationId: String?,
-    ) = recordExceptionalFailure(tag, message, throwable)
+    )
+
+    fun recordExceptionalFailure(
+        tag: String,
+        message: String,
+        throwable: Throwable,
+    ) = recordExceptionalFailure(tag, message, throwable, correlationId = null)
 
     fun setExceptionalTrackingEnabled(enabled: Boolean)
 }

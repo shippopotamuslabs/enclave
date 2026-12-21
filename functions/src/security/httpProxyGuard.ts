@@ -106,20 +106,13 @@ export type HttpProxyGateRejectionCode =
     | 'permission-denied'
     | 'resource-exhausted';
 
-export type HttpProxyGateRejectionReason =
-    | 'missing_bearer'
-    | 'verify_failed'
-    | 'permission-denied'
-    | 'resource-exhausted';
+export type UnauthenticatedReason = 'missing_bearer' | 'verify_failed';
 
 export type HttpProxyGateOutcome =
     | { ok: true; uid: string }
-    | {
-          ok: false;
-          code: HttpProxyGateRejectionCode;
-          reason?: HttpProxyGateRejectionReason;
-          authErrorCode?: string;
-      };
+    | { ok: false; code: 'unauthenticated'; reason: UnauthenticatedReason; authErrorCode?: string }
+    | { ok: false; code: 'permission-denied' }
+    | { ok: false; code: 'resource-exhausted' };
 
 export interface HttpProxyGateDeps {
     authorization: string | string[] | undefined;
@@ -134,10 +127,9 @@ export interface HttpProxyGateDeps {
 /**
  * Runs the shared proxy gate in order: Bearer-token presence, ID-token
  * verification, entitlement assert, per-user rate limit. Expected
- * rejections return `{ ok: false, code, reason, authErrorCode? }`; unexpected
- * dependency errors (non-`permission-denied` entitlement failures,
- * non-`resource-exhausted` rate-limit failures) propagate to the caller
- * unchanged.
+ * rejections return a discriminated `{ ok: false, code, ... }` outcome;
+ * unexpected dependency errors (non-`permission-denied` entitlement failures,
+ * non-`resource-exhausted` rate-limit failures) propagate unchanged.
  */
 export async function runHttpProxyGate(deps: HttpProxyGateDeps): Promise<HttpProxyGateOutcome> {
     const authorization = Array.isArray(deps.authorization)
@@ -166,7 +158,7 @@ export async function runHttpProxyGate(deps: HttpProxyGateDeps): Promise<HttpPro
         await deps.assertEntitled(uid);
     } catch (error) {
         if (httpErrorCode(error) === 'permission-denied') {
-            return { ok: false, code: 'permission-denied', reason: 'permission-denied' };
+            return { ok: false, code: 'permission-denied' };
         }
         throw error;
     }
@@ -175,7 +167,7 @@ export async function runHttpProxyGate(deps: HttpProxyGateDeps): Promise<HttpPro
         await deps.rateLimiter.assertAndRecord(uid, deps.nowMs());
     } catch (error) {
         if (httpErrorCode(error) === 'resource-exhausted') {
-            return { ok: false, code: 'resource-exhausted', reason: 'resource-exhausted' };
+            return { ok: false, code: 'resource-exhausted' };
         }
         throw error;
     }

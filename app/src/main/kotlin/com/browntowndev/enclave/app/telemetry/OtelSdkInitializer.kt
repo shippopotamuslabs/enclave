@@ -69,21 +69,22 @@ class OtelSdkInitializer
                                 val gateEnabled = errorTrackingGate.isAutomaticErrorTrackingEnabled()
                                 val entitlement = observeEntitlementStateUseCase().value
                                 val authHeader = tokenCache.authorizationHeader()
-                                val (headers, decision) =
+                                val decision =
                                     resolveExportHeaders(
                                         gateEnabled = gateEnabled,
                                         entitlement = entitlement,
                                         authorizationHeader = authHeader,
                                     )
-                                if (decision != lastHeaderDecision) {
-                                    lastHeaderDecision = decision
-                                    if (headers.isEmpty()) {
-                                        loggingPort.warning(TAG, "OTLP export header decision=$decision")
+                                val formatted = decision.formatForLog()
+                                if (formatted != lastHeaderDecision) {
+                                    lastHeaderDecision = formatted
+                                    if (decision.headers.isEmpty()) {
+                                        loggingPort.warning(TAG, "OTLP export header decision=$formatted")
                                     } else {
-                                        loggingPort.info(TAG, "OTLP export header decision=$decision")
+                                        loggingPort.info(TAG, "OTLP export header decision=$formatted")
                                     }
                                 }
-                                headers
+                                decision.headers
                             }
                         }
                         diskBuffering {
@@ -121,26 +122,56 @@ class OtelSdkInitializer
         }
     }
 
+internal enum class OtelExportHeaderReason(
+    val code: String,
+) {
+    GATE_OFF("gate_off"),
+    NOT_ENTITLED("not_entitled"),
+    CACHE_EMPTY("cache_empty"),
+    TOKEN_ATTACHED("token_attached"),
+}
+
+internal data class OtelExportHeaderDecision(
+    val headers: Map<String, String>,
+    val reason: OtelExportHeaderReason,
+    val entitlementLabel: String,
+    val tokenCached: Boolean,
+) {
+    fun formatForLog(): String = "${reason.code}(entitlement=$entitlementLabel,tokenCached=$tokenCached)"
+}
+
+private fun entitlementLabelOf(entitlement: EntitlementState): String =
+    when (entitlement) {
+        is EntitlementState.Entitled -> "Entitled"
+        EntitlementState.NotEntitled -> "NotEntitled"
+        EntitlementState.Unknown -> "Unknown"
+        EntitlementState.SignedOut -> "SignedOut"
+    }
+
 /**
  * Pure consent/entitlement/token decision for the OTLP header supplier.
- * Returns the headers map alongside a bounded, token-free diagnostic code
- * (`gate_off`, `not_entitled`, `cache_empty`, or `token_attached`).
+ * Returns the headers map alongside a structured, token-free diagnostic decision.
  */
 internal fun resolveExportHeaders(
     gateEnabled: Boolean,
     entitlement: EntitlementState,
     authorizationHeader: String?,
-): Pair<Map<String, String>, String> {
-    val entitlementClass = entitlement::class.simpleName ?: "Unknown"
+): OtelExportHeaderDecision {
+    val label = entitlementLabelOf(entitlement)
     val tokenCached = authorizationHeader != null
     return when {
         !gateEnabled ->
-            emptyMap<String, String>() to "gate_off(entitlement=$entitlementClass,tokenCached=$tokenCached)"
+            OtelExportHeaderDecision(emptyMap(), OtelExportHeaderReason.GATE_OFF, label, tokenCached)
         entitlement is EntitlementState.NotEntitled ->
-            emptyMap<String, String>() to "not_entitled(entitlement=$entitlementClass,tokenCached=$tokenCached)"
+            OtelExportHeaderDecision(emptyMap(), OtelExportHeaderReason.NOT_ENTITLED, label, tokenCached)
         authorizationHeader == null ->
-            emptyMap<String, String>() to "cache_empty(entitlement=$entitlementClass,tokenCached=false)"
+            OtelExportHeaderDecision(emptyMap(), OtelExportHeaderReason.CACHE_EMPTY, label, false)
         else ->
-            mapOf("Authorization" to authorizationHeader) to "token_attached(entitlement=$entitlementClass,tokenCached=true)"
+            OtelExportHeaderDecision(
+                mapOf("Authorization" to authorizationHeader),
+                OtelExportHeaderReason.TOKEN_ATTACHED,
+                label,
+                true,
+            )
     }
 }

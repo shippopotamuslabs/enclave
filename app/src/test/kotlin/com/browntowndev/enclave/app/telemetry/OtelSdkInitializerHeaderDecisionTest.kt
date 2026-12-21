@@ -8,57 +8,65 @@ import org.junit.jupiter.api.Test
 
 class OtelSdkInitializerHeaderDecisionTest {
     @Test
-    fun `gate off withholds Authorization header and reports gate_off`() {
-        val (headers, decision) =
+    fun `gate off withholds Authorization header and reports GATE_OFF`() {
+        val decision =
             resolveExportHeaders(
                 gateEnabled = false,
                 entitlement = EntitlementState.Entitled(),
                 authorizationHeader = "Bearer secret-jwt",
             )
 
-        assertTrue(headers.isEmpty())
-        assertEquals("gate_off(entitlement=Entitled,tokenCached=true)", decision)
-        assertFalse(decision.contains("secret-jwt"))
+        assertTrue(decision.headers.isEmpty())
+        assertEquals(OtelExportHeaderReason.GATE_OFF, decision.reason)
+        assertEquals("Entitled", decision.entitlementLabel)
+        assertTrue(decision.tokenCached)
+        assertFalse(decision.formatForLog().contains("secret-jwt"))
     }
 
     @Test
-    fun `not entitled withholds Authorization header and reports not_entitled`() {
-        val (headers, decision) =
+    fun `not entitled withholds Authorization header and reports NOT_ENTITLED`() {
+        val decision =
             resolveExportHeaders(
                 gateEnabled = true,
                 entitlement = EntitlementState.NotEntitled,
                 authorizationHeader = "Bearer secret-jwt",
             )
 
-        assertTrue(headers.isEmpty())
-        assertEquals("not_entitled(entitlement=NotEntitled,tokenCached=true)", decision)
-        assertFalse(decision.contains("secret-jwt"))
+        assertTrue(decision.headers.isEmpty())
+        assertEquals(OtelExportHeaderReason.NOT_ENTITLED, decision.reason)
+        assertEquals("NotEntitled", decision.entitlementLabel)
+        assertTrue(decision.tokenCached)
+        assertFalse(decision.formatForLog().contains("secret-jwt"))
     }
 
     @Test
-    fun `empty token cache withholds Authorization header and reports cache_empty`() {
-        val (headers, decision) =
+    fun `empty token cache withholds Authorization header and reports CACHE_EMPTY`() {
+        val decision =
             resolveExportHeaders(
                 gateEnabled = true,
                 entitlement = EntitlementState.Entitled(),
                 authorizationHeader = null,
             )
 
-        assertTrue(headers.isEmpty())
-        assertEquals("cache_empty(entitlement=Entitled,tokenCached=false)", decision)
+        assertTrue(decision.headers.isEmpty())
+        assertEquals(OtelExportHeaderReason.CACHE_EMPTY, decision.reason)
+        assertEquals("Entitled", decision.entitlementLabel)
+        assertFalse(decision.tokenCached)
     }
 
     @Test
-    fun `opted in entitled cached token attaches Authorization without leaking token in decision`() {
-        val (headers, decision) =
+    fun `opted in entitled cached token attaches Authorization without leaking token in log`() {
+        val decision =
             resolveExportHeaders(
                 gateEnabled = true,
                 entitlement = EntitlementState.Entitled(),
                 authorizationHeader = "Bearer secret-jwt",
             )
 
-        assertEquals(mapOf("Authorization" to "Bearer secret-jwt"), headers)
-        assertEquals("token_attached(entitlement=Entitled,tokenCached=true)", decision)
-        assertFalse(decision.contains("secret-jwt"))
+        assertEquals(mapOf("Authorization" to "Bearer secret-jwt"), decision.headers)
+        assertEquals(OtelExportHeaderReason.TOKEN_ATTACHED, decision.reason)
+        assertEquals("Entitled", decision.entitlementLabel)
+        assertTrue(decision.tokenCached)
+        assertFalse(decision.formatForLog().contains("secret-jwt"))
     }
 }
