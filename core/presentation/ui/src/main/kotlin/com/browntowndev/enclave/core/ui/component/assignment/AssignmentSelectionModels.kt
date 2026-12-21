@@ -45,6 +45,16 @@ data class MediaProviderAssetUi(
     val useAsDefault: Boolean = false,
 )
 
+/**
+ * Presentation form of a stored API-model asset.
+ *
+ * Invariant (ENC-788): [baseUrl] is already migrated for providers with a
+ * closed set of supported endpoints (Z.ai, DeepSeek) — legacy stored URLs
+ * never reach this type. Stored assets must therefore be produced by
+ * `ApiModelAssetUiMapper`, which applies `StoredProviderBaseUrlMigration`;
+ * direct constructions are reserved for fresh drafts whose [baseUrl] is a
+ * provider default or a supported preset URL.
+ */
 @Immutable
 data class ApiModelAssetUi(
     val credentialsId: String,

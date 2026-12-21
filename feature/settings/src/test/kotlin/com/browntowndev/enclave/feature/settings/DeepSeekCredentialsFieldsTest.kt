@@ -39,26 +39,8 @@ class DeepSeekCredentialsFieldsTest {
         assertEquals(false, fieldNode.fetchSemanticsNode().config.contains(SemanticsActions.SetText))
     }
 
-    @Test
-    fun `SCN-UI-003 legacy base URL migrates to official endpoint when asset is mapped for the form`() {
-        // ENC-788: migration moved out of the composable into ApiModelAssetUiMapper.
-        val storedAsset =
-            com.browntowndev.enclave.domain.model.config.ApiModelAsset(
-                credentials =
-                    com.browntowndev.enclave.domain.model.config.ApiCredentials(
-                        id = com.browntowndev.enclave.domain.model.config.ApiCredentialsId("cred-deepseek"),
-                        displayName = "DeepSeek",
-                        provider = ApiProvider.DEEPSEEK,
-                        baseUrl = "https://proxy.example/v1",
-                        credentialAlias = "alias",
-                    ),
-                configurations = emptyList(),
-            )
-
-        val mapped = com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper().map(storedAsset)
-
-        assertEquals(DeepSeekEndpoint.OFFICIAL.baseUrl, mapped.baseUrl)
-    }
+    // SCN-UI-003 (mapper-level migration) lives in ApiModelAssetUiMapperTest in
+    // :core:presentation:ui since ENC-788 moved migration into the mapper.
 
     @Test
     fun `SCN-UI-004 selecting DeepSeek provider sets official base URL`() {

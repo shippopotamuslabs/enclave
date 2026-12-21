@@ -25,6 +25,7 @@ import com.browntowndev.enclave.domain.model.inference.ApiModelParameterSupport
 import com.browntowndev.enclave.domain.model.inference.ApiReasoningControlStyle
 import com.browntowndev.enclave.domain.model.inference.ApiReasoningPolicy
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
+import com.browntowndev.enclave.domain.model.inference.StoredProviderBaseUrlMigration
 
 private object LocalModelAssetConstants {
     val dashGgufRegex = Regex("-GGUF$", RegexOption.IGNORE_CASE)
@@ -44,12 +45,14 @@ class ApiModelAssetUiMapper
                 displayName = asset.credentials.displayName,
                 provider = asset.credentials.provider.toAssignmentUi(),
                 // Stored-URL migration lives here, in the mapping layer (ENC-788):
-                // legacy provider URLs are migrated before any composable sees them.
+                // legacy provider URLs are migrated before any composable sees
+                // them, and the provider default applies only when no stored
+                // URL survives migration.
                 baseUrl =
-                    com.browntowndev.enclave.domain.model.inference.StoredProviderBaseUrlMigration.migrate(
+                    StoredProviderBaseUrlMigration.migrate(
                         provider = asset.credentials.provider,
-                        baseUrl = asset.credentials.baseUrl ?: asset.credentials.provider.defaultBaseUrl(),
-                    ),
+                        baseUrl = asset.credentials.baseUrl,
+                    ) ?: asset.credentials.provider.defaultBaseUrl(),
                 credentialAlias = asset.credentials.credentialAlias,
                 configurations = asset.configurations.map(::mapConfig),
             )

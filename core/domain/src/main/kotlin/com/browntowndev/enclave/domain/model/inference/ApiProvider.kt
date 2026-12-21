@@ -157,7 +157,7 @@ object StoredProviderBaseUrlMigration {
                 }
             ApiProvider.DEEPSEEK ->
                 if (DeepSeekEndpoint.storedUrlNeedsMigration(baseUrl)) {
-                    DeepSeekEndpoint.OFFICIAL.baseUrl
+                    DeepSeekEndpoint.resolveEndpoint(baseUrl).baseUrl
                 } else {
                     baseUrl
                 }
