@@ -82,6 +82,7 @@ class CacSessionCoordinator
         private val startCacProgressPollingUseCase: StartCacProgressPollingUseCase,
         private val stopCacProgressPollingUseCase: StopCacProgressPollingUseCase,
         private val observeEntitlementStateUseCase: ObserveEntitlementStateUseCase,
+        private val activeChatIdOwner: ActiveChatIdOwner,
         private val errorHandler: ViewModelErrorHandler,
         private val loggingPort: LoggingPort,
     ) {
@@ -340,17 +341,14 @@ class CacSessionCoordinator
             }
         }
 
-        fun confirmStart(
-            scope: CoroutineScope,
-            ensurePersistedChatId: suspend () -> ChatId,
-        ) {
+        fun confirmStart(scope: CoroutineScope) {
             val confirm = _uiState.value.pendingStartConfirm ?: return
             if (_uiState.value.isStarting) return
             _uiState.update { it.copy(pendingStartConfirm = null, isStarting = true) }
             startJob =
                 scope.launch {
                     try {
-                        val chatId = chatIdState?.value ?: ensurePersistedChatId().value
+                        val chatId = chatIdState?.value ?: activeChatIdOwner.ensurePersistedChatId().value
                         startCacSessionUseCase(
                             chatId = chatId,
                             environment = confirm.environment,

@@ -48,11 +48,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import dagger.hilt.android.scopes.ViewModelScoped
 import java.util.UUID
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.milliseconds
 
 /** Send-pipeline controller (ENC-525 classification): chat-session read-model composition moved to ChatSessionInteractor; snapshot/chat/pipeline access now runs behind use cases (ENC-651). */
+@ViewModelScoped
 open class InferenceOrchestrator
     @Inject
     constructor(
@@ -66,7 +68,7 @@ open class InferenceOrchestrator
         private val stopPipelineUseCase: StopPipelineUseCase,
         @param:ApplicationScope private val applicationScope: CoroutineScope,
         private val loggingPort: LoggingPort,
-    ) {
+    ) : ActiveChatIdOwner {
         private val _currentChatId = MutableStateFlow<ChatId?>(null)
         val currentChatId: StateFlow<ChatId?> = _currentChatId.asStateFlow()
 
@@ -296,7 +298,7 @@ open class InferenceOrchestrator
          * Revalidates [_currentChatId] after creation so concurrent navigation or
          * first-message sends are never overwritten.
          */
-        open suspend fun ensurePersistedChatId(): ChatId =
+        override suspend fun ensurePersistedChatId(): ChatId =
             ensureChatMutex.withLock {
                 _currentChatId.value?.let { return@withLock it }
                 val existing = savedStateHandle.get<String>(ChatNavArgs.CHAT_ID)?.let(::ChatId)
@@ -318,7 +320,7 @@ open class InferenceOrchestrator
          * Does not write [SavedStateHandle] — Navigation owns `chatId` there; [createNewChat] clears it.
          * Intentional no-op for null so [ChatRoute] cannot wipe nav args before they are applied.
          */
-        fun adoptChatId(chatId: ChatId) {
+        override fun adoptChatId(chatId: ChatId) {
             _currentChatId.value = chatId
             savedStateHandle[ChatNavArgs.CHAT_ID] = chatId.value
         }

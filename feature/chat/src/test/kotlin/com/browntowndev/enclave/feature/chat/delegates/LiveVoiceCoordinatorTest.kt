@@ -78,6 +78,15 @@ class LiveVoiceCoordinatorTest {
             credentialAlias = "alias",
         )
 
+    private val adoptedChatIds = mutableListOf<ChatId>()
+    private val activeChatIdOwner =
+        object : ActiveChatIdOwner {
+            override fun adoptChatId(chatId: ChatId) {
+                adoptedChatIds += chatId
+            }
+
+            override suspend fun ensurePersistedChatId(): ChatId = error("ensurePersistedChatId not expected in LiveVoiceCoordinatorTest")
+        }
     private lateinit var fakeSession: FakeLiveVoiceSession
     private lateinit var fakeCapture: FakeRealtimeAudioCapture
     private lateinit var fakePlayer: FakeStreamingAudioPlayer
@@ -89,6 +98,7 @@ class LiveVoiceCoordinatorTest {
             CoroutineScope(UnconfinedTestDispatcher())
         LiveVoiceCoordinator.toolExecutionDispatcherOverride = UnconfinedTestDispatcher()
 
+        adoptedChatIds.clear()
         fakeSession = FakeLiveVoiceSession()
         fakeCapture = FakeRealtimeAudioCapture()
         fakePlayer = FakeStreamingAudioPlayer()
@@ -105,6 +115,7 @@ class LiveVoiceCoordinatorTest {
                 voiceChatAudioRouteUseCase = com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase(voiceChatAudioRoute),
                 registerAllowedExtractUrlsUseCase = RegisterAllowedExtractUrlsUseCase(DenyAllowedExtractUrlStorePort),
                 requestOutboundToolConfirmationUseCase = RequestOutboundToolConfirmationUseCase(DenyOutboundToolConfirmationPort),
+                activeChatIdOwner = activeChatIdOwner,
             )
     }
 
@@ -181,7 +192,7 @@ class LiveVoiceCoordinatorTest {
             coordinator.state.test {
                 assertEquals(LiveVoiceUiState.Idle, awaitItem())
 
-                coordinator.start(scope, chatId = null, onChatIdPersisted = {})
+                coordinator.start(scope, chatId = null)
                 assertEquals(LiveVoiceUiState.Connecting, awaitItem())
 
                 fakeSession.emit(LiveVoiceEvent.Connected)
@@ -201,7 +212,7 @@ class LiveVoiceCoordinatorTest {
             stubOpenSession()
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = null, onChatIdPersisted = {})
+            coordinator.start(scope, chatId = null)
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = false)
             advanceUntilIdle()
@@ -222,7 +233,7 @@ class LiveVoiceCoordinatorTest {
             stubOpenSession()
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = null, onChatIdPersisted = {})
+            coordinator.start(scope, chatId = null)
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = false)
             fakeSession.emit(LiveVoiceEvent.AssistantAudioChunk(byteArrayOf(1)))
@@ -243,7 +254,7 @@ class LiveVoiceCoordinatorTest {
             stubOpenSession()
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = null, onChatIdPersisted = {})
+            coordinator.start(scope, chatId = null)
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = true)
             fakeSession.emit(LiveVoiceEvent.AssistantAudioChunk(byteArrayOf(1)))
@@ -264,7 +275,7 @@ class LiveVoiceCoordinatorTest {
             stubOpenSession()
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = null, onChatIdPersisted = {})
+            coordinator.start(scope, chatId = null)
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = false)
             fakeSession.emit(LiveVoiceEvent.AssistantAudioChunk(byteArrayOf(1)))
@@ -288,7 +299,7 @@ class LiveVoiceCoordinatorTest {
             stubOpenSession()
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = null, onChatIdPersisted = {})
+            coordinator.start(scope, chatId = null)
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = true)
             advanceUntilIdle()
@@ -310,7 +321,7 @@ class LiveVoiceCoordinatorTest {
             stubPersistVoiceTurn(chatId = ChatId("c1"), userText = "hello", assistantText = "hi")
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = ChatId("c1"), onChatIdPersisted = {})
+            coordinator.start(scope, chatId = ChatId("c1"))
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = true)
             fakeSession.emit(LiveVoiceEvent.UserTranscriptDone("hello"))
@@ -334,7 +345,7 @@ class LiveVoiceCoordinatorTest {
 
             coordinator.state.test {
                 skipItems(1)
-                coordinator.start(scope, chatId = null, onChatIdPersisted = {})
+                coordinator.start(scope, chatId = null)
                 assertEquals(LiveVoiceUiState.Connecting, awaitItem())
                 assertEquals(
                     LiveVoiceUiState.Error("No Live Voice provider assigned."),
@@ -352,7 +363,7 @@ class LiveVoiceCoordinatorTest {
             stubOpenSession()
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = ChatId("c1"), onChatIdPersisted = {})
+            coordinator.start(scope, chatId = ChatId("c1"))
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = true)
             fakeSession.emit(LiveVoiceEvent.UserTranscriptDone("hi"))
@@ -374,7 +385,7 @@ class LiveVoiceCoordinatorTest {
             stubOpenSession()
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = null, onChatIdPersisted = {})
+            coordinator.start(scope, chatId = null)
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = true)
             advanceUntilIdle()
@@ -400,7 +411,7 @@ class LiveVoiceCoordinatorTest {
             stubOpenSession()
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = null, onChatIdPersisted = {})
+            coordinator.start(scope, chatId = null)
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = false)
             fakeSession.emit(LiveVoiceEvent.AssistantAudioChunk(byteArrayOf(1)))
@@ -419,7 +430,7 @@ class LiveVoiceCoordinatorTest {
             stubOpenSession()
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = null, onChatIdPersisted = {})
+            coordinator.start(scope, chatId = null)
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = true)
             fakeSession.emit(LiveVoiceEvent.AssistantAudioChunk(byteArrayOf(1)))
@@ -438,7 +449,7 @@ class LiveVoiceCoordinatorTest {
             stubOpenSession()
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = null, onChatIdPersisted = {})
+            coordinator.start(scope, chatId = null)
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(audioSessionId = 42, echoCancellationActive = true)
             advanceUntilIdle()
@@ -454,7 +465,7 @@ class LiveVoiceCoordinatorTest {
             stubOpenSession()
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = null, onChatIdPersisted = {})
+            coordinator.start(scope, chatId = null)
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = false)
             fakeSession.emit(LiveVoiceEvent.AssistantAudioChunk(byteArrayOf(1)))
@@ -485,7 +496,7 @@ class LiveVoiceCoordinatorTest {
             stubPersistVoiceTurn(chatId = null, userText = "", assistantText = "")
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = null, onChatIdPersisted = {})
+            coordinator.start(scope, chatId = null)
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = true)
             fakeSession.emit(LiveVoiceEvent.AssistantAudioChunk(byteArrayOf(1, 2, 3, 4)))
@@ -524,9 +535,10 @@ class LiveVoiceCoordinatorTest {
                     voiceChatAudioRouteUseCase = com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase(voiceChatAudioRoute),
                     registerAllowedExtractUrlsUseCase = RegisterAllowedExtractUrlsUseCase(DenyAllowedExtractUrlStorePort),
                     requestOutboundToolConfirmationUseCase = RequestOutboundToolConfirmationUseCase(DenyOutboundToolConfirmationPort),
+                    activeChatIdOwner = activeChatIdOwner,
                 )
 
-            coordinator.start(scope, chatId = null, onChatIdPersisted = {})
+            coordinator.start(scope, chatId = null)
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = true)
             fakeSession.emit(LiveVoiceEvent.AssistantTranscriptDone("partial"))
@@ -551,7 +563,7 @@ class LiveVoiceCoordinatorTest {
             stubOpenSession()
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = null, onChatIdPersisted = {})
+            coordinator.start(scope, chatId = null)
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = true)
             fakeSession.emit(LiveVoiceEvent.AssistantAudioChunk(byteArrayOf(9)))
@@ -579,7 +591,7 @@ class LiveVoiceCoordinatorTest {
             stubPersistVoiceTurn(chatId = null, userText = "", assistantText = "Hi there")
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = null, onChatIdPersisted = {})
+            coordinator.start(scope, chatId = null)
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = false)
             fakeSession.emit(LiveVoiceEvent.AssistantAudioChunk(byteArrayOf(1)))
@@ -603,7 +615,7 @@ class LiveVoiceCoordinatorTest {
             stubOpenSession()
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = null, onChatIdPersisted = {})
+            coordinator.start(scope, chatId = null)
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = false)
             fakeSession.emit(LiveVoiceEvent.AssistantAudioChunk(byteArrayOf(1)))
@@ -625,7 +637,7 @@ class LiveVoiceCoordinatorTest {
             stubOpenSession()
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = null, onChatIdPersisted = {})
+            coordinator.start(scope, chatId = null)
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = false)
             fakeSession.emit(LiveVoiceEvent.AssistantAudioChunk(byteArrayOf(1)))
@@ -650,7 +662,7 @@ class LiveVoiceCoordinatorTest {
             stubOpenSession()
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = null, onChatIdPersisted = {})
+            coordinator.start(scope, chatId = null)
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = false)
             fakeSession.emit(LiveVoiceEvent.AssistantAudioChunk(byteArrayOf(1)))
@@ -676,7 +688,7 @@ class LiveVoiceCoordinatorTest {
             stubOpenSession()
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = null, onChatIdPersisted = {})
+            coordinator.start(scope, chatId = null)
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = true)
             fakeSession.emit(LiveVoiceEvent.AssistantTranscriptDone("Hello there"))
@@ -700,7 +712,7 @@ class LiveVoiceCoordinatorTest {
             stubOpenSession()
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = ChatId("c1"), onChatIdPersisted = {})
+            coordinator.start(scope, chatId = ChatId("c1"))
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = true)
             fakeSession.emit(LiveVoiceEvent.UserTranscriptDone("I want you to"))
@@ -737,7 +749,7 @@ class LiveVoiceCoordinatorTest {
             )
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = ChatId("c1"), onChatIdPersisted = {})
+            coordinator.start(scope, chatId = ChatId("c1"))
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = false)
             fakeSession.emit(LiveVoiceEvent.UserTranscriptDone("clean the fish"))
@@ -763,7 +775,7 @@ class LiveVoiceCoordinatorTest {
             stubOpenSession()
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = ChatId("c1"), onChatIdPersisted = {})
+            coordinator.start(scope, chatId = ChatId("c1"))
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = false)
             fakeSession.emit(LiveVoiceEvent.UserTranscriptDone("tell me a story"))
@@ -790,7 +802,7 @@ class LiveVoiceCoordinatorTest {
             )
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = ChatId("c1"), onChatIdPersisted = {})
+            coordinator.start(scope, chatId = ChatId("c1"))
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = true)
             fakeSession.emit(LiveVoiceEvent.UserTranscriptDone("hello"))
@@ -818,7 +830,7 @@ class LiveVoiceCoordinatorTest {
             )
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = ChatId("c1"), onChatIdPersisted = {})
+            coordinator.start(scope, chatId = ChatId("c1"))
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = false)
             fakeSession.emit(LiveVoiceEvent.UserTranscriptDone("clean the fish"))
@@ -848,7 +860,7 @@ class LiveVoiceCoordinatorTest {
             stubOpenSession()
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = null, onChatIdPersisted = {})
+            coordinator.start(scope, chatId = null)
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = true)
             advanceUntilIdle()
@@ -878,7 +890,7 @@ class LiveVoiceCoordinatorTest {
             )
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = ChatId("c1"), onChatIdPersisted = {})
+            coordinator.start(scope, chatId = ChatId("c1"))
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = true)
             fakeSession.emit(LiveVoiceEvent.UserTranscriptDone("hello"))
@@ -915,7 +927,7 @@ class LiveVoiceCoordinatorTest {
             )
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = ChatId("c1"), onChatIdPersisted = {})
+            coordinator.start(scope, chatId = ChatId("c1"))
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = true)
             fakeSession.emit(LiveVoiceEvent.UserTranscriptDone("first question"))
@@ -948,7 +960,7 @@ class LiveVoiceCoordinatorTest {
             stubPersistVoiceTurn(chatId = ChatId("c1"), userText = "second question", assistantText = "second answer")
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = ChatId("c1"), onChatIdPersisted = {})
+            coordinator.start(scope, chatId = ChatId("c1"))
             fakeSession.emit(LiveVoiceEvent.Connected)
             fakeCapture.emitSession(echoCancellationActive = true)
             // Gemini streams assistant transcript deltas and terminates the turn
@@ -970,7 +982,7 @@ class LiveVoiceCoordinatorTest {
     private suspend fun TestScope.startActiveCoordinator(chatId: ChatId = ChatId("c1")): CoroutineScope {
         stubOpenSession()
         val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
-        coordinator.start(scope, chatId, onChatIdPersisted = {})
+        coordinator.start(scope, chatId)
         fakeSession.emit(LiveVoiceEvent.Connected)
         fakeCapture.emitSession(echoCancellationActive = true)
         advanceUntilIdle()
@@ -1523,6 +1535,7 @@ class LiveVoiceCoordinatorTest {
                     voiceChatAudioRouteUseCase = com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase(voiceChatAudioRoute),
                     registerAllowedExtractUrlsUseCase = RegisterAllowedExtractUrlsUseCase(urlStore),
                     requestOutboundToolConfirmationUseCase = RequestOutboundToolConfirmationUseCase(confirmationPort),
+                    activeChatIdOwner = activeChatIdOwner,
                 )
             toolExecutorPort.resultJson = """{"ok":true}"""
             startActiveCoordinator()

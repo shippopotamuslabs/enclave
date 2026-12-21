@@ -239,6 +239,7 @@ object ChatViewModelTestSupport {
                             com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
                         ),
                     ),
+                activeChatIdOwner = inferenceOrchestrator,
                 errorHandler = errorHandler,
                 loggingPort = loggingPort,
             )
@@ -318,6 +319,7 @@ object ChatViewModelTestSupport {
                     com.browntowndev.enclave.application.usecase.inference.RequestOutboundToolConfirmationUseCase(
                         outboundToolConfirmationPort,
                     ),
+                activeChatIdOwner = inferenceOrchestrator,
             )
 
         return Harness(

@@ -71,11 +71,10 @@ class LiveVoiceCoordinator
         private val voiceChatAudioRouteUseCase: VoiceChatAudioRouteUseCase,
         private val registerAllowedExtractUrlsUseCase: RegisterAllowedExtractUrlsUseCase,
         private val requestOutboundToolConfirmationUseCase: RequestOutboundToolConfirmationUseCase,
+        private val activeChatIdOwner: ActiveChatIdOwner,
     ) {
         private val _state = MutableStateFlow<LiveVoiceUiState>(LiveVoiceUiState.Idle)
         val state: StateFlow<LiveVoiceUiState> = _state.asStateFlow()
-
-        private var onChatIdPersisted: ((ChatId) -> Unit)? = null
 
         private val lifecycleMutex = Mutex()
         private var activeScope: CoroutineScope? = null
@@ -118,7 +117,6 @@ class LiveVoiceCoordinator
         fun start(
             scope: CoroutineScope,
             chatId: ChatId?,
-            onChatIdPersisted: (ChatId) -> Unit,
         ) {
             scope.launch {
                 lifecycleMutex.withLock {
@@ -132,7 +130,6 @@ class LiveVoiceCoordinator
 
                     activeScope = scope
                     this@LiveVoiceCoordinator.chatId = chatId
-                    this@LiveVoiceCoordinator.onChatIdPersisted = onChatIdPersisted
                     userCaption = ""
                     assistantCaption = ""
                     isMuted = false
@@ -579,7 +576,7 @@ class LiveVoiceCoordinator
                 )
             resolvedChatId?.let { resolved ->
                 if (chatId == null) {
-                    onChatIdPersisted?.invoke(resolved)
+                    activeChatIdOwner.adoptChatId(resolved)
                 }
                 chatId = resolved
             }

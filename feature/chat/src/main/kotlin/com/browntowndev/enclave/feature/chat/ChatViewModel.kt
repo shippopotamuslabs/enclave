@@ -802,7 +802,6 @@ class ChatViewModel
             liveVoiceCoordinator.start(
                 scope = viewModelScope,
                 chatId = uiState.value.chatId?.let { ChatId(it) },
-                onChatIdPersisted = inferenceOrchestrator::adoptChatId,
             )
         }
 
@@ -857,11 +856,7 @@ class ChatViewModel
 
         fun onCacStartSessionClick() = cacSessionCoordinator.requestStart()
 
-        fun onCacStartConfirmed() =
-            cacSessionCoordinator.confirmStart(
-                scope = viewModelScope,
-                ensurePersistedChatId = inferenceOrchestrator::ensurePersistedChatId,
-            )
+        fun onCacStartConfirmed() = cacSessionCoordinator.confirmStart(viewModelScope)
 
         fun onCacStartDismissed() = cacSessionCoordinator.dismissStartConfirm()
 

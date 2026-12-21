@@ -231,7 +231,7 @@ class CacSessionCoordinatorTest {
             assertEquals("cac-live-test", confirm?.project)
             assertEquals(null, coordinator.uiState.value.chooser)
 
-            coordinator.confirmStart(backgroundScope) { error("chat already persisted") }
+            coordinator.confirmStart(backgroundScope)
             runCurrent()
             assertTrue(lifecyclePort.calls.contains("createAndBind:chat-1"))
             assertEquals(
@@ -252,7 +252,7 @@ class CacSessionCoordinatorTest {
             runCurrent()
             coordinator.requestStart()
 
-            coordinator.confirmStart(backgroundScope) { error("chat already persisted") }
+            coordinator.confirmStart(backgroundScope)
             runCurrent()
 
             assertEquals(null, coordinator.uiState.value.pendingStartConfirm)
@@ -345,7 +345,7 @@ class CacSessionCoordinatorTest {
             runCurrent()
             coordinator.requestStart()
 
-            coordinator.confirmStart(backgroundScope) { error("chat already persisted") }
+            coordinator.confirmStart(backgroundScope)
             assertEquals(true, coordinator.uiState.value.isStarting)
             coordinator.openChooser(backgroundScope)
             runCurrent()
@@ -371,11 +371,12 @@ class CacSessionCoordinatorTest {
             assertTrue(sessionPort.toolCalls.contains("listEnvironments"))
             assertEquals(0, ensureCalls)
 
-            coordinator.requestStart()
-            coordinator.confirmStart(backgroundScope) {
+            fixture.activeChatIdOwner.ensureHandler = {
                 ensureCalls++
                 com.browntowndev.enclave.domain.model.chat.ChatId("fresh-chat-1")
             }
+            coordinator.requestStart()
+            coordinator.confirmStart(backgroundScope)
             runCurrent()
 
             assertEquals(1, ensureCalls)
@@ -387,15 +388,16 @@ class CacSessionCoordinatorTest {
         runTest {
             sessionPort.environments = listOf(env("stratum"))
             chatIdFlow.value = null
+            fixture.activeChatIdOwner.ensureHandler = {
+                throw IllegalStateException("disk full")
+            }
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
             runCurrent()
 
             coordinator.openChooser(backgroundScope)
             runCurrent()
             coordinator.requestStart()
-            coordinator.confirmStart(backgroundScope) {
-                throw IllegalStateException("disk full")
-            }
+            coordinator.confirmStart(backgroundScope)
             runCurrent()
 
             assertEquals(false, coordinator.uiState.value.isStarting)
