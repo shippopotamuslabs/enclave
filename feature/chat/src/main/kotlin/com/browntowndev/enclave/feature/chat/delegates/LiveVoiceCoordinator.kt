@@ -21,10 +21,10 @@ import com.browntowndev.enclave.application.usecase.media.StreamingAudioPlayback
 import com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase
 import com.browntowndev.enclave.application.usecase.chat.PersistVoiceTurnUseCase
 import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
+import com.browntowndev.enclave.application.usecase.inference.FormatLiveVoiceToolResultUseCase
 import com.browntowndev.enclave.application.usecase.inference.ParseWebSearchResultUseCase
 import com.browntowndev.enclave.application.usecase.inference.RegisterAllowedExtractUrlsUseCase
 import com.browntowndev.enclave.application.usecase.inference.RequestOutboundToolConfirmationUseCase
-import com.browntowndev.enclave.domain.util.NativeToolResultFormatter
 import com.browntowndev.enclave.domain.util.malformedReasonOrNull
 import com.browntowndev.enclave.domain.util.parsedOrNull
 import com.browntowndev.enclave.domain.util.suspendRunCatching
@@ -72,6 +72,7 @@ class LiveVoiceCoordinator
         private val registerAllowedExtractUrlsUseCase: RegisterAllowedExtractUrlsUseCase,
         private val requestOutboundToolConfirmationUseCase: RequestOutboundToolConfirmationUseCase,
         private val parseWebSearchResultUseCase: ParseWebSearchResultUseCase,
+        private val formatLiveVoiceToolResultUseCase: FormatLiveVoiceToolResultUseCase,
         private val activeChatIdOwner: ActiveChatIdOwner,
     ) {
         private val _state = MutableStateFlow<LiveVoiceUiState>(LiveVoiceUiState.Idle)
@@ -581,7 +582,7 @@ class LiveVoiceCoordinator
                 }
                 if (event.name !in ALLOWED_LIVE_VOICE_TOOLS) {
                     loggingPort.warning(TAG, "Blocked disallowed Live Voice tool=${event.name}")
-                    val disallowedJson = NativeToolResultFormatter.toolNotAllowedResultJson(event.name)
+                    val disallowedJson = formatLiveVoiceToolResultUseCase.toolNotAllowedResultJson(event.name)
                     scope.launch {
                         suspendRunCatching {
                             liveVoiceSessionController.sendToolResult(event.callId, event.name, disallowedJson)
@@ -604,7 +605,11 @@ class LiveVoiceCoordinator
                                 val approved = requestOutboundToolConfirmationUseCase(chatId, event.name)
                                 if (!approved) {
                                     loggingPort.warning(TAG, "Blocked tainted Live Voice outbound tool=${event.name}")
-                                    liveVoiceSessionController.sendToolResult(event.callId, event.name, OUTBOUND_TOOL_BLOCKED_JSON)
+                                    liveVoiceSessionController.sendToolResult(
+                                        event.callId,
+                                        event.name,
+                                        formatLiveVoiceToolResultUseCase.toolOutboundBlockedResultJson(),
+                                    )
                                     return@launch
                                 }
                             }
@@ -650,7 +655,7 @@ class LiveVoiceCoordinator
                                 e,
                             )
                             if (generation != sessionGeneration) return@launch
-                            val errorJson = NativeToolResultFormatter.toolErrorResultJson(e.message)
+                            val errorJson = formatLiveVoiceToolResultUseCase.toolErrorResultJson(e.message)
                             suspendRunCatching {
                                 liveVoiceSessionController.sendToolResult(event.callId, event.name, errorJson)
                             }
@@ -839,8 +844,6 @@ class LiveVoiceCoordinator
             private const val TAG = "LiveVoiceCoordinator"
             private val ALLOWED_LIVE_VOICE_TOOLS: Set<String> =
                 LiveVoiceToolset.tools.map { it.name }.toSet()
-            private const val OUTBOUND_TOOL_BLOCKED_JSON =
-                """{"error":"outbound_tool_blocked","reason":"User declined outbound network request after private vault access."}"""
             private const val CAPTURE_SAMPLE_RATE_OPENAI_HZ = 24_000
             private const val CAPTURE_SAMPLE_RATE_GOOGLE_HZ = 16_000
             private const val LISTENING_MIC_UPLOAD_GAIN = 1.75f

@@ -11,6 +11,7 @@ import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmat
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationRequest
 import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
+import com.browntowndev.enclave.application.usecase.inference.FormatLiveVoiceToolResultUseCase
 import com.browntowndev.enclave.application.usecase.inference.ParseWebSearchResultUseCase
 import com.browntowndev.enclave.application.usecase.inference.RegisterAllowedExtractUrlsUseCase
 import com.browntowndev.enclave.application.usecase.inference.RequestOutboundToolConfirmationUseCase
@@ -117,6 +118,7 @@ class LiveVoiceCoordinatorTest {
                 registerAllowedExtractUrlsUseCase = RegisterAllowedExtractUrlsUseCase(DenyAllowedExtractUrlStorePort),
                 requestOutboundToolConfirmationUseCase = RequestOutboundToolConfirmationUseCase(DenyOutboundToolConfirmationPort),
                 parseWebSearchResultUseCase = ParseWebSearchResultUseCase(),
+                formatLiveVoiceToolResultUseCase = FormatLiveVoiceToolResultUseCase(),
                 activeChatIdOwner = activeChatIdOwner,
             )
     }
@@ -538,6 +540,7 @@ class LiveVoiceCoordinatorTest {
                     registerAllowedExtractUrlsUseCase = RegisterAllowedExtractUrlsUseCase(DenyAllowedExtractUrlStorePort),
                     requestOutboundToolConfirmationUseCase = RequestOutboundToolConfirmationUseCase(DenyOutboundToolConfirmationPort),
                     parseWebSearchResultUseCase = ParseWebSearchResultUseCase(),
+                    formatLiveVoiceToolResultUseCase = FormatLiveVoiceToolResultUseCase(),
                     activeChatIdOwner = activeChatIdOwner,
                 )
 
@@ -1539,6 +1542,7 @@ class LiveVoiceCoordinatorTest {
                     registerAllowedExtractUrlsUseCase = RegisterAllowedExtractUrlsUseCase(urlStore),
                     requestOutboundToolConfirmationUseCase = RequestOutboundToolConfirmationUseCase(confirmationPort),
                     parseWebSearchResultUseCase = ParseWebSearchResultUseCase(),
+                    formatLiveVoiceToolResultUseCase = FormatLiveVoiceToolResultUseCase(),
                     activeChatIdOwner = activeChatIdOwner,
                 )
             toolExecutorPort.resultJson = """{"ok":true}"""
