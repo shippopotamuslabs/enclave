@@ -153,8 +153,12 @@ function defaultProvidedUsageDeps(): ProvidedUsageDeps {
     };
 }
 
-// Same dedicated Firestore-only identity as the ledger API: this
-// endpoint only reads the caller's usage summary + entitlement docs.
+// Same dedicated identity as the ledger API: this endpoint only reads
+// the caller's usage summary + entitlement docs. The SA also requires
+// roles/firebaseauth.viewer (granted 2026-12-22, alongside the proxy SA)
+// because verifyIdTokenRevocationChecked performs an authenticated
+// Firebase Auth lookup; roles/datastore.user alone made every
+// revocation check fail closed.
 export const providedUsage = onRequest(
     {
         region: 'us-central1',
