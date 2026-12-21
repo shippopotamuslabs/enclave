@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithText
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.feature.chat.artifactexport.ArtifactExportWizardContent
@@ -23,7 +24,7 @@ class ArtifactExportWizardContentTest {
 
     @Test
     fun `format step continue disabled until format selected`() {
-        composeExtension.rule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 ArtifactExportWizardContent(
                     state =
@@ -46,12 +47,12 @@ class ArtifactExportWizardContentTest {
                 )
             }
         }
-        composeExtension.rule.onNodeWithText("Next").assertIsNotEnabled()
+        composeExtension.onNodeWithText("Next").assertIsNotEnabled()
     }
 
     @Test
     fun `when format preselected next is enabled`() {
-        composeExtension.rule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 ArtifactExportWizardContent(
                     state =
@@ -74,13 +75,13 @@ class ArtifactExportWizardContentTest {
                 )
             }
         }
-        composeExtension.rule.onNodeWithText("Next").assertExists()
-        composeExtension.rule.onNodeWithText("Next").assertIsEnabled()
+        composeExtension.onNodeWithText("Next").assertExists()
+        composeExtension.onNodeWithText("Next").assertIsEnabled()
     }
 
     @Test
     fun `destination step shows share and download`() {
-        composeExtension.rule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 ArtifactExportWizardContent(
                     state =
@@ -103,13 +104,13 @@ class ArtifactExportWizardContentTest {
                 )
             }
         }
-        composeExtension.rule.onNodeWithText("Share").assertIsDisplayed()
-        composeExtension.rule.onNodeWithText("Download").assertIsDisplayed()
+        composeExtension.onNodeWithText("Share").assertIsDisplayed()
+        composeExtension.onNodeWithText("Download").assertIsDisplayed()
     }
 
     @Test
     fun `error message is displayed in sheet`() {
-        composeExtension.rule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 ArtifactExportWizardContent(
                     state =
@@ -133,12 +134,12 @@ class ArtifactExportWizardContentTest {
                 )
             }
         }
-        composeExtension.rule.onNodeWithText("Export failed").assertIsDisplayed()
+        composeExtension.onNodeWithText("Export failed").assertIsDisplayed()
     }
 
     @Test
     fun `exporting state displays progress and disables action`() {
-        composeExtension.rule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 ArtifactExportWizardContent(
                     state =
@@ -161,7 +162,7 @@ class ArtifactExportWizardContentTest {
                 )
             }
         }
-        composeExtension.rule.onNodeWithText("Exporting…").assertIsDisplayed()
-        composeExtension.rule.onNodeWithText("Export").assertIsNotEnabled()
+        composeExtension.onNodeWithText("Exporting…").assertIsDisplayed()
+        composeExtension.onNodeWithText("Export").assertIsNotEnabled()
     }
 }

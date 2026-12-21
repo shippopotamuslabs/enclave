@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Tag
@@ -26,7 +27,7 @@ class ChatTopBarOtherEntryTest {
     // fail if OTHER is removed or reordered.
     @Test
     fun `S01 — Other menu item appears below Council in mode dropdown`() {
-        composeExtension.rule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 ChatTopBar(
                     selectedMode = ChatModeUi.FAST,
@@ -39,16 +40,16 @@ class ChatTopBarOtherEntryTest {
 
         // Expand the mode dropdown by clicking the title ("Fast" is unambiguous
         // before expansion — only the title shows it).
-        composeExtension.rule.onNodeWithText("Fast").performClick()
+        composeExtension.onNodeWithText("Fast").performClick()
 
         // After expansion, "Thinking", "Council", and "Other" only appear in
         // the dropdown (not the title, which shows "Fast"). Verify they exist.
-        composeExtension.rule.onNodeWithText("Thinking").assertExists()
-        composeExtension.rule.onNodeWithText("Council").assertExists()
-        composeExtension.rule.onNodeWithText("Other").assertExists()
+        composeExtension.onNodeWithText("Thinking").assertExists()
+        composeExtension.onNodeWithText("Council").assertExists()
+        composeExtension.onNodeWithText("Other").assertExists()
 
         // "Fast" now appears in both the title and the dropdown item (2 nodes).
-        composeExtension.rule.onAllNodesWithText("Fast").assertCountEquals(2)
+        composeExtension.onAllNodesWithText("Fast").assertCountEquals(2)
     }
 
     @Test
@@ -56,7 +57,7 @@ class ChatTopBarOtherEntryTest {
         val otherClickCount = AtomicInteger(0)
         val modeChangeCount = AtomicInteger(0)
 
-        composeExtension.rule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 ChatTopBar(
                     selectedMode = ChatModeUi.FAST,
@@ -69,10 +70,10 @@ class ChatTopBarOtherEntryTest {
         }
 
         // Expand dropdown (title "Fast" is unambiguous before expansion)
-        composeExtension.rule.onNodeWithText("Fast").performClick()
+        composeExtension.onNodeWithText("Fast").performClick()
 
         // Tap "Other" — only in dropdown, unambiguous
-        composeExtension.rule.onNodeWithText("Other").performClick()
+        composeExtension.onNodeWithText("Other").performClick()
 
         assertEquals(1, otherClickCount.get())
         assertEquals(0, modeChangeCount.get())
@@ -80,7 +81,7 @@ class ChatTopBarOtherEntryTest {
 
     @Test
     fun `S13 — Top bar title shows Other when OTHER mode is active`() {
-        composeExtension.rule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 ChatTopBar(
                     selectedMode = ChatModeUi.OTHER,
@@ -91,6 +92,6 @@ class ChatTopBarOtherEntryTest {
             }
         }
 
-        composeExtension.rule.onNodeWithText("Other").assertExists()
+        composeExtension.onNodeWithText("Other").assertExists()
     }
 }
