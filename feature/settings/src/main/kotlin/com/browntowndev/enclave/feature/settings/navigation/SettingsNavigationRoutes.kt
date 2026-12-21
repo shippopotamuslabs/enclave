@@ -12,6 +12,8 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.feature.settings.ByokConfigureRoute
 import com.browntowndev.enclave.feature.settings.ByokCustomHeadersRoute
+import com.browntowndev.enclave.feature.settings.ConnectorsRoute
+import com.browntowndev.enclave.feature.settings.GitHubConnectorRoute
 import com.browntowndev.enclave.feature.settings.LocalModelConfigureRoute
 import com.browntowndev.enclave.feature.settings.MediaConfigureRoute
 import com.browntowndev.enclave.feature.settings.ModelConfigurationRoute
@@ -59,6 +61,9 @@ internal fun NavGraphBuilder.settingsMainRoute(
                 },
                 onNavigateToMediaConfigure = {
                     onNavigate(SettingsDestination.MEDIA_CONFIGURE)
+                },
+                onNavigateToConnectors = {
+                    onNavigate(SettingsDestination.CONNECTORS)
                 },
                 viewModel = hiltViewModel(settingsGraphEntry(backStackEntry, graphBackStackEntry)),
             )
@@ -238,6 +243,55 @@ internal fun NavGraphBuilder.settingsModelConfigureRoute(
             ModelConfigurationRoute(
                 onNavigateBack = { onPopBackStack() },
                 viewModel = hiltViewModel(settingsGraphEntry(backStackEntry, graphBackStackEntry)),
+            )
+        }
+    }
+}
+
+internal fun NavGraphBuilder.settingsConnectorsRoute(
+    onNavigate: (String) -> Unit,
+    onPopBackStack: () -> Unit,
+    graphBackStackEntry: (NavBackStackEntry) -> NavBackStackEntry,
+) {
+    composable(
+        route = SettingsDestination.CONNECTORS,
+        enterTransition = { settingsEnterTransition() },
+        exitTransition = { settingsExitTransition() },
+        popEnterTransition = { settingsPopEnterTransition() },
+        popExitTransition = { settingsPopExitTransition() },
+    ) { backStackEntry ->
+        // Glass host for the connectors detail route (ENC-1086, ENC-431
+        // precedent): one shared HazeState for the glazed back header; the
+        // Neo family ignores it (glass disabled in spec). The GitHub
+        // ViewModel is graph-scoped (settingsGraphEntry), shared with the
+        // GitHub detail route below, following ENC-891.
+        EnclaveGlassHost {
+            ConnectorsRoute(
+                onNavigateBack = { onPopBackStack() },
+                onNavigateToGitHub = { onNavigate(SettingsDestination.CONNECTOR_GITHUB) },
+                gitHubViewModel = hiltViewModel(settingsGraphEntry(backStackEntry, graphBackStackEntry)),
+            )
+        }
+    }
+}
+
+internal fun NavGraphBuilder.settingsGitHubConnectorRoute(
+    onPopBackStack: () -> Unit,
+    graphBackStackEntry: (NavBackStackEntry) -> NavBackStackEntry,
+) {
+    composable(
+        route = SettingsDestination.CONNECTOR_GITHUB,
+        enterTransition = { settingsEnterTransition() },
+        exitTransition = { settingsExitTransition() },
+        popEnterTransition = { settingsPopEnterTransition() },
+        popExitTransition = { settingsPopExitTransition() },
+    ) { backStackEntry ->
+        // Glass host for the GitHub connector detail route (ENC-1086,
+        // ENC-431 precedent). ViewModel graph-scoped as above (ENC-891).
+        EnclaveGlassHost {
+            GitHubConnectorRoute(
+                onNavigateBack = { onPopBackStack() },
+                gitHubViewModel = hiltViewModel(settingsGraphEntry(backStackEntry, graphBackStackEntry)),
             )
         }
     }
