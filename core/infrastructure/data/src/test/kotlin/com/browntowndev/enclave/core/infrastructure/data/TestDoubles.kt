@@ -2289,6 +2289,8 @@ class FakeMessageQueryDao(
                 ?.let { store.withFiles(it) }
         }
 
+    override suspend fun getByIdIncludingDeleted(id: MessageId): MessageEntity? = store.messagesById[id]
+
     override fun getMessages(ids: List<MessageId>): Flow<List<MessageWithFiles>> =
         store.messagesFlow.map { messages ->
             if (messages.isEmpty() && store.messagesById.isEmpty()) {

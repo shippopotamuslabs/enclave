@@ -84,6 +84,18 @@ internal class MessageFileSyncHandler(
         doc: DocumentSnapshot,
         overwrite: Boolean,
     ): UpsertLocalOutcome {
+        // The file's message parent is a Room foreign key: a cloud doc whose
+        // message has not landed locally yet can never be written, and letting
+        // Room throw would abort the surrounding sync (ENC-1088, same shape as
+        // ENC-928). Report a typed Skipped instead; reconciliation re-scans the
+        // cloud collection in dependency order on a later pass, so the doc gets
+        // another chance once its parent lands. The check includes soft-deleted
+        // rows: they still exist physically and satisfy the foreign key.
+        if (ctx.daos.messageDao.getByIdIncludingDeleted(MessageId(entity.messageId)) == null) {
+            return UpsertLocalOutcome.Skipped(
+                "MessageFile ${entity.id} references missing Message ${entity.messageId}",
+            )
+        }
         val existing = ctx.daos.messageFileDao.getById(entity.id)
         if (existing == null || entity.updatedAt >= existing.updatedAt) {
             // Preserve local content if we already have it
