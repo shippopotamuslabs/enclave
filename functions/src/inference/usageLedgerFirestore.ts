@@ -20,6 +20,49 @@ import {
  * orchestration is the shared implementation in `usageLedger.ts`.
  */
 
+/**
+ * Minimal structural seam for exactly the Firestore surface this adapter
+ * calls: `doc`, `runTransaction` (tx.get/set/delete), and
+ * `collectionGroup(...).where().orderBy().limit().get()`. The admin SDK's
+ * `Firestore` satisfies it by default; tests inject a fake directly
+ * (no cast), so adapter changes to the required surface are compile
+ * errors in the test fake.
+ */
+export interface UsageLedgerFirestoreDocRef {
+    readonly path: string;
+}
+
+export interface UsageLedgerFirestoreDocSnapshot {
+    readonly exists: boolean;
+    data(): Record<string, unknown> | undefined;
+}
+
+export interface UsageLedgerFirestoreTransaction {
+    get(ref: UsageLedgerFirestoreDocRef): Promise<UsageLedgerFirestoreDocSnapshot>;
+    set(ref: UsageLedgerFirestoreDocRef, data: object): unknown;
+    delete(ref: UsageLedgerFirestoreDocRef): unknown;
+}
+
+export interface UsageLedgerFirestoreQuery {
+    where(field: string, op: string, value: unknown): UsageLedgerFirestoreQuery;
+    orderBy(field: string, direction?: string): UsageLedgerFirestoreQuery;
+    limit(limit: number): UsageLedgerFirestoreQuery;
+    get(): Promise<{
+        docs: Array<{
+            ref: UsageLedgerFirestoreDocRef;
+            data(): Record<string, unknown>;
+        }>;
+    }>;
+}
+
+export interface UsageLedgerFirestoreDb {
+    doc(path: string): UsageLedgerFirestoreDocRef;
+    runTransaction<T>(
+        fn: (tx: UsageLedgerFirestoreTransaction) => Promise<T>,
+    ): Promise<T>;
+    collectionGroup(collectionId: string): UsageLedgerFirestoreQuery;
+}
+
 function numberOrZero(value: unknown): number {
     return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
@@ -81,7 +124,7 @@ function parseEntry(
     return entry;
 }
 
-function createFirestoreLedgerStore(db: admin.firestore.Firestore): LedgerStore {
+function createFirestoreLedgerStore(db: UsageLedgerFirestoreDb): LedgerStore {
     const summaryRef = (uid: string, periodKey: string) => db.doc(summaryPath(uid, periodKey));
     const holdRef = (uid: string, periodKey: string, reservationId: string) =>
         db.doc(holdPath(uid, periodKey, reservationId));
@@ -154,7 +197,7 @@ function createFirestoreLedgerStore(db: admin.firestore.Firestore): LedgerStore 
 }
 
 export function createFirestoreUsageLedgerRepository(
-    db: admin.firestore.Firestore = admin.firestore(),
+    db: UsageLedgerFirestoreDb = admin.firestore(),
 ): UsageLedgerRepository {
     return createUsageLedgerRepository(createFirestoreLedgerStore(db));
 }

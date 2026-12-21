@@ -4,21 +4,38 @@ import {
     holdPath,
     ledgerEntryPath,
     MAX_HOLD_TTL_MS,
-    ReservationIdReusedError,
-    ReserveUsageInput,
     summaryPath,
     UsageLedgerRepository,
 } from './usageLedger';
-import { createFirestoreUsageLedgerRepository } from './usageLedgerFirestore';
+import { PERIOD_END, reserveInput, defineUsageLedgerContractTests } from './usageLedgerContract';
+import {
+    createFirestoreUsageLedgerRepository,
+    UsageLedgerFirestoreDb,
+} from './usageLedgerFirestore';
 
 /**
- * ENC-1151: drives createFirestoreUsageLedgerRepository through a faithful
- * in-memory fake of exactly the Firestore surface the adapter calls:
- * db.doc (usageLedgerFirestore.ts:85-89), db.runTransaction with
- * tx.get/set/delete (:93-128), and db.collectionGroup('holds')
- * .where().orderBy().limit().get() (:132-137). runTransaction queues
- * writes in a pending overlay (reads see queued writes) and commits
- * atomically only when fn resolves; a throw discards the overlay.
+ * ENC-1151: drives createFirestoreUsageLedgerRepository through an
+ * in-memory fake of exactly the structural seam in
+ * `usageLedgerFirestore.ts` (doc / runTransaction tx.get|set|delete /
+ * collectionGroup where|orderBy|limit|get); `FakeFirestore` declares
+ * `implements UsageLedgerFirestoreDb`, so adapter changes to that
+ * surface are compile errors here, with no cast at the seam.
+ *
+ * Shared reserve/settle/release scenarios live once in
+ * `usageLedgerContract.ts` and run below against this adapter (and in
+ * `usageLedger.test.ts` against the in-memory repository). This file
+ * keeps only adapter-specific assertions: raw document shapes/paths,
+ * the unparseable-entry case, collection-group filtering/query
+ * semantics, and transaction rollback.
+ *
+ * Fidelity: transactions serialize on a promise chain (mirroring the
+ * in-memory adapter and Firestore contention: interleaved callers
+ * cannot both pass the allowance check against one stale snapshot;
+ * the contract's concurrent-reserves test runs against this fake).
+ * Writes queue in a pending overlay that commits atomically only
+ * when the transaction body resolves; a throw discards the overlay.
+ * The collection-group fake applies where/orderBy/limit generically
+ * over document fields instead of hardcoding this adapter's query.
  */
 type DocData = Record<string, unknown>;
 
@@ -26,22 +43,84 @@ interface FakeRef {
     path: string;
 }
 
-class FakeFirestore {
+interface RecordedPredicate {
+    field: string;
+    op: string;
+    value: unknown;
+}
+
+interface RecordedOrderBy {
+    field: string;
+    direction: string;
+}
+
+interface RecordedQuery {
+    collectionId: string;
+    predicates: RecordedPredicate[];
+    orderBys: RecordedOrderBy[];
+    limit: number | undefined;
+}
+
+function compareValues(a: unknown, b: unknown): number {
+    if (typeof a === 'number' && typeof b === 'number') {
+        return a - b;
+    }
+    const sa = String(a);
+    const sb = String(b);
+    return sa < sb ? -1 : sa > sb ? 1 : 0;
+}
+
+function matchesPredicate(actual: unknown, op: string, expected: unknown): boolean {
+    const cmp = compareValues(actual, expected);
+    switch (op) {
+        case '==':
+            return cmp === 0;
+        case '!=':
+            return cmp !== 0;
+        case '<':
+            return cmp < 0;
+        case '<=':
+            return cmp <= 0;
+        case '>':
+            return cmp > 0;
+        case '>=':
+            return cmp >= 0;
+        default:
+            throw new Error(`FakeCollectionGroupQuery: unsupported operator ${op}`);
+    }
+}
+
+class FakeFirestore implements UsageLedgerFirestoreDb {
     readonly docs = new Map<string, DocData>();
+    transactionsStarted = 0;
+    lastQuery: RecordedQuery | undefined;
+    private txChain: Promise<void> = Promise.resolve();
 
     doc(path: string): FakeRef {
         return { path };
     }
 
-    async runTransaction<T>(fn: (tx: FakeTx) => Promise<T>): Promise<T> {
-        const tx = new FakeTx(this.docs);
-        const result = await fn(tx);
-        tx.commit();
-        return result;
+    runTransaction<T>(
+        fn: (tx: FakeTx) => Promise<T>,
+    ): Promise<T> {
+        const run = this.txChain.then(async () => {
+            this.transactionsStarted += 1;
+            const tx = new FakeTx(this.docs);
+            const result = await fn(tx);
+            tx.commit();
+            return result;
+        });
+        this.txChain = run.then(
+            () => undefined,
+            () => undefined,
+        );
+        return run;
     }
 
     collectionGroup(collectionId: string) {
-        return new FakeCollectionGroupQuery(this.docs, collectionId);
+        return new FakeCollectionGroupQuery(this.docs, collectionId, (query) => {
+            this.lastQuery = query;
+        });
     }
 
     seed(path: string, data: DocData): void {
@@ -67,7 +146,7 @@ class FakeTx {
             if (value === DELETED) {
                 return Promise.resolve({ exists: false, data: () => undefined });
             }
-            const copy = { ...value };
+            const copy = { ...(value as DocData) };
             return Promise.resolve({ exists: true, data: () => ({ ...copy }) });
         }
         const data = this.store.get(ref.path);
@@ -77,8 +156,8 @@ class FakeTx {
         });
     }
 
-    set(ref: FakeRef, data: DocData): void {
-        this.pending.set(ref.path, { ...data });
+    set(ref: FakeRef, data: object): void {
+        this.pending.set(ref.path, { ...(data as DocData) });
     }
 
     delete(ref: FakeRef): void {
@@ -98,22 +177,23 @@ class FakeTx {
 }
 
 class FakeCollectionGroupQuery {
-    private maxResults = Number.POSITIVE_INFINITY;
-    private expiresAtOrBefore = Number.POSITIVE_INFINITY;
+    private readonly predicates: RecordedPredicate[] = [];
+    private readonly orderBys: RecordedOrderBy[] = [];
+    private maxResults: number | undefined;
 
     constructor(
         private readonly store: Map<string, DocData>,
         private readonly collectionId: string,
+        private readonly onQuery?: (query: RecordedQuery) => void,
     ) {}
 
-    where(field: string, op: string, value: number): this {
-        if (field === 'expiresAtMillis' && op === '<=') {
-            this.expiresAtOrBefore = value;
-        }
+    where(field: string, op: string, value: unknown): this {
+        this.predicates.push({ field, op, value });
         return this;
     }
 
-    orderBy(_field: string, _direction: string): this {
+    orderBy(field: string, direction = 'asc'): this {
+        this.orderBys.push({ field, direction });
         return this;
     }
 
@@ -125,19 +205,43 @@ class FakeCollectionGroupQuery {
     async get(): Promise<{
         docs: Array<{ ref: FakeRef; data: () => DocData }>;
     }> {
+        this.onQuery?.({
+            collectionId: this.collectionId,
+            predicates: [...this.predicates],
+            orderBys: [...this.orderBys],
+            limit: this.maxResults,
+        });
         const matching = [...this.store.entries()]
             .filter(([path, data]) => {
                 const parts = path.split('/');
-                return (
-                    parts[parts.length - 2] === this.collectionId &&
-                    typeof data.expiresAtMillis === 'number' &&
-                    data.expiresAtMillis <= this.expiresAtOrBefore
-                );
+                if (parts[parts.length - 2] !== this.collectionId) {
+                    return false;
+                }
+                // Firestore excludes docs missing a filtered/ordered field.
+                for (const predicate of this.predicates) {
+                    if (!(predicate.field in data)) {
+                        return false;
+                    }
+                    if (!matchesPredicate(data[predicate.field], predicate.op, predicate.value)) {
+                        return false;
+                    }
+                }
+                for (const orderBy of this.orderBys) {
+                    if (!(orderBy.field in data)) {
+                        return false;
+                    }
+                }
+                return true;
             })
-            .sort(
-                (a, b) =>
-                    (a[1].expiresAtMillis as number) - (b[1].expiresAtMillis as number),
-            )
+            .sort(([pathA, a], [pathB, b]) => {
+                for (const orderBy of this.orderBys) {
+                    const cmp = compareValues(a[orderBy.field], b[orderBy.field]);
+                    if (cmp !== 0) {
+                        return orderBy.direction === 'desc' ? -cmp : cmp;
+                    }
+                }
+                return pathA < pathB ? -1 : pathA > pathB ? 1 : 0;
+            })
             .slice(0, this.maxResults);
         return {
             docs: matching.map(([path, data]) => ({
@@ -148,43 +252,16 @@ class FakeCollectionGroupQuery {
     }
 }
 
-const PERIOD_END = Date.UTC(2027, 0, 1);
-
-function reserveInput(overrides: Partial<ReserveUsageInput> = {}): ReserveUsageInput {
-    return {
-        uid: 'alice',
-        period: {
-            periodKey: 'm_2026-12',
-            allowanceMicroUsd: 1_000_000,
-            periodEndMillis: PERIOD_END,
-        },
-        kind: 'tokens',
-        model: 'openai/gpt-5',
-        estimatedMicroUsd: 250_000,
-        nowMs: 1_000,
-        holdTtlMs: 60_000,
-        reservationId: 'res-1',
-        ...overrides,
-    };
-}
-
 function repoWith(db: FakeFirestore): UsageLedgerRepository {
-    // The fake implements only the surface the adapter calls (above);
-    // cast at the injection seam rather than stubbing the admin SDK type.
-    return createFirestoreUsageLedgerRepository(db as never);
+    return createFirestoreUsageLedgerRepository(db);
 }
 
-describe('usageLedgerFirestore adapter', () => {
-    async function repoWithHold(
-        db: FakeFirestore,
-        estimatedMicroUsd = 500,
-    ): Promise<UsageLedgerRepository> {
-        const repo = repoWith(db);
-        await repo.reserve(reserveInput({ estimatedMicroUsd }));
-        return repo;
-    }
+// Shared contract: same scenarios as the in-memory repository,
+// including concurrent reserves against the serialized fake above.
+defineUsageLedgerContractTests('firestore', () => repoWith(new FakeFirestore()));
 
-    it('reserve within allowance writes summary and hold docs with exact micro math', async () => {
+describe('usageLedgerFirestore adapter (adapter-specific)', () => {
+    it('reserve writes exact raw summary/hold docs and no entry doc', async () => {
         const db = new FakeFirestore();
         const repo = repoWith(db);
         const result = await repo.reserve(reserveInput());
@@ -209,21 +286,10 @@ describe('usageLedgerFirestore adapter', () => {
         expect(db.raw(ledgerEntryPath('alice', 'm_2026-12', 'res-1'))).to.equal(undefined);
     });
 
-    it('rejects over-allowance and writes no docs', async () => {
+    it('settle writes the exact raw entry doc, deletes the hold, updates raw summary', async () => {
         const db = new FakeFirestore();
         const repo = repoWith(db);
-        const result = await repo.reserve(reserveInput({ estimatedMicroUsd: 1_000_001 }));
-        expect(result).to.deep.equal({
-            ok: false,
-            code: 'allowance_exhausted',
-            periodKey: 'm_2026-12',
-        });
-        expect(db.docs.size).to.equal(0);
-    });
-
-    it('settle completed with terminal cost/tokens deletes hold and writes entry+summary', async () => {
-        const db = new FakeFirestore();
-        const repo = await repoWithHold(db);
+        await repo.reserve(reserveInput({ estimatedMicroUsd: 500 }));
         const result = await repo.settle({
             uid: 'alice',
             periodKey: 'm_2026-12',
@@ -253,152 +319,10 @@ describe('usageLedgerFirestore adapter', () => {
         expect(summary?.updatedAt).to.equal(5_000);
     });
 
-    it('double-settle is an idempotent no-op at a different amount (mirrors in-memory :378)', async () => {
-        const db = new FakeFirestore();
-        const repo = await repoWithHold(db);
-        await repo.settle({
-            uid: 'alice',
-            periodKey: 'm_2026-12',
-            reservationId: 'res-1',
-            actualMicroUsd: 200,
-            outcome: 'completed',
-            nowMs: 5_000,
-        });
-        const second = await repo.settle({
-            uid: 'alice',
-            periodKey: 'm_2026-12',
-            reservationId: 'res-1',
-            actualMicroUsd: 999,
-            outcome: 'completed',
-            nowMs: 9_000,
-        });
-        expect(second.status).to.equal('already-settled');
-        if (second.status === 'already-settled') {
-            expect(second.entry.costMicroUsd).to.equal(200);
-        }
-        expect(
-            db.raw(ledgerEntryPath('alice', 'm_2026-12', 'res-1'))?.costMicroUsd,
-        ).to.equal(200);
-        const summary = db.raw(summaryPath('alice', 'm_2026-12'));
-        expect(summary?.settledTokensMicroUsd).to.equal(200);
-        expect(summary?.updatedAt).to.equal(5_000);
-    });
-
-    it('settle of unknown reservation no-ops without writes', async () => {
-        const db = new FakeFirestore();
-        const repo = repoWith(db);
-        const result = await repo.settle({
-            uid: 'alice',
-            periodKey: 'm_2026-12',
-            reservationId: 'ghost',
-            actualMicroUsd: 100,
-            outcome: 'completed',
-            nowMs: 5_000,
-        });
-        expect(result.status).to.equal('no-hold');
-        expect(db.docs.size).to.equal(0);
-    });
-
-    it('release leaves no entry/hold and frees the hold in summary', async () => {
-        const db = new FakeFirestore();
-        const repo = await repoWithHold(db);
-        const released = await repo.release({
-            uid: 'alice',
-            periodKey: 'm_2026-12',
-            reservationId: 'res-1',
-            nowMs: 5_000,
-        });
-        expect(released.status).to.equal('released');
-        expect(db.raw(holdPath('alice', 'm_2026-12', 'res-1'))).to.equal(undefined);
-        expect(db.raw(ledgerEntryPath('alice', 'm_2026-12', 'res-1'))).to.equal(undefined);
-        const summary = db.raw(summaryPath('alice', 'm_2026-12'));
-        expect(summary?.reservedTokensMicroUsd).to.equal(0);
-        expect(summary?.settledTokensMicroUsd).to.equal(0);
-        const again = await repo.release({
-            uid: 'alice',
-            periodKey: 'm_2026-12',
-            reservationId: 'res-1',
-            nowMs: 6_000,
-        });
-        expect(again.status).to.equal('no-hold');
-    });
-
-    it('aborted settle at estimate converts hold at reservedMicroUsd', async () => {
-        const db = new FakeFirestore();
-        const repo = await repoWithHold(db);
-        const result = await repo.settle({
-            uid: 'alice',
-            periodKey: 'm_2026-12',
-            reservationId: 'res-1',
-            outcome: 'aborted',
-            nowMs: 5_000,
-        });
-        expect(result.status).to.equal('settled');
-        const entry = db.raw(ledgerEntryPath('alice', 'm_2026-12', 'res-1'));
-        expect(entry?.costMicroUsd).to.equal(500);
-        expect(entry?.status).to.equal('aborted');
-        expect(entry).to.not.have.property('inputTokens');
-        expect(db.raw(summaryPath('alice', 'm_2026-12'))?.settledTokensMicroUsd).to.equal(500);
-    });
-
-    it('reserve after settle with same id throws ReservationIdReusedError and writes nothing new', async () => {
-        const db = new FakeFirestore();
-        const repo = await repoWithHold(db);
-        await repo.settle({
-            uid: 'alice',
-            periodKey: 'm_2026-12',
-            reservationId: 'res-1',
-            actualMicroUsd: 200,
-            outcome: 'completed',
-            nowMs: 5_000,
-        });
-        const docsBefore = new Map(db.docs);
-        let caught: unknown;
-        try {
-            await repo.reserve(reserveInput({ estimatedMicroUsd: 100, nowMs: 6_000 }));
-        } catch (error) {
-            caught = error;
-        }
-        expect(caught).to.be.instanceOf(ReservationIdReusedError);
-        expect((caught as ReservationIdReusedError).code).to.equal('reservation_id_reused');
-        // Transaction rollback: the failed reserve committed no writes.
-        expect(db.docs).to.deep.equal(docsBefore);
-        expect(db.raw(holdPath('alice', 'm_2026-12', 'res-1'))).to.equal(undefined);
-    });
-
-    it('reads parse stored docs back through tx.get (summary/hold/entry)', async () => {
-        const db = new FakeFirestore();
-        const repo = await repoWithHold(db);
-        await repo.settle({
-            uid: 'alice',
-            periodKey: 'm_2026-12',
-            reservationId: 'res-1',
-            actualMicroUsd: 200,
-            tokens: { inputTokens: 11, outputTokens: 7 },
-            outcome: 'completed',
-            nowMs: 5_000,
-        });
-        expect(await repo.getSummary('alice', 'm_2026-12')).to.deep.equal({
-            allowanceMicroUsd: 1_000_000,
-            settledTokensMicroUsd: 200,
-            settledComputeMicroUsd: 0,
-            reservedTokensMicroUsd: 0,
-            reservedComputeMicroUsd: 0,
-            periodStartMillis: 1_000,
-            periodEndMillis: PERIOD_END,
-            updatedAt: 5_000,
-        });
-        expect(await repo.getEntry('alice', 'm_2026-12', 'res-1')).to.deep.include({
-            kind: 'tokens',
-            costMicroUsd: 200,
-            status: 'completed',
-            reservationId: 'res-1',
-        });
-    });
-
     it('existing-but-unparseable entry still counts as settled (never settle twice)', async () => {
         const db = new FakeFirestore();
-        const repo = await repoWithHold(db);
+        const repo = repoWith(db);
+        await repo.reserve(reserveInput({ estimatedMicroUsd: 500 }));
         // Corrupt the entry doc directly, as a partial/out-of-band write could.
         db.seed(ledgerEntryPath('alice', 'm_2026-12', 'res-1'), { kind: 'bogus' });
         const result = await repo.settle({
@@ -413,7 +337,7 @@ describe('usageLedgerFirestore adapter', () => {
         expect(db.raw(summaryPath('alice', 'm_2026-12'))?.settledTokensMicroUsd).to.equal(0);
     });
 
-    it('listExpiredHolds uses collectionGroup holds, expiry filter, order and limit', async () => {
+    it('listExpiredHolds requests holds where expiresAtMillis<=now asc with limit, and ignores foreign paths', async () => {
         const db = new FakeFirestore();
         const repo = repoWith(db);
         await repo.reserve(reserveInput({ reservationId: 'res-late', nowMs: 3_000 }));
@@ -422,6 +346,15 @@ describe('usageLedgerFirestore adapter', () => {
         const expired = await repo.listExpiredHolds(70_000, 10);
         expect(expired.map((e) => e.reservationId)).to.deep.equal(['res-early', 'res-late']);
         expect(expired[0]).to.include({ uid: 'alice', periodKey: 'm_2026-12' });
+        // The adapter must request exactly this query; with a generic
+        // fake a descending/wrong-field regression changes the result
+        // above (and is pinned here directly).
+        expect(db.lastQuery).to.deep.equal({
+            collectionId: 'holds',
+            predicates: [{ field: 'expiresAtMillis', op: '<=', value: 70_000 }],
+            orderBys: [{ field: 'expiresAtMillis', direction: 'asc' }],
+            limit: 10,
+        });
         const limited = await repo.listExpiredHolds(70_000, 1);
         expect(limited.map((e) => e.reservationId)).to.deep.equal(['res-early']);
         // A hold under a different top-level shape must be ignored by path parse.
@@ -435,7 +368,56 @@ describe('usageLedgerFirestore adapter', () => {
         expect(withForeign.map((e) => e.reservationId)).to.deep.equal(['res-early', 'res-late']);
     });
 
-    it('transaction rollback: a throwing transaction commits no writes', async () => {
+    it('collection-group fake honors generic where/orderBy (descending, other field)', async () => {
+        const db = new FakeFirestore();
+        db.seed('users/alice/usage/m_2026-12/holds/a', {
+            kind: 'tokens', createdAtMillis: 100, expiresAtMillis: 900,
+        });
+        db.seed('users/alice/usage/m_2026-12/holds/b', {
+            kind: 'tokens', createdAtMillis: 500, expiresAtMillis: 300,
+        });
+        db.seed('users/alice/usage/m_2026-12/holds/c', {
+            kind: 'tokens', createdAtMillis: 900, expiresAtMillis: 600,
+        });
+        // where on createdAtMillis (not expiresAtMillis) + desc order:
+        // a fake hardcoded to expiresAtMillis asc would return b,c here.
+        const snap = await db
+            .collectionGroup('holds')
+            .where('createdAtMillis', '>=', 500)
+            .orderBy('expiresAtMillis', 'desc')
+            .limit(10)
+            .get();
+        expect(snap.docs.map((d) => d.ref.path.split('/').pop())).to.deep.equal(['c', 'b']);
+        const asc = await db
+            .collectionGroup('holds')
+            .where('expiresAtMillis', '<', 900)
+            .orderBy('expiresAtMillis', 'asc')
+            .limit(1)
+            .get();
+        expect(asc.docs.map((d) => d.ref.path.split('/').pop())).to.deep.equal(['b']);
+    });
+
+    it('transaction rollback: writes queued inside runTransaction then a throw commits nothing', async () => {
+        const db = new FakeFirestore();
+        let caught: unknown;
+        try {
+            await db.runTransaction(async (tx) => {
+                tx.set(db.doc(summaryPath('alice', 'm_2026-12')), { allowanceMicroUsd: 1 });
+                tx.set(db.doc(holdPath('alice', 'm_2026-12', 'res-1')), { kind: 'tokens' });
+                throw new Error('sabotage after queued writes');
+            });
+        } catch (error) {
+            caught = error;
+        }
+        expect(caught).to.be.instanceOf(Error);
+        expect((caught as Error).message).to.equal('sabotage after queued writes');
+        // The transaction body actually ran (and queued writes), so the
+        // discard-on-throw overlay path above is what kept docs empty.
+        expect(db.transactionsStarted).to.equal(1);
+        expect(db.docs.size).to.equal(0);
+    });
+
+    it('pre-transaction validation: over-TTL reserve throws before any transaction starts', async () => {
         const db = new FakeFirestore();
         const repo = repoWith(db);
         let caught: unknown;
@@ -444,8 +426,8 @@ describe('usageLedgerFirestore adapter', () => {
         } catch (error) {
             caught = error;
         }
-        // Validation throws before atomic(), so no docs either way.
         expect(caught).to.be.instanceOf(Error);
+        expect(db.transactionsStarted).to.equal(0);
         expect(db.docs.size).to.equal(0);
     });
 });
