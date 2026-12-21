@@ -1,36 +1,56 @@
 package com.browntowndev.enclave.core.ui.component.assignment
 
 import androidx.compose.runtime.Immutable
+import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
+import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import java.util.UUID
 
 /**
+ * Shared projection of a provider asset draft for feature-layer coordinators;
+ * [assetId] projects the stored string [id] to its typed domain id.
+ */
+interface ProviderAssetUi<ID> {
+    val id: String
+    val assetId: ID
+    val provider: ApiProviderUi
+    val baseUrl: String?
+    val credentialAlias: String
+    val useAsDefault: Boolean
+    val modelName: String?
+}
+
+/**
  * Presentation-owned assignment-selection models (ENC-524): plain
- * strings and mirror enums only \u2014 no domain types. Feature-layer
+ * strings and mirror enums only \u2014 no domain types are stored. Feature-layer
  * mappers convert domain models into these at the ViewModel boundary.
  */
 @Immutable
 data class TtsProviderAssetUi(
-    val id: String = "",
+    override val id: String = "",
     val displayName: String = "",
-    val provider: ApiProviderUi = ApiProviderUi.OPENAI,
+    override val provider: ApiProviderUi = ApiProviderUi.OPENAI,
     val voiceName: String = "",
-    val modelName: String? = null,
-    val baseUrl: String? = null,
-    val credentialAlias: String = "",
-    val useAsDefault: Boolean = false,
-)
+    override val modelName: String? = null,
+    override val baseUrl: String? = null,
+    override val credentialAlias: String = "",
+    override val useAsDefault: Boolean = false,
+) : ProviderAssetUi<TtsProviderId> {
+    override val assetId: TtsProviderId get() = TtsProviderId(id)
+}
 
 @Immutable
 data class LiveVoiceProviderAssetUi(
-    val id: String = "",
+    override val id: String = "",
     val displayName: String = "",
-    val provider: ApiProviderUi = ApiProviderUi.OPENAI,
+    override val provider: ApiProviderUi = ApiProviderUi.OPENAI,
     val voiceName: String = "",
-    val modelName: String? = null,
-    val baseUrl: String? = null,
-    val credentialAlias: String = "",
-    val useAsDefault: Boolean = false,
-)
+    override val modelName: String? = null,
+    override val baseUrl: String? = null,
+    override val credentialAlias: String = "",
+    override val useAsDefault: Boolean = false,
+) : ProviderAssetUi<LiveVoiceProviderId> {
+    override val assetId: LiveVoiceProviderId get() = LiveVoiceProviderId(id)
+}
 
 @Immutable
 data class MediaProviderAssetUi(

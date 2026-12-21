@@ -334,4 +334,56 @@ class LiveVoiceProvidersCoordinatorTest {
             assertFalse(succeeded)
             assertTrue(errorHandler.handledOperationNames.contains("settings.providers.liveVoice.save"))
         }
+
+    @Test
+    @Tag("characterization")
+    fun `saveLiveVoiceDraft maps draft fields and returns typed saved id`() =
+        runTest {
+            val google = ApiProvider.GOOGLE.toAssignmentUi()
+            val asset = LiveVoiceProviderAssetUi(
+                id = "lv-9", displayName = "D", provider = google, voiceName = "v",
+                modelName = "m", baseUrl = "https://example.invalid", credentialAlias = "alias1",
+            )
+
+            val savedId = saveLiveVoiceDraft(liveVoiceUseCases, asset, apiKey = "typed", sourceCredentialAlias = "reuse")
+
+            assertEquals(LiveVoiceProviderId("lv-1"), savedId)
+            val draft = liveVoiceUseCases.saveLiveVoiceProvider.calls.single()
+            assertEquals(LiveVoiceProviderId("lv-9"), draft.id)
+            assertEquals("D", draft.displayName)
+            assertEquals(ApiProvider.GOOGLE, draft.provider)
+            assertEquals("m", draft.modelName)
+            assertEquals("v", draft.voiceName)
+            assertEquals("https://example.invalid", draft.baseUrl)
+            assertEquals("alias1", draft.credentialAlias)
+            assertEquals("typed", draft.apiKey)
+            assertEquals("reuse", draft.sourceCredentialAlias)
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `deleteLiveVoiceProviderWithDefaultClearing clears default slot before provider delete`() =
+        runTest {
+            val providerId = LiveVoiceProviderId("live-voice-1")
+            val operationOrder = mutableListOf<String>()
+            val clearDefaultModelUseCase = FakeClearDefaultModelUseCase()
+            val deleteLiveVoiceProviderUseCase = liveVoiceUseCases.deleteLiveVoiceProvider
+            val assignmentsUseCases =
+                FakeSettingsAssignmentUseCases(
+                    getDefaultModels =
+                        FakeGetDefaultModelsUseCase().apply {
+                            flow =
+                                flowOf(listOf(DefaultModelAssignment(modelType = ModelType.LIVE_VOICE, liveVoiceProviderId = providerId)))
+                        },
+                    clearDefaultModel = clearDefaultModelUseCase,
+                )
+            clearDefaultModelUseCase.onInvoke = { operationOrder.add("clearDefault") }
+            deleteLiveVoiceProviderUseCase.onInvoke = { operationOrder.add("deleteProvider") }
+
+            deleteLiveVoiceProviderWithDefaultClearing(liveVoiceUseCases, assignmentsUseCases, providerId)
+
+            assertEquals(listOf("clearDefault", "deleteProvider"), operationOrder)
+            assertEquals(listOf(ModelType.LIVE_VOICE), clearDefaultModelUseCase.calls)
+            assertEquals(listOf(providerId), deleteLiveVoiceProviderUseCase.calls)
+        }
 }

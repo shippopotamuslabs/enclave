@@ -1,10 +1,9 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
-import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryScope
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
-import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
+import com.browntowndev.enclave.core.ui.component.assignment.ProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -24,115 +23,118 @@ internal data class ProviderAssetLabels(
     val delete: ProviderAssetLabel,
 )
 
-internal data class ProviderAssetOps<S, A>(
-    val emptyState: () -> S, val withSheetOpen: (S, Boolean) -> S,
-    val assetDraft: (S) -> A?, val selectedAsset: (S) -> A?,
-    val selectedReusableAlias: (S) -> String?,
-    val withCreatedDraft: (S, A) -> S,
-    val withFieldChanged: (S, A) -> S,
-    val withSelected: (S, A?) -> S,
-    val withDiscovering: (S, Boolean) -> S,
-    val withDiscoveryCleared: (S) -> S,
-    val withDiscovered: (S, List<DiscoveredApiModel>, ApiModelDiscoveryScope, Boolean) -> S,
+/**
+ * Only the hooks that genuinely vary between TTS and LiveVoice; state
+ * transformers live on [ProviderAssetTransientState], IDs flow typed via [ID].
+ */
+internal data class ProviderAssetOps<A, ID>(
     val newDraft: () -> A,
-    val resolveCredentialAlias: (S, A) -> String?,
     val selectedModelIdFor: (A) -> String?,
     val filterModels: (List<DiscoveredApiModel>, ApiProvider) -> List<DiscoveredApiModel>,
-    val assetId: (A) -> String, val assetProvider: (A) -> ApiProviderUi,
-    val assetBaseUrl: (A) -> String?, val assetCredentialAlias: (A) -> String,
-    val assetUseAsDefault: (A) -> Boolean,
-    val setDefaultForId: suspend (SettingsAssignmentUseCases, String) -> Unit,
+    val setDefaultForId: suspend (SettingsAssignmentUseCases, ID) -> Unit,
     val clearDefault: suspend (SettingsAssignmentUseCases) -> Unit,
-    val saveDraft: suspend (A, String, String?) -> String,
-    val deleteById: suspend (SettingsAssignmentUseCases?, String) -> Unit,
+    val saveDraft: suspend (A, String, String?) -> ID,
+    val deleteById: suspend (SettingsAssignmentUseCases, ID) -> Unit,
+    val deleteOnly: suspend (ID) -> Unit,
     val labels: ProviderAssetLabels,
 )
 
 /** Shared provider-asset lifecycle (ENC-793 slices 9-10); pinned by the TTS and LiveVoice coordinator tests. */
-internal class ProviderAssetCoordinatorSupport<S, A>(
+internal class ProviderAssetCoordinatorSupport<A, ID>(
     private val apiProviderUseCases: SettingsApiProviderUseCases,
     private val errorHandler: ViewModelErrorHandler,
-    private val ops: ProviderAssetOps<S, A>,
-) {
+    private val ops: ProviderAssetOps<A, ID>,
+) where A : ProviderAssetUi<ID> {
     private fun handler(label: ProviderAssetLabel) =
         errorHandler.coroutineExceptionHandler(label.operation, label.devMessage, label.userMessage, FailureClassification.EXPECTED)
-    fun showSheet(state: MutableStateFlow<S>, show: Boolean) = state.update { ops.withSheetOpen(it, show) }
-    fun fetchModels(scope: CoroutineScope, state: MutableStateFlow<S>, currentApiKey: MutableStateFlow<String>) {
-        val draft = ops.assetDraft(state.value) ?: ops.selectedAsset(state.value) ?: return
-        val credentialAlias = ops.resolveCredentialAlias(state.value, draft)
+    fun showSheet(state: MutableStateFlow<ProviderAssetTransientState<A>>, show: Boolean) =
+        state.update { it.withSheetOpen(show) }
+    fun fetchModels(
+        scope: CoroutineScope,
+        state: MutableStateFlow<ProviderAssetTransientState<A>>,
+        currentApiKey: MutableStateFlow<String>,
+    ) {
+        val draft = state.value.assetDraft ?: state.value.selectedAsset ?: return
+        val credentialAlias = state.value.resolveCredentialAlias(draft)
         if (currentApiKey.value.isBlank() && credentialAlias == null) return
-        state.update { ops.withDiscovering(it, true) }
+        state.update { it.withDiscovering(true) }
         scope.launch(handler(ops.labels.fetch)) {
             try {
-                val provider = ops.assetProvider(draft).toDomain()
+                val provider = draft.provider.toDomain()
                 val result =
                     apiProviderUseCases.discoverApiModels(
                         ApiModelDiscoveryRequest(
                             provider,
                             currentApiKey.value,
                             credentialAlias,
-                            ops.assetBaseUrl(draft),
+                            draft.baseUrl,
                             ops.selectedModelIdFor(draft),
                         ),
                     )
                 val models = ops.filterModels(result.models, provider)
-                state.update { ops.withDiscovered(it, models, result.scope, result.isTruncated) }
+                state.update { it.withDiscovered(models, result.scope, result.isTruncated) }
             } finally {
-                state.update { ops.withDiscovering(it, false) }
+                state.update { it.withDiscovering(false) }
             }
         }
     }
-    fun startCreate(state: MutableStateFlow<S>) = state.update { ops.withCreatedDraft(it, ops.newDraft()) }
+    fun startCreate(state: MutableStateFlow<ProviderAssetTransientState<A>>) = state.update { it.withCreatedDraft(ops.newDraft()) }
     fun fieldChange(
         scope: CoroutineScope,
-        state: MutableStateFlow<S>,
+        state: MutableStateFlow<ProviderAssetTransientState<A>>,
         currentApiKey: MutableStateFlow<String>,
         assignmentsUseCases: SettingsAssignmentUseCases,
         asset: A,
     ) {
-        val previousDraft = ops.assetDraft(state.value) ?: ops.selectedAsset(state.value)
+        val previousDraft = state.value.assetDraft ?: state.value.selectedAsset
         val discoveryScopeChanged =
-            previousDraft?.let { ops.assetProvider(it) } != ops.assetProvider(asset) ||
-                previousDraft?.let { ops.assetBaseUrl(it) } != ops.assetBaseUrl(asset) ||
-                previousDraft?.let { ops.assetCredentialAlias(it) } != ops.assetCredentialAlias(asset)
-        state.update { ops.withFieldChanged(it, asset) }
-        if (ops.assetId(asset).isNotBlank()) {
+            previousDraft?.provider != asset.provider ||
+                previousDraft?.baseUrl != asset.baseUrl ||
+                previousDraft?.credentialAlias != asset.credentialAlias
+        state.update { it.withFieldChanged(asset) }
+        if (asset.id.isNotBlank()) {
             scope.launch(handler(ops.labels.defaultUpdate)) {
-                if (ops.assetUseAsDefault(asset)) {
-                    ops.setDefaultForId(assignmentsUseCases, ops.assetId(asset))
-                } else if (previousDraft?.let { ops.assetUseAsDefault(it) } == true) {
+                if (asset.useAsDefault) {
+                    ops.setDefaultForId(assignmentsUseCases, asset.assetId)
+                } else if (previousDraft?.useAsDefault == true) {
                     ops.clearDefault(assignmentsUseCases)
                 }
             }
         }
         if (discoveryScopeChanged) {
-            state.update { ops.withDiscoveryCleared(it) }
+            state.update { it.withDiscoveryCleared() }
             fetchModels(scope, state, currentApiKey)
         }
     }
-    fun select(scope: CoroutineScope, state: MutableStateFlow<S>, currentApiKey: MutableStateFlow<String>, asset: A?) {
-        state.update { ops.withSelected(it, asset) }
+    fun select(
+        scope: CoroutineScope,
+        state: MutableStateFlow<ProviderAssetTransientState<A>>,
+        currentApiKey: MutableStateFlow<String>,
+        asset: A?,
+    ) {
+        state.update { it.withSelected(asset) }
         currentApiKey.value = ""
         if (asset != null) fetchModels(scope, state, currentApiKey)
     }
     fun save(
         scope: CoroutineScope,
-        state: MutableStateFlow<S>,
+        state: MutableStateFlow<ProviderAssetTransientState<A>>,
         currentApiKey: MutableStateFlow<String>,
         assignmentsUseCases: SettingsAssignmentUseCases,
         onSuccess: () -> Unit,
     ) {
-        val draft = ops.assetDraft(state.value) ?: return
-        val sourceCredentialAlias = if (currentApiKey.value.isBlank()) ops.selectedReusableAlias(state.value) else null
+        val draft = state.value.assetDraft ?: return
+        val sourceCredentialAlias = if (currentApiKey.value.isBlank()) state.value.selectedReusableApiCredentialAlias else null
         scope.launch(handler(ops.labels.save)) {
             val savedId = ops.saveDraft(draft, currentApiKey.value, sourceCredentialAlias)
-            if (ops.assetUseAsDefault(draft)) ops.setDefaultForId(assignmentsUseCases, savedId)
+            if (draft.useAsDefault) ops.setDefaultForId(assignmentsUseCases, savedId)
             currentApiKey.value = ""
-            state.update { ops.emptyState() }
+            state.update { it.resetToEmpty() }
             onSuccess()
         }
     }
-    fun delete(scope: CoroutineScope, idValue: String, assignmentsUseCases: SettingsAssignmentUseCases? = null) {
-        scope.launch(handler(ops.labels.delete)) { ops.deleteById(assignmentsUseCases, idValue) }
-    }
+    fun delete(scope: CoroutineScope, id: ID, assignmentsUseCases: SettingsAssignmentUseCases) =
+        scope.launch(handler(ops.labels.delete)) { ops.deleteById(assignmentsUseCases, id) }
+    fun delete(scope: CoroutineScope, id: ID) =
+        scope.launch(handler(ops.labels.delete)) { ops.deleteOnly(id) }
 }
