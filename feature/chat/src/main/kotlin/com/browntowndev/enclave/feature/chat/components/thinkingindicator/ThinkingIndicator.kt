@@ -1,27 +1,18 @@
 package com.browntowndev.enclave.feature.chat.components.thinkingindicator
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
+import com.browntowndev.enclave.feature.chat.components.ChatStatusChevron
 import com.browntowndev.enclave.feature.chat.components.ChatStatusLabel
 import com.browntowndev.enclave.feature.chat.components.ChatStatusRow
 import com.browntowndev.enclave.feature.chat.components.ToolCallBannerContent
@@ -34,11 +25,6 @@ fun ThinkingIndicator(
     onToggleDetails: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val rotation by animateFloatAsState(
-        targetValue = if (isExpanded) 90f else 0f,
-        animationSpec = tween(durationMillis = 200),
-        label = "chevronRotation",
-    )
     val rowInteractionModifier =
         if (toolCallBanner == null) {
             Modifier.clickable { onToggleDetails() }
@@ -59,7 +45,7 @@ fun ThinkingIndicator(
                 } else {
                     ThinkingIndicatorLabel(
                         elapsedSeconds = elapsedSeconds,
-                        rotation = rotation,
+                        isExpanded = isExpanded,
                     )
                 }
             }
@@ -69,7 +55,7 @@ fun ThinkingIndicator(
 @Composable
 private fun ThinkingIndicatorLabel(
     elapsedSeconds: Int,
-    rotation: Float,
+    isExpanded: Boolean,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -85,14 +71,9 @@ private fun ThinkingIndicatorLabel(
         ChatStatusLabel(text = thinkingText)
 
         Spacer(Modifier.width(6.dp))
-        Icon(
-            imageVector = Icons.Default.ChevronRight,
+        ChatStatusChevron(
+            isExpanded = isExpanded,
             contentDescription = "Expand thinking details",
-            tint = EnclaveThemeAccessor.colors.textMuted,
-            modifier =
-                Modifier
-                    .size(24.dp)
-                    .rotate(rotation),
         )
     }
 }

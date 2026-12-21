@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.chat.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -8,9 +10,14 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.ShimmerText
@@ -70,5 +77,32 @@ fun ChatStatusLabel(
         highlightColor = grayColor.copy(alpha = 0.3f),
         style = EnclaveThemeAccessor.spec.typography.chatIndicator,
         modifier = modifier,
+    )
+}
+
+/**
+ * The status rows' expand/collapse chevron (ENC-793): a ChevronRight
+ * that rotates 90 degrees when expanded, as ThinkingIndicator and
+ * ThoughtForHeader each hand-rolled with the same animation spec.
+ */
+@Composable
+fun ChatStatusChevron(
+    isExpanded: Boolean,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+) {
+    val rotation by animateFloatAsState(
+        targetValue = if (isExpanded) 90f else 0f,
+        animationSpec = tween(durationMillis = 200),
+        label = "chevronRotation",
+    )
+    Icon(
+        imageVector = Icons.Default.ChevronRight,
+        contentDescription = contentDescription,
+        tint = EnclaveThemeAccessor.colors.textMuted,
+        modifier =
+            modifier
+                .size(24.dp)
+                .rotate(rotation),
     )
 }
