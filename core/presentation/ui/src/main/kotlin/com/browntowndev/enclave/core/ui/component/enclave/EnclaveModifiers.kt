@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -187,11 +188,16 @@ private class EnclaveHardShadowNode(
 
     private fun ContentDrawScope.obtainPath(): Path {
         val cached = cachedPath
-        if (cached != null && shape == cachedShape && size == cachedSize && layoutDirection == cachedLayoutDirection) {
+        val shapeMatches = shape == cachedShape
+        val sizeMatches = size == cachedSize
+        val layoutDirectionMatches = layoutDirection == cachedLayoutDirection
+        val isCacheValid = shapeMatches && sizeMatches && layoutDirectionMatches
+        if (cached != null && isCacheValid) {
             return cached
         }
         observeReads { tmpOutline = shape.createOutline(size, layoutDirection, this) }
-        val path = Path().apply { addOutline(tmpOutline!!) }
+        val outline = requireNotNull(tmpOutline) { "createOutline must produce an outline" }
+        val path = Path().apply { addOutline(outline) }
         tmpOutline = null
         cachedPath = path
         cachedShape = shape
@@ -582,10 +588,10 @@ private class EnclaveSurfaceNode(
 
     private fun ContentDrawScope.obtainOutline(resolvedShape: Shape): Outline {
         if (size == lastSize && layoutDirection == lastLayoutDirection && lastShape == resolvedShape) {
-            return lastOutline!!
+            return requireNotNull(lastOutline) { "Cached outline missing" }
         }
         observeReads { tmpOutline = resolvedShape.createOutline(size, layoutDirection, this) }
-        val outline = tmpOutline!!
+        val outline = requireNotNull(tmpOutline) { "createOutline must produce an outline" }
         tmpOutline = null
         lastOutline = outline
         lastSize = size
@@ -742,11 +748,11 @@ private class EnclaveSurfaceNode(
             lastRoundedStrokeWidth = stroke
             roundedBorderPath = path
         }
-        drawPath(roundedBorderPath!!, color)
+        drawPath(requireNotNull(roundedBorderPath) { "Rounded border path missing" }, color)
     }
 
     private fun ContentDrawScope.drawGenericBorder(outline: Outline.Generic, widthPx: Float, color: Color) {
-        val pathBounds = outline.path.bounds
+        val pathBounds = outline.path.getBounds()
         if (pathBounds.isEmpty) return
         val stroke = strokeWidthPx(widthPx, pathBounds)
         if (fillArea(stroke, pathBounds)) {
@@ -755,7 +761,7 @@ private class EnclaveSurfaceNode(
         }
         val maskPath =
             if (genericMaskOutline === outline) {
-                genericMaskPath!!
+                requireNotNull(genericMaskPath) { "Generic mask path missing" }
             } else {
                 Path().apply {
                     addRect(pathBounds)
