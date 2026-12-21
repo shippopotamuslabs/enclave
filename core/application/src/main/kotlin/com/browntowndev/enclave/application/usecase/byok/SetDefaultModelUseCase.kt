@@ -4,13 +4,10 @@ import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalog
 import com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase
 import com.browntowndev.enclave.application.usecase.media.LocalStableDiffusionTargetResolver
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
-import com.browntowndev.enclave.domain.model.config.resolveDefaultModelTarget
-import com.browntowndev.enclave.domain.model.config.TtsProviderId
+import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.download.resolveCatalogPackId
 import com.browntowndev.enclave.domain.model.download.resolveOptionalPackId
@@ -33,22 +30,6 @@ import kotlinx.coroutines.CancellationException
 import java.io.File
 import javax.inject.Inject
 
-private val CHAT_SLOT_TYPES = setOf(ModelType.MAIN, ModelType.THINKING)
-
-/**
- * Chat slots a Provided catalog model may fill (ENC-1154): the General Chat
- * and Crew Mode slots the settings picker offers local/API chat models for.
- * Vision, TTS, Live Voice, and media slots stay out of scope.
- */
-private val PROVIDED_CHAT_SLOT_TYPES =
-    setOf(
-        ModelType.FAST,
-        ModelType.THINKING,
-        ModelType.MAIN,
-        ModelType.DRAFT_ONE,
-        ModelType.DRAFT_TWO,
-        ModelType.FINAL_SYNTHESIS,
-    )
 
 /**
  * Typed outcome of [SetDefaultModelUseCase]. Expected rejections are values,
@@ -111,14 +92,18 @@ fun SetDefaultModelOutcome.failureOrNull(): Throwable? =
     }
 
 interface SetDefaultModelUseCase {
+    /**
+     * Assigns the sealed [target] to the [modelType] slot (ENC-1154 F3).
+     *
+     * The exactly-one-target invariant is carried by [DefaultModelTarget]
+     * itself, so callers cannot pass a nullable-id bag. Per-slot validation
+     * dispatches on the target variant in the implementation; expected
+     * rejections are values ([SetDefaultModelOutcome.InvalidAssignment] and
+     * siblings), never thrown exceptions.
+     */
     open suspend operator fun invoke(
         modelType: ModelType,
-        localConfigId: LocalModelConfigurationId?,
-        apiConfigId: ApiModelConfigurationId?,
-        ttsProviderId: TtsProviderId? = null,
-        mediaProviderId: MediaProviderId? = null,
-        liveVoiceProviderId: LiveVoiceProviderId? = null,
-        providedModelId: String? = null,
+        target: DefaultModelTarget,
     ): SetDefaultModelOutcome
 }
 
@@ -144,88 +129,43 @@ class SetDefaultModelUseCaseImpl
 
         override suspend fun invoke(
             modelType: ModelType,
-            localConfigId: LocalModelConfigurationId?,
-            apiConfigId: ApiModelConfigurationId?,
-            ttsProviderId: TtsProviderId?,
-            mediaProviderId: MediaProviderId?,
-            liveVoiceProviderId: LiveVoiceProviderId?,
-            providedModelId: String?,
+            target: DefaultModelTarget,
         ): SetDefaultModelOutcome {
-            val providedRejection = providedAssignmentRejection(modelType, providedModelId)
-            if (providedRejection != null) return providedRejection
-            if (providedModelId != null &&
-                listOfNotNull(localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId).isNotEmpty()
-            ) {
-                return SetDefaultModelOutcome.InvalidAssignment(
-                    "Provided model cannot be assigned beside another model.",
-                )
-            }
             val rejection =
-                when {
-                    modelType in CHAT_SLOT_TYPES && apiConfigId != null ->
-                        chatSlotOutcome(apiConfigId)
-                    modelType == ModelType.VISION ->
-                        visionSlotOutcome(localConfigId, apiConfigId)
-                    modelType == ModelType.TTS ->
-                        ttsSlotOutcome(localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId)
-                    modelType == ModelType.LIVE_VOICE ->
-                        liveVoiceSlotOutcome(localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId)
-                    modelType == ModelType.IMAGE_GENERATION ->
-                        imageSlotOutcome(
-                            slotLabel = "Image generation",
-                            localConfigId = localConfigId,
-                            apiConfigId = apiConfigId,
-                            ttsProviderId = ttsProviderId,
-                            mediaProviderId = mediaProviderId,
-                            requireImg2ImgEncoder = false,
-                        )
-                    modelType == ModelType.IMAGE_EDIT ->
-                        imageSlotOutcome(
-                            slotLabel = "Image edit",
-                            localConfigId = localConfigId,
-                            apiConfigId = apiConfigId,
-                            ttsProviderId = ttsProviderId,
-                            mediaProviderId = mediaProviderId,
-                            requireImg2ImgEncoder = true,
-                        )
-                    modelType == ModelType.VIDEO_GENERATION ||
-                        modelType == ModelType.MUSIC_GENERATION ->
-                        mediaSlotOutcome(localConfigId, apiConfigId, ttsProviderId, mediaProviderId)
-                    else -> SetDefaultModelOutcome.Success
-                }
+                when (target) {
+                    is DefaultModelTarget.Provided -> providedAssignmentRejection(modelType, target.catalogId)
+                    is DefaultModelTarget.Api -> apiTargetOutcome(modelType, target.configId)
+                    is DefaultModelTarget.Local -> localTargetOutcome(modelType, target.configId)
+                    is DefaultModelTarget.Tts -> ttsTargetOutcome(modelType)
+                    is DefaultModelTarget.Media -> mediaTargetOutcome(modelType)
+                    is DefaultModelTarget.LiveVoice -> liveVoiceTargetOutcome(modelType)
+                } ?: SetDefaultModelOutcome.Success
             if (rejection != SetDefaultModelOutcome.Success) {
-                if (rejection is SetDefaultModelOutcome.PackNotComplete && localConfigId != null) {
-                    clearDeclinedPackDecision(localConfigId)
+                if (rejection is SetDefaultModelOutcome.PackNotComplete && target is DefaultModelTarget.Local) {
+                    clearDeclinedPackDecision(target.configId)
                 }
                 return rejection
             }
 
-            // Slot validation above has already rejected invalid shapes; the
-            // sealed target is resolved once, here at the port boundary.
-            defaultModelRepository.setDefault(
-                modelType,
-                target =
-                    resolveDefaultModelTarget(
-                        localConfigId = localConfigId,
-                        apiConfigId = apiConfigId,
-                        ttsProviderId = ttsProviderId,
-                        mediaProviderId = mediaProviderId,
-                        liveVoiceProviderId = liveVoiceProviderId,
-                        providedModelId = providedModelId,
-                    ),
-            )
-            if (localConfigId != null) {
-                recordChosenPackDecision(localConfigId)
+            defaultModelRepository.setDefault(modelType, target = target)
+            if (target is DefaultModelTarget.Local) {
+                recordChosenPackDecision(target.configId)
             }
             return SetDefaultModelOutcome.Success
         }
 
+        /**
+         * Catalog membership is validated here in the use case, not in
+         * [DefaultModelTarget.Provided]'s init: the domain target only owns
+         * the non-blank shape invariant, while membership is a catalog rule.
+         * Validating at construction would also break deriving targets from
+         * stored assignments whose catalog entry has since been removed.
+         */
         private fun providedAssignmentRejection(
             modelType: ModelType,
-            providedModelId: String?,
+            providedModelId: String,
         ): SetDefaultModelOutcome.InvalidAssignment? {
-            if (providedModelId == null) return null
-            if (modelType !in PROVIDED_CHAT_SLOT_TYPES) {
+            if (!modelType.isProvidedEligible) {
                 return SetDefaultModelOutcome.InvalidAssignment(
                     "Provided models can only be assigned to chat slots.",
                 )
@@ -237,6 +177,108 @@ class SetDefaultModelUseCaseImpl
             }
             return null
         }
+
+        private suspend fun apiTargetOutcome(
+            modelType: ModelType,
+            apiConfigId: ApiModelConfigurationId,
+        ): SetDefaultModelOutcome =
+            when (modelType) {
+                // Mirrors the pre-sealed CHAT_SLOT_TYPES = {MAIN, THINKING} rule.
+                ModelType.MAIN, ModelType.THINKING -> chatSlotOutcome(apiConfigId)
+                ModelType.VISION -> visionApiConfigOutcome(apiConfigId)
+                ModelType.TTS -> SetDefaultModelOutcome.InvalidAssignment("TTS slot is TTS-only.")
+                ModelType.LIVE_VOICE ->
+                    SetDefaultModelOutcome.InvalidAssignment("Live Voice slot is LIVE_VOICE-only.")
+                ModelType.IMAGE_GENERATION ->
+                    SetDefaultModelOutcome.InvalidAssignment(
+                        "Image generation slot accepts a local model or a media provider.",
+                    )
+                ModelType.IMAGE_EDIT ->
+                    SetDefaultModelOutcome.InvalidAssignment(
+                        "Image edit slot accepts a local model or a media provider.",
+                    )
+                ModelType.VIDEO_GENERATION, ModelType.MUSIC_GENERATION ->
+                    SetDefaultModelOutcome.InvalidAssignment("Media generation slots are Media-only.")
+                else -> SetDefaultModelOutcome.Success
+            }
+
+        private suspend fun localTargetOutcome(
+            modelType: ModelType,
+            localConfigId: LocalModelConfigurationId,
+        ): SetDefaultModelOutcome =
+            when (modelType) {
+                ModelType.VISION -> SetDefaultModelOutcome.InvalidAssignment("Vision slot is API-only.")
+                ModelType.TTS -> SetDefaultModelOutcome.InvalidAssignment("TTS slot is TTS-only.")
+                ModelType.LIVE_VOICE ->
+                    SetDefaultModelOutcome.InvalidAssignment("Live Voice slot is LIVE_VOICE-only.")
+                ModelType.IMAGE_GENERATION ->
+                    localImageAssignmentOutcome(
+                        slotLabel = "Image generation",
+                        localConfigId = localConfigId,
+                        requireImg2ImgEncoder = false,
+                    )
+                ModelType.IMAGE_EDIT ->
+                    localImageAssignmentOutcome(
+                        slotLabel = "Image edit",
+                        localConfigId = localConfigId,
+                        requireImg2ImgEncoder = true,
+                    )
+                ModelType.VIDEO_GENERATION, ModelType.MUSIC_GENERATION ->
+                    SetDefaultModelOutcome.InvalidAssignment("Media generation slots are Media-only.")
+                else -> SetDefaultModelOutcome.Success
+            }
+
+        private fun ttsTargetOutcome(modelType: ModelType): SetDefaultModelOutcome =
+            when (modelType) {
+                ModelType.TTS -> SetDefaultModelOutcome.Success
+                ModelType.LIVE_VOICE ->
+                    SetDefaultModelOutcome.InvalidAssignment("Live Voice slot is LIVE_VOICE-only.")
+                ModelType.IMAGE_GENERATION ->
+                    SetDefaultModelOutcome.InvalidAssignment(
+                        "Image generation slot accepts a local model or a media provider.",
+                    )
+                ModelType.IMAGE_EDIT ->
+                    SetDefaultModelOutcome.InvalidAssignment(
+                        "Image edit slot accepts a local model or a media provider.",
+                    )
+                ModelType.VIDEO_GENERATION, ModelType.MUSIC_GENERATION ->
+                    SetDefaultModelOutcome.InvalidAssignment("Media generation slots are Media-only.")
+                ModelType.VISION ->
+                    SetDefaultModelOutcome.InvalidAssignment("Vision slot requires an API model assignment.")
+                else -> SetDefaultModelOutcome.Success
+            }
+
+        private fun mediaTargetOutcome(modelType: ModelType): SetDefaultModelOutcome =
+            when (modelType) {
+                ModelType.TTS -> SetDefaultModelOutcome.InvalidAssignment("TTS slot is TTS-only.")
+                ModelType.LIVE_VOICE ->
+                    SetDefaultModelOutcome.InvalidAssignment("Live Voice slot is LIVE_VOICE-only.")
+                ModelType.VIDEO_GENERATION, ModelType.MUSIC_GENERATION,
+                ModelType.IMAGE_GENERATION, ModelType.IMAGE_EDIT,
+                    -> SetDefaultModelOutcome.Success
+                ModelType.VISION ->
+                    SetDefaultModelOutcome.InvalidAssignment("Vision slot requires an API model assignment.")
+                else -> SetDefaultModelOutcome.Success
+            }
+
+        private fun liveVoiceTargetOutcome(modelType: ModelType): SetDefaultModelOutcome =
+            when (modelType) {
+                ModelType.LIVE_VOICE -> SetDefaultModelOutcome.Success
+                ModelType.TTS -> SetDefaultModelOutcome.InvalidAssignment("TTS slot is TTS-only.")
+                ModelType.IMAGE_GENERATION ->
+                    SetDefaultModelOutcome.InvalidAssignment(
+                        "Image generation slot accepts a local model or a media provider.",
+                    )
+                ModelType.IMAGE_EDIT ->
+                    SetDefaultModelOutcome.InvalidAssignment(
+                        "Image edit slot accepts a local model or a media provider.",
+                    )
+                ModelType.VIDEO_GENERATION, ModelType.MUSIC_GENERATION ->
+                    SetDefaultModelOutcome.InvalidAssignment("Media generation slots are Media-only.")
+                ModelType.VISION ->
+                    SetDefaultModelOutcome.InvalidAssignment("Vision slot requires an API model assignment.")
+                else -> SetDefaultModelOutcome.Success
+            }
 
         private suspend fun recordChosenPackDecision(localConfigId: LocalModelConfigurationId) {
             val packId = resolveOptionalPackIdForConfig(localConfigId) ?: return
@@ -278,18 +320,6 @@ class SetDefaultModelUseCaseImpl
             }
         }
 
-        private suspend fun visionSlotOutcome(
-            localConfigId: LocalModelConfigurationId?,
-            apiConfigId: ApiModelConfigurationId?,
-        ): SetDefaultModelOutcome =
-            when {
-                localConfigId != null ->
-                    SetDefaultModelOutcome.InvalidAssignment("Vision slot is API-only.")
-                apiConfigId == null ->
-                    SetDefaultModelOutcome.InvalidAssignment("Vision slot requires an API model assignment.")
-                else -> visionApiConfigOutcome(apiConfigId)
-            }
-
         private suspend fun visionApiConfigOutcome(apiConfigId: ApiModelConfigurationId): SetDefaultModelOutcome {
             val config =
                 apiModelRepository.getConfigurationById(apiConfigId)
@@ -308,83 +338,6 @@ class SetDefaultModelUseCaseImpl
                     SetDefaultModelOutcome.UnsupportedProvider("Vision slot requires a multimodal API model.")
                 else -> SetDefaultModelOutcome.Success
             }
-        }
-
-        private fun ttsSlotOutcome(
-            localConfigId: LocalModelConfigurationId?,
-            apiConfigId: ApiModelConfigurationId?,
-            ttsProviderId: TtsProviderId?,
-            mediaProviderId: MediaProviderId?,
-            liveVoiceProviderId: LiveVoiceProviderId?,
-        ): SetDefaultModelOutcome =
-            when {
-                localConfigId != null || apiConfigId != null || mediaProviderId != null || liveVoiceProviderId != null ->
-                    SetDefaultModelOutcome.InvalidAssignment("TTS slot is TTS-only.")
-                ttsProviderId == null ->
-                    SetDefaultModelOutcome.InvalidAssignment("TTS slot requires a TTS provider assignment.")
-                else -> SetDefaultModelOutcome.Success
-            }
-
-        private fun liveVoiceSlotOutcome(
-            localConfigId: LocalModelConfigurationId?,
-            apiConfigId: ApiModelConfigurationId?,
-            ttsProviderId: TtsProviderId?,
-            mediaProviderId: MediaProviderId?,
-            liveVoiceProviderId: LiveVoiceProviderId?,
-        ): SetDefaultModelOutcome =
-            when {
-                localConfigId != null || apiConfigId != null || ttsProviderId != null || mediaProviderId != null ->
-                    SetDefaultModelOutcome.InvalidAssignment("Live Voice slot is LIVE_VOICE-only.")
-                liveVoiceProviderId == null ->
-                    SetDefaultModelOutcome.InvalidAssignment("Live Voice slot requires a Live Voice provider assignment.")
-                else -> SetDefaultModelOutcome.Success
-            }
-
-        private fun mediaSlotOutcome(
-            localConfigId: LocalModelConfigurationId?,
-            apiConfigId: ApiModelConfigurationId?,
-            ttsProviderId: TtsProviderId?,
-            mediaProviderId: MediaProviderId?,
-        ): SetDefaultModelOutcome =
-            when {
-                localConfigId != null || apiConfigId != null || ttsProviderId != null ->
-                    SetDefaultModelOutcome.InvalidAssignment("Media generation slots are Media-only.")
-                mediaProviderId == null ->
-                    SetDefaultModelOutcome.InvalidAssignment("Media generation slot requires a media provider assignment.")
-                else -> SetDefaultModelOutcome.Success
-            }
-
-        private suspend fun imageSlotOutcome(
-            slotLabel: String,
-            localConfigId: LocalModelConfigurationId?,
-            apiConfigId: ApiModelConfigurationId?,
-            ttsProviderId: TtsProviderId?,
-            mediaProviderId: MediaProviderId?,
-            requireImg2ImgEncoder: Boolean,
-        ): SetDefaultModelOutcome {
-            val shapeRejection =
-                when {
-                    apiConfigId != null || ttsProviderId != null ->
-                        SetDefaultModelOutcome.InvalidAssignment(
-                            "$slotLabel slot accepts a local model or a media provider.",
-                        )
-                    localConfigId == null && mediaProviderId == null ->
-                        SetDefaultModelOutcome.InvalidAssignment(
-                            "$slotLabel slot requires a local model or a media provider assignment.",
-                        )
-                    localConfigId != null && mediaProviderId != null ->
-                        SetDefaultModelOutcome.InvalidAssignment(
-                            "$slotLabel slot cannot assign both a local model and a media provider.",
-                        )
-                    else -> null
-                }
-            if (shapeRejection != null) return shapeRejection
-            if (localConfigId == null) return SetDefaultModelOutcome.Success
-            return localImageAssignmentOutcome(
-                slotLabel = slotLabel,
-                localConfigId = localConfigId,
-                requireImg2ImgEncoder = requireImg2ImgEncoder,
-            )
         }
 
         private suspend fun localImageAssignmentOutcome(

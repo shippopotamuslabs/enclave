@@ -13,6 +13,8 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
+import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -79,10 +81,7 @@ open class AutoAssignLocalModelsUseCase
                     // A rejected candidate leaves the slot as-is; later slots still run.
                     setDefaultModelUseCase(
                         modelType = modelType,
-                        localConfigId = candidate.localConfigId,
-                        apiConfigId = candidate.apiConfigId,
-                        ttsProviderId = candidate.ttsProviderId,
-                        mediaProviderId = candidate.mediaProviderId,
+                        target = candidate,
                     )
                 }
         }
@@ -106,6 +105,17 @@ open class AutoAssignLocalModelsUseCase
                 } ?: false
             val ttsExists = assignment.ttsProviderId?.let { id -> ttsProviders.any { it.id == id } } ?: false
             val mediaExists = assignment.mediaProviderId?.let { id -> mediaProviders.any { it.id == id } } ?: false
+            // No live-voice provider list is fetched here, so an existing
+            // live-voice assignment cannot be proven dangling; leave it untouched.
+            val liveVoiceExists = assignment.liveVoiceProviderId != null
+            // A valid Provided assignment (source=PROVIDED, catalog membership,
+            // Provided-eligible chat slot) is still-valid and stays untouched (F1);
+            // without this it was always invalid and got overwritten by the
+            // first local/API candidate.
+            val providedExists =
+                assignment.source == com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED &&
+                    assignment.modelType.isProvidedEligible &&
+                    ProvidedModelCatalog.findByModelId(assignment.providedModelId) != null
             val localImageGenerationDisabled =
                 assignment.modelType == ModelType.IMAGE_GENERATION &&
                     assignment.localConfigId != null &&
@@ -113,7 +123,7 @@ open class AutoAssignLocalModelsUseCase
             if (localImageGenerationDisabled) {
                 return false
             }
-            return localExists || apiExists || ttsExists || mediaExists
+            return localExists || apiExists || ttsExists || mediaExists || liveVoiceExists || providedExists
         }
 
         private fun pickCandidate(
@@ -123,27 +133,27 @@ open class AutoAssignLocalModelsUseCase
             ttsProviders: List<TtsProviderAsset>,
             mediaProviders: List<MediaProviderAsset>,
             capabilities: com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities,
-        ): Candidate? =
+         ): DefaultModelTarget? =
             when (modelType) {
-                ModelType.VISION -> firstMultimodalApi(apiAssets)?.let { Candidate(apiConfigId = it) }
-                ModelType.TTS -> ttsProviders.firstOrNull()?.id?.let { Candidate(ttsProviderId = it) }
+                ModelType.VISION -> firstMultimodalApi(apiAssets)?.let { DefaultModelTarget.Api(it) }
+                ModelType.TTS -> ttsProviders.firstOrNull()?.id?.let { DefaultModelTarget.Tts(it) }
                 ModelType.IMAGE_GENERATION ->
-                    firstLocalImageGenerationConfig(localAssets, capabilities)?.let { Candidate(localConfigId = it) }
+                    firstLocalImageGenerationConfig(localAssets, capabilities)?.let { DefaultModelTarget.Local(it) }
                         ?: mediaProviders.firstOrNull { it.capability == MediaCapability.IMAGE }?.id?.let {
-                            Candidate(mediaProviderId = it)
+                            DefaultModelTarget.Media(it)
                         }
                 ModelType.IMAGE_EDIT ->
-                    firstLocalImageEditConfig(localAssets, capabilities)?.let { Candidate(localConfigId = it) }
+                    firstLocalImageEditConfig(localAssets, capabilities)?.let { DefaultModelTarget.Local(it) }
                         ?: mediaProviders.firstOrNull { it.capability == MediaCapability.IMAGE }?.id?.let {
-                            Candidate(mediaProviderId = it)
+                            DefaultModelTarget.Media(it)
                         }
                 ModelType.VIDEO_GENERATION, ModelType.IMAGE_TO_VIDEO ->
                     mediaProviders.firstOrNull { it.capability == MediaCapability.VIDEO }?.id?.let {
-                        Candidate(mediaProviderId = it)
+                        DefaultModelTarget.Media(it)
                     }
                 ModelType.MUSIC_GENERATION ->
                     mediaProviders.firstOrNull { it.capability == MediaCapability.MUSIC }?.id?.let {
-                        Candidate(mediaProviderId = it)
+                        DefaultModelTarget.Media(it)
                     }
                 ModelType.UNASSIGNED -> null
                 else -> firstTextCandidate(localAssets, apiAssets)
@@ -152,21 +162,21 @@ open class AutoAssignLocalModelsUseCase
         private fun firstTextCandidate(
             localAssets: List<LocalModelAsset>,
             apiAssets: List<ApiModelAsset>,
-        ): Candidate? {
+        ): DefaultModelTarget? {
             val localId =
                 localAssets
                     .firstOrNull()
                     ?.configurations
                     ?.firstOrNull()
                     ?.id
-            if (localId != null) return Candidate(localConfigId = localId)
+            if (localId != null) return DefaultModelTarget.Local(localId)
             val apiId =
                 apiAssets
                     .asSequence()
                     .flatMap { it.configurations.asSequence() }
                     .firstOrNull()
                     ?.id
-            return apiId?.let { Candidate(apiConfigId = it) }
+            return apiId?.let { DefaultModelTarget.Api(it) }
         }
 
         private fun firstLocalImageGenerationConfig(
@@ -250,10 +260,4 @@ open class AutoAssignLocalModelsUseCase
                 .firstOrNull { it.isMultimodal }
                 ?.id
 
-        private data class Candidate(
-            val localConfigId: LocalModelConfigurationId? = null,
-            val apiConfigId: ApiModelConfigurationId? = null,
-            val ttsProviderId: TtsProviderId? = null,
-            val mediaProviderId: MediaProviderId? = null,
-        )
     }

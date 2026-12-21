@@ -25,6 +25,7 @@ import com.browntowndev.enclave.core.ui.component.rememberEnclaveShimmer
 import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionBottomSheet
 import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionContent
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.toDefaultModelTarget
 import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
@@ -35,12 +36,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
-import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.MediaProviderId
-import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
-import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.config.toMediaTaskOrNull
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
 
@@ -54,15 +49,10 @@ internal fun ModelConfigurationRoute(
     ModelConfigurationScreen(
         uiState = uiState,
         onNavigateBack = onNavigateBack,
-        onSetDefaultModel = { modelType, localId, apiId, ttsId, mediaId, liveVoiceId, providedId ->
+        onSetDefaultModel = { modelType, selection ->
             viewModel.onSetDefaultModel(
                 modelType.toDomain(),
-                localId?.let { LocalModelConfigurationId(it) },
-                apiId?.let { ApiModelConfigurationId(it) },
-                ttsId?.let { TtsProviderId(it) },
-                mediaId?.let { MediaProviderId(it) },
-                liveVoiceId?.let { LiveVoiceProviderId(it) },
-                providedModelId = providedId,
+                selection.toDefaultModelTarget(),
             )
         },
         onShowAssignmentDialog = { show, slot -> viewModel.onShowAssignmentDialog(show, slot?.toDomain()) },
@@ -76,12 +66,7 @@ fun ModelConfigurationScreen(
     onNavigateBack: () -> Unit,
     onSetDefaultModel: (
         ModelTypeUi,
-        String?,
-        String?,
-        String?,
-        String?,
-        String?,
-        String?,
+        com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection,
     ) -> Unit,
     onShowAssignmentDialog: (Boolean, ModelTypeUi?) -> Unit,
 ) {
@@ -217,17 +202,10 @@ fun ModelConfigurationScreen(
                     emptyList()
                 }
 
-            val providedAssets =
-                selectableProvidedAssetsForSlot(
-                    modelType = assignmentSlot,
-                    isSignedIn = uiState.home.auth is AuthStateUi.Authenticated,
-                )
-            val currentAssignment =
-                uiState.assignments.assignments.firstOrNull { it.modelType == assignmentSlot }
-            val selectedProvidedModelId =
-                currentAssignment
-                    ?.takeIf { it.source == ModelSourceUi.PROVIDED }
-                    ?.modelId
+            // Provided sourcing is computed in the ViewModel state path (F6);
+            // the screen only forwards already-computed uiState.
+            val providedAssets = uiState.assignments.providedAssets
+            val selectedProvidedModelId = uiState.assignments.selectedProvidedModelId
 
             AssignmentSelectionBottomSheet(
                 slotLabel = slotLabel,
@@ -239,48 +217,12 @@ fun ModelConfigurationScreen(
                 providedAssets = providedAssets,
                 selectedProvidedModelId = selectedProvidedModelId,
                 onDismiss = { onShowAssignmentDialog(false, null) },
-                onSelect = { localId, apiId, ttsId, mediaId, liveVoiceId, providedId ->
-                    onSetDefaultModel(
-                        assignmentSlot,
-                        localId,
-                        apiId,
-                        ttsId,
-                        mediaId,
-                        liveVoiceId,
-                        providedId,
-                    )
-                },
+                onSelect = { selection -> onSetDefaultModel(assignmentSlot, selection) },
             )
         }
     }
 }
 
-/** Chat slots the settings picker offers local/API chat models for (ENC-1154). */
-internal val PROVIDED_CHAT_SLOT_TYPES_UI =
-    setOf(
-        ModelTypeUi.FAST,
-        ModelTypeUi.THINKING,
-        ModelTypeUi.MAIN,
-        ModelTypeUi.DRAFT_ONE,
-        ModelTypeUi.DRAFT_TWO,
-        ModelTypeUi.FINAL_SYNTHESIS,
-    )
-
-/**
- * Provided catalog candidates for an assignment slot (ENC-1154): chat slots
- * only, and only when signed in — Provided inference needs an account token,
- * so the never-sign-in local-only path never sees the tab. Signed-out users
- * keep the existing local/API lists unchanged.
- */
-internal fun selectableProvidedAssetsForSlot(
-    modelType: ModelTypeUi,
-    isSignedIn: Boolean,
-): List<com.browntowndev.enclave.core.ui.component.assignment.ProvidedModelAssetUi> =
-    if (isSignedIn && modelType in PROVIDED_CHAT_SLOT_TYPES_UI) {
-        ProvidedModelCatalog.models.map { it.toUi() }
-    } else {
-        emptyList()
-    }
 
 /**
  * Local candidates for an assignment slot, filtered by slot capability family
@@ -426,7 +368,7 @@ fun PreviewModelConfigurationScreen() {
         ModelConfigurationScreen(
             uiState = MockSettingsData.baseUiState,
             onNavigateBack = {},
-            onSetDefaultModel = { _, _, _, _, _, _, _ -> },
+            onSetDefaultModel = { _, _ -> },
             onShowAssignmentDialog = { _, _ -> },
         )
     }
@@ -464,7 +406,7 @@ fun PreviewAssignmentSelectionContent() {
             liveVoiceAssets = emptyList(),
             mediaAssets = emptyList(),
             onDismiss = {},
-            onSelect = { _, _, _, _, _, _ -> },
+            onSelect = {},
         )
     }
 }

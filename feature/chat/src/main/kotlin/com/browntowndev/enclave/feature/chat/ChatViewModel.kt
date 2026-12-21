@@ -529,16 +529,12 @@ class ChatViewModel
         }
 
         fun onModelOverrideSelected(
-            localId: String?,
-            apiId: String?,
-            @Suppress("UnusedParameter") ttsId: String?,
-            @Suppress("UnusedParameter") mediaId: String?,
-            @Suppress("UnusedParameter") liveVoiceId: String?,
-            @Suppress("UnusedParameter") providedId: String? = null,
+            selection: com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection,
         ) {
             val sheetAssets = modelOverrideSheetAssetsFlow.value
-            when {
-                localId != null -> {
+            when (selection) {
+                is com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection.Local -> {
+                    val localId = selection.id
                     val displayName =
                         sheetAssets.localAssets
                             .flatMap { it.configurations }
@@ -557,7 +553,8 @@ class ChatViewModel
                         ),
                     )
                 }
-                apiId != null -> {
+                is com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection.Api -> {
+                    val apiId = selection.id
                     val displayName =
                         sheetAssets.apiAssets
                             .flatMap { it.configurations }
@@ -576,6 +573,7 @@ class ChatViewModel
                         ),
                     )
                 }
+                else -> Unit
             }
             _isModelOverrideSheetVisible.value = false
         }

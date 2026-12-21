@@ -128,13 +128,11 @@ class BulkAssignApiProviderUseCaseTest {
 
             for (call in fakeSetDefault.calls) {
                 assertEquals(
-                    ApiModelConfigurationId("config-xyz"),
-                    call.apiConfigId,
-                    "Each recorded call must have apiConfigId = config-xyz, but call for ${call.modelType} had ${call.apiConfigId}",
-                )
-                assertNull(
-                    call.localConfigId,
-                    "Each recorded call must have localConfigId = null, but call for ${call.modelType} had ${call.localConfigId}",
+                    com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Api(
+                        ApiModelConfigurationId("config-xyz"),
+                    ),
+                    call.target,
+                    "Each recorded call must have Api(config-xyz) target, but call for ${call.modelType} had ${call.target}",
                 )
             }
         }

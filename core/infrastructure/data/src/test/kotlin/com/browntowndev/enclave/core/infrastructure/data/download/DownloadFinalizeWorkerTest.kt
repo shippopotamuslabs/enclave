@@ -156,34 +156,11 @@ class DownloadFinalizeWorkerTest {
         }
     }
 
-    /** Recording fake for the [SetDefaultModelUseCase] interface. */
-    private class RecordingSetDefaultModelUseCase : SetDefaultModelUseCase {
-        data class Call(
-            val modelType: ModelType,
-            val localConfigId: LocalModelConfigurationId?,
-        )
-
-        val calls = mutableListOf<Call>()
-
-        override suspend fun invoke(
-            modelType: ModelType,
-            localConfigId: LocalModelConfigurationId?,
-            apiConfigId: ApiModelConfigurationId?,
-            ttsProviderId: TtsProviderId?,
-            mediaProviderId: MediaProviderId?,
-            liveVoiceProviderId: LiveVoiceProviderId?,
-        providedModelId: String?,
-    ): SetDefaultModelOutcome {
-            calls += Call(modelType, localConfigId)
-            return SetDefaultModelOutcome.Success
-        }
-    }
-
     private lateinit var context: Context
     private lateinit var localModelRepository: FakeLocalModelPort
     private lateinit var modelConfigFetcher: FakeModelConfigFetcher
     private lateinit var syncLocalModelRegistryUseCase: RecordingSyncLocalModelRegistryUseCase
-    private lateinit var setDefaultModelUseCase: RecordingSetDefaultModelUseCase
+    private lateinit var setDefaultModelUseCase: com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
     private lateinit var defaultModelRepository: FakeDefaultModelPort
     private lateinit var syncUtilityModelRegistryUseCase: SyncUtilityModelRegistryUseCase
     private lateinit var fakeUtilityModelRepository: FakeUtilityModelPort
@@ -219,7 +196,7 @@ class DownloadFinalizeWorkerTest {
         defaultModelRepository = FakeDefaultModelPort()
         syncLocalModelRegistryUseCase =
             RecordingSyncLocalModelRegistryUseCase(localModelRepository, defaultModelRepository)
-        setDefaultModelUseCase = RecordingSetDefaultModelUseCase()
+        setDefaultModelUseCase = com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase()
         fakeUtilityModelRepository = FakeUtilityModelPort()
         syncUtilityModelRegistryUseCase =
             SyncUtilityModelRegistryUseCase(fakeUtilityModelRepository)
@@ -1574,7 +1551,9 @@ class DownloadFinalizeWorkerTest {
                 1,
                 setDefaultModelUseCase.calls.count {
                     it.modelType == ModelType.IMAGE_EDIT &&
-                        it.localConfigId == LocalModelConfigurationId("juggernaut-local-config")
+                        it.target == com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Local(
+                            LocalModelConfigurationId("juggernaut-local-config"),
+                        )
                 },
             )
         }
@@ -1621,7 +1600,9 @@ class DownloadFinalizeWorkerTest {
                 1,
                 setDefaultModelUseCase.calls.count {
                     it.modelType == ModelType.IMAGE_GENERATION &&
-                        it.localConfigId == LocalModelConfigurationId("sdxl-local-config")
+                        it.target == com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Local(
+                            LocalModelConfigurationId("sdxl-local-config"),
+                        )
                 },
             )
         }

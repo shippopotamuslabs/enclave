@@ -352,6 +352,10 @@ data class ModelAssignmentsUiState(
     val assignments: List<DefaultModelAssignmentUi> = emptyList(),
     val isDialogOpen: Boolean = false,
     val editingSlot: ModelTypeUi? = null,
+    /** Provided catalog candidates for [editingSlot], computed outside composition (ENC-1154 F6). */
+    val providedAssets: List<com.browntowndev.enclave.core.ui.component.assignment.ProvidedModelAssetUi> = emptyList(),
+    /** Gated preselection: non-null only when the current Provided id is visible in [providedAssets]. */
+    val selectedProvidedModelId: String? = null,
 )
 
 @Immutable

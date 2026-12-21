@@ -127,6 +127,14 @@ enum class ModelType(
                 UNASSIGNED -> "Models not yet assigned to a role."
             }
 
+    /**
+     * Chat slots a Provided catalog model may fill (ENC-1154, F4): the single
+     * domain definition shared by `SetDefaultModelUseCase` validation and the
+     * settings picker. Vision, TTS, Live Voice, and media slots stay out.
+     */
+    val isProvidedEligible: Boolean
+        get() = this in PROVIDED_ELIGIBLE_SLOTS
+
     val isTextModel: Boolean
         get() =
             when (this) {
@@ -135,6 +143,10 @@ enum class ModelType(
             }
 
     companion object {
+        /** The Provided-eligible chat slots (ENC-1154); see [isProvidedEligible]. */
+        val PROVIDED_ELIGIBLE_SLOTS: Set<ModelType> =
+            setOf(FAST, THINKING, MAIN, DRAFT_ONE, DRAFT_TWO, FINAL_SYNTHESIS)
+
         /**
          * Maps a string value to a ModelType enum.
          * Defaults to MAIN if the value doesn't match any type.

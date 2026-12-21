@@ -10,6 +10,7 @@ import com.browntowndev.enclave.application.usecase.settings.toApiModelConfigura
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import javax.inject.Inject
@@ -51,8 +52,7 @@ class BulkAssignApiProviderUseCaseImpl
                     targetSlots.firstNotNullOfOrNull { slot ->
                         setDefaultModelUseCase(
                             modelType = slot,
-                            localConfigId = null,
-                            apiConfigId = configId,
+                            target = DefaultModelTarget.Api(configId),
                         ).failureOrNull()
                     }
                 if (assignmentFailure != null) {

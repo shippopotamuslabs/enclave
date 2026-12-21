@@ -114,35 +114,6 @@ private class RecordingDeleteApiModelConfigurationUseCase : DeleteApiModelConfig
     override suspend fun getModelTypesNeedingReassignment(configurationId: ApiModelConfigurationId): List<ModelType> = emptyList()
 }
 
-/** Recording [SetDefaultModelUseCase] fake: captures every assignment call verbatim. */
-private class DeletionRecordingSetDefaultModelUseCase : SetDefaultModelUseCase {
-    data class Call(
-        val modelType: ModelType,
-        val localConfigId: LocalModelConfigurationId?,
-        val apiConfigId: ApiModelConfigurationId?,
-        val ttsProviderId: TtsProviderId?,
-        val mediaProviderId: MediaProviderId?,
-        val liveVoiceProviderId: LiveVoiceProviderId?,
-    )
-
-    val calls = mutableListOf<Call>()
-
-    var outcomeToReturn: SetDefaultModelOutcome = SetDefaultModelOutcome.Success
-
-    override suspend fun invoke(
-        modelType: ModelType,
-        localConfigId: LocalModelConfigurationId?,
-        apiConfigId: ApiModelConfigurationId?,
-        ttsProviderId: TtsProviderId?,
-        mediaProviderId: MediaProviderId?,
-        liveVoiceProviderId: LiveVoiceProviderId?,
-        providedModelId: String?,
-    ): SetDefaultModelOutcome {
-        calls += Call(modelType, localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId)
-        return outcomeToReturn
-    }
-}
-
 /** Recording [DeleteModelPackUseCase] fake: captures calls, always succeeds. */
 private class RecordingDeleteModelPackUseCase(
     deleteLocalModel: DeleteLocalModelUseCase,
@@ -178,7 +149,7 @@ class ExecuteModelDeletionWithReassignmentUseCaseTest {
     private val deleteLocalModelConfigurationUseCase = RecordingDeleteLocalModelConfigurationUseCase()
     private val deleteApiCredentialsUseCase = RecordingDeleteApiCredentialsUseCase()
     private val deleteApiModelConfigurationUseCase = RecordingDeleteApiModelConfigurationUseCase()
-    private val setDefaultModelUseCase = DeletionRecordingSetDefaultModelUseCase()
+    private val setDefaultModelUseCase = com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase()
     private val deleteModelPackUseCase = RecordingDeleteModelPackUseCase(deleteLocalModelUseCase)
 
     private lateinit var useCase: ExecuteModelDeletionWithReassignmentUseCase
@@ -284,13 +255,9 @@ class ExecuteModelDeletionWithReassignmentUseCaseTest {
             assertTrue(result.isSuccess)
             assertEquals(
                 listOf(
-                    DeletionRecordingSetDefaultModelUseCase.Call(
+                    com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase.Args(
                         modelType = ModelType.MAIN,
-                        localConfigId = replacementId,
-                        apiConfigId = null,
-                        ttsProviderId = null,
-                        mediaProviderId = null,
-                        liveVoiceProviderId = null,
+                        target = com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Local(replacementId),
                     ),
                 ),
                 setDefaultModelUseCase.calls,

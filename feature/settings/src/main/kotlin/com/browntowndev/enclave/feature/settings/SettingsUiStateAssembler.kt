@@ -313,7 +313,21 @@ class SettingsUiStateAssembler
                     sortOption = mediaState.modelSortOption,
                 )
 
-            val assignmentRows =
+                        val providedAssetsForEditingSlot =
+                assignmentsState.editingSlot?.let { slot ->
+                    selectableProvidedAssetsForSlot(
+                        modelType = slot,
+                        isSignedIn = authState is AuthState.Authenticated,
+                    )
+                } ?: emptyList()
+            val selectedProvidedModelIdForEditingSlot =
+                assignmentsState.editingSlot?.let { slot ->
+                    defaultModels
+                        .firstOrNull { it.modelType == slot && it.source == ModelSource.PROVIDED }
+                        ?.providedModelId
+                        ?.takeIf { id -> providedAssetsForEditingSlot.any { it.modelId == id } }
+                }
+val assignmentRows =
                 buildVisibleAssignments(
                     defaultModels = defaultModels,
                     localModels = localModels,
@@ -514,6 +528,8 @@ class SettingsUiStateAssembler
                         assignments = assignmentRows,
                         isDialogOpen = assignmentsState.isOpen,
                         editingSlot = assignmentsState.editingSlot?.toUi(),
+                        providedAssets = providedAssetsForEditingSlot,
+                        selectedProvidedModelId = selectedProvidedModelIdForEditingSlot,
                     ),
                 deletion =
                     DeletionFlowUiState(

@@ -1219,10 +1219,12 @@ class OnboardingViewModelTest {
                 assertEquals(
                     setOf(
                         FakeSetDefaultModelUseCase.Args(
-                            ModelType.IMAGE_GENERATION, null, null, null, MediaProviderId("media-id"), null,
+                            ModelType.IMAGE_GENERATION,
+                            com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Media(MediaProviderId("media-id")),
                         ),
                         FakeSetDefaultModelUseCase.Args(
-                            ModelType.IMAGE_EDIT, null, null, null, MediaProviderId("media-id"), null,
+                            ModelType.IMAGE_EDIT,
+                            com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Media(MediaProviderId("media-id")),
                         ),
                     ),
                     fakeSetDefaultModel.calls.toSet(),
@@ -1402,7 +1404,8 @@ class OnboardingViewModelTest {
                 assertEquals(
                     listOf(
                         FakeSetDefaultModelUseCase.Args(
-                            ModelType.TTS, null, null, TtsProviderId("tts-id"), null, null,
+                            ModelType.TTS,
+                            com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Tts(TtsProviderId("tts-id")),
                         ),
                     ),
                     fakeSetDefaultModel.calls,

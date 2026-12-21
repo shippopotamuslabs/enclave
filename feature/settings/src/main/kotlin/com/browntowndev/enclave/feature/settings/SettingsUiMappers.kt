@@ -88,6 +88,23 @@ private const val MODEL_SETTINGS_DECRYPT_MESSAGE =
 /** Source label for Provided assignments (ENC-1154), distinct from BYOK API rows. */
 internal const val PROVIDED_PROVIDER_LABEL = "Provided"
 
+/**
+ * Provided catalog candidates for an assignment slot (ENC-1154 F4/F6):
+ * Provided-eligible chat slots only (single domain definition), and only
+ * when signed in — Provided inference needs an account token, so the
+ * never-sign-in local-only path never sees the tab. Computed in the
+ * ViewModel state path (assembler), not in composition.
+ */
+internal fun selectableProvidedAssetsForSlot(
+    modelType: com.browntowndev.enclave.domain.model.inference.ModelType,
+    isSignedIn: Boolean,
+): List<ProvidedModelAssetUi> =
+    if (isSignedIn && modelType.isProvidedEligible) {
+        ProvidedModelCatalog.models.map { it.toUi() }
+    } else {
+        emptyList()
+    }
+
 internal fun ProvidedCatalogModel.toUi(): ProvidedModelAssetUi =
     ProvidedModelAssetUi(
         modelId = modelId,

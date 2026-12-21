@@ -61,6 +61,65 @@ data class ProvidedModelAssetUi(
     val isMultimodal: Boolean = false,
 )
 
+/**
+ * The single picker selection (ENC-1154 F5): exactly one variant is chosen,
+ * so Confirm enablement and emission derive from one value instead of six
+ * parallel nullable ids. Ids are the presentation string forms; convert at
+ * the feature boundary with [toDefaultModelTarget].
+ */
+sealed interface AssignmentSelection {
+    @Immutable
+    data class Local(
+        val id: String,
+    ) : AssignmentSelection
+
+    @Immutable
+    data class Api(
+        val id: String,
+    ) : AssignmentSelection
+
+    @Immutable
+    data class Tts(
+        val id: String,
+    ) : AssignmentSelection
+
+    @Immutable
+    data class Media(
+        val id: String,
+    ) : AssignmentSelection
+
+    @Immutable
+    data class LiveVoice(
+        val id: String,
+    ) : AssignmentSelection
+
+    @Immutable
+    data class Provided(
+        val modelId: String,
+    ) : AssignmentSelection
+}
+
+/** Converts this picker selection to the domain assignment target at the feature boundary. */
+fun AssignmentSelection.toDefaultModelTarget(): com.browntowndev.enclave.domain.model.config.DefaultModelTarget =
+    when (val selection = this) {
+        is AssignmentSelection.Local ->
+            com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Local(
+                com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId(selection.id),
+            )
+        is AssignmentSelection.Api ->
+            com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Api(
+                com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId(selection.id),
+            )
+        is AssignmentSelection.Tts ->
+            com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Tts(TtsProviderId(selection.id))
+        is AssignmentSelection.Media ->
+            com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Media(MediaProviderId(selection.id))
+        is AssignmentSelection.LiveVoice ->
+            com.browntowndev.enclave.domain.model.config.DefaultModelTarget.LiveVoice(LiveVoiceProviderId(selection.id))
+        is AssignmentSelection.Provided ->
+            com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Provided(selection.modelId)
+    }
+
 @Immutable
 data class MediaProviderAssetUi(
     override val id: String = "",
