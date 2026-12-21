@@ -852,9 +852,10 @@ jobs:
           ./gradlew :core:infrastructure:agent:assembleDebug
 
   # functions-tests (stage test, image node:20) — changes-gated
-  # on PRs. Node version follows functions/package.json engines (22);
+  # on PRs. Node version follows functions/package.json engines (24);
   # an older image pin (20) predates the engines bump. `npm test`
-  # builds first (its script runs tsc).
+  # builds first (its script runs tsc), and `npm run test:rules` runs
+  # the Firestore/Storage emulator suites against the security rules.
   functions-tests:
     name: functions-tests
     runs-on: ubuntu-latest
@@ -869,14 +870,27 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
           cache-dependency-path: functions/package-lock.json
+      - name: Read the Java version pin
+        id: java-version
+        shell: bash
+        run: |
+          version=$(sed -n 's/^enclave\.javaVersion=//p' "$GITHUB_WORKSPACE/gradle.properties")
+          [ -n "$version" ] || { echo "::error::enclave.javaVersion missing from gradle.properties"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          java-version: ${{ steps.java-version.outputs.version }}
+          distribution: temurin
       - name: Test functions
         working-directory: functions
         run: |
           npm ci
           npm test
+          npm run test:rules
 
 
   # ---------------------------------------------------------------------

@@ -68,6 +68,7 @@ describe('storage entitlement gate (security rules)', function () {
             await setDoc(doc(db, 'users/ovr/entitlement/override'), { freeAccess: true });
             await setDoc(doc(db, 'users/exp/entitlement/stripe'), EXPIRED_STRIPE);
             await setDoc(doc(db, 'shared_chats/owned-by-other'), { ownerId: 'someone-else' });
+            await setDoc(doc(db, 'shared_chats/share-1'), { ownerId: 'ent' });
             const storage = ctx.storage();
             await storage.ref('users/noent/media/seed').putString('seed-media');
             await storage.ref('users/noent/files/seed').putString('seed-files');

@@ -11,7 +11,7 @@
     "test:rules": "npm run build && firebase emulators:exec --only firestore,storage --project enclave-storage-entitlement-test \"mocha lib/*.rules.test.js\""
   },
   "engines": {
-    "node": "22"
+    "node": "24"
   },
   "main": "lib/index.js",
   "dependencies": {
@@ -26,7 +26,7 @@
     "stripe": "^23.0.1"
   },
   "devDependencies": {
-    "@firebase/rules-unit-testing": "^5.0.1",
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@types/chai": "^4.3.0",
     "@types/mocha": "^10.0.0",
     "@types/sinon": "^17.0.0",
