@@ -139,7 +139,7 @@ jobs:
       llama_android: ${{ steps.filter.outputs.llama_android }}
       local_image_gen_android: ${{ steps.filter.outputs.local_image_gen_android }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v3
         id: filter
         with:
@@ -247,7 +247,7 @@ jobs:
     timeout-minutes: 30
     if: (github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule') && (github.event.action != 'edited' || github.event.changes.base != null)
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Quarantine generator tests + real-file check
         env:
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
@@ -295,7 +295,7 @@ jobs:
     timeout-minutes: 30
     if: github.event_name == 'schedule'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/fetch-submodules
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
@@ -333,7 +333,7 @@ jobs:
     timeout-minutes: 30
     if: (github.event_name == 'pull_request' || github.event_name == 'push') && (github.event.action != 'edited' || github.event.changes.base != null)
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Native lib freshness gate (ENC-647)
@@ -385,7 +385,7 @@ jobs:
     timeout-minutes: 30
     if: (github.event_name == 'pull_request' || github.event_name == 'push') && (github.event.action != 'edited' || github.event.changes.base != null)
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/fetch-submodules
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
@@ -420,7 +420,7 @@ jobs:
     continue-on-error: true
     if: github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.base != null)
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/fetch-submodules
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
@@ -446,7 +446,7 @@ jobs:
     # serializing behind other jobs only delayed the leg (ENC-553).
     if: github.event_name == 'push'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/fetch-submodules
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
@@ -552,7 +552,7 @@ jobs:
             fast: ":llama-android:testFastDebugUnitTest :local-image-gen-android:testFastDebugUnitTest"
             ndk: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/fetch-submodules
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
@@ -717,7 +717,7 @@ jobs:
     # The manual fallback run is non-blocking.
     continue-on-error: ${{ github.event_name == 'workflow_dispatch' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/fetch-submodules
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
@@ -744,7 +744,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.record_screenshots
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/fetch-submodules
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
@@ -777,7 +777,7 @@ jobs:
         (github.event_name == 'workflow_dispatch' && inputs.force_rust_checks)
       ) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/fetch-submodules
         with:
           whisper-android: "false"
@@ -831,7 +831,7 @@ jobs:
         (github.event_name == 'workflow_dispatch' && inputs.force_agent_assemble)
       ) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/fetch-submodules
         with:
           agent-core: "true"
@@ -866,7 +866,7 @@ jobs:
         (github.event_name == 'pull_request' && needs.changes.outputs.functions == 'true')
       ) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -896,7 +896,7 @@ jobs:
     timeout-minutes: 45
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/fetch-submodules
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
@@ -926,7 +926,7 @@ jobs:
     timeout-minutes: 45
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/fetch-submodules
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
@@ -961,7 +961,7 @@ jobs:
     env:
       ANDROID_AVD_HOME: ${{ github.workspace }}/../ci-home/android-home/avd
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/fetch-submodules
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
