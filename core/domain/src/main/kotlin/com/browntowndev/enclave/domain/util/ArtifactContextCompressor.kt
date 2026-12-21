@@ -80,18 +80,22 @@ object ArtifactContextCompressor {
      */
     private fun scanForAppendLoop(history: List<ChatMessage>): LoopScan {
         var summary: AppendLoopSummary? = null
-        for (i in history.indices.reversed()) {
+        var scan: LoopScan? = null
+        var i = history.lastIndex
+        while (i >= 0 && scan == null) {
             val message = history[i]
-            if (message.role != Role.USER) continue
-            val payload = parseArtifactResult(message.content) ?: continue
-            val totalBlocks =
-                (payload[TOTAL_BLOCKS_KEY] as? JsonPrimitive)?.content?.toIntOrNull()
-                    ?: return LoopScan.Malformed(MALFORMED_TOTAL_BLOCKS_REASON)
-            if (summary == null) {
-                summary = AppendLoopSummary(totalBlocks, extractLastBlockText(history, i))
+            val payload = if (message.role == Role.USER) parseArtifactResult(message.content) else null
+            if (payload != null) {
+                val totalBlocks = (payload[TOTAL_BLOCKS_KEY] as? JsonPrimitive)?.content?.toIntOrNull()
+                if (totalBlocks == null) {
+                    scan = LoopScan.Malformed(MALFORMED_TOTAL_BLOCKS_REASON)
+                } else if (summary == null) {
+                    summary = AppendLoopSummary(totalBlocks, extractLastBlockText(history, i))
+                }
             }
+            i--
         }
-        return summary?.let { LoopScan.Found(it) } ?: LoopScan.NotFound
+        return scan ?: summary?.let { LoopScan.Found(it) } ?: LoopScan.NotFound
     }
 
     /** Returns the payload when [content] is a successful result carrying a totalBlocks field. */
