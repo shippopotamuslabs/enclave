@@ -18,18 +18,16 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.component.PersistentTooltip
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
-import com.browntowndev.enclave.core.ui.component.shimmerEffect
+import com.browntowndev.enclave.core.ui.component.EnclaveShimmer
+import com.browntowndev.enclave.core.ui.component.EnclaveSkeletonBox
+import com.browntowndev.enclave.core.ui.component.PersistentTooltip
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 @Composable
@@ -140,9 +138,7 @@ internal fun SettingsAssignmentRow(
 
 @Composable
 internal fun SettingsAssignmentRowSkeleton(
-    progressState: State<Float>,
-    baseColor: Color,
-    highlightColor: Color,
+    shimmer: EnclaveShimmer,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -158,55 +154,37 @@ internal fun SettingsAssignmentRowSkeleton(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Box(
+            EnclaveSkeletonBox(
+                shimmer = shimmer,
                 modifier =
                     Modifier
                         .width(80.dp)
-                        .height(16.dp)
-                        .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner))
-                        .shimmerEffect(
-                            progressState = progressState,
-                            baseColor = baseColor,
-                            highlightColor = highlightColor,
-                        ),
+                        .height(16.dp),
+                shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner),
             )
             Spacer(modifier = Modifier.size(6.dp))
-            Box(
+            EnclaveSkeletonBox(
+                shimmer = shimmer,
                 modifier =
                     Modifier
                         .width(150.dp)
-                        .height(18.dp)
-                        .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner))
-                        .shimmerEffect(
-                            progressState = progressState,
-                            baseColor = baseColor,
-                            highlightColor = highlightColor,
-                        ),
+                        .height(18.dp),
+                shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner),
             )
             Spacer(modifier = Modifier.size(4.dp))
-            Box(
+            EnclaveSkeletonBox(
+                shimmer = shimmer,
                 modifier =
                     Modifier
                         .width(110.dp)
-                        .height(12.dp)
-                        .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner))
-                        .shimmerEffect(
-                            progressState = progressState,
-                            baseColor = baseColor,
-                            highlightColor = highlightColor,
-                        ),
+                        .height(12.dp),
+                shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner),
             )
         }
-        Box(
-            modifier =
-                Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.smallCorner))
-                    .shimmerEffect(
-                        progressState = progressState,
-                        baseColor = baseColor,
-                        highlightColor = highlightColor,
-                    ),
+        EnclaveSkeletonBox(
+            shimmer = shimmer,
+            modifier = Modifier.size(36.dp),
+            shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.smallCorner),
         )
     }
 }

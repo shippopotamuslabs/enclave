@@ -1,11 +1,5 @@
 package com.browntowndev.enclave.feature.settings
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,16 +12,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.browntowndev.enclave.core.ui.component.EnclaveShimmer
+import com.browntowndev.enclave.core.ui.component.rememberEnclaveShimmer
 import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionBottomSheet
 import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionContent
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
@@ -105,21 +99,7 @@ fun ModelConfigurationScreen(
             )
         },
     ) { chrome ->
-        val shimmerBaseColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.05f)
-        val shimmerHighlightColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.15f)
-
-        val infiniteTransition = rememberInfiniteTransition(label = "shimmer")
-        val shimmerProgress =
-            infiniteTransition.animateFloat(
-                initialValue = 0f,
-                targetValue = 1f,
-                animationSpec =
-                    infiniteRepeatable(
-                        animation = tween(durationMillis = 1500, easing = LinearEasing),
-                        repeatMode = RepeatMode.Restart,
-                    ),
-                label = "shimmerProgress",
-            )
+        val shimmer = rememberEnclaveShimmer(label = "shimmer")
         val isLoading = uiState.assignments.assignments.isEmpty()
 
         LazyColumn(
@@ -147,9 +127,7 @@ fun ModelConfigurationScreen(
                     assignments = uiState.assignments.assignments.filter { it.modelType in generalChatTypes },
                     onEditAssignment = { onShowAssignmentDialog(true, it) },
                     isLoading = isLoading,
-                    shimmerProgress = shimmerProgress,
-                    shimmerBaseColor = shimmerBaseColor,
-                    shimmerHighlightColor = shimmerHighlightColor,
+                    shimmer = shimmer,
                     skeletonCount = 2,
                 )
             }
@@ -159,9 +137,7 @@ fun ModelConfigurationScreen(
                     assignments = uiState.assignments.assignments.filter { it.modelType in crewModeTypes },
                     onEditAssignment = { onShowAssignmentDialog(true, it) },
                     isLoading = isLoading,
-                    shimmerProgress = shimmerProgress,
-                    shimmerBaseColor = shimmerBaseColor,
-                    shimmerHighlightColor = shimmerHighlightColor,
+                    shimmer = shimmer,
                     skeletonCount = 4,
                 )
             }
@@ -171,9 +147,7 @@ fun ModelConfigurationScreen(
                     assignments = uiState.assignments.assignments.filter { it.modelType in audioTypes },
                     onEditAssignment = { onShowAssignmentDialog(true, it) },
                     isLoading = isLoading,
-                    shimmerProgress = shimmerProgress,
-                    shimmerBaseColor = shimmerBaseColor,
-                    shimmerHighlightColor = shimmerHighlightColor,
+                    shimmer = shimmer,
                     skeletonCount = 2,
                 )
             }
@@ -183,9 +157,7 @@ fun ModelConfigurationScreen(
                     assignments = uiState.assignments.assignments.filter { it.modelType in studioMediaTypes },
                     onEditAssignment = { onShowAssignmentDialog(true, it) },
                     isLoading = isLoading,
-                    shimmerProgress = shimmerProgress,
-                    shimmerBaseColor = shimmerBaseColor,
-                    shimmerHighlightColor = shimmerHighlightColor,
+                    shimmer = shimmer,
                     skeletonCount = 4,
                 )
             }
@@ -333,20 +305,14 @@ fun DefaultAssignmentsCard(
     assignments: List<DefaultModelAssignmentUi>,
     onEditAssignment: (ModelTypeUi) -> Unit,
     isLoading: Boolean,
-    shimmerProgress: State<Float>,
-    shimmerBaseColor: Color,
-    shimmerHighlightColor: Color,
+    shimmer: EnclaveShimmer,
     skeletonCount: Int,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
         EnclaveSectionHeader(text = title)
         if (isLoading) {
             repeat(skeletonCount) {
-                SettingsAssignmentRowSkeleton(
-                    progressState = shimmerProgress,
-                    baseColor = shimmerBaseColor,
-                    highlightColor = shimmerHighlightColor,
-                )
+                SettingsAssignmentRowSkeleton(shimmer = shimmer)
             }
         } else {
             assignments.forEach { assignment ->
@@ -433,9 +399,12 @@ fun PreviewDefaultAssignmentsCard() {
                         .take(3),
                 onEditAssignment = {},
                 isLoading = false,
-                shimmerProgress = remember { mutableStateOf(0f) },
-                shimmerBaseColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.05f),
-                shimmerHighlightColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.15f),
+                shimmer =
+                    EnclaveShimmer(
+                        progressState = remember { mutableStateOf(0f) },
+                        baseColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.05f),
+                        highlightColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.15f),
+                    ),
                 skeletonCount = 2,
             )
         }

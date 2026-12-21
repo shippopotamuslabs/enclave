@@ -1,10 +1,5 @@
 package com.browntowndev.enclave.feature.studio.components
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -30,7 +25,9 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveStepper
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwitch
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
-import com.browntowndev.enclave.core.ui.component.shimmerEffect
+import com.browntowndev.enclave.core.ui.component.EnclaveShimmer
+import com.browntowndev.enclave.core.ui.component.EnclaveSkeletonBox
+import com.browntowndev.enclave.core.ui.component.rememberEnclaveShimmer
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.studio.StudioAspectRatioUi
@@ -476,29 +473,18 @@ private fun CapabilitiesLoadingShimmer(rowCount: Int) {
 private const val MAX_DURATION_PILL_OPTIONS = 6
 
 @Composable
-private fun StudioShimmerColors(): Pair<Color, Color> =
-    EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.05f) to
-        EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.15f)
-
-@Composable
 private fun StudioSettingsShimmerBar(
-    progressState: State<Float>,
-    baseColor: Color,
-    highlightColor: Color,
+    shimmer: EnclaveShimmer,
     modifier: Modifier = Modifier,
     height: androidx.compose.ui.unit.Dp = 40.dp,
 ) {
-    Box(
+    EnclaveSkeletonBox(
+        shimmer = shimmer,
         modifier =
             modifier
                 .fillMaxWidth()
-                .height(height)
-                .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.smallCorner))
-                .shimmerEffect(
-                    progressState = progressState,
-                    baseColor = baseColor,
-                    highlightColor = highlightColor,
-                ),
+                .height(height),
+        shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.smallCorner),
     )
 }
 
@@ -507,19 +493,7 @@ private fun StudioSettingsShimmerBlock(
     rowCount: Int,
     modifier: Modifier = Modifier,
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "studioSettingsShimmer")
-    val progressState =
-        infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec =
-                infiniteRepeatable(
-                    animation = tween(durationMillis = 1500, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart,
-                ),
-            label = "studioSettingsShimmerProgress",
-        )
-    val (baseColor, highlightColor) = StudioShimmerColors()
+    val shimmer = rememberEnclaveShimmer(label = "studioSettingsShimmer")
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -527,17 +501,11 @@ private fun StudioSettingsShimmerBlock(
         repeat(rowCount) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 StudioSettingsShimmerBar(
-                    progressState = progressState,
-                    baseColor = baseColor,
-                    highlightColor = highlightColor,
+                    shimmer = shimmer,
                     height = 16.dp,
                     modifier = Modifier.fillMaxWidth(0.35f),
                 )
-                StudioSettingsShimmerBar(
-                    progressState = progressState,
-                    baseColor = baseColor,
-                    highlightColor = highlightColor,
-                )
+                StudioSettingsShimmerBar(shimmer = shimmer)
             }
         }
     }
@@ -545,19 +513,7 @@ private fun StudioSettingsShimmerBlock(
 
 @Composable
 private fun StudioAspectRatioShimmer(modifier: Modifier = Modifier) {
-    val infiniteTransition = rememberInfiniteTransition(label = "studioAspectShimmer")
-    val progressState =
-        infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec =
-                infiniteRepeatable(
-                    animation = tween(durationMillis = 1500, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart,
-                ),
-            label = "studioAspectShimmerProgress",
-        )
-    val (baseColor, highlightColor) = StudioShimmerColors()
+    val shimmer = rememberEnclaveShimmer(label = "studioAspectShimmer")
     LazyRow(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -569,28 +525,20 @@ private fun StudioAspectRatioShimmer(modifier: Modifier = Modifier) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(
+                EnclaveSkeletonBox(
+                    shimmer = shimmer,
                     modifier =
                         Modifier
-                            .size(width = 48.dp, height = 64.dp)
-                            .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner))
-                            .shimmerEffect(
-                                progressState = progressState,
-                                baseColor = baseColor,
-                                highlightColor = highlightColor,
-                            ),
+                            .size(width = 48.dp, height = 64.dp),
+                    shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner),
                 )
-                Box(
+                EnclaveSkeletonBox(
+                    shimmer = shimmer,
                     modifier =
                         Modifier
                             .width(32.dp)
-                            .height(12.dp)
-                            .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner))
-                            .shimmerEffect(
-                                progressState = progressState,
-                                baseColor = baseColor,
-                                highlightColor = highlightColor,
-                            ),
+                            .height(12.dp),
+                    shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner),
                 )
             }
         }

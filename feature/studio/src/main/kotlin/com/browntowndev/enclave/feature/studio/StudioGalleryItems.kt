@@ -1,12 +1,6 @@
 package com.browntowndev.enclave.feature.studio
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -41,6 +35,7 @@ import com.browntowndev.enclave.core.ui.component.VideoPlayer
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSelectionMark
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
+import com.browntowndev.enclave.core.ui.component.rememberEnclaveShimmer
 import com.browntowndev.enclave.core.ui.component.shimmerEffect
 import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
@@ -237,20 +232,12 @@ private fun GalleryItem(
 
 @Composable
 private fun GeneratingPlaceholderItem(modifier: Modifier = Modifier) {
-    val baseColor = EnclaveThemeAccessor.colors.surfaceSunken
-    val highlightColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.14f)
-
-    val transition = rememberInfiniteTransition(label = "studio_generating_shimmer")
-    val shimmerProgress =
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec =
-                infiniteRepeatable(
-                    animation = tween(durationMillis = GENERATING_SHIMMER_DURATION_MS, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart,
-                ),
-            label = "studio_generating_shimmer_progress",
+    val shimmer =
+        rememberEnclaveShimmer(
+            baseColor = EnclaveThemeAccessor.colors.surfaceSunken,
+            highlightColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.14f),
+            durationMillis = GENERATING_SHIMMER_DURATION_MS,
+            label = "studio_generating_shimmer",
         )
 
     Box(
@@ -259,9 +246,9 @@ private fun GeneratingPlaceholderItem(modifier: Modifier = Modifier) {
                 .aspectRatio(1f)
                 .fillMaxWidth()
                 .shimmerEffect(
-                    progressState = shimmerProgress,
-                    baseColor = baseColor,
-                    highlightColor = highlightColor,
+                    progressState = shimmer.progressState,
+                    baseColor = shimmer.baseColor,
+                    highlightColor = shimmer.highlightColor,
                 ),
     )
 }

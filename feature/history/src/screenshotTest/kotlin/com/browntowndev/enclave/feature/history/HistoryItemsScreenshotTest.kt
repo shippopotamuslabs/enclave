@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
+import com.browntowndev.enclave.core.ui.component.EnclaveShimmer
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
@@ -81,9 +82,12 @@ private fun HistoryItemsSample() {
             )
             Spacer(modifier = Modifier.height(16.dp))
             HistoryChatSkeletonItem(
-                progressState = progressState,
-                baseColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.05f),
-                highlightColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.15f),
+                shimmer =
+                    EnclaveShimmer(
+                        progressState = progressState,
+                        baseColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.05f),
+                        highlightColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.15f),
+                    ),
             )
         }
     }
