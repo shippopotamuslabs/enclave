@@ -56,6 +56,11 @@ classification). This file keeps Enclave examples and enforcement only.
   `LazyListScope`, `LazyGridScope`, and `LazyStaggeredGridScope` receivers,
   pass an explicit `key` (named, or the positional key lambda). `key = null`
   does not count, including parenthesized and `as`-cast null. Zero allowlist.
+- `ForbiddenJUnit4InTests` (ENC-903): no JUnit 4 imports
+  (`org.junit.Test`/`Before`/`After`/`Rule`/`Assert`) in unit tests
+  (`src/test/`); use JUnit 5 (`org.junit.jupiter.api`). Shrinking allowlist
+  of the exact legacy files censused at introduction lives inside the
+  rule (entries only shrink); no site `@Suppress`.
 - Tests: JUnit 5 + Turbine + fakes from `:core:support:testing`
   (`UNIT_TESTING.md`). MockK only at third-party SDK boundaries with
   `@Suppress` + one-line justification; never `verify` in ViewModel tests.

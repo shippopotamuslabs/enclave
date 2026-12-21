@@ -128,6 +128,13 @@ enclave:
     # key. Zero allowlist. No site @Suppress and no
     # ForbiddenBlanketSuppression exemption.
     active: true
+  ForbiddenJUnit4InTests:
+    # ENC-903: no JUnit 4 imports (org.junit.Test/Before/After/Rule/Assert)
+    # in unit tests (src/test/); use JUnit 5 (org.junit.jupiter.api). The
+    # shrinking allowlist of the exact legacy files censused at introduction
+    # lives inside the rule; entries only shrink.
+    # No site @Suppress and no ForbiddenBlanketSuppression exemption.
+    active: true
 
 potential-bugs:
   active: true
