@@ -11,10 +11,13 @@ import com.browntowndev.enclave.core.infrastructure.data.local.MessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceEntity
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.testing.FakeAllowedExtractUrlStore
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
@@ -240,6 +243,63 @@ class ExtractToolExecutorTest {
             assertTrue(fabricatedResult.resultJson.contains("url_not_allowed"))
             assertTrue(queryTamperedResult.resultJson.contains("url_not_allowed"))
             assertEquals(false, tavilyCalled)
+        }
+
+    @Test
+    fun `execute routes extract to Provided proxy when assignment is Provided and no BYOK key`() =
+        runTest {
+            val settingsRepository =
+                FakeSettingsPort(
+                    SettingsData(
+                        searchEnabled = true,
+                        searchProvider = SearchProvider.TAVILY,
+                        tavilyKeyPresent = false,
+                    ),
+                )
+            val tavilySearchRepository = FakeTavilySearchRepository(apiKeyManager)
+            tavilySearchRepository.extractResult = """{"results":[],"via":"direct"}"""
+            val exaSearchRepository = FakeExaSearchRepository(apiKeyManager)
+            seedSource("https://example.com")
+            val providedSearchRepository = FakeProvidedSearchRepository()
+            providedSearchRepository.tavilyExtractResult = """{"results":[],"via":"proxy"}"""
+            val defaultModelPort =
+                FakeDefaultModelPort().apply {
+                    seed(
+                        DefaultModelAssignment.fromTarget(
+                            ModelType.FAST,
+                            DefaultModelTarget.Provided("catalog/model-1"),
+                        ),
+                    )
+                }
+            val executor =
+                ExtractToolExecutorImpl(
+                    loggingPort = FakeLoggingPort(),
+                    settingsRepository = settingsRepository,
+                    tavilySearchRepository = tavilySearchRepository,
+                    exaSearchRepository = exaSearchRepository,
+                    webSearchSourceDao = webSearchSourceDao,
+                    eventBus = ToolExecutionEventBus(),
+                    extractedUrlTracker = FakeExtractedUrlTracker(),
+                    allowedExtractUrlStore = allowedExtractUrlStore,
+                    defaultModelPort = defaultModelPort,
+                    providedSearchRepository = providedSearchRepository,
+                )
+
+            val result =
+                executor.execute(
+                    ToolCallRequest(
+                        toolName = "web_extract",
+                        argumentsJson = """{"urls":["https://example.com"]}""",
+                        provider = "PROVIDED",
+                        modelType = ModelType.FAST,
+                    ),
+                )
+
+            assertEquals("""{"results":[],"via":"proxy"}""", result.resultJson)
+            assertEquals(
+                listOf(listOf("https://example.com")),
+                providedSearchRepository.tavilyExtractCalls,
+            )
         }
 
     /** Scripted [TavilySearchRepository] over the behavior-preserving `open` seam (ENC-28). */

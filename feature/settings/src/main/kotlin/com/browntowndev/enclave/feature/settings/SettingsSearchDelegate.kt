@@ -111,6 +111,7 @@ internal class SettingsSearchDelegate
             transientSearchSkillState: MutableStateFlow<SearchSkillTransientState>,
             currentTavilyApiKey: MutableStateFlow<String>,
             currentExaApiKey: MutableStateFlow<String>,
+            isSignedIn: Boolean,
             onSuccess: () -> Unit,
         ) {
             val enabled = transientSearchSkillState.value.enabled ?: searchSkillEditorState.enabled
@@ -127,7 +128,7 @@ internal class SettingsSearchDelegate
                     classification = FailureClassification.EXPECTED,
                 ),
             ) {
-                if (enabled) {
+                if (enabled && !isSignedIn) {
                     when (selectedProvider) {
                         SearchProviderUi.TAVILY -> {
                             if (pendingTavilyKey.isBlank() && !searchSkillEditorState.tavilyKeyPresent) {
@@ -197,6 +198,7 @@ internal class SettingsSearchDelegate
             xSearchEditorState: XSearchEditorUiState,
             transientXSearchState: MutableStateFlow<XSearchTransientState>,
             currentXApiKey: MutableStateFlow<String>,
+            isSignedIn: Boolean,
             onSuccess: () -> Unit,
         ) {
             val enabled = transientXSearchState.value.enabled ?: xSearchEditorState.enabled
@@ -210,7 +212,8 @@ internal class SettingsSearchDelegate
                     classification = FailureClassification.EXPECTED,
                 ),
             ) {
-                if (enabled && pendingKey.isBlank() && !xSearchEditorState.apiKeyPresent) {
+                val keyMissing = pendingKey.isBlank() && !xSearchEditorState.apiKeyPresent
+                if (enabled && !isSignedIn && keyMissing) {
                     throw IllegalStateException("An X API key is required to enable X search")
                 }
 

@@ -22,6 +22,8 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
+import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
@@ -104,6 +106,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
         monotonicToolActivation: MonotonicToolActivationPort,
         searchIntentClassifier: SearchIntentClassifierPort = neverSearchClassifier(),
         activeModelProvider: ActiveModelProviderPort = fakeActiveModelProvider(fastConfig = apiModelConfig()),
+        defaultModelRepository: FakeDefaultModelPort = FakeDefaultModelPort(),
     ): ChatInferenceRequestPreparer =
         ChatInferenceRequestPreparer(
             toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
@@ -131,7 +134,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
             memoriesRepository = fakeMemoriesRepository(),
             embeddingEnginePort = fakeEmbeddingEngine(),
             promptComposer = SearchToolPromptComposer(),
-            defaultModelRepository = FakeDefaultModelPort(),
+            defaultModelRepository = defaultModelRepository,
             mediaProviderRepository = FakeMediaProviderPort(),
             mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
             getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
@@ -150,6 +153,57 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
         assistantMessageId = MessageId("assistant"),
         modelType = ModelType.FAST,
     )
+
+    // ---------------------------------------------------------------------------
+    // ENC-1156 — Provided assignment configures search tools without BYOK keys
+    // ---------------------------------------------------------------------------
+
+    @Test
+    fun ENC1156_provided_assignment_without_byok_keys_advertises_search_tools() =
+        runTest {
+            val settings =
+                SettingsData(
+                    searchEnabled = true,
+                    tavilyKeyPresent = false,
+                    xSearchEnabled = true,
+                    xApiKeyPresent = false,
+                )
+            val providedDefaults =
+                FakeDefaultModelPort().apply {
+                    seed(
+                        DefaultModelAssignment.fromTarget(
+                            ModelType.FAST,
+                            DefaultModelTarget.Provided("catalog/model-1"),
+                        ),
+                    )
+                }
+            val providedPreparer =
+                buildPreparer(
+                    settings = settings,
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    defaultModelRepository = providedDefaults,
+                )
+            val providedResult = invoke(providedPreparer, "hello")
+            val providedCatalogNames = providedResult.options.toolCatalog.map { it.name }
+            assertTrue(providedCatalogNames.contains("web_search"), "ENC-1156: web_search advertised")
+            assertTrue(providedCatalogNames.contains("web_extract"), "ENC-1156: web_extract advertised")
+            assertTrue(
+                providedCatalogNames.contains("search_x_recent"),
+                "ENC-1156: search_x_recent advertised",
+            )
+
+            val legacyPreparer =
+                buildPreparer(
+                    settings = settings,
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                )
+            val legacyResult = invoke(legacyPreparer, "hello")
+            val legacyCatalogNames = legacyResult.options.toolCatalog.map { it.name }
+            assertFalse(
+                legacyCatalogNames.contains("web_search"),
+                "ENC-1156: no web_search without BYOK key or Provided assignment",
+            )
+        }
 
     // ---------------------------------------------------------------------------
     // CSPC-04a — deferred tool never activated; system prompt catalog block identical

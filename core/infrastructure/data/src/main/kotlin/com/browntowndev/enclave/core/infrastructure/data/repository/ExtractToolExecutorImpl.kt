@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
+import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceDao
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
@@ -35,6 +36,8 @@ open class ExtractToolExecutorImpl
         private val eventBus: ToolExecutionEventBus,
         private val extractedUrlTracker: ExtractedUrlTrackerPort,
         private val allowedExtractUrlStore: AllowedExtractUrlStorePort = DenyAllowedExtractUrlStorePort,
+        private val defaultModelPort: DefaultModelPort? = null,
+        private val providedSearchRepository: ProvidedSearchRepository? = null,
     ) : ToolExecutorPort {
         companion object {
             private const val TAG = "ExtractToolExecutor"
@@ -91,20 +94,63 @@ open class ExtractToolExecutorImpl
                     "extractDepth=$extractDepth format=$format",
             )
 
+            val byokKeyPresent =
+                when (settings.searchProvider) {
+                    SearchProvider.TAVILY -> settings.tavilyKeyPresent
+                    SearchProvider.EXA -> settings.exaKeyPresent
+                }
+            val proxySearchRepository = providedSearchRepository
+            val providedRepository =
+                if (proxySearchRepository != null &&
+                    shouldUseProvidedSearch(
+                        defaultModelPort = defaultModelPort,
+                        modelType = request.modelType,
+                        byokKeyPresent = byokKeyPresent,
+                        providedSearchRepository = proxySearchRepository,
+                    )
+                ) {
+                    proxySearchRepository
+                } else {
+                    null
+                }
+
             val resultJson =
                 try {
-                    when (settings.searchProvider) {
-                        SearchProvider.TAVILY -> {
-                            tavilySearchRepository.extract(
-                                urls = urls,
-                                extractDepth = extractDepth,
-                                format = format,
-                            )
-                        }
-                        SearchProvider.EXA -> {
-                            exaSearchRepository.extract(urls = urls)
-                        }
+                    when {
+                        providedRepository != null ->
+                            when (settings.searchProvider) {
+                                SearchProvider.TAVILY -> {
+                                    providedRepository.tavilyExtract(
+                                        urls = urls,
+                                        extractDepth = extractDepth,
+                                        format = format,
+                                    )
+                                }
+                                SearchProvider.EXA -> {
+                                    providedRepository.exaExtract(urls = urls)
+                                }
+                            }
+
+                        else ->
+                            when (settings.searchProvider) {
+                                SearchProvider.TAVILY -> {
+                                    tavilySearchRepository.extract(
+                                        urls = urls,
+                                        extractDepth = extractDepth,
+                                        format = format,
+                                    )
+                                }
+                                SearchProvider.EXA -> {
+                                    exaSearchRepository.extract(urls = urls)
+                                }
+                            }
                     }
+                } catch (e: ProvidedSearchProxyException) {
+                    loggingPort.warning(TAG, "Provided extract failed code=${e.code}")
+                    return ToolExecutionResult(
+                        toolName = request.toolName,
+                        resultJson = providedProxyErrorJson(e),
+                    )
                 } catch (e: UpstreamProviderException) {
                     loggingPort.warning(TAG, "Extract failed with network error: ${e.message}")
                     return ToolExecutionResult(

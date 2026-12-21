@@ -18,6 +18,13 @@ export { inferenceProxy } from './inference/inferenceProxy';
 export { cacGateway } from './cac/cacGateway';
 export { usageLedgerApi } from './inference/usageLedgerApi';
 export { providedUsage } from './inference/providedUsage';
+export {
+    providedWebSearch,
+    providedWebExtract,
+    providedExaSearch,
+    providedExaContents,
+    providedXSearch,
+} from './inference/providedSearch';
 
 admin.initializeApp();
 
