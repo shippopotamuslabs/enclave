@@ -9,7 +9,7 @@ import com.browntowndev.enclave.domain.model.profile.ConversationScoringPolicy
  * [tokenBudget]. Operates entirely in memory — no I/O.
  */
 @Suppress("LoopWithTooManyJumpStatements")
-object ConversationSelector {
+object ConversationSelectorUseCase {
     data class Candidate(
         val id: String,
         val signalScore: Float,

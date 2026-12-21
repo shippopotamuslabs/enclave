@@ -12,7 +12,7 @@ import kotlin.math.min
  * Call [score] once per conversation using pre-computed token counts and concatenated user text.
  */
 @Suppress("MagicNumber")
-object ConversationScorer {
+object ConversationScorerUseCase {
     /**
      * @param userText Concatenated text of all user turns (lowercase preferred but not required).
      * @param title Conversation title.

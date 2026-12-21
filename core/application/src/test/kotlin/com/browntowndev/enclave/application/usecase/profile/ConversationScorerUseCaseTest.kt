@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-class ConversationScorerTest {
+class ConversationScorerUseCaseTest {
     private val now = System.currentTimeMillis()
     private val weekAgo = now - 7 * 24 * 3600 * 1000L
 
@@ -16,7 +16,7 @@ class ConversationScorerTest {
         createdAtMs: Long? = now,
         oldestMs: Long = weekAgo,
         newestMs: Long = now,
-    ) = ConversationScorer.score(userText, title, userTokenCount, createdAtMs, oldestMs, newestMs)
+    ) = ConversationScorerUseCase.score(userText, title, userTokenCount, createdAtMs, oldestMs, newestMs)
 
     // --- Volume ---
 
