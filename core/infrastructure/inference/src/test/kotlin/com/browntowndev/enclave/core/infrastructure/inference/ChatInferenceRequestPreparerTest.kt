@@ -12,10 +12,13 @@ import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMediaToolDefinitionFactoryPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.Content
+import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.ResolvedImageTarget
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
@@ -55,7 +58,7 @@ class ChatInferenceRequestPreparerTest {
                             SettingsData(searchEnabled = true, tavilyKeyPresent = true),
                         ),
                     entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakeMessageRepository(resolvedImageTarget = null),
+                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
@@ -139,7 +142,7 @@ class ChatInferenceRequestPreparerTest {
                     settingsRepository = fakeSettingsRepository(SettingsData()),
                     entitlementPort = FakeEntitlementPort(),
                     messageRepository =
-                        fakeMessageRepository(
+                        fakePreparerMessageRepository(
                             resolvedImageTarget =
                                 ResolvedImageTarget(
                                     userMessageId = MessageId("user"),
@@ -193,7 +196,7 @@ class ChatInferenceRequestPreparerTest {
                         ),
                     entitlementPort = FakeEntitlementPort(),
                     messageRepository =
-                        fakeMessageRepository(
+                        fakePreparerMessageRepository(
                             resolvedImageTarget =
                                 ResolvedImageTarget(
                                     userMessageId = MessageId("user"),
@@ -244,7 +247,7 @@ class ChatInferenceRequestPreparerTest {
                             SettingsData(searchEnabled = true, tavilyKeyPresent = true),
                         ),
                     entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakeMessageRepository(resolvedImageTarget = null),
+                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
@@ -287,7 +290,7 @@ class ChatInferenceRequestPreparerTest {
                             SettingsData(searchEnabled = true, tavilyKeyPresent = true),
                         ),
                     entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakeMessageRepository(resolvedImageTarget = null),
+                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
@@ -327,7 +330,7 @@ class ChatInferenceRequestPreparerTest {
                             SettingsData(searchEnabled = true, tavilyKeyPresent = true),
                         ),
                     entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakeMessageRepository(resolvedImageTarget = null),
+                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
@@ -376,7 +379,7 @@ class ChatInferenceRequestPreparerTest {
                             SettingsData(searchEnabled = true, tavilyKeyPresent = true),
                         ),
                     entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakeMessageRepository(resolvedImageTarget = null),
+                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
@@ -414,7 +417,7 @@ class ChatInferenceRequestPreparerTest {
                         ),
                     settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = false)),
                     entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakeMessageRepository(resolvedImageTarget = null),
+                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
@@ -460,7 +463,7 @@ class ChatInferenceRequestPreparerTest {
                         ),
                     settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = false)),
                     entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakeMessageRepository(resolvedImageTarget = null),
+                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
@@ -509,7 +512,7 @@ class ChatInferenceRequestPreparerTest {
                         ),
                     settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = false)),
                     entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakeMessageRepository(resolvedImageTarget = null),
+                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
                     memoriesRepository =
                         FakeMemoriesPort().apply {
                             seed(coreMemories + retrievedMemories)
@@ -562,7 +565,7 @@ class ChatInferenceRequestPreparerTest {
                         ),
                     settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = true)),
                     entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakeMessageRepository(resolvedImageTarget = null),
+                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
                     memoriesRepository =
                         FakeMemoriesPort().apply {
                             seed(coreMemories)
@@ -593,6 +596,21 @@ class ChatInferenceRequestPreparerTest {
             assertFalse(request.options.systemPrompt?.contains("The current chat ID is") == true)
             assertTrue(request.options.systemPrompt?.contains("# TOOL DISCOVERY:") == true)
         }
+
+    // Preparer tests load history for ChatId("chat"); seed that user message explicitly
+    // now that the shared factory defaults to no initial messages.
+    private fun fakePreparerMessageRepository(resolvedImageTarget: ResolvedImageTarget? = null): FakeMessagePort =
+        fakeMessageRepository(
+            initialMessages =
+                listOf(
+                    Message(
+                        id = MessageId("user"),
+                        chatId = ChatId("chat"),
+                        content = Content(text = ""),
+                    ),
+                ),
+            resolvedImageTarget = resolvedImageTarget,
+        )
 
     private fun fakeMemoriesRepository(): FakeMemoriesPort = FakeMemoriesPort()
 
@@ -677,7 +695,7 @@ class ChatInferenceRequestPreparerTest {
                         ),
                     settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = false)),
                     entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakeMessageRepository(resolvedImageTarget = null),
+                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
@@ -713,7 +731,7 @@ class ChatInferenceRequestPreparerTest {
                         ),
                     settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = false)),
                     entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakeMessageRepository(resolvedImageTarget = null),
+                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
@@ -749,7 +767,7 @@ class ChatInferenceRequestPreparerTest {
                         ),
                     settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = false)),
                     entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakeMessageRepository(resolvedImageTarget = null),
+                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
@@ -804,7 +822,7 @@ class ChatInferenceRequestPreparerTest {
                             SettingsData(searchEnabled = true, tavilyKeyPresent = true),
                         ),
                     entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakeMessageRepository(resolvedImageTarget = null),
+                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
@@ -858,7 +876,7 @@ class ChatInferenceRequestPreparerTest {
                             SettingsData(searchEnabled = true, tavilyKeyPresent = true),
                         ),
                     entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakeMessageRepository(resolvedImageTarget = null),
+                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
@@ -902,7 +920,7 @@ class ChatInferenceRequestPreparerTest {
                             SettingsData(xSearchEnabled = true, xApiKeyPresent = true),
                         ),
                     entitlementPort = FakeEntitlementPort(),
-                    messageRepository = fakeMessageRepository(resolvedImageTarget = null),
+                    messageRepository = fakePreparerMessageRepository(resolvedImageTarget = null),
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),

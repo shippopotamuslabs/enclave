@@ -189,24 +189,17 @@ class FakeMessagePort(
 
 /**
  * Consolidated test factory (ENC-784): a [FakeMessagePort] seeded with
- * [initialMessages] (default: one empty user message, the preparer-test
- * fixture), [resolvedImageTarget], and any [visionAnalyses] to seed.
+ * [initialMessages], [resolvedImageTarget], and any [visionAnalyses] to seed
+ * (each analysis carries its own userMessageId).
  */
 fun fakeMessageRepository(
-    initialMessages: List<Message> =
-        listOf(
-            Message(
-                id = MessageId("user"),
-                chatId = ChatId("chat"),
-                content = Content(text = ""),
-            ),
-        ),
+    initialMessages: List<Message> = emptyList(),
     resolvedImageTarget: ResolvedImageTarget? = null,
-    visionAnalyses: Map<MessageId, List<MessageVisionAnalysis>> = emptyMap(),
+    visionAnalyses: List<MessageVisionAnalysis> = emptyList(),
 ): FakeMessagePort =
     FakeMessagePort(initial = initialMessages).apply {
         this.resolvedImageTarget = resolvedImageTarget
-        visionAnalyses.values.flatten().forEach { analysis ->
+        visionAnalyses.forEach { analysis ->
             seedVisionAnalysis(
                 userMessageId = analysis.userMessageId,
                 imageUri = analysis.imageUri,

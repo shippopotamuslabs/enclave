@@ -72,12 +72,12 @@ class GenerateChatResponseUseCaseImageToolTest {
                 fakeMessageRepository(
                     initialMessages =
                         listOf(
-                        Message(
-                            id = MessageId("1"),
-                            chatId = ChatId("chat"),
-                            content = Content(text = "What should I fix?", imageUris = listOf("file:///tmp/image.jpg")),
-                            role = Role.USER,
-                        ),
+                            Message(
+                                id = MessageId("1"),
+                                chatId = ChatId("chat"),
+                                content = Content(text = "What should I fix?", imageUris = listOf("file:///tmp/image.jpg")),
+                                role = Role.USER,
+                            ),
                         ),
                     resolvedImageTarget =
                         ResolvedImageTarget(
@@ -189,12 +189,12 @@ class GenerateChatResponseUseCaseImageToolTest {
                 fakeMessageRepository(
                     initialMessages =
                         listOf(
-                        Message(
-                            id = MessageId("1"),
-                            chatId = ChatId("chat"),
-                            content = Content(text = "Inspect this", imageUris = listOf("file:///photo.jpg")),
-                            role = Role.USER,
-                        ),
+                            Message(
+                                id = MessageId("1"),
+                                chatId = ChatId("chat"),
+                                content = Content(text = "Inspect this", imageUris = listOf("file:///photo.jpg")),
+                                role = Role.USER,
+                            ),
                         ),
                     resolvedImageTarget =
                         ResolvedImageTarget(
@@ -238,12 +238,12 @@ class GenerateChatResponseUseCaseImageToolTest {
                 fakeMessageRepository(
                     initialMessages =
                         listOf(
-                        Message(
-                            id = MessageId("1"),
-                            chatId = ChatId("chat"),
-                            content = Content(text = "Inspect this"),
-                            role = Role.USER,
-                        ),
+                            Message(
+                                id = MessageId("1"),
+                                chatId = ChatId("chat"),
+                                content = Content(text = "Inspect this"),
+                                role = Role.USER,
+                            ),
                         ),
                 )
             val useCase =
@@ -279,12 +279,12 @@ class GenerateChatResponseUseCaseImageToolTest {
                 fakeMessageRepository(
                     initialMessages =
                         listOf(
-                        Message(
-                            id = MessageId("1"),
-                            chatId = ChatId("chat"),
-                            content = Content(text = "Inspect this"),
-                            role = Role.USER,
-                        ),
+                            Message(
+                                id = MessageId("1"),
+                                chatId = ChatId("chat"),
+                                content = Content(text = "Inspect this"),
+                                role = Role.USER,
+                            ),
                         ),
                 )
             val useCase =
@@ -324,12 +324,12 @@ class GenerateChatResponseUseCaseImageToolTest {
                 fakeMessageRepository(
                     initialMessages =
                         listOf(
-                        Message(
-                            id = MessageId("1"),
-                            chatId = ChatId("chat"),
-                            content = Content(text = "What color is the bicycle?", imageUris = listOf("file:///photo.jpg")),
-                            role = Role.USER,
-                        ),
+                            Message(
+                                id = MessageId("1"),
+                                chatId = ChatId("chat"),
+                                content = Content(text = "What color is the bicycle?", imageUris = listOf("file:///photo.jpg")),
+                                role = Role.USER,
+                            ),
                         ),
                     resolvedImageTarget =
                         ResolvedImageTarget(
@@ -393,12 +393,12 @@ class GenerateChatResponseUseCaseImageToolTest {
                 fakeMessageRepository(
                     initialMessages =
                         listOf(
-                        Message(
-                            id = MessageId("1"),
-                            chatId = ChatId("chat"),
-                            content = Content(text = "What color is the bicycle?", imageUris = listOf("file:///photo.jpg")),
-                            role = Role.USER,
-                        ),
+                            Message(
+                                id = MessageId("1"),
+                                chatId = ChatId("chat"),
+                                content = Content(text = "What color is the bicycle?", imageUris = listOf("file:///photo.jpg")),
+                                role = Role.USER,
+                            ),
                         ),
                     resolvedImageTarget =
                         ResolvedImageTarget(
@@ -478,7 +478,7 @@ class GenerateChatResponseUseCaseImageToolTest {
             val messageRepository =
                 fakeMessageRepository(
                     initialMessages = listOf(priorUser, currentUser),
-                    visionAnalyses = mapOf(MessageId("prior-user") to listOf(analysis)),
+                    visionAnalyses = listOf(analysis),
                 )
 
             val useCase =

@@ -105,7 +105,7 @@ class DirectChatInferenceExecutorTest {
 
     private fun createExecutor(
         inferenceFactory: FakeInferenceFactory,
-        activeModelProvider: ActiveModelProviderPort = fakeActiveModelProvider(fastConfig = fastConfig(), hasVisionConfig = false),
+        activeModelProvider: ActiveModelProviderPort = fakeActiveModelProvider(fastConfig = fastConfig(), visionConfig = fastConfig()),
         messageRepository: MessagePort = fakeMessageRepository(initialMessages = emptyList()),
         settingsRepository: SettingsPort = fakeSettingsRepository(),
     ): DirectChatInferenceExecutor =
@@ -535,7 +535,7 @@ class DirectChatInferenceExecutorTest {
                                     LocalModelConfigurationId("fast"),
                                     "Fast",
                                 ),
-                            resolvedConfiguration = fakeActiveModelProvider(fastConfig = fastConfig()).configuration!!,
+                            resolvedConfiguration = fastConfig(),
                             backgroundInferenceEnabled = false,
                         ).toList(states)
                 }
