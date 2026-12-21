@@ -206,11 +206,46 @@ enum class ApiProviderUi(
     val defaultPresetTemperature: Double
         get() = toDomain().defaultPresetTemperature()
 
+    val supportsRealtimeVoice: Boolean
+        get() = toDomain().supportsRealtimeVoice
+
+    /** Live Voice default model ID for this provider, or null when it has none (ENC-788). */
+    val liveVoiceDefaultModelId: String?
+        get() =
+            com.browntowndev.enclave.domain.model.inference.LiveVoiceProviderPolicy
+                .defaultModelId(toDomain())
+
+    /** Live Voice voices for this provider; the mapped list is built once per provider (ENC-788). */
+    val liveVoiceVoices: List<LiveVoiceVoiceUi>
+        get() = liveVoiceVoicesByProvider.getValue(this)
+
+    val supportsLiveVoiceCustomBaseUrl: Boolean
+        get() =
+            com.browntowndev.enclave.domain.model.inference.LiveVoiceProviderPolicy
+                .supportsCustomBaseUrl(toDomain())
+
     companion object {
         const val GENERIC_PRESET_TEMPERATURE: Double =
             com.browntowndev.enclave.domain.model.inference.ApiProvider.GENERIC_PRESET_TEMPERATURE
+
+        // Lazy: built on first access, after every enum entry exists.
+        private val liveVoiceVoicesByProvider: Map<ApiProviderUi, List<LiveVoiceVoiceUi>> by
+            lazy {
+                entries.associateWith { ui ->
+                    com.browntowndev.enclave.domain.model.inference.LiveVoiceProviderPolicy
+                        .voicesForProvider(ui.toDomain())
+                        .map { voice -> LiveVoiceVoiceUi(id = voice.id, displayName = voice.displayName) }
+                }
+            }
     }
 }
+
+/** Presentation mirror of a Live Voice voice option (ENC-788). */
+@Immutable
+data class LiveVoiceVoiceUi(
+    val id: String,
+    val displayName: String,
+)
 
 /** Mirror of the domain media-capability enum for assignment UI (ENC-524). */
 enum class MediaCapabilityUi {
