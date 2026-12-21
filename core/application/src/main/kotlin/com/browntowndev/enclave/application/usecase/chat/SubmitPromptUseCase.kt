@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
+import com.browntowndev.enclave.domain.model.chat.SubmitPromptRequest
+import com.browntowndev.enclave.domain.model.chat.UserPromptResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job

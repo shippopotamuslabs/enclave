@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.domain.model.chat.AssistantPlaceholderResult
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message

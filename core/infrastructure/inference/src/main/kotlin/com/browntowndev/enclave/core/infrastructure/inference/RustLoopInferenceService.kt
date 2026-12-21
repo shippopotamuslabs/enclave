@@ -44,7 +44,7 @@ import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmen
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
 import com.browntowndev.enclave.domain.util.HarnessOutputSanitizer
-import com.browntowndev.enclave.application.usecase.chat.InferencePromptContentBuilder
+import com.browntowndev.enclave.domain.util.InferencePromptContentBuilder
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
 import com.browntowndev.enclave.application.port.inference.NoopMonotonicToolActivationPort

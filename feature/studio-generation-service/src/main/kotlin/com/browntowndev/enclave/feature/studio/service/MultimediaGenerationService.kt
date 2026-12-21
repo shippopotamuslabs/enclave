@@ -11,7 +11,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.browntowndev.enclave.application.usecase.media.CancelLocalImageGenerationUseCase
 import com.browntowndev.enclave.application.usecase.media.GenerateMediaUseCase
-import com.browntowndev.enclave.application.usecase.media.MediaGenerationRequestMapper
+import com.browntowndev.enclave.domain.mapper.MediaGenerationRequestMapper
 import com.browntowndev.enclave.application.usecase.studio.ClearOwnedStudioGenerationUseCase
 import com.browntowndev.enclave.application.usecase.studio.ReportStudioGenerationErrorUseCase
 import com.browntowndev.enclave.application.usecase.studio.ReportStudioGenerationProgressUseCase

@@ -1,9 +1,12 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.domain.model.chat.AssistantPlaceholderResult
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.SubmitPromptRequest
+import com.browntowndev.enclave.domain.model.chat.UserPromptResult
 import kotlinx.coroutines.flow.Flow
 
 interface ChatUseCases {
