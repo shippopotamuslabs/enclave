@@ -51,6 +51,8 @@ class SettingsPreferencesUseCasesImpl
         override val clearCacMcpPassword: ClearCacMcpPasswordUseCase,
         override val saveCacConfig: SaveCacConfigUseCase,
         override val clearCacConfig: ClearCacConfigUseCase,
+        override val updateTranscriptionMode: UpdateTranscriptionModeUseCase,
+        override val updateDictationStyle: UpdateDictationStyleUseCase,
     ) : SettingsPreferencesUseCases
 
 class SettingsLocalModelUseCasesImpl

@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.junit.jupiter.api.Assertions
+import com.browntowndev.enclave.domain.model.settings.DictationStyle
+import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
 
 /**
  * Fake implementation of SettingsPort for testing.
@@ -278,6 +280,14 @@ class FakeSettingsPort : SettingsPort {
         updateBackgroundInferenceEnabledCallCount = 0
         saveTavilyApiKeyCallCount = 0
         clearTavilyApiKeyCallCount = 0
+    }
+
+    override suspend fun updateTranscriptionMode(mode: TranscriptionMode) {
+        _settingsFlow.value = _settingsFlow.value.copy(transcriptionMode = mode)
+    }
+
+    override suspend fun updateDictationStyle(style: DictationStyle) {
+        _settingsFlow.value = _settingsFlow.value.copy(dictationStyle = style)
     }
 
     private fun assertEquals(

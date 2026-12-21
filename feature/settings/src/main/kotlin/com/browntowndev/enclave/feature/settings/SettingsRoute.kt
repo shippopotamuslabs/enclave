@@ -50,6 +50,8 @@ internal fun SettingsRoute(
         onThemeFamilyChange = viewModel::onThemeFamilyChange,
         onHapticResponseChange = viewModel::onHapticResponseChange,
         onBackgroundInferenceChange = viewModel::onBackgroundInferenceChange,
+        onTranscriptionModeChange = viewModel::onTranscriptionModeChange,
+        onDictationStyleChange = viewModel::onDictationStyleChange,
         onShowDataControlsSheet = viewModel::onShowDataControlsSheet,
         onAutomaticErrorTrackingChange = viewModel::onAutomaticErrorTrackingChange,
         onRequestDeleteAllChats = viewModel::onRequestDeleteAllChats,

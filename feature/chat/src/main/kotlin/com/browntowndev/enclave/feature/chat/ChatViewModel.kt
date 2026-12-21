@@ -226,6 +226,7 @@ class ChatViewModel
                 chatInputCoordinator.selectedImageUris,
                 chatInputCoordinator.selectedFileName,
                 speechInputCoordinator.speechState,
+                speechInputCoordinator.canUndoCleanup,
             ) { args: Array<Any?> ->
                 UiInputs(
                     settings = args[0] as SettingsData,
@@ -235,6 +236,7 @@ class ChatViewModel
                     selectedImageUris = args[4] as List<String>,
                     selectedFileName = args[5] as String?,
                     speechState = args[6] as SpeechState,
+                    canUndoDictationCleanup = args[7] as Boolean,
                 )
             }
 
@@ -477,6 +479,13 @@ class ChatViewModel
         }
 
         fun onInputChange(inputText: String) = chatInputCoordinator.onInputChange(inputText)
+
+        /** ENC-1157: revert a dictation cleanup back to the raw transcript in one tap. */
+        fun onUndoDictationCleanup() {
+            speechInputCoordinator.undoCleanup()?.let { rawText ->
+                chatInputCoordinator.onInputChange(rawText)
+            }
+        }
 
         fun onEditMessage(message: String) = chatInputCoordinator.onInputChange(message)
 
@@ -973,6 +982,7 @@ private fun buildReduceParams(
         modelDisplayNames = inputs.modelDisplayNames,
         hasConfiguredChatModel = inputs.hasConfiguredChatModel,
         liveVoiceState = inputs.liveVoiceState,
+        canUndoDictationCleanup = uiInputs.canUndoDictationCleanup,
         hasLiveVoiceProviderAssigned = inputs.hasLiveVoiceProviderAssigned,
         hapticState = hapticState,
     )
@@ -986,6 +996,7 @@ private data class UiInputs(
     val selectedImageUris: List<String>,
     val selectedFileName: String?,
     val speechState: SpeechState,
+    val canUndoDictationCleanup: Boolean = false,
 )
 
 private data class ModelOverrideSheetAssets(

@@ -98,6 +98,7 @@ data class ChatUiState(
     val messages: List<ChatMessage> = emptyList(),
     val inputText: String = "",
     val speechState: ChatSpeechStateUi = ChatSpeechStateUi.Idle,
+    val canUndoDictationCleanup: Boolean = false,
     val selectedImageUris: List<String> = emptyList(),
     val selectedFileName: String? = null,
     val isPhotoAttachmentEnabled: Boolean = false,

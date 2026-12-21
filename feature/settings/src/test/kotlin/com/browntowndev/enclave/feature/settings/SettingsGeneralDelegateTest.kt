@@ -3,7 +3,10 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
+import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.auth.UserProfile
+import com.browntowndev.enclave.domain.model.settings.DictationStyle
+import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
 import com.browntowndev.enclave.application.usecase.security.StartInitialSyncUseCase
@@ -51,6 +54,42 @@ class SettingsGeneralDelegateTest {
                 cloudSyncControlUseCase = com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(cloudSyncPort),
             )
     }
+
+    @Test
+    fun `transcription mode change persists when signed in`() =
+        runTest {
+            authUseCases.getAuthState.authState.value =
+                AuthState.Authenticated(UserProfile(uid = "uid-1", displayName = null, email = null, photoUrl = null))
+
+            delegate.onTranscriptionModeChange(this, TranscriptionMode.CLOUD)
+            advanceUntilIdle()
+
+            assertEquals(listOf(TranscriptionMode.CLOUD), preferencesUseCases.updateTranscriptionMode.calls)
+        }
+
+    @Test
+    fun `cloud transcription mode is blocked while signed out`() =
+        runTest {
+            // FakeGetAuthStateUseCase defaults to Loading (not authenticated).
+            delegate.onTranscriptionModeChange(this, TranscriptionMode.CLOUD)
+            advanceUntilIdle()
+
+            assertTrue(preferencesUseCases.updateTranscriptionMode.calls.isEmpty())
+
+            delegate.onTranscriptionModeChange(this, TranscriptionMode.LOCAL)
+            advanceUntilIdle()
+
+            assertEquals(listOf(TranscriptionMode.LOCAL), preferencesUseCases.updateTranscriptionMode.calls)
+        }
+
+    @Test
+    fun `dictation style change persists`() =
+        runTest {
+            delegate.onDictationStyleChange(this, DictationStyle.POLISHED)
+            advanceUntilIdle()
+
+            assertEquals(listOf(DictationStyle.POLISHED), preferencesUseCases.updateDictationStyle.calls)
+        }
 
     @Test
     fun `google sign-in clears cached dek and stops cloud listeners before re-auth sheet`() =

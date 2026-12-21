@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.port.inference
 
 import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult
+import com.browntowndev.enclave.domain.model.inference.ProvidedTranscriptionResult
 
 /** Gen 2 function name for Provided inference (the proxy) (ENC-1148). */
 const val PROVIDED_INFERENCE_PROXY_FUNCTION = "inferenceProxy"
@@ -22,6 +23,9 @@ const val PROVIDED_EXA_CONTENTS_FUNCTION = "providedExaContents"
 
 /** Gen 2 function name for Provided X recent search (ENC-1156). */
 const val PROVIDED_X_SEARCH_FUNCTION = "providedXSearch"
+
+/** Gen 2 function name for provided one-shot transcription (ENC-1157). */
+const val PROVIDED_TRANSCRIPTION_FUNCTION = "providedTranscription"
 
 /**
  * Supplies the signed-in user's Firebase ID token for Provided (proxy)
@@ -52,4 +56,15 @@ fun interface ProvidedEndpointsPort {
  */
 fun interface ProvidedMonthlyUsagePort {
     suspend fun monthlyUsage(): ProvidedMonthlyUsageResult
+}
+
+/**
+ * Transcribes one buffered utterance (WAV bytes) via the user-authed
+ * `providedTranscription` function (ENC-1157). Returns a sealed
+ * [ProvidedTranscriptionResult] rather than throwing: signed-out and
+ * unconfigured are ordinary states, and callers fall back to local
+ * transcription on every non-success variant.
+ */
+fun interface ProvidedTranscriptionPort {
+    suspend fun transcribe(wavBytes: ByteArray): ProvidedTranscriptionResult
 }

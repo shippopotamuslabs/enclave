@@ -53,6 +53,8 @@ import com.browntowndev.enclave.application.usecase.inference.GetProvidedMonthly
 import com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.settings.AppTheme
+import com.browntowndev.enclave.domain.model.settings.DictationStyle
+import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
@@ -135,6 +137,8 @@ import com.browntowndev.enclave.application.usecase.settings.UpdateAutomaticErro
 import com.browntowndev.enclave.application.usecase.settings.UpdateBackgroundInferenceEnabledUseCase
 import com.browntowndev.enclave.application.usecase.settings.UpdateCustomPromptTextUseCase
 import com.browntowndev.enclave.application.usecase.settings.UpdateCustomizationEnabledUseCase
+import com.browntowndev.enclave.application.usecase.settings.UpdateDictationStyleUseCase
+import com.browntowndev.enclave.application.usecase.settings.UpdateTranscriptionModeUseCase
 import com.browntowndev.enclave.application.usecase.settings.UpdateHapticResponseUseCase
 import com.browntowndev.enclave.application.usecase.settings.UpdateSearchEnabledUseCase
 import com.browntowndev.enclave.application.usecase.settings.UpdateSearchProviderUseCase
@@ -422,6 +426,24 @@ class FakeUpdateBackgroundInferenceEnabledUseCase : UpdateBackgroundInferenceEna
 
     override suspend fun invoke(enabled: Boolean) {
         calls += enabled
+    }
+}
+
+/** Recording [UpdateTranscriptionModeUseCase] fake (ENC-1157). */
+class FakeUpdateTranscriptionModeUseCase : UpdateTranscriptionModeUseCase(FakeSettingsPort()) {
+    val calls = mutableListOf<TranscriptionMode>()
+
+    override suspend fun invoke(mode: TranscriptionMode) {
+        calls += mode
+    }
+}
+
+/** Recording [UpdateDictationStyleUseCase] fake (ENC-1157). */
+class FakeUpdateDictationStyleUseCase : UpdateDictationStyleUseCase(FakeSettingsPort()) {
+    val calls = mutableListOf<DictationStyle>()
+
+    override suspend fun invoke(style: DictationStyle) {
+        calls += style
     }
 }
 
@@ -1170,6 +1192,8 @@ class FakeSettingsPreferencesUseCases(
     override val clearCacMcpPassword: FakeClearCacMcpPasswordUseCase = FakeClearCacMcpPasswordUseCase(),
     override val saveCacConfig: FakeSaveCacConfigUseCase = FakeSaveCacConfigUseCase(),
     override val clearCacConfig: FakeClearCacConfigUseCase = FakeClearCacConfigUseCase(),
+    override val updateTranscriptionMode: FakeUpdateTranscriptionModeUseCase = FakeUpdateTranscriptionModeUseCase(),
+    override val updateDictationStyle: FakeUpdateDictationStyleUseCase = FakeUpdateDictationStyleUseCase(),
 ) : com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
 
 /** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsLocalModelUseCases] bundle (ENC-28). */

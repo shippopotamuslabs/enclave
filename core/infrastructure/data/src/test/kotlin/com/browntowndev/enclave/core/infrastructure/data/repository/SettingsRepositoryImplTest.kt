@@ -8,6 +8,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.domain.model.settings.CacConfig
+import com.browntowndev.enclave.domain.model.settings.DictationStyle
+import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -38,6 +40,30 @@ class SettingsRepositoryImplTest {
             val settings = repository.settingsFlow.first()
 
             assertTrue(settings.backgroundInferenceEnabled)
+        }
+
+    @Test
+    fun `transcription settings default local raw`() =
+        runTest {
+            val repository = createRepository(backgroundScope)
+
+            val settings = repository.settingsFlow.first()
+
+            assertEquals(TranscriptionMode.LOCAL, settings.transcriptionMode)
+            assertEquals(DictationStyle.RAW, settings.dictationStyle)
+        }
+
+    @Test
+    fun `updateTranscriptionMode and updateDictationStyle persist`() =
+        runTest {
+            val repository = createRepository(backgroundScope)
+
+            repository.updateTranscriptionMode(TranscriptionMode.CLOUD)
+            repository.updateDictationStyle(DictationStyle.POLISHED)
+
+            val settings = repository.settingsFlow.first()
+            assertEquals(TranscriptionMode.CLOUD, settings.transcriptionMode)
+            assertEquals(DictationStyle.POLISHED, settings.dictationStyle)
         }
 
     @Test

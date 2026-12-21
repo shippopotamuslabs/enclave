@@ -255,6 +255,12 @@ internal class SettingsViewModel
 
         fun onBackgroundInferenceChange(enabled: Boolean) = generalDelegate.onBackgroundInferenceChange(viewModelScope, enabled)
 
+        fun onTranscriptionModeChange(mode: TranscriptionModeUi) =
+            generalDelegate.onTranscriptionModeChange(viewModelScope, mode.toDomain())
+
+        fun onDictationStyleChange(style: DictationStyleUi) =
+            generalDelegate.onDictationStyleChange(viewModelScope, style.toDomain())
+
         fun onLoginWithGoogle() = generalDelegate.onLoginWithGoogle(viewModelScope, _vaultReauthSheet)
 
         fun onLogout() = generalDelegate.onLogout(viewModelScope)

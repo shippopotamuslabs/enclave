@@ -16,6 +16,8 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.logging.NoOpLoggingPort
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.CacConfig
+import com.browntowndev.enclave.domain.model.settings.DictationStyle
+import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
@@ -56,6 +58,8 @@ class SettingsRepositoryImpl
             private val X_API_KEY_PRESENT_KEY = booleanPreferencesKey("settings_x_api_key_present")
             private val SHOW_SEARCH_PROVIDER_SWITCH_ALERT_KEY = booleanPreferencesKey("settings_show_search_provider_switch_alert")
             private val BACKGROUND_INFERENCE_ENABLED_KEY = booleanPreferencesKey("settings_background_inference_enabled")
+            private val TRANSCRIPTION_MODE_KEY = stringPreferencesKey("settings_transcription_mode")
+            private val DICTATION_STYLE_KEY = stringPreferencesKey("settings_dictation_style")
             private val ONBOARDING_COMPLETED_KEY = booleanPreferencesKey("settings_onboarding_completed")
             private val AGE_CONFIRMED_KEY = booleanPreferencesKey("settings_age_confirmed")
             private val AUTOMATIC_ERROR_TRACKING_ENABLED_KEY =
@@ -142,6 +146,22 @@ class SettingsRepositoryImpl
                         cacPasswordPresent =
                             preferences[CAC_MCP_PASSWORD_PRESENT_KEY]
                                 ?: apiKeyManager.has(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS),
+                        transcriptionMode =
+                            preferences[TRANSCRIPTION_MODE_KEY]?.let { name ->
+                                try {
+                                    TranscriptionMode.valueOf(name)
+                                } catch (_: IllegalArgumentException) {
+                                    TranscriptionMode.LOCAL
+                                }
+                            } ?: TranscriptionMode.LOCAL,
+                        dictationStyle =
+                            preferences[DICTATION_STYLE_KEY]?.let { name ->
+                                try {
+                                    DictationStyle.valueOf(name)
+                                } catch (_: IllegalArgumentException) {
+                                    DictationStyle.RAW
+                                }
+                            } ?: DictationStyle.RAW,
                     )
                 }
 
@@ -325,6 +345,18 @@ class SettingsRepositoryImpl
                 preferences[CAC_DEFAULT_ENVIRONMENT_KEY] = config.defaultEnvironment.trim()
                 preferences[CAC_DEFAULT_PROJECT_KEY] = config.defaultProject.trim()
                 preferences[CAC_IDLE_STOP_THRESHOLD_MINUTES_KEY] = config.idleStopThresholdMinutes
+            }
+        }
+
+        override suspend fun updateTranscriptionMode(mode: TranscriptionMode) {
+            dataStore.edit { preferences ->
+                preferences[TRANSCRIPTION_MODE_KEY] = mode.name
+            }
+        }
+
+        override suspend fun updateDictationStyle(style: DictationStyle) {
+            dataStore.edit { preferences ->
+                preferences[DICTATION_STYLE_KEY] = style.name
             }
         }
 

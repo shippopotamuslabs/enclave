@@ -420,6 +420,8 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                     clearCacMcpPassword = FakeClearCacMcpPasswordUseCase(),
                     saveCacConfig = FakeSaveCacConfigUseCase(),
                     clearCacConfig = FakeClearCacConfigUseCase(),
+                    updateTranscriptionMode = FakeUpdateTranscriptionModeUseCase(),
+                    updateDictationStyle = FakeUpdateDictationStyleUseCase(),
                 ),
             localModels =
                 SettingsLocalModelUseCasesImpl(

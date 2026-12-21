@@ -36,6 +36,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -63,6 +65,8 @@ import com.browntowndev.enclave.feature.chat.toSpeechState
 fun InputBar(
     inputText: String,
     speechState: ChatSpeechStateUi,
+    showUndoDictationCleanup: Boolean = false,
+    onUndoDictationCleanup: () -> Unit = {},
     selectedImageUris: List<String>,
     selectedFileName: String?,
     isPhotoAttachmentEnabled: Boolean,
@@ -159,6 +163,40 @@ fun InputBar(
                 },
             ),
         attachmentContent = {
+            // ENC-1157: one-tap undo back to the raw transcript after a
+            // dictation cleanup changed the inserted text.
+            AnimatedVisibility(visible = showUndoDictationCleanup && speechState == ChatSpeechStateUi.Idle) {
+                Row(
+                    modifier =
+                        Modifier
+                            .padding(start = 16.dp, top = 8.dp, bottom = 8.dp)
+                            .enclaveSurface(
+                                backgroundColor = EnclaveThemeAccessor.colors.surfaceSunken,
+                                borderColor = enclaveBorderColor(),
+                                withShadow = false,
+                                shape = EnclaveThemeAccessor.shapes.panel,
+                            ).padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Dictation cleaned up",
+                        style = EnclaveThemeAccessor.spec.typography.labelMedium,
+                        color = EnclaveThemeAccessor.colors.textMuted,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Undo",
+                        style = EnclaveThemeAccessor.spec.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = EnclaveThemeAccessor.colors.textPrimary,
+                        modifier =
+                            Modifier
+                                .testTag("undo_dictation_cleanup")
+                                .clickable { onUndoDictationCleanup() },
+                    )
+                }
+            }
+
             AnimatedVisibility(visible = selectedImageUris.isNotEmpty() && speechState == ChatSpeechStateUi.Idle) {
                 Row(
                     modifier =

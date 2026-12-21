@@ -48,8 +48,18 @@ export type SettleUsageMeterInput = Omit<SettleUsageInput, 'nowMs'> & { nowMs?: 
 
 export type ReleaseUsageMeterInput = Omit<ReleaseUsageInput, 'nowMs'> & { nowMs?: number };
 
+export interface ReserveComputeMeterInput {
+    uid: string;
+    note?: string;
+    estimatedMicroUsd: number;
+    nowMs?: number;
+}
+
+export type ReserveComputeMeterResult = ReserveUsageResult & { period: UsagePeriodRef };
+
 export interface UsageMeter {
     reserveTokens(input: ReserveTokensMeterInput): Promise<ReserveTokensMeterResult>;
+    reserveCompute(input: ReserveComputeMeterInput): Promise<ReserveComputeMeterResult>;
     settleUsage(input: SettleUsageMeterInput): Promise<SettleUsageResult>;
     releaseUsage(input: ReleaseUsageMeterInput): Promise<ReleaseUsageResult>;
 }
@@ -79,30 +89,44 @@ export function resolveUsagePeriod(
  */
 export function createUsageMeter(deps: UsageMeterDeps): UsageMeter {
     const holdTtlMs = deps.holdTtlMs ?? USAGE_HOLD_TTL_MS;
+    const reserve = async (input: {
+        uid: string;
+        kind: 'tokens' | 'compute';
+        model?: string;
+        note?: string;
+        estimatedMicroUsd: number;
+        nowMs?: number;
+    }) => {
+        const nowMs = input.nowMs ?? deps.nowMs();
+        const docs = await deps.getEntitlementDocs(input.uid);
+        const period = resolveUsagePeriod(docs, nowMs);
+        if (!period) {
+            // Entitled-but-no-finite-period fails closed: the proxy maps
+            // this to 500. Never serve unmetered.
+            logger.warn('usage meter: allowance unresolved; failing closed', {
+                uid: input.uid,
+            });
+            throw new UsageAllowanceUnresolvedError(input.uid);
+        }
+        const result = await deps.repo.reserve({
+            uid: input.uid,
+            period,
+            kind: input.kind,
+            model: input.model,
+            note: input.note,
+            estimatedMicroUsd: input.estimatedMicroUsd,
+            nowMs,
+            holdTtlMs,
+            reservationId: deps.newReservationId(),
+        });
+        return { ...result, period };
+    };
     return {
         async reserveTokens(input) {
-            const nowMs = input.nowMs ?? deps.nowMs();
-            const docs = await deps.getEntitlementDocs(input.uid);
-            const period = resolveUsagePeriod(docs, nowMs);
-            if (!period) {
-                // Entitled-but-no-finite-period fails closed: the proxy maps
-                // this to 500. Never serve unmetered.
-                logger.warn('usage meter: allowance unresolved; failing closed', {
-                    uid: input.uid,
-                });
-                throw new UsageAllowanceUnresolvedError(input.uid);
-            }
-            const result = await deps.repo.reserve({
-                uid: input.uid,
-                period,
-                kind: 'tokens',
-                model: input.model,
-                estimatedMicroUsd: input.estimatedMicroUsd,
-                nowMs,
-                holdTtlMs,
-                reservationId: deps.newReservationId(),
-            });
-            return { ...result, period };
+            return reserve({ ...input, kind: 'tokens' });
+        },
+        async reserveCompute(input) {
+            return reserve({ ...input, kind: 'compute' });
         },
         async settleUsage(input) {
             return deps.repo.settle({

@@ -5,7 +5,10 @@ import com.browntowndev.enclave.core.ui.error.ViewModelOperationNames
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.security.VaultAadContexts
 import com.browntowndev.enclave.domain.model.security.VaultMetadata
+import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.domain.model.settings.AppTheme
+import com.browntowndev.enclave.domain.model.settings.DictationStyle
+import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase.Companion.VAULT_VERIFICATION_MAGIC_STRING
 import com.browntowndev.enclave.application.usecase.security.AdoptCloudVaultUseCase
 import com.browntowndev.enclave.application.usecase.security.BootstrapCloudVaultFromLocalUseCase
@@ -100,6 +103,41 @@ internal class SettingsGeneralDelegate
                 ),
             ) {
                 preferencesUseCases.updateBackgroundInferenceEnabled(enabled)
+            }
+        }
+
+        fun onTranscriptionModeChange(
+            scope: CoroutineScope,
+            mode: TranscriptionMode,
+        ) {
+            // ENC-1157: cloud transcription needs an account (Provided picker
+            // precedent); signed-out selection stays on the local path.
+            if (mode == TranscriptionMode.CLOUD && authUseCases.getAuthState().value !is AuthState.Authenticated) return
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.general.transcriptionMode.update",
+                    "Failed to update transcription mode",
+                    "Failed to update setting",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
+                preferencesUseCases.updateTranscriptionMode(mode)
+            }
+        }
+
+        fun onDictationStyleChange(
+            scope: CoroutineScope,
+            style: DictationStyle,
+        ) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.general.dictationStyle.update",
+                    "Failed to update dictation style",
+                    "Failed to update setting",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
+                preferencesUseCases.updateDictationStyle(style)
             }
         }
 

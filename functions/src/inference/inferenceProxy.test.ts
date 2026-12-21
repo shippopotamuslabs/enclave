@@ -981,6 +981,9 @@ describe('inferenceProxy (ENC-740)', () => {
                         periodEndMillis: 0,
                     },
                 }),
+                reserveCompute: async () => {
+                    throw new Error('reserveCompute must not be called');
+                },
                 settleUsage: async () => {
                     throw new Error('settle must not be called');
                 },
@@ -1002,6 +1005,9 @@ describe('inferenceProxy (ENC-740)', () => {
             const usageMeter: UsageMeter = {
                 reserveTokens: async () => {
                     throw new Error('firestore unavailable');
+                },
+                reserveCompute: async () => {
+                    throw new Error('reserveCompute must not be called');
                 },
                 settleUsage: async () => {
                     throw new Error('settle must not be called');

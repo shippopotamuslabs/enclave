@@ -32,6 +32,9 @@ import com.browntowndev.enclave.application.usecase.media.ResolveMediaProviderCa
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import com.browntowndev.enclave.application.port.inference.ProvidedTranscriptionPort
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.domain.model.inference.ProvidedTranscriptionResult
 
 /**
  * Recording use-case fakes for the studio suites (ENC-28). Each subclasses the
@@ -66,11 +69,17 @@ class FakeListenToSpeechUseCase : ListenToSpeechUseCase(
     FakeWhisperInference(),
     FakeUtilityModelFile(),
     TestClock(),
+    FakeSettingsPort(),
+    ProvidedTranscriptionPort { ProvidedTranscriptionResult.SignedOut },
 ) {
     val events = MutableSharedFlow<SpeechState>(extraBufferCapacity = 8)
     var callCount = 0
 
-    override operator fun invoke(initialText: String, stopSignal: StateFlow<Boolean>): Flow<SpeechState> {
+    override operator fun invoke(
+        initialText: String,
+        stopSignal: StateFlow<Boolean>,
+        isPromptMode: Boolean,
+    ): Flow<SpeechState> {
         callCount++
         return events
     }

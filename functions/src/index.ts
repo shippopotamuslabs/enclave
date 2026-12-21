@@ -25,6 +25,7 @@ export {
     providedExaContents,
     providedXSearch,
 } from './inference/providedSearch';
+export { providedTranscription } from './inference/providedTranscription';
 
 admin.initializeApp();
 

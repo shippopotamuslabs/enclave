@@ -30,6 +30,39 @@ class SpeechInputCoordinator
         private val _stopSpeechSignal = MutableStateFlow(false)
         private var speechJob: Job? = null
 
+        // ENC-1157: last raw transcript + the text actually inserted, so
+        // a prompt-mode cleanup can be undone in one tap back to raw.
+        private var lastRawText: String? = null
+        private var lastFinalText: String? = null
+
+        private val _cloudFallbackUsed = MutableStateFlow(false)
+
+        /** True after a cloud failure fell back to local Whisper (visible fallback). */
+        val cloudFallbackUsed: StateFlow<Boolean> = _cloudFallbackUsed.asStateFlow()
+
+        private val _canUndoCleanup = MutableStateFlow(false)
+
+        /** True while the last inserted text carries a cleanup that [undoCleanup] can revert. */
+        val canUndoCleanup: StateFlow<Boolean> = _canUndoCleanup.asStateFlow()
+
+        /**
+         * Restores the raw transcript when a cleanup changed the
+         * inserted text; returns it for the input to adopt, or null
+         * when there is nothing to undo. A successful undo is consumed:
+         * [canUndoCleanup] clears and a second call returns null.
+         */
+        fun undoCleanup(): String? {
+            val raw = lastRawText
+            val applied = lastFinalText
+            return if (raw != null && applied != null && raw != applied) {
+                lastFinalText = raw
+                _canUndoCleanup.value = false
+                raw
+            } else {
+                null
+            }
+        }
+
         fun observeResults(
             scope: CoroutineScope,
             onFinalText: (String) -> Unit,
@@ -37,7 +70,13 @@ class SpeechInputCoordinator
             _speechState
                 .onEach { state ->
                     when (state) {
-                        is SpeechState.FinalText -> onFinalText(state.text)
+                        is SpeechState.FinalText -> {
+                            lastRawText = state.rawText
+                            lastFinalText = state.text
+                            _canUndoCleanup.value = state.rawText != state.text
+                            _cloudFallbackUsed.value = state.usedLocalFallback
+                            onFinalText(state.text)
+                        }
                         is SpeechState.Error -> {
                             loggingPort.error(TAG, "Speech recognition error: ${state.message}")
                             errorHandler.handleError(
