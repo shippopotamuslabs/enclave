@@ -21,10 +21,17 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
  * taking the lenient companion defaults (ModelType -> MAIN,
  * DownloadSource -> HUGGING_FACE), matching the previous @Serializable enum
  * decoding, which failed the whole parse so the fetcher served its cache.
+ *
+ * UtilityType is the one exception: a present-but-unknown utility_type means
+ * the asset (or pack member) belongs to a retired utility type that older
+ * catalogs still list, so [mapAsset]/[mapPackMember] return null and the
+ * caller filters it out instead of failing the whole catalog parse. This
+ * mirrors the Firestore sync handler, which skips utility docs with unknown
+ * utility_type rather than failing sync.
  */
 internal object RemoteModelCatalogMapper {
-    fun mapAsset(dto: RemoteModelAssetDto): RemoteModelAsset {
-        val utilityType = dto.utilityType?.let(::requireUtilityType)
+    fun mapAsset(dto: RemoteModelAssetDto): RemoteModelAsset? {
+        val utilityType = dto.utilityType?.let { UtilityType.fromApiValue(it) ?: return null }
         val requirement =
             dto.requirement?.let(::requireRequirement)
                 ?: CatalogAssetRequirement.defaultForAsset(utilityType)
@@ -73,17 +80,19 @@ internal object RemoteModelCatalogMapper {
             packId = dto.packId,
             displayName = dto.displayName,
             slot = requireModelType(dto.slot),
-            members = dto.members.map(::mapPackMember),
+            members = dto.members.mapNotNull(::mapPackMember),
             requirement = requirement,
         )
     }
 
-    fun mapPackMember(dto: RemoteModelPackMemberDto): RemoteModelPackMember =
-        RemoteModelPackMember(
+    fun mapPackMember(dto: RemoteModelPackMemberDto): RemoteModelPackMember? {
+        val utilityType = dto.utilityType?.let { UtilityType.fromApiValue(it) ?: return null }
+        return RemoteModelPackMember(
             role = dto.role,
             fileName = dto.fileName,
-            utilityType = dto.utilityType?.let(::requireUtilityType),
+            utilityType = utilityType,
         )
+    }
 
     private fun requireModelType(wireValue: String): ModelType {
         require(ModelType.entries.any { it.apiValue == wireValue }) {
@@ -97,15 +106,6 @@ internal object RemoteModelCatalogMapper {
             "Unknown DownloadSource in model catalog: $wireValue"
         }
         return DownloadSource.fromSourceName(wireValue)
-    }
-
-    private fun requireUtilityType(wireValue: String): UtilityType {
-        require(UtilityType.entries.any { it.apiValue == wireValue }) {
-            "Unknown UtilityType in model catalog: $wireValue"
-        }
-        return checkNotNull(UtilityType.fromApiValue(wireValue)) {
-            "Unknown UtilityType in model catalog: $wireValue"
-        }
     }
 
     private fun requireRequirement(wireValue: String): CatalogAssetRequirement =

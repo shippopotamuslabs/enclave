@@ -38,7 +38,7 @@ class RemoteModelCatalogMapperTest {
                     ),
             )
 
-        val asset = RemoteModelCatalogMapper.mapAsset(dto)
+        val asset = RemoteModelCatalogMapper.mapAsset(dto)!!
 
         assertEquals(ModelFileFormat.LITERT_ALIAS, asset.modelFileFormat)
         assertEquals(DownloadSource.HUGGING_FACE_PROXY, asset.source)
@@ -58,7 +58,7 @@ class RemoteModelCatalogMapperTest {
                     sha256 = "abc123",
                     huggingFaceRevision = revision,
                 ),
-            )
+            )!!
         assertEquals(revision, pinned.huggingFaceRevision)
 
         val padded =
@@ -68,13 +68,13 @@ class RemoteModelCatalogMapperTest {
                     sha256 = "abc123",
                     huggingFaceRevision = "  $revision ",
                 ),
-            )
+            )!!
         assertEquals(revision, padded.huggingFaceRevision)
 
         val legacy =
             RemoteModelCatalogMapper.mapAsset(
                 RemoteModelAssetDto(fileName = "model.gguf", sha256 = "abc123"),
-            )
+            )!!
         assertEquals(null, legacy.huggingFaceRevision)
 
         val blank =
@@ -84,7 +84,7 @@ class RemoteModelCatalogMapperTest {
                     sha256 = "abc123",
                     huggingFaceRevision = "  ",
                 ),
-            )
+            )!!
         assertEquals(null, blank.huggingFaceRevision)
     }
 
@@ -93,7 +93,7 @@ class RemoteModelCatalogMapperTest {
         val asset =
             RemoteModelCatalogMapper.mapAsset(
                 RemoteModelAssetDto(fileName = "model.gguf", sha256 = "abc123"),
-            )
+            )!!
 
         assertEquals(null, asset.modelFileFormat)
         assertEquals(null, asset.utilityType)
@@ -136,11 +136,44 @@ class RemoteModelCatalogMapperTest {
                 RemoteModelAssetDto(fileName = "model.gguf", sha256 = "abc123", modelFileFormat = "ZIP"),
             )
         }
-        assertThrows(IllegalArgumentException::class.java) {
+    }
+
+    @Test
+    fun mapAsset_returnsNullForUnknownUtilityType() {
+        val asset =
             RemoteModelCatalogMapper.mapAsset(
                 RemoteModelAssetDto(fileName = "model.gguf", sha256 = "abc123", utilityType = "bogus"),
             )
-        }
+
+        assertEquals(null, asset)
+    }
+
+    @Test
+    fun mapPack_dropsMembersWithUnknownUtilityType() {
+        val pack =
+            RemoteModelCatalogMapper.mapPack(
+                RemoteModelPackDto(
+                    packId = "pack-1",
+                    displayName = "Pack",
+                    slot = "image_generation",
+                    members =
+                        listOf(
+                            RemoteModelPackMemberDto(
+                                role = "retired_member",
+                                fileName = "retired.zip",
+                                utilityType = "bogus",
+                            ),
+                            RemoteModelPackMemberDto(
+                                role = "text_encoder",
+                                fileName = "pack.zip",
+                                utilityType = "onnx_model",
+                            ),
+                        ),
+                ),
+            )
+
+        assertEquals(1, pack.members.size)
+        assertEquals("pack.zip", pack.members.single().fileName)
     }
 
     @Test
@@ -173,7 +206,7 @@ class RemoteModelCatalogMapperTest {
                     utilityType = "whisper",
                     requirement = "essential",
                 ),
-            )
+            )!!
         val optionalAsset =
             RemoteModelCatalogMapper.mapAsset(
                 RemoteModelAssetDto(
@@ -181,7 +214,7 @@ class RemoteModelCatalogMapperTest {
                     sha256 = "sha-m",
                     requirement = "optional",
                 ),
-            )
+            )!!
         val optionalPack =
             RemoteModelCatalogMapper.mapPack(
                 RemoteModelPackDto(
@@ -214,31 +247,31 @@ class RemoteModelCatalogMapperTest {
         val whisperAsset =
             RemoteModelCatalogMapper.mapAsset(
                 RemoteModelAssetDto(fileName = "ggml-base.en.bin", sha256 = "w", utilityType = "whisper"),
-            )
+            )!!
         val embeddingAsset =
             RemoteModelCatalogMapper.mapAsset(
                 RemoteModelAssetDto(fileName = "model.onnx", sha256 = "e", utilityType = "onnx_model"),
-            )
+            )!!
         val titleAsset =
             RemoteModelCatalogMapper.mapAsset(
                 RemoteModelAssetDto(fileName = "model_q4.onnx", sha256 = "t", utilityType = "title_generator_encoder"),
-            )
+            )!!
         val sd15PackUtility =
             RemoteModelCatalogMapper.mapAsset(
                 RemoteModelAssetDto(fileName = "sd15.zip", sha256 = "s1", utilityType = "sd15_qnn_pack"),
-            )
+            )!!
         val sdxlPackUtility =
             RemoteModelCatalogMapper.mapAsset(
                 RemoteModelAssetDto(fileName = "sdxl.zip", sha256 = "s2", utilityType = "sdxl_qnn_pack"),
-            )
+            )!!
         val juggernautPackUtility =
             RemoteModelCatalogMapper.mapAsset(
                 RemoteModelAssetDto(fileName = "jug.zip", sha256 = "s3", utilityType = "juggernaut_xl_qnn_pack"),
-            )
+            )!!
         val chatModel =
             RemoteModelCatalogMapper.mapAsset(
                 RemoteModelAssetDto(fileName = "chat.gguf", sha256 = "c"),
-            )
+            )!!
         val pack =
             RemoteModelCatalogMapper.mapPack(
                 RemoteModelPackDto(

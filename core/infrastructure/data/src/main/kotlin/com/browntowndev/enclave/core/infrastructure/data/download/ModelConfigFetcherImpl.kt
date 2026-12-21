@@ -166,7 +166,13 @@ class ModelConfigFetcherImpl
 
         private fun parseCatalogFromJson(bodyString: String): ParsedModelCatalog {
             val configResponse = json.decodeFromString<RemoteConfigResponse>(bodyString)
-            val remoteAssets = configResponse.assets.map(RemoteModelCatalogMapper::mapAsset)
+            val remoteAssets = configResponse.assets.mapNotNull(RemoteModelCatalogMapper::mapAsset)
+            if (remoteAssets.size != configResponse.assets.size) {
+                loggingPort.warning(
+                    TAG,
+                    "Skipped ${configResponse.assets.size - remoteAssets.size} catalog assets with unknown utility_type",
+                )
+            }
             val remotePacks = configResponse.modelPacks.map(RemoteModelCatalogMapper::mapPack)
             val assets = toLocalModelAssets(remoteAssets)
             val packs = buildModelPacks(remotePacks, assets)
