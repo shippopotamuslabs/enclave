@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
+import com.browntowndev.enclave.core.ui.component.EnclaveShimmer
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
@@ -136,9 +137,12 @@ private fun SettingsAssignmentRowSample() {
                 onEditClick = {},
             )
             SettingsAssignmentRowSkeleton(
-                progressState = remember { mutableStateOf(0.5f) },
-                baseColor = Color.LightGray,
-                highlightColor = Color.Gray,
+                shimmer =
+                    EnclaveShimmer(
+                        progressState = remember { mutableStateOf(0.5f) },
+                        baseColor = Color.LightGray,
+                        highlightColor = Color.Gray,
+                    ),
             )
         }
     }
@@ -193,9 +197,12 @@ private fun SettingsModelCardSample() {
                         .take(3),
                 onEditAssignment = {},
                 isLoading = false,
-                shimmerProgress = remember { mutableStateOf(0f) },
-                shimmerBaseColor = Color.LightGray,
-                shimmerHighlightColor = Color.Gray,
+                shimmer =
+                    EnclaveShimmer(
+                        progressState = remember { mutableStateOf(0f) },
+                        baseColor = Color.LightGray,
+                        highlightColor = Color.Gray,
+                    ),
                 skeletonCount = 2,
             )
         }

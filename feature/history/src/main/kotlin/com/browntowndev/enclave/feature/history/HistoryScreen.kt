@@ -1,11 +1,5 @@
 package com.browntowndev.enclave.feature.history
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -42,7 +36,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,7 +60,9 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
-import com.browntowndev.enclave.core.ui.component.shimmerEffect
+import com.browntowndev.enclave.core.ui.component.EnclaveShimmer
+import com.browntowndev.enclave.core.ui.component.EnclaveSkeletonBox
+import com.browntowndev.enclave.core.ui.component.rememberEnclaveShimmer
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
@@ -104,21 +99,7 @@ fun HistoryScreen(
     val sheetState = rememberModalBottomSheetState()
 
     // Always compute shimmer — used for loading skeleton AND inline syncing items
-    val shimmerBaseColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.05f)
-    val shimmerHighlightColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.15f)
-
-    val infiniteTransition = rememberInfiniteTransition(label = "shimmer")
-    val shimmerProgress =
-        infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec =
-                infiniteRepeatable(
-                    animation = tween(durationMillis = 1500, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart,
-                ),
-            label = "shimmerProgress",
-        )
+    val shimmer = rememberEnclaveShimmer(label = "shimmer")
 
     // Glass-host route (ENC-425, ENC-421 seam): with an EnclaveGlassHost
     // above (ChatNavGraph) and the Tonal family, the content column is the
@@ -179,9 +160,7 @@ fun HistoryScreen(
             if (uiState.isLoading) {
                 items(5, key = { index -> "history-skeleton-$index" }) {
                     HistoryChatSkeletonItem(
-                        progressState = shimmerProgress,
-                        baseColor = shimmerBaseColor,
-                        highlightColor = shimmerHighlightColor,
+                        shimmer = shimmer,
                         modifier = historyListItemModifier(),
                     )
                 }
@@ -199,9 +178,7 @@ fun HistoryScreen(
                     ) { chat ->
                         if (chat.isSyncing) {
                             HistoryChatSkeletonItem(
-                                progressState = shimmerProgress,
-                                baseColor = shimmerBaseColor,
-                                highlightColor = shimmerHighlightColor,
+                                shimmer = shimmer,
                                 modifier = historyListItemModifier(),
                             )
                         } else {
@@ -230,9 +207,7 @@ fun HistoryScreen(
                     ) { chat ->
                         if (chat.isSyncing) {
                             HistoryChatSkeletonItem(
-                                progressState = shimmerProgress,
-                                baseColor = shimmerBaseColor,
-                                highlightColor = shimmerHighlightColor,
+                                shimmer = shimmer,
                                 modifier = historyListItemModifier(),
                             )
                         } else {
@@ -395,9 +370,7 @@ internal fun HistoryChatItem(
 
 @Composable
 internal fun HistoryChatSkeletonItem(
-    progressState: State<Float>,
-    baseColor: Color,
-    highlightColor: Color,
+    shimmer: EnclaveShimmer,
     modifier: Modifier = Modifier,
 ) {
     val borderColor = enclaveBorderColor()
@@ -419,30 +392,22 @@ internal fun HistoryChatSkeletonItem(
                     .weight(1f)
                     .padding(vertical = 4.dp),
         ) {
-            Box(
+            EnclaveSkeletonBox(
+                shimmer = shimmer,
                 modifier =
                     Modifier
                         .fillMaxWidth(0.7f)
-                        .height(20.dp)
-                        .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner))
-                        .shimmerEffect(
-                            progressState = progressState,
-                            baseColor = baseColor,
-                            highlightColor = highlightColor,
-                        ),
+                        .height(20.dp),
+                shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner),
             )
             Spacer(modifier = Modifier.height(8.dp))
-            Box(
+            EnclaveSkeletonBox(
+                shimmer = shimmer,
                 modifier =
                     Modifier
                         .fillMaxWidth(0.4f)
-                        .height(14.dp)
-                        .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner))
-                        .shimmerEffect(
-                            progressState = progressState,
-                            baseColor = baseColor,
-                            highlightColor = highlightColor,
-                        ),
+                        .height(14.dp),
+                shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner),
             )
         }
 
@@ -454,16 +419,10 @@ internal fun HistoryChatSkeletonItem(
                     .size(48.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .shimmerEffect(
-                            progressState = progressState,
-                            baseColor = baseColor,
-                            highlightColor = highlightColor,
-                        ),
+            EnclaveSkeletonBox(
+                shimmer = shimmer,
+                modifier = Modifier.size(24.dp),
+                shape = CircleShape,
             )
         }
     }
