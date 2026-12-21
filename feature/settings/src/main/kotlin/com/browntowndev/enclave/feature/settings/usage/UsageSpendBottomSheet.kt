@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.settings.usage
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,12 +27,6 @@ fun UsageSpendBottomSheet(
     modifier: Modifier = Modifier,
 ) {
     if (!state.isVisible) return
-    val periodOptions = listOf("Lifetime", "Current month")
-    val selectedPeriodIndex =
-        when (state.selectedPeriod) {
-            UsagePeriodUi.LIFETIME -> 0
-            UsagePeriodUi.CURRENT_MONTH -> 1
-        }
     EnclaveTelemetryStatsSheet(
         title = "Usage & spend",
         subtitle = "API inference costs across providers",
@@ -39,80 +34,99 @@ fun UsageSpendBottomSheet(
         sheetTestTag = "usage_spend_sheet",
         modifier = modifier,
     ) {
-        EnclaveSegmentedControl(
-            options = periodOptions,
-            selectedIndex = selectedPeriodIndex,
-            onOptionSelected = { index ->
-                onPeriodChange(
-                    when (index) {
-                        0 -> UsagePeriodUi.LIFETIME
-                        else -> UsagePeriodUi.CURRENT_MONTH
-                    },
-                )
-            },
-            modifier =
-                Modifier
-                    .padding(bottom = ShippopotamusSpacing.s4)
-                    .testTag("usage_spend_period_control"),
-        )
-        Text(
-            text =
-                when (state.selectedPeriod) {
-                    UsagePeriodUi.LIFETIME -> "Lifetime"
-                    UsagePeriodUi.CURRENT_MONTH -> "Current Month"
+        UsageSpendSheetContent(state = state, onPeriodChange = onPeriodChange)
+    }
+}
+
+/**
+ * Sheet body, split out so screenshot tests can stage it inside the shared
+ * `EnclaveStagedSheet` harness (ENC-1155 goldens; live-sheet goldens record
+ * blank before the enter animation settles, ENC-443).
+ */
+@Composable
+internal fun ColumnScope.UsageSpendSheetContent(
+    state: UsageSpendSheetUiState,
+    onPeriodChange: (UsagePeriodUi) -> Unit = {},
+) {
+    val periodOptions = listOf("Lifetime", "Current month")
+    val selectedPeriodIndex =
+        when (state.selectedPeriod) {
+            UsagePeriodUi.LIFETIME -> 0
+            UsagePeriodUi.CURRENT_MONTH -> 1
+        }
+    EnclaveSegmentedControl(
+        options = periodOptions,
+        selectedIndex = selectedPeriodIndex,
+        onOptionSelected = { index ->
+            onPeriodChange(
+                when (index) {
+                    0 -> UsagePeriodUi.LIFETIME
+                    else -> UsagePeriodUi.CURRENT_MONTH
                 },
-            style = EnclaveThemeAccessor.spec.typography.labelLarge,
-            color = EnclaveThemeAccessor.colors.textMuted,
-            modifier = Modifier.testTag("usage_spend_period"),
+            )
+        },
+        modifier =
+            Modifier
+                .padding(bottom = ShippopotamusSpacing.s4)
+                .testTag("usage_spend_period_control"),
+    )
+    Text(
+        text =
+            when (state.selectedPeriod) {
+                UsagePeriodUi.LIFETIME -> "Lifetime"
+                UsagePeriodUi.CURRENT_MONTH -> "Current Month"
+            },
+        style = EnclaveThemeAccessor.spec.typography.labelLarge,
+        color = EnclaveThemeAccessor.colors.textMuted,
+        modifier = Modifier.testTag("usage_spend_period"),
+    )
+    ProvidedUsageSection(section = state.providedUsage)
+    EnclaveTelemetryMetricPanel(
+        modifier =
+            Modifier
+                .padding(top = ShippopotamusSpacing.s4)
+                .testTag("usage_spend_total"),
+    ) {
+        EnclaveTelemetryMetricRow(
+            label = "Total spend (local estimate)",
+            value = state.totalCostLabel,
+            testTagSuffix = "total",
         )
-        ProvidedUsageSection(section = state.providedUsage)
-        EnclaveTelemetryMetricPanel(
+    }
+    state.emptyMessage?.let { message ->
+        Text(
+            text = message,
+            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+            color = EnclaveThemeAccessor.colors.textMuted,
             modifier =
                 Modifier
                     .padding(top = ShippopotamusSpacing.s4)
-                    .testTag("usage_spend_total"),
-        ) {
-            EnclaveTelemetryMetricRow(
-                label = "Total spend (local estimate)",
-                value = state.totalCostLabel,
-                testTagSuffix = "total",
-            )
-        }
-        state.emptyMessage?.let { message ->
-            Text(
-                text = message,
-                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                color = EnclaveThemeAccessor.colors.textMuted,
-                modifier =
-                    Modifier
-                        .padding(top = ShippopotamusSpacing.s4)
-                        .testTag("usage_spend_empty"),
-            )
-        }
-        if (state.providerRows.isNotEmpty()) {
-            EnclaveTelemetrySectionTitle(title = "By provider")
-            EnclaveTelemetryMetricPanel {
-                state.providerRows.forEach { row ->
-                    EnclaveTelemetryBreakdownRow(
-                        primaryLabel = row.providerLabel,
-                        costLabel = row.costLabel,
-                        secondaryLabel = "${row.turnCount} turn${if (row.turnCount == 1) "" else "s"}",
-                        testTagSuffix = row.providerLabel,
-                    )
-                    if (row != state.providerRows.last()) {
-                        EnclaveGroupDivider()
-                    }
+                    .testTag("usage_spend_empty"),
+        )
+    }
+    if (state.providerRows.isNotEmpty()) {
+        EnclaveTelemetrySectionTitle(title = "By provider")
+        EnclaveTelemetryMetricPanel {
+            state.providerRows.forEach { row ->
+                EnclaveTelemetryBreakdownRow(
+                    primaryLabel = row.providerLabel,
+                    costLabel = row.costLabel,
+                    secondaryLabel = "${row.turnCount} turn${if (row.turnCount == 1) "" else "s"}",
+                    testTagSuffix = row.providerLabel,
+                )
+                if (row != state.providerRows.last()) {
+                    EnclaveGroupDivider()
                 }
             }
         }
-        state.missingCostTurnsLabel?.let { label ->
-            EnclaveTelemetryMetricPanel(modifier = Modifier.padding(top = ShippopotamusSpacing.s4)) {
-                EnclaveTelemetryMetricRow(
-                    label = "Turns without cost",
-                    value = label,
-                    testTagSuffix = "missing_cost",
-                )
-            }
+    }
+    state.missingCostTurnsLabel?.let { label ->
+        EnclaveTelemetryMetricPanel(modifier = Modifier.padding(top = ShippopotamusSpacing.s4)) {
+            EnclaveTelemetryMetricRow(
+                label = "Turns without cost",
+                value = label,
+                testTagSuffix = "missing_cost",
+            )
         }
     }
 }
