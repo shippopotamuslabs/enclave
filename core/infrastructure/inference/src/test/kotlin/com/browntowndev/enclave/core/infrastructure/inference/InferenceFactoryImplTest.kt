@@ -111,6 +111,9 @@ class InferenceFactoryImplTest {
                 toolSearchEmbeddingCache = NoopToolSearchEmbeddingCachePort,
                 compactionSummarizer = CompactionSummarizerPort.Dummy,
                 deviceMemoryProbe = DeviceMemoryProbePort.Permissive,
+                providedTokenPort = FakeProvidedInferenceTokenPort(),
+                providedEndpointPort = FakeProvidedInferenceEndpointPort(),
+                providedHttpClient = okhttp3.OkHttpClient(),
             )
     }
 
@@ -1084,5 +1087,44 @@ class InferenceFactoryImplTest {
     private fun <T> providerOf(value: T): Provider<T> =
         object : Provider<T> {
             override fun get(): T = value
+        }
+
+    @Test
+    fun `withInferenceService routes PROVIDED assignment to proxy client under BYOK lock without BYOK or local services`() =
+        runTest {
+            defaultModelRepository.seed(
+                DefaultModelAssignment(
+                    modelType = ModelType.MAIN,
+                    source = com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED,
+                    providedModelId = "openai/gpt-5",
+                ),
+            )
+
+            val service = factory.withInferenceService(ModelType.MAIN) { it }
+
+            assertTrue(service is RustLoopInferenceService)
+            assertEquals(listOf(InferenceType.BYOK), inferenceLockManager.acquiredTypes)
+            assertTrue(openAiClientProvider.getClientRequests.isEmpty())
+            assertTrue(anthropicClientProvider.getClientRequests.isEmpty())
+            assertTrue(googleGenAiClientProvider.getClientRequests.isEmpty())
+        }
+
+    @Test
+    fun `withInferenceService fails PROVIDED assignment without catalog model id instead of falling back`() =
+        runTest {
+            defaultModelRepository.seed(
+                DefaultModelAssignment(
+                    modelType = ModelType.MAIN,
+                    source = com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED,
+                ),
+            )
+
+            val thrown =
+                runCatching {
+                    factory.withInferenceService(ModelType.MAIN) { it }
+                }.exceptionOrNull()
+
+            assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
+            assertTrue(openAiClientProvider.getClientRequests.isEmpty())
         }
 }

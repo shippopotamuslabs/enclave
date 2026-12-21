@@ -49,7 +49,8 @@ class ReassignmentOptionUiMapper
                     displayName =
                         when (candidate.source) {
                             ModelSource.ON_DEVICE -> candidate.configDisplayName.ifBlank { candidate.assetDisplayName }
-                            ModelSource.API -> {
+                            ModelSource.API,
+                            ModelSource.PROVIDED -> {
                                 if (candidate.assetDisplayName == candidate.configDisplayName) {
                                     candidate.assetDisplayName
                                 } else {

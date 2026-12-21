@@ -31,6 +31,12 @@ internal sealed interface ServiceIdentity {
         val modelSha256: String,
         val extension: String,
     ) : ServiceIdentity
+
+    /** Provided catalog routing (ENC-1148): keyed by slot + catalog model id only. */
+    data class Provided(
+        val modelType: ModelType,
+        val modelId: String,
+    ) : ServiceIdentity
 }
 
 internal data class OpenRouterRoutingIdentity(

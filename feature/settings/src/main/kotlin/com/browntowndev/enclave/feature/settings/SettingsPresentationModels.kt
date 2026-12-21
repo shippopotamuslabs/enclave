@@ -112,6 +112,9 @@ internal fun com.browntowndev.enclave.domain.model.inference.ModelSource.toUi():
     when (this) {
         com.browntowndev.enclave.domain.model.inference.ModelSource.ON_DEVICE -> ModelSourceUi.ON_DEVICE
         com.browntowndev.enclave.domain.model.inference.ModelSource.API -> ModelSourceUi.API
+        // ENC-1148 slice: no picker/UI for Provided yet; map to API so
+        // exhaustive whens compile without inventing presentation copy.
+        com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED -> ModelSourceUi.API
     }
 
 internal fun ModelSourceUi.toDomain(): com.browntowndev.enclave.domain.model.inference.ModelSource =

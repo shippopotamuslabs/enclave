@@ -85,6 +85,9 @@ class ByokModelOnPresetInferenceTest {
                     com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort.Dummy,
                 deviceMemoryProbe =
                     com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort.Permissive,
+                providedTokenPort = FakeProvidedInferenceTokenPort(),
+                providedEndpointPort = FakeProvidedInferenceEndpointPort(),
+                providedHttpClient = okhttp3.OkHttpClient(),
             )
     }
 

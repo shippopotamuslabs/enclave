@@ -18,6 +18,8 @@ import com.browntowndev.enclave.application.port.inference.MonotonicToolActivati
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferenceTranscriptPort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.inference.ProvidedInferenceEndpointPort
+import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
@@ -45,6 +47,7 @@ import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
+import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
 import javax.inject.Inject
@@ -98,6 +101,9 @@ class InferenceFactoryImpl
         private val cacSessionLifecyclePort: CacSessionLifecyclePort = NoopCacSessionLifecyclePort,
         private val entitlementPort: EntitlementPort = AlwaysEntitledEntitlementPort,
         private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort,
+        private val providedTokenPort: ProvidedInferenceTokenPort,
+        private val providedEndpointPort: ProvidedInferenceEndpointPort,
+        private val providedHttpClient: okhttp3.OkHttpClient,
         private val cryptoManager: CryptoManagerPort? = null,
     ) : InferenceFactoryPort {
         companion object {
@@ -212,7 +218,11 @@ class InferenceFactoryImpl
             val service =
                 try {
                     withContext(Dispatchers.IO) {
-                        localServiceResolver.resolveService(modelType, defaultAssignment)
+                        if (defaultAssignment?.source == ModelSource.PROVIDED) {
+                            resolveOrCreateProvidedService(modelType, defaultAssignment)
+                        } else {
+                            localServiceResolver.resolveService(modelType, defaultAssignment)
+                        }
                     }
                 } catch (e: CancellationException) {
                     inferenceLockManager.releaseLock(lockType)
@@ -268,9 +278,52 @@ class InferenceFactoryImpl
         ): InferenceType =
             when {
                 modelType == ModelType.VISION -> InferenceType.BYOK
+                // Provided is network inference through the proxy, under the
+                // same lock family as BYOK (never the on-device engine lock).
+                defaultAssignment?.source == ModelSource.PROVIDED -> InferenceType.BYOK
                 defaultAssignment?.apiConfigId != null -> InferenceType.BYOK
                 else -> InferenceType.ON_DEVICE
             }
+
+        /**
+         * Provided resolution (ENC-1148): builds/caches the proxy client for
+         * the assignment's catalog model id. Never touches BYOK credentials
+         * or on-device engines, and never falls back to either on failure —
+         * a missing catalog id is a hard not-configured error.
+         */
+        private suspend fun resolveOrCreateProvidedService(
+            modelType: ModelType,
+            assignment: DefaultModelAssignment,
+        ): LlmInferencePort {
+            val catalogModelId =
+                assignment.providedModelId?.takeIf { it.isNotBlank() }
+                    ?: assignment.modelId?.takeIf { it.isNotBlank() }
+                    ?: throw InferenceModelNotConfiguredException(
+                        "Provided model for $modelType requires a catalog model id.",
+                    )
+            val requestedIdentity =
+                ServiceIdentity.Provided(modelType = modelType, modelId = catalogModelId)
+            return activeCache.withLock {
+                if (activeCache.identityFor(modelType) == requestedIdentity) {
+                    return@withLock requireNotNull(activeCache.serviceFor(modelType)) {
+                        "Active service for $modelType was checked present above"
+                    }
+                }
+                activeCache.removeServiceFor(modelType)
+                val raw =
+                    ProvidedInferenceServiceImpl(
+                        catalogModelId = catalogModelId,
+                        modelType = modelType,
+                        tokenPort = providedTokenPort,
+                        endpointPort = providedEndpointPort,
+                        loggingPort = loggingPort,
+                        okHttpClient = providedHttpClient,
+                    )
+                val finalService = rustLoopWrapperFactory.wrapWithRustLoop(raw, "PROVIDED", modelType)
+                activeCache.store(modelType, requestedIdentity, finalService)
+                return@withLock finalService
+            }
+        }
 
 
         override suspend fun <T> withRawApiServiceForConfig(
