@@ -124,19 +124,13 @@ internal class ApiModelConfigSyncHandler(
         doc: DocumentSnapshot,
         overwrite: Boolean,
     ): UpsertLocalOutcome {
-        // The config's credentials parent is a Room foreign key: a cloud config whose
-        // credentials doc no longer exists can never be written locally, and letting
-        // Room throw would abort the surrounding sync (ENC-928). Report it as a
-        // typed Skipped outcome instead; the caller counts and logs it in the one
-        // canonical skip shape. The check includes soft-deleted rows: they still
-        // exist physically and satisfy the foreign key, so their configs stay
-        // writable (and survive a later credentials restore).
-        if (ctx.daos.apiCredentialsDao.getByIdIncludingDeleted(entity.apiCredentialsId) == null) {
-            return UpsertLocalOutcome.Skipped(
-                "ApiModelConfig ${entity.id.value} references missing ApiCredentials " +
-                    entity.apiCredentialsId.value,
-            )
-        }
+        missingParentSkip(
+            parentExists = ctx.daos.apiCredentialsDao.getByIdIncludingDeleted(entity.apiCredentialsId) != null,
+            entityKind = "ApiModelConfig",
+            entityId = entity.id.value,
+            parentKind = "ApiCredentials",
+            parentId = entity.apiCredentialsId.value,
+        )?.let { return it }
         val existing = ctx.daos.apiModelConfigurationsDao.getById(entity.id)
         if (existing == null || entity.updatedAt >= existing.updatedAt) {
             ctx.daos.apiModelConfigurationsDao.upsert(entity.copy(pendingSync = 0))

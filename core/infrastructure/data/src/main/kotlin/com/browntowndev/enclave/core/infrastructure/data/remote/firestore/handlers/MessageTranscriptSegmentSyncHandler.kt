@@ -59,18 +59,13 @@ internal class MessageTranscriptSegmentSyncHandler(
         doc: DocumentSnapshot,
         overwrite: Boolean,
     ): UpsertLocalOutcome {
-        // The segment's message parent is a Room foreign key: a cloud doc whose
-        // message has not landed locally yet can never be written, and letting
-        // Room throw would abort the surrounding sync (ENC-1088, same shape as
-        // ENC-928). Report a typed Skipped instead; reconciliation re-scans the
-        // cloud collection in dependency order on a later pass, so the doc gets
-        // another chance once its parent lands. The check includes soft-deleted
-        // rows: they still exist physically and satisfy the foreign key.
-        if (!ctx.daos.messageDao.existsByIdIncludingDeleted(entity.messageId)) {
-            return UpsertLocalOutcome.Skipped(
-                "MessageTranscriptSegment ${entity.id} references missing Message ${entity.messageId.value}",
-            )
-        }
+        missingParentSkip(
+            parentExists = ctx.daos.messageDao.existsByIdIncludingDeleted(entity.messageId),
+            entityKind = "MessageTranscriptSegment",
+            entityId = entity.id,
+            parentKind = "Message",
+            parentId = entity.messageId.value,
+        )?.let { return it }
         val existing = ctx.daos.messageTranscriptSegmentDao.getById(entity.id)
         if (existing == null || entity.updatedAt > existing.updatedAt) {
             ctx.daos.messageTranscriptSegmentDao.upsert(entity.copy(pendingSync = 0))

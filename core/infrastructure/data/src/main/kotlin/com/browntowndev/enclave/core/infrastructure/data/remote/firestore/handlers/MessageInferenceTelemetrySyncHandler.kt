@@ -36,18 +36,13 @@ internal class MessageInferenceTelemetrySyncHandler(
         doc: DocumentSnapshot,
         overwrite: Boolean,
     ): UpsertLocalOutcome {
-        // The telemetry's message parent is a Room foreign key: a cloud doc whose
-        // message has not landed locally yet can never be written, and letting
-        // Room throw would abort the surrounding sync (ENC-1088, same shape as
-        // ENC-928). Report a typed Skipped instead; reconciliation re-scans the
-        // cloud collection in dependency order on a later pass, so the doc gets
-        // another chance once its parent lands. The check includes soft-deleted
-        // rows: they still exist physically and satisfy the foreign key.
-        if (!ctx.daos.messageDao.existsByIdIncludingDeleted(MessageId(entity.messageId))) {
-            return UpsertLocalOutcome.Skipped(
-                "MessageInferenceTelemetry ${entity.id} references missing Message ${entity.messageId}",
-            )
-        }
+        missingParentSkip(
+            parentExists = ctx.daos.messageDao.existsByIdIncludingDeleted(MessageId(entity.messageId)),
+            entityKind = "MessageInferenceTelemetry",
+            entityId = entity.id,
+            parentKind = "Message",
+            parentId = entity.messageId,
+        )?.let { return it }
         val existing = ctx.daos.messageInferenceTelemetryDao.getById(entity.id)
         if (existing == null || entity.updatedAt > existing.updatedAt) {
             ctx.daos.messageInferenceTelemetryDao.upsert(entity.copy(pendingSync = 0))
