@@ -12,8 +12,10 @@ import com.openai.models.images.*
 import com.openai.services.blocking.ImageService
 import io.mockk.*
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.*
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertArrayEquals
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 import java.util.Base64
 
 class OpenAiImageGenerationAdapterTest {

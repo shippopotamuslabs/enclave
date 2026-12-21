@@ -8,10 +8,10 @@ import com.google.genai.Client
 import com.google.genai.types.*
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 
 class GoogleImageGenerationAdapterTest {
     private val clientProvider = FakeGoogleGenAiClientProviderPort()

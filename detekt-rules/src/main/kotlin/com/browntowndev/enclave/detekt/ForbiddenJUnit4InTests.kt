@@ -31,8 +31,8 @@ import org.jetbrains.kotlin.psi.KtImportDirective
  * These are legacy debt, not a permanent exemption: Robolectric ships a
  * Jupiter extension (`RobolectricExtension`, already used by migrated
  * tests) and Compose rules can be bridged or migrated in later slices.
- * The remaining plain adapter tests use only JUnit 4 `@Test`/`Assert`
- * with no runner; the easiest first migration slice.
+ * The plain inference adapter tests used only JUnit 4 `@Test`/`Assert`
+ * with no runner; those migrated to JUnit 5 in the ENC-903 slice-2 pass.
  *
  * Bridge carve-out (deliberate, not an oversight):
  * `GitHubConnectionSectionTest` is already JUnit 5 and is NOT allowlisted:
@@ -138,10 +138,6 @@ class ForbiddenJUnit4InTests(config: Config) : Rule(config) {
         // to JUnit 5; never add entries.
         private val ALLOWLISTED_FILE_SUFFIXES: Set<String> =
             setOf(
-                "/core/infrastructure/inference/src/test/kotlin/com/browntowndev/enclave/core/infrastructure/inference/GoogleImageGenerationAdapterTest.kt",
-                "/core/infrastructure/inference/src/test/kotlin/com/browntowndev/enclave/core/infrastructure/inference/GoogleMusicGenerationAdapterTest.kt",
-                "/core/infrastructure/inference/src/test/kotlin/com/browntowndev/enclave/core/infrastructure/inference/GoogleVideoGenerationAdapterTest.kt",
-                "/core/infrastructure/inference/src/test/kotlin/com/browntowndev/enclave/core/infrastructure/inference/OpenAiImageGenerationAdapterTest.kt",
                 "/core/presentation/ui/src/test/kotlin/com/browntowndev/enclave/core/ui/component/EnclaveSecondaryIconButtonTest.kt",
                 "/core/presentation/ui/src/test/kotlin/com/browntowndev/enclave/core/ui/component/FullscreenMediaDetailTest.kt",
                 "/core/presentation/ui/src/test/kotlin/com/browntowndev/enclave/core/ui/component/FullscreenMediaViewerTest.kt",

@@ -8,8 +8,10 @@ import com.google.genai.Client
 import com.google.genai.types.*
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.*
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertArrayEquals
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 
 class GoogleMusicGenerationAdapterTest {
     private val clientProvider = FakeGoogleGenAiClientProviderPort()
