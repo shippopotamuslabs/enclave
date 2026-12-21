@@ -20,7 +20,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomShee
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.rememberHideAndNavigate
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import kotlinx.coroutines.launch
 
 private sealed interface LocalModelsSheetView {
     data object AssetList : LocalModelsSheetView

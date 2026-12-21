@@ -24,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -43,9 +42,9 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwipeToDeleteRo
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.component.enclave.rememberHideAndNavigate
+import com.browntowndev.enclave.core.ui.component.enclave.rememberHideSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import kotlinx.coroutines.launch
 
 private sealed interface ByokSheetView {
     data object AssetList : ByokSheetView
@@ -80,9 +79,9 @@ fun ByokBottomSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var pendingDeleteTarget by remember { mutableStateOf<ByokDeleteTarget?>(null) }
-    val scope = rememberCoroutineScope()
 
     val hideAndNavigate = rememberHideAndNavigate(sheetState, onDismiss)
+    val hideSheet = rememberHideSheet(sheetState, onDismiss)
 
     EnclaveModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -165,10 +164,7 @@ fun ByokBottomSheet(
                             reassignmentOptions = state.options,
                             onConfirm = { local, api, media ->
                                 onConfirmDeletionWithReassignment(local, api, media)
-                                scope.launch {
-                                    sheetState.hide()
-                                    onDismiss()
-                                }
+                                hideSheet()
                             },
                             onDismiss = onDismissDeletionSafety,
                         )
@@ -205,12 +201,6 @@ fun ByokBottomSheet(
                 confirmLabel = "Delete",
                 onConfirm = {
                     pendingDeleteTarget = null
-                    val hideSheet: () -> Unit = {
-                        scope.launch {
-                            sheetState.hide()
-                            onDismiss()
-                        }
-                    }
                     when (deleteTarget) {
                         is ByokDeleteTarget.Asset -> onDeleteApiModelAsset(deleteTarget.id, hideSheet)
                         is ByokDeleteTarget.Config -> onDeleteApiModelConfig(deleteTarget.id, hideSheet)

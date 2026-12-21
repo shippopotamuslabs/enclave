@@ -89,6 +89,28 @@ private fun EnclaveSheetDragHandle() {
 }
 
 /**
+ * The sheets' hide-then-dismiss action (ENC-793): returns a function
+ * that hides [sheetState] and then dismisses the sheet, launched in the
+ * composition's coroutine scope.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun rememberHideSheet(
+    sheetState: SheetState,
+    onDismiss: () -> Unit,
+): () -> Unit {
+    val scope = rememberCoroutineScope()
+    return remember(sheetState, onDismiss) {
+        {
+            scope.launch {
+                sheetState.hide()
+                onDismiss()
+            }
+        }
+    }
+}
+
+/**
  * The sheets' hide-then-navigate action (ENC-793): returns a function
  * that hides [sheetState], runs the caller's navigation, then dismisses
  * the sheet — the sequence five provider sheets each hand-rolled as a
