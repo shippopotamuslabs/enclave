@@ -67,5 +67,7 @@ for pattern reference only. Prefer tracked precedents: the fakes in
   a `jacoco*Report` task. CI does not request coverage reports.
 - Firestore sync test coverage stays as-is; don't replace Enclave sync patterns with upstream examples.
 - `./gradlew detekt` must pass at `maxIssues: 0`, including
-  `ForbiddenMockKInTests` and `ForbiddenVerifyInViewModelTests`. Landing
+  `ForbiddenMockKInTests`, `ForbiddenVerifyInViewModelTests`, and
+  `ForbiddenJUnit4InTests` (ENC-903; 42 exact legacy paths allowlisted
+  inside the rule, shrinking as files migrate). Landing
   composition: `contracts/WORKFLOW.md`.

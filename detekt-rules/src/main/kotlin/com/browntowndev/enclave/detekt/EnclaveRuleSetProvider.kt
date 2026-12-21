@@ -43,6 +43,7 @@ class EnclaveRuleSetProvider : RuleSetProvider {
                 ForbiddenNonLifecycleCollectAsState(config),
                 ForbiddenSharedFlowForEvents(config),
                 RequireStableKeysInLazyLists(config),
+                ForbiddenJUnit4InTests(config),
             ),
         )
 
