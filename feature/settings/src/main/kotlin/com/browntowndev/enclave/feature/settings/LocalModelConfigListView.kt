@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwipeToDeleteRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
@@ -86,7 +87,7 @@ internal fun LocalModelConfigListView(
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
         ) {
             items(asset.configurations, key = { it.id }) { config ->
-                SwipeToDeleteBox(
+                EnclaveSwipeToDeleteRow(
                     onDelete = { onRequestDeleteConfig(config) },
                     gesturesEnabled = isPresetSwipeDeletionEnabled(asset.configurations.size),
                 ) {

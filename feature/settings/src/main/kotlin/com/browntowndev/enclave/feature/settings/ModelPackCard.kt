@@ -10,6 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwipeToDeleteRow
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
@@ -22,7 +23,7 @@ internal fun ModelPackCard(
     onRequestDelete: () -> Unit,
 ) {
     val showDownload = pack.showDownloadAction && pack.isEligible
-    SwipeToDeleteBox(
+    EnclaveSwipeToDeleteRow(
         onDelete = onRequestDelete,
         deleteContentDescription = "Delete pack",
     ) {
