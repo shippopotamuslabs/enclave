@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.domain.util.SentenceBoundaryDetector
 import javax.inject.Inject
 import javax.inject.Singleton
 

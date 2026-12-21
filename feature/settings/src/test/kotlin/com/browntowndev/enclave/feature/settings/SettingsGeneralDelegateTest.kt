@@ -7,7 +7,7 @@ import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
 import com.browntowndev.enclave.application.usecase.security.StartInitialSyncUseCase
-import com.browntowndev.enclave.domain.model.security.VaultReconciliationOutcome
+import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
 import org.junit.jupiter.api.Assertions.assertTrue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle

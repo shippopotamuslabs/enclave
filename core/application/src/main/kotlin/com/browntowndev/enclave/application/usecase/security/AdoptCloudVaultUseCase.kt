@@ -5,7 +5,6 @@ import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.security.BiometricPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.security.VaultMetadataPort
-import com.browntowndev.enclave.domain.model.security.VaultReconciliationOutcome
 import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import javax.inject.Inject

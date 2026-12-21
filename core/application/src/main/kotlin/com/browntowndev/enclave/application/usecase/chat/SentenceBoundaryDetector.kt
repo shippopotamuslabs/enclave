@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.domain.util
+package com.browntowndev.enclave.application.usecase.chat
 
 /**
  * Port interface for sentence boundary detection.

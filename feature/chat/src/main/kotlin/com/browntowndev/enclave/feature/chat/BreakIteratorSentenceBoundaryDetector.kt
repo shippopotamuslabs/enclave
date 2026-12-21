@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.chat
 
 import android.icu.text.BreakIterator
-import com.browntowndev.enclave.domain.util.SentenceBoundaryDetector
+import com.browntowndev.enclave.application.usecase.chat.SentenceBoundaryDetector
 import javax.inject.Inject
 
 /**

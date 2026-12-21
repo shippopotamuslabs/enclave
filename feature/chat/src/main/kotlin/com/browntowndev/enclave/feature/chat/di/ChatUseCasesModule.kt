@@ -4,8 +4,8 @@ import com.browntowndev.enclave.feature.chat.BreakIteratorSentenceBoundaryDetect
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCasesImpl
 import com.browntowndev.enclave.domain.util.SafetyProbe
-import com.browntowndev.enclave.domain.util.SafetyProbeImpl
-import com.browntowndev.enclave.domain.util.SentenceBoundaryDetector
+import com.browntowndev.enclave.application.usecase.chat.SafetyProbeImpl
+import com.browntowndev.enclave.application.usecase.chat.SentenceBoundaryDetector
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn

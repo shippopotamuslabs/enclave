@@ -28,7 +28,7 @@ import com.browntowndev.enclave.application.usecase.security.UnlockVaultUseCase
 import com.browntowndev.enclave.application.usecase.update.AppUpdateResult
 import com.browntowndev.enclave.application.usecase.update.CheckForAppUpdateUseCase
 import com.browntowndev.enclave.application.usecase.update.DismissAppUpdateUseCase
-import com.browntowndev.enclave.domain.model.security.VaultReconciliationOutcome
+import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.presentation.navigation.Routes
 import com.browntowndev.enclave.presentation.navigation.requiresDownloadScreen
