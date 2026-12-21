@@ -11,6 +11,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAs
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.ProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
@@ -94,10 +95,14 @@ internal data class XSearchTransientState(
     val enabled: Boolean? = null,
 )
 
-internal data class LiveVoiceProvidersTransientState(
+/**
+ * Shared transient state for provider-asset sheets (TTS and LiveVoice);
+ * the identical `with*` transformers live here once, not in wiring.
+ */
+internal data class ProviderAssetTransientState<A>(
     val isSheetOpen: Boolean = false,
-    val selectedAsset: LiveVoiceProviderAssetUi? = null,
-    val assetDraft: LiveVoiceProviderAssetUi? = null,
+    val selectedAsset: A? = null,
+    val assetDraft: A? = null,
     val selectedReusableApiCredentialAlias: String? = null,
     val selectedReusableApiCredentialName: String? = null,
     val discoveredApiModels: List<DiscoveredApiModel> = emptyList(),
@@ -107,22 +112,44 @@ internal data class LiveVoiceProvidersTransientState(
     val modelSearchQuery: String = "",
     val modelProviderFilters: Set<String> = emptySet(),
     val modelSortOption: ModelSortOption = ModelSortOption.A_TO_Z,
-)
+) where A : ProviderAssetUi<*> {
+    fun withSheetOpen(show: Boolean): ProviderAssetTransientState<A> = copy(isSheetOpen = show)
 
-internal data class TtsProvidersTransientState(
-    val isSheetOpen: Boolean = false,
-    val selectedAsset: TtsProviderAssetUi? = null,
-    val assetDraft: TtsProviderAssetUi? = null,
-    val selectedReusableApiCredentialAlias: String? = null,
-    val selectedReusableApiCredentialName: String? = null,
-    val discoveredApiModels: List<DiscoveredApiModel> = emptyList(),
-    val discoveredApiModelScope: ApiModelDiscoveryScope? = null,
-    val isDiscoveringApiModels: Boolean = false,
-    val isDiscoveryTruncated: Boolean = false,
-    val modelSearchQuery: String = "",
-    val modelProviderFilters: Set<String> = emptySet(),
-    val modelSortOption: ModelSortOption = ModelSortOption.A_TO_Z,
-)
+    fun withCreatedDraft(draft: A): ProviderAssetTransientState<A> = copy(selectedAsset = null, assetDraft = draft)
+
+    fun withFieldChanged(asset: A): ProviderAssetTransientState<A> {
+        val providerChanged = assetDraft?.provider != asset.provider
+        return copy(
+            assetDraft = asset,
+            selectedReusableApiCredentialAlias = if (providerChanged) null else selectedReusableApiCredentialAlias,
+            selectedReusableApiCredentialName = if (providerChanged) null else selectedReusableApiCredentialName,
+        )
+    }
+
+    fun withSelected(asset: A?): ProviderAssetTransientState<A> =
+        copy(
+            selectedAsset = asset, assetDraft = asset,
+            selectedReusableApiCredentialAlias = null, selectedReusableApiCredentialName = null,
+            discoveredApiModels = emptyList(), discoveredApiModelScope = null,
+        )
+
+    fun withDiscovering(flag: Boolean): ProviderAssetTransientState<A> = copy(isDiscoveringApiModels = flag)
+
+    fun withDiscoveryCleared(): ProviderAssetTransientState<A> = copy(discoveredApiModels = emptyList(), discoveredApiModelScope = null)
+
+    fun withDiscovered(models: List<DiscoveredApiModel>, scope: ApiModelDiscoveryScope, truncated: Boolean) =
+        copy(discoveredApiModels = models, discoveredApiModelScope = scope, isDiscoveryTruncated = truncated)
+
+    fun resetToEmpty(): ProviderAssetTransientState<A> = ProviderAssetTransientState()
+
+    fun resolveCredentialAlias(asset: A): String? =
+        selectedReusableApiCredentialAlias?.takeIf { it.isNotBlank() }
+            ?: asset.credentialAlias.takeIf { it.isNotBlank() }
+}
+
+internal typealias LiveVoiceProvidersTransientState = ProviderAssetTransientState<LiveVoiceProviderAssetUi>
+
+internal typealias TtsProvidersTransientState = ProviderAssetTransientState<TtsProviderAssetUi>
 
 internal data class MediaProvidersTransientState(
     val isSheetOpen: Boolean = false,

@@ -24,49 +24,17 @@ internal class TtsProvidersCoordinator
         errorHandler: ViewModelErrorHandler,
     ) {
         private val support =
-            ProviderAssetCoordinatorSupport<TtsProvidersTransientState, TtsProviderAssetUi>(
-                apiProviderUseCases, errorHandler, ProviderAssetOps<TtsProvidersTransientState, TtsProviderAssetUi>(
-                    emptyState = { TtsProvidersTransientState() },
-                    withSheetOpen = { state, show -> state.copy(isSheetOpen = show) },
-                    assetDraft = { it.assetDraft },
-                    selectedAsset = { it.selectedAsset },
-                    selectedReusableAlias = { it.selectedReusableApiCredentialAlias },
-                    withCreatedDraft = { state, draft -> state.copy(selectedAsset = null, assetDraft = draft) },
-                    withFieldChanged = { state, asset ->
-                        val providerChanged = state.assetDraft?.provider != asset.provider
-                        state.copy(
-                            assetDraft = asset,
-                            selectedReusableApiCredentialAlias = if (providerChanged) null else state.selectedReusableApiCredentialAlias,
-                            selectedReusableApiCredentialName = if (providerChanged) null else state.selectedReusableApiCredentialName,
-                        )
-                    },
-                    withSelected = { state, asset ->
-                        state.copy(
-                            selectedAsset = asset, assetDraft = asset,
-                            selectedReusableApiCredentialAlias = null, selectedReusableApiCredentialName = null,
-                            discoveredApiModels = emptyList(), discoveredApiModelScope = null,
-                        )
-                    },
-                    withDiscovering = { state, flag -> state.copy(isDiscoveringApiModels = flag) },
-                    withDiscoveryCleared = { it.copy(discoveredApiModels = emptyList(), discoveredApiModelScope = null) },
-                    withDiscovered = { state, models, scope, truncated ->
-                        state.copy(discoveredApiModels = models, discoveredApiModelScope = scope, isDiscoveryTruncated = truncated)
-                    },
+            ProviderAssetCoordinatorSupport<TtsProviderAssetUi, TtsProviderId>(
+                apiProviderUseCases, errorHandler, ProviderAssetOps<TtsProviderAssetUi, TtsProviderId>(
                     newDraft = { TtsProviderAssetUi(provider = ApiProviderUi.GOOGLE) },
-                    resolveCredentialAlias = { state, asset -> resolveTtsCredentialAlias(state, asset) },
                     selectedModelIdFor = { asset ->
                         asset.modelName?.takeIf(String::isNotBlank)?.takeIf { modelId ->
                             ApiProviderModelPolicy.isTtsModelCandidate(asset.provider.toDomain(), modelId, isAudioGenerationCapable = true)
                         }
                     },
                     filterModels = { models, provider -> models.filterTtsModels(provider) },
-                    assetId = { it.id },
-                    assetProvider = { it.provider },
-                    assetBaseUrl = { it.baseUrl },
-                    assetCredentialAlias = { it.credentialAlias },
-                    assetUseAsDefault = { it.useAsDefault },
                     setDefaultForId = { assignments, id ->
-                        assignments.setDefaultModel(ModelType.TTS, null, null, ttsProviderId = TtsProviderId(id))
+                        assignments.setDefaultModel(ModelType.TTS, null, null, ttsProviderId = id)
                             .failureOrNull()?.let { throw it }
                     },
                     clearDefault = { it.clearDefaultModel(ModelType.TTS) },
@@ -79,9 +47,10 @@ internal class TtsProvidersCoordinator
                                 credentialAlias = asset.credentialAlias, apiKey = apiKey,
                                 sourceCredentialAlias = sourceAlias,
                             ),
-                        ).getOrNull()?.value ?: throw IllegalStateException("Operation failed")
+                        ).getOrNull() ?: throw IllegalStateException("Operation failed")
                     },
-                    deleteById = { _, id -> ttsUseCases.deleteTtsProvider(TtsProviderId(id)) },
+                    deleteById = { _, id -> ttsUseCases.deleteTtsProvider(id) },
+                    deleteOnly = { id -> ttsUseCases.deleteTtsProvider(id) },
                     labels =
                         ProviderAssetLabels(
                             fetch = ProviderAssetLabel("settings.providers.tts.models.fetch", "Failed to fetch TTS provider models",
@@ -123,5 +92,5 @@ internal class TtsProvidersCoordinator
             assignmentsUseCases: SettingsAssignmentUseCases,
             onSuccess: () -> Unit,
         ) = support.save(scope, ttsState, currentApiKey, assignmentsUseCases, onSuccess)
-        fun onDeleteTtsProviderAsset(scope: CoroutineScope, id: TtsProviderId) = support.delete(scope, id.value)
+        fun onDeleteTtsProviderAsset(scope: CoroutineScope, id: TtsProviderId) = support.delete(scope, id)
     }

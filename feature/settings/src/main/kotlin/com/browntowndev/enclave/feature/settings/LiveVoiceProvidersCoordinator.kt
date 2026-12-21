@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.usecase.byok.failureOrNull
-import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.LiveVoiceProviderDraft
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
@@ -10,240 +9,117 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 internal class LiveVoiceProvidersCoordinator
     @Inject
     constructor(
-        private val apiProviderUseCases: SettingsApiProviderUseCases,
+        apiProviderUseCases: SettingsApiProviderUseCases,
         private val liveVoiceUseCases: SettingsLiveVoiceUseCases,
-        private val errorHandler: ViewModelErrorHandler,
+        errorHandler: ViewModelErrorHandler,
     ) {
-        fun onShowLiveVoiceProvidersSheet(
-            liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>,
-            show: Boolean,
-        ) {
-            liveVoiceState.update { it.copy(isSheetOpen = show) }
-        }
-
+        private val support =
+            ProviderAssetCoordinatorSupport<LiveVoiceProviderAssetUi, LiveVoiceProviderId>(
+                apiProviderUseCases, errorHandler, ProviderAssetOps<LiveVoiceProviderAssetUi, LiveVoiceProviderId>(
+                    newDraft = { LiveVoiceProviderAssetUi(provider = ApiProviderUi.GOOGLE) },
+                    // LiveVoice passes any non-blank selected model through without TTS candidate gating.
+                    selectedModelIdFor = { asset -> asset.modelName?.takeIf(String::isNotBlank) },
+                    filterModels = { models, provider -> models.filterLiveVoiceModels(provider) },
+                    setDefaultForId = { assignments, id ->
+                        assignments.setDefaultModel(ModelType.LIVE_VOICE, null, null, liveVoiceProviderId = id)
+                            .failureOrNull()?.let { throw it }
+                    },
+                    clearDefault = { it.clearDefaultModel(ModelType.LIVE_VOICE) },
+                    saveDraft = { asset, apiKey, sourceAlias -> saveLiveVoiceDraft(liveVoiceUseCases, asset, apiKey, sourceAlias) },
+                    deleteById = { assignments, id -> deleteLiveVoiceProviderWithDefaultClearing(liveVoiceUseCases, assignments, id) },
+                    deleteOnly = { id -> liveVoiceUseCases.deleteLiveVoiceProvider(id) },
+                    labels =
+                        ProviderAssetLabels(
+                            fetch = ProviderAssetLabel(
+                                "settings.providers.liveVoice.models.fetch", "Failed to fetch Live Voice provider models",
+                                "Failed to fetch models"),
+                            defaultUpdate = ProviderAssetLabel("settings.providers.liveVoice.default.update",
+                                "Failed to update default Live Voice provider", "Failed to update setting"),
+                            save = ProviderAssetLabel("settings.providers.liveVoice.save", "Failed to save Live Voice provider",
+                                "Failed to save provider"),
+                            delete = ProviderAssetLabel("settings.providers.liveVoice.delete", "Failed to delete Live Voice provider",
+                                "Failed to delete provider"),
+                        ),
+                ),
+            )
+        fun onShowLiveVoiceProvidersSheet(liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>, show: Boolean) =
+            support.showSheet(liveVoiceState, show)
         fun onFetchLiveVoiceModels(
             scope: CoroutineScope,
             liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
-        ) {
-            val draft = liveVoiceState.value.assetDraft ?: liveVoiceState.value.selectedAsset ?: return
-            val credentialAlias = resolveLiveVoiceCredentialAlias(liveVoiceState.value, draft)
-            if (currentApiKey.value.isBlank() && credentialAlias == null) return
-
-            liveVoiceState.update { it.copy(isDiscoveringApiModels = true) }
-            scope.launch(
-                errorHandler.coroutineExceptionHandler(
-                    "settings.providers.liveVoice.models.fetch",
-                    "Failed to fetch Live Voice provider models",
-                    "Failed to fetch models",
-                    classification = FailureClassification.EXPECTED,
-                ),
-            ) {
-                try {
-                    val result =
-                        apiProviderUseCases.discoverApiModels(
-                            ApiModelDiscoveryRequest(
-                                provider = draft.provider.toDomain(),
-                                currentApiKey = currentApiKey.value,
-                                credentialAlias = credentialAlias,
-                                baseUrl = draft.baseUrl,
-                                selectedModelId = draft.modelName?.takeIf(String::isNotBlank),
-                            ),
-                        )
-                    liveVoiceState.update { state ->
-                        state.copy(
-                            discoveredApiModels = result.models.filterLiveVoiceModels(draft.provider.toDomain()),
-                            discoveredApiModelScope = result.scope,
-                            isDiscoveryTruncated = result.isTruncated,
-                        )
-                    }
-                } finally {
-                    liveVoiceState.update { it.copy(isDiscoveringApiModels = false) }
-                }
-            }
-        }
-
-        fun onStartCreateLiveVoiceProviderAsset(liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>) {
-            liveVoiceState.update {
-                it.copy(
-                    selectedAsset = null,
-                    assetDraft =
-                        LiveVoiceProviderAssetUi(
-                            provider = com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.GOOGLE,
-                        ),
-                )
-            }
-        }
-
+        ) = support.fetchModels(scope, liveVoiceState, currentApiKey)
+        fun onStartCreateLiveVoiceProviderAsset(liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>) =
+            support.startCreate(liveVoiceState)
         fun onLiveVoiceAssetFieldChange(
             scope: CoroutineScope,
             liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
             assignmentsUseCases: SettingsAssignmentUseCases,
             asset: LiveVoiceProviderAssetUi,
-        ) {
-            val previousDraft = liveVoiceState.value.assetDraft ?: liveVoiceState.value.selectedAsset
-            val discoveryScopeChanged =
-                previousDraft?.provider != asset.provider ||
-                    previousDraft.baseUrl != asset.baseUrl ||
-                    previousDraft.credentialAlias != asset.credentialAlias
-
-            liveVoiceState.update {
-                it.copy(
-                    assetDraft = asset,
-                    selectedReusableApiCredentialAlias =
-                        if (it.assetDraft?.provider != asset.provider) {
-                            null
-                        } else {
-                            it.selectedReusableApiCredentialAlias
-                        },
-                    selectedReusableApiCredentialName =
-                        if (it.assetDraft?.provider != asset.provider) {
-                            null
-                        } else {
-                            it.selectedReusableApiCredentialName
-                        },
-                )
-            }
-
-            if (asset.id.isNotBlank()) {
-                scope.launch(
-                    errorHandler.coroutineExceptionHandler(
-                        "settings.providers.liveVoice.default.update",
-                        "Failed to update default Live Voice provider",
-                        "Failed to update setting",
-                        classification = FailureClassification.EXPECTED,
-                    ),
-                ) {
-                    if (asset.useAsDefault) {
-                        assignmentsUseCases.setDefaultModel(
-                            modelType = ModelType.LIVE_VOICE,
-                            localConfigId = null,
-                            apiConfigId = null,
-                            liveVoiceProviderId = LiveVoiceProviderId(asset.id),
-                        ).failureOrNull()?.let { throw it }
-                    } else if (previousDraft?.useAsDefault == true) {
-                        assignmentsUseCases.clearDefaultModel(ModelType.LIVE_VOICE)
-                    }
-                }
-            }
-
-            if (discoveryScopeChanged) {
-                liveVoiceState.update { it.copy(discoveredApiModels = emptyList(), discoveredApiModelScope = null) }
-                onFetchLiveVoiceModels(scope, liveVoiceState, currentApiKey)
-            }
-        }
-
+        ) = support.fieldChange(scope, liveVoiceState, currentApiKey, assignmentsUseCases, asset)
         fun onSelectLiveVoiceProviderAsset(
             scope: CoroutineScope,
             liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
             asset: LiveVoiceProviderAssetUi?,
-        ) {
-            liveVoiceState.update {
-                it.copy(
-                    selectedAsset = asset,
-                    assetDraft = asset,
-                    selectedReusableApiCredentialAlias = null,
-                    selectedReusableApiCredentialName = null,
-                    discoveredApiModels = emptyList(),
-                    discoveredApiModelScope = null,
-                )
-            }
-            currentApiKey.value = ""
-            if (asset != null) {
-                onFetchLiveVoiceModels(scope, liveVoiceState, currentApiKey)
-            }
-        }
-
+        ) = support.select(scope, liveVoiceState, currentApiKey, asset)
         fun onSaveLiveVoiceProvider(
             scope: CoroutineScope,
             liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
             assignmentsUseCases: SettingsAssignmentUseCases,
             onSuccess: () -> Unit,
-        ) {
-            val draft = liveVoiceState.value.assetDraft ?: return
-            val sourceCredentialAlias =
-                if (currentApiKey.value.isBlank()) {
-                    liveVoiceState.value.selectedReusableApiCredentialAlias
-                } else {
-                    null
-                }
-
-            scope.launch(
-                errorHandler.coroutineExceptionHandler(
-                    "settings.providers.liveVoice.save",
-                    "Failed to save Live Voice provider",
-                    "Failed to save provider",
-                    classification = FailureClassification.EXPECTED,
-                ),
-            ) {
-                val liveVoiceId =
-                    liveVoiceUseCases
-                        .saveLiveVoiceProvider(
-                            LiveVoiceProviderDraft(
-                                id = LiveVoiceProviderId(draft.id),
-                                displayName = draft.displayName,
-                                provider = draft.provider.toDomain(),
-                                modelName = draft.modelName,
-                                voiceName = draft.voiceName,
-                                baseUrl = draft.baseUrl,
-                                credentialAlias = draft.credentialAlias,
-                                apiKey = currentApiKey.value,
-                                sourceCredentialAlias = sourceCredentialAlias,
-                            ),
-                        ).getOrNull() ?: throw IllegalStateException("Operation failed")
-
-                if (draft.useAsDefault) {
-                    assignmentsUseCases.setDefaultModel(
-                        modelType = ModelType.LIVE_VOICE,
-                        localConfigId = null,
-                        apiConfigId = null,
-                        liveVoiceProviderId = liveVoiceId,
-                    ).failureOrNull()?.let { throw it }
-                }
-
-                currentApiKey.value = ""
-                liveVoiceState.update { LiveVoiceProvidersTransientState() }
-                onSuccess()
-            }
-        }
-
+        ) = support.save(scope, liveVoiceState, currentApiKey, assignmentsUseCases, onSuccess)
         fun onDeleteLiveVoiceProviderAsset(
             scope: CoroutineScope,
-            id: com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId,
+            id: LiveVoiceProviderId,
             assignmentsUseCases: SettingsAssignmentUseCases,
-        ) {
-            scope.launch(
-                errorHandler.coroutineExceptionHandler(
-                    "settings.providers.liveVoice.delete",
-                    "Failed to delete Live Voice provider",
-                    "Failed to delete provider",
-                    classification = FailureClassification.EXPECTED,
-                ),
-            ) {
-                val defaults = assignmentsUseCases.getDefaultModels().first()
-                val liveVoiceDefault = defaults.find { it.modelType == ModelType.LIVE_VOICE }
-                if (liveVoiceDefault?.liveVoiceProviderId == id) {
-                    // Clear the slot assignment before removing the provider so Firestore never
-                    // retains a default_models FK pointing at a deleted live_voice_providers doc.
-                    assignmentsUseCases.clearDefaultModel(ModelType.LIVE_VOICE)
-                }
-                liveVoiceUseCases.deleteLiveVoiceProvider(id)
-            }
-        }
+        ) = support.delete(scope, id, assignmentsUseCases)
     }
+
+/** Maps a LiveVoice asset draft to its save use case and returns the typed saved id. */
+internal suspend fun saveLiveVoiceDraft(
+    liveVoiceUseCases: SettingsLiveVoiceUseCases,
+    asset: LiveVoiceProviderAssetUi,
+    apiKey: String,
+    sourceCredentialAlias: String?,
+): LiveVoiceProviderId =
+    liveVoiceUseCases.saveLiveVoiceProvider(
+        LiveVoiceProviderDraft(
+            id = LiveVoiceProviderId(asset.id), displayName = asset.displayName,
+            provider = asset.provider.toDomain(), modelName = asset.modelName,
+            voiceName = asset.voiceName, baseUrl = asset.baseUrl,
+            credentialAlias = asset.credentialAlias, apiKey = apiKey,
+            sourceCredentialAlias = sourceCredentialAlias,
+        ),
+    ).getOrNull() ?: throw IllegalStateException("Operation failed")
+
+/**
+ * Deletes a LiveVoice provider, clearing the LIVE_VOICE default slot first
+ * when it is the current default so no dangling FK to the provider remains.
+ */
+internal suspend fun deleteLiveVoiceProviderWithDefaultClearing(
+    liveVoiceUseCases: SettingsLiveVoiceUseCases,
+    assignmentsUseCases: SettingsAssignmentUseCases,
+    id: LiveVoiceProviderId,
+) {
+    val defaults = assignmentsUseCases.getDefaultModels().first()
+    val liveVoiceDefault = defaults.find { it.modelType == ModelType.LIVE_VOICE }
+    if (liveVoiceDefault?.liveVoiceProviderId == id) {
+        // Clear the slot assignment before removing the provider so Firestore never
+        // retains a default_models FK pointing at a deleted live_voice_providers doc.
+        assignmentsUseCases.clearDefaultModel(ModelType.LIVE_VOICE)
+    }
+    liveVoiceUseCases.deleteLiveVoiceProvider(id)
+}
