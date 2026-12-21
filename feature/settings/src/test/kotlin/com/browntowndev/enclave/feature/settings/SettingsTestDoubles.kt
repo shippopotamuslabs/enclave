@@ -18,6 +18,7 @@ import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
+import com.browntowndev.enclave.core.testing.FakeProvidedMonthlyUsagePort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelFileScanner
 import com.browntowndev.enclave.core.testing.FakeModelPackVerifierPort
@@ -47,6 +48,8 @@ import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.config.UtilityModelMetadata
 import com.browntowndev.enclave.domain.model.download.ScheduledDownload
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult
+import com.browntowndev.enclave.application.usecase.inference.GetProvidedMonthlyUsageUseCase
 import com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.settings.AppTheme
@@ -222,6 +225,13 @@ class FakeObserveActiveUtilityModelsUseCase : ObserveActiveUtilityModelsUseCase(
     var flow: Flow<List<UtilityModelMetadata>> = MutableStateFlow(emptyList())
 
     override fun invoke(): Flow<List<UtilityModelMetadata>> = flow
+}
+
+/** Result-backed [GetProvidedMonthlyUsageUseCase] fake (ENC-1155). */
+class FakeGetProvidedMonthlyUsageUseCase(
+    var result: ProvidedMonthlyUsageResult = ProvidedMonthlyUsageResult.SignedOut,
+) : GetProvidedMonthlyUsageUseCase(FakeProvidedMonthlyUsagePort()) {
+    override suspend fun invoke(): ProvidedMonthlyUsageResult = result
 }
 
 /** Flow-backed [ObserveUsageSpendSummaryUseCase] fake (ENC-28). */

@@ -17,6 +17,7 @@ export { revokeKeyForAccountDeletion } from './inference/accountDeletionRevocati
 export { inferenceProxy } from './inference/inferenceProxy';
 export { cacGateway } from './cac/cacGateway';
 export { usageLedgerApi } from './inference/usageLedgerApi';
+export { providedUsage } from './inference/providedUsage';
 
 admin.initializeApp();
 

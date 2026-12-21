@@ -762,4 +762,30 @@ data class UsageSpendSheetUiState(
     val providerRows: List<UsageSpendProviderRowUi> = emptyList(),
     val emptyMessage: String? = null,
     val missingCostTurnsLabel: String? = null,
+    val providedUsage: ProvidedUsageSectionUi = ProvidedUsageSectionUi.Hidden,
 )
+
+/**
+ * Provided-pool section of the usage sheet (ENC-1155). `Hidden` is the
+ * signed-out / not-loaded-offscreen state: the sheet then renders
+ * exactly its local telemetry content as before. Failure states carry
+ * their own message and never zero-filled amounts.
+ */
+@Immutable
+sealed interface ProvidedUsageSectionUi {
+    data object Hidden : ProvidedUsageSectionUi
+
+    data object Loading : ProvidedUsageSectionUi
+
+    data class Success(
+        val planLabel: String,
+        val allowanceLabel: String,
+        val usedLabel: String,
+        val remainingLabel: String,
+        val tokensLabel: String,
+        val computeLabel: String,
+        val reservedLabel: String?,
+    ) : ProvidedUsageSectionUi
+
+    data class Error(val message: String) : ProvidedUsageSectionUi
+}

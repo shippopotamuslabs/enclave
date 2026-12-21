@@ -14,6 +14,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTelemetrySectio
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTelemetryStatsSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
+import com.browntowndev.enclave.feature.settings.ProvidedUsageSectionUi
 import com.browntowndev.enclave.feature.settings.UsagePeriodUi
 import com.browntowndev.enclave.feature.settings.UsageSpendSheetUiState
 
@@ -64,6 +65,7 @@ fun UsageSpendBottomSheet(
             color = EnclaveThemeAccessor.colors.textMuted,
             modifier = Modifier.testTag("usage_spend_period"),
         )
+        ProvidedUsageSection(section = state.providedUsage)
         EnclaveTelemetryMetricPanel(
             modifier =
                 Modifier
@@ -71,7 +73,7 @@ fun UsageSpendBottomSheet(
                     .testTag("usage_spend_total"),
         ) {
             EnclaveTelemetryMetricRow(
-                label = "Total spend",
+                label = "Total spend (local estimate)",
                 value = state.totalCostLabel,
                 testTagSuffix = "total",
             )
@@ -109,6 +111,77 @@ fun UsageSpendBottomSheet(
                     label = "Turns without cost",
                     value = label,
                     testTagSuffix = "missing_cost",
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProvidedUsageSection(section: ProvidedUsageSectionUi) {
+    when (section) {
+        ProvidedUsageSectionUi.Hidden -> Unit
+        ProvidedUsageSectionUi.Loading -> {
+            EnclaveTelemetrySectionTitle(title = "Provided pool (monthly)")
+            EnclaveTelemetryMetricPanel(modifier = Modifier.testTag("usage_spend_provided")) {
+                EnclaveTelemetryMetricRow(
+                    label = "Provided pool",
+                    value = "Loading…",
+                    testTagSuffix = "provided_loading",
+                )
+            }
+        }
+
+        is ProvidedUsageSectionUi.Success -> {
+            EnclaveTelemetrySectionTitle(title = "Provided pool (monthly)")
+            EnclaveTelemetryMetricPanel(modifier = Modifier.testTag("usage_spend_provided")) {
+                EnclaveTelemetryMetricRow(
+                    label = "Plan",
+                    value = section.planLabel,
+                    testTagSuffix = "provided_plan",
+                )
+                EnclaveTelemetryMetricRow(
+                    label = "Allowance",
+                    value = section.allowanceLabel,
+                    testTagSuffix = "provided_allowance",
+                )
+                EnclaveTelemetryMetricRow(
+                    label = "Used",
+                    value = section.usedLabel,
+                    testTagSuffix = "provided_used",
+                )
+                EnclaveTelemetryMetricRow(
+                    label = "Remaining",
+                    value = section.remainingLabel,
+                    testTagSuffix = "provided_remaining",
+                )
+                EnclaveTelemetryMetricRow(
+                    label = "Tokens",
+                    value = section.tokensLabel,
+                    testTagSuffix = "provided_tokens",
+                )
+                EnclaveTelemetryMetricRow(
+                    label = "Compute",
+                    value = section.computeLabel,
+                    testTagSuffix = "provided_compute",
+                )
+                section.reservedLabel?.let { reserved ->
+                    EnclaveTelemetryMetricRow(
+                        label = "Reserved",
+                        value = reserved,
+                        testTagSuffix = "provided_reserved",
+                    )
+                }
+            }
+        }
+
+        is ProvidedUsageSectionUi.Error -> {
+            EnclaveTelemetrySectionTitle(title = "Provided pool (monthly)")
+            EnclaveTelemetryMetricPanel(modifier = Modifier.testTag("usage_spend_provided")) {
+                EnclaveTelemetryMetricRow(
+                    label = "Provided pool",
+                    value = section.message,
+                    testTagSuffix = "provided_error",
                 )
             }
         }

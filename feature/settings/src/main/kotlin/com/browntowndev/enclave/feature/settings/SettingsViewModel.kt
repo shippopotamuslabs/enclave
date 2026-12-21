@@ -9,7 +9,9 @@ import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWork
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.application.usecase.settings.ObserveEmbeddingProgressUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
+import com.browntowndev.enclave.application.usecase.inference.GetProvidedMonthlyUsageUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
+import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.CustomHeaderUi
@@ -70,6 +72,7 @@ internal class SettingsViewModel
         private val settingsUiStateFactory: SettingsUiStateFactory,
         private val observeEntitlementStateUseCase: ObserveEntitlementStateUseCase,
         private val observeUsageSpendSummaryUseCase: ObserveUsageSpendSummaryUseCase,
+        private val getProvidedMonthlyUsageUseCase: GetProvidedMonthlyUsageUseCase,
         private val errorHandler: ViewModelErrorHandler,
         private val observeEmbeddingProgress: ObserveEmbeddingProgressUseCase,
         private val observeDownloadWorkUseCase: ObserveDownloadWorkUseCase,
@@ -91,6 +94,7 @@ internal class SettingsViewModel
         private val _xSearchState = MutableStateFlow(XSearchTransientState())
         private val _vaultReauthSheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
         private val _usageSpendPeriod = MutableStateFlow(UsagePeriodUi.LIFETIME)
+        private val _providedMonthlyUsageResult = MutableStateFlow<ProvidedMonthlyUsageResult?>(null)
         private val _snackbarMessages = Channel<String>(Channel.BUFFERED)
 
         private val _currentApiKey = MutableStateFlow("")
@@ -216,6 +220,7 @@ internal class SettingsViewModel
                         syncIndexingStatus = observeEmbeddingProgress.syncIndexingStatus,
                         vaultReauthSheet = _vaultReauthSheet,
                         usageSpendSummary = usageSpendSummaryFlow,
+                        providedMonthlyUsageResult = _providedMonthlyUsageResult,
                         modelPackRows = modelPackRowsFlow,
                         localModelPresence = localModelPresenceFlow,
                     ),
@@ -279,7 +284,14 @@ internal class SettingsViewModel
 
         fun onShowFeedbackSheet(show: Boolean) = generalDelegate.onShowFeedbackSheet(_sheetVisibility, show)
 
-        fun onShowUsageSpendSheet(show: Boolean) = generalDelegate.onShowUsageSpendSheet(_sheetVisibility, show)
+        fun onShowUsageSpendSheet(show: Boolean) {
+            generalDelegate.onShowUsageSpendSheet(_sheetVisibility, show)
+            if (show) {
+                viewModelScope.launch {
+                    _providedMonthlyUsageResult.value = getProvidedMonthlyUsageUseCase()
+                }
+            }
+        }
 
         fun onUsageSpendPeriodChange(period: UsagePeriodUi) {
             _usageSpendPeriod.value = period

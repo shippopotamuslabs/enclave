@@ -198,6 +198,8 @@ internal data class SettingsUiStateSources(
     val modelPackRows: Flow<List<ModelPackSettingsRow>> = kotlinx.coroutines.flow.flowOf(emptyList()),
     val localModelPresence: Flow<Map<com.browntowndev.enclave.domain.model.config.LocalModelId, LocalModelPresenceRow>> =
         kotlinx.coroutines.flow.flowOf(emptyMap()),
+    val providedMonthlyUsageResult: Flow<com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult?> =
+        kotlinx.coroutines.flow.flowOf(null),
 )
 
 class SettingsUiStateFactory
@@ -210,9 +212,12 @@ class SettingsUiStateFactory
                 SettingsUiStateFlowCombiner.observeRepositorySlice(sources),
                 SettingsUiStateFlowCombiner.observeEditorSlice(sources),
                 SettingsUiStateFlowCombiner.observeSearchAndVaultSlice(sources),
-                sources.usageSpendSummary,
+                combine(sources.usageSpendSummary, sources.providedMonthlyUsageResult) { summary, provided ->
+                    summary to provided
+                },
                 SettingsUiStateFlowCombiner.observePresenceSlice(sources),
-            ) { repository, editor, searchAndVault, usageSpendSummary, presenceSlice ->
+            ) { repository, editor, searchAndVault, usageSpendAndProvided, presenceSlice ->
+                val (usageSpendSummary, providedMonthlyUsageResult) = usageSpendAndProvided
                 val modelPackRows = presenceSlice.modelPackRows
                 val localModelPresence = presenceSlice.localModelPresence
                 assembler.create(
@@ -247,6 +252,7 @@ class SettingsUiStateFactory
                     modelPackRows = modelPackRows,
                     syncIndexingStatus = searchAndVault.syncIndexingStatus,
                     localModelPresence = localModelPresence,
+                    providedMonthlyUsageResult = providedMonthlyUsageResult,
                 )
             }
 
@@ -285,6 +291,7 @@ class SettingsUiStateFactory
                 com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus.Idle,
             localModelPresence: Map<com.browntowndev.enclave.domain.model.config.LocalModelId, LocalModelPresenceRow> =
                 emptyMap(),
+            providedMonthlyUsageResult: com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult? = null,
         ): SettingsUiState =
             assembler.create(
                 persistedSettings,
@@ -318,5 +325,6 @@ class SettingsUiStateFactory
                 modelPackRows,
                 syncIndexingStatus,
                 localModelPresence,
+                providedMonthlyUsageResult,
             )
     }

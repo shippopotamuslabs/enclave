@@ -1,0 +1,166 @@
+import * as admin from 'firebase-admin';
+import { logger } from 'firebase-functions';
+import { onRequest } from 'firebase-functions/v2/https';
+import {
+    assertUserEntitled,
+    EntitlementDocs,
+    getEntitlementDocs,
+} from '../entitlement/assertEntitled';
+import {
+    enforceCallableRateLimit,
+    INFERENCE_PROXY_RATE_LIMIT,
+} from '../security/callableGuard';
+import {
+    HttpProxyRequestLike,
+    HttpProxyResponseLike,
+    httpErrorCode,
+    parseBearerToken,
+    sendError,
+    verifyIdTokenRevocationChecked,
+} from '../security/httpProxyGuard';
+import { resolveAllowance } from './plans';
+import { LEDGER_API_SERVICE_ACCOUNT } from './usageLedgerApi';
+import { UsageLedgerRepository, usdToMicro } from './usageLedger';
+import { createFirestoreUsageLedgerRepository } from './usageLedgerFirestore';
+
+/**
+ * ENC-1155: user-authed monthly Provided-usage summary for the Android
+ * usage sheet. Unlike `usageLedgerApi` (Google OIDC caller-assertion for
+ * the CAC client, uid taken from the body), this endpoint takes the uid
+ * only from a revocation-checked Firebase ID token — the same verifier
+ * `inferenceProxy` uses — so a caller can only ever read its own ledger
+ * summary. Entitlement is asserted with the proxy's gate (`assertUser-
+ * Entitled`), the call shares the proxy rate-limit bucket, and the
+ * allowance/period come from `resolveAllowance` over entitlement docs.
+ * The Tokens/Compute split is the ledger summary's settled micro-USD
+ * per kind (`settledTokensMicroUsd` / `settledComputeMicroUsd`), the
+ * distinction `usageLedger.ts` already maintains; token counts are not
+ * aggregated in the summary and are not invented here.
+ */
+export interface ProvidedUsageDeps {
+    verifyIdToken: (idToken: string) => Promise<{ uid: string }>;
+    assertEntitled: (uid: string) => Promise<void>;
+    rateLimiter: {
+        assertAndRecord(uid: string, nowMs: number): Promise<void>;
+    };
+    repo: Pick<UsageLedgerRepository, 'getSummary'>;
+    getEntitlementDocs: (uid: string) => Promise<EntitlementDocs>;
+    nowMs: () => number;
+}
+
+export async function handleProvidedUsageRequest(
+    req: HttpProxyRequestLike,
+    res: HttpProxyResponseLike,
+    deps: ProvidedUsageDeps,
+): Promise<void> {
+    if (req.method !== 'GET') {
+        sendError(res, 405, 'method_not_allowed', 'Method not allowed.');
+        return;
+    }
+    const authorization = req.headers.authorization;
+    const idToken = parseBearerToken(Array.isArray(authorization) ? authorization[0] : authorization);
+    if (idToken === null) {
+        sendError(res, 401, 'unauthenticated', 'User must be logged in to view usage.');
+        return;
+    }
+    let uid: string;
+    try {
+        uid = (await deps.verifyIdToken(idToken)).uid;
+    } catch {
+        sendError(res, 401, 'unauthenticated', 'User must be logged in to view usage.');
+        return;
+    }
+    try {
+        await deps.assertEntitled(uid);
+    } catch (error) {
+        if (httpErrorCode(error) === 'permission-denied') {
+            sendError(res, 403, 'entitlement_required', 'Enclave subscription required.');
+        } else {
+            logger.error('provided usage: entitlement assert failed', { uid });
+            sendError(res, 500, 'internal', 'Internal error.');
+        }
+        return;
+    }
+    const nowMs = deps.nowMs();
+    try {
+        await deps.rateLimiter.assertAndRecord(uid, nowMs);
+    } catch (error) {
+        if (httpErrorCode(error) === 'resource-exhausted') {
+            sendError(res, 429, 'rate_limited', 'Usage check rate limit exceeded. Please try again later.');
+        } else {
+            logger.error('provided usage: rate limit failed', { uid });
+            sendError(res, 500, 'internal', 'Internal error.');
+        }
+        return;
+    }
+    try {
+        const docs = await deps.getEntitlementDocs(uid);
+        const resolved = resolveAllowance(docs, nowMs);
+        if (!resolved) {
+            // Entitled but no finite allowance period (e.g. a Stripe doc
+            // without expiry): fail closed like the proxy's meter.
+            logger.warn('provided usage: allowance unresolved', { uid });
+            sendError(res, 500, 'internal', 'Internal error.');
+            return;
+        }
+        const summary = await deps.repo.getSummary(uid, resolved.periodKey);
+        const settledTokensMicroUsd = summary?.settledTokensMicroUsd ?? 0;
+        const settledComputeMicroUsd = summary?.settledComputeMicroUsd ?? 0;
+        const reservedTokensMicroUsd = summary?.reservedTokensMicroUsd ?? 0;
+        const reservedComputeMicroUsd = summary?.reservedComputeMicroUsd ?? 0;
+        const allowanceMicroUsd = usdToMicro(resolved.allowanceUsd);
+        const remainingMicroUsd =
+            allowanceMicroUsd -
+            settledTokensMicroUsd -
+            settledComputeMicroUsd -
+            reservedTokensMicroUsd -
+            reservedComputeMicroUsd;
+        res.status(200).json({
+            ok: true,
+            periodKey: resolved.periodKey,
+            planKey: resolved.planKey,
+            allowanceMicroUsd,
+            settledTokensMicroUsd,
+            settledComputeMicroUsd,
+            reservedTokensMicroUsd,
+            reservedComputeMicroUsd,
+            remainingMicroUsd,
+            periodEndMillis: resolved.periodEndMillis,
+        });
+    } catch (error) {
+        logger.error('provided usage: summary failed', { uid });
+        void error;
+        sendError(res, 500, 'internal', 'Internal error.');
+    }
+}
+
+function defaultProvidedUsageDeps(): ProvidedUsageDeps {
+    return {
+        verifyIdToken: verifyIdTokenRevocationChecked,
+        assertEntitled: (uid) => assertUserEntitled(uid),
+        rateLimiter: {
+            assertAndRecord: (uid, nowMs) =>
+                enforceCallableRateLimit(uid, INFERENCE_PROXY_RATE_LIMIT, nowMs),
+        },
+        repo: createFirestoreUsageLedgerRepository(admin.firestore()),
+        getEntitlementDocs,
+        nowMs: () => Date.now(),
+    };
+}
+
+// Same dedicated Firestore-only identity as the ledger API: this
+// endpoint only reads the caller's usage summary + entitlement docs.
+export const providedUsage = onRequest(
+    {
+        region: 'us-central1',
+        invoker: 'public',
+        serviceAccount: LEDGER_API_SERVICE_ACCOUNT,
+    },
+    async (req, res) => {
+        await handleProvidedUsageRequest(
+            req as unknown as HttpProxyRequestLike,
+            res as unknown as HttpProxyResponseLike,
+            defaultProvidedUsageDeps(),
+        );
+    },
+);

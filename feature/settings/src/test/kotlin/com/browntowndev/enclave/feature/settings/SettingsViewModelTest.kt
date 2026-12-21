@@ -51,6 +51,8 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsage
+import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -71,6 +73,7 @@ import org.junit.jupiter.api.extension.RegisterExtension
 @ExtendWith(MainDispatcherRule::class)
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
+    private val providedMonthlyUsageFake = FakeGetProvidedMonthlyUsageUseCase()
     private val getSettingsUseCase = FakeGetSettingsUseCase()
     private val updateThemeUseCase = FakeUpdateThemeUseCase()
     private val updateHapticResponseUseCase = FakeUpdateHapticResponseUseCase()
@@ -368,6 +371,7 @@ class SettingsViewModelTest {
                     ),
                 observeEntitlementStateUseCase = ObserveEntitlementStateUseCase(entitlementPort),
                 observeUsageSpendSummaryUseCase = testUsageSpendSummaryUseCase(),
+                getProvidedMonthlyUsageUseCase = testProvidedMonthlyUsageUseCase(providedMonthlyUsageFake),
                 generalDelegate = generalDelegate,
                 memoriesDelegate = memoriesDelegate,
                 dataControlsDelegate = dataControlsDelegate,
@@ -393,6 +397,66 @@ class SettingsViewModelTest {
         viewModel = createUnsubscribedViewModel()
         uiStateSubscription.subscribe(viewModel)
     }
+
+    @Test
+    fun `opening usage sheet loads provided monthly split for signed in user`() =
+        runTest {
+            providedMonthlyUsageFake.result =
+                ProvidedMonthlyUsageResult.Success(
+                    ProvidedMonthlyUsage(
+                        periodKey = "m_2026-12",
+                        planKey = "freeAccess",
+                        allowanceMicroUsd = 50_000_000,
+                        settledTokensMicroUsd = 12_500_000,
+                        settledComputeMicroUsd = 3_250_000,
+                        reservedTokensMicroUsd = 0,
+                        reservedComputeMicroUsd = 750_000,
+                        periodEndMillis = 1_798_761_600_000,
+                    ),
+                )
+
+            viewModel.onShowUsageSpendSheet(true)
+            advanceUntilIdle()
+
+            val section = viewModel.uiState.value.usageSpend.providedUsage
+            assertTrue(section is ProvidedUsageSectionUi.Success, "was $section")
+            section as ProvidedUsageSectionUi.Success
+            assertEquals("freeAccess", section.planLabel)
+            assertEquals("$50", section.allowanceLabel)
+            assertEquals("$15.75", section.usedLabel)
+            assertEquals("$33.5", section.remainingLabel)
+            assertEquals("$12.5", section.tokensLabel)
+            assertEquals("$3.25", section.computeLabel)
+            assertEquals("$0.75", section.reservedLabel)
+        }
+
+    @Test
+    fun `opening usage sheet while signed out leaves provided section hidden`() =
+        runTest {
+            providedMonthlyUsageFake.result = ProvidedMonthlyUsageResult.SignedOut
+
+            viewModel.onShowUsageSpendSheet(true)
+            advanceUntilIdle()
+
+            assertEquals(
+                ProvidedUsageSectionUi.Hidden,
+                viewModel.uiState.value.usageSpend.providedUsage,
+            )
+        }
+
+    @Test
+    fun `opening usage sheet surfaces provided errors distinctly`() =
+        runTest {
+            providedMonthlyUsageFake.result = ProvidedMonthlyUsageResult.Unauthenticated
+
+            viewModel.onShowUsageSpendSheet(true)
+            advanceUntilIdle()
+
+            assertEquals(
+                ProvidedUsageSectionUi.Error("Sign-in expired"),
+                viewModel.uiState.value.usageSpend.providedUsage,
+            )
+        }
 
     @Test
     fun `onLoginWithGoogle calls loginWithGoogle`() =
@@ -1465,3 +1529,7 @@ class SettingsViewModelTest {
 }
 
 internal fun testUsageSpendSummaryUseCase(): ObserveUsageSpendSummaryUseCase = FakeObserveUsageSpendSummaryUseCase()
+
+internal fun testProvidedMonthlyUsageUseCase(
+    fake: FakeGetProvidedMonthlyUsageUseCase = FakeGetProvidedMonthlyUsageUseCase(),
+): FakeGetProvidedMonthlyUsageUseCase = fake

@@ -4,6 +4,7 @@ import {
     buildPublicStorageMediaUrl,
     ensureInferenceKey,
     inferenceProxy,
+    providedUsage,
     revokeInferenceKey,
     rotateInferenceKey,
     share,
@@ -23,6 +24,10 @@ describe('inference key provisioning exports', () => {
 
     it('exports the ENC-741 usageLedgerApi function', () => {
         expect(usageLedgerApi).to.be.a('function');
+    });
+
+    it('exports the ENC-1155 providedUsage function', () => {
+        expect(providedUsage).to.be.a('function');
     });
 
     it('exports the share function', () => {

@@ -157,6 +157,7 @@ class SettingsViewModelEventTest {
                     ),
                 observeEntitlementStateUseCase = ObserveEntitlementStateUseCase(FakeEntitlementPort()),
                 observeUsageSpendSummaryUseCase = testUsageSpendSummaryUseCase(),
+                getProvidedMonthlyUsageUseCase = testProvidedMonthlyUsageUseCase(),
                 generalDelegate = generalDelegate,
                 memoriesDelegate = memoriesDelegate,
                 dataControlsDelegate = dataControlsDelegate,

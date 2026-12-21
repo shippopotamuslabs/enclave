@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.provided
 import android.content.Context
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceEndpointPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
+import com.browntowndev.enclave.application.port.inference.ProvidedUsageEndpointPort
 import com.browntowndev.enclave.core.infrastructure.data.FirebaseAvailability
 import com.browntowndev.enclave.core.infrastructure.data.cloudFunctionsUrl
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
@@ -16,6 +17,9 @@ import javax.inject.Singleton
  * Firebase app config shipped with the APK; it is not a credential.
  */
 fun inferenceProxyUrl(projectId: String): String = cloudFunctionsUrl(projectId, "inferenceProxy")
+
+/** Derives the Gen 2 `providedUsage` function URL for [projectId] (ENC-1155). */
+fun providedUsageUrl(projectId: String): String = cloudFunctionsUrl(projectId, "providedUsage")
 
 /**
  * Production [ProvidedInferenceTokenPort]: delegates to the existing
@@ -45,4 +49,18 @@ class FirebaseProvidedInferenceEndpointPort
     ) : ProvidedInferenceEndpointPort {
         override fun endpointUrl(): String? =
             FirebaseAvailability.configBackedProjectId(context)?.let(::inferenceProxyUrl)
+    }
+
+/**
+ * Production [ProvidedUsageEndpointPort] (ENC-1155): derives the
+ * `providedUsage` URL the same way as the inference-proxy endpoint.
+ */
+@Singleton
+class FirebaseProvidedUsageEndpointPort
+    @Inject
+    constructor(
+        @ApplicationContext private val context: Context,
+    ) : ProvidedUsageEndpointPort {
+        override fun endpointUrl(): String? =
+            FirebaseAvailability.configBackedProjectId(context)?.let(::providedUsageUrl)
     }
