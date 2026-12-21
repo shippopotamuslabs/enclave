@@ -230,6 +230,7 @@ private fun mockDocumentSnapshot(
     every { snapshot.data } returns data
     data.forEach { (field, value) ->
         when (value) {
+            null -> every { snapshot.getString(field) } returns null
             is String -> every { snapshot.getString(field) } returns value
             is Long -> every { snapshot.getLong(field) } returns value
             is Boolean -> every { snapshot.getBoolean(field) } returns value

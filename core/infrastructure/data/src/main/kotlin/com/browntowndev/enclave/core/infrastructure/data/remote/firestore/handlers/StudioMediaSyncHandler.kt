@@ -76,6 +76,13 @@ internal class StudioMediaSyncHandler(
         doc: DocumentSnapshot,
         overwrite: Boolean,
     ): UpsertLocalOutcome {
+        entity.albumId?.let { albumId ->
+            missingParentSkip(
+                parentExists = ctx.daos.studioAlbumDao.existsByIdIncludingDeleted(albumId),
+                entityKind = "StudioMedia", entityId = entity.id,
+                parentKind = "StudioAlbum", parentId = albumId,
+            )?.let { return it }
+        }
         val existing = ctx.daos.studioMediaDao.getMediaById(entity.id)
         if (existing == null || entity.updatedAt > existing.updatedAt) {
             // Preserve local path if remote doesn't have a URL yet

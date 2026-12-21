@@ -34,6 +34,9 @@ abstract class ChatDao {
     @Query("SELECT * FROM chat WHERE id = :id AND deleted = 0")
     abstract suspend fun getChatById(id: ChatId): ChatEntity?
 
+    @Query("SELECT EXISTS(SELECT 1 FROM chat WHERE id = :id)")
+    abstract suspend fun existsByIdIncludingDeleted(id: ChatId): Boolean
+
     @Query("SELECT * FROM chat WHERE id IN (:ids) AND deleted = 0")
     abstract suspend fun getChatsByIds(ids: List<ChatId>): List<ChatEntity>
 
