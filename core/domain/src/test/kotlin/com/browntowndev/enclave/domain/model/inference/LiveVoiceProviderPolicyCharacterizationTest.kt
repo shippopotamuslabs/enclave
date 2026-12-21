@@ -24,7 +24,10 @@ class LiveVoiceProviderPolicyCharacterizationTest {
     }
 
     @Test
-    fun `providers without a live voice default get an empty model id`() {
+    fun `providers without a live voice default get a null model id`() {
+        // The pre-move screen encoded "no default" as an empty string; the
+        // domain contract now returns null and the UI boundary maps null to
+        // the same empty string the screen displayed (Chomp review, PR #610).
         listOf(
             ApiProvider.ANTHROPIC,
             ApiProvider.OPENROUTER,
@@ -32,8 +35,16 @@ class LiveVoiceProviderPolicyCharacterizationTest {
             ApiProvider.ZAI,
             ApiProvider.DEEPSEEK,
         ).forEach { provider ->
-            assertEquals("", LiveVoiceProviderPolicy.defaultModelId(provider), "provider=$provider")
+            assertEquals(null, LiveVoiceProviderPolicy.defaultModelId(provider), "provider=$provider")
         }
+    }
+
+    @Test
+    fun `voice lists are stable prebuilt instances`() {
+        assertTrue(
+            LiveVoiceProviderPolicy.voicesForProvider(ApiProvider.OPENAI) ===
+                LiveVoiceProviderPolicy.voicesForProvider(ApiProvider.OPENAI),
+        )
     }
 
     @Test

@@ -1,10 +1,13 @@
 package com.browntowndev.enclave.domain.model.inference
 
 /**
- * Live Voice provider policy (ENC-788): default model IDs, selectable voices,
- * and custom base-URL eligibility per provider. Presentation reads these
- * values; it never hardcodes them. Provider eligibility for realtime voice
- * itself lives on [ApiProvider.supportsRealtimeVoice].
+ * Live Voice provider policy (ENC-788): one record per provider holding its
+ * default model ID, selectable voices, and custom base-URL eligibility.
+ * Presentation and the realtime sessions both read these values; neither
+ * hardcodes them. Provider eligibility for realtime voice itself lives on
+ * [ApiProvider.supportsRealtimeVoice]. A null default model ID means the
+ * provider has no Live Voice default; callers that need a string map null
+ * at their own boundary.
  */
 object LiveVoiceProviderPolicy {
     data class LiveVoiceVoice(
@@ -12,47 +15,72 @@ object LiveVoiceProviderPolicy {
         val displayName: String,
     )
 
-    fun defaultModelId(provider: ApiProvider): String =
-        when (provider) {
-            ApiProvider.OPENAI -> "gpt-4o-realtime-preview"
-            ApiProvider.XAI -> "grok-voice-think-fast-1.0"
-            ApiProvider.GOOGLE -> "gemini-2.0-flash-live-001"
-            else -> ""
-        }
+    private data class ProviderPolicy(
+        val defaultModelId: String?,
+        val voices: List<LiveVoiceVoice>,
+        val supportsCustomBaseUrl: Boolean,
+    )
 
-    fun voicesForProvider(provider: ApiProvider): List<LiveVoiceVoice> =
+    val openAiVoices: List<LiveVoiceVoice> =
+        listOf(
+            LiveVoiceVoice("alloy", "Alloy"),
+            LiveVoiceVoice("ash", "Ash"),
+            LiveVoiceVoice("ballad", "Ballad"),
+            LiveVoiceVoice("coral", "Coral"),
+            LiveVoiceVoice("echo", "Echo"),
+            LiveVoiceVoice("sage", "Sage"),
+            LiveVoiceVoice("shimmer", "Shimmer"),
+            LiveVoiceVoice("verse", "Verse"),
+        )
+
+    val xAiVoices: List<LiveVoiceVoice> =
+        listOf(
+            LiveVoiceVoice("eve", "Eve"),
+            LiveVoiceVoice("ara", "Ara"),
+            LiveVoiceVoice("rex", "Rex"),
+            LiveVoiceVoice("sal", "Sal"),
+            LiveVoiceVoice("leo", "Leo"),
+        )
+
+    val googleVoices: List<LiveVoiceVoice> =
+        listOf(
+            LiveVoiceVoice("Puck", "Puck"),
+            LiveVoiceVoice("Charon", "Charon"),
+            LiveVoiceVoice("Kore", "Kore"),
+            LiveVoiceVoice("Fenrir", "Fenrir"),
+            LiveVoiceVoice("Aoede", "Aoede"),
+        )
+
+    private val noLiveVoicePolicy =
+        ProviderPolicy(defaultModelId = null, voices = emptyList(), supportsCustomBaseUrl = false)
+
+    private fun policyFor(provider: ApiProvider): ProviderPolicy =
         when (provider) {
             ApiProvider.OPENAI ->
-                listOf(
-                    LiveVoiceVoice("alloy", "Alloy"),
-                    LiveVoiceVoice("ash", "Ash"),
-                    LiveVoiceVoice("ballad", "Ballad"),
-                    LiveVoiceVoice("coral", "Coral"),
-                    LiveVoiceVoice("echo", "Echo"),
-                    LiveVoiceVoice("sage", "Sage"),
-                    LiveVoiceVoice("shimmer", "Shimmer"),
-                    LiveVoiceVoice("verse", "Verse"),
+                ProviderPolicy(
+                    defaultModelId = "gpt-4o-realtime-preview",
+                    voices = openAiVoices,
+                    supportsCustomBaseUrl = true,
                 )
             ApiProvider.XAI ->
-                listOf(
-                    LiveVoiceVoice("eve", "Eve"),
-                    LiveVoiceVoice("ara", "Ara"),
-                    LiveVoiceVoice("rex", "Rex"),
-                    LiveVoiceVoice("sal", "Sal"),
-                    LiveVoiceVoice("leo", "Leo"),
+                ProviderPolicy(
+                    defaultModelId = "grok-voice-think-fast-1.0",
+                    voices = xAiVoices,
+                    supportsCustomBaseUrl = true,
                 )
             ApiProvider.GOOGLE ->
-                listOf(
-                    LiveVoiceVoice("Puck", "Puck"),
-                    LiveVoiceVoice("Charon", "Charon"),
-                    LiveVoiceVoice("Kore", "Kore"),
-                    LiveVoiceVoice("Fenrir", "Fenrir"),
-                    LiveVoiceVoice("Aoede", "Aoede"),
+                ProviderPolicy(
+                    defaultModelId = "gemini-2.0-flash-live-001",
+                    voices = googleVoices,
+                    supportsCustomBaseUrl = false,
                 )
-            else -> emptyList()
+            else -> noLiveVoicePolicy
         }
 
+    fun defaultModelId(provider: ApiProvider): String? = policyFor(provider).defaultModelId
+
+    fun voicesForProvider(provider: ApiProvider): List<LiveVoiceVoice> = policyFor(provider).voices
+
     /** Providers whose realtime endpoint accepts a user-supplied base URL override. */
-    fun supportsCustomBaseUrl(provider: ApiProvider): Boolean =
-        provider == ApiProvider.OPENAI || provider == ApiProvider.XAI
+    fun supportsCustomBaseUrl(provider: ApiProvider): Boolean = policyFor(provider).supportsCustomBaseUrl
 }

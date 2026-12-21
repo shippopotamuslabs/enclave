@@ -28,15 +28,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAssetUi
-import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
-import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.byok.ApiKeyWithReuseSection
 import com.browntowndev.enclave.core.ui.component.byok.ModelSelectionBottomSheet
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
-import com.browntowndev.enclave.core.ui.component.byok.liveVoiceDefaultModelId
-import com.browntowndev.enclave.core.ui.component.byok.liveVoiceVoices
-import com.browntowndev.enclave.core.ui.component.byok.supportsLiveVoiceCustomBaseUrl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDropdownField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
@@ -46,7 +41,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveOutlinedTextFie
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigureScaffold
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("CyclomaticComplexMethod")
@@ -85,10 +79,10 @@ fun LiveVoiceConfigureScreen(
     ) {
         EnclaveDropdownField(
             label = "API Provider",
-            selectedOption = draft.provider.toDomain(),
-            options = ApiProvider.entries.filter { it.supportsRealtimeVoice },
+            selectedOption = draft.provider,
+            options = ApiProviderUi.entries.filter { it.supportsRealtimeVoice },
             onOptionSelected = { provider ->
-                onLiveVoiceAssetFieldChange(draft.copy(provider = provider.toAssignmentUi(), voiceName = ""))
+                onLiveVoiceAssetFieldChange(draft.copy(provider = provider, voiceName = ""))
             },
             optionLabel = { it.displayName },
             modifier = Modifier.padding(top = 16.dp),
@@ -138,7 +132,7 @@ fun LiveVoiceConfigureScreen(
                         .then(if (hasModels) Modifier.clickable { showModelSelectionSheet = true } else Modifier),
             ) {
                 EnclaveOutlinedTextField(
-                    value = draft.modelName ?: draft.provider.liveVoiceDefaultModelId(),
+                    value = draft.modelName ?: draft.provider.liveVoiceDefaultModelId.orEmpty(),
                     onValueChange = { onLiveVoiceAssetFieldChange(draft.copy(modelName = it)) },
                     readOnly = hasModels,
                     enabled = !hasModels,
@@ -201,7 +195,7 @@ fun LiveVoiceConfigureScreen(
             }
         }
 
-        if (draft.provider.supportsLiveVoiceCustomBaseUrl()) {
+        if (draft.provider.supportsLiveVoiceCustomBaseUrl) {
             EnclaveOutlinedTextField(
                 value = draft.baseUrl ?: "",
                 onValueChange = { onLiveVoiceAssetFieldChange(draft.copy(baseUrl = it)) },
@@ -210,7 +204,7 @@ fun LiveVoiceConfigureScreen(
             )
         }
 
-        val voices = draft.provider.liveVoiceVoices()
+        val voices = draft.provider.liveVoiceVoices
         EnclaveDropdownField(
             label = "Voice",
             selectedOption = voices.find { it.id == draft.voiceName },
@@ -266,7 +260,7 @@ fun LiveVoiceConfigureScreenPreview() {
                                     displayName = "My OpenAI Live Voice",
                                     provider = com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.OPENAI,
                                     voiceName = "alloy",
-                                    modelName = ApiProviderUi.OPENAI.liveVoiceDefaultModelId(),
+                                    modelName = ApiProviderUi.OPENAI.liveVoiceDefaultModelId,
                                 ),
                         ),
                 ),

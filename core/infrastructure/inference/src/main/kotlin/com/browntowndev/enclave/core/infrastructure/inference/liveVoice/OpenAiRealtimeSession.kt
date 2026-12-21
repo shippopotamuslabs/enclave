@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.liveVoice
 import androidx.annotation.VisibleForTesting
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.LiveVoiceProviderPolicy
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
 import kotlinx.serialization.json.buildJsonObject
@@ -75,8 +76,10 @@ class OpenAiRealtimeSession(
         val model =
             resolveModelName(
                 when (asset.provider) {
-                    ApiProvider.XAI -> DEFAULT_XAI_MODEL
-                    else -> DEFAULT_OPENAI_MODEL
+                    ApiProvider.XAI ->
+                        LiveVoiceProviderPolicy.defaultModelId(ApiProvider.XAI).orEmpty()
+                    else ->
+                        LiveVoiceProviderPolicy.defaultModelId(ApiProvider.OPENAI).orEmpty()
                 },
             )
         return "$wsBase/realtime?model=$model"
@@ -130,8 +133,6 @@ class OpenAiRealtimeSession(
 
     private companion object {
         const val DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
-        const val DEFAULT_OPENAI_MODEL = "gpt-4o-realtime-preview"
-        const val DEFAULT_XAI_MODEL = "grok-voice-think-fast-1.0"
     }
 }
 

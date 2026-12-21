@@ -13,6 +13,24 @@ class ApiProviderUiPolicyParityTest {
             assertEquals(domain.exposesDiscoveryModelPricing, ui.exposesDiscoveryModelPricing, ui.name)
             assertEquals(domain.defaultBaseUrl(), ui.defaultBaseUrl, ui.name)
             assertEquals(domain.defaultPresetTemperature(), ui.defaultPresetTemperature, ui.name)
+            assertEquals(domain.supportsRealtimeVoice, ui.supportsRealtimeVoice, ui.name)
+            assertEquals(
+                com.browntowndev.enclave.domain.model.inference.LiveVoiceProviderPolicy.defaultModelId(domain),
+                ui.liveVoiceDefaultModelId,
+                ui.name,
+            )
+            assertEquals(
+                com.browntowndev.enclave.domain.model.inference.LiveVoiceProviderPolicy.supportsCustomBaseUrl(domain),
+                ui.supportsLiveVoiceCustomBaseUrl,
+                ui.name,
+            )
+            assertEquals(
+                com.browntowndev.enclave.domain.model.inference.LiveVoiceProviderPolicy
+                    .voicesForProvider(domain)
+                    .map { it.id to it.displayName },
+                ui.liveVoiceVoices.map { it.id to it.displayName },
+                ui.name,
+            )
         }
         assertEquals(
             ApiProvider.GENERIC_PRESET_TEMPERATURE,
