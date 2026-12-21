@@ -32,12 +32,12 @@ internal class TtsProvidersCoordinator
                             ApiProviderModelPolicy.isTtsModelCandidate(asset.provider.toDomain(), modelId, isAudioGenerationCapable = true)
                         }
                     },
-                    filterModels = { models, provider -> models.filterTtsModels(provider) },
-                    setDefaultForId = { assignments, id ->
+                    filterModels = { models, provider, _ -> models.filterTtsModels(provider) },
+                    setDefaultForId = { assignments, id, _ ->
                         assignments.setDefaultModel(ModelType.TTS, null, null, ttsProviderId = id)
                             .failureOrNull()?.let { throw it }
                     },
-                    clearDefault = { it.clearDefaultModel(ModelType.TTS) },
+                    clearDefault = { assignments, _ -> assignments.clearDefaultModel(ModelType.TTS) },
                     saveDraft = { asset, apiKey, sourceAlias ->
                         ttsUseCases.saveTtsProvider(
                             TtsProviderDraft(
@@ -49,8 +49,7 @@ internal class TtsProvidersCoordinator
                             ),
                         ).getOrNull() ?: throw IllegalStateException("Operation failed")
                     },
-                    deleteById = { _, id -> ttsUseCases.deleteTtsProvider(id) },
-                    deleteOnly = { id -> ttsUseCases.deleteTtsProvider(id) },
+                    delete = { _, id -> ttsUseCases.deleteTtsProvider(id) },
                     labels =
                         ProviderAssetLabels(
                             fetch = ProviderAssetLabel("settings.providers.tts.models.fetch", "Failed to fetch TTS provider models",

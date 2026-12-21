@@ -96,7 +96,7 @@ internal data class XSearchTransientState(
 )
 
 /**
- * Shared transient state for provider-asset sheets (TTS and LiveVoice);
+ * Shared transient state for provider-asset sheets (TTS, LiveVoice, Media);
  * the identical `with*` transformers live here once, not in wiring.
  */
 internal data class ProviderAssetTransientState<A>(
@@ -151,20 +151,7 @@ internal typealias LiveVoiceProvidersTransientState = ProviderAssetTransientStat
 
 internal typealias TtsProvidersTransientState = ProviderAssetTransientState<TtsProviderAssetUi>
 
-internal data class MediaProvidersTransientState(
-    val isSheetOpen: Boolean = false,
-    val selectedAsset: MediaProviderAssetUi? = null,
-    val assetDraft: MediaProviderAssetUi? = null,
-    val selectedReusableApiCredentialAlias: String? = null,
-    val selectedReusableApiCredentialName: String? = null,
-    val discoveredApiModels: List<DiscoveredApiModel> = emptyList(),
-    val discoveredApiModelScope: ApiModelDiscoveryScope? = null,
-    val isDiscoveringApiModels: Boolean = false,
-    val isDiscoveryTruncated: Boolean = false,
-    val modelSearchQuery: String = "",
-    val modelProviderFilters: Set<String> = emptySet(),
-    val modelSortOption: ModelSortOption = ModelSortOption.A_TO_Z,
-)
+internal typealias MediaProvidersTransientState = ProviderAssetTransientState<MediaProviderAssetUi>
 
 internal data class AssignmentDialogTransientState(
     val isOpen: Boolean = false,

@@ -1,18 +1,31 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
+import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
+import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryResult
+import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryScope
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.domain.model.config.MediaProviderId
+import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
+import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
+import com.browntowndev.enclave.domain.model.inference.ModelType
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 
@@ -331,4 +344,195 @@ class MediaProvidersCoordinatorTest {
         assertTrue(result.none { it.id == "fal-ai/minimax/speech-02-hd" })
         assertTrue(result.none { it.id == "fal-ai/elevenlabs/tts/turbo-v2.5" })
     }
+
+
+    private fun mediaAsset(
+        id: String = "", provider: ApiProvider = ApiProvider.OPENAI, capability: MediaCapability = MediaCapability.IMAGE,
+        tasks: Set<MediaTask> = emptySet(), modelName: String = "", credentialAlias: String = "",
+        useAsDefault: Boolean = false, displayName: String = "",
+    ) = MediaProviderAssetUi(
+        id = id, displayName = displayName, provider = provider.toAssignmentUi(), capability = capability.toAssignmentUi(),
+        tasks = tasks.map { it.toAssignmentUi() }.toSet(), modelName = modelName, credentialAlias = credentialAlias,
+        useAsDefault = useAsDefault,
+    )
+
+    private fun oldApiState() = ApiProvidersTransientState(
+        discoveredApiModels = listOf(DiscoveredApiModel(id = "old")),
+        discoveredApiModelScope = ApiModelDiscoveryScope(ApiProvider.OPENAI, "", null),
+    )
+
+    @Test
+    @Tag("characterization")
+    fun `fetch passes selected model and reusable credential ahead of draft alias`() =
+        runTest {
+            val state = MutableStateFlow(
+                MediaProvidersTransientState(
+                    assetDraft = mediaAsset(modelName = "dall-e-3", credentialAlias = "draft-alias"),
+                    selectedReusableApiCredentialAlias = "reuse",
+                ),
+            )
+            apiProviderUseCases.discoverApiModels.result = ApiModelDiscoveryResult(
+                listOf(DiscoveredApiModel(id = "dall-e-3", isImageGenerationCapable = true)),
+                ApiModelDiscoveryScope(ApiProvider.OPENAI, "", "reuse"),
+            )
+            coordinator.onFetchMediaModels(this, state, MutableStateFlow("api-key"))
+            advanceUntilIdle()
+            assertEquals(
+                ApiModelDiscoveryRequest(ApiProvider.OPENAI, "api-key", "reuse", null, "dall-e-3"),
+                apiProviderUseCases.discoverApiModels.calls.single(),
+            )
+            assertFalse(state.value.isDiscoveringApiModels)
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `select clears reusable credential and api-state discovery then fetches with asset alias`() =
+        runTest {
+            val state = MutableStateFlow(
+                MediaProvidersTransientState(
+                    selectedReusableApiCredentialAlias = "reuse",
+                    selectedReusableApiCredentialName = "Reuse",
+                ),
+            )
+            val apiState = MutableStateFlow(oldApiState())
+            val asset = mediaAsset(id = "media-9", credentialAlias = "alias9")
+            coordinator.onSelectMediaProviderAsset(this, state, apiState, MutableStateFlow("secret"), asset)
+            advanceUntilIdle()
+            assertEquals(asset, state.value.selectedAsset)
+            assertNull(state.value.selectedReusableApiCredentialAlias)
+            assertNull(state.value.selectedReusableApiCredentialName)
+            assertTrue(apiState.value.discoveredApiModels.isEmpty())
+            assertNull(apiState.value.discoveredApiModelScope)
+            assertEquals("alias9", apiProviderUseCases.discoverApiModels.calls.single().credentialAlias)
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `fieldChange marking saved asset default sets every task slot without refetch`() =
+        runTest {
+            val assignments = FakeSettingsAssignmentUseCases()
+            val draft = mediaAsset(id = "media-9", tasks = setOf(MediaTask.TEXT_TO_IMAGE, MediaTask.EDIT_IMAGE))
+            val state = MutableStateFlow(MediaProvidersTransientState(assetDraft = draft))
+            coordinator.onMediaAssetFieldChange(
+                this, state, MutableStateFlow(ApiProvidersTransientState()), MutableStateFlow("k"), assignments,
+                draft.copy(useAsDefault = true),
+            )
+            advanceUntilIdle()
+            assertEquals(
+                setOf(ModelType.IMAGE_GENERATION, ModelType.IMAGE_EDIT),
+                assignments.setDefaultModel.calls.map { it.modelType }.toSet(),
+            )
+            assertTrue(assignments.setDefaultModel.calls.all { it.mediaProviderId == MediaProviderId("media-9") })
+            assertTrue(apiProviderUseCases.discoverApiModels.calls.isEmpty())
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `fieldChange unmarking saved default clears the previous draft task slots`() =
+        runTest {
+            val assignments = FakeSettingsAssignmentUseCases()
+            val draft = mediaAsset(id = "media-9", tasks = setOf(MediaTask.TEXT_TO_IMAGE), useAsDefault = true)
+            val state = MutableStateFlow(MediaProvidersTransientState(assetDraft = draft))
+            coordinator.onMediaAssetFieldChange(
+                this, state, MutableStateFlow(ApiProvidersTransientState()), MutableStateFlow("k"), assignments,
+                draft.copy(useAsDefault = false),
+            )
+            advanceUntilIdle()
+            assertEquals(listOf(ModelType.IMAGE_GENERATION), assignments.clearDefaultModel.calls)
+            assertTrue(assignments.setDefaultModel.calls.isEmpty())
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `fieldChange capability change clears api-state discovery and refetches`() =
+        runTest {
+            val apiState = MutableStateFlow(oldApiState())
+            val draft = mediaAsset()
+            val state = MutableStateFlow(
+                MediaProvidersTransientState(assetDraft = draft, selectedReusableApiCredentialAlias = "reuse"),
+            )
+            coordinator.onMediaAssetFieldChange(
+                this, state, apiState, MutableStateFlow("k"), FakeSettingsAssignmentUseCases(),
+                draft.copy(capability = MediaCapability.VIDEO.toAssignmentUi()),
+            )
+            advanceUntilIdle()
+            assertEquals("reuse", state.value.selectedReusableApiCredentialAlias)
+            assertTrue(apiState.value.discoveredApiModels.isEmpty())
+            assertNull(apiState.value.discoveredApiModelScope)
+            assertEquals(1, apiProviderUseCases.discoverApiModels.calls.size)
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `fieldChange FAL modelName change enriches draft tasks from model detail`() =
+        runTest {
+            val draft = mediaAsset(provider = ApiProvider.FAL, credentialAlias = "alias")
+            val state = MutableStateFlow(MediaProvidersTransientState(assetDraft = draft))
+            fetchApiProviderModelDetailUseCase.detail = DiscoveredApiModel(
+                id = "fal-ai/flux-pro/kontext", isImageGenerationCapable = true,
+                tasks = setOf(MediaTask.TEXT_TO_IMAGE, MediaTask.EDIT_IMAGE),
+            )
+            coordinator.onMediaAssetFieldChange(
+                this, state, MutableStateFlow(ApiProvidersTransientState()), MutableStateFlow("k"),
+                FakeSettingsAssignmentUseCases(), draft.copy(modelName = "fal-ai/flux-pro/kontext"),
+            )
+            advanceUntilIdle()
+            assertEquals(1, fetchApiProviderModelDetailUseCase.calls.size)
+            assertEquals(
+                setOf(MediaTask.TEXT_TO_IMAGE, MediaTask.EDIT_IMAGE).map { it.toAssignmentUi() }.toSet(),
+                state.value.assetDraft?.tasks,
+            )
+            assertTrue(apiProviderUseCases.discoverApiModels.calls.isEmpty())
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `save with typed key stores reusable credential alias and sets default slots from returned id`() =
+        runTest {
+            val assignments = FakeSettingsAssignmentUseCases()
+            val draft = mediaAsset(
+                id = "media-9", displayName = "FAL Images", provider = ApiProvider.FAL,
+                tasks = setOf(MediaTask.TEXT_TO_IMAGE), modelName = "fal-ai/flux-pro/kontext",
+                credentialAlias = "draft-alias", useAsDefault = true,
+            )
+            val state = MutableStateFlow(MediaProvidersTransientState(assetDraft = draft, selectedReusableApiCredentialAlias = "reuse"))
+            var succeeded = false
+            coordinator.onSaveMediaProvider(this, state, MutableStateFlow("typed"), assignments) { succeeded = true }
+            advanceUntilIdle()
+            val (saved, savedApiKey) = mediaUseCases.saveMediaProvider.calls.single()
+            assertEquals("reuse", saved.credentialAlias)
+            assertEquals("typed", savedApiKey)
+            assertEquals(setOf(MediaTask.TEXT_TO_IMAGE), saved.tasks)
+            assertEquals(listOf(ModelType.IMAGE_GENERATION), assignments.setDefaultModel.calls.map { it.modelType })
+            assertEquals(MediaProviderId("media-9"), assignments.setDefaultModel.calls.single().mediaProviderId)
+            assertEquals(MediaProvidersTransientState(), state.value)
+            assertTrue(succeeded)
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `save default failure retains draft, skips onSuccess and routes error`() =
+        runTest {
+            val assignments = FakeSettingsAssignmentUseCases()
+            assignments.setDefaultModel.outcomeToReturn = SetDefaultModelOutcome.InvalidAssignment("rejected")
+            val draft = mediaAsset(id = "media-9", useAsDefault = true)
+            val state = MutableStateFlow(MediaProvidersTransientState(assetDraft = draft))
+            var succeeded = false
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            coordinator.onSaveMediaProvider(scope, state, MutableStateFlow("k"), assignments) { succeeded = true }
+            advanceUntilIdle()
+            assertEquals(draft, state.value.assetDraft)
+            assertFalse(succeeded)
+            assertTrue(errorHandler.handledOperationNames.contains("settings.providers.media.save"))
+        }
+
+    @Test
+    @Tag("characterization")
+    fun `delete removes provider without any default-slot pre-step`() =
+        runTest {
+            coordinator.onDeleteMediaProviderAsset(this, MediaProviderId("media-9"))
+            advanceUntilIdle()
+            assertEquals(listOf(MediaProviderId("media-9")), mediaUseCases.deleteMediaProvider.calls)
+            assertTrue(errorHandler.handledOperationNames.isEmpty())
+        }
 }

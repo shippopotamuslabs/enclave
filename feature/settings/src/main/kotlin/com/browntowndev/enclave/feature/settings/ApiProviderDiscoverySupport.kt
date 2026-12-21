@@ -3,9 +3,6 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryScope
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
-import com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAssetUi
-import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
-import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.normalizeFromDiscoveredModels
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.assignment.toUi
@@ -16,27 +13,6 @@ import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 internal fun resolveApiCredentialAlias(
     state: ApiProvidersTransientState,
     asset: ApiModelAssetUi,
-): String? =
-    state.selectedReusableApiCredentialAlias?.takeIf { it.isNotBlank() }
-        ?: asset.credentialAlias.takeIf { it.isNotBlank() }
-
-internal fun resolveTtsCredentialAlias(
-    state: TtsProvidersTransientState,
-    asset: TtsProviderAssetUi,
-): String? =
-    state.selectedReusableApiCredentialAlias?.takeIf { it.isNotBlank() }
-        ?: asset.credentialAlias.takeIf { it.isNotBlank() }
-
-internal fun resolveLiveVoiceCredentialAlias(
-    state: LiveVoiceProvidersTransientState,
-    asset: LiveVoiceProviderAssetUi,
-): String? =
-    state.selectedReusableApiCredentialAlias?.takeIf { it.isNotBlank() }
-        ?: asset.credentialAlias.takeIf { it.isNotBlank() }
-
-internal fun resolveMediaCredentialAlias(
-    state: MediaProvidersTransientState,
-    asset: MediaProviderAssetUi,
 ): String? =
     state.selectedReusableApiCredentialAlias?.takeIf { it.isNotBlank() }
         ?: asset.credentialAlias.takeIf { it.isNotBlank() }
