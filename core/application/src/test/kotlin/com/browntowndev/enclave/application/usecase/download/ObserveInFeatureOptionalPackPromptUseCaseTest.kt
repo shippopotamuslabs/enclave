@@ -9,10 +9,10 @@ import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelPackVerifierPort
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
-import com.browntowndev.enclave.core.testing.download.optionalChatAsset
 import com.browntowndev.enclave.core.testing.FakeModelFileScanner
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -157,17 +157,7 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
     fun `chat without configured chat model offers catalog optional chat model and stays silent on BYOK`() =
         runTest {
             val chatAsset =
-                optionalChatAsset(
-                    id = "gemma-chat",
-                    displayName = "Gemma 4 E4B",
-                    huggingFaceModelName = "google/gemma-4",
-                    remoteFileName = "gemma-4.litertlm",
-                    localFileName = "gemma-4.litertlm",
-                    sha256 = "sha-gemma-chat",
-                    sizeInBytes = 3_486_040_064L,
-                    modelFileFormat = ModelFileFormat.LITERTLM,
-                    configurations = gemmaChatConfigurations,
-                )
+                gemmaChatAsset()
             modelConfigFetcher.persistedCatalogResult =
                 Result.success(
                     ParsedModelCatalog(
@@ -198,17 +188,7 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
     fun `chat with assigned local model missing on disk surfaces repair offer with affected slots`() =
         runTest {
             val chatAsset =
-                optionalChatAsset(
-                    id = "gemma-chat",
-                    displayName = "Gemma 4 E4B",
-                    huggingFaceModelName = "google/gemma-4",
-                    remoteFileName = "gemma-4.litertlm",
-                    localFileName = "gemma-4.litertlm",
-                    sha256 = "sha-gemma-chat",
-                    sizeInBytes = 3_486_040_064L,
-                    modelFileFormat = ModelFileFormat.LITERTLM,
-                    configurations = gemmaChatConfigurations,
-                )
+                gemmaChatAsset()
             localModelPort.upsertLocalAsset(chatAsset)
             val configId = localModelPort.upsertLocalConfiguration(chatAsset.configurations.first())
             defaultModelPort.emitDefaults(
@@ -294,17 +274,7 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
         runTest {
             val catalog = ModelPackTestFixtures.parsedCatalogWithSdxl()
             val chatAsset =
-                optionalChatAsset(
-                    id = "gemma-chat",
-                    displayName = "Gemma 4 E4B",
-                    huggingFaceModelName = "google/gemma-4",
-                    remoteFileName = "gemma-4.litertlm",
-                    localFileName = "gemma-4.litertlm",
-                    sha256 = "sha-gemma-chat",
-                    sizeInBytes = 3_486_040_064L,
-                    modelFileFormat = ModelFileFormat.LITERTLM,
-                    configurations = gemmaChatConfigurations,
-                )
+                gemmaChatAsset()
             modelConfigFetcher.persistedCatalogResult =
                 Result.success(
                     ParsedModelCatalog(
@@ -338,6 +308,19 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
+
+    private fun gemmaChatAsset(): LocalModelAsset =
+        ModelPackTestFixtures.optionalChatAsset(
+            id = "gemma-chat",
+            displayName = "Gemma 4 E4B",
+            huggingFaceModelName = "google/gemma-4",
+            remoteFileName = "gemma-4.litertlm",
+            localFileName = "gemma-4.litertlm",
+            sha256 = "sha-gemma-chat",
+            sizeInBytes = 3_486_040_064L,
+            modelFileFormat = ModelFileFormat.LITERTLM,
+            configurations = gemmaChatConfigurations,
+        )
 
     private val gemmaChatConfigurations =
         listOf(

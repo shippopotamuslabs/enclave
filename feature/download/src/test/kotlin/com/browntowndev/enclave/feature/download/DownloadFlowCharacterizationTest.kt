@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.download.DownloadProgressUpdate
 import com.browntowndev.enclave.domain.model.download.DownloadState
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
 import com.browntowndev.enclave.domain.model.download.LocalImagePackIds
+import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -38,7 +39,7 @@ class DownloadFlowCharacterizationTest {
         fixture.createViewModel(modelsResult, autoStartDownloads = false)
 
     private fun optionalOnlyResult(): DownloadModelsResult {
-        val sdxl = optionalSdxlAsset()
+        val sdxl = ModelPackTestFixtures.optionalSdxlAsset()
         return DownloadModelsResult(
             allModels = emptyMap(),
             utilityAssets = listOf(sdxl),
@@ -63,7 +64,7 @@ class DownloadFlowCharacterizationTest {
     @Test
     fun `rapid orchestrator emissions settle on the latest essentials state`() =
         runTest {
-            val whisper = essentialWhisperAsset()
+            val whisper = ModelPackTestFixtures.essentialWhisperAsset()
             val essentialOnly =
                 DownloadModelsResult(
                     allModels = emptyMap(),

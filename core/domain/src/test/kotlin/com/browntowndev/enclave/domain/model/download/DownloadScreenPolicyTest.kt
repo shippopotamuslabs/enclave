@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.domain.model.download
 
-import com.browntowndev.enclave.core.testing.download.optionalChatAsset
 import com.browntowndev.enclave.domain.model.config.CatalogAssetRequirement
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -19,11 +18,7 @@ class DownloadScreenPolicyTest {
         val sdxlDiffusion = ModelPackTestFixtures.sdxlDiffusionAsset()
         val sdxlQnnUtility = ModelPackTestFixtures.sdxlQnnPackUtilityAsset()
         val chat =
-            optionalChatAsset(
-                id = "chat",
-                displayName = "Chat Model",
-                sizeInBytes = 512L,
-            )
+            chatAsset()
 
         val result =
             DownloadModelsResult(
@@ -222,11 +217,7 @@ class DownloadScreenPolicyTest {
     fun `sliceForAssets marks valid non-empty slice true and does not take fast path on duplicate non-covering target list`() {
         val assetA = ModelPackTestFixtures.whisperAsset()
         val assetB =
-            optionalChatAsset(
-                id = "chat",
-                displayName = "Chat Model",
-                sizeInBytes = 512L,
-            )
+            chatAsset()
         val result =
             DownloadModelsResult(
                 allModels = emptyMap(),
@@ -253,11 +244,7 @@ class DownloadScreenPolicyTest {
         val whisper = ModelPackTestFixtures.whisperAsset()
         val sdxlQnnUtility = ModelPackTestFixtures.sdxlQnnPackUtilityAsset()
         val chat =
-            optionalChatAsset(
-                id = "chat",
-                displayName = "Chat Model",
-                sizeInBytes = 512L,
-            )
+            chatAsset()
         // Returning sign-in production shape (ENC-910): startup demand is essentials-only.
         val result =
             DownloadModelsResult(
@@ -284,11 +271,7 @@ class DownloadScreenPolicyTest {
     fun `buildPlan does not offer installed optionals`() {
         val whisper = ModelPackTestFixtures.whisperAsset()
         val chat =
-            optionalChatAsset(
-                id = "chat",
-                displayName = "Chat Model",
-                sizeInBytes = 512L,
-            )
+            chatAsset()
         val result =
             DownloadModelsResult(
                 allModels = mapOf(ModelType.MAIN to chat),
@@ -361,4 +344,11 @@ class DownloadScreenPolicyTest {
         assertTrue(slice.scanResult.missingModels.isEmpty())
         assertFalse(slice.scanResult.allValid)
     }
+
+    private fun chatAsset(): LocalModelAsset =
+        ModelPackTestFixtures.optionalChatAsset(
+            id = "chat",
+            displayName = "Chat Model",
+            sizeInBytes = 512L,
+        )
 }

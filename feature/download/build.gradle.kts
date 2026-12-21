@@ -67,6 +67,7 @@ dependencies {
     // convention in root build.gradle.kts.
 
     testImplementation(project(":core:support:testing"))
+    testImplementation(testFixtures(project(":core:domain")))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)

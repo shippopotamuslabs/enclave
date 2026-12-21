@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.domain.model.download
 
-import com.browntowndev.enclave.core.testing.download.optionalChatAsset
+import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -16,11 +16,7 @@ class DownloadModelsResultTest {
                 utilityAssets = listOf(ModelPackTestFixtures.juggernautQnnPackUtilityAsset()),
                 modelsToDownload =
                     listOf(
-                        optionalChatAsset(
-                            displayName = "Optional Chat",
-                            huggingFaceModelName = "hf/chat",
-                            sizeInBytes = 1000L,
-                        ),
+                        optionalChat(),
                         ModelPackTestFixtures.juggernautDiffusionAsset(),
                         ModelPackTestFixtures.juggernautQnnPackUtilityAsset(),
                     ),
@@ -63,11 +59,7 @@ class DownloadModelsResultTest {
         val juggernaut = ModelPackTestFixtures.juggernautDiffusionAsset()
         val juggernautQnn = ModelPackTestFixtures.juggernautQnnPackUtilityAsset()
         val chat =
-            optionalChatAsset(
-                displayName = "Optional Chat",
-                huggingFaceModelName = "hf/chat",
-                sizeInBytes = 1000L,
-            )
+            optionalChat()
 
         val result =
             DownloadModelsResult(
@@ -120,11 +112,7 @@ class DownloadModelsResultTest {
     fun `excludePackMembersForSlot strips suppressed members from carried optionals`() {
         val juggernaut = ModelPackTestFixtures.juggernautDiffusionAsset()
         val chat =
-            optionalChatAsset(
-                displayName = "Optional Chat",
-                huggingFaceModelName = "hf/chat",
-                sizeInBytes = 1000L,
-            )
+            optionalChat()
         val result =
             DownloadModelsResult(
                 allModels = emptyMap(),
@@ -149,11 +137,7 @@ class DownloadModelsResultTest {
         val whisper = ModelPackTestFixtures.whisperAsset()
         val sdxl = ModelPackTestFixtures.sdxlDiffusionAsset()
         val chat =
-            optionalChatAsset(
-                displayName = "Optional Chat",
-                huggingFaceModelName = "hf/chat",
-                sizeInBytes = 1000L,
-            )
+            optionalChat()
         // Retained shape (ENC-910): demand is essentials-only and the IMAGE_GENERATION pack
         // member lives only in the carried optionals, with no recorded pack-member SHAs, so
         // suppression must derive them from the carried list (fallback path).
@@ -200,11 +184,7 @@ class DownloadModelsResultTest {
     fun `optionalAssetsToOffer unions both shapes distinct by SHA and excludes essentials in the carried list`() {
         val whisper = ModelPackTestFixtures.whisperAsset()
         val chat =
-            optionalChatAsset(
-                displayName = "Optional Chat",
-                huggingFaceModelName = "hf/chat",
-                sizeInBytes = 1000L,
-            )
+            optionalChat()
         val chatUppercaseSha = chat.copy(metadata = chat.metadata.copy(sha256 = "CHAT-SHA"))
         val juggernaut = ModelPackTestFixtures.juggernautDiffusionAsset()
         val result =
@@ -271,4 +251,11 @@ class DownloadModelsResultTest {
         assertTrue(filtered.scanResult.directoryError)
         assertFalse(filtered.scanResult.allValid)
     }
+
+    private fun optionalChat(): LocalModelAsset =
+        ModelPackTestFixtures.optionalChatAsset(
+            displayName = "Optional Chat",
+            huggingFaceModelName = "hf/chat",
+            sizeInBytes = 1000L,
+        )
 }
