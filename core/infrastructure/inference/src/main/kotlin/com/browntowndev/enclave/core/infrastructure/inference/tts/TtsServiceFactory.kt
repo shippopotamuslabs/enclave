@@ -4,8 +4,6 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.StreamingTtsServicePort
 import com.browntowndev.enclave.application.port.inference.TtsServiceFactoryPort
-import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
-import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.application.port.inference.TtsServicePort
 import com.browntowndev.enclave.core.infrastructure.inference.GoogleGenAiClientProviderPort
 import com.browntowndev.enclave.core.infrastructure.inference.OpenAiClientProviderPort
@@ -23,8 +21,7 @@ class TtsServiceFactory
         private val googleClientProvider: GoogleGenAiClientProviderPort,
         private val logger: LoggingPort,
         private val falService: FalService,
-        private val providedTokenPort: ProvidedInferenceTokenPort,
-        private val providedEndpointsPort: ProvidedEndpointsPort,
+        private val providedTtsClient: ProvidedTtsClient,
     ) : TtsServiceFactoryPort {
         override fun create(
             provider: ApiProvider,
@@ -92,13 +89,7 @@ class TtsServiceFactory
 
         private fun providedTtsService(): ProvidedTtsService =
             ProvidedTtsService(
-                client =
-                    ProvidedTtsClient(
-                        tokenPort = providedTokenPort,
-                        endpointPort = providedEndpointsPort,
-                        okHttpClient = httpClient,
-                        loggingPort = logger,
-                    ),
+                client = providedTtsClient,
                 logger = logger,
             )
     }

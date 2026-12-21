@@ -20,8 +20,13 @@ class TtsServiceFactoryTest {
             googleClientProvider = FakeGoogleGenAiClientProviderPort(),
             logger = FakeLoggingPort(),
             falService = FakeFalService(),
-            providedTokenPort = FakeProvidedInferenceTokenPort(),
-            providedEndpointsPort = FakeProvidedEndpointsPort(),
+            providedTtsClient =
+                ProvidedTtsClient(
+                    tokenPort = FakeProvidedInferenceTokenPort(),
+                    endpointPort = FakeProvidedEndpointsPort(),
+                    okHttpClient = OkHttpClient(),
+                    loggingPort = FakeLoggingPort(),
+                ),
         )
 
     @Test

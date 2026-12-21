@@ -8,6 +8,8 @@ import com.browntowndev.enclave.core.infrastructure.inference.FakeGoogleGenAiCli
 import com.browntowndev.enclave.core.infrastructure.inference.FakeOpenAiClientProviderPort
 import com.browntowndev.enclave.core.infrastructure.inference.GoogleGenAiClientProviderPort
 import com.browntowndev.enclave.core.infrastructure.inference.OpenAiClientProviderPort
+import com.browntowndev.enclave.core.infrastructure.inference.tts.ProvidedTtsClient
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import okhttp3.OkHttpClient
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -31,8 +33,13 @@ class TtsMediaStreamFactoryTest {
                 openAiClientProvider = openAiClientProvider,
                 googleClientProvider = googleClientProvider,
                 logger = logger,
-                providedTokenPort = FakeProvidedInferenceTokenPort(),
-                providedEndpointsPort = FakeProvidedEndpointsPort(),
+                providedTtsClient =
+                    ProvidedTtsClient(
+                        tokenPort = FakeProvidedInferenceTokenPort(),
+                        endpointPort = FakeProvidedEndpointsPort(),
+                        okHttpClient = httpClient,
+                        loggingPort = FakeLoggingPort(),
+                    ),
             )
     }
 

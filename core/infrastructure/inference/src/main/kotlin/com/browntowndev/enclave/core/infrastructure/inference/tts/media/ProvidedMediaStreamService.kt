@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.tts.media
 import com.browntowndev.enclave.application.port.media.TtsMediaStream
 import com.browntowndev.enclave.application.port.media.TtsMediaStreamServicePort
 import com.browntowndev.enclave.core.infrastructure.inference.tts.ProvidedTtsClient
+import com.browntowndev.enclave.core.infrastructure.inference.tts.SpeechFormat
 import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -37,7 +38,7 @@ class ProvidedMediaStreamService
         ): TtsMediaStream =
             withContext(Dispatchers.IO) {
                 logger.debug(TAG, "Starting MP3 stream for Provided TTS")
-                val response = client.openSpeech(text, voice, modelId, FORMAT_MP3)
+                val response = client.openSpeech(text, voice, modelId, SpeechFormat.MP3)
                 val body =
                     response.body
                         ?: run {
@@ -70,7 +71,6 @@ class ProvidedMediaStreamService
 
         private companion object {
             const val TAG = "ProvidedMediaStream"
-            const val FORMAT_MP3 = "mp3"
             const val MIME_TYPE_MP3 = "audio/mpeg"
         }
     }

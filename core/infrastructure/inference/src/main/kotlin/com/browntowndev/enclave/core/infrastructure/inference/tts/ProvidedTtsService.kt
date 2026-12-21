@@ -45,7 +45,7 @@ class ProvidedTtsService
             // run on IO.
             flow {
                 try {
-                    client.openSpeech(text, voice, modelId, FORMAT_PCM).use { response ->
+                    client.openSpeech(text, voice, modelId, SpeechFormat.PCM).use { response ->
                         val body =
                             response.body
                                 ?: throw IllegalStateException("Provided TTS response body is null")
@@ -74,7 +74,7 @@ class ProvidedTtsService
         ): Result<ByteArray> =
             try {
                 withContext(Dispatchers.IO) {
-                    client.openSpeech(text, voice, modelId, FORMAT_MP3).use { response ->
+                    client.openSpeech(text, voice, modelId, SpeechFormat.MP3).use { response ->
                         val body =
                             response.body
                                 ?: throw IllegalStateException("Provided TTS response body is null")
@@ -90,8 +90,6 @@ class ProvidedTtsService
 
         private companion object {
             const val TAG = "ProvidedTtsService"
-            const val FORMAT_PCM = "pcm"
-            const val FORMAT_MP3 = "mp3"
             const val CHUNK_BYTES = 8192L
         }
     }

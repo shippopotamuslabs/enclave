@@ -185,10 +185,7 @@ fun ModelConfigurationScreen(
                 }
             val ttsAssets =
                 if (isTtsSlot) {
-                    // Provided TTS (ENC-1158) joins the assignment picker
-                    // only (never the BYOK manage sheet); null signed-out.
-                    uiState.ttsProvidersSheet.assets +
-                        listOfNotNull(uiState.ttsProvidersSheet.providedTtsAsset)
+                    uiState.ttsProvidersSheet.pickerAssets
                 } else {
                     emptyList()
                 }

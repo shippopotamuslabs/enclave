@@ -115,11 +115,12 @@ internal fun selectableProvidedAssetsForSlot(
  * BYOK/local default is never displaced.
  */
 internal fun providedTtsAssetUi(
+    ttsProviderAssetUiMapper: TtsProviderAssetUiMapper,
     isSignedIn: Boolean,
     isDefault: Boolean,
 ): com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi? =
     if (isSignedIn) {
-        TtsProviderAssetUiMapper().map(
+        ttsProviderAssetUiMapper.map(
             asset = com.browntowndev.enclave.domain.model.config.ProvidedTtsAsset.asset,
             isDefault = isDefault,
         )

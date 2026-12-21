@@ -52,10 +52,11 @@ class ProvidedPickerTest {
 
     @Test
     fun `provided tts entry is offered signed-in only and never displaces an existing default`() {
-        val signedOut = providedTtsAssetUi(isSignedIn = false, isDefault = false)
+        val mapper = TtsProviderAssetUiMapper()
+        val signedOut = providedTtsAssetUi(ttsProviderAssetUiMapper = mapper, isSignedIn = false, isDefault = false)
         assertEquals(null, signedOut)
 
-        val offered = providedTtsAssetUi(isSignedIn = true, isDefault = false)
+        val offered = providedTtsAssetUi(ttsProviderAssetUiMapper = mapper, isSignedIn = true, isDefault = false)
         assertEquals("provided-tts", offered?.id)
         assertEquals("Provided", offered?.displayName)
         assertEquals("alloy", offered?.voiceName)
@@ -65,7 +66,7 @@ class ProvidedPickerTest {
         )
         assertEquals(false, offered?.useAsDefault)
 
-        val assigned = providedTtsAssetUi(isSignedIn = true, isDefault = true)
+        val assigned = providedTtsAssetUi(ttsProviderAssetUiMapper = mapper, isSignedIn = true, isDefault = true)
         assertEquals(true, assigned?.useAsDefault)
     }
 }

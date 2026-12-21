@@ -2,8 +2,6 @@ package com.browntowndev.enclave.core.infrastructure.inference.tts.media
 
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.application.port.media.TtsMediaStreamFactoryPort
-import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
-import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.application.port.media.TtsMediaStreamServicePort
 import com.browntowndev.enclave.core.infrastructure.inference.tts.ProvidedTtsClient
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
@@ -30,8 +28,7 @@ class TtsMediaStreamFactory
         private val openAiClientProvider: OpenAiClientProviderPort,
         private val googleClientProvider: GoogleGenAiClientProviderPort,
         @InternalTelemetryLogging private val logger: LocalLoggingPort,
-        private val providedTokenPort: ProvidedInferenceTokenPort,
-        private val providedEndpointsPort: ProvidedEndpointsPort,
+        private val providedTtsClient: ProvidedTtsClient,
     ) : TtsMediaStreamFactoryPort {
         override fun create(
             provider: ApiProvider,
@@ -63,13 +60,7 @@ class TtsMediaStreamFactory
                 // authenticates with the signed-in ID token instead.
                 ApiProvider.PROVIDED ->
                     ProvidedMediaStreamService(
-                        client =
-                            ProvidedTtsClient(
-                                tokenPort = providedTokenPort,
-                                endpointPort = providedEndpointsPort,
-                                okHttpClient = httpClient,
-                                loggingPort = logger,
-                            ),
+                        client = providedTtsClient,
                         logger = logger,
                     )
                 else -> null

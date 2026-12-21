@@ -22,7 +22,49 @@ internal data class ProvidedHttpErrorInfo(
     val status: Int,
     val code: String,
     val message: String,
-)
+) {
+    val kind: ProvidedHttpErrorKind get() = ProvidedHttpErrorKind.from(status, code)
+}
+
+/**
+ * Shared classification of a failed Provided HTTP response (ENC-1158):
+ * one status/code → kind mapping for every Provided client, while each
+ * client keeps its own outcome type. Checked in enum order — when a
+ * status and a code disagree across kinds, the earlier kind wins
+ * (401/`unauthenticated`, 402/`allowance_exhausted`,
+ * 403/`entitlement_required` or `key_not_provisioned`,
+ * 429/`rate_limited`, else upstream).
+ */
+internal enum class ProvidedHttpErrorKind {
+    UNAUTHENTICATED,
+    ALLOWANCE_EXHAUSTED,
+    ENTITLEMENT_REQUIRED,
+    RATE_LIMITED,
+    UPSTREAM,
+    ;
+
+    companion object {
+        fun from(
+            status: Int,
+            code: String,
+        ): ProvidedHttpErrorKind =
+            when {
+                status == HTTP_UNAUTHORIZED || code == "unauthenticated" -> UNAUTHENTICATED
+                status == HTTP_PAYMENT_REQUIRED || code == "allowance_exhausted" -> ALLOWANCE_EXHAUSTED
+                status == HTTP_FORBIDDEN ||
+                    code == "entitlement_required" ||
+                    code == "key_not_provisioned" -> ENTITLEMENT_REQUIRED
+
+                status == HTTP_TOO_MANY_REQUESTS || code == "rate_limited" -> RATE_LIMITED
+                else -> UPSTREAM
+            }
+
+        private const val HTTP_UNAUTHORIZED = 401
+        private const val HTTP_PAYMENT_REQUIRED = 402
+        private const val HTTP_FORBIDDEN = 403
+        private const val HTTP_TOO_MANY_REQUESTS = 429
+    }
+}
 
 /**
  * Shared OkHttp execution and HTTP-error parsing for the Provided

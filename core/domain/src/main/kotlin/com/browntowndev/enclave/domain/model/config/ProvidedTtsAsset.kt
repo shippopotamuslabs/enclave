@@ -45,7 +45,4 @@ object ProvidedTtsAsset {
         )
 
     fun isProvidedTts(id: TtsProviderId?): Boolean = id == ID
-
-    fun isProvidedTts(asset: TtsProviderAsset?): Boolean =
-        asset != null && (asset.id == ID || asset.provider == ApiProvider.PROVIDED)
 }
