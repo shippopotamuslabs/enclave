@@ -9,6 +9,8 @@ import com.browntowndev.enclave.application.usecase.cac.DisconnectGitHubUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
 import com.browntowndev.enclave.core.ui.cac.isValidGitHubConnectUrl
+import com.browntowndev.enclave.core.ui.cac.reportCacFailure
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
@@ -23,6 +25,7 @@ import javax.inject.Inject
 internal const val GITHUB_LOAD_FAILED_COPY = "Could not load your GitHub connection. Try again."
 internal const val GITHUB_CONNECT_FAILED_COPY = "Could not open GitHub sign-in. Try again."
 internal const val GITHUB_DISCONNECT_FAILED_COPY = "Disconnect failed. Your connection is still active. Try again."
+internal const val GITHUB_CONNECTION_LOAD_OPERATION = "settings.github.connection.load"
 
 /** Presentation state for the signed-in-only GitHub section (ENC-1024). Carries no tokens or ids. */
 @Immutable
@@ -60,6 +63,7 @@ class GitHubConnectionViewModel
         private val getGitHubConnectUrl: GetGitHubConnectUrlUseCase,
         private val disconnectGitHub: DisconnectGitHubUseCase,
         private val getAuthState: GetAuthStateUseCase,
+        private val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
         private val mutableUiState = MutableStateFlow<GitHubSectionUiState>(GitHubSectionUiState.Loading)
         val uiState: StateFlow<GitHubSectionUiState> = mutableUiState.asStateFlow()
@@ -85,6 +89,7 @@ class GitHubConnectionViewModel
                                 if (result.diagnostic == CacConnectionDiagnostic.NOT_CONFIGURED) {
                                     GitHubSectionUiState.Hidden
                                 } else {
+                                    reportLoadFailure(result)
                                     GitHubSectionUiState.Failed(GITHUB_LOAD_FAILED_COPY)
                                 }
                         }
@@ -144,6 +149,22 @@ class GitHubConnectionViewModel
                     operationInFlight = false
                 }
             }
+        }
+
+        /**
+         * ENC-1090: a failed load records one exceptional failure at this
+         * boundary (crash sink plus operation outcome via the handler);
+         * the diagnostic and bounded error type ride the dev message and
+         * cause — never a raw HTTP code, token or response body. UI state
+         * is unchanged.
+         */
+        private fun reportLoadFailure(failure: GitHubConnectionResult.Failure) {
+            errorHandler.reportCacFailure(
+                GITHUB_CONNECTION_LOAD_OPERATION,
+                "GitHub connection load failed",
+                failure.diagnostic,
+                failure.errorType,
+            )
         }
 
         private fun GitHubConnectionState.toUiState(): GitHubSectionUiState =

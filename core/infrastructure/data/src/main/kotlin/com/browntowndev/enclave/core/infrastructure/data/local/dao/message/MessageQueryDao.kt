@@ -17,6 +17,9 @@ interface MessageQueryDao {
     @Query("SELECT * FROM message WHERE id = :id AND deleted = 0")
     suspend fun getMessageById(id: MessageId): MessageWithFiles?
 
+    @Query("SELECT EXISTS(SELECT 1 FROM message WHERE id = :id)")
+    suspend fun existsByIdIncludingDeleted(id: MessageId): Boolean
+
     @Transaction
     @Query(
         """

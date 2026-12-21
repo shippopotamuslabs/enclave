@@ -29,10 +29,7 @@ class DeepSeekCredentialsFieldsTest {
     fun `SCN-UI-002 DeepSeek base URL field is read-only official endpoint`() {
         composeTestRule.setContent {
             EnclaveTheme {
-                DeepSeekBaseUrlField(
-                    asset = deepSeekAsset(baseUrl = DeepSeekEndpoint.OFFICIAL.baseUrl),
-                    onAssetChange = {},
-                )
+                DeepSeekBaseUrlField()
             }
         }
 
@@ -42,21 +39,8 @@ class DeepSeekCredentialsFieldsTest {
         assertEquals(false, fieldNode.fetchSemanticsNode().config.contains(SemanticsActions.SetText))
     }
 
-    @Test
-    fun `SCN-UI-003 legacy base URL migrates to official endpoint on load`() {
-        var migratedAsset: ApiModelAssetUi? = null
-        composeTestRule.setContent {
-            EnclaveTheme {
-                DeepSeekBaseUrlField(
-                    asset = deepSeekAsset(baseUrl = "https://proxy.example/v1"),
-                    onAssetChange = { migratedAsset = it },
-                )
-            }
-        }
-
-        composeTestRule.waitForIdle()
-        assertEquals(DeepSeekEndpoint.OFFICIAL.baseUrl, migratedAsset?.baseUrl)
-    }
+    // SCN-UI-003 (mapper-level migration) lives in ApiModelAssetUiMapperTest in
+    // :core:presentation:ui since ENC-788 moved migration into the mapper.
 
     @Test
     fun `SCN-UI-004 selecting DeepSeek provider sets official base URL`() {
@@ -86,14 +70,4 @@ class DeepSeekCredentialsFieldsTest {
         assertEquals(ApiProvider.DEEPSEEK.toAssignmentUi(), updatedAsset?.provider)
         assertEquals(DeepSeekEndpoint.OFFICIAL.baseUrl, updatedAsset?.baseUrl)
     }
-
-    private fun deepSeekAsset(baseUrl: String): ApiModelAssetUi =
-        ApiModelAssetUi(
-            credentialsId = "cred-deepseek",
-            displayName = "DeepSeek",
-            provider = ApiProvider.DEEPSEEK.toAssignmentUi(),
-            baseUrl = baseUrl,
-            credentialAlias = "alias",
-            configurations = emptyList(),
-        )
 }

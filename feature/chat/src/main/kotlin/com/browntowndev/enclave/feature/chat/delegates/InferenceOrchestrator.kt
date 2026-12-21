@@ -22,7 +22,7 @@ import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.usecase.chat.ChatTurnTiming
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.SubmitPromptRequest
-import com.browntowndev.enclave.domain.qualifier.ApplicationScope
+import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.application.usecase.chat.UpdateChatMessageUseCase
 import com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.application.usecase.inference.CancelInferenceUseCase

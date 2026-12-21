@@ -112,6 +112,7 @@ internal class MessageSyncHandler(
             )
             return UpsertLocalOutcome.Applied
         }
+        missingParentSkipFor(entity)?.let { return it }
         if (overwrite || existing == null || entity.message.updatedAt > existing.message.updatedAt) {
             // Preserve local artifacts_json until Task 4 migration is complete
             val merged =
@@ -152,6 +153,23 @@ internal class MessageSyncHandler(
             )
         }
         return UpsertLocalOutcome.Applied
+    }
+
+    private suspend fun missingParentSkipFor(entity: MessageWithFiles): UpsertLocalOutcome.Skipped? {
+        missingParentSkip(
+            parentExists = ctx.daos.chatDao.existsByIdIncludingDeleted(entity.message.chatId),
+            entityKind = "Message", entityId = entity.message.id.value,
+            parentKind = "Chat", parentId = entity.message.chatId.value,
+        )?.let { return it }
+        val userMessageId = entity.message.userMessageId
+        if (userMessageId != null && userMessageId != entity.message.id) {
+            missingParentSkip(
+                parentExists = ctx.daos.messageDao.existsByIdIncludingDeleted(userMessageId),
+                entityKind = "Message", entityId = entity.message.id.value,
+                parentKind = "Message", parentId = userMessageId.value,
+            )?.let { return it }
+        }
+        return null
     }
 
     override suspend fun deleteLocal(id: String) {

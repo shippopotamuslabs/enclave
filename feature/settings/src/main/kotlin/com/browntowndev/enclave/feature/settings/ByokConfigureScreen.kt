@@ -3,24 +3,20 @@ package com.browntowndev.enclave.feature.settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
-import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.byok.CredentialsConfigurationForm
 import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterProvidersBottomSheet
 import com.browntowndev.enclave.core.ui.component.byok.PresetConfigurationForm
 import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
-import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigureScaffold
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import kotlinx.coroutines.flow.collect
 
 @Composable
 internal fun LiveVoiceConfigureRoute(
@@ -28,13 +24,7 @@ internal fun LiveVoiceConfigureRoute(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
-
-    LaunchedEffect(viewModel) {
-        viewModel.snackbarMessages.collect { message ->
-            snackbarHostState.showSnackbar(message)
-        }
-    }
+    val snackbarHostState = rememberSettingsSnackbarHostState(viewModel)
 
     val handleBack: () -> Unit = {
         viewModel.onBackToLiveVoiceList()
@@ -69,13 +59,7 @@ internal fun TtsConfigureRoute(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
-
-    LaunchedEffect(viewModel) {
-        viewModel.snackbarMessages.collect { message ->
-            snackbarHostState.showSnackbar(message)
-        }
-    }
+    val snackbarHostState = rememberSettingsSnackbarHostState(viewModel)
 
     val handleBack: () -> Unit = {
         viewModel.onBackToTtsList()
@@ -111,13 +95,7 @@ internal fun ByokConfigureRoute(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
-
-    LaunchedEffect(viewModel) {
-        viewModel.snackbarMessages.collect { message ->
-            snackbarHostState.showSnackbar(message)
-        }
-    }
+    val snackbarHostState = rememberSettingsSnackbarHostState(viewModel)
 
     val handleBack: () -> Unit = {
         viewModel.onBackToByokList()
@@ -250,7 +228,7 @@ fun ByokConfigureScreen(
                 )
         }
 
-    ProviderConfigureScaffold(
+    EnclaveProviderConfigureScaffold(
         title = title,
         saveText =
             when {

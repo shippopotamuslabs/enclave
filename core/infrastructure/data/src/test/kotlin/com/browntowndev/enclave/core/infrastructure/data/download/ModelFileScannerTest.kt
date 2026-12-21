@@ -53,7 +53,7 @@ class ModelFileScannerTest {
 
         scanner =
             ModelFileScanner(
-                externalFilesDirectory = ExternalFilesDirectoryPort { tempDir },
+                externalFilesDirectory = ExternalFilesDirectoryPort { tempDir.absolutePath },
                 localModelRepository = FakeLocalModelPort(),
                 activeModelProvider = FakeActiveModelProvider(),
                 hashingPort = realHashingPort,

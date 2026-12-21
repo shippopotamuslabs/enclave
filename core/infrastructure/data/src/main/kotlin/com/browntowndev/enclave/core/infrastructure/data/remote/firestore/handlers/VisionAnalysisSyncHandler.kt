@@ -80,6 +80,11 @@ internal class VisionAnalysisSyncHandler(
         doc: DocumentSnapshot,
         overwrite: Boolean,
     ): UpsertLocalOutcome {
+        missingParentSkip(
+            parentExists = ctx.daos.messageDao.existsByIdIncludingDeleted(entity.userMessageId),
+            entityKind = "VisionAnalysis", entityId = entity.id,
+            parentKind = "Message", parentId = entity.userMessageId.value,
+        )?.let { return it }
         val existing = ctx.daos.messageVisionAnalysisDao.getById(entity.id)
         if (existing == null || entity.updatedAt >= existing.updatedAt) {
             ctx.daos.messageVisionAnalysisDao.upsert(entity.copy(pendingSync = 0))

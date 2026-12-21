@@ -34,7 +34,7 @@ class ProfileExportIngestionServiceCleanupTest {
     fun setup() {
         val storage =
             object : ProfileExportStoragePort {
-                override fun cacheDir(): File = cacheDir
+                override fun cacheDir(): String = cacheDir.absolutePath
 
                 override fun openInputStream(uri: String): InputStream? = null
             }

@@ -96,6 +96,7 @@ import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
+import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -457,6 +458,13 @@ class FakeChatDao : ChatDao() {
             chatByIdResult
         } else {
             chatsById[id]?.takeUnless { it.deleted }
+        }
+
+    override suspend fun existsByIdIncludingDeleted(id: ChatId): Boolean =
+        if (chatsById.isEmpty()) {
+            chatByIdResult?.id == id
+        } else {
+            chatsById.containsKey(id)
         }
 
     override suspend fun getChatsByIds(ids: List<ChatId>): List<ChatEntity> =
@@ -949,6 +957,9 @@ class FakeLocalModelConfigurationsDao : LocalModelConfigurationsDao {
     override suspend fun getById(id: LocalModelConfigurationId): LocalModelConfigurationEntity? =
         configurationsById[id]?.takeUnless { it.deleted }
 
+    override suspend fun existsByIdIncludingDeleted(id: LocalModelConfigurationId): Boolean =
+        configurationsById.containsKey(id)
+
     override suspend fun getByModelIdAndName(
         localModelId: LocalModelId,
         displayName: String,
@@ -1040,6 +1051,9 @@ class FakeLocalModelsDao : LocalModelsDao {
 
     override suspend fun getById(id: LocalModelId): LocalModelEntity? =
         modelsById[id]?.takeUnless { it.deleted }
+
+    override suspend fun existsByIdIncludingDeleted(id: LocalModelId): Boolean =
+        modelsById.containsKey(id)
 
     override suspend fun getBySha256(sha256: String): LocalModelEntity? =
         modelsById.values.firstOrNull { it.sha256 == sha256 && !it.deleted }
@@ -1403,6 +1417,8 @@ class FakeStudioAlbumDao : StudioAlbumDao {
     override suspend fun getAlbumById(id: String): StudioAlbumEntity? =
         albumsById[id]?.takeUnless { it.deleted }
 
+    override suspend fun existsByIdIncludingDeleted(id: String): Boolean = albumsById.containsKey(id)
+
     override suspend fun softDeleteById(
         id: String,
         timestamp: Long,
@@ -1601,6 +1617,9 @@ class FakeTtsProviderDao : TtsProviderDao {
     override suspend fun getTtsProvider(id: String): TtsProviderEntity? =
         providersById[id]?.takeUnless { it.deleted }
 
+    override suspend fun existsByIdIncludingDeleted(id: String): Boolean =
+        providersById.containsKey(id)
+
     override suspend fun upsertTtsProvider(entity: TtsProviderEntity) = put(entity)
 
     override suspend fun softDeleteById(
@@ -1664,6 +1683,9 @@ class FakeLiveVoiceProviderDao : LiveVoiceProviderDao {
 
     override suspend fun getLiveVoiceProvider(id: String): LiveVoiceProviderEntity? =
         providersById[id]?.takeUnless { it.deleted }
+
+    override suspend fun existsByIdIncludingDeleted(id: String): Boolean =
+        providersById.containsKey(id)
 
     override suspend fun upsertLiveVoiceProvider(entity: LiveVoiceProviderEntity) = put(entity)
 
@@ -2009,6 +2031,9 @@ class FakeApiModelConfigurationsDao : ApiModelConfigurationsDao {
     ): com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationEntity? =
         configurationsById[id]?.takeUnless { it.deleted }
 
+    override suspend fun existsByIdIncludingDeleted(id: ApiModelConfigurationId): Boolean =
+        configurationsById.containsKey(id)
+
     override suspend fun upsert(entity: com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationEntity) =
         put(entity)
 
@@ -2178,6 +2203,9 @@ class FakeMediaProviderDao : MediaProviderDao {
     override suspend fun getMediaProvider(id: String): MediaProviderEntity? =
         providersById[id]?.takeUnless { it.deleted }
 
+    override suspend fun existsByIdIncludingDeleted(id: String): Boolean =
+        providersById.containsKey(id)
+
     override fun observeAllMediaProviders(): Flow<List<MediaProviderEntity>> =
         if (providersById.isEmpty()) {
             observeAllResult
@@ -2231,6 +2259,20 @@ class FakeMediaProviderDao : MediaProviderDao {
         }
     }
 }
+
+/** Parent message row for message-child sync-handler guard tests. */
+internal fun testParentMessage(
+    id: MessageId,
+    chatId: ChatId,
+    deleted: Boolean = false,
+) = MessageEntity(
+    id = id,
+    chatId = chatId,
+    content = "content",
+    role = Role.ASSISTANT,
+    messageState = MessageState.COMPLETE,
+    deleted = deleted,
+)
 
 /**
  * Shared in-memory store behind the fake message sub-DAOs, so writes through
@@ -2287,6 +2329,13 @@ class FakeMessageQueryDao(
             store.messagesById[id]
                 ?.takeUnless { it.deleted }
                 ?.let { store.withFiles(it) }
+        }
+
+    override suspend fun existsByIdIncludingDeleted(id: MessageId): Boolean =
+        if (store.messagesById.isEmpty()) {
+            messageByIdResult?.message?.id == id
+        } else {
+            store.messagesById.containsKey(id)
         }
 
     override fun getMessages(ids: List<MessageId>): Flow<List<MessageWithFiles>> =

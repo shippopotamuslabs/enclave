@@ -115,27 +115,29 @@ class MessageListScrollPolicyTest {
     }
 
     @Test
-    fun `bottom spacer fills remaining viewport below active turn`() {
-        val spacerHeightPx =
-            messageListBottomSpacerHeightPx(
+    fun `bottom spacer element fills remaining viewport below active turn`() {
+        // Spacer is 704 - 108 - 12 = 584; the element also carries the 12px
+        // item spacing, so the active turn plus the element reach 704.
+        val elementHeightPx =
+            messageListBottomSpacerElementHeightPx(
                 targetMinHeightPx = 704f,
                 activeTurnContentHeightPx = 108,
-                bottomSpacerSpacingPx = 12f,
+                itemSpacingPx = 12f,
             )
 
-        assertEquals(584, spacerHeightPx)
+        assertEquals(596, elementHeightPx)
     }
 
     @Test
-    fun `bottom spacer does not go negative when active turn fills viewport`() {
-        val spacerHeightPx =
-            messageListBottomSpacerHeightPx(
+    fun `bottom spacer element collapses when active turn fills viewport`() {
+        val elementHeightPx =
+            messageListBottomSpacerElementHeightPx(
                 targetMinHeightPx = 704f,
                 activeTurnContentHeightPx = 720,
-                bottomSpacerSpacingPx = 12f,
+                itemSpacingPx = 12f,
             )
 
-        assertEquals(0, spacerHeightPx)
+        assertEquals(0, elementHeightPx)
     }
 
     @Test

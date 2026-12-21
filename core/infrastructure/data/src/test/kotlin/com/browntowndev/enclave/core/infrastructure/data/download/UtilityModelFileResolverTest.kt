@@ -312,7 +312,7 @@ class UtilityModelFileResolverTest {
 
     private fun resolver(repository: UtilityModelPort = FakeUtilityModelPort()): UtilityModelFileResolver =
         UtilityModelFileResolver(
-            externalFilesDirectory = ExternalFilesDirectoryPort { tempDir },
+            externalFilesDirectory = ExternalFilesDirectoryPort { tempDir.absolutePath },
             utilityModelRepository = repository,
             hashingPort = HashingService(),
             manifestStore = QnnPackManifestStore(internalFilesDir()),

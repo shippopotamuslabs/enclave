@@ -1,11 +1,8 @@
 package com.browntowndev.enclave.feature.settings
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -13,34 +10,26 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwipeToDeleteRow
+import com.browntowndev.enclave.core.ui.component.enclave.rememberHideAndNavigate
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,15 +42,8 @@ fun TtsProvidersBottomSheet(
     onDeleteTtsProviderAsset: (String) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
 
-    val hideAndNavigate: (() -> Unit) -> Unit = { onNavigate ->
-        scope.launch {
-            sheetState.hide()
-            onNavigate()
-            onDismiss()
-        }
-    }
+    val hideAndNavigate = rememberHideAndNavigate(sheetState, onDismiss)
 
     EnclaveModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -87,10 +69,9 @@ fun TtsProvidersBottomSheet(
  * Sheet body extracted from the modal wrapper (ENC-433, ENC-431
  * `ByokAssetListView` precedent) so the screenshot suite renders the
  * production rows. Provider rows are the spec-sourced
- * `SettingsProviderCard`. The swipe-to-delete background keeps the
- * bridged MaterialTheme error container every sibling sheet uses
- * (ENC-431 precedent): saturated spec `error` behind the rounded card
- * corners fringe-antialiased pink in the goldens.
+ * `SettingsProviderCard`. Swipe-to-delete is owned by
+ * `EnclaveSwipeToDeleteRow` (ENC-793), which carries the bridged
+ * MaterialTheme error container background every sibling sheet uses.
  */
 @Composable
 internal fun TtsProvidersSheetContent(
@@ -115,39 +96,7 @@ internal fun TtsProvidersSheetContent(
                 verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
             ) {
                 items(assets, key = { it.id }) { asset ->
-                    val dismissState =
-                        rememberSwipeToDismissBoxState(
-                            confirmValueChange = { value ->
-                                if (value == SwipeToDismissBoxValue.EndToStart) {
-                                    pendingDeleteTarget = asset
-                                    false
-                                } else {
-                                    true
-                                }
-                            },
-                        )
-
-                    SwipeToDismissBox(
-                        state = dismissState,
-                        modifier = Modifier.clip(EnclaveThemeAccessor.shapes.panel),
-                        enableDismissFromStartToEnd = false,
-                        backgroundContent = {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .fillMaxSize()
-                                        .background(MaterialTheme.colorScheme.errorContainer),
-                                contentAlignment = Alignment.CenterEnd,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = "Delete",
-                                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.padding(end = 16.dp),
-                                )
-                            }
-                        },
-                    ) {
+                    EnclaveSwipeToDeleteRow(onDelete = { pendingDeleteTarget = asset }) {
                         SettingsProviderCard(
                             title = asset.displayName,
                             subtitle = "${asset.provider.displayName} • ${asset.voiceName}",

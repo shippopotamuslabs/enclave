@@ -16,6 +16,9 @@ interface LiveVoiceProviderDao {
     @Query("SELECT * FROM live_voice_providers WHERE id = :id AND deleted = 0")
     suspend fun getLiveVoiceProvider(id: String): LiveVoiceProviderEntity?
 
+    @Query("SELECT EXISTS(SELECT 1 FROM live_voice_providers WHERE id = :id)")
+    suspend fun existsByIdIncludingDeleted(id: String): Boolean
+
     @Upsert
     suspend fun upsertLiveVoiceProvider(entity: LiveVoiceProviderEntity)
 

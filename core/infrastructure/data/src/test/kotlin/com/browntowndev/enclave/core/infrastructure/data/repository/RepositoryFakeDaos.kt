@@ -397,6 +397,8 @@ class FakeStudioAlbumDao(
 
     override suspend fun getAlbumById(id: String): StudioAlbumEntity? = entities[id]
 
+    override suspend fun existsByIdIncludingDeleted(id: String): Boolean = entities.containsKey(id)
+
     override suspend fun softDeleteById(
         id: String,
         timestamp: Long,
@@ -426,6 +428,8 @@ class FakeMediaProviderDao : MediaProviderDao {
     var observedEntities: List<MediaProviderEntity> = emptyList()
 
     override suspend fun getMediaProvider(id: String): MediaProviderEntity? = entities[id]
+
+    override suspend fun existsByIdIncludingDeleted(id: String): Boolean = entities.containsKey(id)
 
     override fun observeAllMediaProviders(): Flow<List<MediaProviderEntity>> = flowOf(observedEntities)
 
@@ -466,6 +470,8 @@ class FakeTtsProviderDao : TtsProviderDao {
     override suspend fun getTtsProvidersSync(): List<TtsProviderEntity> = entities.values.toList()
 
     override suspend fun getTtsProvider(id: String): TtsProviderEntity? = entities[id]
+
+    override suspend fun existsByIdIncludingDeleted(id: String): Boolean = entities.containsKey(id)
 
     override suspend fun upsertTtsProvider(entity: TtsProviderEntity) {
         upsertCalls += entity

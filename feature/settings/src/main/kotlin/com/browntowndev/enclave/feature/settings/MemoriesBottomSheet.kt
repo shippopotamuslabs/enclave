@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,20 +16,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,16 +27,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
+import com.browntowndev.enclave.core.ui.component.dialog.EnclaveConfirmDialog
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDropdownField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwipeToDeleteRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
@@ -100,19 +89,14 @@ fun MemoriesBottomSheet(
         }
 
         memoryIdToDelete?.let { id ->
-            EnclaveAlertDialog(
-                onDismissRequest = { memoryIdToDelete = null },
-                title = { Text("Delete Memory?") },
-                text = { Text("This action cannot be undone.") },
-                confirmButton = {
-                    EnclaveTextButton(text = "Delete", onClick = {
-                        onDeleteMemory(id)
-                        memoryIdToDelete = null
-                    }, color = EnclaveThemeAccessor.colors.error)
+            EnclaveConfirmDialog(
+                title = "Delete Memory?",
+                message = "This action cannot be undone.",
+                onConfirm = {
+                    onDeleteMemory(id)
+                    memoryIdToDelete = null
                 },
-                dismissButton = {
-                    EnclaveTextButton(text = "Cancel", onClick = { memoryIdToDelete = null })
-                },
+                onDismiss = { memoryIdToDelete = null },
             )
         }
     }
@@ -191,39 +175,7 @@ private fun MemoryItem(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val dismissState =
-        rememberSwipeToDismissBoxState(
-            confirmValueChange = { value ->
-                if (value == SwipeToDismissBoxValue.EndToStart) {
-                    onDelete()
-                    false
-                } else {
-                    true
-                }
-            },
-        )
-
-    SwipeToDismissBox(
-        state = dismissState,
-        modifier = Modifier.clip(EnclaveThemeAccessor.shapes.panel),
-        enableDismissFromStartToEnd = false,
-        backgroundContent = {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.errorContainer),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = "Delete",
-                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                    modifier = Modifier.padding(end = 16.dp),
-                )
-            }
-        },
-    ) {
+    EnclaveSwipeToDeleteRow(onDelete = { onDelete() }) {
         Row(
             modifier =
                 Modifier
@@ -261,7 +213,6 @@ private fun MemoryEditView(
     onSave: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxWidth().fillMaxHeight(),
@@ -273,38 +224,16 @@ private fun MemoryEditView(
             onBackClick = onCancel,
         )
 
-        ExposedDropdownMenuBox(
-            expanded = expanded,
-            onExpandedChange = { expanded = !expanded },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            EnclaveOutlinedTextField(
-                value = draft.category.displayName,
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("Category") },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                modifier =
-                    Modifier
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable)
-                        .fillMaxWidth(),
-            )
-
-            ExposedDropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-            ) {
-                MemoryCategoryUi.entries.forEach { category ->
-                    DropdownMenuItem(
-                        text = { Text(category.displayName) },
-                        onClick = {
-                            onUpdateDraft(draft.text, category)
-                            expanded = false
-                        },
-                    )
-                }
-            }
-        }
+        EnclaveDropdownField(
+            label = "Category",
+            selectedOption = draft.category,
+            options = MemoryCategoryUi.entries,
+            onOptionSelected = { category ->
+                onUpdateDraft(draft.text, category)
+            },
+            optionLabel = { it.displayName },
+            plainMenu = true,
+        )
 
         Column(modifier = Modifier.fillMaxWidth().weight(1f)) {
             EnclaveOutlinedTextField(

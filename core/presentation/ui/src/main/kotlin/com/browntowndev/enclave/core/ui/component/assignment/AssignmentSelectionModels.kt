@@ -45,6 +45,16 @@ data class MediaProviderAssetUi(
     val useAsDefault: Boolean = false,
 )
 
+/**
+ * Presentation form of a stored API-model asset.
+ *
+ * Invariant (ENC-788): [baseUrl] is already migrated for providers with a
+ * closed set of supported endpoints (Z.ai, DeepSeek) — legacy stored URLs
+ * never reach this type. Stored assets must therefore be produced by
+ * `ApiModelAssetUiMapper`, which applies `StoredProviderBaseUrlMigration`;
+ * direct constructions are reserved for fresh drafts whose [baseUrl] is a
+ * provider default or a supported preset URL.
+ */
 @Immutable
 data class ApiModelAssetUi(
     val credentialsId: String,
@@ -53,7 +63,17 @@ data class ApiModelAssetUi(
     val baseUrl: String?,
     val credentialAlias: String,
     val configurations: List<ApiModelConfigUi>,
-)
+) {
+    init {
+        // Enforcement of the invariant above (ENC-788): construction or copy
+        // with an unmigrated closed-set URL fails fast instead of silently
+        // displaying one URL while saving another.
+        require(baseUrl == migratedBaseUrlFor(provider, baseUrl)) {
+            "ApiModelAssetUi baseUrl must already be migrated for closed-set providers; " +
+                "build stored assets via ApiModelAssetUiMapper"
+        }
+    }
+}
 
 @Immutable
 data class ReusableApiCredentialUi(
@@ -186,11 +206,46 @@ enum class ApiProviderUi(
     val defaultPresetTemperature: Double
         get() = toDomain().defaultPresetTemperature()
 
+    val supportsRealtimeVoice: Boolean
+        get() = toDomain().supportsRealtimeVoice
+
+    /** Live Voice default model ID for this provider, or null when it has none (ENC-788). */
+    val liveVoiceDefaultModelId: String?
+        get() =
+            com.browntowndev.enclave.domain.model.inference.LiveVoiceProviderPolicy
+                .defaultModelId(toDomain())
+
+    /** Live Voice voices for this provider; the mapped list is built once per provider (ENC-788). */
+    val liveVoiceVoices: List<LiveVoiceVoiceUi>
+        get() = liveVoiceVoicesByProvider.getValue(this)
+
+    val supportsLiveVoiceCustomBaseUrl: Boolean
+        get() =
+            com.browntowndev.enclave.domain.model.inference.LiveVoiceProviderPolicy
+                .supportsCustomBaseUrl(toDomain())
+
     companion object {
         const val GENERIC_PRESET_TEMPERATURE: Double =
             com.browntowndev.enclave.domain.model.inference.ApiProvider.GENERIC_PRESET_TEMPERATURE
+
+        // Lazy: built on first access, after every enum entry exists.
+        private val liveVoiceVoicesByProvider: Map<ApiProviderUi, List<LiveVoiceVoiceUi>> by
+            lazy {
+                entries.associateWith { ui ->
+                    com.browntowndev.enclave.domain.model.inference.LiveVoiceProviderPolicy
+                        .voicesForProvider(ui.toDomain())
+                        .map { voice -> LiveVoiceVoiceUi(id = voice.id, displayName = voice.displayName) }
+                }
+            }
     }
 }
+
+/** Presentation mirror of a Live Voice voice option (ENC-788). */
+@Immutable
+data class LiveVoiceVoiceUi(
+    val id: String,
+    val displayName: String,
+)
 
 /** Mirror of the domain media-capability enum for assignment UI (ENC-524). */
 enum class MediaCapabilityUi {

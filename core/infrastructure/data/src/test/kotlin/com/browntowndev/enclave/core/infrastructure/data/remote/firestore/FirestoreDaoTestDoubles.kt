@@ -202,6 +202,8 @@ class FakeChatDao : ChatDao() {
 
     override suspend fun getChatById(id: ChatId): ChatEntity? = entities[id]?.takeUnless { it.deleted }
 
+    override suspend fun existsByIdIncludingDeleted(id: ChatId): Boolean = entities.containsKey(id)
+
     override suspend fun getChatsByIds(ids: List<ChatId>): List<ChatEntity> =
         ids.mapNotNull { entities[it] }.filter { !it.deleted }
 

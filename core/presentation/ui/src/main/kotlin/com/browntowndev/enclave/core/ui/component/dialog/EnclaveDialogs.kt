@@ -1,11 +1,17 @@
 package com.browntowndev.enclave.core.ui.component.dialog
 
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
+import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
  * Alert dialog on spec chrome (ENC-443, extracted ENC-446): the four
@@ -44,4 +50,94 @@ fun EnclaveAlertDialog(
         textContentColor = spec.colors.textMuted,
         tonalElevation = 0.dp,
     )
+}
+
+/**
+ * Destructive confirmation dialog (ENC-793): the repeated delete-dialog
+ * shape — a title, a message, an error-colored confirm [EnclaveTextButton]
+ * and a plain cancel button — on [EnclaveAlertDialog] chrome. Callers with
+ * bespoke needs (bold titles, button test tags, in-flight progress text,
+ * a non-error confirm color) keep using [EnclaveAlertDialog] directly.
+ */
+@Composable
+fun EnclaveConfirmDialog(
+    title: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    message: String? = null,
+    confirmLabel: String = "Delete",
+    confirmColor: Color = EnclaveThemeAccessor.colors.error,
+) {
+    EnclaveAlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = modifier,
+        title = { Text(text = title) },
+        text = message?.let { msg -> { Text(text = msg) } },
+        confirmButton = {
+            EnclaveTextButton(
+                text = confirmLabel,
+                onClick = onConfirm,
+                color = confirmColor,
+            )
+        },
+        dismissButton = {
+            EnclaveTextButton(
+                text = "Cancel",
+                onClick = onDismiss,
+            )
+        },
+    )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun EnclaveConfirmDialogTonalLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        EnclaveConfirmDialog(
+            title = "Delete Chat?",
+            message = "This chat will be permanently deleted. This action cannot be undone.",
+            onConfirm = {},
+            onDismiss = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun EnclaveConfirmDialogTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        EnclaveConfirmDialog(
+            title = "Delete Chat?",
+            message = "This chat will be permanently deleted. This action cannot be undone.",
+            onConfirm = {},
+            onDismiss = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun EnclaveConfirmDialogNeoLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        EnclaveConfirmDialog(
+            title = "Delete Chat?",
+            message = "This chat will be permanently deleted. This action cannot be undone.",
+            onConfirm = {},
+            onDismiss = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun EnclaveConfirmDialogNeoDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        EnclaveConfirmDialog(
+            title = "Delete Chat?",
+            message = "This chat will be permanently deleted. This action cannot be undone.",
+            onConfirm = {},
+            onDismiss = {},
+        )
+    }
 }

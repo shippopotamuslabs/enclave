@@ -12,7 +12,6 @@ import com.browntowndev.enclave.application.port.media.LOCAL_IMAGE_GENERATION_UN
 import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapabilityPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
-import java.io.File
 import javax.inject.Inject
 
 /**
@@ -61,11 +60,8 @@ open class LocalStableDiffusionTargetResolver
                             family = descriptor.family,
                             relativePackSubdir = descriptor.relativeModelDir,
                         )
-                    LocalImageGenerationBackendKind.CPU_MNN -> {
-                        val modelsDir =
-                            File(modelFilePath).parentFile?.absolutePath ?: modelFilePath
-                        LocalImageGenerationPaths.resolveMnnModelDir(modelsDir)
-                    }
+                    LocalImageGenerationBackendKind.CPU_MNN ->
+                        LocalImageGenerationPaths.resolveMnnModelDirForFile(modelFilePath)
                     else -> modelFilePath
                 }
 

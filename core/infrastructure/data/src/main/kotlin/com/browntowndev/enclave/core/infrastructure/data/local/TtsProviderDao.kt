@@ -16,6 +16,9 @@ interface TtsProviderDao {
     @Query("SELECT * FROM tts_providers WHERE id = :id AND deleted = 0")
     suspend fun getTtsProvider(id: String): TtsProviderEntity?
 
+    @Query("SELECT EXISTS(SELECT 1 FROM tts_providers WHERE id = :id)")
+    suspend fun existsByIdIncludingDeleted(id: String): Boolean
+
     @Upsert
     suspend fun upsertTtsProvider(entity: TtsProviderEntity)
 

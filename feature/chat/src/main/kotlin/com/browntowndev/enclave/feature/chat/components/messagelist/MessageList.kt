@@ -4,28 +4,22 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Dp
@@ -184,8 +178,12 @@ private fun MessageListContent(
         val density = LocalDensity.current
         val targetMinHeightPx = with(density) { activeInteractionMinHeight.toPx() }
         val itemSpacingPx = with(density) { itemSpacing.toPx() }
+        // Heights live only in the Layout phase (ENC-1096): items record their
+        // measured height into this plain (non-snapshot) tracker from a layout
+        // pass, and the bottom spacer reads the tracker from its own layout
+        // pass. No snapshot state is written during layout or read in
+        // Composition, so streaming height changes never recompose this scope.
         val heightTracker = remember(chatId) { MessageListHeightTracker() }
-        var heightLayoutGeneration by remember(chatId) { mutableIntStateOf(0) }
 
         val activeTurnMessageHeightKeys =
             if (latestUserMessageIndex != -1) {
@@ -195,40 +193,6 @@ private fun MessageListContent(
             } else {
                 emptyList()
             }
-        val activeTurnContentHeightPx =
-            remember(
-                heightLayoutGeneration,
-                latestUserMessageIndex,
-                messages.size,
-                targetMinHeightPx,
-                itemSpacingPx,
-            ) {
-                messageListActiveTurnContentHeightPx(
-                    itemHeightsPx = activeTurnMessageHeightKeys.map { key -> heightTracker.get(key) ?: 0 },
-                    itemSpacingPx = itemSpacingPx,
-                )
-            }
-        val bottomSpacerHeightPx =
-            remember(
-                heightLayoutGeneration,
-                latestUserMessageIndex,
-                activeTurnContentHeightPx,
-                targetMinHeightPx,
-                itemSpacingPx,
-            ) {
-                if (latestUserMessageIndex != -1) {
-                    messageListBottomSpacerHeightPx(
-                        targetMinHeightPx = targetMinHeightPx,
-                        activeTurnContentHeightPx = activeTurnContentHeightPx,
-                        bottomSpacerSpacingPx = itemSpacingPx,
-                    )
-                } else {
-                    0
-                }
-            }
-        val bottomSpacerHeight = with(density) { bottomSpacerHeightPx.toDp() }
-
-        val hasBottomSpacer = bottomSpacerHeightPx > 0
         val fabScrollTargetIndex =
             if (messages.isNotEmpty()) {
                 messageListScrollTargetLazyIndex(
@@ -276,16 +240,7 @@ private fun MessageListContent(
                 contentType = { index -> messages[index].role },
             ) { index ->
                 val message = messages[index]
-                val heightKey = message.messageListHeightKey()
-                val heightModifier =
-                    remember(heightKey) {
-                        Modifier.onSizeChanged { size ->
-                            if (heightTracker.onSizeChanged(heightKey, size.height)) {
-                                heightLayoutGeneration++
-                            }
-                        }
-                    }
-                MessageListItem(
+                MessageListRow(
                     message = message,
                     activeToolCallBanner =
                         resolveActiveToolCallBanner(
@@ -300,17 +255,12 @@ private fun MessageListContent(
                     chatMode = chatMode,
                     callbacks = callbacks,
                     isPreview = isPreview,
-                    modifier = heightModifier,
+                    heightTracker = heightTracker,
+                    showBottomSpacer = index == messages.lastIndex && latestUserMessageIndex != -1,
+                    activeTurnMessageHeightKeys = activeTurnMessageHeightKeys,
+                    targetMinHeightPx = targetMinHeightPx,
+                    itemSpacingPx = itemSpacingPx,
                 )
-            }
-
-            if (hasBottomSpacer) {
-                item(
-                    key = "bottom_spacer",
-                    contentType = "bottom_spacer",
-                ) {
-                    Spacer(modifier = Modifier.height(bottomSpacerHeight))
-                }
             }
         }
 
@@ -331,4 +281,4 @@ private fun MessageListContent(
     }
 }
 
-private fun ChatMessage.messageListHeightKey(): String = "$chatId:$id"
+internal fun ChatMessage.messageListHeightKey(): String = "$chatId:$id"

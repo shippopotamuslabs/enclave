@@ -8,7 +8,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersi
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.qualifier.ApplicationScope
+import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

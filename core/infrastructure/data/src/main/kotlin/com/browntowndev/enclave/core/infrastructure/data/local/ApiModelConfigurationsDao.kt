@@ -18,6 +18,9 @@ interface ApiModelConfigurationsDao {
     @Query("SELECT * FROM api_model_configurations WHERE id = :id AND deleted = 0")
     suspend fun getById(id: ApiModelConfigurationId): ApiModelConfigurationEntity?
 
+    @Query("SELECT EXISTS(SELECT 1 FROM api_model_configurations WHERE id = :id)")
+    suspend fun existsByIdIncludingDeleted(id: ApiModelConfigurationId): Boolean
+
     @Upsert
     suspend fun upsert(entity: ApiModelConfigurationEntity)
 

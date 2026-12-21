@@ -7,6 +7,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutco
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
 import com.browntowndev.enclave.core.infrastructure.data.remote.messageInferenceTelemetryFromFirestore
 import com.browntowndev.enclave.core.infrastructure.data.remote.messageInferenceTelemetryToFirestoreMap
+import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.google.firebase.firestore.DocumentSnapshot
 
 internal class MessageInferenceTelemetrySyncHandler(
@@ -35,6 +36,11 @@ internal class MessageInferenceTelemetrySyncHandler(
         doc: DocumentSnapshot,
         overwrite: Boolean,
     ): UpsertLocalOutcome {
+        missingParentSkip(
+            parentExists = ctx.daos.messageDao.existsByIdIncludingDeleted(MessageId(entity.messageId)),
+            entityKind = "MessageInferenceTelemetry", entityId = entity.id,
+            parentKind = "Message", parentId = entity.messageId,
+        )?.let { return it }
         val existing = ctx.daos.messageInferenceTelemetryDao.getById(entity.id)
         if (existing == null || entity.updatedAt > existing.updatedAt) {
             ctx.daos.messageInferenceTelemetryDao.upsert(entity.copy(pendingSync = 0))

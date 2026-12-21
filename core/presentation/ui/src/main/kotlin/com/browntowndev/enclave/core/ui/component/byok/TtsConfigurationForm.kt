@@ -14,20 +14,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -36,10 +31,10 @@ import com.browntowndev.enclave.core.ui.component.assignment.ReusableApiCredenti
 import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDropdownField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveOutlinedTextFieldColors
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -67,56 +62,31 @@ fun TtsConfigurationForm(
     discoveryCallbacks: ModelDiscoveryFieldCallbacks,
     showUseAsDefault: Boolean = true,
 ) {
-    var providerDropdownExpanded by remember { mutableStateOf(false) }
-    var voiceDropdownExpanded by remember { mutableStateOf(false) }
     var showModelSelectionSheet by remember { mutableStateOf(false) }
     val isKeySaved = selectedReusableCredential != null || draft.id.isNotEmpty()
 
     // Provider Selection
-    ExposedDropdownMenuBox(
-        expanded = providerDropdownExpanded,
-        onExpandedChange = { providerDropdownExpanded = it },
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        EnclaveOutlinedTextField(
-            value = draft.provider.displayName,
-            onValueChange = {},
-            readOnly = true,
-            label = { Text("API Provider") },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerDropdownExpanded) },
-            modifier =
-                Modifier
-                    .padding(top = 16.dp)
-                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                    .fillMaxWidth(),
-        )
-        ExposedDropdownMenu(
-            expanded = providerDropdownExpanded,
-            onDismissRequest = { providerDropdownExpanded = false },
-            modifier = Modifier.enclaveMenuSurface(),
-        ) {
-            listOf(ApiProvider.OPENAI, ApiProvider.XAI, ApiProvider.GOOGLE, ApiProvider.FAL).forEach { provider ->
-                DropdownMenuItem(
-                    text = { Text(provider.displayName) },
-                    onClick = {
-                        // Provider changed: previous provider's model/voice/URL/
-                        // credential must not leak into the new provider;
-                        // null model + null baseUrl fall back to its defaults.
-                        onAssetChange(
-                            draft.copy(
-                                provider = provider.toAssignmentUi(),
-                                voiceName = "",
-                                modelName = null,
-                                baseUrl = null,
-                                credentialAlias = "",
-                            ),
-                        )
-                        providerDropdownExpanded = false
-                    },
-                )
-            }
-        }
-    }
+    EnclaveDropdownField(
+        label = "API Provider",
+        selectedOption = draft.provider.toDomain(),
+        options = ApiProvider.entries.filter { it.supportsMediaGeneration },
+        onOptionSelected = { provider ->
+            // Provider changed: previous provider's model/voice/URL/
+            // credential must not leak into the new provider;
+            // null model + null baseUrl fall back to its defaults.
+            onAssetChange(
+                draft.copy(
+                    provider = provider.toAssignmentUi(),
+                    voiceName = "",
+                    modelName = null,
+                    baseUrl = null,
+                    credentialAlias = "",
+                ),
+            )
+        },
+        optionLabel = { it.displayName },
+        modifier = Modifier.padding(top = 16.dp),
+    )
 
     val canUseStoredCredential = draft.id.isEmpty() && reusableCredentials.isNotEmpty()
 
@@ -222,38 +192,16 @@ fun TtsConfigurationForm(
 
     // Voice Selection
     val voices = TtsVoices.getVoicesForProvider(draft.provider.toDomain())
-    ExposedDropdownMenuBox(
-        expanded = voiceDropdownExpanded,
-        onExpandedChange = { voiceDropdownExpanded = it },
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        EnclaveOutlinedTextField(
-            value = voices.find { it.id == draft.voiceName }?.displayName ?: "Select a voice",
-            onValueChange = {},
-            readOnly = true,
-            label = { Text("Voice") },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = voiceDropdownExpanded) },
-            modifier =
-                Modifier
-                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                    .fillMaxWidth(),
-        )
-        ExposedDropdownMenu(
-            expanded = voiceDropdownExpanded,
-            onDismissRequest = { voiceDropdownExpanded = false },
-            modifier = Modifier.enclaveMenuSurface(),
-        ) {
-            voices.forEach { voice ->
-                DropdownMenuItem(
-                    text = { Text(voice.displayName) },
-                    onClick = {
-                        onAssetChange(draft.copy(voiceName = voice.id))
-                        voiceDropdownExpanded = false
-                    },
-                )
-            }
-        }
-    }
+    EnclaveDropdownField(
+        label = "Voice",
+        selectedOption = voices.find { it.id == draft.voiceName },
+        placeholder = "Select a voice",
+        options = voices,
+        onOptionSelected = { voice ->
+            onAssetChange(draft.copy(voiceName = voice.id))
+        },
+        optionLabel = { it.displayName },
+    )
 
     // Use as Default Toggle
     if (showUseAsDefault) {

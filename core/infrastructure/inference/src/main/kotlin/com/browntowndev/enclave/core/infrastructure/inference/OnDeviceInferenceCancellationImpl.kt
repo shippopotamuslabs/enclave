@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.inference
 import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
 import com.browntowndev.enclave.application.port.inference.OnDeviceInferenceCancellationPort
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
-import com.browntowndev.enclave.domain.qualifier.ApplicationScope
+import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton

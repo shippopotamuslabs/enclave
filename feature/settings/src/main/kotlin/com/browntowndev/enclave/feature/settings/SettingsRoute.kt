@@ -1,21 +1,12 @@
 package com.browntowndev.enclave.feature.settings
 
 import android.content.Intent
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.browntowndev.enclave.core.ui.cac.GITHUB_INSTALLATIONS_URL
-import com.browntowndev.enclave.core.ui.cac.openGitHubUrl
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
@@ -36,38 +27,17 @@ internal fun SettingsRoute(
     onNavigateToLiveVoiceConfigure: () -> Unit,
     onNavigateToMediaConfigure: () -> Unit,
     onNavigateToLocalModelConfigure: () -> Unit,
+    onNavigateToConnectors: () -> Unit = {},
     onOpenSubscription: (() -> Unit)? = null,
     viewModel: SettingsViewModel = hiltViewModel(),
-    gitHubViewModel: GitHubConnectionViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val gitHubUiState by gitHubViewModel.uiState.collectAsStateWithLifecycle()
-    // ENC-1024/ENC-1017: GitHub section only when signed in (null state renders no item).
-    // Refresh keys on user id and on resume (reload after the browser flow); VM dedupes.
-    val gitHubUserId = (uiState.home.auth as? AuthStateUi.Authenticated)?.user?.uid
-    LaunchedEffect(gitHubUserId) {
-        if (gitHubUserId != null) gitHubViewModel.refresh()
-    }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, gitHubUserId) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && gitHubUserId != null) gitHubViewModel.refresh()
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = rememberSettingsSnackbarHostState(viewModel)
     val context = LocalContext.current
     val openSubscription =
         onOpenSubscription ?: {
             context.startActivity(Intent(Intent.ACTION_VIEW, ENCLAVE_SUBSCRIBE_URL.toUri()))
         }
-
-    LaunchedEffect(viewModel) {
-        viewModel.snackbarMessages.collect { message ->
-            snackbarHostState.showSnackbar(message)
-        }
-    }
 
     SettingsScreen(
         uiState = uiState,
@@ -171,16 +141,7 @@ internal fun SettingsRoute(
         onConfirmAdoptCloudFromSettings = viewModel::onConfirmAdoptCloudFromSettings,
         onCancelVaultReauth = viewModel::onCancelVaultReauth,
         onRetrySyncClick = viewModel::onRetrySyncAndIndexing,
-        gitHubSectionState = if (gitHubUserId != null) gitHubUiState else null,
-        gitHubActions =
-            GitHubSectionActions(
-                onConnect = {
-                    gitHubViewModel.onConnectClick { url -> openGitHubUrl(context, url, gitHubViewModel::onBrowserOpenFailed) }
-                },
-                onDisconnect = gitHubViewModel::onDisconnectClick,
-                onRetry = gitHubViewModel::refresh,
-                onOpenInstallations = { openGitHubUrl(context, GITHUB_INSTALLATIONS_URL) },
-            ),
+        onNavigateToConnectors = onNavigateToConnectors,
         onOpenSubscription = openSubscription,
         snackbarHostState = snackbarHostState,
     )

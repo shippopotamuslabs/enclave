@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import androidx.annotation.VisibleForTesting
+import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
-import com.browntowndev.enclave.application.port.download.Sha256ModelFileIntegrityVerifier
 import com.browntowndev.enclave.application.port.inference.AgentPolicyPort
 import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
 import com.browntowndev.enclave.application.port.inference.ConversationTelemetryContext
@@ -53,7 +53,7 @@ import kotlinx.coroutines.withContext
  */
 class ConversationManagerImpl
     constructor(
-        private val externalFilesDir: () -> File?,
+        private val externalFilesDirectory: ExternalFilesDirectoryPort,
         private val localModelRepository: LocalModelPort,
         private val activeModelProvider: ActiveModelProviderPort,
         private val loggingPort: LoggingPort,
@@ -66,7 +66,7 @@ class ConversationManagerImpl
         private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort = NoopToolSearchEmbeddingCachePort,
         private val agentPolicyPort: AgentPolicyPort = NoopAgentPolicyPort,
         private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
-        private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort = Sha256ModelFileIntegrityVerifier,
+        private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort,
         private val toolSearchResolverPort: ToolSearchResolverPort,
     ) : ConversationManagerPort {
         private val cache = ConversationSignatureCache()
@@ -87,7 +87,7 @@ class ConversationManagerImpl
 
         private val factory: LiteRtConversationFactory by lazy {
             LiteRtConversationFactory(
-                externalFilesDir = externalFilesDir,
+                externalFilesDirectory = externalFilesDirectory,
                 cache = cache,
                 loggingPort = loggingPort,
                 memoryDiagnostics = memoryDiagnostics,
@@ -234,7 +234,7 @@ class ConversationManagerImpl
         }
 
         @VisibleForTesting
-        internal fun getModelPath(filename: String): String = resolveModelPath(externalFilesDir(), filename)
+        internal fun getModelPath(filename: String): String = resolveModelPath(externalFilesDirectory.externalFilesDir(), filename)
 
         @VisibleForTesting
         internal fun createEngine(

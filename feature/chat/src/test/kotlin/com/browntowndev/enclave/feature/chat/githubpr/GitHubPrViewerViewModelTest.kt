@@ -10,13 +10,18 @@ import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementS
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeGitHubPrPort
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.GitHubPrFixtures
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.cac.GitHubPrLifecycleUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrMergeContentUi
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
+import com.browntowndev.enclave.domain.model.cac.GitHubPrResult
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -37,6 +42,7 @@ class GitHubPrViewerViewModelTest {
     private lateinit var port: FakeGitHubPrPort
     private lateinit var bindingStore: FakeCacChatBindingStorePort
     private lateinit var entitlementPort: FakeEntitlementPort
+    private val errorHandler = FakeViewModelErrorHandler()
     private lateinit var viewModel: GitHubPrViewerViewModel
 
     @BeforeEach
@@ -44,6 +50,7 @@ class GitHubPrViewerViewModelTest {
         port = FakeGitHubPrPort()
         bindingStore = FakeCacChatBindingStorePort()
         entitlementPort = FakeEntitlementPort(EntitlementState.Entitled())
+        errorHandler.handledRequests.clear()
         viewModel = viewerViewModel()
     }
 
@@ -53,6 +60,7 @@ class GitHubPrViewerViewModelTest {
             FetchChatSessionPullRequestDetailUseCase(bindingStore, FetchGitHubSessionPullRequestDetailUseCase(port)),
             MergeChatSessionPullRequestUseCase(bindingStore, MergeGitHubPullRequestUseCase(port)),
             ObserveEntitlementStateUseCase(entitlementPort),
+            errorHandler,
         )
 
     @Test
@@ -137,6 +145,75 @@ class GitHubPrViewerViewModelTest {
                 GitHubPrViewerScreenState.Failed(GitHubPrViewerFailureUi.DaemonError),
                 viewModel.uiState.value.screen,
             )
+            val request = errorHandler.handledRequests.single()
+            assertEquals("chat.githubpr.list.load", request.operationName)
+            assertEquals(FailureClassification.EXCEPTIONAL, request.classification)
+            assertEquals("GitHub PR list load failed unexpectedly", request.devMessage)
+            assertTrue(request.cause is IllegalStateException)
+        }
+
+    @Test
+    fun listFailure_reportsExceptionalWithDiagnosticAndErrorType_uiStateUnchanged() =
+        runTest {
+            collectUiState()
+            seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
+            port.failure =
+                GitHubPrResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, OperationErrorType.HTTP_5XX)
+            viewModel.load(GitHubPrFixtures.CHAT_ID)
+            advanceUntilIdle()
+            assertEquals(
+                GitHubPrViewerScreenState.Failed(GitHubPrViewerFailureUi.DaemonError),
+                viewModel.uiState.value.screen,
+            )
+            val request = errorHandler.handledRequests.single()
+            assertEquals("chat.githubpr.list.load", request.operationName)
+            assertEquals(FailureClassification.EXCEPTIONAL, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            val devMessage = request.devMessage.orEmpty()
+            assertTrue(devMessage.contains(CacConnectionDiagnostic.TRANSPORT_IO.name), "devMessage: $devMessage")
+            assertTrue(devMessage.contains(OperationErrorType.HTTP_5XX.name), "devMessage: $devMessage")
+            assertFalse(devMessage.contains("500"), "devMessage: $devMessage")
+        }
+
+    @Test
+    fun detailUnexpectedFailure_reportsExceptional_uiStateUnchanged() =
+        runTest {
+            collectUiState()
+            seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
+            port.throwOnDetail = true
+            viewModel.load(GitHubPrFixtures.CHAT_ID)
+            advanceUntilIdle()
+            assertEquals(
+                GitHubPrViewerScreenState.Failed(GitHubPrViewerFailureUi.DaemonError),
+                viewModel.uiState.value.screen,
+            )
+            val request = errorHandler.handledRequests.single()
+            assertEquals("chat.githubpr.detail.load", request.operationName)
+            assertEquals(FailureClassification.EXCEPTIONAL, request.classification)
+            assertEquals("GitHub PR detail load failed unexpectedly", request.devMessage)
+            assertTrue(request.cause is IllegalStateException)
+        }
+
+    @Test
+    fun mergeUnexpectedFailure_reportsExceptional_uiStateUnchanged() =
+        runTest {
+            collectUiState()
+            seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID)
+            advanceUntilIdle()
+            assertTrue(errorHandler.handledRequests.isEmpty())
+            port.throwUnexpected = true
+            viewModel.onMerge()
+            advanceUntilIdle()
+            assertEquals(
+                GitHubPrViewerScreenState.Failed(GitHubPrViewerFailureUi.DaemonError),
+                viewModel.uiState.value.screen,
+            )
+            val request = errorHandler.handledRequests.single()
+            assertEquals("chat.githubpr.merge", request.operationName)
+            assertEquals(FailureClassification.EXCEPTIONAL, request.classification)
+            assertEquals("GitHub PR merge failed unexpectedly", request.devMessage)
+            assertTrue(request.cause is IllegalStateException)
         }
 
     @Test
@@ -237,3 +314,4 @@ class GitHubPrViewerViewModelTest {
         )
     }
 }
+

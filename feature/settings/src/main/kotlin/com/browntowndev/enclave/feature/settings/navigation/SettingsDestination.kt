@@ -11,4 +11,6 @@ object SettingsDestination {
     const val BYOK_CUSTOM_HEADERS = "byok_custom_headers"
     const val MODEL_CONFIGURE = "model_configure/{modelType}"
     const val MODEL_DOWNLOAD = "model_download"
+    const val CONNECTORS = "connectors"
+    const val CONNECTOR_GITHUB = "connectors/github"
 }

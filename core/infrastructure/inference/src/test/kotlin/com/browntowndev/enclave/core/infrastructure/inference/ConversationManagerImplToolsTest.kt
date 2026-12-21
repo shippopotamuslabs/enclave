@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
@@ -51,9 +52,10 @@ class ConversationManagerImplToolsTest {
     fun setUp() {
         manager =
             ConversationManagerImpl(
+                modelIntegrityVerifier = com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier(),
                 monotonicToolActivation = InMemoryMonotonicToolActivationStore(),
                 toolArgumentsCodecPort = toolArgumentsCodecPort,
-                externalFilesDir = { null },
+                externalFilesDirectory = ExternalFilesDirectoryPort { null },
                 imageToPngBytes = { error("No image expected") },
                 localModelRepository = localModelRepository,
                 activeModelProvider = activeModelProvider,

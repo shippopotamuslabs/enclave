@@ -1,11 +1,5 @@
 package com.browntowndev.enclave.core.ui.component
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -28,18 +22,7 @@ fun ShimmerText(
     enabled: Boolean = true,
 ) {
     if (enabled) {
-        val infiniteTransition = rememberInfiniteTransition(label = "shimmer")
-        val animatedOffset =
-            infiniteTransition.animateFloat(
-                initialValue = 0f,
-                targetValue = 1000f,
-                animationSpec =
-                    infiniteRepeatable(
-                        animation = tween(durationMillis = 1500, easing = LinearEasing),
-                        repeatMode = RepeatMode.Restart,
-                    ),
-                label = "shimmerOffset",
-            )
+        val shimmerProgress = rememberEnclaveShimmer(label = "shimmer").progressState
 
         val bandStrength = (1f - highlightColor.alpha).coerceIn(0f, 1f)
         Text(
@@ -51,7 +34,7 @@ fun ShimmerText(
                     .drawWithCache {
                         onDrawWithContent {
                             drawContent()
-                            val offset = animatedOffset.value
+                            val offset = shimmerProgress.value * 1000f
                             val brush =
                                 Brush.linearGradient(
                                     colors =

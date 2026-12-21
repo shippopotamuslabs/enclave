@@ -29,6 +29,7 @@ fun EnclaveNavRow(
     subtitle: String? = null,
     icon: ImageVector? = null,
     leadingContent: @Composable (() -> Unit)? = null,
+    trailingContent: @Composable (() -> Unit)? = null,
 ) {
     val borderColor = enclaveBorderColor()
     val backgroundColor = MaterialTheme.colorScheme.surface
@@ -65,11 +66,15 @@ fun EnclaveNavRow(
                 )
             }
         }
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurface,
-        )
+        if (trailingContent != null) {
+            trailingContent()
+        } else {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+        }
     }
 }
 

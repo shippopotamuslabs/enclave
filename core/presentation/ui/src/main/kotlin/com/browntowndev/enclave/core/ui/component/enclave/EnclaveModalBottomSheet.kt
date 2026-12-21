@@ -9,11 +9,14 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.sheet.JumpFreeModalBottomSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import kotlinx.coroutines.launch
 
 /**
  * Settings-style modal bottom sheet with family-shaped spec chrome
@@ -83,4 +86,50 @@ private fun EnclaveSheetDragHandle() {
         shape = spec.shapes.sheetHandleShape,
         color = spec.colors.textMuted,
     )
+}
+
+/**
+ * The sheets' hide-then-dismiss action (ENC-793): returns a function
+ * that hides [sheetState] and then dismisses the sheet, launched in the
+ * composition's coroutine scope.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun rememberHideSheet(
+    sheetState: SheetState,
+    onDismiss: () -> Unit,
+): () -> Unit {
+    val scope = rememberCoroutineScope()
+    return remember(sheetState, onDismiss) {
+        {
+            scope.launch {
+                sheetState.hide()
+                onDismiss()
+            }
+        }
+    }
+}
+
+/**
+ * The sheets' hide-then-navigate action (ENC-793): returns a function
+ * that hides [sheetState], runs the caller's navigation, then dismisses
+ * the sheet — the sequence five provider sheets each hand-rolled as a
+ * local `hideAndNavigate` val.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun rememberHideAndNavigate(
+    sheetState: SheetState,
+    onDismiss: () -> Unit,
+): (() -> Unit) -> Unit {
+    val scope = rememberCoroutineScope()
+    return remember(sheetState, onDismiss) {
+        { onNavigate: () -> Unit ->
+            scope.launch {
+                sheetState.hide()
+                onNavigate()
+                onDismiss()
+            }
+        }
+    }
 }

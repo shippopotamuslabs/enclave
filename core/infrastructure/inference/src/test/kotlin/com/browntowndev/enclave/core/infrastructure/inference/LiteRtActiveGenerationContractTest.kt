@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
@@ -31,9 +32,10 @@ class LiteRtActiveGenerationContractTest {
 
     private fun manager(policy: AgentPolicyPort = NoopAgentPolicyPort): ConversationManagerImpl =
         ConversationManagerImpl(
+            modelIntegrityVerifier = com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier(),
             monotonicToolActivation = InMemoryMonotonicToolActivationStore(),
             toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
-            externalFilesDir = { null },
+            externalFilesDirectory = ExternalFilesDirectoryPort { null },
             imageToPngBytes = { error("No image expected") },
             localModelRepository = localModelRepository,
             activeModelProvider = activeModelProvider,

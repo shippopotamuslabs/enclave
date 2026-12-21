@@ -7,32 +7,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
-import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaTaskUi
 import com.browntowndev.enclave.core.ui.component.assignment.ReusableApiCredentialUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDropdownField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -58,8 +48,6 @@ fun MediaConfigurationForm(
     discoveryCallbacks: ModelDiscoveryFieldCallbacks,
     showUseAsDefault: Boolean = true,
 ) {
-    var providerDropdownExpanded by remember { mutableStateOf(false) }
-    var capabilityDropdownExpanded by remember { mutableStateOf(false) }
     val isKeySaved = selectedReusableCredential != null || draft.id.isNotEmpty()
     val discoveredTasksForModel =
         discovery.models
@@ -70,86 +58,40 @@ fun MediaConfigurationForm(
         draft.provider.toDomain().locksMediaTaskToggles(discoveredTasksForModel.map { it.toDomain() }.toSet())
 
     // Provider Selection
-    ExposedDropdownMenuBox(
-        expanded = providerDropdownExpanded,
-        onExpandedChange = { providerDropdownExpanded = it },
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        EnclaveOutlinedTextField(
-            value = draft.provider.displayName,
-            onValueChange = {},
-            readOnly = true,
-            label = { Text("API Provider") },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerDropdownExpanded) },
-            modifier =
-                Modifier
-                    .padding(top = 16.dp)
-                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                    .fillMaxWidth(),
-        )
-        ExposedDropdownMenu(
-            expanded = providerDropdownExpanded,
-            onDismissRequest = { providerDropdownExpanded = false },
-            modifier = Modifier.enclaveMenuSurface(),
-        ) {
-            listOf(ApiProvider.OPENAI, ApiProvider.XAI, ApiProvider.GOOGLE, ApiProvider.FAL).forEach { provider ->
-                DropdownMenuItem(
-                    text = { Text(provider.displayName) },
-                    onClick = {
-                        onAssetChange(
-                            draft.copy(
-                                provider = provider.toAssignmentUi(),
-                                baseUrl = if (provider.showsMediaBaseUrlOverride()) draft.baseUrl else null,
-                                modelName = "",
-                                tasks = emptySet(),
-                            ),
-                        )
-                        providerDropdownExpanded = false
-                    },
-                )
-            }
-        }
-    }
+    EnclaveDropdownField(
+        label = "API Provider",
+        selectedOption = draft.provider.toDomain(),
+        options = ApiProvider.entries.filter { it.supportsMediaGeneration },
+        onOptionSelected = { provider ->
+            onAssetChange(
+                draft.copy(
+                    provider = provider.toAssignmentUi(),
+                    baseUrl = if (provider.showsMediaBaseUrlOverride()) draft.baseUrl else null,
+                    modelName = "",
+                    tasks = emptySet(),
+                ),
+            )
+        },
+        optionLabel = { it.displayName },
+        modifier = Modifier.padding(top = 16.dp),
+    )
 
     // Capability Selection
-    ExposedDropdownMenuBox(
-        expanded = capabilityDropdownExpanded,
-        onExpandedChange = { capabilityDropdownExpanded = it },
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        EnclaveOutlinedTextField(
-            value = draft.capability.toDomain().displayName,
-            onValueChange = {},
-            readOnly = true,
-            label = { Text("Capability") },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = capabilityDropdownExpanded) },
-            modifier =
-                Modifier
-                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                    .fillMaxWidth(),
-        )
-        ExposedDropdownMenu(
-            expanded = capabilityDropdownExpanded,
-            onDismissRequest = { capabilityDropdownExpanded = false },
-            modifier = Modifier.enclaveMenuSurface(),
-        ) {
-            MediaCapability.entries.forEach { capability ->
-                DropdownMenuItem(
-                    text = { Text(capability.displayName) },
-                    onClick = {
-                        onAssetChange(
-                            draft.copy(
-                                capability = capability.toAssignmentUi(),
-                                modelName = "",
-                                tasks = emptySet(),
-                            ),
-                        )
-                        capabilityDropdownExpanded = false
-                    },
-                )
-            }
-        }
-    }
+    EnclaveDropdownField(
+        label = "Capability",
+        selectedOption = draft.capability.toDomain(),
+        options = MediaCapability.entries,
+        onOptionSelected = { capability ->
+            onAssetChange(
+                draft.copy(
+                    capability = capability.toAssignmentUi(),
+                    modelName = "",
+                    tasks = emptySet(),
+                ),
+            )
+        },
+        optionLabel = { it.displayName },
+    )
 
     val canUseStoredCredential = draft.id.isEmpty() && reusableCredentials.isNotEmpty()
 

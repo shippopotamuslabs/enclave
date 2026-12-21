@@ -14,6 +14,7 @@ import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
@@ -156,8 +157,7 @@ fun SettingsScreen(
     onConfirmAdoptCloudFromSettings: () -> Unit = {},
     onCancelVaultReauth: () -> Unit = {},
     onRetrySyncClick: () -> Unit = {},
-    gitHubSectionState: GitHubSectionUiState? = null,
-    gitHubActions: GitHubSectionActions = GitHubSectionActions(),
+    onNavigateToConnectors: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     // Glass-host route (ENC-430, ENC-421/425 seam): with an EnclaveGlassHost
@@ -207,8 +207,17 @@ fun SettingsScreen(
                 )
             }
 
-            gitHubSectionState?.let { state ->
-                item { GitHubConnectionSection(state = state, actions = gitHubActions) }
+            item {
+                EnclaveSectionHeader(text = "Connectors")
+                EnclaveSettingsSection {
+                    EnclaveNavRow(
+                        title = "Connectors",
+                        subtitle = "Connect and manage external accounts",
+                        icon = Icons.Default.Extension,
+                        onClick = onNavigateToConnectors,
+                        modifier = Modifier.testTag("connectors_row"),
+                    )
+                }
             }
 
             item {

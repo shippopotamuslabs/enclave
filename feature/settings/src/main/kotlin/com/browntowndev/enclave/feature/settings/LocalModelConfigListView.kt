@@ -28,6 +28,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwipeToDeleteRow
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
@@ -86,7 +87,7 @@ internal fun LocalModelConfigListView(
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
         ) {
             items(asset.configurations, key = { it.id }) { config ->
-                SwipeToDeleteBox(
+                EnclaveSwipeToDeleteRow(
                     onDelete = { onRequestDeleteConfig(config) },
                     gesturesEnabled = isPresetSwipeDeletionEnabled(asset.configurations.size),
                 ) {

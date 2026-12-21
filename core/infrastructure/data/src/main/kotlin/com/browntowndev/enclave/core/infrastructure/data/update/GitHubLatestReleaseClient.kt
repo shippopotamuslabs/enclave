@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.update
 
 import com.browntowndev.enclave.domain.model.update.LatestRelease
 import com.browntowndev.enclave.application.port.update.UpdateMetadataPort
-import com.browntowndev.enclave.domain.qualifier.DownloadHttpClient
+import com.browntowndev.enclave.application.qualifier.DownloadHttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable

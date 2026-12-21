@@ -42,6 +42,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextFie
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveOutlinedTextFieldColors
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigureScaffold
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 
 /** Model format string constant for GGUF models handled by llama.cpp. */
@@ -113,7 +114,7 @@ fun LocalModelConfigureScreen(
             config.contextWindow.isNotBlank() &&
             (!isGgufFormat || !config.thinkingEnabled || config.reasoningBudget.toIntOrNull() != null)
 
-    ProviderConfigureScaffold(
+    EnclaveProviderConfigureScaffold(
         title = "Configure Local Preset",
         saveText = "Save Preset",
         saveEnabled = isSaveEnabled,

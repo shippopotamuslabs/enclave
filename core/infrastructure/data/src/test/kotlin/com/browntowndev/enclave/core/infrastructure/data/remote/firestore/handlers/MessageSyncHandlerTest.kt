@@ -4,9 +4,11 @@
 
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers
 
+import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageWithFiles
+import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FakeChatDao
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FakeMessageDaoBundle
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
@@ -27,6 +29,7 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.junit.jupiter.RobolectricExtension
+import java.util.Date
 
 /**
  * Regression tests for the stale same-device echo overwrite bug.
@@ -53,6 +56,7 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 class MessageSyncHandlerTest {
     private val messageDaoBundle = FakeMessageDaoBundle(FakeEnclaveDatabase())
     private val messageDao: MessageDao = messageDaoBundle.messageDao
+    private val chatDao = FakeChatDao()
     private lateinit var handler: MessageSyncHandler
 
     companion object {
@@ -64,6 +68,9 @@ class MessageSyncHandlerTest {
 
     @BeforeEach
     fun setup() {
+        chatDao.seed(
+            ChatEntity(id = CHAT_ID, name = "chat", created = Date(0), lastModified = Date(0), pinned = false),
+        )
         handler = MessageSyncHandler(createContext(messageDao))
     }
 
@@ -344,5 +351,5 @@ class MessageSyncHandlerTest {
     // -----------------------------------------------------------------------
 
     private fun createContext(messageDao: MessageDao): FirestoreSyncContext =
-        testSyncContext(daos = testFirestoreSyncDaos(messageDao = messageDao))
+        testSyncContext(daos = testFirestoreSyncDaos(chatDao = chatDao, messageDao = messageDao))
 }

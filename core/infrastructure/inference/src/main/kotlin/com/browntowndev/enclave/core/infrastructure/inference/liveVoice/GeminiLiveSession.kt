@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.liveVoice
 import androidx.annotation.VisibleForTesting
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.LiveVoiceProviderPolicy
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
 import kotlinx.serialization.json.buildJsonObject
@@ -74,18 +75,19 @@ class GeminiLiveSession(
                 "Gemini Live base URL",
                 ApiProvider.GOOGLE.defaultBaseUrl() ?: DEFAULT_GOOGLE_BASE_URL,
             )
-        val model = resolveModelName(DEFAULT_GEMINI_MODEL)
+        val model = resolveModelName(LiveVoiceProviderPolicy.defaultModelId(ApiProvider.GOOGLE).orEmpty())
         return "$wsBase/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?model=$model"
     }
 
     private fun sendSetupMessage() {
-        sendText(
-            buildGeminiLiveSetupPayload(resolveModelName(DEFAULT_GEMINI_MODEL), asset.voiceName, tools).toString(),
-        )
+        val model =
+            resolveModelName(
+                LiveVoiceProviderPolicy.defaultModelId(ApiProvider.GOOGLE).orEmpty(),
+            )
+        sendText(buildGeminiLiveSetupPayload(model, asset.voiceName, tools).toString())
     }
 
     private companion object {
         const val DEFAULT_GOOGLE_BASE_URL = "https://generativelanguage.googleapis.com"
-        const val DEFAULT_GEMINI_MODEL = "gemini-2.0-flash-live-001"
     }
 }

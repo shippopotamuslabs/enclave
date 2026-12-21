@@ -56,6 +56,7 @@ internal class DefaultModelSyncHandler(
         doc: DocumentSnapshot,
         overwrite: Boolean,
     ): UpsertLocalOutcome {
+        missingParentSkipFor(entity)?.let { return it }
         val existing = ctx.daos.defaultModelsDao.getDefault(entity.modelType)
         if (existing == null || entity.updatedAt >= existing.updatedAt) {
             ctx.daos.defaultModelsDao.upsert(entity.copy(pendingSync = 0))
@@ -66,6 +67,40 @@ internal class DefaultModelSyncHandler(
             )
         }
         return UpsertLocalOutcome.Applied
+    }
+
+    /**
+     * [FirestoreSyncDependencyGraph.defaultModelsMissingReferencedParent] already guards
+     * the event-applier path on the Firestore side; this handler instead checks the typed
+     * slots for a local parent row, mirroring MessageSyncHandler. Entity requires exactly
+     * one non-null slot, so at most one check fires; a blank slot id exists nowhere and
+     * skips. Null slots apply as before.
+     */
+    private suspend fun missingParentSkipFor(entity: DefaultModelEntity): UpsertLocalOutcome.Skipped? {
+        suspend fun check(
+            parentKind: String,
+            parentId: String,
+            parentExists: suspend () -> Boolean,
+        ): UpsertLocalOutcome.Skipped? =
+            missingParentSkip(
+                parentExists = parentExists(),
+                entityKind = "DefaultModel",
+                entityId = entity.modelType.name,
+                parentKind = parentKind,
+                parentId = parentId,
+            )
+
+        return entity.localConfigId?.let { id ->
+            check("LocalModelConfig", id.value) { ctx.daos.localModelConfigurationsDao.existsByIdIncludingDeleted(id) }
+        } ?: entity.apiConfigId?.let { id ->
+            check("ApiModelConfig", id.value) { ctx.daos.apiModelConfigurationsDao.existsByIdIncludingDeleted(id) }
+        } ?: entity.ttsProviderId?.let { id ->
+            check("TtsProvider", id.value) { ctx.daos.ttsProviderDao.existsByIdIncludingDeleted(id.value) }
+        } ?: entity.mediaProviderId?.let { id ->
+            check("MediaProvider", id.value) { ctx.daos.mediaProviderDao.existsByIdIncludingDeleted(id.value) }
+        } ?: entity.liveVoiceProviderId?.let { id ->
+            check("LiveVoiceProvider", id.value) { ctx.daos.liveVoiceProviderDao.existsByIdIncludingDeleted(id.value) }
+        }
     }
 
     override suspend fun deleteLocal(id: String) {

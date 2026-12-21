@@ -1,12 +1,6 @@
 package com.browntowndev.enclave.core.ui.component
 
 import android.graphics.Bitmap
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -63,34 +57,18 @@ fun VideoThumbnail(
             contentScale = ContentScale.Crop,
         )
     } else {
-        val transition = rememberInfiniteTransition(label = "video_shimmer")
-        val progress =
-            transition.animateFloat(
-                initialValue = 0f,
-                targetValue = 1f,
-                animationSpec =
-                    infiniteRepeatable(
-                        animation =
-                            tween(
-                                durationMillis = 1500,
-                                easing = LinearEasing,
-                            ),
-                        repeatMode = RepeatMode.Restart,
-                    ),
-                label = "video_shimmer_progress",
+        val shimmer =
+            rememberEnclaveShimmer(
+                baseColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+                highlightColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
+                label = "video_shimmer",
             )
-        val baseColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-        val highlightColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
 
         Box(
             modifier =
                 modifier
                     .background(Color.Black)
-                    .shimmerEffect(
-                        progressState = progress,
-                        baseColor = baseColor,
-                        highlightColor = highlightColor,
-                    ),
+                    .shimmerEffect(shimmer),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

@@ -442,6 +442,7 @@ internal fun testFirestoreSyncDaos(
     memoriesDao: MemoriesDao = FakeMemoriesDao(),
     webSearchSourceDao: WebSearchSourceDao = FakeWebSearchSourceDao(),
     ttsProviderDao: TtsProviderDao = FakeTtsProviderDao(),
+    liveVoiceProviderDao: LiveVoiceProviderDao = FakeLiveVoiceProviderDao(),
     mediaProviderDao: MediaProviderDao = FakeMediaProviderDao(),
     apiModelConfigurationsDao: ApiModelConfigurationsDao = FakeApiModelConfigurationsDao(),
     localModelsDao: LocalModelsDao = FakeLocalModelsDao(),
@@ -477,7 +478,7 @@ internal fun testFirestoreSyncDaos(
             ConfigSyncDaos(
                 memoriesDao = memoriesDao,
                 ttsProviderDao = ttsProviderDao,
-                liveVoiceProviderDao = FakeLiveVoiceProviderDao(),
+                liveVoiceProviderDao = liveVoiceProviderDao,
                 mediaProviderDao = mediaProviderDao,
                 apiModelConfigurationsDao = apiModelConfigurationsDao,
                 localModelsDao = localModelsDao,

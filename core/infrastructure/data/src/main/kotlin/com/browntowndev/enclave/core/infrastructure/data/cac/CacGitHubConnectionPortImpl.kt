@@ -91,11 +91,13 @@ class CacGitHubConnectionPortImpl
             val result = if (method == "POST") dashboardHttp.post(path) else dashboardHttp.get(path)
             return when (result) {
                 is CacDashboardCall.Body -> GitHubConnectionResult.Success(result.body)
-                is CacDashboardCall.Http -> when {
-                    result.code == HTTP_UNAUTHORIZED ->
-                        GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED)
-                    result.code == HTTP_NOT_FOUND && notFoundAsSuccess -> GitHubConnectionResult.Success("")
-                    else -> GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
+                is CacDashboardCall.Http -> {
+                    when {
+                        result.code == HTTP_UNAUTHORIZED ->
+                            GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED, result.errorType)
+                        result.code == HTTP_NOT_FOUND && notFoundAsSuccess -> GitHubConnectionResult.Success("")
+                        else -> GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, result.errorType)
+                    }
                 }
                 is CacDashboardCall.Failed -> GitHubConnectionResult.Failure(result.diagnostic)
             }

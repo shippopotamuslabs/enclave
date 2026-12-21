@@ -11,6 +11,9 @@ interface LocalModelsDao {
     @Query("SELECT * FROM local_models WHERE id = :id AND deleted = 0")
     suspend fun getById(id: LocalModelId): LocalModelEntity?
 
+    @Query("SELECT EXISTS(SELECT 1 FROM local_models WHERE id = :id)")
+    suspend fun existsByIdIncludingDeleted(id: LocalModelId): Boolean
+
     @Query("SELECT * FROM local_models WHERE sha256 = :sha256 AND deleted = 0")
     suspend fun getBySha256(sha256: String): LocalModelEntity?
 

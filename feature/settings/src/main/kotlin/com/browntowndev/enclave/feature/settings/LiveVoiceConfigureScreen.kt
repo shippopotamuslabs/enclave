@@ -13,51 +13,34 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAssetUi
-import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
-import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.byok.ApiKeyWithReuseSection
 import com.browntowndev.enclave.core.ui.component.byok.ModelSelectionBottomSheet
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDropdownField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveOutlinedTextFieldColors
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
-
-private const val DEFAULT_OPENAI_LIVE_VOICE_MODEL = "gpt-4o-realtime-preview"
-private const val DEFAULT_XAI_LIVE_VOICE_MODEL = "grok-voice-think-fast-1.0"
-private const val DEFAULT_GOOGLE_LIVE_VOICE_MODEL = "gemini-2.0-flash-live-001"
-
-private data class LiveVoiceVoiceOption(
-    val id: String,
-    val displayName: String,
-)
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigureScaffold
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("CyclomaticComplexMethod")
@@ -79,8 +62,6 @@ fun LiveVoiceConfigureScreen(
 ) {
     val draft = uiState.liveVoiceProviderEditor.assetDraft ?: LiveVoiceProviderAssetUi()
     val isKeySaved = uiState.liveVoiceProviderEditor.selectedReusableCredential != null || draft.id.isNotEmpty()
-    var providerDropdownExpanded by remember { mutableStateOf(false) }
-    var voiceDropdownExpanded by remember { mutableStateOf(false) }
     var showModelSelectionSheet by remember { mutableStateOf(false) }
 
     val isSaveEnabled =
@@ -88,7 +69,7 @@ fun LiveVoiceConfigureScreen(
             draft.voiceName.isNotBlank() &&
             (apiKey.isNotBlank() || isKeySaved)
 
-    ProviderConfigureScaffold(
+    EnclaveProviderConfigureScaffold(
         title = "Live Voice Provider",
         saveText = "Save Live Voice Provider",
         saveEnabled = isSaveEnabled,
@@ -96,39 +77,16 @@ fun LiveVoiceConfigureScreen(
         onSave = onSaveLiveVoiceProvider,
         snackbarHostState = snackbarHostState,
     ) {
-        ExposedDropdownMenuBox(
-            expanded = providerDropdownExpanded,
-            onExpandedChange = { providerDropdownExpanded = it },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            EnclaveOutlinedTextField(
-                value = draft.provider.displayName,
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("API Provider") },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerDropdownExpanded) },
-                modifier =
-                    Modifier
-                        .padding(top = 16.dp)
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                        .fillMaxWidth(),
-            )
-            ExposedDropdownMenu(
-                expanded = providerDropdownExpanded,
-                onDismissRequest = { providerDropdownExpanded = false },
-                modifier = Modifier.enclaveMenuSurface(),
-            ) {
-                ApiProvider.entries.filter { it.supportsRealtimeVoice }.forEach { provider ->
-                    DropdownMenuItem(
-                        text = { Text(provider.displayName) },
-                        onClick = {
-                            onLiveVoiceAssetFieldChange(draft.copy(provider = provider.toAssignmentUi(), voiceName = ""))
-                            providerDropdownExpanded = false
-                        },
-                    )
-                }
-            }
-        }
+        EnclaveDropdownField(
+            label = "API Provider",
+            selectedOption = draft.provider,
+            options = ApiProviderUi.entries.filter { it.supportsRealtimeVoice },
+            onOptionSelected = { provider ->
+                onLiveVoiceAssetFieldChange(draft.copy(provider = provider, voiceName = ""))
+            },
+            optionLabel = { it.displayName },
+            modifier = Modifier.padding(top = 16.dp),
+        )
 
         val reusableCredentials =
             reusableCredentialsForProvider(
@@ -174,7 +132,7 @@ fun LiveVoiceConfigureScreen(
                         .then(if (hasModels) Modifier.clickable { showModelSelectionSheet = true } else Modifier),
             ) {
                 EnclaveOutlinedTextField(
-                    value = draft.modelName ?: draft.provider.toDomain().defaultLiveVoiceModelId(),
+                    value = draft.modelName ?: draft.provider.liveVoiceDefaultModelId.orEmpty(),
                     onValueChange = { onLiveVoiceAssetFieldChange(draft.copy(modelName = it)) },
                     readOnly = hasModels,
                     enabled = !hasModels,
@@ -237,7 +195,7 @@ fun LiveVoiceConfigureScreen(
             }
         }
 
-        if (draft.provider.toDomain() == ApiProvider.OPENAI || draft.provider.toDomain() == ApiProvider.XAI) {
+        if (draft.provider.supportsLiveVoiceCustomBaseUrl) {
             EnclaveOutlinedTextField(
                 value = draft.baseUrl ?: "",
                 onValueChange = { onLiveVoiceAssetFieldChange(draft.copy(baseUrl = it)) },
@@ -246,39 +204,17 @@ fun LiveVoiceConfigureScreen(
             )
         }
 
-        val voices = liveVoiceVoicesForProvider(draft.provider.toDomain())
-        ExposedDropdownMenuBox(
-            expanded = voiceDropdownExpanded,
-            onExpandedChange = { voiceDropdownExpanded = it },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            EnclaveOutlinedTextField(
-                value = voices.find { it.id == draft.voiceName }?.displayName ?: "Select a voice",
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("Voice") },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = voiceDropdownExpanded) },
-                modifier =
-                    Modifier
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                        .fillMaxWidth(),
-            )
-            ExposedDropdownMenu(
-                expanded = voiceDropdownExpanded,
-                onDismissRequest = { voiceDropdownExpanded = false },
-                modifier = Modifier.enclaveMenuSurface(),
-            ) {
-                voices.forEach { voice ->
-                    DropdownMenuItem(
-                        text = { Text(voice.displayName) },
-                        onClick = {
-                            onLiveVoiceAssetFieldChange(draft.copy(voiceName = voice.id))
-                            voiceDropdownExpanded = false
-                        },
-                    )
-                }
-            }
-        }
+        val voices = draft.provider.liveVoiceVoices
+        EnclaveDropdownField(
+            label = "Voice",
+            selectedOption = voices.find { it.id == draft.voiceName },
+            placeholder = "Select a voice",
+            options = voices,
+            onOptionSelected = { voice ->
+                onLiveVoiceAssetFieldChange(draft.copy(voiceName = voice.id))
+            },
+            optionLabel = { it.displayName },
+        )
 
         EnclaveToggleRow(
             title = "Use as Default",
@@ -310,46 +246,6 @@ fun LiveVoiceConfigureScreen(
     }
 }
 
-private fun ApiProvider.defaultLiveVoiceModelId(): String =
-    when (this) {
-        ApiProvider.OPENAI -> DEFAULT_OPENAI_LIVE_VOICE_MODEL
-        ApiProvider.XAI -> DEFAULT_XAI_LIVE_VOICE_MODEL
-        ApiProvider.GOOGLE -> DEFAULT_GOOGLE_LIVE_VOICE_MODEL
-        else -> ""
-    }
-
-private fun liveVoiceVoicesForProvider(provider: ApiProvider): List<LiveVoiceVoiceOption> =
-    when (provider) {
-        ApiProvider.OPENAI ->
-            listOf(
-                LiveVoiceVoiceOption("alloy", "Alloy"),
-                LiveVoiceVoiceOption("ash", "Ash"),
-                LiveVoiceVoiceOption("ballad", "Ballad"),
-                LiveVoiceVoiceOption("coral", "Coral"),
-                LiveVoiceVoiceOption("echo", "Echo"),
-                LiveVoiceVoiceOption("sage", "Sage"),
-                LiveVoiceVoiceOption("shimmer", "Shimmer"),
-                LiveVoiceVoiceOption("verse", "Verse"),
-            )
-        ApiProvider.XAI ->
-            listOf(
-                LiveVoiceVoiceOption("eve", "Eve"),
-                LiveVoiceVoiceOption("ara", "Ara"),
-                LiveVoiceVoiceOption("rex", "Rex"),
-                LiveVoiceVoiceOption("sal", "Sal"),
-                LiveVoiceVoiceOption("leo", "Leo"),
-            )
-        ApiProvider.GOOGLE ->
-            listOf(
-                LiveVoiceVoiceOption("Puck", "Puck"),
-                LiveVoiceVoiceOption("Charon", "Charon"),
-                LiveVoiceVoiceOption("Kore", "Kore"),
-                LiveVoiceVoiceOption("Fenrir", "Fenrir"),
-                LiveVoiceVoiceOption("Aoede", "Aoede"),
-            )
-        else -> emptyList()
-    }
-
 @Preview(showBackground = true, name = "Live Voice Configure Screen")
 @Composable
 fun LiveVoiceConfigureScreenPreview() {
@@ -364,7 +260,7 @@ fun LiveVoiceConfigureScreenPreview() {
                                     displayName = "My OpenAI Live Voice",
                                     provider = com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.OPENAI,
                                     voiceName = "alloy",
-                                    modelName = DEFAULT_OPENAI_LIVE_VOICE_MODEL,
+                                    modelName = ApiProviderUi.OPENAI.liveVoiceDefaultModelId,
                                 ),
                         ),
                 ),
