@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.feature.chat.components
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -37,12 +37,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -287,7 +289,7 @@ private fun LiveVoiceOrb(
     pulseLevel: Float,
     modifier: Modifier = Modifier,
 ) {
-    val connectingPulse =
+    val connectingPulseState =
         if (isConnecting) {
             val infiniteTransition = rememberInfiniteTransition(label = "liveVoiceConnectingPulse")
             infiniteTransition.animateFloat(
@@ -299,21 +301,40 @@ private fun LiveVoiceOrb(
                         repeatMode = RepeatMode.Reverse,
                     ),
                 label = "liveVoiceConnectingPulseValue",
-            ).value
+            )
         } else {
             null
         }
-    val targetPulse =
-        when {
-            connectingPulse != null -> connectingPulse
-            isSpeaking -> pulseLevel.coerceIn(SILENCE_ORB_PULSE, 1f)
-            else -> pulseLevel.coerceIn(MIN_LISTENING_ORB_PULSE, 1f)
+    val latestPulseLevel = rememberUpdatedState(pulseLevel)
+    val latestIsSpeaking = rememberUpdatedState(isSpeaking)
+    // Initial value mirrors the first target, as animateFloatAsState snapped to it.
+    val pulseAnimatable =
+        remember {
+            Animatable(
+                when {
+                    isConnecting -> 0.25f
+                    isSpeaking -> pulseLevel.coerceIn(SILENCE_ORB_PULSE, 1f)
+                    else -> pulseLevel.coerceIn(MIN_LISTENING_ORB_PULSE, 1f)
+                },
+            )
         }
-    val pulse by animateFloatAsState(
-        targetValue = targetPulse,
-        animationSpec = tween(durationMillis = if (isSpeaking) ORB_SPEAKING_ANIMATION_MS else ORB_PULSE_ANIMATION_MS),
-        label = "liveVoiceOrbPulse",
-    )
+    LaunchedEffect(connectingPulseState) {
+        snapshotFlow {
+            val connectingPulse = connectingPulseState?.value
+            when {
+                connectingPulse != null -> connectingPulse
+                latestIsSpeaking.value -> latestPulseLevel.value.coerceIn(SILENCE_ORB_PULSE, 1f)
+                else -> latestPulseLevel.value.coerceIn(MIN_LISTENING_ORB_PULSE, 1f)
+            }
+        }.collect { targetPulse ->
+            val durationMillis =
+                if (latestIsSpeaking.value) ORB_SPEAKING_ANIMATION_MS else ORB_PULSE_ANIMATION_MS
+            pulseAnimatable.animateTo(
+                targetValue = targetPulse,
+                animationSpec = tween(durationMillis = durationMillis),
+            )
+        }
+    }
     val orbColor =
         when {
             isSpeaking -> EnclaveThemeAccessor.colors.textMuted
@@ -336,8 +357,14 @@ private fun LiveVoiceOrb(
         Box(
             modifier =
                 Modifier
-                    .size((ORB_INNER_MIN_DP + pulse * ORB_INNER_RANGE_DP).dp)
-                    .clip(CircleShape)
+                    .size(ORB_INNER_MAX_DP.dp)
+                    .graphicsLayer {
+                        val pulseScale =
+                            (ORB_INNER_MIN_DP + pulseAnimatable.value * ORB_INNER_RANGE_DP) /
+                                ORB_INNER_MAX_DP.toFloat()
+                        scaleX = pulseScale
+                        scaleY = pulseScale
+                    }.clip(CircleShape)
                     .background(orbColor.copy(alpha = ORB_INNER_ALPHA)),
         )
     }
@@ -358,7 +385,7 @@ private fun LiveVoiceWaveform(
             EnclaveThemeAccessor.colors.accent
         }
     val silenceColor = EnclaveThemeAccessor.colors.surfaceSunken
-    val connectingPulse =
+    val idlePulseState =
         if (!isActive) {
             val infiniteTransition = rememberInfiniteTransition(label = "liveVoiceIdleWavePulse")
             infiniteTransition.animateFloat(
@@ -370,12 +397,13 @@ private fun LiveVoiceWaveform(
                         repeatMode = RepeatMode.Reverse,
                     ),
                 label = "liveVoiceIdleWavePulseValue",
-            ).value
+            )
         } else {
             null
         }
 
     Canvas(modifier = modifier.fillMaxSize()) {
+        val connectingPulse = idlePulseState?.value
         val barWidth = 4.dp.toPx()
         val spacing = 3.dp.toPx()
         val maxBars = (size.width / (barWidth + spacing)).toInt().coerceAtLeast(1)
@@ -566,6 +594,7 @@ private const val ORB_SPEAKING_ANIMATION_MS = 45
 private const val ORB_OUTER_SIZE_DP = 120
 private const val ORB_INNER_MIN_DP = 40
 private const val ORB_INNER_RANGE_DP = 48
+private const val ORB_INNER_MAX_DP = ORB_INNER_MIN_DP + ORB_INNER_RANGE_DP
 private const val ORB_RING_ALPHA = 0.22f
 private const val ORB_INNER_ALPHA = 0.9f
 private const val SILENCE_ORB_PULSE = 0.04f
