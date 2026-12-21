@@ -46,4 +46,45 @@ class MessageListScrollPolicyHeightTest {
     fun scUi01_topContentPaddingIs12Dp() {
         assertEquals(12.dp, MessageListTopContentPadding)
     }
+
+    @Test
+    @DisplayName("ENC-1096 — spacer element carries spacer height plus item spacing")
+    fun enc1096_spacerElementIncludesItemSpacing() {
+        // target 1000, active turn 400, spacing 12: spacer = 1000 - 400 - 12 = 588,
+        // element = 588 + 12 = 600, so turn + element reaches the target exactly.
+        val result =
+            messageListBottomSpacerElementHeightPx(
+                targetMinHeightPx = 1000f,
+                activeTurnContentHeightPx = 400,
+                itemSpacingPx = 12f,
+            )
+
+        assertEquals(600, result)
+    }
+
+    @Test
+    @DisplayName("ENC-1096 — spacer element collapses to zero when the turn meets the target")
+    fun enc1096_spacerElementCollapsesWhenTurnIsTall() {
+        val result =
+            messageListBottomSpacerElementHeightPx(
+                targetMinHeightPx = 1000f,
+                activeTurnContentHeightPx = 1200,
+                itemSpacingPx = 12f,
+            )
+
+        assertEquals(0, result)
+    }
+
+    @Test
+    @DisplayName("ENC-1096 — spacer element is zero when the target is not positive")
+    fun enc1096_spacerElementZeroForNonPositiveTarget() {
+        val result =
+            messageListBottomSpacerElementHeightPx(
+                targetMinHeightPx = 0f,
+                activeTurnContentHeightPx = 0,
+                itemSpacingPx = 12f,
+            )
+
+        assertEquals(0, result)
+    }
 }
