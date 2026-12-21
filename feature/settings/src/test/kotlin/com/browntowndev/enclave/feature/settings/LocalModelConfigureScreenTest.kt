@@ -3,26 +3,26 @@ package com.browntowndev.enclave.feature.settings
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Rule
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class LocalModelConfigureScreenTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     @Test
     fun saveButton_isVisible_forEditablePreset() {
@@ -38,7 +38,7 @@ class LocalModelConfigureScreenTest {
                     ),
             )
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 LocalModelConfigureScreen(
                     uiState = uiState,
@@ -51,7 +51,7 @@ class LocalModelConfigureScreenTest {
         }
 
         // Using a test tag that will be added in implementation
-        composeTestRule.onNodeWithTag("SaveButton").assertIsDisplayed()
+        composeExtension.onNodeWithTag("SaveButton").assertIsDisplayed()
     }
 
     @Test
@@ -68,7 +68,7 @@ class LocalModelConfigureScreenTest {
                     ),
             )
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 LocalModelConfigureScreen(
                     uiState = uiState,
@@ -80,7 +80,7 @@ class LocalModelConfigureScreenTest {
             }
         }
 
-        composeTestRule.onNodeWithTag("SaveButton").assertDoesNotExist()
+        composeExtension.onNodeWithTag("SaveButton").assertDoesNotExist()
     }
 
     @Test
@@ -98,7 +98,7 @@ class LocalModelConfigureScreenTest {
                     ),
             )
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 LocalModelConfigureScreen(
                     uiState = uiState,
@@ -110,7 +110,7 @@ class LocalModelConfigureScreenTest {
             }
         }
 
-        composeTestRule.onNodeWithTag("SaveButton").assertIsEnabled()
+        composeExtension.onNodeWithTag("SaveButton").assertIsEnabled()
     }
 
     @Test
@@ -128,7 +128,7 @@ class LocalModelConfigureScreenTest {
                     ),
             )
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 LocalModelConfigureScreen(
                     uiState = uiState,
@@ -140,7 +140,7 @@ class LocalModelConfigureScreenTest {
             }
         }
 
-        composeTestRule.onNodeWithTag("SaveButton").assertIsNotEnabled()
+        composeExtension.onNodeWithTag("SaveButton").assertIsNotEnabled()
     }
 
     @Test
@@ -158,7 +158,7 @@ class LocalModelConfigureScreenTest {
                     ),
             )
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 LocalModelConfigureScreen(
                     uiState = uiState,
@@ -170,7 +170,7 @@ class LocalModelConfigureScreenTest {
             }
         }
 
-        composeTestRule.onNodeWithTag("SaveButton").assertIsNotEnabled()
+        composeExtension.onNodeWithTag("SaveButton").assertIsNotEnabled()
     }
 
     @Test
@@ -187,7 +187,7 @@ class LocalModelConfigureScreenTest {
                     ),
             )
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 LocalModelConfigureScreen(
                     uiState = uiState,
@@ -199,7 +199,7 @@ class LocalModelConfigureScreenTest {
             }
         }
 
-        composeTestRule.onNodeWithTag("DisplayNameField").assertIsNotEnabled()
+        composeExtension.onNodeWithTag("DisplayNameField").assertIsNotEnabled()
     }
 
     @Test
@@ -216,7 +216,7 @@ class LocalModelConfigureScreenTest {
                     ),
             )
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 LocalModelConfigureScreen(
                     uiState = uiState,
@@ -228,7 +228,7 @@ class LocalModelConfigureScreenTest {
             }
         }
 
-        composeTestRule.onNodeWithTag("ThinkingSwitch").assertIsNotEnabled()
+        composeExtension.onNodeWithTag("ThinkingSwitch").assertIsNotEnabled()
     }
 
     @Test
@@ -246,7 +246,7 @@ class LocalModelConfigureScreenTest {
                     ),
             )
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 LocalModelConfigureScreen(
                     uiState = uiState,
@@ -258,10 +258,10 @@ class LocalModelConfigureScreenTest {
             }
         }
 
-        composeTestRule.onNodeWithTag("DisplayNameField").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Creative", useUnmergedTree = true).assertExists()
-        composeTestRule.onNodeWithTag("ContextWindowField", useUnmergedTree = true).assertExists()
-        composeTestRule.onNodeWithText("8192", useUnmergedTree = true).assertExists()
+        composeExtension.onNodeWithTag("DisplayNameField").assertIsDisplayed()
+        composeExtension.onNodeWithText("Creative", useUnmergedTree = true).assertExists()
+        composeExtension.onNodeWithTag("ContextWindowField", useUnmergedTree = true).assertExists()
+        composeExtension.onNodeWithText("8192", useUnmergedTree = true).assertExists()
     }
 
     @Test
@@ -279,7 +279,7 @@ class LocalModelConfigureScreenTest {
                     ),
             )
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 LocalModelConfigureScreen(
                     uiState = uiState,
@@ -291,8 +291,8 @@ class LocalModelConfigureScreenTest {
             }
         }
 
-        composeTestRule.onNodeWithTag("ReasoningBudgetField").assertExists()
-        composeTestRule.onNodeWithText("1024", useUnmergedTree = true).assertExists()
+        composeExtension.onNodeWithTag("ReasoningBudgetField").assertExists()
+        composeExtension.onNodeWithText("1024", useUnmergedTree = true).assertExists()
     }
 
     @Test
@@ -309,7 +309,7 @@ class LocalModelConfigureScreenTest {
                     ),
             )
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 LocalModelConfigureScreen(
                     uiState = uiState,
@@ -321,7 +321,7 @@ class LocalModelConfigureScreenTest {
             }
         }
 
-        composeTestRule.onNodeWithTag("ReasoningBudgetField").assertDoesNotExist()
+        composeExtension.onNodeWithTag("ReasoningBudgetField").assertDoesNotExist()
     }
 
     @Test
@@ -341,7 +341,7 @@ class LocalModelConfigureScreenTest {
                     ),
             )
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 LocalModelConfigureScreen(
                     uiState = uiState,
@@ -353,7 +353,7 @@ class LocalModelConfigureScreenTest {
             }
         }
 
-        composeTestRule.onNodeWithTag("ThinkingRow").performScrollTo().performClick()
+        composeExtension.onNodeWithTag("ThinkingRow").performScrollTo().performClick()
         assertNotNull(updatedConfig)
         assertEquals(true, updatedConfig?.thinkingEnabled)
         assertEquals("2000", updatedConfig?.reasoningBudget)

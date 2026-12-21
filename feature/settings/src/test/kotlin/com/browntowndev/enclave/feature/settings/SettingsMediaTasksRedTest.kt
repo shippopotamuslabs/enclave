@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.settings
 
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import com.browntowndev.enclave.application.port.auth.AuthState
@@ -14,6 +13,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
@@ -32,20 +32,20 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
 @OptIn(ExperimentalCoroutinesApi::class)
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class SettingsMediaTasksRedTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     @Test
     fun `SETTINGS-01 model configuration offers four Studio and Media slots`() {
@@ -59,10 +59,10 @@ class SettingsMediaTasksRedTest {
                 ),
         )
 
-        composeTestRule.onNodeWithText("Image Generation").assertExists()
-        composeTestRule.onNodeWithText("Image Edit").assertExists()
-        composeTestRule.onNodeWithText("Video Generation").assertExists()
-        composeTestRule.onNodeWithText("Image to Video").assertExists()
+        composeExtension.onNodeWithText("Image Generation").assertExists()
+        composeExtension.onNodeWithText("Image Edit").assertExists()
+        composeExtension.onNodeWithText("Video Generation").assertExists()
+        composeExtension.onNodeWithText("Image to Video").assertExists()
     }
 
     @Test
@@ -78,9 +78,9 @@ class SettingsMediaTasksRedTest {
                 ),
         )
 
-        composeTestRule.onNodeWithText("Fal Text Image").assertDoesNotExist()
-        composeTestRule.onNodeWithText("Fal Edit").assertExists()
-        composeTestRule.onNodeWithText("Fal Both").assertExists()
+        composeExtension.onNodeWithText("Fal Text Image").assertDoesNotExist()
+        composeExtension.onNodeWithText("Fal Edit").assertExists()
+        composeExtension.onNodeWithText("Fal Both").assertExists()
     }
 
     @Test
@@ -95,8 +95,8 @@ class SettingsMediaTasksRedTest {
                 ),
         )
 
-        composeTestRule.onNodeWithText("Fal Text Video").assertDoesNotExist()
-        composeTestRule.onNodeWithText("Fal Image Video").assertExists()
+        composeExtension.onNodeWithText("Fal Text Video").assertDoesNotExist()
+        composeExtension.onNodeWithText("Fal Image Video").assertExists()
     }
 
     @Test
@@ -263,7 +263,7 @@ class SettingsMediaTasksRedTest {
         )
 
         assertTrue(
-            composeTestRule
+            composeExtension
                 .onAllNodesWithText(ModelPackTestFixtures.SDXL_PACK_DISPLAY)
                 .fetchSemanticsNodes()
                 .isNotEmpty(),
@@ -472,9 +472,9 @@ class SettingsMediaTasksRedTest {
                 ),
         )
 
-        composeTestRule.onNodeWithText("Fal Text Image").assertDoesNotExist()
-        composeTestRule.onNodeWithText("Fal Edit").assertExists()
-        assertEquals(1, composeTestRule.onAllNodesWithText("Fal Edit").fetchSemanticsNodes().size)
+        composeExtension.onNodeWithText("Fal Text Image").assertDoesNotExist()
+        composeExtension.onNodeWithText("Fal Edit").assertExists()
+        assertEquals(1, composeExtension.onAllNodesWithText("Fal Edit").fetchSemanticsNodes().size)
     }
 
     private fun composeModelConfiguration(
@@ -484,7 +484,7 @@ class SettingsMediaTasksRedTest {
         localModels: List<LocalModelAssetUi> = emptyList(),
         modelPacks: List<ModelPackUi> = emptyList(),
     ) {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 ModelConfigurationScreen(
                     uiState =

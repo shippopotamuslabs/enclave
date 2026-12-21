@@ -41,8 +41,11 @@ import org.jetbrains.kotlin.psi.KtImportDirective
  * The Compose-rule tests in `:feature:studio` migrated to the bridged
  * JUnit 5 Compose extension in a later ENC-903 slice.
  * Five `:feature:settings` Compose tests migrated to the shared
- * `ComposeRuleExtension` bridge in a later ENC-903 slice; the remaining
- * settings Compose-rule files stay allowlisted.
+ * `ComposeRuleExtension` bridge in a later ENC-903 slice; three more
+ * (`LocalModelConfigureScreenTest`, `SettingsMediaTasksRedTest`,
+ * `SettingsScreenTest`) migrated in the following slice. The remaining
+ * settings Compose-rule file (`UnlockVaultScreenTest`, v2 rule) stays
+ * allowlisted.
  * Four `:feature:chat` Compose tests migrated to the bridged
  * JUnit 5 Compose extension in a later ENC-903 slice.
  * Five `:core:presentation:ui` Compose tests migrated to the shared
@@ -165,9 +168,6 @@ class ForbiddenJUnit4InTests(config: Config) : Rule(config) {
                 "/feature/chat/src/test/kotlin/com/browntowndev/enclave/feature/chat/components/StreamingResponseHapticEffectTest.kt",
                 "/feature/chat/src/test/kotlin/com/browntowndev/enclave/feature/chat/components/assistantresponse/AssistantResponseActionRowTelemetryTest.kt",
                 "/feature/chat/src/test/kotlin/com/browntowndev/enclave/feature/chat/components/messagebubble/PlainTextClipDataTest.kt",
-                "/feature/settings/src/test/kotlin/com/browntowndev/enclave/feature/settings/LocalModelConfigureScreenTest.kt",
-                "/feature/settings/src/test/kotlin/com/browntowndev/enclave/feature/settings/SettingsMediaTasksRedTest.kt",
-                "/feature/settings/src/test/kotlin/com/browntowndev/enclave/feature/settings/SettingsScreenTest.kt",
                 "/feature/settings/src/test/kotlin/com/browntowndev/enclave/feature/settings/UnlockVaultScreenTest.kt",
             )
     }
