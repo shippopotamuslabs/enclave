@@ -42,6 +42,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveOutlinedTextFieldColors
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigureScaffold
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 
 private const val DEFAULT_OPENAI_LIVE_VOICE_MODEL = "gpt-4o-realtime-preview"
@@ -80,7 +81,7 @@ fun LiveVoiceConfigureScreen(
             draft.voiceName.isNotBlank() &&
             (apiKey.isNotBlank() || isKeySaved)
 
-    ProviderConfigureScaffold(
+    EnclaveProviderConfigureScaffold(
         title = "Live Voice Provider",
         saveText = "Save Live Voice Provider",
         saveEnabled = isSaveEnabled,

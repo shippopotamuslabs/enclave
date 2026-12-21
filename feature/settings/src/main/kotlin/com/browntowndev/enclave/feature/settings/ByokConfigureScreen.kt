@@ -18,6 +18,7 @@ import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterProvidersBottomSheet
 import com.browntowndev.enclave.core.ui.component.byok.PresetConfigurationForm
 import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigureScaffold
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.flow.collect
@@ -250,7 +251,7 @@ fun ByokConfigureScreen(
                 )
         }
 
-    ProviderConfigureScaffold(
+    EnclaveProviderConfigureScaffold(
         title = title,
         saveText =
             when {

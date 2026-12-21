@@ -54,6 +54,7 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.TtsVoices
 import com.browntowndev.enclave.core.ui.component.byok.TtsConfigurationForm
 import com.browntowndev.enclave.core.ui.component.byok.isTtsProviderSaveEnabled
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigureScaffold
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("CyclomaticComplexMethod")
@@ -83,7 +84,7 @@ fun TtsConfigureScreen(
             apiKeyPresent = apiKey.isNotBlank() || isKeySaved,
         )
 
-    ProviderConfigureScaffold(
+    EnclaveProviderConfigureScaffold(
         title = "TTS Provider",
         saveText = "Save TTS Provider",
         saveEnabled = isSaveEnabled,
