@@ -1,9 +1,9 @@
 package com.browntowndev.enclave.feature.chat.components
 
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -11,23 +11,23 @@ import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ContentUi
 import com.browntowndev.enclave.feature.chat.MessageRole
 import com.browntowndev.enclave.feature.chat.components.messagebubble.MessageBubble
-import org.junit.Rule
-import org.junit.Test
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
 import org.robolectric.annotation.Config
+import org.robolectric.junit.jupiter.RobolectricExtension
 
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Config(instrumentedPackages = ["androidx.loader.content"])
 @Tag("slow")
 class MessageBubbleTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     @Test
     fun `short plain message does not show expand chevron`() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 MessageBubble(
                     message =
@@ -42,13 +42,13 @@ class MessageBubbleTest {
             }
         }
 
-        composeTestRule.onNodeWithContentDescription("Expand message").assertDoesNotExist()
+        composeExtension.onNodeWithContentDescription("Expand message").assertDoesNotExist()
     }
 
     @Test
     fun `long plain message expand control toggles`() {
         val longBody = (1..15).joinToString("\n") { "Line $it ".repeat(12) }
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 MessageBubble(
                     message =
@@ -63,17 +63,17 @@ class MessageBubbleTest {
             }
         }
 
-        composeTestRule.onNodeWithContentDescription("Expand message").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Expand message").performClick()
-        composeTestRule.onNodeWithContentDescription("Collapse message").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Expand message").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Expand message").performClick()
+        composeExtension.onNodeWithContentDescription("Collapse message").assertIsDisplayed()
 
-        composeTestRule.onNodeWithContentDescription("Collapse message").performClick()
-        composeTestRule.onNodeWithContentDescription("Expand message").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Collapse message").performClick()
+        composeExtension.onNodeWithContentDescription("Expand message").assertIsDisplayed()
     }
 
     @Test
     fun `code fence message shows copy code control`() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 MessageBubble(
                     message =
@@ -96,7 +96,7 @@ class MessageBubbleTest {
             }
         }
 
-        composeTestRule.onNodeWithContentDescription("Copy code").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Expand message").assertDoesNotExist()
+        composeExtension.onNodeWithContentDescription("Copy code").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Expand message").assertDoesNotExist()
     }
 }
