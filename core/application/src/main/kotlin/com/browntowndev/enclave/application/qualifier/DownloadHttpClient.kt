@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.domain.qualifier
+package com.browntowndev.enclave.application.qualifier
 
 import javax.inject.Qualifier
 

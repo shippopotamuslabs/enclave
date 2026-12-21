@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.domain.model.inference
+package com.browntowndev.enclave.application.qualifier
 
 import javax.inject.Qualifier
 

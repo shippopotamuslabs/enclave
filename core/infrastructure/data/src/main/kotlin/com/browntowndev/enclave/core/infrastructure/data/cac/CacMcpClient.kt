@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.cac
 
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
-import com.browntowndev.enclave.domain.qualifier.CacHttpClient
+import com.browntowndev.enclave.application.qualifier.CacHttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

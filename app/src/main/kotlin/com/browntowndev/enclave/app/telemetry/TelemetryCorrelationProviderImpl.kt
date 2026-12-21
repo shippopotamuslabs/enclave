@@ -10,7 +10,7 @@ import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationC
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.AutomaticErrorTrackingGateImpl
 import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
-import com.browntowndev.enclave.domain.qualifier.ApplicationScope
+import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow

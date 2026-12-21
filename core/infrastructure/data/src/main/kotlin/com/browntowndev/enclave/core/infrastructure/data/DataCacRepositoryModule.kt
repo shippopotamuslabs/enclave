@@ -24,7 +24,7 @@ import com.browntowndev.enclave.core.infrastructure.data.cac.FirebaseCacGatewayU
 import com.browntowndev.enclave.core.infrastructure.data.cac.WorkManagerCacIdleSessionScheduler
 import com.browntowndev.enclave.core.infrastructure.data.cac.WorkManagerCacPendingStopScheduler
 import com.browntowndev.enclave.core.infrastructure.data.security.CacCredentialPortImpl
-import com.browntowndev.enclave.domain.qualifier.CacHttpClient
+import com.browntowndev.enclave.application.qualifier.CacHttpClient
 import dagger.Binds
 import dagger.Module
 import dagger.Provides

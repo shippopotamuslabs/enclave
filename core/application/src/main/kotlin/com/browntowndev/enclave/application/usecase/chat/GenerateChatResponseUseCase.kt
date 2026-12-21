@@ -19,7 +19,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.qualifier.DefaultDispatcher
+import com.browntowndev.enclave.application.qualifier.DefaultDispatcher
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryClientBuild
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryCostSource
