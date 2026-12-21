@@ -15,7 +15,7 @@
 # Prerequisites:
 #   - Android SDK + NDK (see local.properties sdk.dir)
 #   - Rust toolchain (cargo)
-#   - JDK 17
+#   - JDK 21 (build/compile toolchain; test JVM launcher stays on JDK 25 per ENC-617)
 #   - Release signing: .keystore/enclave_keystore.jks and RELEASE_* keys in local.properties
 #   - Optional: qnn.sdk.dir or QNN_SDK_ROOT for local-image-gen QNN runtime libs
 #

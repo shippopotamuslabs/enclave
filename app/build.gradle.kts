@@ -35,10 +35,6 @@ val localProperties =
         }
     }
 
-kotlin {
-    jvmToolchain(17)
-}
-
 ksp {
     // Empty as room is in :core:infrastructure:data
 }
@@ -128,10 +124,6 @@ android {
         }
         // Unit-test coverage is owned by the root build (ENC-402): off unless
         // -Pcoverage is set or a jacoco report task is requested.
-    }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures {
         compose = true
