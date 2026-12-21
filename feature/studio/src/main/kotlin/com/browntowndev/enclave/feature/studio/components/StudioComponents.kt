@@ -8,9 +8,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
@@ -234,13 +234,15 @@ fun AspectRatioSelector(
     onSelected: (StudioAspectRatioUi) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LazyRow(
-        modifier = modifier,
+    Row(
+        modifier =
+            modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        items(options, key = { ratio -> ratio }) { ratio ->
+        options.forEach { ratio ->
             val isSelected = selected == ratio
             val ratioValue =
                 when (ratio) {
