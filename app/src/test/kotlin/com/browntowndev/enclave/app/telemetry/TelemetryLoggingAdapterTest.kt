@@ -89,6 +89,18 @@ class TelemetryLoggingAdapterTest {
     }
 
     @Test
+    fun `recordExceptionalFailure forwards correlationId to ExceptionalFailurePort`() {
+        val delegate = FakeLoggingPort()
+        val exceptionalFailurePort = FakeExceptionalFailurePort()
+        val adapter = TelemetryLoggingAdapter(localLoggingPort = delegate, exceptionalFailurePort = exceptionalFailurePort)
+        val error = IllegalStateException("boom")
+        adapter.recordExceptionalFailure("BoundaryTag", "unhandled", error, correlationId = "6DUC-X6FG")
+
+        val recorded = exceptionalFailurePort.recordedFailures.single()
+        assertEquals("6DUC-X6FG", recorded.correlationId)
+    }
+
+    @Test
     fun `cross-adapter gate off neither Crashlytics nor telemetry events receive the failure`() {
         val gate = FakeAutomaticErrorTrackingGate(enabled = false)
         val telemetryPort = FakeTelemetryEventPort()

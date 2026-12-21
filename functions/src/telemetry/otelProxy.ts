@@ -174,6 +174,18 @@ export function buildOtlpAuthHeader(apiKey: string): string {
     return `Basic ${trimmed}`;
 }
 
+const GATE_REJECTION_RESPONSES: Record<
+    import('../security/httpProxyGuard').HttpProxyGateRejectionCode,
+    { status: number; message: string }
+> = {
+    unauthenticated: { status: 401, message: 'User must be logged in to upload telemetry.' },
+    'permission-denied': { status: 403, message: 'Enclave subscription required.' },
+    'resource-exhausted': {
+        status: 429,
+        message: 'Telemetry upload rate limit exceeded. Please try again later.',
+    },
+};
+
 function errorResponse(status: number, message: string): OtlpProxyResponse {
     return { status, contentType: 'application/json', body: Buffer.from(JSON.stringify({ error: message })) };
 }
@@ -216,13 +228,21 @@ export async function handleOtlpProxyRequest(
         nowMs: () => deps.nowMs,
     });
     if (!gate.ok) {
-        if (gate.code === 'unauthenticated') {
-            return errorResponse(401, 'User must be logged in to upload telemetry.');
-        }
-        if (gate.code === 'permission-denied') {
-            return errorResponse(403, 'Enclave subscription required.');
-        }
-        return errorResponse(429, 'Telemetry upload rate limit exceeded. Please try again later.');
+        const { status, message } = GATE_REJECTION_RESPONSES[gate.code];
+        // Token-free diagnostic: never log Authorization header or token material.
+        console.warn(
+            JSON.stringify({
+                event: 'otel_proxy_gate_rejected',
+                signal,
+                status,
+                gateCode: gate.code,
+                reason: gate.code === 'unauthenticated' ? gate.reason : gate.code,
+                ...(gate.code === 'unauthenticated' && gate.authErrorCode
+                    ? { authErrorCode: gate.authErrorCode }
+                    : {}),
+            }),
+        );
+        return errorResponse(status, message);
     }
 
     let upstreamUrl: string;

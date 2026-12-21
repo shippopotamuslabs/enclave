@@ -220,7 +220,7 @@ class OtelTelemetryEmitter(
                 }
                 outcome.isTerminal?.let { put(AttributeKey.booleanKey("is.terminal"), it) }
                 outcome.correlationId?.let {
-                    put(AttributeKey.stringKey("correlation.id"), scrub(it))
+                    put(AttributeKey.stringKey(TelemetryCorrelationAttributes.CORRELATION_ID), scrub(it))
                 }
             }
         emitLog(entity, outcome.severity, logger, attributes.build())

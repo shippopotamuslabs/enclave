@@ -39,18 +39,21 @@ class FirebaseIdTokenCache(
     fun authorizationHeader(): String? = cached?.let { "Bearer $it" }
 
     suspend fun refresh() {
-        cached =
-            try {
-                idTokenProvider.idToken()
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                loggingPort.warning(
-                    TAG,
-                    "Failed to refresh Firebase ID token: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
-                )
-                cached
+        try {
+            val token = idTokenProvider.idToken()
+            if (token != null) {
+                cached = token
+            } else {
+                loggingPort.warning(TAG, "Firebase ID token refresh returned null (keeping existing cached token)")
             }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            loggingPort.warning(
+                TAG,
+                "Failed to refresh Firebase ID token: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
+            )
+        }
     }
 
     fun start(firebaseAuth: FirebaseAuth) {
@@ -58,13 +61,18 @@ class FirebaseIdTokenCache(
             return
         }
         listenerRegistered = true
-        firebaseAuth.addAuthStateListener { auth ->
-            if (auth.currentUser == null) {
-                cached = null
-            } else {
-                scope.launch { refresh() }
-            }
-        }
+        // IdTokenListener fires on sign-in, sign-out, and silent hourly ID token
+        // rotations; AuthStateListener alone misses rotations, leaving stale JWTs.
+        firebaseAuth.addIdTokenListener(
+            FirebaseAuth.IdTokenListener { auth ->
+                if (auth.currentUser == null) {
+                    cached = null
+                    loggingPort.warning(TAG, "Firebase auth cleared cached ID token (signed out)")
+                } else {
+                    scope.launch { refresh() }
+                }
+            },
+        )
         if (firebaseAuth.currentUser != null) {
             scope.launch { refresh() }
         }

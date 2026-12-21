@@ -8,6 +8,7 @@ class FakeLoggingPort : LoggingPort {
         val tag: String,
         val message: String,
         val throwable: Throwable?,
+        val correlationId: String? = null,
     )
 
     data class WarningCall(
@@ -48,8 +49,13 @@ class FakeLoggingPort : LoggingPort {
         errorCalls += ErrorCall(tag, message, throwable)
     }
 
-    override fun recordExceptionalFailure(tag: String, message: String, throwable: Throwable) {
-        exceptionalCalls += ErrorCall(tag, message, throwable)
+    override fun recordExceptionalFailure(
+        tag: String,
+        message: String,
+        throwable: Throwable,
+        correlationId: String?,
+    ) {
+        exceptionalCalls += ErrorCall(tag, message, throwable, correlationId)
         error(tag, message, throwable)
     }
 }

@@ -17,9 +17,20 @@ interface LoggingPort : LocalLoggingPort {
      * Production adapters route exceptional failures to the crash sink
      * (Crashlytics) from here; OTLP receives no exception record (ENC-672).
      */
+    /**
+     * Records an exceptional failure with an optional support [correlationId]
+     * (`XXXX-XXXX` Ref code) so the crash sink can be queried by toast Ref.
+     */
     fun recordExceptionalFailure(
         tag: String,
         message: String,
         throwable: Throwable,
+        correlationId: String?,
     )
+
+    fun recordExceptionalFailure(
+        tag: String,
+        message: String,
+        throwable: Throwable,
+    ) = recordExceptionalFailure(tag, message, throwable, correlationId = null)
 }

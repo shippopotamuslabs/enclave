@@ -92,6 +92,7 @@ class FakeExceptionalFailurePort : ExceptionalFailurePort {
         val tag: String,
         val message: String,
         val throwable: Throwable,
+        val correlationId: String? = null,
     )
 
     val recordedFailures = mutableListOf<RecordedFailure>()
@@ -101,8 +102,9 @@ class FakeExceptionalFailurePort : ExceptionalFailurePort {
         tag: String,
         message: String,
         throwable: Throwable,
+        correlationId: String?,
     ) {
-        recordedFailures += RecordedFailure(tag, message, throwable)
+        recordedFailures += RecordedFailure(tag, message, throwable, correlationId)
     }
 
     override fun setExceptionalTrackingEnabled(enabled: Boolean) {

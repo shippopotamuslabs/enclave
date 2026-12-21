@@ -58,6 +58,7 @@ class ViewModelErrorHandlerImpl
                         request.operationName,
                         devMessage ?: recorded.message ?: request.operationName,
                         recorded,
+                        correlationId = correlationId,
                     )
                 }
                 FailureClassification.EXPECTED -> {

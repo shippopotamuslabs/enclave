@@ -106,9 +106,13 @@ export type HttpProxyGateRejectionCode =
     | 'permission-denied'
     | 'resource-exhausted';
 
+export type UnauthenticatedReason = 'missing_bearer' | 'verify_failed';
+
 export type HttpProxyGateOutcome =
     | { ok: true; uid: string }
-    | { ok: false; code: HttpProxyGateRejectionCode };
+    | { ok: false; code: 'unauthenticated'; reason: UnauthenticatedReason; authErrorCode?: string }
+    | { ok: false; code: 'permission-denied' }
+    | { ok: false; code: 'resource-exhausted' };
 
 export interface HttpProxyGateDeps {
     authorization: string | string[] | undefined;
@@ -123,9 +127,9 @@ export interface HttpProxyGateDeps {
 /**
  * Runs the shared proxy gate in order: Bearer-token presence, ID-token
  * verification, entitlement assert, per-user rate limit. Expected
- * rejections return `{ ok: false, code }`; unexpected dependency errors
- * (non-`permission-denied` entitlement failures, non-`resource-exhausted`
- * rate-limit failures) propagate to the caller unchanged.
+ * rejections return a discriminated `{ ok: false, code, ... }` outcome;
+ * unexpected dependency errors (non-`permission-denied` entitlement failures,
+ * non-`resource-exhausted` rate-limit failures) propagate unchanged.
  */
 export async function runHttpProxyGate(deps: HttpProxyGateDeps): Promise<HttpProxyGateOutcome> {
     const authorization = Array.isArray(deps.authorization)
@@ -133,13 +137,21 @@ export async function runHttpProxyGate(deps: HttpProxyGateDeps): Promise<HttpPro
         : deps.authorization;
     const idToken = parseBearerToken(authorization);
     if (idToken === null) {
-        return { ok: false, code: 'unauthenticated' };
+        return { ok: false, code: 'unauthenticated', reason: 'missing_bearer' };
     }
     let uid: string;
     try {
         uid = (await deps.verifyIdToken(idToken)).uid;
-    } catch {
-        return { ok: false, code: 'unauthenticated' };
+    } catch (error) {
+        const authErrorCode = httpErrorCode(error);
+        return {
+            ok: false,
+            code: 'unauthenticated',
+            reason: 'verify_failed',
+            ...(typeof authErrorCode === 'string' && authErrorCode.length > 0
+                ? { authErrorCode }
+                : {}),
+        };
     }
 
     try {
