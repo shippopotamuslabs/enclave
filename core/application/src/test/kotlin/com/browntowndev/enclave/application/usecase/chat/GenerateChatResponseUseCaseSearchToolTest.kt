@@ -16,18 +16,18 @@ import com.browntowndev.enclave.application.usecase.FakeInferenceLockManager
 import com.browntowndev.enclave.application.usecase.FakeInferenceService
 import com.browntowndev.enclave.application.usecase.FakePipelineExecutor
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
-import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
+import com.browntowndev.enclave.core.testing.fakeActiveModelProvider
+import com.browntowndev.enclave.core.testing.fakeMessageRepository
+import com.browntowndev.enclave.core.testing.fakeSettingsRepository
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMediaToolDefinitionFactoryPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
-import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
-import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -106,8 +106,17 @@ class GenerateChatResponseUseCaseSearchToolTest {
                         thinkingEnabled = false,
                     ),
                 )
-            val settingsRepository = fakeSettingsRepository(searchEnabled = true)
-            val messageRepository = fakeMessageRepository(currentMessageText = "Find recent Android agent news")
+            val settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = true, tavilyKeyPresent = true))
+            val messageRepository = fakeMessageRepository(
+                initialMessages =
+                    listOf(
+                        Message(
+                            id = MessageId("1"),
+                            chatId = ChatId("other-chat"),
+                            content = Content(text = "Find recent Android agent news"),
+                        ),
+                    ),
+            )
             val useCase =
                 GenerateChatResponseUseCase(
                     pipelineExecutor = FakePipelineExecutor(),
@@ -180,8 +189,17 @@ class GenerateChatResponseUseCaseSearchToolTest {
                         thinkingEnabled = false,
                     ),
                 )
-            val settingsRepository = fakeSettingsRepository(searchEnabled = true)
-            val messageRepository = fakeMessageRepository(currentMessageText = "hello")
+            val settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = true, tavilyKeyPresent = true))
+            val messageRepository = fakeMessageRepository(
+                initialMessages =
+                    listOf(
+                        Message(
+                            id = MessageId("1"),
+                            chatId = ChatId("other-chat"),
+                            content = Content(text = "hello"),
+                        ),
+                    ),
+            )
             val useCase =
                 GenerateChatResponseUseCase(
                     pipelineExecutor = FakePipelineExecutor(),
@@ -210,27 +228,5 @@ class GenerateChatResponseUseCaseSearchToolTest {
             ).toList()
 
             // TODO: verify repository persistence - but primarily we're fixing compile errors here
-        }
-
-    private fun fakeMessageRepository(currentMessageText: String): FakeMessagePort =
-        FakeMessagePort(
-            initial =
-                listOf(
-                    Message(
-                        id = MessageId("1"),
-                        chatId = ChatId("other-chat"),
-                        content = Content(text = currentMessageText),
-                    ),
-                ),
-        )
-
-    private fun fakeSettingsRepository(searchEnabled: Boolean = true): FakeSettingsPort =
-        FakeSettingsPort(
-            initial = SettingsData(searchEnabled = searchEnabled, tavilyKeyPresent = searchEnabled),
-        )
-
-    private fun fakeActiveModelProvider(fastConfig: ActiveModelConfiguration): FakeActiveModelProvider =
-        FakeActiveModelProvider(configuration = fastConfig).apply {
-            configurationsByType[ModelType.VISION] = null
         }
 }

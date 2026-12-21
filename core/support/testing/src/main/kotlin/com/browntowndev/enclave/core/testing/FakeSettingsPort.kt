@@ -101,3 +101,7 @@ class FakeSettingsPort(
 
     override suspend fun clearCacConfig() = mutate { it.copy(cacConfig = CacConfig()) }
 }
+
+/** Consolidated test factory (ENC-784): a [FakeSettingsPort] seeded with [settings]. */
+fun fakeSettingsRepository(settings: SettingsData = SettingsData()): FakeSettingsPort =
+    FakeSettingsPort(initial = settings)
