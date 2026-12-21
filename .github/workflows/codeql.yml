@@ -37,10 +37,18 @@ jobs:
         # not found in build ':whisper-android'").
         submodules: recursive
 
-    - name: Set up JDK 21
+    - name: Read the Java version pin
+      id: java-version
+      shell: bash
+      run: |
+        version=$(sed -n 's/^enclave\.javaVersion=//p' "$GITHUB_WORKSPACE/gradle.properties")
+        [ -n "$version" ] || { echo "::error::enclave.javaVersion missing from gradle.properties"; exit 1; }
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+
+    - name: Set up JDK
       uses: actions/setup-java@v4
       with:
-        java-version: '21'
+        java-version: ${{ steps.java-version.outputs.version }}
         distribution: 'temurin'
 
     - name: Initialize CodeQL

@@ -99,6 +99,26 @@ val customviewPoolingcontainer = libs.androidx.customview.poolingcontainer
 val screenshotEngineVersion = libs.versions.screenshot.get()
 val hazeArtifact = libs.haze
 
+// ENC-1085: the one Java version for the whole repo, pinned as
+// enclave.javaVersion in gradle.properties (next to enclave.ndkVersion).
+// The subprojects block below applies it once: to every Android module's
+// compileOptions and every pure-JVM module's toolchain, so no module
+// build file spells a Java version. The providers stay lazy: a missing
+// pin fails when queried, naming the property, and the map fails an
+// invalid pin naming it too. AGP's CompileOptions fields are plain vars
+// (not Properties), so both application points resolve the provider at
+// configuration time. The test JVM launcher's JDK 25 (ENC-617) is not
+// this pin.
+val enclaveJavaVersion: Provider<JavaVersion> =
+    providers.gradleProperty("enclave.javaVersion").map { raw ->
+        require(raw.toIntOrNull() != null) {
+            "enclave.javaVersion must be a plain integer Java version, was '$raw'"
+        }
+        JavaVersion.toVersion(raw)
+    }
+val enclaveJavaVersionInt: Provider<Int> =
+    enclaveJavaVersion.map { it.majorVersion.toInt() }
+
 val fileFilter = mutableListOf(
     "**/R.class",
     "**/R$*.class",
@@ -591,6 +611,11 @@ subprojects {
 
     plugins.withId("com.android.library") {
         extensions.configure<com.android.build.api.dsl.LibraryExtension> {
+            // ENC-1085: the one Java version pin (enclave.javaVersion).
+            compileOptions {
+                sourceCompatibility = enclaveJavaVersion.get()
+                targetCompatibility = enclaveJavaVersion.get()
+            }
             buildTypes {
                 getByName("debug") {
                     enableUnitTestCoverage = coverageEnabled
@@ -606,6 +631,11 @@ subprojects {
 
     plugins.withId("com.android.application") {
         extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
+            // ENC-1085: the one Java version pin (enclave.javaVersion).
+            compileOptions {
+                sourceCompatibility = enclaveJavaVersion.get()
+                targetCompatibility = enclaveJavaVersion.get()
+            }
             buildTypes {
                 getByName("debug") {
                     enableUnitTestCoverage = coverageEnabled
@@ -664,6 +694,11 @@ subprojects {
     }
 
     plugins.withId("org.jetbrains.kotlin.jvm") {
+        // ENC-1085: the one Java version pin (enclave.javaVersion), applied
+        // as the toolchain so the Java and Kotlin compilers both target it.
+        extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension> {
+            jvmToolchain(enclaveJavaVersionInt.get())
+        }
         // The Jacoco plugin already creates jacocoTestReport for plain JVM modules
         // (e.g. :detekt-rules); only register it where it does not exist yet.
         if (tasks.findByName("jacocoTestReport") == null) {

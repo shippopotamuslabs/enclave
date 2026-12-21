@@ -35,11 +35,6 @@ android {
         }
     }
 
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
-    }
-
     val hasLlamaCpp = file("../third_party/llama.cpp/CMakeLists.txt").exists()
     if (hasLlamaCpp) {
         externalNativeBuild {
