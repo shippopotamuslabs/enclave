@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.settings
 
 import com.browntowndev.enclave.application.usecase.auth.clearLocalAccountState
-import com.browntowndev.enclave.application.port.auth.AuthManager
+import com.browntowndev.enclave.application.port.auth.AuthManagerPort
 import com.browntowndev.enclave.application.port.repository.CleanupPort
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.security.BiometricPort
@@ -14,13 +14,13 @@ import javax.inject.Inject
  * and wipes all local vault keys, Room tables, BYOK keys, and media files.
  *
  * Cloud deletion failures short-circuit so local state and auth remain untouched on error.
- * Once cloud deletion succeeds, local teardown runs even if local [AuthManager.signOut] returns failure.
+ * Once cloud deletion succeeds, local teardown runs even if local [AuthManagerPort.signOut] returns failure.
  */
 open class DeleteAccountUseCase
     @Inject
     constructor(
         private val cloudSyncPort: CloudSyncPort,
-        private val authManager: AuthManager,
+        private val authManager: AuthManagerPort,
         private val cleanupRepository: CleanupPort,
         private val cryptoManager: CryptoManagerPort,
         private val biometricPort: BiometricPort,

@@ -7,7 +7,7 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
-import com.browntowndev.enclave.application.port.repository.SyncOrchestrator
+import com.browntowndev.enclave.application.port.repository.SyncOrchestratorPort
 import com.browntowndev.enclave.application.port.repository.SyncProgress
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -21,7 +21,7 @@ class SyncOrchestratorImpl
     constructor(
         private val workManager: WorkManager,
         private val userIdProvider: () -> String?,
-    ) : SyncOrchestrator {
+    ) : SyncOrchestratorPort {
         companion object {
             private const val UNIQUE_WORK_NAME = CloudSyncTrigger.WORK_INITIAL_SYNC
             private const val WORK_TAG = "initial_sync"

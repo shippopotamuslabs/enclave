@@ -1,15 +1,15 @@
 package com.browntowndev.enclave.core.testing
 
-import com.browntowndev.enclave.application.port.auth.AuthManager
+import com.browntowndev.enclave.application.port.auth.AuthManagerPort
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.auth.UserProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** In-memory [AuthManager] fake (ENC-28). */
+/** In-memory [AuthManagerPort] fake (ENC-28). */
 class FakeAuthManager(
     initialState: AuthState = AuthState.Unauthenticated,
-) : AuthManager {
+) : AuthManagerPort {
     private val mutableAuthState = MutableStateFlow(initialState)
     override val authState: StateFlow<AuthState> = mutableAuthState
 

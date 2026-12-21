@@ -1,14 +1,14 @@
 package com.browntowndev.enclave.core.testing
 
-import com.browntowndev.enclave.application.port.profile.ConversationExportParser
+import com.browntowndev.enclave.application.port.profile.ConversationExportParserPort
 import com.browntowndev.enclave.domain.model.profile.ConversationProvider
 import com.browntowndev.enclave.domain.model.profile.ConversationRecord
 import com.browntowndev.enclave.domain.model.profile.ParseHealthReport
 
-/** Configurable [ConversationExportParser] fake (ENC-266). Never throws, matching the port contract. */
+/** Configurable [ConversationExportParserPort] fake (ENC-266). Never throws, matching the port contract. */
 class FakeConversationExportParser(
     override val provider: ConversationProvider = ConversationProvider.UNKNOWN,
-) : ConversationExportParser {
+) : ConversationExportParserPort {
     var canHandleResult: Boolean = false
     var parseResult: Pair<List<ConversationRecord>, ParseHealthReport> =
         emptyList<ConversationRecord>() to

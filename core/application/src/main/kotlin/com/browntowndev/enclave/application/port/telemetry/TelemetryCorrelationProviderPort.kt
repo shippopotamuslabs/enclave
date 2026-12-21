@@ -30,6 +30,6 @@ object TelemetryCorrelationAttributes {
  * in the app shell; telemetry emitters and the Crashlytics leg read the
  * context through this port so layering stays SDK-free in the core.
  */
-interface TelemetryCorrelationProvider {
+interface TelemetryCorrelationProviderPort {
     fun correlationContext(): TelemetryCorrelationContext
 }

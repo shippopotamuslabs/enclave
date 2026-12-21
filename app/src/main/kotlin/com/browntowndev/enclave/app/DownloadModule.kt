@@ -4,7 +4,7 @@ import com.browntowndev.enclave.core.infrastructure.data.download.DownloadWorkSc
 import com.browntowndev.enclave.core.infrastructure.data.repository.ModelConfigProviderImpl
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.application.port.download.DownloadWorkSchedulerPort
-import com.browntowndev.enclave.application.port.repository.ModelConfigProvider
+import com.browntowndev.enclave.application.port.repository.ModelConfigProviderPort
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -25,7 +25,7 @@ object DownloadModule {
 abstract class DownloadPortModule {
     @Binds
     @Singleton
-    abstract fun bindModelConfigProvider(modelConfigProviderImpl: ModelConfigProviderImpl): ModelConfigProvider
+    abstract fun bindModelConfigProvider(modelConfigProviderImpl: ModelConfigProviderImpl): ModelConfigProviderPort
 
     @Binds
     @Singleton

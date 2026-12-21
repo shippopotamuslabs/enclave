@@ -50,7 +50,7 @@ import com.browntowndev.enclave.application.port.media.FileAttachmentPort
 import com.browntowndev.enclave.application.port.media.ImageAttachmentStoragePort
 import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
 import com.browntowndev.enclave.application.port.media.LiveVoicePort
-import com.browntowndev.enclave.application.port.media.LiveVoiceSession
+import com.browntowndev.enclave.application.port.media.LiveVoiceSessionPort
 import com.browntowndev.enclave.application.port.media.RealtimeAudioCapturePort
 import com.browntowndev.enclave.application.port.media.RealtimeCaptureEvent
 import com.browntowndev.enclave.application.port.media.SaveBinaryToDownloadsPort
@@ -208,8 +208,8 @@ object FakeImageAttachmentStoragePort : ImageAttachmentStoragePort {
         com.browntowndev.enclave.domain.model.media.MediaFileReadResult.NotFound
 }
 
-/** Fake [LiveVoiceSession] (ENC-28). */
-class FakeLiveVoiceSession : LiveVoiceSession {
+/** Fake [LiveVoiceSessionPort] (ENC-28). */
+class FakeLiveVoiceSession : LiveVoiceSessionPort {
     val eventsFlow = MutableSharedFlow<LiveVoiceEvent>(extraBufferCapacity = 8)
     var closeCount = 0
 
@@ -231,14 +231,14 @@ class FakeLiveVoiceSession : LiveVoiceSession {
 /** Fake [LiveVoicePort] (ENC-28). */
 class FakeLiveVoicePort : LiveVoicePort {
     val session = FakeLiveVoiceSession()
-    var openResult: Result<LiveVoiceSession> = Result.success(session)
+    var openResult: Result<LiveVoiceSessionPort> = Result.success(session)
     var openCount = 0
 
     override suspend fun openSession(
         asset: com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset,
         apiKey: String,
         tools: List<com.browntowndev.enclave.domain.model.inference.ToolDefinition>,
-    ): Result<LiveVoiceSession> {
+    ): Result<LiveVoiceSessionPort> {
         openCount++
         return openResult
     }

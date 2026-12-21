@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.port.repository
 
-interface ModelConfigProvider {
+interface ModelConfigProviderPort {
     /**
      * The fully resolved directory path where models are stored.
      */

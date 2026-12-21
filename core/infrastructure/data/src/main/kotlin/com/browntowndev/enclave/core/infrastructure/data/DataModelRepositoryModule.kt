@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data
 
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
-import com.browntowndev.enclave.application.port.repository.ModelConfigProvider
+import com.browntowndev.enclave.application.port.repository.ModelConfigProviderPort
 import com.browntowndev.enclave.application.port.repository.UtilityModelPort
 import com.browntowndev.enclave.core.infrastructure.data.repository.ActiveModelProviderImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.LocalModelRepositoryImpl
@@ -42,7 +42,7 @@ abstract class DataModelRepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindModelConfigProvider(impl: ModelConfigProviderImpl): ModelConfigProvider
+    abstract fun bindModelConfigProvider(impl: ModelConfigProviderImpl): ModelConfigProviderPort
 
     @Binds
     @Singleton

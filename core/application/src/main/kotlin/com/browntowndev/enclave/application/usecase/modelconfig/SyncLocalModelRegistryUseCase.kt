@@ -6,7 +6,7 @@ import com.browntowndev.enclave.domain.model.config.SlotResolvedLocalModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
-import com.browntowndev.enclave.application.port.repository.TransactionProvider
+import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import javax.inject.Inject
 
 open class SyncLocalModelRegistryUseCase
@@ -14,7 +14,7 @@ open class SyncLocalModelRegistryUseCase
     constructor(
         private val localModelRepository: LocalModelPort,
         private val defaultModelRepository: DefaultModelPort,
-        private val transactionProvider: TransactionProvider,
+        private val transactionProvider: TransactionProviderPort,
     ) {
         /**
          * Syncs a local model asset to the registry.

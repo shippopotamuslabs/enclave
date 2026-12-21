@@ -16,7 +16,7 @@ import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.domain.model.memory.MemoryRetrievalPolicy
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.repository.MemoriesPort
-import com.browntowndev.enclave.application.port.repository.TransactionProvider
+import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.mapLatest
 import javax.inject.Inject
@@ -33,7 +33,7 @@ class MemoriesRepositoryImpl
         private val healer: SensitivePersistenceSelfHealer,
         private val readRepairApplier: SensitiveRoomReadRepairApplier,
         private val cleanupDao: CleanupDao,
-        private val transactionProvider: TransactionProvider,
+        private val transactionProvider: TransactionProviderPort,
     ) : MemoriesPort {
         private fun triggerSync() = syncTrigger.trigger()
 

@@ -9,7 +9,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
-import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
+import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGatePort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadSchedulerPort
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -22,7 +22,7 @@ class TelemetryUploadScheduler
         private val workManager: WorkManager,
         private val config: TelemetryUploadConfig,
         private val entitlementPort: EntitlementPort,
-        private val errorTrackingGate: AutomaticErrorTrackingGate,
+        private val errorTrackingGate: AutomaticErrorTrackingGatePort,
     ) : TelemetryUploadSchedulerPort {
         override fun schedule() {
             if (!config.isConfigured) {

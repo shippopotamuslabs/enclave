@@ -1,12 +1,12 @@
 package com.browntowndev.enclave.core.testing
 
-import com.browntowndev.enclave.application.port.repository.SyncOrchestrator
+import com.browntowndev.enclave.application.port.repository.SyncOrchestratorPort
 import com.browntowndev.enclave.application.port.repository.SyncProgress
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/** In-memory [SyncOrchestrator] fake (ENC-28); start behavior is a test-supplied handler. */
-class FakeSyncOrchestrator : SyncOrchestrator {
+/** In-memory [SyncOrchestratorPort] fake (ENC-28); start behavior is a test-supplied handler. */
+class FakeSyncOrchestrator : SyncOrchestratorPort {
     var syncProgressFlow: Flow<SyncProgress?> = MutableStateFlow(null)
     override val syncProgress: Flow<SyncProgress?>
         get() = syncProgressFlow

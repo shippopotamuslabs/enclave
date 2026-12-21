@@ -5,7 +5,7 @@ import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.Teleme
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.decode
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationAttributes
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
-import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProviderPort
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -52,7 +52,7 @@ import javax.inject.Singleton
 class OtelTelemetryEmitter(
     private val tokenCache: FirebaseIdTokenCache,
     @InternalTelemetryLogging private val loggingPort: LocalLoggingPort,
-    private val correlationProvider: TelemetryCorrelationProvider,
+    private val correlationProvider: TelemetryCorrelationProviderPort,
     private val loggerProvider: () -> Logger = {
         GlobalOpenTelemetry.get().getLogsBridge().loggerBuilder(INSTRUMENTATION_SCOPE_NAME).build()
     },

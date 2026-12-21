@@ -1,10 +1,10 @@
 package com.browntowndev.enclave.core.infrastructure.data
 
-import com.browntowndev.enclave.application.port.inference.PipelineStateSerializer
+import com.browntowndev.enclave.application.port.inference.PipelineStateSerializerPort
 import com.browntowndev.enclave.application.port.inference.ToolArgumentsCodecPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchResolverPort
 import com.browntowndev.enclave.application.port.repository.PipelineStatePort
-import com.browntowndev.enclave.application.port.repository.TransactionProvider
+import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import com.browntowndev.enclave.core.infrastructure.data.repository.PipelineStateRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.PipelineStateSerializerImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.RoomTransactionProvider
@@ -34,7 +34,7 @@ abstract class DataToolingRepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindPipelineStateSerializer(impl: PipelineStateSerializerImpl): PipelineStateSerializer
+    abstract fun bindPipelineStateSerializer(impl: PipelineStateSerializerImpl): PipelineStateSerializerPort
 
     @Binds
     @Singleton
@@ -46,7 +46,7 @@ abstract class DataToolingRepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindTransactionProvider(impl: RoomTransactionProvider): TransactionProvider
+    abstract fun bindTransactionProvider(impl: RoomTransactionProvider): TransactionProviderPort
 
     @Binds
     @Singleton

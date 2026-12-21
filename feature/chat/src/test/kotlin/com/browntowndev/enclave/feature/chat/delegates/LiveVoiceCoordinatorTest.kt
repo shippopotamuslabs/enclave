@@ -23,7 +23,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
-import com.browntowndev.enclave.application.port.media.LiveVoiceSession
+import com.browntowndev.enclave.application.port.media.LiveVoiceSessionPort
 import com.browntowndev.enclave.application.port.media.RealtimeAudioCapturePort
 import com.browntowndev.enclave.application.port.media.RealtimeCaptureEvent
 import com.browntowndev.enclave.application.port.media.RealtimeCaptureSessionInfo
@@ -1326,7 +1326,7 @@ class LiveVoiceCoordinatorTest {
             assertTrue(fakeSession.sendToolResultInvocations.single().third.contains("error"))
         }
 
-    private class FakeLiveVoiceSession : LiveVoiceSession {
+    private class FakeLiveVoiceSession : LiveVoiceSessionPort {
         private val eventsFlow = MutableSharedFlow<LiveVoiceEvent>(extraBufferCapacity = 16)
         val sentAudio = mutableListOf<ByteArray>()
         val sendToolResultInvocations = mutableListOf<Triple<String, String, String>>()

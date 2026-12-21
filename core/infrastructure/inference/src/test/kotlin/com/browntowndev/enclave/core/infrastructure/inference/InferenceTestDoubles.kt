@@ -6,7 +6,7 @@ import com.browntowndev.enclave.application.port.inference.ConversationManagerPo
 import com.browntowndev.enclave.application.port.inference.ConversationResponse
 import com.browntowndev.enclave.application.port.inference.ConversationTelemetryContext
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
-import com.browntowndev.enclave.application.port.inference.OnDeviceConversation
+import com.browntowndev.enclave.application.port.inference.OnDeviceConversationPort
 import com.browntowndev.enclave.core.infrastructure.inference.fal.FalOutputSchemaResolver
 import com.browntowndev.enclave.core.infrastructure.inference.fal.FalService
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
@@ -563,8 +563,8 @@ class FakeAgentLoopPort : com.browntowndev.enclave.application.port.inference.Ag
     }
 }
 
-/** Fake [OnDeviceConversation]: sendMessageAsync replays [responseFlow]. */
-class FakeLiteRtConversation : OnDeviceConversation {
+/** Fake [OnDeviceConversationPort]: sendMessageAsync replays [responseFlow]. */
+class FakeLiteRtConversation : OnDeviceConversationPort {
     var responseFlow: kotlinx.coroutines.flow.Flow<ConversationResponse> = kotlinx.coroutines.flow.emptyFlow()
     var benchmarkSnapshot: ConversationBenchmarkSnapshot? = null
     val sentMessages = mutableListOf<String>()
@@ -586,7 +586,7 @@ class FakeLiteRtConversation : OnDeviceConversation {
 
 /** Fake [ConversationManagerPort]: hands out [conversation] and records lifecycle calls. */
 class FakeConversationManager : ConversationManagerPort {
-    var conversation: OnDeviceConversation = FakeLiteRtConversation()
+    var conversation: OnDeviceConversationPort = FakeLiteRtConversation()
     var telemetryContextResult: ConversationTelemetryContext =
         ConversationTelemetryContext(history = emptyList(), systemPrompt = "")
     val getConversationCalls = mutableListOf<ModelType>()
@@ -604,7 +604,7 @@ class FakeConversationManager : ConversationManagerPort {
         modelType: ModelType,
         options: GenerationOptions?,
         onLoadingStarted: suspend () -> Unit,
-    ): OnDeviceConversation {
+    ): OnDeviceConversationPort {
         getConversationCalls += modelType
         getConversationFailure?.let { throw it }
         return conversation

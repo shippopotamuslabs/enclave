@@ -58,7 +58,7 @@ class ChatRepositoryImpl
         private val messageTranscriptSegmentDao: MessageTranscriptSegmentDao,
         private val webSearchSourceDao: WebSearchSourceDao,
         private val documentDao: DocumentDao,
-        private val transactionProvider: com.browntowndev.enclave.application.port.repository.TransactionProvider,
+        private val transactionProvider: com.browntowndev.enclave.application.port.repository.TransactionProviderPort,
         private val cleanupDao: CleanupDao,
         private val messageInferenceTelemetryDao: MessageInferenceTelemetryDao,
         private val messageFileDao: MessageFileDao,

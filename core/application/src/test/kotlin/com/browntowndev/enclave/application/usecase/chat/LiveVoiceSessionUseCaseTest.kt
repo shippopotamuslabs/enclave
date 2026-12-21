@@ -22,7 +22,7 @@ import com.browntowndev.enclave.domain.model.inference.LiveVoiceToolset
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.application.port.media.LiveVoicePort
-import com.browntowndev.enclave.application.port.media.LiveVoiceSession
+import com.browntowndev.enclave.application.port.media.LiveVoiceSessionPort
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -41,14 +41,14 @@ class FakeLiveVoicePort : LiveVoicePort {
     )
 
     val openSessionCalls = mutableListOf<OpenSessionCall>()
-    var openSessionResult: Result<LiveVoiceSession> =
+    var openSessionResult: Result<LiveVoiceSessionPort> =
         Result.failure(IllegalStateException("FakeLiveVoicePort.openSessionResult not set"))
 
     override suspend fun openSession(
         asset: LiveVoiceProviderAsset,
         apiKey: String,
         tools: List<ToolDefinition>,
-    ): Result<LiveVoiceSession> {
+    ): Result<LiveVoiceSessionPort> {
         openSessionCalls += OpenSessionCall(asset, apiKey, tools)
         return openSessionResult
     }
@@ -71,7 +71,7 @@ class LiveVoiceSessionUseCaseTest {
         )
 
     private val fakeSession =
-        object : LiveVoiceSession {
+        object : LiveVoiceSessionPort {
             override fun events() = emptyFlow<com.browntowndev.enclave.application.port.media.LiveVoiceEvent>()
 
             override suspend fun sendAudio(pcm16: ByteArray) = Unit

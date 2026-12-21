@@ -14,7 +14,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatSummary
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.application.port.repository.TransactionProvider
+import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
@@ -30,7 +30,7 @@ class MessagePersistenceCoordinator
         private val messageFileDao: MessageFileDao,
         private val embeddingDao: EmbeddingDao,
         private val chatSummaryDao: ChatSummaryDao,
-        private val transactionProvider: TransactionProvider,
+        private val transactionProvider: TransactionProviderPort,
         private val healer: SensitivePersistenceSelfHealer,
     ) {
         suspend fun softDeleteMessage(messageId: MessageId) {

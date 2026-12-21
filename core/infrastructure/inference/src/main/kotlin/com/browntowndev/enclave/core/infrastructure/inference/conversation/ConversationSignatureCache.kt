@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.conversation
 
-import com.browntowndev.enclave.application.port.inference.OnDeviceConversation
+import com.browntowndev.enclave.application.port.inference.OnDeviceConversationPort
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
 import com.browntowndev.enclave.core.infrastructure.inference.ConversationImpl
 import com.browntowndev.enclave.core.logging.LoggingPort
@@ -45,7 +45,7 @@ internal class ConversationSignatureCache {
     var conversation: Conversation? = null
 
     @Volatile
-    var conversationPort: OnDeviceConversation? = null
+    var conversationPort: OnDeviceConversationPort? = null
 
     @Volatile
     var history: List<DomainChatMessage> = emptyList()
@@ -109,7 +109,7 @@ internal class ConversationSignatureCache {
         liteRtConversation: Conversation,
         loggingPort: LoggingPort,
         imageToPngBytes: suspend (String) -> ByteArray,
-    ): OnDeviceConversation {
+    ): OnDeviceConversationPort {
         val existing = conversationPort
         if (existing != null && conversation === liteRtConversation) {
             return existing

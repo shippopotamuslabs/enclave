@@ -1430,7 +1430,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         val workManager = holdingWorkManager()
         var optedIn = true
         val toggleableGate =
-            object : com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate {
+            object : com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGatePort {
                 override val isEnabledFlow: kotlinx.coroutines.flow.StateFlow<Boolean>
                     get() = kotlinx.coroutines.flow.MutableStateFlow(optedIn)
 

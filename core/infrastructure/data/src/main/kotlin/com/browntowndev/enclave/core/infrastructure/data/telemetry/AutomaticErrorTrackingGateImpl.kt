@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.telemetry
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
-import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
+import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGatePort
 import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import kotlinx.coroutines.CoroutineScope
@@ -21,7 +21,7 @@ private val automaticErrorTrackingKey =
     booleanPreferencesKey(SettingsPreferenceKeys.AUTOMATIC_ERROR_TRACKING_ENABLED)
 
 /**
- * DataStore-backed [AutomaticErrorTrackingGate] (ENC-786: moved out of :app
+ * DataStore-backed [AutomaticErrorTrackingGatePort] (ENC-786: moved out of :app
  * into :core:infrastructure:data, the layer that owns DataStore adapters).
  */
 @Singleton
@@ -30,7 +30,7 @@ class AutomaticErrorTrackingGateImpl
     constructor(
         dataStore: DataStore<Preferences>,
         @ApplicationScope applicationScope: CoroutineScope,
-    ) : AutomaticErrorTrackingGate {
+    ) : AutomaticErrorTrackingGatePort {
         private val enabledState = MutableStateFlow(false)
         override val isEnabledFlow: StateFlow<Boolean> = enabledState.asStateFlow()
 

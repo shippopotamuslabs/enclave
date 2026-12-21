@@ -23,7 +23,7 @@ sealed interface AuthState {
     data object Loading : AuthState
 }
 
-interface AuthManager {
+interface AuthManagerPort {
     val authState: StateFlow<AuthState>
 
     suspend fun signInWithGoogle(): Result<UserProfile>

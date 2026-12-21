@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
-import com.browntowndev.enclave.application.port.media.LiveVoiceSession
+import com.browntowndev.enclave.application.port.media.LiveVoiceSessionPort
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl
@@ -32,8 +32,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** Recording [LiveVoiceSession] fake: every operation is captured for assertions. */
-private class RecordingLiveVoiceSession : LiveVoiceSession {
+/** Recording [LiveVoiceSessionPort] fake: every operation is captured for assertions. */
+private class RecordingLiveVoiceSession : LiveVoiceSessionPort {
     val eventsFlow = MutableSharedFlow<LiveVoiceEvent>(extraBufferCapacity = 8)
     val sentAudio = mutableListOf<ByteArray>()
     val toolResults = mutableListOf<Triple<String, String, String>>()

@@ -4,10 +4,10 @@ import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
-import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
+import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGatePort
 import com.browntowndev.enclave.application.port.telemetry.ExceptionalFailurePort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
-import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProviderPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadSchedulerPort
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,7 +74,7 @@ class FakeTelemetryEventPort : TelemetryEventPort {
     }
 }
 
-/** Mutable preset [TelemetryCorrelationProvider] fake (ENC-840). */
+/** Mutable preset [TelemetryCorrelationProviderPort] fake (ENC-840). */
 class FakeTelemetryCorrelationProvider(
     var context: TelemetryCorrelationContext =
         TelemetryCorrelationContext(
@@ -82,7 +82,7 @@ class FakeTelemetryCorrelationProvider(
             installIdHash = "test-install-hash",
             appVersion = "test-version",
         ),
-) : TelemetryCorrelationProvider {
+) : TelemetryCorrelationProviderPort {
     override fun correlationContext(): TelemetryCorrelationContext = context
 }
 
@@ -112,10 +112,10 @@ class FakeExceptionalFailurePort : ExceptionalFailurePort {
     }
 }
 
-/** Toggleable [AutomaticErrorTrackingGate] fake (ENC-28). */
+/** Toggleable [AutomaticErrorTrackingGatePort] fake (ENC-28). */
 class FakeAutomaticErrorTrackingGate(
     enabled: Boolean = true,
-) : AutomaticErrorTrackingGate {
+) : AutomaticErrorTrackingGatePort {
     private val enabledState = MutableStateFlow(enabled)
 
     var enabled: Boolean

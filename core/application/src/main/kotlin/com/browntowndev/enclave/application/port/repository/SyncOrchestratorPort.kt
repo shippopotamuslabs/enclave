@@ -2,7 +2,7 @@ package com.browntowndev.enclave.application.port.repository
 
 import kotlinx.coroutines.flow.Flow
 
-interface SyncOrchestrator {
+interface SyncOrchestratorPort {
     /**
      * Emits the current progress of the initial sync work, if active.
      */

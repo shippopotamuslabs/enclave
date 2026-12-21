@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.telemetry
 
-import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
+import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGatePort
 import com.browntowndev.enclave.application.port.telemetry.ExceptionalFailurePort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadSchedulerPort
 import kotlinx.coroutines.CoroutineScope
@@ -17,7 +17,7 @@ import javax.inject.Inject
 class ObserveAutomaticErrorTrackingUseCase
     @Inject
     constructor(
-        private val gate: AutomaticErrorTrackingGate,
+        private val gate: AutomaticErrorTrackingGatePort,
         private val exceptionalFailurePort: ExceptionalFailurePort,
         private val telemetryUploadScheduler: TelemetryUploadSchedulerPort,
     ) {

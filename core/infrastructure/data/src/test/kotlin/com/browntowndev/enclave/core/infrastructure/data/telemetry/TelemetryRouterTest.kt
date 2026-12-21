@@ -4,7 +4,7 @@ package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationAttributes
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
-import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProvider
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProviderPort
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
@@ -190,7 +190,7 @@ class TelemetryRouterTest {
     @Test
     fun `correlation failure degrades to missing keys and still records the crash`() {
         val throwingProvider =
-            object : TelemetryCorrelationProvider {
+            object : TelemetryCorrelationProviderPort {
                 override fun correlationContext(): TelemetryCorrelationContext = throw RuntimeException("digest unavailable")
             }
         val router =

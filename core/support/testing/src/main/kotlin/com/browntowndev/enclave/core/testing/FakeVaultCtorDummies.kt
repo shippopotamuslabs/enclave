@@ -9,7 +9,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.download.ModelFileScannerPort
 import com.browntowndev.enclave.application.port.repository.CleanupPort
 import com.browntowndev.enclave.application.port.repository.ModelConfigFetcherPort
-import com.browntowndev.enclave.application.port.repository.TransactionProvider
+import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityModelId
 import com.browntowndev.enclave.domain.model.config.UtilityModelMetadata
@@ -69,7 +69,7 @@ class FakeModelConfigFetcher : ModelConfigFetcherPort {
     override fun toLocalModelAssets(assets: List<RemoteModelAsset>): List<LocalModelAsset> = localModelAssetsResult
 }
 
-class FakeTransactionProvider : TransactionProvider {
+class FakeTransactionProvider : TransactionProviderPort {
     /** Number of [runInTransaction] invocations (ENC-28). */
     var runInTransactionCallCount = 0
         private set

@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference.conversation
 
 import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
-import com.browntowndev.enclave.application.port.inference.OnDeviceConversation
+import com.browntowndev.enclave.application.port.inference.OnDeviceConversationPort
 import com.browntowndev.enclave.application.port.inference.ToolArgumentsCodecPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
@@ -31,7 +31,7 @@ internal class ConversationSessionCoordinator(
         modelPath: String,
         isMultimodal: Boolean,
         onLoadingStarted: suspend () -> Unit,
-    ): OnDeviceConversation {
+    ): OnDeviceConversationPort {
         val requestId = cancellationGate.currentRequestId()
         val requestCancellationEpoch = cancellationGate.cancellationEpoch.get()
         ensureRequestActive(requestId, requestCancellationEpoch, "Request cancelled before initialization")

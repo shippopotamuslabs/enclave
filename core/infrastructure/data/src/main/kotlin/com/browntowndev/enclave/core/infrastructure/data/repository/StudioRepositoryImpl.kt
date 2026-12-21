@@ -18,7 +18,7 @@ import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBU
 import com.browntowndev.enclave.application.port.repository.StudioAlbumAsset
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.application.port.repository.StudioPort
-import com.browntowndev.enclave.application.port.repository.TransactionProvider
+import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,7 +41,7 @@ class StudioRepositoryImpl
     constructor(
         private val studioMediaDao: StudioMediaDao,
         private val studioAlbumDao: StudioAlbumDao,
-        private val transactionProvider: TransactionProvider,
+        private val transactionProvider: TransactionProviderPort,
         private val cleanupDao: CleanupDao,
         private val syncTrigger: CloudSyncTrigger,
         private val healer: SensitivePersistenceSelfHealer,

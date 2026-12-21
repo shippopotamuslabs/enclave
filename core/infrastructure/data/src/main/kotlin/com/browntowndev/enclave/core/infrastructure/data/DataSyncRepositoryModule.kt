@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data
 
-import com.browntowndev.enclave.application.port.repository.SyncOrchestrator
+import com.browntowndev.enclave.application.port.repository.SyncOrchestratorPort
 import com.browntowndev.enclave.application.port.update.UpdateCheckPreferencesPort
 import com.browntowndev.enclave.application.port.update.UpdateMetadataPort
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncOrchestratorImpl
@@ -20,7 +20,7 @@ import javax.inject.Singleton
 abstract class DataSyncRepositoryModule {
     @Binds
     @Singleton
-    abstract fun bindSyncOrchestrator(impl: SyncOrchestratorImpl): SyncOrchestrator
+    abstract fun bindSyncOrchestrator(impl: SyncOrchestratorImpl): SyncOrchestratorPort
 
     @Binds
     @Singleton

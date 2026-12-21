@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.profile.parse
 
-import com.browntowndev.enclave.application.port.profile.ConversationExportParser
+import com.browntowndev.enclave.application.port.profile.ConversationExportParserPort
 import com.browntowndev.enclave.core.infrastructure.data.util.stringOrNull
 import com.browntowndev.enclave.domain.model.profile.ConversationMessage
 import com.browntowndev.enclave.domain.model.profile.ConversationProvider
@@ -23,7 +23,7 @@ import kotlinx.serialization.json.JsonObject
  */
 class AnthropicExportParser
     @javax.inject.Inject
-    constructor() : ConversationExportParser {
+    constructor() : ConversationExportParserPort {
         override val provider = ConversationProvider.ANTHROPIC
 
         override fun canHandle(

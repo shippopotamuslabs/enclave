@@ -9,10 +9,10 @@ interface LiveVoicePort {
         asset: LiveVoiceProviderAsset,
         apiKey: String,
         tools: List<ToolDefinition> = emptyList(),
-    ): Result<LiveVoiceSession>
+    ): Result<LiveVoiceSessionPort>
 }
 
-interface LiveVoiceSession {
+interface LiveVoiceSessionPort {
     fun events(): Flow<LiveVoiceEvent>
 
     suspend fun sendAudio(pcm16: ByteArray)

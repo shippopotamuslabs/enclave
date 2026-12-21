@@ -16,7 +16,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
-import com.browntowndev.enclave.application.port.repository.TransactionProvider
+import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.mapLatest
 import javax.inject.Inject
@@ -32,7 +32,7 @@ class LocalModelRepositoryImpl
         private val modelsDao: LocalModelsDao,
         private val configsDao: LocalModelConfigurationsDao,
         private val defaultModelsDao: DefaultModelsDao,
-        private val transactionProvider: TransactionProvider,
+        private val transactionProvider: TransactionProviderPort,
         private val healer: SensitivePersistenceSelfHealer,
         private val readRepairApplier: SensitiveRoomReadRepairApplier,
     ) : LocalModelPort {

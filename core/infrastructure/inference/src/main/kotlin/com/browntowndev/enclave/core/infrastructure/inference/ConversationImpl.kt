@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.port.inference.ConversationBenchmarkSnapshot
 import com.browntowndev.enclave.application.port.inference.ConversationResponse
-import com.browntowndev.enclave.application.port.inference.OnDeviceConversation
+import com.browntowndev.enclave.application.port.inference.OnDeviceConversationPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.google.ai.edge.litertlm.Content
@@ -18,7 +18,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Implementation of [OnDeviceConversation] that wraps LiteRT's [Conversation].
+ * Implementation of [OnDeviceConversationPort] that wraps LiteRT's [Conversation].
  * This adapter handles Message creation and Content parsing, providing a clean
  * domain-focused interface.
  *
@@ -28,7 +28,7 @@ class ConversationImpl(
     private val conversation: Conversation,
     private val loggingPort: LoggingPort,
     private val imageToPngBytes: suspend (String) -> ByteArray,
-) : OnDeviceConversation {
+) : OnDeviceConversationPort {
     companion object {
         private const val TAG = "ConversationImpl"
     }

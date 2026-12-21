@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
-import com.browntowndev.enclave.application.port.media.LiveVoiceSession
+import com.browntowndev.enclave.application.port.media.LiveVoiceSessionPort
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -12,7 +12,7 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
- * Owns the active [LiveVoiceSession] on behalf of feature coordinators
+ * Owns the active [LiveVoiceSessionPort] on behalf of feature coordinators
  * (ENC-786): feature code routes every session operation through this
  * application-layer controller instead of holding the raw session port.
  *
@@ -27,7 +27,7 @@ open class LiveVoiceSessionController
     constructor(
         private val liveVoiceSessionUseCase: LiveVoiceSessionUseCase,
     ) {
-        private var session: LiveVoiceSession? = null
+        private var session: LiveVoiceSessionPort? = null
 
         /**
          * Opens a new session via [LiveVoiceSessionUseCase] and returns the
@@ -41,7 +41,7 @@ open class LiveVoiceSessionController
          * Attaches [session] as the active session, closing any session it
          * replaces. Attaching the already-active session is a no-op.
          */
-        open suspend fun attach(session: LiveVoiceSession) {
+        open suspend fun attach(session: LiveVoiceSessionPort) {
             val replaced = this.session
             if (replaced === session) return
             this.session = session

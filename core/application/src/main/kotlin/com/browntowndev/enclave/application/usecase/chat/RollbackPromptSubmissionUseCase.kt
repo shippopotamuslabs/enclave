@@ -4,7 +4,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
-import com.browntowndev.enclave.application.port.repository.TransactionProvider
+import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import javax.inject.Inject
 
 open class RollbackPromptSubmissionUseCase
@@ -12,7 +12,7 @@ open class RollbackPromptSubmissionUseCase
     constructor(
         private val messageRepository: MessagePort,
         private val chatRepository: ChatPort,
-        private val transactionProvider: TransactionProvider,
+        private val transactionProvider: TransactionProviderPort,
     ) {
         open suspend operator fun invoke(
             chatId: ChatId,
