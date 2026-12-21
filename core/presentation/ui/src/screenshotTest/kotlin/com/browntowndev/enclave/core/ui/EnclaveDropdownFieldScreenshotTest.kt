@@ -11,25 +11,20 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDropdownField
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /** Both-family screenshot goldens for the ENC-793 shared dropdown field. */
-@Composable
-private fun DropdownFieldSample() {
-    Column(modifier = Modifier.padding(16.dp)) {
-        EnclaveDropdownField(
-            label = "API Provider",
-            selectedLabel = "OpenAI",
-            options = listOf("OpenAI", "xAI", "Google"),
-            onOptionSelected = {},
-            optionLabel = { it },
-        )
-    }
-}
-
 @PreviewTest
 @Preview(name = "DropdownField Tonal Light", showBackground = true)
 @Composable
 fun DropdownFieldTonalLightPreview() {
     ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        DropdownFieldSample()
+        Column(modifier = Modifier.padding(16.dp)) {
+            EnclaveDropdownField(
+                label = "API Provider",
+                selectedOption = "OpenAI",
+                options = listOf("OpenAI", "xAI", "Google"),
+                onOptionSelected = {},
+                optionLabel = { it },
+            )
+        }
     }
 }
 
@@ -38,7 +33,15 @@ fun DropdownFieldTonalLightPreview() {
 @Composable
 fun DropdownFieldTonalDarkPreview() {
     ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        DropdownFieldSample()
+        Column(modifier = Modifier.padding(16.dp)) {
+            EnclaveDropdownField(
+                label = "API Provider",
+                selectedOption = "OpenAI",
+                options = listOf("OpenAI", "xAI", "Google"),
+                onOptionSelected = {},
+                optionLabel = { it },
+            )
+        }
     }
 }
 
@@ -47,7 +50,15 @@ fun DropdownFieldTonalDarkPreview() {
 @Composable
 fun DropdownFieldNeoLightPreview() {
     ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        DropdownFieldSample()
+        Column(modifier = Modifier.padding(16.dp)) {
+            EnclaveDropdownField(
+                label = "API Provider",
+                selectedOption = "OpenAI",
+                options = listOf("OpenAI", "xAI", "Google"),
+                onOptionSelected = {},
+                optionLabel = { it },
+            )
+        }
     }
 }
 
@@ -56,6 +67,14 @@ fun DropdownFieldNeoLightPreview() {
 @Composable
 fun DropdownFieldNeoDarkPreview() {
     ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        DropdownFieldSample()
+        Column(modifier = Modifier.padding(16.dp)) {
+            EnclaveDropdownField(
+                label = "API Provider",
+                selectedOption = "OpenAI",
+                options = listOf("OpenAI", "xAI", "Google"),
+                onOptionSelected = {},
+                optionLabel = { it },
+            )
+        }
     }
 }

@@ -131,7 +131,7 @@ fun OpenRouterRoutingSection(
         if (showFallbackOptions) {
             EnclaveDropdownField(
                 label = "Provider Sort",
-                selectedLabel = routing.providerSort.displayName,
+                selectedOption = routing.providerSort,
                 options = OpenRouterProviderSortUi.entries,
                 onOptionSelected = { sort ->
                     onRoutingChange(routing.copy(providerSort = sort))

@@ -60,8 +60,8 @@ fun MediaConfigurationForm(
     // Provider Selection
     EnclaveDropdownField(
         label = "API Provider",
-        selectedLabel = draft.provider.displayName,
-        options = listOf(ApiProvider.OPENAI, ApiProvider.XAI, ApiProvider.GOOGLE, ApiProvider.FAL),
+        selectedOption = draft.provider.toDomain(),
+        options = ApiProvider.entries.filter { it.supportsMediaGeneration },
         onOptionSelected = { provider ->
             onAssetChange(
                 draft.copy(
@@ -73,13 +73,13 @@ fun MediaConfigurationForm(
             )
         },
         optionLabel = { it.displayName },
-        fieldModifier = Modifier.padding(top = 16.dp),
+        modifier = Modifier.padding(top = 16.dp),
     )
 
     // Capability Selection
     EnclaveDropdownField(
         label = "Capability",
-        selectedLabel = draft.capability.toDomain().displayName,
+        selectedOption = draft.capability.toDomain(),
         options = MediaCapability.entries,
         onOptionSelected = { capability ->
             onAssetChange(

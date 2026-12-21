@@ -68,8 +68,8 @@ fun TtsConfigurationForm(
     // Provider Selection
     EnclaveDropdownField(
         label = "API Provider",
-        selectedLabel = draft.provider.displayName,
-        options = listOf(ApiProvider.OPENAI, ApiProvider.XAI, ApiProvider.GOOGLE, ApiProvider.FAL),
+        selectedOption = draft.provider.toDomain(),
+        options = ApiProvider.entries.filter { it.supportsMediaGeneration },
         onOptionSelected = { provider ->
             // Provider changed: previous provider's model/voice/URL/
             // credential must not leak into the new provider;
@@ -85,7 +85,7 @@ fun TtsConfigurationForm(
             )
         },
         optionLabel = { it.displayName },
-        fieldModifier = Modifier.padding(top = 16.dp),
+        modifier = Modifier.padding(top = 16.dp),
     )
 
     val canUseStoredCredential = draft.id.isEmpty() && reusableCredentials.isNotEmpty()
@@ -194,7 +194,8 @@ fun TtsConfigurationForm(
     val voices = TtsVoices.getVoicesForProvider(draft.provider.toDomain())
     EnclaveDropdownField(
         label = "Voice",
-        selectedLabel = voices.find { it.id == draft.voiceName }?.displayName ?: "Select a voice",
+        selectedOption = voices.find { it.id == draft.voiceName },
+        placeholder = "Select a voice",
         options = voices,
         onOptionSelected = { voice ->
             onAssetChange(draft.copy(voiceName = voice.id))

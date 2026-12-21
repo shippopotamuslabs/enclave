@@ -24,30 +24,30 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 /**
  * Read-only dropdown field (ENC-793): the repeated
  * `ExposedDropdownMenuBox` + [EnclaveOutlinedTextField] + menu shape the
- * provider/configuration forms hand-rolled. The field shows
- * [selectedLabel]; the menu lists [options] rendered with [optionLabel];
- * selecting one invokes [onOptionSelected] and closes the menu. Expanded
- * state is internal, matching every migrated call site.
+ * provider/configuration forms hand-rolled. The field shows the
+ * [selectedOption] rendered with [optionLabel] (or [placeholder] when
+ * nothing is selected); the menu lists [options]; selecting one invokes
+ * [onOptionSelected] and closes the menu. Expanded state is internal,
+ * matching every migrated call site.
  *
- * [fieldModifier] is applied before the menu anchor and `fillMaxWidth`,
- * preserving each site's own field spacing (e.g. a top padding).
- * [anchorType] and [menuModifier] default to the values most sites
- * shipped (`PrimaryNotEditable`, the enclave menu surface); the memory
- * category picker passes its `PrimaryEditable` anchor and a plain menu.
+ * [modifier] applies to the dropdown box root; the sites that shipped a
+ * top-padded field pass that padding here (visually identical on the
+ * box). [plainMenu] is the memory category picker's variant: a
+ * `PrimaryEditable` anchor with a plain (surfaceless) menu; every other
+ * site uses the default `PrimaryNotEditable` anchor and the enclave
+ * menu surface.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun <T> EnclaveDropdownField(
     label: String,
-    selectedLabel: String,
+    selectedOption: T?,
     options: List<T>,
     onOptionSelected: (T) -> Unit,
     modifier: Modifier = Modifier,
     optionLabel: (T) -> String = { it.toString() },
-    fieldModifier: Modifier = Modifier,
     placeholder: String? = null,
-    anchorType: ExposedDropdownMenuAnchorType = ExposedDropdownMenuAnchorType.PrimaryNotEditable,
-    menuModifier: Modifier = Modifier.enclaveMenuSurface(),
+    plainMenu: Boolean = false,
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -57,7 +57,7 @@ fun <T> EnclaveDropdownField(
         modifier = modifier.fillMaxWidth(),
     ) {
         EnclaveOutlinedTextField(
-            value = selectedLabel,
+            value = selectedOption?.let(optionLabel) ?: "",
             onValueChange = {},
             readOnly = true,
             label = { Text(label) },
@@ -67,14 +67,19 @@ fun <T> EnclaveDropdownField(
                 },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier =
-                fieldModifier
-                    .menuAnchor(anchorType)
-                    .fillMaxWidth(),
+                Modifier
+                    .menuAnchor(
+                        if (plainMenu) {
+                            ExposedDropdownMenuAnchorType.PrimaryEditable
+                        } else {
+                            ExposedDropdownMenuAnchorType.PrimaryNotEditable
+                        },
+                    ).fillMaxWidth(),
         )
         ExposedDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            modifier = menuModifier,
+            modifier = if (plainMenu) Modifier else Modifier.enclaveMenuSurface(),
         ) {
             options.forEach { option ->
                 DropdownMenuItem(
@@ -126,7 +131,7 @@ private fun DropdownFieldSample() {
     Column(modifier = Modifier.padding(16.dp)) {
         EnclaveDropdownField(
             label = "API Provider",
-            selectedLabel = "OpenAI",
+            selectedOption = "OpenAI",
             options = listOf("OpenAI", "xAI", "Google"),
             onOptionSelected = {},
             optionLabel = { it },

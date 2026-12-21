@@ -42,6 +42,14 @@ enum class ApiProvider(
                 ANTHROPIC, OPENAI, GOOGLE, FAL, ZAI, DEEPSEEK -> false
             }
 
+    /** Providers whose APIs serve media generation and TTS configuration. */
+    val supportsMediaGeneration: Boolean
+        get() =
+            when (this) {
+                OPENAI, XAI, GOOGLE, FAL -> true
+                ANTHROPIC, OPENROUTER, ZAI, DEEPSEEK -> false
+            }
+
     val supportsRealtimeVoice: Boolean
         get() =
             when (this) {

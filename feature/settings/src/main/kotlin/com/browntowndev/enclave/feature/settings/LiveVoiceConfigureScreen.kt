@@ -90,13 +90,13 @@ fun LiveVoiceConfigureScreen(
     ) {
         EnclaveDropdownField(
             label = "API Provider",
-            selectedLabel = draft.provider.displayName,
+            selectedOption = draft.provider.toDomain(),
             options = ApiProvider.entries.filter { it.supportsRealtimeVoice },
             onOptionSelected = { provider ->
                 onLiveVoiceAssetFieldChange(draft.copy(provider = provider.toAssignmentUi(), voiceName = ""))
             },
             optionLabel = { it.displayName },
-            fieldModifier = Modifier.padding(top = 16.dp),
+            modifier = Modifier.padding(top = 16.dp),
         )
 
         val reusableCredentials =
@@ -218,7 +218,8 @@ fun LiveVoiceConfigureScreen(
         val voices = liveVoiceVoicesForProvider(draft.provider.toDomain())
         EnclaveDropdownField(
             label = "Voice",
-            selectedLabel = voices.find { it.id == draft.voiceName }?.displayName ?: "Select a voice",
+            selectedOption = voices.find { it.id == draft.voiceName },
+            placeholder = "Select a voice",
             options = voices,
             onOptionSelected = { voice ->
                 onLiveVoiceAssetFieldChange(draft.copy(voiceName = voice.id))

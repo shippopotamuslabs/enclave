@@ -48,7 +48,7 @@ fun TuningConfiguration(
     if (parameterSupport.supportsReasoningEffort) {
         EnclaveDropdownField(
             label = if (reasoningPolicy.controlStyle == ApiReasoningControlStyleUi.XAI_MULTI_AGENT) "Agent Count" else "Reasoning",
-            selectedLabel = reasoningSelectionLabel(config.reasoningEffort, reasoningPolicy),
+            selectedOption = reasoningOptions(reasoningPolicy).find { it.effort == config.reasoningEffort },
             options = reasoningOptions(reasoningPolicy),
             onOptionSelected = { option ->
                 onConfigChange(config.copy(reasoningEffort = option.effort))

@@ -266,14 +266,13 @@ private fun MemoryEditView(
 
         EnclaveDropdownField(
             label = "Category",
-            selectedLabel = draft.category.displayName,
+            selectedOption = draft.category,
             options = MemoryCategoryUi.entries,
             onOptionSelected = { category ->
                 onUpdateDraft(draft.text, category)
             },
             optionLabel = { it.displayName },
-            anchorType = ExposedDropdownMenuAnchorType.PrimaryEditable,
-            menuModifier = Modifier,
+            plainMenu = true,
         )
 
         Column(modifier = Modifier.fillMaxWidth().weight(1f)) {

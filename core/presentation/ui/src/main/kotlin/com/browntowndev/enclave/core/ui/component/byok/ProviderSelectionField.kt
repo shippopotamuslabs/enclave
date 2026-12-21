@@ -39,7 +39,7 @@ fun ProviderSelectionField(
 ) {
     EnclaveDropdownField(
         label = "API Provider",
-        selectedLabel = asset.provider.displayName,
+        selectedOption = asset.provider,
         options = ApiProviderUi.entries.filter(ApiProviderUi::supportsChat),
         onOptionSelected = { provider ->
             val nextBaseUrl = nextBaseUrlForProviderSwitch(asset.provider, asset.baseUrl, provider)
@@ -51,6 +51,6 @@ fun ProviderSelectionField(
             )
         },
         optionLabel = { it.displayName },
-        fieldModifier = Modifier.padding(top = 16.dp),
+        modifier = Modifier.padding(top = 16.dp),
     )
 }
