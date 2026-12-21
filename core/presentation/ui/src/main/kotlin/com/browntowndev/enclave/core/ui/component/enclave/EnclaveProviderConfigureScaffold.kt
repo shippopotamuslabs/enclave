@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.feature.settings
+package com.browntowndev.enclave.core.ui.component.enclave
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -40,7 +40,7 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
  * clip the form below the header instead.
  */
 @Composable
-internal fun ProviderConfigureScaffold(
+fun EnclaveProviderConfigureScaffold(
     title: String,
     saveText: String,
     saveEnabled: Boolean,

@@ -50,6 +50,7 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.flow.collect
 import com.browntowndev.enclave.core.ui.component.byok.MediaConfigurationForm
 import com.browntowndev.enclave.core.ui.component.byok.isMediaProviderSaveEnabled
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigureScaffold
 
 @Composable
 internal fun MediaConfigureRoute(
@@ -121,7 +122,7 @@ fun MediaConfigureScreen(
             apiKeyPresent = apiKey.isNotBlank() || isKeySaved,
         )
 
-    ProviderConfigureScaffold(
+    EnclaveProviderConfigureScaffold(
         title = "Media Generation Models",
         saveText = "Save Media Provider",
         saveEnabled = isSaveEnabled,

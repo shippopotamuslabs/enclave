@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,10 +20,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.component.ShimmerText
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
-import com.browntowndev.enclave.feature.chat.components.DynamicThinkingAnimation
+import com.browntowndev.enclave.feature.chat.components.ChatStatusLabel
+import com.browntowndev.enclave.feature.chat.components.ChatStatusRow
 import com.browntowndev.enclave.feature.chat.components.ToolCallBannerContent
 
 @Composable
@@ -53,20 +52,9 @@ fun ThinkingIndicator(
                 .padding(top = 8.dp, bottom = 8.dp)
                 .fillMaxWidth(),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .offset(x = (-11).dp)
-                    .then(rowInteractionModifier),
+        ChatStatusRow(
+            modifier = Modifier.then(rowInteractionModifier),
         ) {
-            DynamicThinkingAnimation(
-                modifier = Modifier.size(46.dp),
-            )
-
-            Spacer(modifier = Modifier.width(5.dp))
-
             AnimatedContent(
                 targetState = toolCallBanner,
                 modifier = Modifier.weight(1f),
@@ -101,16 +89,7 @@ private fun ThinkingIndicatorLabel(
                 "Thinking..."
             }
 
-        val grayColor = EnclaveThemeAccessor.colors.textMuted
-        val highlightColor = grayColor.copy(alpha = 0.3f)
-
-        ShimmerText(
-            text = thinkingText,
-            baseColor = grayColor,
-            highlightColor = highlightColor,
-            style =
-                EnclaveThemeAccessor.spec.typography.chatIndicator,
-        )
+        ChatStatusLabel(text = thinkingText)
 
         Spacer(Modifier.width(6.dp))
         Icon(

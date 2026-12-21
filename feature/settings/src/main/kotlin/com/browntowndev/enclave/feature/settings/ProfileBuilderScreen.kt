@@ -2,14 +2,9 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
@@ -18,9 +13,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveWizardStepBar
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.settings.steps.AnalysisProgressStep
 import com.browntowndev.enclave.feature.settings.steps.CostEstimateStep
@@ -77,7 +72,7 @@ internal fun ProfileBuilderScreen(
         topBar = {
             Column {
                 EnclaveBackScreenHeader(title = "Psychological Profile", onBackClick = onBack)
-                WizardStepBar(
+                EnclaveWizardStepBar(
                     currentStep = uiState.currentStep,
                     totalSteps = PROFILE_BUILDER_TOTAL_STEPS,
                 )
@@ -141,35 +136,6 @@ internal fun ProfileBuilderScreen(
                         )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun WizardStepBar(
-    currentStep: Int,
-    totalSteps: Int,
-) {
-    val primary = EnclaveThemeAccessor.colors.accent
-    val dim = EnclaveThemeAccessor.colors.borderStrong
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        repeat(totalSteps) { step ->
-            Box(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .height(6.dp)
-                        .background(
-                            color = if (step <= currentStep) primary else dim,
-                            shape = EnclaveThemeAccessor.shapes.panel,
-                        ),
-            )
         }
     }
 }
