@@ -816,7 +816,7 @@ class MainViewModelTest {
 
             val state = viewModel.startupState.value as AppStartupState.Ready
             assertTrue(state.cloudSyncDeferred)
-            assertEquals("replay failed", state.vaultErrorMessage)
+            assertEquals("Failed to start cloud sync", state.vaultErrorMessage)
         }
 
     @Test

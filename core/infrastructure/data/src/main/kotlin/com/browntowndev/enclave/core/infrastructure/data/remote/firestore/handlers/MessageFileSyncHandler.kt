@@ -84,6 +84,11 @@ internal class MessageFileSyncHandler(
         doc: DocumentSnapshot,
         overwrite: Boolean,
     ): UpsertLocalOutcome {
+        missingParentSkip(
+            parentExists = ctx.daos.messageDao.existsByIdIncludingDeleted(MessageId(entity.messageId)),
+            entityKind = "MessageFile", entityId = entity.id,
+            parentKind = "Message", parentId = entity.messageId,
+        )?.let { return it }
         val existing = ctx.daos.messageFileDao.getById(entity.id)
         if (existing == null || entity.updatedAt >= existing.updatedAt) {
             // Preserve local content if we already have it

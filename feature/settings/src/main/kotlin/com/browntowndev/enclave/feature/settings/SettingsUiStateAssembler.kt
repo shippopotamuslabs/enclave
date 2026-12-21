@@ -716,12 +716,15 @@ internal fun SyncIndexingStatus.toUi(): SyncIndexingStatusUi =
                 progressFraction = progressFraction,
             )
         is SyncIndexingStatus.Failed ->
+            // Map by typed phase only: the domain reason carries raw worker
+            // exception text (e.g. SQLite constraint messages), which must
+            // never reach the account card (ENC-1088). The raw cause stays in
+            // logs/telemetry upstream.
             SyncIndexingStatusUi.Failed(
-                reason
-                    ?: when (phase) {
-                        SyncIndexingPhase.CLOUD_SYNC -> "Cloud sync failed"
-                        SyncIndexingPhase.EMBEDDING_INDEXING -> "Data indexing failed"
-                    },
+                when (phase) {
+                    SyncIndexingPhase.CLOUD_SYNC -> "Cloud sync failed"
+                    SyncIndexingPhase.EMBEDDING_INDEXING -> "Data indexing failed"
+                },
             )
     }
 
