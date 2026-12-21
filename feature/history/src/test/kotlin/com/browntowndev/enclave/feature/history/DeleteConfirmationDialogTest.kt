@@ -19,7 +19,7 @@ class DeleteConfirmationDialogTest {
 
     @Test
     fun dialog_displaysCorrectText() {
-        composeExtension.rule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 DeleteConfirmationDialog(
                     onConfirm = {},
@@ -28,16 +28,16 @@ class DeleteConfirmationDialogTest {
             }
         }
 
-        composeExtension.rule.onNodeWithText("Delete Chat?").assertIsDisplayed()
-        composeExtension.rule.onNodeWithText("This chat will be permanently deleted. This action cannot be undone.").assertIsDisplayed()
-        composeExtension.rule.onNodeWithText("Delete").assertIsDisplayed()
-        composeExtension.rule.onNodeWithText("Cancel").assertIsDisplayed()
+        composeExtension.onNodeWithText("Delete Chat?").assertIsDisplayed()
+        composeExtension.onNodeWithText("This chat will be permanently deleted. This action cannot be undone.").assertIsDisplayed()
+        composeExtension.onNodeWithText("Delete").assertIsDisplayed()
+        composeExtension.onNodeWithText("Cancel").assertIsDisplayed()
     }
 
     @Test
     fun dialog_confirmClick_triggersOnConfirm() {
         var confirmClicked = false
-        composeExtension.rule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 DeleteConfirmationDialog(
                     onConfirm = { confirmClicked = true },
@@ -46,14 +46,14 @@ class DeleteConfirmationDialogTest {
             }
         }
 
-        composeExtension.rule.onNodeWithText("Delete").performClick()
+        composeExtension.onNodeWithText("Delete").performClick()
         assert(confirmClicked)
     }
 
     @Test
     fun dialog_dismissClick_triggersOnDismiss() {
         var dismissClicked = false
-        composeExtension.rule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 DeleteConfirmationDialog(
                     onConfirm = {},
@@ -62,7 +62,7 @@ class DeleteConfirmationDialogTest {
             }
         }
 
-        composeExtension.rule.onNodeWithText("Cancel").performClick()
+        composeExtension.onNodeWithText("Cancel").performClick()
         assert(dismissClicked)
     }
 }

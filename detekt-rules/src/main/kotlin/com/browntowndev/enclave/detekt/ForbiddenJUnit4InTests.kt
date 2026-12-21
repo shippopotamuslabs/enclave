@@ -40,8 +40,9 @@ import org.jetbrains.kotlin.psi.KtImportDirective
  * JUnit 5 Compose extension in a later ENC-903 slice.
  *
  * Bridge carve-out (deliberate, not an oversight):
- * `GitHubConnectionSectionTest` is already JUnit 5 and is NOT allowlisted:
- * it only bridges the JUnit 4 `AndroidComposeTestRule` via
+ * already-JUnit 5 bridged tests are NOT allowlisted: they use the shared
+ * `ComposeRuleExtension` (`:core:presentation:ui` testFixtures), which only
+ * bridges the JUnit 4 `AndroidComposeTestRule` via
  * `org.junit.runner.Description` / `org.junit.runners.model.Statement`.
  * Those are runner/rule *execution machinery* that the bridged rule
  * exposes — `Description` describes the rule and `Statement` is the rule
