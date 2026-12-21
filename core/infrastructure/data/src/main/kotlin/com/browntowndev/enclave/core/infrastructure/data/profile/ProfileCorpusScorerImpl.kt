@@ -5,8 +5,8 @@ import com.browntowndev.enclave.domain.model.profile.ConversationScoringPolicy
 import com.browntowndev.enclave.domain.model.profile.SelectedCorpus
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.profile.ConversationCorpusScorerPort
-import com.browntowndev.enclave.application.usecase.profile.ConversationScorerUseCase
-import com.browntowndev.enclave.application.usecase.profile.ConversationSelectorUseCase
+import com.browntowndev.enclave.domain.util.ConversationScorer
+import com.browntowndev.enclave.domain.util.ConversationSelector
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -50,7 +50,7 @@ class ProfileCorpusScorerImpl
                                     .joinToString("\n") { it.content }
 
                             val score =
-                                ConversationScorerUseCase.score(
+                                ConversationScorer.score(
                                     userText = userText,
                                     title = conv.title,
                                     userTokenCount = conv.userTokenCount,
@@ -69,7 +69,7 @@ class ProfileCorpusScorerImpl
                 val candidatesWithEmbeddings =
                     candidates.map { (score, conv) ->
                         val embedding = embeddingEngine.getEmbedding(conv.embeddingSeedText)
-                        ConversationSelectorUseCase.Candidate(
+                        ConversationSelector.Candidate(
                             id = conv.id,
                             signalScore = score,
                             userTokenCount = conv.userTokenCount,
@@ -78,7 +78,7 @@ class ProfileCorpusScorerImpl
                     }
 
                 // MMR selection
-                val result = ConversationSelectorUseCase.select(candidatesWithEmbeddings, tokenBudget)
+                val result = ConversationSelector.select(candidatesWithEmbeddings, tokenBudget)
 
                 // Persist selection flags
                 result.selectedIds.forEach { id -> dao.updateSelected(id, true) }

@@ -1,7 +1,6 @@
-package com.browntowndev.enclave.application.usecase.profile
+package com.browntowndev.enclave.domain.util
 
 import com.browntowndev.enclave.domain.model.profile.ConversationScoringPolicy
-import com.browntowndev.enclave.domain.util.SharedTextPatterns
 import kotlin.math.max
 import kotlin.math.min
 
@@ -12,7 +11,7 @@ import kotlin.math.min
  * Call [score] once per conversation using pre-computed token counts and concatenated user text.
  */
 @Suppress("MagicNumber")
-object ConversationScorerUseCase {
+object ConversationScorer {
     /**
      * @param userText Concatenated text of all user turns (lowercase preferred but not required).
      * @param title Conversation title.

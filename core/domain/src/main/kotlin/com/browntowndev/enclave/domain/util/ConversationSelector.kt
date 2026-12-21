@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.application.usecase.profile
+package com.browntowndev.enclave.domain.util
 
 import com.browntowndev.enclave.domain.model.profile.ConversationScoringPolicy
 
@@ -9,7 +9,7 @@ import com.browntowndev.enclave.domain.model.profile.ConversationScoringPolicy
  * [tokenBudget]. Operates entirely in memory — no I/O.
  */
 @Suppress("LoopWithTooManyJumpStatements")
-object ConversationSelectorUseCase {
+object ConversationSelector {
     data class Candidate(
         val id: String,
         val signalScore: Float,

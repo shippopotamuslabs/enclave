@@ -1,11 +1,11 @@
-package com.browntowndev.enclave.application.usecase.profile
+package com.browntowndev.enclave.domain.util
 
 import com.browntowndev.enclave.domain.model.profile.ConversationScoringPolicy
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-class ConversationScorerUseCaseTest {
+class ConversationScorerTest {
     private val now = System.currentTimeMillis()
     private val weekAgo = now - 7 * 24 * 3600 * 1000L
 
@@ -16,7 +16,7 @@ class ConversationScorerUseCaseTest {
         createdAtMs: Long? = now,
         oldestMs: Long = weekAgo,
         newestMs: Long = now,
-    ) = ConversationScorerUseCase.score(userText, title, userTokenCount, createdAtMs, oldestMs, newestMs)
+    ) = ConversationScorer.score(userText, title, userTokenCount, createdAtMs, oldestMs, newestMs)
 
     // --- Volume ---
 
