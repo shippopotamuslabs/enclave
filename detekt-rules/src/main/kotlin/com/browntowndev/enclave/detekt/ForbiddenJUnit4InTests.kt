@@ -40,6 +40,9 @@ import org.jetbrains.kotlin.psi.KtImportDirective
  * JUnit 5 Compose extension in a later ENC-903 slice.
  * The Compose-rule tests in `:feature:studio` migrated to the bridged
  * JUnit 5 Compose extension in a later ENC-903 slice.
+ * Five `:feature:settings` Compose tests migrated to the shared
+ * `ComposeRuleExtension` bridge in a later ENC-903 slice; the remaining
+ * settings Compose-rule files stay allowlisted.
  *
  * Bridge carve-out (deliberate, not an oversight):
  * already-JUnit 5 bridged tests are NOT allowlisted: they use the shared
@@ -165,14 +168,10 @@ class ForbiddenJUnit4InTests(config: Config) : Rule(config) {
                 "/feature/chat/src/test/kotlin/com/browntowndev/enclave/feature/chat/components/StreamingResponseHapticEffectTest.kt",
                 "/feature/chat/src/test/kotlin/com/browntowndev/enclave/feature/chat/components/assistantresponse/AssistantResponseActionRowTelemetryTest.kt",
                 "/feature/chat/src/test/kotlin/com/browntowndev/enclave/feature/chat/components/messagebubble/PlainTextClipDataTest.kt",
-                "/feature/settings/src/test/kotlin/com/browntowndev/enclave/feature/settings/AssignmentSelectionExtractionRegressionTest.kt",
-                "/feature/settings/src/test/kotlin/com/browntowndev/enclave/feature/settings/ByokConfigureFormsTest.kt",
-                "/feature/settings/src/test/kotlin/com/browntowndev/enclave/feature/settings/DeepSeekCredentialsFieldsTest.kt",
+
                 "/feature/settings/src/test/kotlin/com/browntowndev/enclave/feature/settings/LocalModelConfigureScreenTest.kt",
-                "/feature/settings/src/test/kotlin/com/browntowndev/enclave/feature/settings/LocalModelsSheetPresenceTest.kt",
                 "/feature/settings/src/test/kotlin/com/browntowndev/enclave/feature/settings/SettingsMediaTasksRedTest.kt",
                 "/feature/settings/src/test/kotlin/com/browntowndev/enclave/feature/settings/SettingsScreenTest.kt",
-                "/feature/settings/src/test/kotlin/com/browntowndev/enclave/feature/settings/SettingsUsageSpendScreenTest.kt",
                 "/feature/settings/src/test/kotlin/com/browntowndev/enclave/feature/settings/UnlockVaultScreenTest.kt",
             )
     }

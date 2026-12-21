@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -12,21 +11,21 @@ import com.browntowndev.enclave.core.ui.component.byok.IncludeReasoningContentOn
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterRoutingSection
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
-import org.junit.Rule
-import org.junit.Test
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class ByokConfigureFormsTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     @Test
     fun contextConfiguration_withoutMaxTokens_displaysContextWindowField() {
-        composeTestRule.setContent {
+        composeExtension.rule.setContent {
             EnclaveTheme {
                 ContextConfiguration(
                     config = ApiModelConfigUi(contextWindow = "200000"),
@@ -37,14 +36,14 @@ class ByokConfigureFormsTest {
             }
         }
 
-        composeTestRule.onNodeWithTag("ApiContextWindowField", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithText("200000", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithTag("ApiMaxTokensField", useUnmergedTree = true).assertDoesNotExist()
+        composeExtension.rule.onNodeWithTag("ApiContextWindowField", useUnmergedTree = true).assertIsDisplayed()
+        composeExtension.rule.onNodeWithText("200000", useUnmergedTree = true).assertIsDisplayed()
+        composeExtension.rule.onNodeWithTag("ApiMaxTokensField", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
     fun contextConfiguration_withMaxTokens_displaysBothFields() {
-        composeTestRule.setContent {
+        composeExtension.rule.setContent {
             EnclaveTheme {
                 ContextConfiguration(
                     config = ApiModelConfigUi(contextWindow = "128000", maxTokens = "4096"),
@@ -55,14 +54,14 @@ class ByokConfigureFormsTest {
             }
         }
 
-        composeTestRule.onNodeWithTag("ApiContextWindowField", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithTag("ApiMaxTokensField", useUnmergedTree = true).assertIsDisplayed()
+        composeExtension.rule.onNodeWithTag("ApiContextWindowField", useUnmergedTree = true).assertIsDisplayed()
+        composeExtension.rule.onNodeWithTag("ApiMaxTokensField", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
     fun openRouterRoutingSection_withCanSelectTargetProvider_isClickableAndTriggersCallback() {
         var onShowProvidersSheetCalled = false
-        composeTestRule.setContent {
+        composeExtension.rule.setContent {
             EnclaveTheme {
                 OpenRouterRoutingSection(
                     routing = OpenRouterRoutingConfiguration().toAssignmentUi(),
@@ -73,7 +72,7 @@ class ByokConfigureFormsTest {
             }
         }
 
-        composeTestRule.onNodeWithTag("OpenRouterPreferredProviderBox", useUnmergedTree = true)
+        composeExtension.rule.onNodeWithTag("OpenRouterPreferredProviderBox", useUnmergedTree = true)
             .assertIsDisplayed()
             .performClick()
 
@@ -83,7 +82,7 @@ class ByokConfigureFormsTest {
     @Test
     fun openRouterRoutingSection_withoutCanSelectTargetProvider_isNotClickableAndDoesNotTriggerCallback() {
         var onShowProvidersSheetCalled = false
-        composeTestRule.setContent {
+        composeExtension.rule.setContent {
             EnclaveTheme {
                 OpenRouterRoutingSection(
                     routing = OpenRouterRoutingConfiguration().toAssignmentUi(),
@@ -94,7 +93,7 @@ class ByokConfigureFormsTest {
             }
         }
 
-        composeTestRule.onNodeWithTag("OpenRouterPreferredProviderBox", useUnmergedTree = true)
+        composeExtension.rule.onNodeWithTag("OpenRouterPreferredProviderBox", useUnmergedTree = true)
             .assertIsDisplayed()
             .performClick()
 
@@ -103,7 +102,7 @@ class ByokConfigureFormsTest {
 
     @Test
     fun includeReasoningContentOnRequestSwitch_displaysToggleLabel() {
-        composeTestRule.setContent {
+        composeExtension.rule.setContent {
             EnclaveTheme {
                 IncludeReasoningContentOnRequestSwitch(
                     checked = false,
@@ -112,6 +111,6 @@ class ByokConfigureFormsTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Include reasoning content on request").assertIsDisplayed()
+        composeExtension.rule.onNodeWithText("Include reasoning content on request").assertIsDisplayed()
     }
 }
