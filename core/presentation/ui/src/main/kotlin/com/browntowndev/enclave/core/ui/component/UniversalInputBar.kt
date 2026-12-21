@@ -71,7 +71,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -308,35 +307,23 @@ fun UniversalInputBar(
  * `Modifier.fillMaxHeight()` and `Modifier.wrapContentHeight()` (ENC-1104).
  * The fraction lambda is read inside [layout], so expand animation ticks
  * invalidate layout for this subtree instead of recomposing it. The
- * measured constraints match the replaced modifiers exactly: fill raises
- * minHeight to the bounded maxHeight and is a no-op when unbounded; wrap
- * clears minHeight, then reports the child height coerced into the
- * incoming bounds with the child centered vertically, as
- * `wrapContentHeight()` does.
+ * fill-vs-wrap policy itself is the pure helpers in
+ * InputBarLayoutMetrics, alongside the outer height policy, so this
+ * lambda only resolves, measures, and places.
  */
 private fun Modifier.inputBarExpandHeight(
     isExpandedTarget: Boolean,
     expandFraction: () -> Float,
 ): Modifier =
     layout { measurable, constraints ->
-        if (isExpandedTarget || expandFraction() > 0f) {
-            val targetConstraints =
-                if (constraints.maxHeight != Constraints.Infinity) {
-                    constraints.copy(minHeight = constraints.maxHeight)
-                } else {
-                    constraints
-                }
-            val placeable = measurable.measure(targetConstraints)
-            layout(placeable.width, placeable.height) {
-                placeable.placeRelative(0, 0)
-            }
-        } else {
-            val placeable = measurable.measure(constraints.copy(minHeight = 0))
-            val wrapperHeight =
-                placeable.height.coerceIn(constraints.minHeight, constraints.maxHeight)
-            layout(placeable.width, wrapperHeight) {
-                placeable.placeRelative(0, (wrapperHeight - placeable.height) / 2)
-            }
+        val fillHeight = resolveInputBarExpandFillHeight(isExpandedTarget, expandFraction())
+        val targetConstraints =
+            resolveInputBarExpandHeightConstraints(constraints, fillHeight)
+        val placeable = measurable.measure(targetConstraints)
+        val placement =
+            resolveInputBarExpandPlacement(constraints, fillHeight, placeable.height)
+        layout(placeable.width, placement.reportedHeight) {
+            placeable.placeRelative(0, placement.yOffset)
         }
     }
 

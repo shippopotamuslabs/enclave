@@ -28,6 +28,29 @@ class InputBarLayoutMetricsTest {
             )
         }
 
+    private fun fillsHeight(isExpandedTarget: Boolean, expandFraction: Float): Boolean =
+        resolveInputBarExpandFillHeight(
+            isExpandedTarget = isExpandedTarget,
+            expandFraction = expandFraction,
+        )
+
+    private fun expandConstraints(
+        constraints: Constraints = offered,
+        fillHeight: Boolean,
+    ): Constraints =
+        resolveInputBarExpandHeightConstraints(constraints = constraints, fillHeight = fillHeight)
+
+    private fun placement(
+        constraints: Constraints = offered,
+        fillHeight: Boolean,
+        childHeight: Int,
+    ): InputBarExpandPlacement =
+        resolveInputBarExpandPlacement(
+            constraints = constraints,
+            fillHeight = fillHeight,
+            childHeight = childHeight,
+        )
+
     @Test
     fun `collapsed branch offers the collapsed range regardless of content height`() {
         val empty = resolve(expandFraction = 0f)
@@ -94,5 +117,106 @@ class InputBarLayoutMetricsTest {
         val collapsed = resolve(expandFraction = 0f, withDensity = Density(2f))
         assertEquals(224, collapsed.minHeight)
         assertEquals(400, collapsed.maxHeight)
+    }
+
+    // Inner expand-height policy (ENC-1104), extracted alongside the
+    // outer policy above.
+
+    @Test
+    fun `expand fill predicate fills while targeted or still in progress`() {
+        assertEquals(false, fillsHeight(isExpandedTarget = false, expandFraction = 0f))
+        assertEquals(true, fillsHeight(isExpandedTarget = false, expandFraction = 0.001f))
+        assertEquals(true, fillsHeight(isExpandedTarget = false, expandFraction = 0.5f))
+        assertEquals(true, fillsHeight(isExpandedTarget = false, expandFraction = 1f))
+
+        // Targeted at fraction 0 (first expand frame): fills, unlike the
+        // outer policy's fraction == 0f collapsed branch. See the
+        // predicate's KDoc for why the two are not unified.
+        assertEquals(true, fillsHeight(isExpandedTarget = true, expandFraction = 0f))
+        assertEquals(true, fillsHeight(isExpandedTarget = true, expandFraction = 1f))
+
+        // The progress test is > 0f, not != 0f.
+        assertEquals(false, fillsHeight(isExpandedTarget = false, expandFraction = -0.1f))
+    }
+
+    @Test
+    fun `fill raises minHeight to the bounded maxHeight`() {
+        val bounded = Constraints(minWidth = 0, maxWidth = 1080, minHeight = 40, maxHeight = 2400)
+        val resolved = expandConstraints(constraints = bounded, fillHeight = true)
+        assertEquals(2400, resolved.minHeight)
+        assertEquals(2400, resolved.maxHeight)
+        assertEquals(1080, resolved.maxWidth)
+    }
+
+    @Test
+    fun `fill is a no-op when the offered height is unbounded`() {
+        val unbounded = Constraints(minWidth = 0, maxWidth = 1080, minHeight = 40, maxHeight = Constraints.Infinity)
+        val resolved = expandConstraints(constraints = unbounded, fillHeight = true)
+        assertEquals(40, resolved.minHeight)
+        assertEquals(Constraints.Infinity, resolved.maxHeight)
+    }
+
+    @Test
+    fun `wrap clears minHeight bounded and unbounded`() {
+        val bounded = Constraints(minWidth = 0, maxWidth = 1080, minHeight = 40, maxHeight = 2400)
+        val wrappedBounded = expandConstraints(constraints = bounded, fillHeight = false)
+        assertEquals(0, wrappedBounded.minHeight)
+        assertEquals(2400, wrappedBounded.maxHeight)
+
+        val unbounded = Constraints(minWidth = 0, maxWidth = 1080, minHeight = 40, maxHeight = Constraints.Infinity)
+        val wrappedUnbounded = expandConstraints(constraints = unbounded, fillHeight = false)
+        assertEquals(0, wrappedUnbounded.minHeight)
+        assertEquals(Constraints.Infinity, wrappedUnbounded.maxHeight)
+    }
+
+    @Test
+    fun `fill placement reports the child height at offset zero`() {
+        val bounded = Constraints(minWidth = 0, maxWidth = 1080, minHeight = 100, maxHeight = 200)
+        // Even a child height outside the incoming bounds is reported
+        // as-is: fill measured it tight, so this stays a pass-through.
+        val resolved = placement(constraints = bounded, fillHeight = true, childHeight = 50)
+        assertEquals(50, resolved.reportedHeight)
+        assertEquals(0, resolved.yOffset)
+
+        val measured = placement(fillHeight = true, childHeight = 2400)
+        assertEquals(2400, measured.reportedHeight)
+        assertEquals(0, measured.yOffset)
+    }
+
+    @Test
+    fun `wrap placement reports the child height inside the incoming bounds`() {
+        val resolved = placement(fillHeight = false, childHeight = 500)
+        assertEquals(500, resolved.reportedHeight)
+        assertEquals(0, resolved.yOffset)
+    }
+
+    @Test
+    fun `wrap placement coerces below the incoming minHeight and centers`() {
+        val bounded = Constraints(minWidth = 0, maxWidth = 1080, minHeight = 100, maxHeight = 200)
+        // (100 - 75) / 2 truncates toward zero.
+        val resolved = placement(constraints = bounded, fillHeight = false, childHeight = 75)
+        assertEquals(100, resolved.reportedHeight)
+        assertEquals(12, resolved.yOffset)
+    }
+
+    @Test
+    fun `wrap placement coerces above the incoming maxHeight and centers`() {
+        val bounded = Constraints(minWidth = 0, maxWidth = 1080, minHeight = 100, maxHeight = 200)
+        // (200 - 225) / 2 truncates toward zero, not down.
+        val resolved = placement(constraints = bounded, fillHeight = false, childHeight = 225)
+        assertEquals(200, resolved.reportedHeight)
+        assertEquals(-12, resolved.yOffset)
+    }
+
+    @Test
+    fun `wrap placement coerces into an unbounded maxHeight`() {
+        val unbounded = Constraints(minWidth = 0, maxWidth = 1080, minHeight = 100, maxHeight = Constraints.Infinity)
+        val belowMin = placement(constraints = unbounded, fillHeight = false, childHeight = 75)
+        assertEquals(100, belowMin.reportedHeight)
+        assertEquals(12, belowMin.yOffset)
+
+        val within = placement(constraints = unbounded, fillHeight = false, childHeight = 500)
+        assertEquals(500, within.reportedHeight)
+        assertEquals(0, within.yOffset)
     }
 }
