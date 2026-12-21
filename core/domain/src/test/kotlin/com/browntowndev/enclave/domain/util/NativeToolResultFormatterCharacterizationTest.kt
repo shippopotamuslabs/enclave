@@ -16,13 +16,6 @@ import org.junit.jupiter.api.Test
  */
 @Tag("characterization")
 class NativeToolResultFormatterCharacterizationTest {
-    private object OneCharOneToken : TokenCounter {
-        override fun countTokens(
-            text: String,
-            modelName: String?,
-        ): Int = text.length
-    }
-
     @Test
     fun `characterization available exactly zero returns error json`() {
         val result =
@@ -148,7 +141,7 @@ class NativeToolResultFormatterCharacterizationTest {
                 contextWindowTokens = 1000,
                 estimatedUsedTokens = 800,
                 bufferTokens = 100,
-                tokenCounter = OneCharOneToken,
+                tokenCounter = LengthTokenCounter,
                 modelId = "test-model",
             )
         val payload = Json.parseToJsonElement(result).jsonObject

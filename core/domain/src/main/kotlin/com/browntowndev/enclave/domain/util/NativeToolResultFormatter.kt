@@ -16,6 +16,18 @@ import kotlinx.serialization.json.put
  * where context windows are limited.
  */
 object NativeToolResultFormatter {
+    private const val TRUNCATION_SUFFIX = "... (truncated for context)"
+    private const val CONTEXT_FULL_ERROR_JSON = """{"error": "cannot read page, context window too full"}"""
+    private const val CHARS_PER_TOKEN = 4
+    private const val MIN_MAX_CHARS = 100
+
+    private data class TruncationBudget(
+        val maxTokensPerResult: Int,
+        val maxCharsPerResult: Int,
+        val tokenCounter: TokenCounter,
+        val modelId: String?,
+    )
+
     /**
      * Truncates large text fields in tool results to prevent context window overflow.
      * Focused on 'content' (search) and 'raw_content' (extract) fields.
@@ -34,7 +46,7 @@ object NativeToolResultFormatter {
         return try {
             val availableTokens = contextWindowTokens - estimatedUsedTokens - bufferTokens
             if (availableTokens <= 0) {
-                return """{"error": "cannot read page, context window too full"}"""
+                return CONTEXT_FULL_ERROR_JSON
             }
 
             val payload = Json.parseToJsonElement(resultJson).jsonObject
@@ -45,7 +57,14 @@ object NativeToolResultFormatter {
             // for precise truncation. If modelId is unavailable, fall back to the
             // standard 4-chars-per-token BPE estimate.
             val maxTokensPerResult = maxOf(10, availableTokens / results.size)
-            val maxCharsPerResult = maxOf(100, maxTokensPerResult * 4) // fallback BPE estimate
+            val maxCharsPerResult = maxOf(MIN_MAX_CHARS, maxTokensPerResult * CHARS_PER_TOKEN) // fallback BPE estimate
+            val budget =
+                TruncationBudget(
+                    maxTokensPerResult = maxTokensPerResult,
+                    maxCharsPerResult = maxCharsPerResult,
+                    tokenCounter = tokenCounter,
+                    modelId = modelId,
+                )
 
             var truncated = false
             val newResults =
@@ -54,10 +73,7 @@ object NativeToolResultFormatter {
                         val (newItem, wasTruncated) =
                             truncateLongFields(
                                 item = itemElement.jsonObject,
-                                maxTokensPerResult = maxTokensPerResult,
-                                maxCharsPerResult = maxCharsPerResult,
-                                tokenCounter = tokenCounter,
-                                modelId = modelId,
+                                budget = budget,
                             )
                         if (wasTruncated) truncated = true
                         add(newItem)
@@ -81,27 +97,16 @@ object NativeToolResultFormatter {
      */
     private fun truncateLongFields(
         item: JsonObject,
-        maxTokensPerResult: Int,
-        maxCharsPerResult: Int,
-        tokenCounter: TokenCounter,
-        modelId: String?,
+        budget: TruncationBudget,
     ): Pair<JsonObject, Boolean> {
         var truncated = false
         val newItemMap = item.toMutableMap()
         listOf("content", "raw_content").forEach { field ->
             val original = item[field]?.jsonPrimitive?.content ?: ""
-            if (
-                shouldTruncateField(
-                    original = original,
-                    maxTokensPerResult = maxTokensPerResult,
-                    maxCharsPerResult = maxCharsPerResult,
-                    tokenCounter = tokenCounter,
-                    modelId = modelId,
-                )
-            ) {
+            if (shouldTruncateField(original = original, budget = budget)) {
                 // Truncate to the char-based limit (still needed even with precise
                 // counting, since we can't remove tokens precisely from strings).
-                newItemMap[field] = JsonPrimitive(original.take(maxCharsPerResult) + "... (truncated for context)")
+                newItemMap[field] = JsonPrimitive(original.take(budget.maxCharsPerResult) + TRUNCATION_SUFFIX)
                 truncated = true
             }
         }
@@ -114,15 +119,12 @@ object NativeToolResultFormatter {
      */
     private fun shouldTruncateField(
         original: String,
-        maxTokensPerResult: Int,
-        maxCharsPerResult: Int,
-        tokenCounter: TokenCounter,
-        modelId: String?,
+        budget: TruncationBudget,
     ): Boolean =
-        if (modelId != null) {
-            tokenCounter.countTokens(original, modelId) > maxTokensPerResult
+        if (budget.modelId != null) {
+            budget.tokenCounter.countTokens(original, budget.modelId) > budget.maxTokensPerResult
         } else {
-            original.length > maxCharsPerResult
+            original.length > budget.maxCharsPerResult
         }
 
     /** Rebuilds the top-level payload with [newResults] swapped in for "results". */
@@ -154,13 +156,13 @@ object NativeToolResultFormatter {
     ): String {
         val availableTokens = contextWindowTokens - estimatedUsedTokens - bufferTokens
         if (availableTokens <= 0) {
-            return """{"error": "cannot read page, context window too full"}"""
+            return CONTEXT_FULL_ERROR_JSON
         }
-        val maxChars = maxOf(100, availableTokens * 4)
+        val maxChars = maxOf(MIN_MAX_CHARS, availableTokens * CHARS_PER_TOKEN)
         return if (resultJson.length <= maxChars) {
             resultJson
         } else {
-            resultJson.take(maxChars) + "... (truncated for context)"
+            resultJson.take(maxChars) + TRUNCATION_SUFFIX
         }
     }
 
@@ -180,7 +182,7 @@ object NativeToolResultFormatter {
         modelId: String? = null,
     ): String {
         if (availableTokens <= 0) {
-            return """{"error": "cannot read page, context window too full"}"""
+            return CONTEXT_FULL_ERROR_JSON
         }
         val resultTokens = tokenCounter.countTokens(resultJson, modelId)
         if (resultTokens <= availableTokens) {
@@ -189,8 +191,8 @@ object NativeToolResultFormatter {
         // Truncate to the available token budget using BPE estimate.
         // We can't precisely remove tokens from strings, so we truncate by
         // character count and add a truncation marker.
-        val maxChars = maxOf(100, availableTokens * 4)
-        return resultJson.take(maxChars) + "... (truncated for context)"
+        val maxChars = maxOf(MIN_MAX_CHARS, availableTokens * CHARS_PER_TOKEN)
+        return resultJson.take(maxChars) + TRUNCATION_SUFFIX
     }
 
     /**
