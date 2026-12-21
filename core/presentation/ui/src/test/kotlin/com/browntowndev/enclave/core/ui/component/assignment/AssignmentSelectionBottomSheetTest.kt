@@ -80,7 +80,7 @@ class AssignmentSelectionBottomSheetTest {
     @Test
     fun `F2 — stale Provided preselection does not enable Confirm until a visible row is tapped`() {
         var emitted: AssignmentSelection? = null
-        composeTestRule.setContent {
+        composeExtension.setContent {
             AssignmentSelectionContent(
                 slotLabel = "Main",
                 localAssets = emptyList(),
@@ -103,10 +103,10 @@ class AssignmentSelectionBottomSheetTest {
             )
         }
 
-        composeTestRule.onNodeWithText("Confirm").assertIsNotEnabled()
+        composeExtension.onNodeWithText("Confirm").assertIsNotEnabled()
 
-        composeTestRule.onNodeWithText("OpenAI: GPT-5").performClick()
-        composeTestRule.onNodeWithText("Confirm").assertIsEnabled().performClick()
+        composeExtension.onNodeWithText("OpenAI: GPT-5").performClick()
+        composeExtension.onNodeWithText("Confirm").assertIsEnabled().performClick()
         org.junit.jupiter.api.Assertions.assertEquals(
             AssignmentSelection.Provided("openai/gpt-5"),
             emitted,
@@ -115,7 +115,7 @@ class AssignmentSelectionBottomSheetTest {
 
     @Test
     fun `F2 — Provided preselection with hidden tab (signed-out) does not enable Confirm`() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             AssignmentSelectionContent(
                 slotLabel = "Main",
                 localAssets = emptyList(),
@@ -130,7 +130,7 @@ class AssignmentSelectionBottomSheetTest {
             )
         }
 
-        composeTestRule.onNodeWithText("Confirm").assertIsNotEnabled()
+        composeExtension.onNodeWithText("Confirm").assertIsNotEnabled()
     }
 
     @Test
