@@ -438,7 +438,7 @@ class EnclaveDatabaseMigrationTest {
                 .build()
 
         try {
-            assertEquals(8, db.openHelper.writableDatabase.version)
+            assertEquals(9, db.openHelper.writableDatabase.version)
         } finally {
             db.close()
         }
@@ -616,6 +616,70 @@ class EnclaveDatabaseMigrationTest {
             }
         }
         assertEquals(0, classifierCount)
+
+        var whisperFile: String? = null
+        val rowCursor =
+            migratedDb.query("SELECT local_filename FROM utility_models WHERE utility_type='whisper'")
+        rowCursor.use {
+            if (it.moveToFirst()) {
+                whisperFile = it.getString(0)
+            }
+        }
+        assertEquals("ggml-base.en.bin", whisperFile)
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-8-9-001")
+    fun scnMigration8To9001_databaseMigration8To9DeletesDeadUtilityRows() {
+        val migratedDb =
+            runMigrationPath(
+                "migration-test-db-8-9",
+                8,
+                listOf(EnclaveDatabaseMigrations.MIGRATION_8_9),
+                targetVersion = 9,
+                seed = { db ->
+                    db.execSQL(
+                        "INSERT INTO utility_models (id, utility_type, model_file_format, " +
+                            "huggingface_model_name, remote_filename, local_filename, sha256, " +
+                            "size_in_bytes, updated_at, pending_sync, deleted) VALUES " +
+                            "('flux2-1', 'flux2_vae', 'BIN', '', " +
+                            "'flux2_vae.bin', 'flux2_vae.bin', 'flux2-sha', 1, 1, 0, 0)",
+                    )
+                    db.execSQL(
+                        "INSERT INTO utility_models (id, utility_type, model_file_format, " +
+                            "huggingface_model_name, remote_filename, local_filename, sha256, " +
+                            "size_in_bytes, updated_at, pending_sync, deleted) VALUES " +
+                            "('qwen3-1', 'qwen3_text_encoder', 'BIN', '', " +
+                            "'qwen3_text_encoder.bin', 'qwen3_text_encoder.bin', 'qwen3-sha', 1, 1, 0, 0)",
+                    )
+                    db.execSQL(
+                        "INSERT INTO utility_models (id, utility_type, model_file_format, " +
+                            "huggingface_model_name, remote_filename, local_filename, sha256, " +
+                            "size_in_bytes, updated_at, pending_sync, deleted) VALUES " +
+                            "('whisper-1', 'whisper', 'BIN', 'ggerganov/whisper.cpp', " +
+                            "'ggml-base.en.bin', 'ggml-base.en.bin', 'whisper-sha', 1, 1, 0, 0)",
+                    )
+                },
+            )
+
+        assertEquals(9, migratedDb.version)
+
+        fun countFor(utilityType: String): Int {
+            var count = -1
+            val cursor =
+                migratedDb.query(
+                    "SELECT COUNT(*) FROM utility_models WHERE utility_type='$utilityType'",
+                )
+            cursor.use {
+                if (it.moveToFirst()) {
+                    count = it.getInt(0)
+                }
+            }
+            return count
+        }
+
+        assertEquals(0, countFor("flux2_vae"))
+        assertEquals(0, countFor("qwen3_text_encoder"))
 
         var whisperFile: String? = null
         val rowCursor =

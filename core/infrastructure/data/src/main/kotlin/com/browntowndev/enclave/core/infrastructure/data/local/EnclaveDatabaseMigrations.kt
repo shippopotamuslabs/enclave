@@ -145,9 +145,25 @@ object EnclaveDatabaseMigrations {
             }
         }
 
+    /**
+     * ENC-949 (developer-authorized schema change): the local-image cleanup
+     * removed FLUX2_VAE / QWEN3_TEXT_ENCODER from UtilityType, so rows written
+     * before the removal would crash ModelTypeConverters when read. Data-only
+     * migration (no DDL): delete the dead-type rows, keep everything else.
+     * Mirrors MIGRATION_7_8 (ENC-317 cleanup, ENC-754 purge).
+     */
+    val MIGRATION_8_9 =
+        object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "DELETE FROM utility_models WHERE utility_type IN ('flux2_vae', 'qwen3_text_encoder')",
+                )
+            }
+        }
+
     /** Canonical ordered migration chain; DataModule and certification tests both derive from this list. */
     val ALL_MIGRATIONS: List<Migration> =
-        listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+        listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
 
     /** Current schema version, derived from the chain tail (never hand-maintained separately). */
     val CURRENT_VERSION: Int = ALL_MIGRATIONS.last().endVersion
