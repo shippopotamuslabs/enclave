@@ -49,7 +49,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
+import com.browntowndev.enclave.core.ui.component.dialog.EnclaveConfirmDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveAppBarChrome
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
@@ -286,34 +286,16 @@ fun DeleteConfirmationDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    EnclaveAlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = "Delete Chat?",
-                fontWeight = FontWeight.Bold,
-            )
-        },
-        text = {
-            Text(text = "This chat will be permanently deleted. This action cannot be undone.")
-        },
-        confirmButton = {
-            EnclaveTextButton(
-                text = "Delete",
-                onClick = onConfirm,
-                color = EnclaveThemeAccessor.colors.error,
-                modifier = Modifier.testTag("ConfirmDeleteButton"),
-            )
-        },
-        dismissButton = {
-            EnclaveTextButton(
-                text = "Cancel",
-                onClick = onDismiss,
-                color = EnclaveThemeAccessor.colors.textPrimary,
-                modifier = Modifier.testTag("CancelDeleteButton"),
-            )
-        },
+    EnclaveConfirmDialog(
+        title = "Delete Chat?",
+        message = "This chat will be permanently deleted. This action cannot be undone.",
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
         modifier = modifier,
+        boldTitle = true,
+        dismissColor = EnclaveThemeAccessor.colors.textPrimary,
+        confirmModifier = Modifier.testTag("ConfirmDeleteButton"),
+        dismissModifier = Modifier.testTag("CancelDeleteButton"),
     )
 }
 
