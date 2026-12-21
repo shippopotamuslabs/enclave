@@ -23,10 +23,23 @@ object NativeToolResultFormatter {
 
     private data class TruncationBudget(
         val maxTokensPerResult: Int,
-        val maxCharsPerResult: Int,
         val tokenCounter: TokenCounter,
         val modelId: String?,
-    )
+    ) {
+        /** Char limit from the fallback BPE estimate (4 chars/token, min 100). */
+        val maxCharsPerResult: Int = maxOf(MIN_MAX_CHARS, maxTokensPerResult * CHARS_PER_TOKEN)
+
+        /**
+         * Uses [tokenCounter] for a precise decision when modelId is available,
+         * otherwise falls back to the BPE-estimated char limit.
+         */
+        fun shouldTruncate(original: String): Boolean =
+            if (modelId != null) {
+                tokenCounter.countTokens(original, modelId) > maxTokensPerResult
+            } else {
+                original.length > maxCharsPerResult
+            }
+    }
 
     /**
      * Truncates large text fields in tool results to prevent context window overflow.
@@ -57,11 +70,9 @@ object NativeToolResultFormatter {
             // for precise truncation. If modelId is unavailable, fall back to the
             // standard 4-chars-per-token BPE estimate.
             val maxTokensPerResult = maxOf(10, availableTokens / results.size)
-            val maxCharsPerResult = maxOf(MIN_MAX_CHARS, maxTokensPerResult * CHARS_PER_TOKEN) // fallback BPE estimate
             val budget =
                 TruncationBudget(
                     maxTokensPerResult = maxTokensPerResult,
-                    maxCharsPerResult = maxCharsPerResult,
                     tokenCounter = tokenCounter,
                     modelId = modelId,
                 )
@@ -103,7 +114,7 @@ object NativeToolResultFormatter {
         val newItemMap = item.toMutableMap()
         listOf("content", "raw_content").forEach { field ->
             val original = item[field]?.jsonPrimitive?.content ?: ""
-            if (shouldTruncateField(original = original, budget = budget)) {
+            if (budget.shouldTruncate(original)) {
                 // Truncate to the char-based limit (still needed even with precise
                 // counting, since we can't remove tokens precisely from strings).
                 newItemMap[field] = JsonPrimitive(original.take(budget.maxCharsPerResult) + TRUNCATION_SUFFIX)
@@ -112,20 +123,6 @@ object NativeToolResultFormatter {
         }
         return JsonObject(newItemMap) to truncated
     }
-
-    /**
-     * Uses [tokenCounter] for a precise decision when modelId is available,
-     * otherwise falls back to the BPE-estimated char limit.
-     */
-    private fun shouldTruncateField(
-        original: String,
-        budget: TruncationBudget,
-    ): Boolean =
-        if (budget.modelId != null) {
-            budget.tokenCounter.countTokens(original, budget.modelId) > budget.maxTokensPerResult
-        } else {
-            original.length > budget.maxCharsPerResult
-        }
 
     /** Rebuilds the top-level payload with [newResults] swapped in for "results". */
     private fun rebuildPayloadWithTruncatedResults(
