@@ -52,9 +52,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
 
-    // Dependency Injection
-    implementation(libs.javax.inject)
-
     // Test dependencies
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.kotlin.test.junit5)

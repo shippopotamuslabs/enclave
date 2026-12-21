@@ -4,7 +4,7 @@ import android.content.Context
 import com.browntowndev.enclave.core.infrastructure.data.FirebaseAvailability
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
-import com.browntowndev.enclave.domain.qualifier.ApplicationScope
+import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.core.logging.LocalLoggingPort

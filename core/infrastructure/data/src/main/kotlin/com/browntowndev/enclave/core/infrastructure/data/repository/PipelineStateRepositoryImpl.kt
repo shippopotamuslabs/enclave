@@ -11,7 +11,7 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.logging.NoOpLoggingPort
 import com.browntowndev.enclave.application.port.inference.PipelineStateSerializer
 import com.browntowndev.enclave.application.port.repository.PipelineStatePort
-import com.browntowndev.enclave.domain.qualifier.PipelineDataStore
+import com.browntowndev.enclave.application.qualifier.PipelineDataStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.firstOrNull
 import javax.inject.Inject

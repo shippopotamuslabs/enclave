@@ -9,7 +9,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.EncryptionLock
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceLockedException
 import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
-import com.browntowndev.enclave.domain.qualifier.StudioActiveGenerationDataStore
+import com.browntowndev.enclave.application.qualifier.StudioActiveGenerationDataStore
 import kotlinx.coroutines.flow.firstOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
