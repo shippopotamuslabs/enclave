@@ -6,9 +6,9 @@ import com.browntowndev.enclave.application.usecase.cac.FetchChatSessionPullRequ
 import com.browntowndev.enclave.application.usecase.cac.FetchChatSessionPullRequestsUseCase
 import com.browntowndev.enclave.application.usecase.cac.MergeChatSessionPullRequestUseCase
 import com.browntowndev.enclave.core.ui.cac.GitHubPrViewerContentUi
+import com.browntowndev.enclave.core.ui.cac.reportCacFailure
 import com.browntowndev.enclave.core.ui.cac.toViewerUi
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.GitHubPrResult
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequest
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestState
@@ -108,24 +108,22 @@ class GitHubPrViewerViewModel
                                     expandedPaths = loaded.expandedPaths,
                                     expandAllIfUninitialized = false,
                                 )
-                            is GitHubPrResult.Failure -> {
-                                reportFailure(GITHUB_PR_MERGE_OPERATION, result, "GitHub PR merge failed")
-                                fail(loaded.chatId, result.toFailure())
-                            }
                             GitHubPrResult.InvalidInput,
                             GitHubPrResult.NotFound,
                             GitHubPrResult.NotConnected,
                             GitHubPrResult.NoBoundRepository,
                             GitHubPrResult.NoHeadBranch,
-                            -> fail(loaded.chatId, result.toFailure())
+                            is GitHubPrResult.Failure,
+                            -> failFromResult(loaded.chatId, result, GITHUB_PR_MERGE_OPERATION, "GitHub PR merge failed")
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
-                        errorHandler.handleExceptional(
-                            operationName = GITHUB_PR_MERGE_OPERATION,
-                            cause = error,
-                            devMessage = "GitHub PR merge failed unexpectedly",
+                        reportUnexpected(
+                            GITHUB_PR_MERGE_OPERATION,
+                            loaded.chatId,
+                            error,
+                            "GitHub PR merge failed unexpectedly",
                         )
                         fail(loaded.chatId, GitHubPrViewerFailureUi.DaemonError)
                     }
@@ -149,25 +147,23 @@ class GitHubPrViewerViewModel
                             )
                         }
                     }
-                    is GitHubPrResult.MergeBlocked -> fail(chatId, GitHubPrViewerFailureUi.DaemonError)
-                    is GitHubPrResult.Failure -> {
-                        reportFailure(GITHUB_PR_LIST_LOAD_OPERATION, listed, "GitHub PR list load failed")
-                        fail(chatId, listed.toFailure())
-                    }
+                    is GitHubPrResult.MergeBlocked,
                     GitHubPrResult.InvalidInput,
                     GitHubPrResult.NotFound,
                     GitHubPrResult.NotConnected,
                     GitHubPrResult.NoBoundRepository,
                     GitHubPrResult.NoHeadBranch,
-                    -> fail(chatId, listed.toFailure())
+                    is GitHubPrResult.Failure,
+                    -> failFromResult(chatId, listed, GITHUB_PR_LIST_LOAD_OPERATION, "GitHub PR list load failed")
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                errorHandler.handleExceptional(
-                    operationName = GITHUB_PR_LIST_LOAD_OPERATION,
-                    cause = error,
-                    devMessage = "GitHub PR list load failed unexpectedly",
+                reportUnexpected(
+                    GITHUB_PR_LIST_LOAD_OPERATION,
+                    chatId,
+                    error,
+                    "GitHub PR list load failed unexpectedly",
                 )
                 fail(chatId, GitHubPrViewerFailureUi.DaemonError)
             }
@@ -197,48 +193,64 @@ class GitHubPrViewerViewModel
                             ),
                         )
                     }
-                    is GitHubPrResult.MergeBlocked -> fail(chatId, GitHubPrViewerFailureUi.DaemonError)
-                    is GitHubPrResult.Failure -> {
-                        reportFailure(GITHUB_PR_DETAIL_LOAD_OPERATION, detail, "GitHub PR detail load failed")
-                        fail(chatId, detail.toFailure())
-                    }
+                    is GitHubPrResult.MergeBlocked,
                     GitHubPrResult.InvalidInput,
                     GitHubPrResult.NotFound,
                     GitHubPrResult.NotConnected,
                     GitHubPrResult.NoBoundRepository,
                     GitHubPrResult.NoHeadBranch,
-                    -> fail(chatId, detail.toFailure())
+                    is GitHubPrResult.Failure,
+                    -> failFromResult(chatId, detail, GITHUB_PR_DETAIL_LOAD_OPERATION, "GitHub PR detail load failed")
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                errorHandler.handleExceptional(
-                    operationName = GITHUB_PR_DETAIL_LOAD_OPERATION,
-                    cause = error,
-                    devMessage = "GitHub PR detail load failed unexpectedly",
+                reportUnexpected(
+                    GITHUB_PR_DETAIL_LOAD_OPERATION,
+                    chatId,
+                    error,
+                    "GitHub PR detail load failed unexpectedly",
                 )
                 fail(chatId, GitHubPrViewerFailureUi.DaemonError)
             }
         }
 
         /**
-         * ENC-1090: a typed daemon/transport failure records one exceptional
-         * failure at this boundary; NOT_CONFIGURED is a missing precondition,
-         * not a bug, and stays unreported (mirrors settings.github). UI state
-         * is unchanged by reporting.
+         * ENC-1090: the single non-success path per operation. A typed
+         * [GitHubPrResult.Failure] records one exceptional failure for the
+         * current chat only (stale results stay silent, like [fail]); every
+         * other non-success outcome keeps its existing UI mapping unreported.
          */
-        private fun reportFailure(
+        private fun failFromResult(
+            chatId: String,
+            result: GitHubPrResult<*>,
             operationName: String,
-            failure: GitHubPrResult.Failure,
             label: String,
         ) {
-            if (failure.diagnostic == CacConnectionDiagnostic.NOT_CONFIGURED) return
-            val devMessage = "$label: diagnostic=${failure.diagnostic} errorType=${failure.errorType}"
+            if (session.value.chatId != chatId) return
+            if (result is GitHubPrResult.Failure) {
+                errorHandler.reportCacFailure(operationName, label, result.diagnostic, result.errorType)
+            }
+            val reason =
+                if (result is GitHubPrResult.MergeBlocked) {
+                    GitHubPrViewerFailureUi.DaemonError
+                } else {
+                    result.toFailure()
+                }
+            publish(GitHubPrViewerSession.Failed(reason, chatId))
+        }
+
+        private fun reportUnexpected(
+            operationName: String,
+            chatId: String,
+            error: Exception,
+            devMessage: String,
+        ) {
+            if (session.value.chatId != chatId) return
             errorHandler.handleExceptional(
                 operationName = operationName,
-                cause = IllegalStateException(devMessage),
+                cause = error,
                 devMessage = devMessage,
-                errorType = failure.errorType,
             )
         }
 

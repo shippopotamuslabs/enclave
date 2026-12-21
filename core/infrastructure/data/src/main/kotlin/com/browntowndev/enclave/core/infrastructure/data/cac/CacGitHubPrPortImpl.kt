@@ -89,13 +89,12 @@ class CacGitHubPrPortImpl
 
         private fun mapHttpError(result: CacDashboardCall.Http): GitHubPrResult<Nothing> {
             val message = parseErrorMessage(result.body)
-            val errorType = OperationErrorType.fromHttpStatus(result.code)
             return when (result.code) {
-                HTTP_UNAUTHORIZED -> GitHubPrResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED, errorType)
+                HTTP_UNAUTHORIZED -> GitHubPrResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED, result.errorType)
                 HTTP_NOT_FOUND -> GitHubPrResult.NotFound
                 HTTP_BAD_REQUEST, HTTP_PAYLOAD_TOO_LARGE -> GitHubPrResult.InvalidInput
-                HTTP_CONFLICT -> mapConflict(message, errorType)
-                else -> GitHubPrResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, errorType)
+                HTTP_CONFLICT -> mapConflict(message, result.errorType)
+                else -> GitHubPrResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, result.errorType)
             }
         }
 

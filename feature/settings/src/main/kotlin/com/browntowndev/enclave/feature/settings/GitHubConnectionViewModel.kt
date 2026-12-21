@@ -9,6 +9,7 @@ import com.browntowndev.enclave.application.usecase.cac.DisconnectGitHubUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
 import com.browntowndev.enclave.core.ui.cac.isValidGitHubConnectUrl
+import com.browntowndev.enclave.core.ui.cac.reportCacFailure
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
@@ -158,13 +159,11 @@ class GitHubConnectionViewModel
          * is unchanged.
          */
         private fun reportLoadFailure(failure: GitHubConnectionResult.Failure) {
-            val devMessage =
-                "GitHub connection load failed: diagnostic=${failure.diagnostic} errorType=${failure.errorType}"
-            errorHandler.handleExceptional(
-                operationName = GITHUB_CONNECTION_LOAD_OPERATION,
-                cause = IllegalStateException(devMessage),
-                devMessage = devMessage,
-                errorType = failure.errorType,
+            errorHandler.reportCacFailure(
+                GITHUB_CONNECTION_LOAD_OPERATION,
+                "GitHub connection load failed",
+                failure.diagnostic,
+                failure.errorType,
             )
         }
 

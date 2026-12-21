@@ -5,12 +5,12 @@ import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.application.usecase.cac.FetchChatWorkingDiffUseCase
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.core.ui.cac.CacWorkingDiffLoadUi
+import com.browntowndev.enclave.core.ui.cac.reportCacFailure
 import com.browntowndev.enclave.core.ui.cac.toLoadUi
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiff
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffResult
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
-import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.toUi
@@ -81,18 +81,20 @@ class CacWorkingDiffViewModel
                             CacWorkingDiffResult.NoGitBaseline ->
                                 fail(normalized, CacWorkingDiffFailureUi.NoGitBaseline)
                             is CacWorkingDiffResult.Failure -> {
-                                reportFailure(result)
+                                reportFailure(normalized, result)
                                 fail(normalized, CacWorkingDiffFailureUi.DaemonError)
                             }
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
-                        errorHandler.handleExceptional(
-                            operationName = WORKING_DIFF_LOAD_OPERATION,
-                            cause = error,
-                            devMessage = "CAC working diff load failed unexpectedly",
-                        )
+                        if (session.value.chatId == normalized) {
+                            errorHandler.handleExceptional(
+                                operationName = WORKING_DIFF_LOAD_OPERATION,
+                                cause = error,
+                                devMessage = "CAC working diff load failed unexpectedly",
+                            )
+                        }
                         fail(normalized, CacWorkingDiffFailureUi.DaemonError)
                     }
                 }
@@ -128,18 +130,19 @@ class CacWorkingDiffViewModel
 
         /**
          * ENC-1090: a typed daemon/transport failure records one exceptional
-         * failure at this boundary; NOT_CONFIGURED is a missing precondition
-         * (for example signed out), not a bug, and stays unreported. UI state
-         * is unchanged by reporting.
+         * failure for the current chat only (stale results stay silent, like
+         * [fail]). UI state is unchanged by reporting.
          */
-        private fun reportFailure(failure: CacWorkingDiffResult.Failure) {
-            if (failure.diagnostic == CacConnectionDiagnostic.NOT_CONFIGURED) return
-            val devMessage = "CAC working diff load failed: diagnostic=${failure.diagnostic} errorType=${failure.errorType}"
-            errorHandler.handleExceptional(
-                operationName = WORKING_DIFF_LOAD_OPERATION,
-                cause = IllegalStateException(devMessage),
-                devMessage = devMessage,
-                errorType = failure.errorType,
+        private fun reportFailure(
+            chatId: String,
+            failure: CacWorkingDiffResult.Failure,
+        ) {
+            if (session.value.chatId != chatId) return
+            errorHandler.reportCacFailure(
+                WORKING_DIFF_LOAD_OPERATION,
+                "CAC working diff load failed",
+                failure.diagnostic,
+                failure.errorType,
             )
         }
 

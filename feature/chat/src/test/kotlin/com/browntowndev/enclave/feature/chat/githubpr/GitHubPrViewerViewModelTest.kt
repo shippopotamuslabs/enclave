@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.chat.githubpr
 
-import com.browntowndev.enclave.application.port.cac.GitHubPrPort
 import com.browntowndev.enclave.application.usecase.cac.FetchChatSessionPullRequestDetailUseCase
 import com.browntowndev.enclave.application.usecase.cac.FetchChatSessionPullRequestsUseCase
 import com.browntowndev.enclave.application.usecase.cac.FetchGitHubSessionPullRequestDetailUseCase
@@ -17,12 +16,7 @@ import com.browntowndev.enclave.core.ui.cac.GitHubPrMergeContentUi
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
-import com.browntowndev.enclave.domain.model.cac.GitHubFileDiff
 import com.browntowndev.enclave.domain.model.cac.GitHubPrResult
-import com.browntowndev.enclave.domain.model.cac.GitHubPullRequest
-import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestReviewSnapshot
-import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestDetail
-import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestRef
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -153,8 +147,8 @@ class GitHubPrViewerViewModelTest {
         runTest {
             collectUiState()
             seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
-            port.failWith = CacConnectionDiagnostic.TRANSPORT_IO
-            port.failErrorType = OperationErrorType.HTTP_5XX
+            port.failure =
+                GitHubPrResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, OperationErrorType.HTTP_5XX)
             viewModel.load(GitHubPrFixtures.CHAT_ID)
             advanceUntilIdle()
             assertEquals(
@@ -174,19 +168,9 @@ class GitHubPrViewerViewModelTest {
     @Test
     fun detailUnexpectedFailure_reportsExceptional_uiStateUnchanged() =
         runTest {
-            val throwingPort = DetailThrowingPort(port)
-            viewModel =
-                GitHubPrViewerViewModel(
-                    FetchChatSessionPullRequestsUseCase(bindingStore, FetchSessionLinkedPullRequestsUseCase(throwingPort)),
-                    FetchChatSessionPullRequestDetailUseCase(
-                        bindingStore,
-                        FetchGitHubSessionPullRequestDetailUseCase(throwingPort),
-                    ),
-                    MergeChatSessionPullRequestUseCase(bindingStore, MergeGitHubPullRequestUseCase(throwingPort)),
-                    errorHandler,
-                )
             collectUiState()
             seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
+            port.throwOnDetail = true
             viewModel.load(GitHubPrFixtures.CHAT_ID)
             advanceUntilIdle()
             assertEquals(
@@ -289,27 +273,3 @@ class GitHubPrViewerViewModelTest {
     }
 }
 
-/** Delegates to [delegate] except the detail fetch, which throws (ENC-1090 detail-site coverage). */
-private class DetailThrowingPort(
-    private val delegate: FakeGitHubPrPort,
-) : GitHubPrPort {
-    override suspend fun fetchSessionLinkedPullRequests(sessionId: String): GitHubPrResult<List<GitHubPullRequest>> =
-        delegate.fetchSessionLinkedPullRequests(sessionId)
-
-    override suspend fun fetchPullRequest(ref: GitHubSessionPullRequestRef): GitHubPrResult<GitHubPullRequest> =
-        delegate.fetchPullRequest(ref)
-
-    override suspend fun fetchFileDiffs(ref: GitHubSessionPullRequestRef): GitHubPrResult<List<GitHubFileDiff>> =
-        delegate.fetchFileDiffs(ref)
-
-    override suspend fun fetchChecksAndReviewState(
-        ref: GitHubSessionPullRequestRef,
-    ): GitHubPrResult<GitHubPullRequestReviewSnapshot> = delegate.fetchChecksAndReviewState(ref)
-
-    override suspend fun fetchSessionPullRequestDetail(
-        ref: GitHubSessionPullRequestRef,
-    ): GitHubPrResult<GitHubSessionPullRequestDetail> = throw IllegalStateException("unexpected detail failure")
-
-    override suspend fun mergePullRequest(ref: GitHubSessionPullRequestRef): GitHubPrResult<GitHubPullRequest> =
-        delegate.mergePullRequest(ref)
-}

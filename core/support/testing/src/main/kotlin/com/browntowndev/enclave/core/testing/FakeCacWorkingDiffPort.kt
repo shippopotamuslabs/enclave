@@ -17,6 +17,7 @@ class FakeCacWorkingDiffPort : CacWorkingDiffPort {
     fun seedDefaults() {
         diffs.clear()
         failure = null
+        throwUnexpected = false
         seed(CacWorkingDiffFixtures.dirtyDiff)
         seed(CacWorkingDiffFixtures.cleanDiff)
         seed(CacWorkingDiffFixtures.truncatedDiff)
