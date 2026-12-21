@@ -3,9 +3,7 @@ package com.browntowndev.enclave.feature.chat.components.messagelist
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,7 +20,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Dp
@@ -243,52 +240,27 @@ private fun MessageListContent(
                 contentType = { index -> messages[index].role },
             ) { index ->
                 val message = messages[index]
-                val heightKey = message.messageListHeightKey()
-                val heightModifier =
-                    remember(heightKey) {
-                        Modifier.layout { measurable, constraints ->
-                            val placeable = measurable.measure(constraints)
-                            heightTracker.onSizeChanged(heightKey, placeable.height)
-                            layout(placeable.width, placeable.height) {
-                                placeable.placeRelative(0, 0)
-                            }
-                        }
-                    }
-                val itemContent: @Composable () -> Unit = {
-                    MessageListItem(
-                        message = message,
-                        activeToolCallBanner =
-                            resolveActiveToolCallBanner(
-                                message = message,
-                                activeIndicatorMessageId = activeIndicatorMessageId,
-                                activeToolCallBanner = activeToolCallBanner,
-                            ),
-                        hasTtsProviderAssigned = hasTtsProviderAssigned,
-                        isPlayingTts = isPlayingTts,
-                        isLoadingTts = isLoadingTts,
-                        isPausedTts = isPausedTts,
-                        chatMode = chatMode,
-                        callbacks = callbacks,
-                        isPreview = isPreview,
-                        modifier = heightModifier,
-                    )
-                }
-                if (index == messages.lastIndex && latestUserMessageIndex != -1) {
-                    // The spacer rides inside the last item so its height can
-                    // resolve in the Layout phase without the lazy arrangement
-                    // adding item spacing in front of a zero-height spacer.
-                    Column {
-                        itemContent()
-                        MessageListBottomSpacer(
-                            heightTracker = heightTracker,
-                            activeTurnMessageHeightKeys = activeTurnMessageHeightKeys,
-                            targetMinHeightPx = targetMinHeightPx,
-                            itemSpacingPx = itemSpacingPx,
-                        )
-                    }
-                } else {
-                    itemContent()
-                }
+                MessageListRow(
+                    message = message,
+                    activeToolCallBanner =
+                        resolveActiveToolCallBanner(
+                            message = message,
+                            activeIndicatorMessageId = activeIndicatorMessageId,
+                            activeToolCallBanner = activeToolCallBanner,
+                        ),
+                    hasTtsProviderAssigned = hasTtsProviderAssigned,
+                    isPlayingTts = isPlayingTts,
+                    isLoadingTts = isLoadingTts,
+                    isPausedTts = isPausedTts,
+                    chatMode = chatMode,
+                    callbacks = callbacks,
+                    isPreview = isPreview,
+                    heightTracker = heightTracker,
+                    showBottomSpacer = index == messages.lastIndex && latestUserMessageIndex != -1,
+                    activeTurnMessageHeightKeys = activeTurnMessageHeightKeys,
+                    targetMinHeightPx = targetMinHeightPx,
+                    itemSpacingPx = itemSpacingPx,
+                )
             }
         }
 
@@ -309,48 +281,4 @@ private fun MessageListContent(
     }
 }
 
-/**
- * Bottom spacer that keeps the active turn at the active-interaction minimum
- * height. Its height is resolved inside its own layout pass from the heights
- * the active-turn items recorded in [heightTracker] during their layout
- * passes, so no Composition-phase state is involved (ENC-1096). The element
- * height includes the item spacing that the lazy arrangement previously added
- * in front of the standalone spacer item; it collapses to zero when the
- * active turn already meets the minimum height.
- */
-@Composable
-private fun MessageListBottomSpacer(
-    heightTracker: MessageListHeightTracker,
-    activeTurnMessageHeightKeys: List<String>,
-    targetMinHeightPx: Float,
-    itemSpacingPx: Float,
-) {
-    Spacer(
-        modifier =
-            Modifier.layout { measurable, constraints ->
-                val activeTurnContentHeightPx =
-                    messageListActiveTurnContentHeightPx(
-                        itemHeightsPx = activeTurnMessageHeightKeys.map { key -> heightTracker.get(key) ?: 0 },
-                        itemSpacingPx = itemSpacingPx,
-                    )
-                val elementHeightPx =
-                    messageListBottomSpacerElementHeightPx(
-                        targetMinHeightPx = targetMinHeightPx,
-                        activeTurnContentHeightPx = activeTurnContentHeightPx,
-                        itemSpacingPx = itemSpacingPx,
-                    )
-                val placeable =
-                    measurable.measure(
-                        constraints.copy(
-                            minHeight = elementHeightPx,
-                            maxHeight = elementHeightPx,
-                        ),
-                    )
-                layout(placeable.width, elementHeightPx) {
-                    placeable.placeRelative(0, 0)
-                }
-            },
-    )
-}
-
-private fun ChatMessage.messageListHeightKey(): String = "$chatId:$id"
+internal fun ChatMessage.messageListHeightKey(): String = "$chatId:$id"
