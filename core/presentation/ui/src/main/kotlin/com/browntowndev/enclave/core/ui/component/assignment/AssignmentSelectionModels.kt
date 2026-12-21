@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.ui.component.assignment
 
 import androidx.compose.runtime.Immutable
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
+import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import java.util.UUID
 
@@ -54,16 +55,18 @@ data class LiveVoiceProviderAssetUi(
 
 @Immutable
 data class MediaProviderAssetUi(
-    val id: String = "",
+    override val id: String = "",
     val displayName: String = "",
-    val provider: ApiProviderUi = ApiProviderUi.OPENAI,
+    override val provider: ApiProviderUi = ApiProviderUi.OPENAI,
     val capability: MediaCapabilityUi = MediaCapabilityUi.IMAGE,
     val tasks: Set<MediaTaskUi> = emptySet(),
-    val modelName: String = "",
-    val baseUrl: String? = null,
-    val credentialAlias: String = "",
-    val useAsDefault: Boolean = false,
-)
+    override val modelName: String = "",
+    override val baseUrl: String? = null,
+    override val credentialAlias: String = "",
+    override val useAsDefault: Boolean = false,
+) : ProviderAssetUi<MediaProviderId> {
+    override val assetId: MediaProviderId get() = MediaProviderId(id)
+}
 
 /**
  * Presentation form of a stored API-model asset.

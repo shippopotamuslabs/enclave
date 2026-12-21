@@ -24,22 +24,26 @@ internal data class ProviderAssetLabels(
 )
 
 /**
- * Only the hooks that genuinely vary between TTS and LiveVoice; state
+ * Only the hooks that genuinely vary between provider kinds; state
  * transformers live on [ProviderAssetTransientState], IDs flow typed via [ID].
+ * The asset-aware hooks (filter, defaults, discovery scope, save alias)
+ * exist for Media, whose slots/filtering depend on capability and tasks.
  */
 internal data class ProviderAssetOps<A, ID>(
     val newDraft: () -> A,
     val selectedModelIdFor: (A) -> String?,
-    val filterModels: (List<DiscoveredApiModel>, ApiProvider) -> List<DiscoveredApiModel>,
-    val setDefaultForId: suspend (SettingsAssignmentUseCases, ID) -> Unit,
-    val clearDefault: suspend (SettingsAssignmentUseCases) -> Unit,
+    val filterModels: (List<DiscoveredApiModel>, ApiProvider, A) -> List<DiscoveredApiModel>,
+    val setDefaultForId: suspend (SettingsAssignmentUseCases, ID, A) -> Unit,
+    val clearDefault: suspend (SettingsAssignmentUseCases, A) -> Unit,
+    val discoveryScopeChanged: (A?, A) -> Boolean,
+    val saveCredentialAlias: (String?, A, String) -> String?,
     val saveDraft: suspend (A, String, String?) -> ID,
     val deleteById: suspend (SettingsAssignmentUseCases, ID) -> Unit,
     val deleteOnly: suspend (ID) -> Unit,
     val labels: ProviderAssetLabels,
 )
 
-/** Shared provider-asset lifecycle (ENC-793 slices 9-10); pinned by the TTS and LiveVoice coordinator tests. */
+/** Shared provider-asset lifecycle (ENC-793 slices 9-11); pinned by the TTS, LiveVoice, and Media coordinator tests. */
 internal class ProviderAssetCoordinatorSupport<A, ID>(
     private val apiProviderUseCases: SettingsApiProviderUseCases,
     private val errorHandler: ViewModelErrorHandler,
@@ -71,7 +75,7 @@ internal class ProviderAssetCoordinatorSupport<A, ID>(
                             ops.selectedModelIdFor(draft),
                         ),
                     )
-                val models = ops.filterModels(result.models, provider)
+                val models = ops.filterModels(result.models, provider, draft)
                 state.update { it.withDiscovered(models, result.scope, result.isTruncated) }
             } finally {
                 state.update { it.withDiscovering(false) }
@@ -87,17 +91,14 @@ internal class ProviderAssetCoordinatorSupport<A, ID>(
         asset: A,
     ) {
         val previousDraft = state.value.assetDraft ?: state.value.selectedAsset
-        val discoveryScopeChanged =
-            previousDraft?.provider != asset.provider ||
-                previousDraft?.baseUrl != asset.baseUrl ||
-                previousDraft?.credentialAlias != asset.credentialAlias
+        val discoveryScopeChanged = ops.discoveryScopeChanged(previousDraft, asset)
         state.update { it.withFieldChanged(asset) }
         if (asset.id.isNotBlank()) {
             scope.launch(handler(ops.labels.defaultUpdate)) {
                 if (asset.useAsDefault) {
-                    ops.setDefaultForId(assignmentsUseCases, asset.assetId)
+                    ops.setDefaultForId(assignmentsUseCases, asset.assetId, asset)
                 } else if (previousDraft?.useAsDefault == true) {
-                    ops.clearDefault(assignmentsUseCases)
+                    ops.clearDefault(assignmentsUseCases, previousDraft)
                 }
             }
         }
@@ -124,10 +125,11 @@ internal class ProviderAssetCoordinatorSupport<A, ID>(
         onSuccess: () -> Unit,
     ) {
         val draft = state.value.assetDraft ?: return
-        val sourceCredentialAlias = if (currentApiKey.value.isBlank()) state.value.selectedReusableApiCredentialAlias else null
+        val sourceCredentialAlias =
+            ops.saveCredentialAlias(state.value.selectedReusableApiCredentialAlias, draft, currentApiKey.value)
         scope.launch(handler(ops.labels.save)) {
             val savedId = ops.saveDraft(draft, currentApiKey.value, sourceCredentialAlias)
-            if (draft.useAsDefault) ops.setDefaultForId(assignmentsUseCases, savedId)
+            if (draft.useAsDefault) ops.setDefaultForId(assignmentsUseCases, savedId, draft)
             currentApiKey.value = ""
             state.update { it.resetToEmpty() }
             onSuccess()

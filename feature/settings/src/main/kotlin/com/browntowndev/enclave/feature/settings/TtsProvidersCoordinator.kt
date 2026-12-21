@@ -32,12 +32,18 @@ internal class TtsProvidersCoordinator
                             ApiProviderModelPolicy.isTtsModelCandidate(asset.provider.toDomain(), modelId, isAudioGenerationCapable = true)
                         }
                     },
-                    filterModels = { models, provider -> models.filterTtsModels(provider) },
-                    setDefaultForId = { assignments, id ->
+                    filterModels = { models, provider, _ -> models.filterTtsModels(provider) },
+                    setDefaultForId = { assignments, id, _ ->
                         assignments.setDefaultModel(ModelType.TTS, null, null, ttsProviderId = id)
                             .failureOrNull()?.let { throw it }
                     },
-                    clearDefault = { it.clearDefaultModel(ModelType.TTS) },
+                    clearDefault = { assignments, _ -> assignments.clearDefaultModel(ModelType.TTS) },
+                    discoveryScopeChanged = { previous, asset ->
+                        previous?.provider != asset.provider ||
+                            previous?.baseUrl != asset.baseUrl ||
+                            previous?.credentialAlias != asset.credentialAlias
+                    },
+                    saveCredentialAlias = { selected, _, apiKey -> if (apiKey.isBlank()) selected else null },
                     saveDraft = { asset, apiKey, sourceAlias ->
                         ttsUseCases.saveTtsProvider(
                             TtsProviderDraft(

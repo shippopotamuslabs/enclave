@@ -29,12 +29,18 @@ internal class LiveVoiceProvidersCoordinator
                     newDraft = { LiveVoiceProviderAssetUi(provider = ApiProviderUi.GOOGLE) },
                     // LiveVoice passes any non-blank selected model through without TTS candidate gating.
                     selectedModelIdFor = { asset -> asset.modelName?.takeIf(String::isNotBlank) },
-                    filterModels = { models, provider -> models.filterLiveVoiceModels(provider) },
-                    setDefaultForId = { assignments, id ->
+                    filterModels = { models, provider, _ -> models.filterLiveVoiceModels(provider) },
+                    setDefaultForId = { assignments, id, _ ->
                         assignments.setDefaultModel(ModelType.LIVE_VOICE, null, null, liveVoiceProviderId = id)
                             .failureOrNull()?.let { throw it }
                     },
-                    clearDefault = { it.clearDefaultModel(ModelType.LIVE_VOICE) },
+                    clearDefault = { assignments, _ -> assignments.clearDefaultModel(ModelType.LIVE_VOICE) },
+                    discoveryScopeChanged = { previous, asset ->
+                        previous?.provider != asset.provider ||
+                            previous?.baseUrl != asset.baseUrl ||
+                            previous?.credentialAlias != asset.credentialAlias
+                    },
+                    saveCredentialAlias = { selected, _, apiKey -> if (apiKey.isBlank()) selected else null },
                     saveDraft = { asset, apiKey, sourceAlias -> saveLiveVoiceDraft(liveVoiceUseCases, asset, apiKey, sourceAlias) },
                     deleteById = { assignments, id -> deleteLiveVoiceProviderWithDefaultClearing(liveVoiceUseCases, assignments, id) },
                     deleteOnly = { id -> liveVoiceUseCases.deleteLiveVoiceProvider(id) },
