@@ -146,7 +146,7 @@ private fun MemoriesListView(
                         item(key = "header_${category.name}") {
                             EnclaveSectionHeader(text = category.displayName)
                         }
-                        items(categoryMemories, key = { it.id }) { memory ->
+                        items(categoryMemories, key = { it.id }, contentType = { "memory_item" }) { memory ->
                             MemoryItem(
                                 memory = memory,
                                 onEdit = { onEditMemory(memory) },

@@ -231,7 +231,7 @@ internal fun ByokAssetListView(
             modifier = Modifier.weight(1f, fill = false),
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
         ) {
-            items(apiModels, key = { it.credentialsId }) { asset ->
+            items(apiModels, key = { it.credentialsId }, contentType = { "byok_provider_asset" }) { asset ->
                 EnclaveSwipeToDeleteRow(onDelete = { onRequestDeleteAsset(asset) }) {
                     val subtitle =
                         buildString {
@@ -324,7 +324,7 @@ internal fun ByokConfigListView(
             modifier = Modifier.weight(1f, fill = false),
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
         ) {
-            items(asset.configurations, key = { it.id }) { config ->
+            items(asset.configurations, key = { it.id }, contentType = { "byok_preset_config" }) { config ->
                 val isSwipeEnabled = isPresetSwipeDeletionEnabled(asset.configurations.size)
                 EnclaveSwipeToDeleteRow(onDelete = { onRequestDeleteConfig(config) }, gesturesEnabled = isSwipeEnabled) {
                     val configSubtitle =

@@ -79,7 +79,7 @@ internal fun LocalModelAssetListView(
                 item {
                     EnclaveSectionHeader(text = "Models")
                 }
-                items(displayedLocalModels, key = { it.metadataId }) { asset ->
+                items(displayedLocalModels, key = { it.metadataId }, contentType = { "local_model_asset" }) { asset ->
                     LocalModelAssetCard(
                         asset = asset,
                         reDownloadProgress = reDownloadStates[asset.metadataId],
@@ -106,7 +106,7 @@ internal fun LocalModelAssetListView(
                     Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
                     EnclaveSectionHeader(text = "Removed")
                 }
-                items(displayedAvailableToDownloadModels, key = { "dl_${it.metadataId}" }) { asset ->
+                items(displayedAvailableToDownloadModels, key = { "dl_${it.metadataId}" }, contentType = { "local_model_asset" }) { asset ->
                     LocalModelAssetCard(
                         asset = asset,
                         reDownloadProgress = reDownloadStates[asset.metadataId],
@@ -144,7 +144,7 @@ private fun LazyListScope.modelPacksSection(
     item(key = "model_packs_header") {
         EnclaveSectionHeader(text = "Model packs")
     }
-    items(modelPacks, key = { it.packId }) { pack ->
+    items(modelPacks, key = { it.packId }, contentType = { "model_pack_card" }) { pack ->
         ModelPackCard(
             pack = pack,
             reDownloadProgress = packReDownloadStates[pack.packId],

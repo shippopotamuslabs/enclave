@@ -211,7 +211,7 @@ internal fun ConnectorsScreen(
                 item(key = "header_${section.title}") {
                     EnclaveSectionHeader(text = section.title)
                 }
-                items(section.entries, key = { it.id }) { entry ->
+                items(section.entries, key = { it.id }, contentType = { "connector_entry" }) { entry ->
                     ConnectorRow(entry = entry, onClick = { onEntryClick(entry) })
                 }
             }

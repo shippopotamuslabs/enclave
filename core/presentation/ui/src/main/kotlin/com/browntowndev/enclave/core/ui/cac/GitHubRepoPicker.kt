@@ -158,7 +158,11 @@ fun GitHubRepoPicker(
                             section.header?.let { header ->
                                 item(key = "section-$header") { RepoPickerSectionHeader(header) }
                             }
-                            itemsIndexed(section.repositories, key = { _, repository -> "repo-$repository" }) { index, repository ->
+                            itemsIndexed(
+                                items = section.repositories,
+                                key = { _, repository -> "repo-$repository" },
+                                contentType = { _, _ -> "github_repo_grouped_row" },
+                            ) { index, repository ->
                                 RepoPickerGroupedLazyRow(
                                     repository = repository,
                                     selected = repository == selectedRepository,
@@ -178,7 +182,7 @@ fun GitHubRepoPicker(
                             section.header?.let { header ->
                                 item(key = "section-$header") { RepoPickerSectionHeader(header) }
                             }
-                            items(section.repositories, key = { "repo-$it" }) { repository ->
+                            items(section.repositories, key = { "repo-$it" }, contentType = { "github_repo_row" }) { repository ->
                                 RepoPickerReadyRow(
                                     repository = repository,
                                     selected = repository == selectedRepository,

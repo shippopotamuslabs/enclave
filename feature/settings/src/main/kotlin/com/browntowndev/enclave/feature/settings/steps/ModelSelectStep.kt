@@ -47,7 +47,7 @@ internal fun ModelSelectStep(
             )
         } else {
             LazyColumn(modifier = Modifier.weight(1f)) {
-                items(models, key = { it.id }) { config ->
+                items(models, key = { it.id }, contentType = { "model_select_config" }) { config ->
                     val isSelected = config.id == selectedConfigId
                     EnclaveSelectionCard(
                         title = config.displayName.ifBlank { config.modelId },

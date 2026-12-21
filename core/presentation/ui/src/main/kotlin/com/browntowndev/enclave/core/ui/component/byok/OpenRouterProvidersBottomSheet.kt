@@ -251,6 +251,7 @@ internal fun OpenRouterProvidersSheetContent(
                     items(
                         items = sortedEndpoints,
                         key = { it.providerSlug },
+                        contentType = { "openrouter_endpoint" },
                     ) { endpoint ->
                         OpenRouterEndpointCard(
                             endpoint = endpoint,

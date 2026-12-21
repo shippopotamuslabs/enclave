@@ -106,7 +106,7 @@ internal fun LiveVoiceProvidersSheetContent(
             modifier = Modifier.weight(1f, fill = false),
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
         ) {
-            items(assets, key = { it.id }) { asset ->
+            items(assets, key = { it.id }, contentType = { "live_voice_provider_asset" }) { asset ->
                 EnclaveSwipeToDeleteRow(onDelete = { onDeleteAssetRequest(asset) }) {
                     SettingsProviderCard(
                         title = asset.displayName,

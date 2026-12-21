@@ -240,7 +240,7 @@ fun ModelSelectionContent(
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
         ) {
             if (isProviderFiltering) {
-                items(filteredProviders, key = { it }) { provider ->
+                items(filteredProviders, key = { it }, contentType = { "model_provider_filter" }) { provider ->
                     val isSelected = providerFilters.contains(provider)
                     EnclaveSelectionCard(
                         title = provider,
@@ -261,7 +261,7 @@ fun ModelSelectionContent(
                     }
                 }
 
-                items(filteredModels, key = { it.modelId }) { model ->
+                items(filteredModels, key = { it.modelId }, contentType = { "discovered_model" }) { model ->
                     EnclaveSelectionCard(
                         title = model.name ?: model.modelId,
                         subtitle = modelSelectionSubtitle(model),

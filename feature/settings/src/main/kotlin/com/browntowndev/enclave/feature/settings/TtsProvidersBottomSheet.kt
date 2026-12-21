@@ -95,7 +95,7 @@ internal fun TtsProvidersSheetContent(
                 modifier = Modifier.weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
             ) {
-                items(assets, key = { it.id }) { asset ->
+                items(assets, key = { it.id }, contentType = { "tts_provider_asset" }) { asset ->
                     EnclaveSwipeToDeleteRow(onDelete = { pendingDeleteTarget = asset }) {
                         SettingsProviderCard(
                             title = asset.displayName,

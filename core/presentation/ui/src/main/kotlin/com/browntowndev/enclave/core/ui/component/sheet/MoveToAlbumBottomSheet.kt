@@ -70,6 +70,7 @@ fun MoveToAlbumBottomSheet(
                 items(
                     items = albums,
                     key = { album -> album.id },
+                    contentType = { "album_selection_row" },
                 ) { album ->
                     EnclaveAlbumSelectionRow(
                         name = album.name,
