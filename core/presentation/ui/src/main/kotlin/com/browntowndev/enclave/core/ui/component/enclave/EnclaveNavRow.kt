@@ -11,7 +11,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -88,20 +87,6 @@ private fun EnclaveNavRowPreview() {
             subtitle = "Manage on-device models",
             icon = Icons.Default.Memory,
             onClick = {},
-        )
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun EnclaveNavRowTrailingPreview() {
-    EnclaveTheme {
-        EnclaveNavRow(
-            title = "Live Voice",
-            subtitle = "Manage realtime providers",
-            icon = Icons.Default.Memory,
-            onClick = {},
-            trailingContent = { Switch(checked = true, onCheckedChange = {}) },
         )
     }
 }
