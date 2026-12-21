@@ -22,12 +22,13 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
-import com.browntowndev.enclave.core.ui.component.dialog.EnclaveConfirmDialog
+import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDestructiveRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
@@ -186,16 +187,14 @@ internal fun DataControlsContent(
     val pending = dc.pendingAction
     if (pending != null) {
         val activeRow = allRows.first { it.pending == pending }
-        EnclaveConfirmDialog(
-            title = "Are you sure?",
-            onConfirm = activeRow.onConfirm,
-            onDismiss = { if (!dc.isDeleting) actions.onDismissConfirmation() },
+        EnclaveAlertDialog(
+            onDismissRequest = { if (!dc.isDeleting) actions.onDismissConfirmation() },
             properties =
                 DialogProperties(
                     dismissOnBackPress = !dc.isDeleting,
                     dismissOnClickOutside = !dc.isDeleting,
                 ),
-            buttonsEnabled = !dc.isDeleting,
+            title = { Text("Are you sure?") },
             text = {
                 Column {
                     Text(activeRow.alertBody)
@@ -215,6 +214,21 @@ internal fun DataControlsContent(
                         }
                     }
                 }
+            },
+            confirmButton = {
+                EnclaveTextButton(
+                    text = "Delete",
+                    onClick = activeRow.onConfirm,
+                    enabled = !dc.isDeleting,
+                    color = EnclaveThemeAccessor.colors.error,
+                )
+            },
+            dismissButton = {
+                EnclaveTextButton(
+                    text = "Cancel",
+                    onClick = actions.onDismissConfirmation,
+                    enabled = !dc.isDeleting,
+                )
             },
         )
     }

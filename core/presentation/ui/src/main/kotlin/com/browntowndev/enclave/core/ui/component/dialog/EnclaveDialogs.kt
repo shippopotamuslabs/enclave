@@ -5,7 +5,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -55,13 +54,10 @@ fun EnclaveAlertDialog(
 
 /**
  * Destructive confirmation dialog (ENC-793): the repeated delete-dialog
- * shape — a title, a message (or a custom [text] slot), an error-colored
- * confirm [EnclaveTextButton] and a cancel button — on [EnclaveAlertDialog]
- * chrome. Call sites that shipped different values pass them explicitly
- * (custom [properties] and [buttonsEnabled] for an in-flight delete, button
- * [confirmModifier]/[dismissModifier] test tags, a non-error
- * [confirmColor] — null keeps the text button's own default color —
- * a bold title) so rendering is unchanged.
+ * shape — a title, a message, an error-colored confirm [EnclaveTextButton]
+ * and a plain cancel button — on [EnclaveAlertDialog] chrome. Callers with
+ * bespoke needs (bold titles, button test tags, in-flight progress text,
+ * a non-error confirm color) keep using [EnclaveAlertDialog] directly.
  */
 @Composable
 fun EnclaveConfirmDialog(
@@ -71,70 +67,25 @@ fun EnclaveConfirmDialog(
     modifier: Modifier = Modifier,
     message: String? = null,
     confirmLabel: String = "Delete",
-    confirmColor: Color? = EnclaveThemeAccessor.colors.error,
-    dismissColor: Color? = null,
-    boldTitle: Boolean = false,
-    buttonsEnabled: Boolean = true,
-    properties: DialogProperties = DialogProperties(),
-    confirmModifier: Modifier = Modifier,
-    dismissModifier: Modifier = Modifier,
-    text: (@Composable () -> Unit)? = null,
+    confirmColor: Color = EnclaveThemeAccessor.colors.error,
 ) {
-    val textContent: (@Composable () -> Unit)? =
-        when {
-            text != null -> text
-            message != null -> {
-                { Text(text = message) }
-            }
-            else -> null
-        }
     EnclaveAlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier,
-        properties = properties,
-        title = {
-            if (boldTitle) {
-                Text(text = title, fontWeight = FontWeight.Bold)
-            } else {
-                Text(text = title)
-            }
-        },
-        text = textContent,
+        title = { Text(text = title) },
+        text = message?.let { msg -> { Text(text = msg) } },
         confirmButton = {
-            if (confirmColor != null) {
-                EnclaveTextButton(
-                    text = confirmLabel,
-                    onClick = onConfirm,
-                    enabled = buttonsEnabled,
-                    color = confirmColor,
-                    modifier = confirmModifier,
-                )
-            } else {
-                EnclaveTextButton(
-                    text = confirmLabel,
-                    onClick = onConfirm,
-                    enabled = buttonsEnabled,
-                    modifier = confirmModifier,
-                )
-            }
+            EnclaveTextButton(
+                text = confirmLabel,
+                onClick = onConfirm,
+                color = confirmColor,
+            )
         },
         dismissButton = {
-            if (dismissColor != null) {
-                EnclaveTextButton(
-                    text = "Cancel",
-                    onClick = onDismiss,
-                    enabled = buttonsEnabled,
-                    color = dismissColor,
-                    modifier = dismissModifier,
-                )
-            } else {
-                EnclaveTextButton(
-                    text = "Cancel",
-                    onClick = onDismiss,
-                    enabled = buttonsEnabled,
-                    modifier = dismissModifier,
-                )
-            }
+            EnclaveTextButton(
+                text = "Cancel",
+                onClick = onDismiss,
+            )
         },
     )
 }
