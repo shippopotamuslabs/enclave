@@ -78,6 +78,15 @@ class LiveVoiceCoordinatorTest {
             credentialAlias = "alias",
         )
 
+    private val adoptedChatIds = mutableListOf<ChatId>()
+    private val activeChatIdOwner =
+        object : ActiveChatIdOwner {
+            override fun adoptChatId(chatId: ChatId) {
+                adoptedChatIds += chatId
+            }
+
+            override suspend fun ensurePersistedChatId(): ChatId = error("ensurePersistedChatId not expected in LiveVoiceCoordinatorTest")
+        }
     private lateinit var fakeSession: FakeLiveVoiceSession
     private lateinit var fakeCapture: FakeRealtimeAudioCapture
     private lateinit var fakePlayer: FakeStreamingAudioPlayer
@@ -89,6 +98,7 @@ class LiveVoiceCoordinatorTest {
             CoroutineScope(UnconfinedTestDispatcher())
         LiveVoiceCoordinator.toolExecutionDispatcherOverride = UnconfinedTestDispatcher()
 
+        adoptedChatIds.clear()
         fakeSession = FakeLiveVoiceSession()
         fakeCapture = FakeRealtimeAudioCapture()
         fakePlayer = FakeStreamingAudioPlayer()
@@ -105,6 +115,7 @@ class LiveVoiceCoordinatorTest {
                 voiceChatAudioRouteUseCase = com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase(voiceChatAudioRoute),
                 registerAllowedExtractUrlsUseCase = RegisterAllowedExtractUrlsUseCase(DenyAllowedExtractUrlStorePort),
                 requestOutboundToolConfirmationUseCase = RequestOutboundToolConfirmationUseCase(DenyOutboundToolConfirmationPort),
+                activeChatIdOwner = activeChatIdOwner,
             )
     }
 
@@ -524,6 +535,7 @@ class LiveVoiceCoordinatorTest {
                     voiceChatAudioRouteUseCase = com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase(voiceChatAudioRoute),
                     registerAllowedExtractUrlsUseCase = RegisterAllowedExtractUrlsUseCase(DenyAllowedExtractUrlStorePort),
                     requestOutboundToolConfirmationUseCase = RequestOutboundToolConfirmationUseCase(DenyOutboundToolConfirmationPort),
+                    activeChatIdOwner = activeChatIdOwner,
                 )
 
             coordinator.start(scope, chatId = null)
@@ -1523,6 +1535,7 @@ class LiveVoiceCoordinatorTest {
                     voiceChatAudioRouteUseCase = com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase(voiceChatAudioRoute),
                     registerAllowedExtractUrlsUseCase = RegisterAllowedExtractUrlsUseCase(urlStore),
                     requestOutboundToolConfirmationUseCase = RequestOutboundToolConfirmationUseCase(confirmationPort),
+                    activeChatIdOwner = activeChatIdOwner,
                 )
             toolExecutorPort.resultJson = """{"ok":true}"""
             startActiveCoordinator()

@@ -356,17 +356,53 @@ class CacSessionCoordinatorTest {
         }
 
     @Test
-    fun `chooser cannot open for an unpersisted chat`() =
+    fun `openChooser works in a fresh chat without persisting until confirmStart`() =
         runTest {
+            sessionPort.environments = listOf(env("stratum"))
             chatIdFlow.value = null
+            var ensureCalls = 0
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
             runCurrent()
 
             coordinator.openChooser(backgroundScope)
             runCurrent()
 
-            assertEquals(null, coordinator.uiState.value.chooser)
-            assertTrue(sessionPort.toolCalls.none { it == "listEnvironments" })
+            assertEquals("stratum", coordinator.uiState.value.chooser?.selectedEnvironment)
+            assertTrue(sessionPort.toolCalls.contains("listEnvironments"))
+            assertEquals(0, ensureCalls)
+
+            fixture.activeChatIdOwner.ensureHandler = {
+                ensureCalls++
+                com.browntowndev.enclave.domain.model.chat.ChatId("fresh-chat-1")
+            }
+            coordinator.requestStart()
+            coordinator.confirmStart(backgroundScope)
+            runCurrent()
+
+            assertEquals(1, ensureCalls)
+            assertTrue(lifecyclePort.calls.contains("createAndBind:fresh-chat-1"))
+        }
+
+    @Test
+    fun `confirmStart surfaces an error when persisting a fresh chat fails`() =
+        runTest {
+            sessionPort.environments = listOf(env("stratum"))
+            chatIdFlow.value = null
+            fixture.activeChatIdOwner.ensureHandler = {
+                throw IllegalStateException("disk full")
+            }
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+            coordinator.requestStart()
+            coordinator.confirmStart(backgroundScope)
+            runCurrent()
+
+            assertEquals(false, coordinator.uiState.value.isStarting)
+            assertTrue(lifecyclePort.calls.none { it.startsWith("createAndBind:") })
+            assertEquals(1, errorHandler.handledRequests.size)
         }
 
     @Test

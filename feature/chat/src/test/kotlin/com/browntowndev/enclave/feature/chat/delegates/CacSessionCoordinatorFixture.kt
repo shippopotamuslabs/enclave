@@ -51,6 +51,20 @@ class CacSessionCoordinatorFixture {
         seededState = GitHubConnectionResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
     }
     val entitlementPort = FakeEntitlementPort(EntitlementState.Entitled())
+    val activeChatIdOwner = FakeActiveChatIdOwner()
+
+    class FakeActiveChatIdOwner : ActiveChatIdOwner {
+        var ensureHandler: suspend () -> com.browntowndev.enclave.domain.model.chat.ChatId = {
+            error("ensurePersistedChatId not configured")
+        }
+        val adoptedChatIds = mutableListOf<com.browntowndev.enclave.domain.model.chat.ChatId>()
+
+        override fun adoptChatId(chatId: com.browntowndev.enclave.domain.model.chat.ChatId) {
+            adoptedChatIds += chatId
+        }
+
+        override suspend fun ensurePersistedChatId(): com.browntowndev.enclave.domain.model.chat.ChatId = ensureHandler()
+    }
 
     val coordinator =
         CacSessionCoordinator(
@@ -66,6 +80,7 @@ class CacSessionCoordinatorFixture {
             startCacProgressPollingUseCase = StartCacProgressPollingUseCase(starterPort),
             stopCacProgressPollingUseCase = StopCacProgressPollingUseCase(starterPort),
             observeEntitlementStateUseCase = ObserveEntitlementStateUseCase(entitlementPort),
+            activeChatIdOwner = activeChatIdOwner,
             errorHandler = errorHandler,
             loggingPort = FakeLoggingPort(),
         )

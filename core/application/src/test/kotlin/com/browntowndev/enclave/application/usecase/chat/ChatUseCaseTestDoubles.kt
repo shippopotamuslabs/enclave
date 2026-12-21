@@ -15,8 +15,9 @@ internal class FakeCreateUserMessageUseCase :
     CreateUserMessageUseCase(
         FakeTransactionProvider(),
         FakeMessagePort(),
-        FakeChatPort(),
-        clock = SystemClock(),) {
+        CreateChatUseCase(FakeChatPort(), SystemClock()),
+        clock = SystemClock(),
+    ) {
     val calls = mutableListOf<Message>()
     var result: UserPromptResult? = null
 
