@@ -6,7 +6,6 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.browntowndev.enclave.application.port.repository.EnabledModelsPort
-import com.browntowndev.enclave.domain.model.config.EnabledModelsPolicy
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.SeedEnabledModelsOutcome
 import kotlinx.coroutines.flow.Flow
@@ -47,33 +46,24 @@ class DataStoreEnabledModelsRepository
         }
 
         override suspend fun seedIfUnseeded(starterModelIds: Set<String>): SeedEnabledModelsOutcome {
-            val current = getState()
-            if (current.isSeeded) return SeedEnabledModelsOutcome.AlreadySeeded
-            val sanitized = EnabledModelsPolicy.normalizeIds(starterModelIds)
-            if (sanitized.isEmpty()) return SeedEnabledModelsOutcome.EmptyStarterIds
-            // `updateData` re-runs the single domain transition against the
-            // authoritative prefs under the DataStore lock, so a concurrent
-            // seed still wins exactly once; the returned prefs then show
-            // whether this call's ids landed.
-            val after =
-                decode(
-                    dataStore.updateData { prefs ->
-                        val (updated, outcome) = decode(prefs).seededWith(starterModelIds)
-                        if (outcome == SeedEnabledModelsOutcome.Seeded) {
-                            prefs.toMutablePreferences().apply {
-                                this[ENABLED_MODEL_IDS_KEY] = updated.enabledModelIds
-                                this[ENABLED_MODELS_SEEDED_KEY] = updated.isSeeded
-                            }
-                        } else {
-                            prefs
-                        }
-                    },
-                )
-            return if (after.isSeeded && after.enabledModelIds == sanitized) {
-                SeedEnabledModelsOutcome.Seeded
-            } else {
-                SeedEnabledModelsOutcome.AlreadySeeded
+            // `updateData` re-runs the transform against the authoritative
+            // prefs under the DataStore lock, so a concurrent seed still
+            // wins exactly once. Capture the outcome on every invocation;
+            // the last invocation corresponds to the returned prefs.
+            var capturedOutcome: SeedEnabledModelsOutcome? = null
+            dataStore.updateData { prefs ->
+                val (updated, outcome) = decode(prefs).seededWith(starterModelIds)
+                capturedOutcome = outcome
+                if (outcome == SeedEnabledModelsOutcome.Seeded) {
+                    prefs.toMutablePreferences().apply {
+                        this[ENABLED_MODEL_IDS_KEY] = updated.enabledModelIds
+                        this[ENABLED_MODELS_SEEDED_KEY] = updated.isSeeded
+                    }
+                } else {
+                    prefs
+                }
             }
+            return requireNotNull(capturedOutcome) { "DataStore transform did not run" }
         }
 
         override suspend fun clear() {

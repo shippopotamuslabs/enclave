@@ -9,6 +9,8 @@ import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.SeedEnabledModelsOutcome
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -49,6 +51,29 @@ abstract class EnabledModelsPortContractTest {
                     enabledModelIds = setOf("openai/gpt-5", "google/gemini-3-flash-preview"),
                     isSeeded = true,
                 ),
+                port.getState(),
+            )
+        }
+
+    @Test
+    fun `concurrent seedIfUnseeded with same ids seeds exactly once`() =
+        runTest {
+            val port = createPort(backgroundScope, "seed-concurrent-same-set")
+            val starterIds = setOf("openai/gpt-5", "google/gemini-3-flash-preview")
+
+            val outcomes =
+                coroutineScope {
+                    val first = async { port.seedIfUnseeded(starterModelIds = starterIds) }
+                    val second = async { port.seedIfUnseeded(starterModelIds = starterIds) }
+                    setOf(first.await(), second.await())
+                }
+
+            assertEquals(
+                setOf(SeedEnabledModelsOutcome.Seeded, SeedEnabledModelsOutcome.AlreadySeeded),
+                outcomes,
+            )
+            assertEquals(
+                EnabledModelsState(enabledModelIds = starterIds, isSeeded = true),
                 port.getState(),
             )
         }
