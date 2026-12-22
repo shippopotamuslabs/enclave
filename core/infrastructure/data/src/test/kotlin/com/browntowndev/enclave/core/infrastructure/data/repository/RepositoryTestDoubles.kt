@@ -57,6 +57,10 @@ class RecordingCloudSyncTrigger(
         private set
     var triggerCloudArtifactsPurgeCalls = 0
         private set
+    val purgeCutoffs = mutableListOf<Long>()
+
+    /** Optional probe run synchronously at artifacts-purge time, after recording. */
+    var onCloudArtifactsPurge: (() -> Unit)? = null
 
     override fun trigger() {
         triggerCalls++
@@ -96,6 +100,8 @@ class RecordingCloudSyncTrigger(
 
     override fun triggerCloudArtifactsPurge(cutoffMillis: Long) {
         triggerCloudArtifactsPurgeCalls++
+        purgeCutoffs += cutoffMillis
+        onCloudArtifactsPurge?.invoke()
     }
 }
 

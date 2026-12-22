@@ -14,14 +14,16 @@ import org.junit.jupiter.api.Test
  * Census (base b2613352c, `:core:infrastructure:data` main sources):
  * 39 `withContext(Dispatchers.IO)` sites. Direct violations — a call
  * whose receiver resolves to an `@Dao` type textually inside the block:
- * exactly 3, all in `CleanupRepositoryImpl` via
- * `database.cleanupDao()` (exemptions below). 30 sites wrap genuine
- * file/hash/network IO only. 6 further sites are mixed/transitive
- * (they call repository/port helpers that may reach a DAO indirectly,
- * e.g. `ModelFileScanner` -> `LocalModelPort`); those are out of this
- * detector's direct-receiver scope and are not flagged. The ticket's
- * "11 violations" was not reproduced under the direct-receiver
- * contract: 3 blocks / 3 DAO calls.
+ * exactly 3 at slice 1, all in `CleanupRepositoryImpl` via
+ * `database.cleanupDao()`. Slice 2 (ENC-785) unwrapped those calls, so
+ * the data module is now natively compliant with zero exemptions:
+ * any violation simply fails this gate. The other sites wrap genuine
+ * file/hash/network IO only, apart from sites that are
+ * mixed/transitive (they call repository/port helpers that may reach a
+ * DAO indirectly, e.g. `ModelFileScanner` -> `LocalModelPort`); those
+ * are out of this detector's direct-receiver scope and are not flagged.
+ * The ticket's "11 violations" was not reproduced under the
+ * direct-receiver contract: 3 blocks / 3 DAO calls.
  *
  * Resolution limits (honest scope): receiver types are read from
  * explicit type annotations (constructor properties, parameters,
@@ -41,8 +43,8 @@ import org.junit.jupiter.api.Test
  * helper functions called from inside the block are not flagged.
  *
  * The pure detector lives in [DaoDispatcherDetector]; this class owns
- * only Konsist loading, the integration gate, exemptions, and the
- * synthetic regression tests.
+ * only Konsist loading, the integration gate, and the synthetic
+ * regression tests. Zero tolerance: there are no exemptions.
  */
 class DaoDispatcherKonsistTest {
     private val dataScope: KoScope by lazy {
@@ -105,7 +107,6 @@ class DaoDispatcherKonsistTest {
     @Test
     fun `dao calls are never wrapped in withContext IO`() {
         var ioBlockCount = 0
-        val foundKeys = mutableSetOf<ViolationIdentity>()
         val violations = mutableListOf<ViolationIdentity>()
 
         dataScope.files.forEach { file ->
@@ -128,14 +129,11 @@ class DaoDispatcherKonsistTest {
                         enclosingFunction = hit.enclosingFunction,
                         daoMethod = hit.daoMethod,
                     )
-                foundKeys += key
-                if (key !in EXEMPT_VIOLATIONS) violations += key
+                violations += key
             }
         }
 
         assertTrue(ioBlockCount >= 30, "Expected at least 30 withContext(Dispatchers.IO) sites, found $ioBlockCount")
-        val stale = EXEMPT_VIOLATIONS - foundKeys
-        assertTrue(stale.isEmpty(), "Stale DAO dispatcher exemptions (sites already fixed? empty this entry): $stale")
         assertTrue(
             violations.isEmpty(),
             "DAO calls must not be wrapped in `withContext(Dispatchers.IO)` — Room owns its dispatcher:\n" +
@@ -446,36 +444,5 @@ class DaoDispatcherKonsistTest {
                 "        withContext(Dispatchers.IO) { chatDao.deleteAll() }\n" +
                 "    }\n" +
                 "}\n"
-
-        private const val CLEANUP_REPO_PATH =
-            "core/infrastructure/data/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/data/repository/" +
-                "CleanupRepositoryImpl.kt"
-
-        /**
-         * Census exemptions (ENC-785): the only direct DAO-in-IO calls
-         * on the base. Remove an entry when its site is fixed in
-         * slice 2 — do not extend this list.
-         */
-        private val EXEMPT_VIOLATIONS: Set<ViolationIdentity> =
-            setOf(
-                ViolationIdentity(
-                    relativePath = CLEANUP_REPO_PATH,
-                    enclosingClass = "CleanupRepositoryImpl",
-                    enclosingFunction = "clearAllData()",
-                    daoMethod = "clearUserData",
-                ),
-                ViolationIdentity(
-                    relativePath = CLEANUP_REPO_PATH,
-                    enclosingClass = "CleanupRepositoryImpl",
-                    enclosingFunction = "clearUserContent()",
-                    daoMethod = "clearUserContent",
-                ),
-                ViolationIdentity(
-                    relativePath = CLEANUP_REPO_PATH,
-                    enclosingClass = "CleanupRepositoryImpl",
-                    enclosingFunction = "deleteAllArtifacts()",
-                    daoMethod = "deleteDocuments",
-                ),
-            )
     }
 }

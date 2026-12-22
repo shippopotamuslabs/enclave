@@ -30,10 +30,15 @@ class CleanupRepositoryImpl
         private val embeddingRegenerationCoordinator: EmbeddingRegenerationCoordinator,
     ) : CleanupPort {
         override suspend fun clearAllData() {
+            // cancelAllSyncWork is thread-safe WorkManager API (async internally);
+            // clearPending is in-memory state plus a suspending DataStore edit
+            // (DataStore owns its IO). Neither blocks the caller on disk IO.
+            syncTrigger.cancelAllSyncWork()
+            embeddingRegenerationCoordinator.clearPending()
+            // Room owns its dispatcher: the DAO call stays outside IO, in its
+            // original position between the surrounding statements.
+            database.cleanupDao().clearUserData()
             withContext(Dispatchers.IO) {
-                syncTrigger.cancelAllSyncWork()
-                embeddingRegenerationCoordinator.clearPending()
-                database.cleanupDao().clearUserData()
                 apiKeyManager.clearAll()
                 searchToolSettingsSyncQueue.clearAll()
                 deleteLocalMediaFiles()
@@ -43,8 +48,8 @@ class CleanupRepositoryImpl
         }
 
         override suspend fun clearUserContent() {
+            database.cleanupDao().clearUserContent()
             withContext(Dispatchers.IO) {
-                database.cleanupDao().clearUserContent()
                 clearSearchKeys()
                 deleteLocalMediaFiles()
                 studioRepository.clearInMemoryCaches()
@@ -71,9 +76,8 @@ class CleanupRepositoryImpl
 
         override suspend fun deleteAllArtifacts() {
             val purgeCutoffMillis = System.currentTimeMillis()
-            withContext(Dispatchers.IO) {
-                database.cleanupDao().deleteDocuments()
-                syncTrigger.triggerCloudArtifactsPurge(purgeCutoffMillis)
-            }
+            database.cleanupDao().deleteDocuments()
+            // WorkManager enqueue is thread-safe and async internally.
+            syncTrigger.triggerCloudArtifactsPurge(purgeCutoffMillis)
         }
     }
