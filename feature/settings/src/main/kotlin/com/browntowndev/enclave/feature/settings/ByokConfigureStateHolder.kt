@@ -46,7 +46,9 @@ internal class ByokConfigureStateHolder
         fun reset() {
             // Drain queued snackbar messages so a message buffered in this
             // session never surfaces in a later settings session.
-            while (snackbarChannel.tryReceive().isSuccess) {
+            var drained = snackbarChannel.tryReceive()
+            while (drained.isSuccess) {
+                drained = snackbarChannel.tryReceive()
             }
             apiState.value = ApiProvidersTransientState()
             searchSkillState.value = SearchSkillTransientState()
