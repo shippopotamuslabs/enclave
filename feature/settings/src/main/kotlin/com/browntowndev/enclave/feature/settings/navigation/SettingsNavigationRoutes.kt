@@ -17,6 +17,7 @@ import com.browntowndev.enclave.feature.settings.LiveVoiceConfigureRoute
 import com.browntowndev.enclave.feature.settings.LiveVoiceConfigureViewModel
 import com.browntowndev.enclave.feature.settings.LocalModelConfigureRoute
 import com.browntowndev.enclave.feature.settings.MediaConfigureRoute
+import com.browntowndev.enclave.feature.settings.MediaConfigureViewModel
 import com.browntowndev.enclave.feature.settings.ModelConfigurationRoute
 import com.browntowndev.enclave.feature.settings.SettingsRoute
 import com.browntowndev.enclave.feature.settings.TtsConfigureRoute
@@ -156,7 +157,6 @@ internal fun NavGraphBuilder.settingsLiveVoiceConfigureRoute(
 
 internal fun NavGraphBuilder.settingsMediaConfigureRoute(
     onPopBackStack: () -> Unit,
-    graphBackStackEntry: (NavBackStackEntry) -> NavBackStackEntry,
 ) {
     composable(
         route = SettingsDestination.MEDIA_CONFIGURE,
@@ -164,7 +164,7 @@ internal fun NavGraphBuilder.settingsMediaConfigureRoute(
         exitTransition = { settingsExitTransition() },
         popEnterTransition = { settingsPopEnterTransition() },
         popExitTransition = { settingsPopExitTransition() },
-    ) { backStackEntry ->
+    ) { _ ->
         // Glass host for the media-configure detail route (ENC-435,
         // ENC-431/432/433/434 precedent): one shared HazeState for the
         // glazed back header; the Neo family ignores it (glass disabled
@@ -172,7 +172,11 @@ internal fun NavGraphBuilder.settingsMediaConfigureRoute(
         EnclaveGlassHost {
             MediaConfigureRoute(
                 onNavigateBack = { onPopBackStack() },
-                viewModel = hiltViewModel(settingsGraphEntry(backStackEntry, graphBackStackEntry)),
+                // ENC-521: destination binds its own destination-scoped
+                // MediaConfigureViewModel instance (plain hiltViewModel
+                // on this entry) over the shared @Singleton
+                // MediaConfigureStateHolder.
+                viewModel = hiltViewModel<MediaConfigureViewModel>(),
             )
         }
     }

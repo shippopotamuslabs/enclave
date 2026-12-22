@@ -24,7 +24,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 @Composable
 internal fun MediaConfigureRoute(
     onNavigateBack: () -> Unit,
-    viewModel: SettingsViewModel = hiltViewModel(),
+    viewModel: MediaConfigureViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = rememberSettingsSnackbarHostState(viewModel)

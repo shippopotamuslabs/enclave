@@ -43,15 +43,14 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 private const val STATE_SHARING_TIMEOUT_MS = 5_000L
 
-// ENC-943 (TooManyFunctions, 111 functions): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
-// ENC-943 (LargeClass, 521 lines): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
-// ENC-943 (LongParameterList, 21 params): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
+// ENC-943 (TooManyFunctions, 102 functions): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
+// ENC-943 (LargeClass, 438 lines): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
+// ENC-943 (LongParameterList, 22 params): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
 @Suppress("TooManyFunctions", "LargeClass", "LongParameterList")
 @HiltViewModel
 internal class SettingsViewModel
@@ -78,12 +77,12 @@ internal class SettingsViewModel
         private val byokState: ByokConfigureStateHolder,
         private val ttsHolder: TtsConfigureStateHolder,
         private val liveVoiceHolder: LiveVoiceConfigureStateHolder,
+        private val mediaHolder: MediaConfigureStateHolder,
     ) : ViewModel() {
         private val _sheetVisibility = MutableStateFlow(SheetVisibilityState())
         private val _memoriesState = MutableStateFlow(MemoriesTransientState())
         private val _feedbackText = MutableStateFlow("")
         private val _localModelsState = MutableStateFlow(LocalModelsTransientState())
-        private val _mediaState = MutableStateFlow(MediaProvidersTransientState())
         private val _assignmentState = MutableStateFlow(AssignmentDialogTransientState())
         private val _dataControlsState = MutableStateFlow(DataControlsTransientState())
         private val _xSearchState = MutableStateFlow(XSearchTransientState())
@@ -201,7 +200,7 @@ internal class SettingsViewModel
                         apiState = byokState.apiState,
                         ttsState = ttsHolder.ttsState,
                         liveVoiceState = liveVoiceHolder.liveVoiceState,
-                        mediaState = _mediaState,
+                        mediaState = mediaHolder.mediaState,
                         searchSkillState = byokState.searchSkillState,
                         assignmentsState = _assignmentState,
                         deletionState = byokState.deletionState,
@@ -432,32 +431,19 @@ internal class SettingsViewModel
         fun onDeleteLiveVoiceProviderAsset(id: com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId) =
             apiProvidersDelegate.onDeleteLiveVoiceProviderAsset(viewModelScope, id, assignmentUseCases)
 
-        fun onShowMediaProvidersSheet(show: Boolean) = apiProvidersDelegate.onShowMediaProvidersSheet(_mediaState, show)
+        fun onShowMediaProvidersSheet(show: Boolean) =
+            apiProvidersDelegate.onShowMediaProvidersSheet(mediaHolder.mediaState, show)
 
-        fun onStartCreateMediaProviderAsset() = apiProvidersDelegate.onStartCreateMediaProviderAsset(_mediaState)
-
-        fun onMediaAssetFieldChange(asset: MediaProviderAssetUi) =
-            apiProvidersDelegate.onMediaAssetFieldChange(
-                viewModelScope,
-                _mediaState,
-                byokState.apiState,
-                byokState.currentApiKey,
-                assignmentsUseCases = assignmentUseCases,
-                asset = asset,
-            )
-
-        fun onFetchMediaModels() = apiProvidersDelegate.onFetchMediaModels(viewModelScope, _mediaState, byokState.currentApiKey)
+        fun onStartCreateMediaProviderAsset() =
+            apiProvidersDelegate.onStartCreateMediaProviderAsset(mediaHolder.mediaState)
 
         fun onSelectMediaProviderAsset(asset: MediaProviderAssetUi?) =
-            apiProvidersDelegate.onSelectMediaProviderAsset(viewModelScope, _mediaState, byokState.apiState, byokState.currentApiKey, asset)
-
-        fun onSaveMediaProvider(onSuccess: () -> Unit) =
-            apiProvidersDelegate.onSaveMediaProvider(
+            apiProvidersDelegate.onSelectMediaProviderAsset(
                 viewModelScope,
-                _mediaState,
+                mediaHolder.mediaState,
+                byokState.apiState,
                 byokState.currentApiKey,
-                assignmentsUseCases = assignmentUseCases,
-                onSuccess = onSuccess,
+                asset,
             )
 
         fun onDeleteApiModelAsset(
@@ -476,86 +462,6 @@ internal class SettingsViewModel
 
         fun onApiKeyChange(key: String) {
             apiProvidersDelegate.onApiKeyChange(byokState.apiState, byokState.currentApiKey, key)
-        }
-
-        fun onSelectReusableMediaApiCredential(credentialAlias: String?) {
-            val draft = _mediaState.value.assetDraft ?: return
-            val provider = draft.provider.toDomain()
-            val excludeMediaProviderId = draft.id.takeIf { it.isNotEmpty() }?.let { MediaProviderId(it) }
-            viewModelScope.launch(
-                errorHandler.coroutineExceptionHandler(
-                    "settings.media.reusableCredential.select",
-                    "Failed to select reusable Media API credential",
-                    "",
-                    classification = FailureClassification.EXPECTED,
-                ),
-            ) {
-                val reusableCredential =
-                    findReusableCredentialMatch(
-                        apiAssets = apiModelAssetsFlow,
-                        mediaAssets = mediaProviderAssetsFlow,
-                        ttsAssets = ttsProviderAssetsFlow,
-                        liveVoiceAssets = liveVoiceProviderAssetsFlow,
-                        provider = provider,
-                        credentialAlias = credentialAlias,
-                        excludeMediaProviderId = excludeMediaProviderId,
-                    )
-                if (_mediaState.value.assetDraft
-                        ?.provider
-                        ?.toDomain() != provider
-                ) {
-                    return@launch
-                }
-                byokState.currentApiKey.value = ""
-                _mediaState.update { state ->
-                    state.copy(
-                        selectedReusableApiCredentialAlias = reusableCredential?.credentialAlias,
-                        selectedReusableApiCredentialName = reusableCredential?.displayName,
-                        discoveredApiModels = emptyList(),
-                        discoveredApiModelScope = null,
-                        isDiscoveringApiModels = false,
-                        modelSearchQuery = "",
-                        modelProviderFilters = emptySet(),
-                        modelSortOption = ModelSortOption.A_TO_Z,
-                    )
-                }
-                if (reusableCredential != null) {
-                    onFetchMediaModels()
-                }
-            }
-        }
-
-        fun onUpdateMediaModelSearchQuery(query: String) {
-            _mediaState.value = _mediaState.value.copy(modelSearchQuery = query)
-        }
-
-        fun onToggleMediaModelProviderFilter(provider: String) {
-            val filters = _mediaState.value.modelProviderFilters
-            _mediaState.value =
-                _mediaState.value.copy(
-                    modelProviderFilters = if (filters.contains(provider)) filters - provider else filters + provider,
-                )
-        }
-
-        fun onClearMediaModelProviderFilters() {
-            _mediaState.value = _mediaState.value.copy(modelProviderFilters = emptySet())
-        }
-
-        fun onUpdateMediaModelSortOption(option: ModelSortOption) {
-            _mediaState.value = _mediaState.value.copy(modelSortOption = option)
-        }
-
-        fun onBackToMediaList() {
-            byokState.currentApiKey.value = ""
-            _mediaState.value =
-                _mediaState.value.copy(
-                    selectedAsset = null,
-                    assetDraft = null,
-                    selectedReusableApiCredentialAlias = null,
-                    selectedReusableApiCredentialName = null,
-                    isDiscoveringApiModels = false,
-                    discoveredApiModels = emptyList(),
-                )
         }
 
         // --- Search ---
@@ -708,13 +614,15 @@ internal class SettingsViewModel
         }
 
         override fun onCleared() {
-            // ENC-521: the shared BYOK, TTS, and Live Voice holders
-            // outlive this graph-scoped ViewModel only until the
-            // settings graph is popped; reset them so the next settings
-            // entry starts clean, as the old graph-scoped flows did.
+            // ENC-521: the shared BYOK, TTS, Live Voice, and Media
+            // holders outlive this graph-scoped ViewModel only until
+            // the settings graph is popped; reset them so the next
+            // settings entry starts clean, as the old graph-scoped
+            // flows did.
             byokState.reset()
             ttsHolder.reset()
             liveVoiceHolder.reset()
+            mediaHolder.reset()
             super.onCleared()
         }
     }
