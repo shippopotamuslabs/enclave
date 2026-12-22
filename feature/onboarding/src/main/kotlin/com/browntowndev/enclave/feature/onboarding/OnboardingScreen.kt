@@ -22,7 +22,8 @@ import com.browntowndev.enclave.feature.onboarding.steps.WelcomeAgeGateStep
 private const val FULL_ONBOARDING_STEP_COUNT = 4
 private const val RESTORED_ONBOARDING_STEP_COUNT = 1
 
-@Suppress("UnusedParameter", "LongParameterList")
+// ENC-943 (LongParameterList, 19 params): Compose hoisting: parameters are this composable's state/callback surface; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @Composable
 fun OnboardingScreen(
     uiState: OnboardingUiState,
@@ -40,7 +41,6 @@ fun OnboardingScreen(
     onTestApiProviderConnection: () -> Unit,
     discoveryCallbacks: ModelDiscoveryFieldCallbacks,
     onShowOpenRouterProvidersSheet: (Boolean) -> Unit,
-    onSkipMedia: () -> Unit,
     ttsState: TtsConfigureUiState,
     mediaState: MediaConfigureUiState,
     onCompleteOnboarding: () -> Unit,
@@ -97,14 +97,13 @@ fun OnboardingScreen(
                     modelCallbacks = modelCallbacks,
                     ttsState = ttsState,
                     mediaState = mediaState,
-                    onSkipMedia = onSkipMedia,
                 ),
             )
         }
     }
 }
 
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 private class OnboardingWelcomeCallbacks(
     val onAgeConfirmedChange: (Boolean) -> Unit,
@@ -116,7 +115,7 @@ private class OnboardingWelcomeCallbacks(
     val onCompleteOnboarding: () -> Unit,
 )
 
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 private class OnboardingModelCallbacks(
     val onModelChoiceSelected: (ModelChoice) -> Unit,
@@ -148,7 +147,6 @@ private data class OnboardingPagerPageArgs(
     val modelCallbacks: OnboardingModelCallbacks,
     val ttsState: TtsConfigureUiState,
     val mediaState: MediaConfigureUiState,
-    val onSkipMedia: () -> Unit,
 )
 
 @Composable
@@ -175,7 +173,6 @@ private fun OnboardingPagerPage(
                         welcomeCallbacks = onboardingPagerPageArgs.welcomeCallbacks,
                         ttsState = onboardingPagerPageArgs.ttsState,
                         mediaState = onboardingPagerPageArgs.mediaState,
-                        onSkipMedia = onboardingPagerPageArgs.onSkipMedia,
                     )
                 3 -> OnboardingCompletionPage(uiState =
                     onboardingPagerPageArgs.uiState, callbacks = onboardingPagerPageArgs.welcomeCallbacks)
@@ -259,13 +256,11 @@ private fun OnboardingMediaPage(
     welcomeCallbacks: OnboardingWelcomeCallbacks,
     ttsState: TtsConfigureUiState,
     mediaState: MediaConfigureUiState,
-    onSkipMedia: () -> Unit,
 ) {
     MediaStep(
         isTtsConfigured = uiState.isTtsConfigured,
         ttsState = ttsState,
         mediaState = mediaState,
-        onSkipMedia = onSkipMedia,
         onNext = welcomeCallbacks.onNextStep,
         onPrevious = welcomeCallbacks.onPreviousStep,
         modifier = Modifier.fillMaxSize(),
@@ -334,7 +329,6 @@ private fun OnboardingScreenPreview(
                     onUpdateSortOption = {},
                 ),
             onShowOpenRouterProvidersSheet = {},
-            onSkipMedia = {},
             ttsState = TtsConfigureUiState(callbacks = TtsConfigureCallbacks.PREVIEW),
             mediaState =
                 MediaConfigureUiState(

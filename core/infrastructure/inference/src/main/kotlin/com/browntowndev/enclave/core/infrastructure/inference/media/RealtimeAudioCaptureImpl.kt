@@ -102,35 +102,27 @@ class RealtimeAudioCaptureImpl
                 .build()
 
         // Caller guarantee: captureEvents() runs validateCapturePreconditions()
-        // first (RECORD_AUDIO check), this method re-checks inline and throws
-        // IllegalStateException when ungranted, and SecurityException from
-        // build() is caught and wrapped. Lint cannot see the field-context check.
+        // first, which throws IllegalStateException unless RECORD_AUDIO is
+        // granted; a SecurityException from build() is also caught and wrapped
+        // below. Lint cannot see the cross-method permission check.
         @SuppressLint("MissingPermission")
         private fun createCaptureAudioRecord(
             audioFormat: AudioFormat,
             bufferSize: Int,
-        ): AudioRecord {
-            // Permission checked inline (in addition to validateCapturePreconditions)
-            // so the guard is visible at the AudioRecord.Builder.build() call site.
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                PackageManager.PERMISSION_GRANTED
-            ) {
-                return try {
-                    AudioRecord
-                        .Builder()
-                        .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
-                        .setAudioFormat(audioFormat)
-                        .setBufferSizeInBytes(bufferSize)
-                        .build()
-                } catch (exception: SecurityException) {
-                    throw IllegalStateException(
-                        "RECORD_AUDIO permission is required to capture microphone input",
-                        exception,
-                    )
-                }
+        ): AudioRecord =
+            try {
+                AudioRecord
+                    .Builder()
+                    .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+                    .setAudioFormat(audioFormat)
+                    .setBufferSizeInBytes(bufferSize)
+                    .build()
+            } catch (exception: SecurityException) {
+                throw IllegalStateException(
+                    "RECORD_AUDIO permission is required to capture microphone input",
+                    exception,
+                )
             }
-            throw IllegalStateException("RECORD_AUDIO permission is required to capture microphone input")
-        }
 
         private fun createEchoCanceler(audioRecord: AudioRecord): AcousticEchoCanceler? =
             if (AcousticEchoCanceler.isAvailable()) {

@@ -17,10 +17,10 @@ import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.settings.DictationStyle
-import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
+import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -29,8 +29,8 @@ import javax.inject.Inject
 /**
  * Implementation of SettingsPort using DataStore.
  */
-// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
-@Suppress("TooManyFunctions", "UnusedPrivateProperty", "UnusedParameter")
+// ENC-943 (TooManyFunctions, 26 functions): Cohesive component surface; delegates own the internal logic; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+@Suppress("TooManyFunctions")
 class SettingsRepositoryImpl
     @Inject
     internal constructor(
@@ -80,12 +80,12 @@ class SettingsRepositoryImpl
         }
 
         // ENC-1162: a search alias holding the vault marker carries no device
-    // key; surface its vault credential id so routing can pick the proxy
-    // BYOK branch. Real keys and missing values both yield null.
-    private fun searchVaultCredentialId(alias: String): String? =
-        apiKeyManager.get(alias)?.let { ByokVaultCredentialMarker.vaultCredentialIdFromAlias(it) }
+        // key; surface its vault credential id so routing can pick the proxy
+        // BYOK branch. Real keys and missing values both yield null.
+        private fun searchVaultCredentialId(alias: String): String? =
+            apiKeyManager.get(alias)?.let { ByokVaultCredentialMarker.vaultCredentialIdFromAlias(it) }
 
-    override val settingsFlow: Flow<SettingsData> =
+        override val settingsFlow: Flow<SettingsData> =
             dataStore.data
                 .onEach { preferences ->
                     delegate.repairLegacySettings(preferences)

@@ -379,7 +379,6 @@ private fun OnboardingMediaSample(
                     callbacks =
                         MediaConfigureCallbacks.PREVIEW,
                 ),
-            onSkipMedia = {},
             onNext = {},
             onPrevious = {},
         )

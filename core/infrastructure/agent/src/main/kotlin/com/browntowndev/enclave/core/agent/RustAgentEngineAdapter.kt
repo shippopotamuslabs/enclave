@@ -7,8 +7,6 @@ import com.browntowndev.enclave.domain.model.inference.AgentContextReference
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
-import com.browntowndev.enclave.domain.model.inference.AgentSummaryRequest
-import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import com.browntowndev.enclave.domain.model.inference.ContextReferenceNotFoundException
 import com.browntowndev.enclave.domain.model.inference.toAgentLoopMessages
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
@@ -17,12 +15,9 @@ import com.browntowndev.enclave.application.port.inference.AgentManualCompactReq
 import com.browntowndev.enclave.application.port.inference.AgentManualCompactResult
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -80,9 +75,12 @@ class RustAgentEngineAdapter
             sessionContext: AgentLoopSessionContext,
         ): FfiSession? {
             val toolNames = config.io.toolCatalogNames
+            // Hoisted above the try: mapping failures are caller bugs, not
+            // tool-configuration failures, and must not be misattributed below.
+            val ffiMessages = initialMessages.toAgentLoopMessages().map { it.toFfi() }
             return try {
                 engine.createSession(
-                    initialMessages = initialMessages.toAgentLoopMessages().map { it.toFfi() },
+                    initialMessages = ffiMessages,
                     config =
                         config.agent.toFfi(
                             toolSemantics = ToolSemanticsFfiMapper.semanticsForExact(toolNames),

@@ -41,14 +41,13 @@ import com.browntowndev.enclave.feature.onboarding.MediaConfigureUiState
 import com.browntowndev.enclave.feature.onboarding.TtsConfigureCallbacks
 import com.browntowndev.enclave.feature.onboarding.TtsConfigureUiState
 
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
-@Suppress("LongParameterList", "UnusedParameter")
+// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @Composable
 fun MediaStep(
     isTtsConfigured: Boolean,
     ttsState: TtsConfigureUiState,
     mediaState: MediaConfigureUiState,
-    onSkipMedia: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     modifier: Modifier = Modifier,
@@ -279,7 +278,6 @@ internal fun MediaStepLightPreview() {
                 MediaConfigureUiState(
                     callbacks = MediaConfigureCallbacks.PREVIEW,
                 ),
-            onSkipMedia = {},
             onNext = {},
             onPrevious = {},
         )
@@ -297,7 +295,6 @@ internal fun MediaStepDarkPreview() {
                 MediaConfigureUiState(
                     callbacks = MediaConfigureCallbacks.PREVIEW,
                 ),
-            onSkipMedia = {},
             onNext = {},
             onPrevious = {},
         )

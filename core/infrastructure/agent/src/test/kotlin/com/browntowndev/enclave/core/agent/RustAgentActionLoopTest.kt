@@ -1,0 +1,204 @@
+// MockK justification: FfiAgentEngine/FfiSession are UniFFI-generated third-party types with no fake in :core:support:testing; mocking their surface is the only seam for RustAgentActionLoop (ENC-943).
+@file:Suppress("ForbiddenMockKInTests")
+
+package com.browntowndev.enclave.core.agent
+
+import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
+import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
+import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
+import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
+import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionIoParams
+import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
+import com.browntowndev.enclave.domain.model.inference.AgentToolCall
+import com.browntowndev.enclave.domain.model.inference.AgentToolResult
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.slot
+import io.mockk.verify
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+/**
+ * Seam tests for [RustAgentActionLoop] gaps not covered by the disabled JVM
+ * adapter test or the native contract tests: retry backoff, model-turn
+ * failure submission, and tool-result submission failure (ENC-943).
+ */
+class RustAgentActionLoopTest {
+    private val engine = mockk<FfiAgentEngine>(relaxed = true)
+    private val session = mockk<FfiSession>(relaxed = true)
+    private val actionLoop = RustAgentActionLoop(NoOpLogging, FakeToolStreamGatePort())
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun callModelWithRetryAfterDelaysBeforeTurn() =
+        runTest {
+            var turnStartedAt = -1L
+            every { engine.nextAction(session) } returnsMany
+                listOf(
+                    FfiAgentAction.CallModel(modelRequest(retryAfterMs = 5_000uL, modelRetryAttempt = 1u)),
+                    FfiAgentAction.Finished,
+                )
+            val host = recordingHost(onTurn = { turnStartedAt = currentTime })
+
+            val events = collectLoop(host)
+
+            assertEquals(5_000L, turnStartedAt)
+            assertEquals(AgentLoopEvent.Finished, events.last())
+        }
+
+    @Test
+    fun modelTurnFailureSubmitsClassifiedReportAndContinues() =
+        runTest {
+            var turns = 0
+            every { engine.nextAction(session) } returnsMany
+                listOf(
+                    FfiAgentAction.CallModel(modelRequest()),
+                    FfiAgentAction.CallModel(modelRequest()),
+                    FfiAgentAction.Finished,
+                )
+            val reportSlot = slot<FfiModelTurnFailureReport>()
+            every { engine.submitModelTurnFailure(session, capture(reportSlot)) } answers { }
+            val host =
+                recordingHost(
+                    onTurn = {
+                        turns += 1
+                        if (turns == 1) throw IllegalStateException("provider exploded")
+                    },
+                )
+
+            val events = collectLoop(host)
+
+            assertEquals(2, turns)
+            assertTrue(reportSlot.captured.message.contains("provider exploded"), reportSlot.captured.message)
+            assertEquals(AgentLoopEvent.Finished, events.last())
+        }
+
+    @Test
+    fun toolSubmitFailureEmitsFailedAndStopsLoop() =
+        runTest {
+            every { engine.nextAction(session) } returns FfiAgentAction.ExecuteTools(
+                listOf(FfiToolCallRecord(callId = "c1", name = "web_search", argumentsJson = "{}", repairMetadata = null)),
+            )
+            every { engine.submitToolResults(session, any()) } throws AgentException.RepairFailed("web_search", "boom")
+            val host =
+                recordingHost(
+                    onTools = { calls ->
+                        calls.map { call ->
+                            AgentToolResult(callId = call.callId, resultJson = "{}", truncated = false, softFailure = false)
+                        }
+                    },
+                )
+
+            val events = collectLoop(host)
+
+            assertEquals(1, events.filterIsInstance<AgentLoopEvent.ToolCallExecuted>().size)
+            val failed = events.last() as AgentLoopEvent.Failed
+            assertTrue(failed.message.contains("Failed to submit tool results"), failed.message)
+            verify(exactly = 1) { engine.nextAction(session) }
+        }
+
+    private suspend fun collectLoop(host: AgentLoopHostCallbacks): List<AgentLoopEvent> =
+        kotlinx.coroutines.flow.channelFlow {
+            with(actionLoop) { runActionLoop(engine, session, host, config()) }
+        }.toList()
+
+    private fun modelRequest(
+        retryAfterMs: ULong? = null,
+        modelRetryAttempt: UInt? = null,
+    ): FfiModelRequest =
+        FfiModelRequest(
+            sessionMessages = emptyList(),
+            systemPrompt = "system",
+            activeTools = emptyList(),
+            allowToolCall = true,
+            contextReferenceIds = emptyList(),
+            cacheHints = emptyList(),
+            providerContext =
+                FfiProviderContextSnapshot(
+                    transcriptRevision = 0uL,
+                    sidecarGeneration = 0u,
+                    sidecarByteLen = 0u,
+                    compactionPassesThisTurn = 0u,
+                    destructiveTiersThisTurn = 0u,
+                    pressureRatioAtCallModelMillis = 0u,
+                ),
+            retryAfterMs = retryAfterMs,
+            modelRetryAttempt = modelRetryAttempt,
+        )
+
+    private fun recordingHost(
+        onTurn: () -> Unit = {},
+        onTools: suspend (List<AgentToolCall>) -> List<AgentToolResult> = { emptyList() },
+    ): AgentLoopHostCallbacks =
+        object : AgentLoopHostCallbacks {
+            override suspend fun completeModelTurn(
+                sessionMessages: List<AgentLoopMessage>,
+                systemPrompt: String,
+                activeToolNames: List<String>,
+                allowToolCall: Boolean,
+                contextReferenceIds: List<String>,
+                cacheHints: List<String>,
+                transcriptRevision: Long,
+                onTextToken: suspend (String) -> Unit,
+                onThinkingToken: suspend (String) -> Unit,
+            ): AgentModelTurnResult {
+                onTurn()
+                return AgentModelTurnResult(
+                    assistantText = "ok",
+                    toolCalls = emptyList(),
+                    finishReason = AgentFinishReason.Stop,
+                )
+            }
+
+            override suspend fun executeTools(calls: List<AgentToolCall>): List<AgentToolResult> = onTools(calls)
+        }
+
+    private fun config(): AgentLoopConfig =
+        AgentLoopConfig(
+            io =
+                AgentLoopSessionIoParams(
+                    provider = "TEST",
+                    contextWindowTokens = 128_000u,
+                    systemPrompt = "system",
+                ),
+        )
+
+    private object NoOpLogging : LoggingPort {
+        override fun debug(
+            tag: String,
+            message: String,
+        ) {}
+
+        override fun info(
+            tag: String,
+            message: String,
+        ) {}
+
+        override fun warning(
+            tag: String,
+            message: String,
+        ) {}
+
+        override fun error(
+            tag: String,
+            message: String,
+            throwable: Throwable?,
+        ) {}
+
+        override fun recordExceptionalFailure(
+            tag: String,
+            message: String,
+            throwable: Throwable,
+            correlationId: String?,
+        ) {
+            error(tag, message, throwable)
+        }
+    }
+}

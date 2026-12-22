@@ -17,6 +17,10 @@ import com.browntowndev.enclave.feature.studio.GalleryDetailScreen
 import com.browntowndev.enclave.feature.studio.GalleryRoute
 import com.browntowndev.enclave.feature.studio.GalleryViewModel
 import com.browntowndev.enclave.feature.studio.MultimodalViewModel
+import com.browntowndev.enclave.feature.studio.MediaRehydrateRequest
+import com.browntowndev.enclave.feature.studio.deleteMedia
+import com.browntowndev.enclave.feature.studio.onAnimateMedia
+import com.browntowndev.enclave.feature.studio.shareSingleMedia
 import com.browntowndev.enclave.feature.studio.StudioDetailScreen
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.feature.studio.FullscreenMediaSaveRoute
@@ -283,8 +287,10 @@ private fun StudioDetailRoute(
             onNavigateBack = onNavigateBack,
             onEditMedia = { id ->
                 studioViewModel.onEditMedia(
-                    assetId = id,
-                    fromUserAction = true,
+                    MediaRehydrateRequest(
+                        assetId = id,
+                        fromUserAction = true,
+                    ),
                 )
             },
             onAnimateMedia = { assetId, autoAnimate, customPrompt ->
