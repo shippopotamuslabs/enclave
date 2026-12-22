@@ -56,6 +56,15 @@ class ReassignmentOptionUiMapper
                                     "${candidate.assetDisplayName} - ${candidate.configDisplayName}"
                                 }
                             }
+                            // Explicit PROVIDED branch (ENC-1148): same visible
+                            // naming as API today, but never folded into it.
+                            ModelSource.PROVIDED -> {
+                                if (candidate.assetDisplayName == candidate.configDisplayName) {
+                                    candidate.assetDisplayName
+                                } else {
+                                    "${candidate.assetDisplayName} - ${candidate.configDisplayName}"
+                                }
+                            }
                         },
                     source = candidate.source.toUi(),
                     providerName = candidate.providerName,
@@ -78,6 +87,7 @@ internal fun DefaultModelAssignment.toUi(isMultimodal: Boolean = false): Default
         modelType = modelType.toUi(),
         source =
             when {
+                source == ModelSource.PROVIDED -> ModelSourceUi.PROVIDED
                 apiConfigId != null -> ModelSourceUi.API
                 localConfigId != null -> ModelSourceUi.ON_DEVICE
                 ttsProviderId != null -> ModelSourceUi.API // TTS is also API-based for now
@@ -87,6 +97,8 @@ internal fun DefaultModelAssignment.toUi(isMultimodal: Boolean = false): Default
         currentModelName =
             displayName
                 ?: when {
+                    source == ModelSource.PROVIDED ->
+                        providedModelId?.takeIf { it.isNotBlank() } ?: modelId ?: "None Assigned"
                     localConfigId != null ||
                         apiConfigId != null ||
                         ttsProviderId != null ||
@@ -100,6 +112,8 @@ internal fun DefaultModelAssignment.toUi(isMultimodal: Boolean = false): Default
         presetName =
             presetName
                 ?: when {
+                    source == ModelSource.PROVIDED ->
+                        providedModelId?.takeIf { it.isNotBlank() } ?: modelId
                     localConfigId != null ||
                         apiConfigId != null ||
                         ttsProviderId != null ||
@@ -107,7 +121,7 @@ internal fun DefaultModelAssignment.toUi(isMultimodal: Boolean = false): Default
                         MODEL_SETTINGS_DECRYPT_MESSAGE
                     else -> null
                 },
-        modelId = modelId,
+        modelId = if (source == ModelSource.PROVIDED) providedModelId ?: modelId else modelId,
         isMultimodal = isMultimodal,
     )
 

@@ -19,6 +19,8 @@ import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeProvidedInferenceEndpointPort
+import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
@@ -111,6 +113,9 @@ class InferenceFactoryImplTest {
                 toolSearchEmbeddingCache = NoopToolSearchEmbeddingCachePort,
                 compactionSummarizer = CompactionSummarizerPort.Dummy,
                 deviceMemoryProbe = DeviceMemoryProbePort.Permissive,
+                providedTokenPort = FakeProvidedInferenceTokenPort(),
+                providedEndpointPort = FakeProvidedInferenceEndpointPort(),
+                providedHttpClient = okhttp3.OkHttpClient(),
             )
     }
 
@@ -1085,4 +1090,54 @@ class InferenceFactoryImplTest {
         object : Provider<T> {
             override fun get(): T = value
         }
+
+    @Test
+    fun `withInferenceService routes PROVIDED assignment to proxy client under BYOK lock without BYOK or local services`() =
+        runTest {
+            defaultModelRepository.seed(
+                DefaultModelAssignment(
+                    modelType = ModelType.MAIN,
+                    source = com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED,
+                    providedModelId = "openai/gpt-5",
+                ),
+            )
+
+            val service = factory.withInferenceService(ModelType.MAIN) { it }
+
+            assertTrue(service is RustLoopInferenceService)
+            assertEquals(listOf(InferenceType.BYOK), inferenceLockManager.acquiredTypes)
+            assertTrue(openAiClientProvider.getClientRequests.isEmpty())
+            assertTrue(anthropicClientProvider.getClientRequests.isEmpty())
+            assertTrue(googleGenAiClientProvider.getClientRequests.isEmpty())
+        }
+
+    @Test
+    fun `PROVIDED assignment without catalog model id is rejected at construction instead of falling back`() {
+        // ENC-1148 invariant: PROVIDED requires a non-blank providedModelId,
+        // enforced by DefaultModelAssignment.init, so an invalid assignment
+        // can never reach the factory (which keeps its not-configured guard).
+        val thrown =
+            runCatching {
+                DefaultModelAssignment(
+                    modelType = ModelType.MAIN,
+                    source = com.browntowndev.enclave.domain.model.inference.ModelSource.PROVIDED,
+                )
+            }.exceptionOrNull()
+
+        assertTrue(thrown is IllegalArgumentException, "expected IllegalArgumentException but was $thrown")
+    }
+
+    @Test
+    fun `non-PROVIDED assignment carrying providedModelId is rejected at construction`() {
+        val thrown =
+            runCatching {
+                DefaultModelAssignment(
+                    modelType = ModelType.MAIN,
+                    source = com.browntowndev.enclave.domain.model.inference.ModelSource.ON_DEVICE,
+                    providedModelId = "openai/gpt-5",
+                )
+            }.exceptionOrNull()
+
+        assertTrue(thrown is IllegalArgumentException, "expected IllegalArgumentException but was $thrown")
+    }
 }

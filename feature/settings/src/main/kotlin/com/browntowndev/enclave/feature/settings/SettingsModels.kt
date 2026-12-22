@@ -452,6 +452,12 @@ internal val DefaultModelAssignmentUi.assignmentRowDisplay: AssignmentRowDisplay
                     providerName = providerName ?: "Local",
                     modelName = currentModelName.toReadableAssignmentLabel(),
                 )
+            ModelSourceUi.PROVIDED ->
+                AssignmentRowDisplay(
+                    presetName = presetName.toReadableAssignmentLabel() ?: currentModelName,
+                    providerName = providerName ?: "Enclave",
+                    modelName = modelId.toReadableAssignmentLabel() ?: currentModelName.toReadableAssignmentLabel(),
+                )
             ModelSourceUi.API ->
                 when (modelType) {
                     in MEDIA_ASSIGNMENT_TYPES ->

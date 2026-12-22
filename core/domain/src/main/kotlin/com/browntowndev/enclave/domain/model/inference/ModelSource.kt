@@ -6,4 +6,7 @@ package com.browntowndev.enclave.domain.model.inference
 enum class ModelSource {
     ON_DEVICE,
     API,
+
+    /** Catalog model served through the Enclave inference proxy (ENC-1148); no BYOK credentials. */
+    PROVIDED,
 }

@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.cac
 
 import android.content.Context
 import com.browntowndev.enclave.core.infrastructure.data.FirebaseAvailability
+import com.browntowndev.enclave.core.infrastructure.data.cloudFunctionsUrl
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -13,8 +14,7 @@ import javax.inject.Singleton
  * the APK (`google-services.json`); it is not a credential. The gateway
  * function is itself the MCP endpoint, so no `/mcp` suffix is appended.
  */
-fun cacGatewayUrl(projectId: String): String =
-    "https://us-central1-$projectId.cloudfunctions.net/cacGateway"
+fun cacGatewayUrl(projectId: String): String = cloudFunctionsUrl(projectId, "cacGateway")
 
 /**
  * Supplies the ENC-1030 gateway URL, or null when it cannot be derived.

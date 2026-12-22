@@ -18,6 +18,8 @@ import com.browntowndev.enclave.application.port.inference.MonotonicToolActivati
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferenceTranscriptPort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.inference.ProvidedInferenceEndpointPort
+import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
@@ -45,6 +47,7 @@ import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
+import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
 import javax.inject.Inject
@@ -98,6 +101,9 @@ class InferenceFactoryImpl
         private val cacSessionLifecyclePort: CacSessionLifecyclePort = NoopCacSessionLifecyclePort,
         private val entitlementPort: EntitlementPort = AlwaysEntitledEntitlementPort,
         private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort,
+        private val providedTokenPort: ProvidedInferenceTokenPort,
+        private val providedEndpointPort: ProvidedInferenceEndpointPort,
+        private val providedHttpClient: okhttp3.OkHttpClient,
         private val cryptoManager: CryptoManagerPort? = null,
     ) : InferenceFactoryPort {
         companion object {
@@ -153,6 +159,16 @@ class InferenceFactoryImpl
                 telemetryEventPort = telemetryEventPort,
                 openRouterAppInfo = openRouterAppInfo,
                 decryptBytesProvider = { mediaDecryptor() },
+            )
+
+        private val providedServiceResolver =
+            ProvidedInferenceServiceResolver(
+                cache = activeCache,
+                tokenPort = providedTokenPort,
+                endpointPort = providedEndpointPort,
+                httpClient = providedHttpClient,
+                loggingPort = loggingPort,
+                rustLoopWrapperFactory = rustLoopWrapperFactory,
             )
 
         private val localServiceResolver =
@@ -212,7 +228,11 @@ class InferenceFactoryImpl
             val service =
                 try {
                     withContext(Dispatchers.IO) {
-                        localServiceResolver.resolveService(modelType, defaultAssignment)
+                        if (defaultAssignment?.source == ModelSource.PROVIDED) {
+                            providedServiceResolver.resolveOrCreateProvidedService(modelType, defaultAssignment)
+                        } else {
+                            localServiceResolver.resolveService(modelType, defaultAssignment)
+                        }
                     }
                 } catch (e: CancellationException) {
                     inferenceLockManager.releaseLock(lockType)
@@ -268,10 +288,12 @@ class InferenceFactoryImpl
         ): InferenceType =
             when {
                 modelType == ModelType.VISION -> InferenceType.BYOK
+                // Provided is network inference through the proxy, under the
+                // same lock family as BYOK (never the on-device engine lock).
+                defaultAssignment?.source == ModelSource.PROVIDED -> InferenceType.BYOK
                 defaultAssignment?.apiConfigId != null -> InferenceType.BYOK
                 else -> InferenceType.ON_DEVICE
             }
-
 
         override suspend fun <T> withRawApiServiceForConfig(
             configId: ApiModelConfigurationId,
