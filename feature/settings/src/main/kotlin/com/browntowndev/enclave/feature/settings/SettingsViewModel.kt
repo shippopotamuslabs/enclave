@@ -50,7 +50,7 @@ import javax.inject.Inject
 private const val STATE_SHARING_TIMEOUT_MS = 5_000L
 
 // ENC-943 (TooManyFunctions, 111 functions): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
-// ENC-943 (LargeClass, 516 lines): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
+// ENC-943 (LargeClass, 521 lines): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
 // ENC-943 (LongParameterList, 21 params): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
 @Suppress("TooManyFunctions", "LargeClass", "LongParameterList")
 @HiltViewModel
@@ -422,7 +422,12 @@ internal class SettingsViewModel
             apiProvidersDelegate.onSelectTtsProviderAsset(viewModelScope, ttsHolder.ttsState, byokState.currentApiKey, asset)
 
         fun onSelectLiveVoiceProviderAsset(asset: LiveVoiceProviderAssetUi?) =
-            apiProvidersDelegate.onSelectLiveVoiceProviderAsset(viewModelScope, liveVoiceHolder.liveVoiceState, byokState.currentApiKey, asset)
+            apiProvidersDelegate.onSelectLiveVoiceProviderAsset(
+                viewModelScope,
+                liveVoiceHolder.liveVoiceState,
+                byokState.currentApiKey,
+                asset,
+            )
 
         fun onDeleteLiveVoiceProviderAsset(id: com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId) =
             apiProvidersDelegate.onDeleteLiveVoiceProviderAsset(viewModelScope, id, assignmentUseCases)
