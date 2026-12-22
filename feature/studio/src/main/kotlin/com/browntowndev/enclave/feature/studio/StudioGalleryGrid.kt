@@ -33,6 +33,8 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.studio.components.PromptHeaderDivider
 
 private const val PLACEHOLDER_ROW_KEY_PREFIX = "studio_placeholder_row_"
+private const val GALLERY_ROW_CONTENT_TYPE = "gallery_row"
+private const val GALLERY_PLACEHOLDER_ROW_CONTENT_TYPE = "gallery_placeholder_row"
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -187,6 +189,7 @@ internal fun StudioGalleryList(
             items(
                 items = galleryRows.filter { it.mediaItems.isNotEmpty() },
                 key = { row -> studioGalleryRowKey(row.mediaItems) },
+                contentType = { GALLERY_ROW_CONTENT_TYPE },
             ) { row ->
                 GalleryGridRow(
                     rowItems = row.mediaItems,
@@ -202,6 +205,7 @@ internal fun StudioGalleryList(
                 itemsIndexed(
                     items = remainingPlaceholderRows,
                     key = { rowIndex, _ -> "$PLACEHOLDER_ROW_KEY_PREFIX${index}_$rowIndex" },
+                    contentType = { _, _ -> GALLERY_PLACEHOLDER_ROW_CONTENT_TYPE },
                 ) { _, row ->
                     GalleryGridRow(
                         rowItems = emptyList(),
@@ -248,6 +252,7 @@ internal fun StudioGalleryList(
             items(
                 items = (0 until generationPlaceholderCount).chunked(GRID_COLUMNS),
                 key = { row -> "$PLACEHOLDER_ROW_KEY_PREFIX${row.first()}" },
+                contentType = { GALLERY_PLACEHOLDER_ROW_CONTENT_TYPE },
             ) { row ->
                 GalleryGridRow(
                     rowItems = emptyList(),

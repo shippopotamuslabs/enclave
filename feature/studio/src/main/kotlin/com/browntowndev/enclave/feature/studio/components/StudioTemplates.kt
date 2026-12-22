@@ -31,7 +31,7 @@ fun StudioTemplateRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(horizontal = 4.dp),
     ) {
-        items(templates, key = { template -> template.id }) { template ->
+        items(templates, key = { template -> template.id }, contentType = { "studio_template" }) { template ->
             TemplateChip(
                 template = template,
                 isSelected = template.id == selectedTemplateId,

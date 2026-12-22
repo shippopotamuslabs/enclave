@@ -80,6 +80,7 @@ internal fun AlbumGrid(
         items(
             items = albums,
             key = { album -> album.id },
+            contentType = { "album_card" },
         ) { album ->
             AlbumCard(
                 album = album,
@@ -192,6 +193,7 @@ private fun AlbumCover(
                 items(
                     items = items,
                     key = { item -> item.id },
+                    contentType = { item -> item.mediaType },
                 ) { item ->
                     AlbumCoverItem(
                         item = item,

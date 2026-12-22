@@ -520,7 +520,7 @@ private fun StudioAspectRatioShimmer(modifier: Modifier = Modifier) {
         contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        items(5, key = { index -> "template-skeleton-$index" }) {
+        items(5, key = { index -> "template-skeleton-$index" }, contentType = { "aspect_ratio_skeleton" }) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
