@@ -1,12 +1,9 @@
 package com.browntowndev.enclave.application.port.security
 
-import javax.crypto.Mac
-import javax.crypto.spec.SecretKeySpec
-
 /**
  * Shared [CryptoManagerPort] behaviors (ENC-356 slice D) implemented once for the real
  * manager and every hand-written fake: versioned salt parsing/encoding, cross-generation
- * DEK unwrap fallback, DEK-keyed HMAC, and AAD-then-legacy decrypt dual-reads.
+ * DEK unwrap fallback, and AAD-then-legacy decrypt dual-reads.
  */
 
 /** Parses a persisted salt string; bare legacy Base64 salts parse at the legacy count. */
@@ -48,19 +45,6 @@ fun CryptoManagerPort.unwrapDekWithFallback(
     return outcome?.let { Result.success(it) }
         ?: Result.failure(IllegalStateException("Unable to unwrap DEK"))
 }
-
-/** Computes HMAC-SHA256 of [data] under [key]. Used for DEK-keyed credential signatures. */
-fun CryptoManagerPort.hmacSha256(
-    key: ByteArray,
-    data: ByteArray,
-): Result<ByteArray> =
-    try {
-        val mac = Mac.getInstance("HmacSHA256")
-        mac.init(SecretKeySpec(key, "HmacSHA256"))
-        Result.success(mac.doFinal(data))
-    } catch (e: Exception) {
-        Result.failure(e)
-    }
 
 /**
  * Decrypts trying [aad] first (ENC-356 slice D bound format), then legacy null AAD.

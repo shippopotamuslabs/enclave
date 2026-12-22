@@ -240,5 +240,10 @@ class AtRestEncryptionServiceTest {
             key: ByteArray,
             iv: ByteArray,
         ): Result<ByteArray> = Result.success(ciphertext)
+
+        override fun hmacSha256(
+            key: ByteArray,
+            data: ByteArray,
+        ): Result<ByteArray> = Result.success(ByteArray(0))
     }
 }

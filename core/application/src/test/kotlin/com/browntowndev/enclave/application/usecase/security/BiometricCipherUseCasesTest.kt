@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.security
 
-import com.browntowndev.enclave.application.port.security.BiometricCipherPort
+import com.browntowndev.enclave.application.port.security.BiometricCipherHandle
+import com.browntowndev.enclave.core.testing.FakeBiometricCipherPort
 import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -9,158 +10,119 @@ import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import javax.crypto.Cipher
 
 /**
  * Characterization for the biometric cipher use cases (ENC-1025): each use
- * case forwards the vault DEK alias, passes the authenticated cipher through
+ * case forwards the vault DEK alias, passes the authenticated handle through
  * by identity, and propagates the port result (including null) unchanged.
  */
 class BiometricCipherUseCasesTest {
-    private lateinit var port: RecordingBiometricCipherPort
+    private lateinit var port: FakeBiometricCipherPort
 
     @BeforeEach
     fun setup() {
-        port = RecordingBiometricCipherPort()
+        port = FakeBiometricCipherPort()
     }
 
     @Test
-    fun getEncryptCipher_returnsPortCipherForVaultAlias() {
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        port.encryptCipher = cipher
+    fun getEncryptCipher_returnsPortHandleForVaultAlias() {
+        val handle = BiometricCipherHandle("encrypt-token")
+        port.encryptCipherHandle = handle
 
         val result = GetBiometricEncryptCipherUseCase(port)()
 
-        assertSame(cipher, result)
-        assertEquals(listOf(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY), port.encryptKeys)
+        assertSame(handle, result)
+        assertEquals(listOf(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY), port.encryptKeyCalls)
     }
 
     @Test
     fun getEncryptCipher_propagatesNull() {
-        port.encryptCipher = null
+        port.encryptCipherHandle = null
 
         val result = GetBiometricEncryptCipherUseCase(port)()
 
         assertNull(result)
-        assertEquals(listOf(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY), port.encryptKeys)
+        assertEquals(listOf(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY), port.encryptKeyCalls)
     }
 
     @Test
-    fun getDecryptCipher_returnsPortCipherForVaultAlias() {
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        port.decryptCipher = cipher
+    fun getDecryptCipher_returnsPortHandleForVaultAlias() {
+        val handle = BiometricCipherHandle("decrypt-token")
+        port.decryptCipherHandle = handle
 
         val result = GetBiometricDecryptCipherUseCase(port)()
 
-        assertSame(cipher, result)
-        assertEquals(listOf(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY), port.decryptKeys)
+        assertSame(handle, result)
+        assertEquals(listOf(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY), port.decryptKeyCalls)
     }
 
     @Test
     fun getDecryptCipher_propagatesNull() {
-        port.decryptCipher = null
+        port.decryptCipherHandle = null
 
         val result = GetBiometricDecryptCipherUseCase(port)()
 
         assertNull(result)
-        assertEquals(listOf(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY), port.decryptKeys)
+        assertEquals(listOf(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY), port.decryptKeyCalls)
     }
 
     @Test
-    fun storeBiometricDek_forwardsAliasDekAndCipherIdentity() =
+    fun storeBiometricDek_forwardsAliasDekAndHandleIdentity() =
         runTest {
             val dek = ByteArray(32) { 0x42.toByte() }
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            val handle = BiometricCipherHandle("encrypt-token")
             port.storeResult = Result.success(Unit)
 
-            val result = StoreBiometricDekUseCase(port)(dek, cipher)
+            val result = StoreBiometricDekUseCase(port)(dek, handle)
 
             assertTrue(result.isSuccess)
-            assertEquals(1, port.storeCalls.size)
-            val (key, storedDek, storedCipher) = port.storeCalls.single()
+            assertEquals(1, port.storeBytesCalls.size)
+            val (key, storedDek, storedHandle) = port.storeBytesCalls.single()
             assertEquals(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY, key)
             assertTrue(storedDek.contentEquals(dek))
-            assertSame(cipher, storedCipher)
+            assertSame(handle, storedHandle)
         }
 
     @Test
     fun storeBiometricDek_propagatesPortFailure() =
         runTest {
             val dek = ByteArray(32) { 0x42.toByte() }
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            val handle = BiometricCipherHandle("encrypt-token")
             val failure = IllegalStateException("store failed")
             port.storeResult = Result.failure(failure)
 
-            val result = StoreBiometricDekUseCase(port)(dek, cipher)
+            val result = StoreBiometricDekUseCase(port)(dek, handle)
 
             assertTrue(result.isFailure)
             assertSame(failure, result.exceptionOrNull())
         }
 
     @Test
-    fun decryptBiometricDek_forwardsAliasAndCipherIdentity() {
+    fun decryptBiometricDek_forwardsAliasAndHandleIdentity() {
         val dek = ByteArray(32) { 0x55.toByte() }
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        val handle = BiometricCipherHandle("decrypt-token")
         port.decryptResult = dek
 
-        val result = DecryptBiometricDekUseCase(port)(cipher)
+        val result = DecryptBiometricDekUseCase(port)(handle)
 
         assertTrue(result.contentEquals(dek))
         assertEquals(1, port.decryptCalls.size)
-        val (key, usedCipher) = port.decryptCalls.single()
+        val (key, usedHandle) = port.decryptCalls.single()
         assertEquals(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY, key)
-        assertSame(cipher, usedCipher)
+        assertSame(handle, usedHandle)
     }
 
     @Test
     fun decryptBiometricDek_propagatesNull() {
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        val handle = BiometricCipherHandle("decrypt-token")
         port.decryptResult = null
 
-        val result = DecryptBiometricDekUseCase(port)(cipher)
+        val result = DecryptBiometricDekUseCase(port)(handle)
 
         assertNull(result)
         assertEquals(
-            listOf(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY to cipher),
+            listOf(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY to handle),
             port.decryptCalls,
         )
-    }
-
-    private class RecordingBiometricCipherPort : BiometricCipherPort {
-        var encryptCipher: Cipher? = null
-        var decryptCipher: Cipher? = null
-        var storeResult: Result<Unit> = Result.success(Unit)
-        var decryptResult: ByteArray? = null
-        val encryptKeys = mutableListOf<String>()
-        val decryptKeys = mutableListOf<String>()
-        val storeCalls = mutableListOf<Triple<String, ByteArray, Cipher>>()
-        val decryptCalls = mutableListOf<Pair<String, Cipher>>()
-
-        override fun getEncryptCipher(key: String): Cipher? {
-            encryptKeys += key
-            return encryptCipher
-        }
-
-        override fun getDecryptCipher(key: String): Cipher? {
-            decryptKeys += key
-            return decryptCipher
-        }
-
-        override suspend fun storeSecureBytesWithCipher(
-            key: String,
-            value: ByteArray,
-            cipher: Cipher,
-        ): Result<Unit> {
-            storeCalls += Triple(key, value, cipher)
-            return storeResult
-        }
-
-        override fun decryptBytesWithCipher(
-            key: String,
-            cipher: Cipher,
-        ): ByteArray? {
-            decryptCalls += key to cipher
-            return decryptResult
-        }
     }
 }

@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.security
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.browntowndev.enclave.application.port.security.BiometricCipherHandle
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -86,7 +87,12 @@ class AndroidBiometricManagerTest {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(ByteArray(16) { 3 }, "AES"))
 
-            val result = subject.storeSecureBytesWithCipher("test_store_key", secret.toByteArray(Charsets.UTF_8), cipher)
+            val result =
+                subject.storeSecureBytesWithCipher(
+                    "test_store_key",
+                    secret.toByteArray(Charsets.UTF_8),
+                    BiometricCipherHandle(cipher),
+                )
 
             assertTrue(result.isSuccess)
             // The encrypted payload and IV were persisted under the key.
@@ -111,7 +117,8 @@ class AndroidBiometricManagerTest {
             val encryptCipher = Cipher.getInstance("AES/GCM/NoPadding")
             encryptCipher.init(Cipher.ENCRYPT_MODE, keySpec)
 
-            val stored = subject.storeSecureBytesWithCipher("round_trip_key", secret, encryptCipher)
+            val stored =
+                subject.storeSecureBytesWithCipher("round_trip_key", secret, BiometricCipherHandle(encryptCipher))
             assertTrue(stored.isSuccess)
 
             val prefs = context.getSharedPreferences("biometric_prefs", Context.MODE_PRIVATE)
@@ -123,7 +130,8 @@ class AndroidBiometricManagerTest {
             val decryptCipher = Cipher.getInstance("AES/GCM/NoPadding")
             decryptCipher.init(Cipher.DECRYPT_MODE, keySpec, GCMParameterSpec(128, iv))
 
-            val decrypted = subject.decryptBytesWithCipher("round_trip_key", decryptCipher)
+            val decrypted =
+                subject.decryptBytesWithCipher("round_trip_key", BiometricCipherHandle(decryptCipher))
             assertNotNull(decrypted)
             assertTrue(decrypted!!.contentEquals(secret))
         }
@@ -135,6 +143,6 @@ class AndroidBiometricManagerTest {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(ByteArray(16) { 3 }, "AES"), GCMParameterSpec(128, ByteArray(12)))
 
-        assertNull(subject.decryptBytesWithCipher("missing_key", cipher))
+        assertNull(subject.decryptBytesWithCipher("missing_key", BiometricCipherHandle(cipher)))
     }
 }

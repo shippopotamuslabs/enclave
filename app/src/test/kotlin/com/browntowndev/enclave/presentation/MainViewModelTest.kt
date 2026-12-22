@@ -10,12 +10,12 @@ import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.repository.SyncProgress
+import com.browntowndev.enclave.application.port.security.BiometricCipherHandle
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
 import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
 import com.browntowndev.enclave.testing.MainViewModelTestFixture
-import javax.crypto.Cipher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -191,8 +191,8 @@ class MainViewModelTest {
             assertFalse(before.isBiometricUnlockPossible, "No secure blob yet at cold start")
 
             cryptoManager.cachedDekValue = ByteArray(32) { 7 }
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            viewModel.finalizeBiometricEnrollment(cipher)
+            val handle = BiometricCipherHandle("test-token")
+            viewModel.finalizeBiometricEnrollment(handle)
             advanceUntilIdle()
 
             val after = viewModel.startupState.value as AppStartupState.Ready
@@ -286,15 +286,15 @@ class MainViewModelTest {
         runTest(testDispatcher) {
             val dek = ByteArray(32) { 0x42.toByte() }
             cryptoManager.cachedDekValue = dek
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            val handle = BiometricCipherHandle("test-token")
 
             advanceUntilIdle()
-            viewModel.finalizeBiometricEnrollment(cipher = cipher)
+            viewModel.finalizeBiometricEnrollment(cipherHandle = handle)
             advanceUntilIdle()
 
             assertTrue(
                 cipherPort.storeBytesCalls.any {
-                    it.first == "vault_dek" && it.second.contentEquals(dek) && it.third == cipher
+                    it.first == "vault_dek" && it.second.contentEquals(dek) && it.third == handle
                 },
             )
             // The cipher port has no value-based store variant to regress to;
@@ -305,10 +305,10 @@ class MainViewModelTest {
     fun `finalizeBiometricEnrollment skips when vault is locked`() =
         runTest(testDispatcher) {
             cryptoManager.cachedDekValue = null
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            val handle = BiometricCipherHandle("test-token")
 
             advanceUntilIdle()
-            viewModel.finalizeBiometricEnrollment(cipher = cipher)
+            viewModel.finalizeBiometricEnrollment(cipherHandle = handle)
             advanceUntilIdle()
 
             assertTrue(cipherPort.storeBytesCalls.isEmpty())
@@ -348,7 +348,7 @@ class MainViewModelTest {
             cryptoManager.hasCachedKeyValue = false
             biometricPort.isAvailable = true
             biometricPort.hasSecureValueValue = true
-            cipherPort.decryptCipher = null
+            cipherPort.decryptCipherHandle = null
 
             viewModel = createViewModel()
             advanceUntilIdle()
@@ -356,8 +356,8 @@ class MainViewModelTest {
             val before = viewModel.startupState.value as AppStartupState.Ready
             assertTrue(before.isBiometricUnlockPossible)
 
-            val cipher = viewModel.getBiometricDecryptCipher()
-            assertNull(cipher)
+            val handle = viewModel.getBiometricDecryptCipher()
+            assertNull(handle)
             advanceUntilIdle()
 
             assertTrue(biometricPort.clearSecureValueCalls.contains(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY))
@@ -371,7 +371,7 @@ class MainViewModelTest {
     fun `unlockWithBiometricCipher unwraps DEK and caches it`() =
         runTest(testDispatcher) {
             val dek = ByteArray(32) { 0x55.toByte() }
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            val handle = BiometricCipherHandle("test-token")
             authManager.setAuthState(AuthState.Authenticated(UserProfile("u", "n", "e", null)))
             initializeModelsUseCase.delayMs = 1000
             cipherPort.decryptResult = dek
@@ -383,7 +383,7 @@ class MainViewModelTest {
             viewModel =
                 createViewModel()
             advanceUntilIdle()
-            viewModel.unlockWithBiometricCipher(cipher)
+            viewModel.unlockWithBiometricCipher(handle)
 
             advanceTimeBy(100)
 
@@ -408,7 +408,7 @@ class MainViewModelTest {
     fun `unlockWithBiometricCipher prefers cloud verification over local`() =
         runTest(testDispatcher) {
             val dek = ByteArray(32) { 0x55.toByte() }
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            val handle = BiometricCipherHandle("test-token")
             val cloudVerification = "Y2xvdWQtdmVyaWZpY2F0aW9u"
             authManager.setAuthState(AuthState.Authenticated(UserProfile("u", "n", "e", null)))
             cipherPort.decryptResult = dek
@@ -422,7 +422,7 @@ class MainViewModelTest {
             viewModel =
                 createViewModel()
             advanceUntilIdle()
-            viewModel.unlockWithBiometricCipher(cipher)
+            viewModel.unlockWithBiometricCipher(handle)
             advanceUntilIdle()
 
             assertEquals(1, cloudSyncPort.getVerificationDataCallCount)
@@ -438,7 +438,7 @@ class MainViewModelTest {
     fun `unlockWithBiometricCipher invalidates stale biometric when verification fails`() =
         runTest(testDispatcher) {
             val dek = ByteArray(32) { 0x55.toByte() }
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            val handle = BiometricCipherHandle("test-token")
             val cloudVerification = "Y2xvdWQtdmVyaWZpY2F0aW9u"
             authManager.setAuthState(AuthState.Authenticated(UserProfile("u", "n", "e", null)))
             cipherPort.decryptResult = dek
@@ -448,7 +448,7 @@ class MainViewModelTest {
             viewModel =
                 createViewModel()
             advanceUntilIdle()
-            viewModel.unlockWithBiometricCipher(cipher)
+            viewModel.unlockWithBiometricCipher(handle)
             advanceUntilIdle()
 
             val state = viewModel.startupState.value as AppStartupState.Ready
@@ -464,7 +464,7 @@ class MainViewModelTest {
     fun `unlockWithBiometricCipher rejects unlock when verification anchor is missing`() =
         runTest(testDispatcher) {
             val dek = ByteArray(32) { 0x55.toByte() }
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            val handle = BiometricCipherHandle("test-token")
             authManager.setAuthState(AuthState.Authenticated(UserProfile("u", "n", "e", null)))
             cipherPort.decryptResult = dek
             cloudSyncPort.verificationResult = Result.success(null)
@@ -475,7 +475,7 @@ class MainViewModelTest {
             viewModel =
                 createViewModel()
             advanceUntilIdle()
-            viewModel.unlockWithBiometricCipher(cipher)
+            viewModel.unlockWithBiometricCipher(handle)
             advanceUntilIdle()
 
             val state = viewModel.startupState.value as AppStartupState.Ready
@@ -512,7 +512,7 @@ class MainViewModelTest {
             assertNotNull(pendingState.pendingVaultReconciliation)
 
             val dek = ByteArray(32) { 0x55.toByte() }
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            val handle = BiometricCipherHandle("test-token")
             cipherPort.decryptResult = dek
             val verification = "dGVzdC12ZXJpZmljYXRpb24="
             cloudSyncPort.verificationResult = Result.success(verification)
@@ -521,7 +521,7 @@ class MainViewModelTest {
 
             val startListeningBaseline = cloudSyncPort.count("startListening")
 
-            viewModel.unlockWithBiometricCipher(cipher)
+            viewModel.unlockWithBiometricCipher(handle)
             advanceUntilIdle()
 
             assertEquals(startListeningBaseline, cloudSyncPort.count("startListening"))
@@ -533,11 +533,11 @@ class MainViewModelTest {
     @Test
     fun `unlockWithBiometricCipher surfaces error when unwrap fails`() =
         runTest(testDispatcher) {
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            val handle = BiometricCipherHandle("test-token")
             cipherPort.decryptResult = null
 
             advanceUntilIdle()
-            viewModel.unlockWithBiometricCipher(cipher)
+            viewModel.unlockWithBiometricCipher(handle)
             advanceUntilIdle()
 
             assertTrue(cryptoManager.cacheDekCalls.isEmpty())
@@ -561,14 +561,14 @@ class MainViewModelTest {
             advanceUntilIdle()
 
             val dek = ByteArray(32) { 0x55.toByte() }
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            val handle = BiometricCipherHandle("test-token")
             cipherPort.decryptResult = dek
             cryptoManager.cacheDekResult = Result.failure(IllegalStateException("cache failed"))
 
             val before = viewModel.startupState.value as AppStartupState.Ready
             assertTrue(before.isBiometricUnlockPossible)
 
-            viewModel.unlockWithBiometricCipher(cipher)
+            viewModel.unlockWithBiometricCipher(handle)
             advanceUntilIdle()
 
             assertEquals(1, cryptoManager.cacheDekCalls.size)

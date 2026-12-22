@@ -1,29 +1,29 @@
 package com.browntowndev.enclave.application.usecase.security
 
+import com.browntowndev.enclave.application.port.security.BiometricCipherHandle
 import com.browntowndev.enclave.application.port.security.BiometricCipherPort
 import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
-import javax.crypto.Cipher
 import javax.inject.Inject
 
-/** Encrypt cipher for enrolling the vault DEK behind biometrics. Alias stays in domain. */
+/** Encrypt handle for enrolling the vault DEK behind biometrics. Alias stays in domain. */
 class GetBiometricEncryptCipherUseCase
     @Inject
     constructor(
         private val biometricCipherPort: BiometricCipherPort,
     ) {
-        operator fun invoke(): Cipher? = biometricCipherPort.getEncryptCipher(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY)
+        operator fun invoke(): BiometricCipherHandle? = biometricCipherPort.getEncryptCipher(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY)
     }
 
-/** Decrypt cipher for biometric vault unlock, or null when no usable keystore key exists. */
+/** Decrypt handle for biometric vault unlock, or null when no usable keystore key exists. */
 class GetBiometricDecryptCipherUseCase
     @Inject
     constructor(
         private val biometricCipherPort: BiometricCipherPort,
     ) {
-        operator fun invoke(): Cipher? = biometricCipherPort.getDecryptCipher(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY)
+        operator fun invoke(): BiometricCipherHandle? = biometricCipherPort.getDecryptCipher(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY)
     }
 
-/** Persists [dek] behind the biometric-bound keystore key using an authenticated [cipher]. */
+/** Persists [dek] behind the biometric-bound keystore key using an authenticated [cipherHandle]. */
 class StoreBiometricDekUseCase
     @Inject
     constructor(
@@ -31,24 +31,24 @@ class StoreBiometricDekUseCase
     ) {
         suspend operator fun invoke(
             dek: ByteArray,
-            cipher: Cipher,
+            cipherHandle: BiometricCipherHandle,
         ): Result<Unit> =
             biometricCipherPort.storeSecureBytesWithCipher(
                 VaultKeystoreAliases.VAULT_DEK_SECURE_KEY,
                 dek,
-                cipher,
+                cipherHandle,
             )
     }
 
-/** Decrypts the biometric-wrapped vault DEK using an authenticated [cipher]. */
+/** Decrypts the biometric-wrapped vault DEK using an authenticated [cipherHandle]. */
 class DecryptBiometricDekUseCase
     @Inject
     constructor(
         private val biometricCipherPort: BiometricCipherPort,
     ) {
-        operator fun invoke(cipher: Cipher): ByteArray? =
+        operator fun invoke(cipherHandle: BiometricCipherHandle): ByteArray? =
             biometricCipherPort.decryptBytesWithCipher(
                 VaultKeystoreAliases.VAULT_DEK_SECURE_KEY,
-                cipher,
+                cipherHandle,
             )
     }

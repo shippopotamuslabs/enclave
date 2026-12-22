@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.security.SecureRandom
 import java.util.Base64
 import javax.crypto.Cipher
+import javax.crypto.Mac
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
@@ -15,7 +16,7 @@ import javax.crypto.spec.SecretKeySpec
 import javax.inject.Inject
 import javax.inject.Singleton
 
-// ENC-943 (TooManyFunctions, 19 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-943 (TooManyFunctions, 20 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("TooManyFunctions")
 @Singleton
 class CryptoManagerImpl
@@ -228,6 +229,18 @@ class CryptoManagerImpl
                 cipher.init(Cipher.DECRYPT_MODE, secretKey, spec)
 
                 Result.success(cipher.doFinal(ciphertext))
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+
+        override fun hmacSha256(
+            key: ByteArray,
+            data: ByteArray,
+        ): Result<ByteArray> =
+            try {
+                val mac = Mac.getInstance("HmacSHA256")
+                mac.init(SecretKeySpec(key, "HmacSHA256"))
+                Result.success(mac.doFinal(data))
             } catch (e: Exception) {
                 Result.failure(e)
             }

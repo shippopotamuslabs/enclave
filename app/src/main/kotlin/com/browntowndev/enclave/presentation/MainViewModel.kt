@@ -41,7 +41,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import javax.crypto.Cipher
+import com.browntowndev.enclave.application.port.security.BiometricCipherHandle
 import javax.inject.Inject
 
 /**
@@ -717,12 +717,12 @@ private fun setVaultUnlocking() {
             startCloudSyncAndListen(initialUpload = false)
         }
 
-        fun getBiometricEncryptCipher(): Cipher? = getBiometricEncryptCipherUseCase()
+        fun getBiometricEncryptCipher(): BiometricCipherHandle? = getBiometricEncryptCipherUseCase()
 
         /**
          * Persists the currently cached DEK behind the biometric-bound AndroidKeyStore key.
          */
-        fun finalizeBiometricEnrollment(cipher: Cipher) {
+        fun finalizeBiometricEnrollment(cipherHandle: BiometricCipherHandle) {
             viewModelScope.launch {
                 val dek = vaultSession.getCachedDek()
                 if (dek == null) {
@@ -730,7 +730,7 @@ private fun setVaultUnlocking() {
                     commitVaultUnlocked { it.copy(isBiometricEnrollmentPending = false) }
                     return@launch
                 }
-                val result = storeBiometricDekUseCase(dek, cipher)
+                val result = storeBiometricDekUseCase(dek, cipherHandle)
                 if (!result.isSuccess) {
                     loggingPort.error(
                         TAG,
@@ -753,7 +753,7 @@ private fun setVaultUnlocking() {
             commitVaultUnlocked { it.copy(isBiometricEnrollmentPending = false) }
         }
 
-        fun getBiometricDecryptCipher(): Cipher? {
+        fun getBiometricDecryptCipher(): BiometricCipherHandle? {
             val cipher = getBiometricDecryptCipherUseCase()
             if (cipher == null && vaultSession.hasBiometricSecureValue()) {
                 loggingPort.error(
@@ -771,7 +771,7 @@ private fun setVaultUnlocking() {
          * clobber, initial upload) remains password-only. A stale biometric blob is cleared and
          * the user is asked for their vault password.
          */
-        fun unlockWithBiometricCipher(cipher: Cipher) {
+        fun unlockWithBiometricCipher(cipherHandle: BiometricCipherHandle) {
             if ((startupState.value as? AppStartupState.Ready)?.isUnlocking == true) return
 
             viewModelScope.launch(
@@ -785,7 +785,7 @@ private fun setVaultUnlocking() {
                 setVaultUnlocking()
 
                 try {
-                    if (!restoreBiometricDek(cipher)) return@launch
+                    if (!restoreBiometricDek(cipherHandle)) return@launch
 
                     initializeModelsIfNeeded()
 
@@ -800,10 +800,10 @@ private fun setVaultUnlocking() {
             }
         }
 
-        private suspend fun restoreBiometricDek(cipher: Cipher): Boolean {
+        private suspend fun restoreBiometricDek(cipherHandle: BiometricCipherHandle): Boolean {
             val biometricFailureMessage =
                 "Could not unlock with biometrics. Enter your vault password."
-            val dek = decryptBiometricDekUseCase(cipher)
+            val dek = decryptBiometricDekUseCase(cipherHandle)
             if (dek == null) {
                 loggingPort.error(TAG, "unlockWithBiometricCipher: Failed to unwrap DEK")
                 invalidateStaleBiometricUnlock(biometricFailureMessage)

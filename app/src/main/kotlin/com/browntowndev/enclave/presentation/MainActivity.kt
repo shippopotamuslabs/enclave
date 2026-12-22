@@ -108,17 +108,17 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     @Composable
     private fun BiometricEnrollmentEffect(isPending: Boolean) {
         LaunchedEffect(isPending) {
-            val cipher = viewModel.getBiometricEncryptCipher()
-            if (cipher != null) {
+            val cipherHandle = viewModel.getBiometricEncryptCipher()
+            if (cipherHandle != null) {
                 val result =
                     biometricHelper.showPrompt(
                         title = "Enroll Biometric Unlock",
                         subtitle = "Scan to secure your vault password",
-                        cipher = cipher,
+                        cipherHandle = cipherHandle,
                     )
                 result
-                    .onSuccess { crypto ->
-                        crypto?.cipher?.let { viewModel.finalizeBiometricEnrollment(it) }
+                    .onSuccess { authenticatedHandle ->
+                        authenticatedHandle?.let { viewModel.finalizeBiometricEnrollment(it) }
                     }.onFailure {
                         loggingPort.error(TAG, "Biometric enrollment failed", it)
                         viewModel.cancelBiometricEnrollment()
@@ -135,8 +135,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val biometricCoordinator = remember { BiometricPromptCoordinator() }
 
         suspend fun promptBiometricUnlock() {
-            val cipher = viewModel.getBiometricDecryptCipher()
-            if (cipher == null) {
+            val cipherHandle = viewModel.getBiometricDecryptCipher()
+            if (cipherHandle == null) {
                 loggingPort.error(TAG, "Biometric unlock requested but decrypt cipher is unavailable")
                 return
             }
@@ -144,10 +144,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 biometricHelper.showPrompt(
                     title = "Unlock Vault",
                     subtitle = "Scan to unlock your encrypted data",
-                    cipher = cipher,
+                    cipherHandle = cipherHandle,
                 )
-            result.onSuccess { crypto ->
-                crypto?.cipher?.let { viewModel.unlockWithBiometricCipher(it) }
+            result.onSuccess { authenticatedHandle ->
+                authenticatedHandle?.let { viewModel.unlockWithBiometricCipher(it) }
             }
         }
 
