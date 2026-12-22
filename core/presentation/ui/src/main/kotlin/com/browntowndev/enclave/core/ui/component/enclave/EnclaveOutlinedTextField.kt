@@ -1,26 +1,22 @@
 package com.browntowndev.enclave.core.ui.component.enclave
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation.Companion.None
-import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 /**
  * Neo-brutalist outlined field: Material outlined label-on-border with a single neo border.
- * [supportingText] is rendered below the field, not inside it.
+ * [supportingText] uses the Material supporting-text slot below the field.
  *
  * Line-count precedence (ENC-977): multiline intent always wins. A caller
  * asking for multiple lines via `singleLine = false`, `minLines > 1`, or
@@ -30,9 +26,9 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * maxLines = 4` with no `singleLine` argument) to one truncated line.
  * Callers with no line arguments keep the historic single-line rendering.
  *
- * [isError] and [keyboardActions] are passthroughs to the Material field
- * (defaults preserve the historic no-error / default-actions behavior);
- * [supportingText] still renders below the field via the wrapper below.
+ * [isError], [keyboardActions], and [supportingText] are passthroughs to
+ * the Material field (defaults preserve the historic no-error /
+ * default-actions / no-supporting-text behavior).
  *
  * When a caller explicitly passes `singleLine = false`, their `maxLines`
  * is authoritative — including an explicit `maxLines = 1` cap, which
@@ -78,60 +74,31 @@ fun EnclaveOutlinedTextField(
             else -> Int.MAX_VALUE
         }
     val effectiveMaxLines = maxOf(requestedMaxLines, effectiveMinLines)
-    val field: @Composable () -> Unit = {
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            modifier = Modifier.fillMaxWidth(),
-            enabled = enabled,
-            readOnly = readOnly,
-            label = label,
-            placeholder = placeholder,
-            supportingText = null,
-            leadingIcon = leadingIcon,
-            trailingIcon = trailingIcon,
-            singleLine = effectiveSingleLine,
-            minLines = effectiveMinLines,
-            maxLines = effectiveMaxLines,
-            shape = MaterialTheme.shapes.extraSmall,
-            textStyle = MaterialTheme.typography.bodyMedium,
-            visualTransformation = visualTransformation,
-            keyboardOptions = keyboardOptions,
-            keyboardActions = keyboardActions,
-            isError = isError,
-            colors = colors,
-        )
-    }
-    // Stable structure: the caller [modifier] always applies to the Column root
-    // (e.g. RowScope.weight still splits a Row's width between fields), and the
-    // field itself always fillMaxWidth()s inside it. Rendering the field at the
-    // root when [supportingText] is null recreated it (lost focus/cursor/IME)
-    // whenever supporting text toggled on error.
-    Column(modifier = modifier) {
-        field()
-        if (supportingText != null) {
-            ProvideTextStyle(
-                value =
-                    MaterialTheme.typography.bodySmall.copy(
-                        color =
-                            if (isError) {
-                                EnclaveThemeAccessor.colors.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                    ),
-            ) {
-                androidx.compose.foundation.layout.Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, top = 4.dp, end = 16.dp),
-                ) {
-                    supportingText()
-                }
-            }
-        }
-    }
+    // supportingText passes through to Material so the field is never
+    // recreated when it toggles (e.g. on error); the caller [modifier]
+    // stays on the field node so its testTag/semantics apply to the field.
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth(),
+        enabled = enabled,
+        readOnly = readOnly,
+        label = label,
+        placeholder = placeholder,
+        supportingText = supportingText,
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        singleLine = effectiveSingleLine,
+        minLines = effectiveMinLines,
+        maxLines = effectiveMaxLines,
+        shape = MaterialTheme.shapes.extraSmall,
+        textStyle = MaterialTheme.typography.bodyMedium,
+        visualTransformation = visualTransformation,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        isError = isError,
+        colors = colors,
+    )
 }
 
 /**
