@@ -10,7 +10,7 @@ import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -45,7 +45,9 @@ fun VideoThumbnail(
     val displayBitmap = thumbnail ?: loadedBitmap
 
     if (displayBitmap != null) {
-        LaunchedEffect(displayBitmap.width, displayBitmap.height) {
+        // Level-triggered: fires after every recomposition, so receivers must
+        // dedup unchanged ratios themselves (GalleryViewModel does).
+        SideEffect {
             if (displayBitmap.width > 0 && displayBitmap.height > 0) {
                 onThumbnailMeasured?.invoke(displayBitmap.width.toFloat() / displayBitmap.height.toFloat())
             }
