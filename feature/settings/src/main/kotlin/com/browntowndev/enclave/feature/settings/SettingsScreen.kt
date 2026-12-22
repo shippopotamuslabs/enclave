@@ -28,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAssetUi
@@ -540,7 +539,7 @@ private fun LazyListScope.settingsAppearanceItem(
             selectedFamily = uiState.home.themeFamily,
             onThemeFamilyChange = appearance.onThemeFamilyChange,
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
         ThemeSelection(
             selectedTheme = uiState.home.theme,
             onThemeChange = appearance.onThemeChange,

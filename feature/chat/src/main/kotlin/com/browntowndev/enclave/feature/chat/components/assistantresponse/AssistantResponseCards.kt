@@ -79,11 +79,11 @@ internal fun CompletedStepRow(
                     shadowOffset = shadowOffset,
                     shape = EnclaveThemeAccessor.shapes.panel,
                 ).clickable(onClick = onClick)
-                .padding(16.dp),
+                .padding(ShippopotamusSpacing.s16),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
         ) {
             CompletedStepDocPreview(borderColor = borderColor, shadowColor = shadowColor)
 
@@ -141,7 +141,7 @@ private fun androidx.compose.foundation.layout.RowScope.CompletedStepTexts(
             fontWeight = FontWeight.Bold,
             color = EnclaveThemeAccessor.colors.textPrimary,
         )
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s4))
         Text(
             text = previewText,
             style = EnclaveThemeAccessor.spec.typography.bodySmall,
@@ -182,11 +182,11 @@ internal fun ArtifactCard(
                     borderColor = enclaveBorderColor(),
                     shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.largeCorner),
                 ).clickable(onClick = onClick)
-                .padding(12.dp),
+                .padding(ShippopotamusSpacing.s12),
     ) {
         ArtifactCardThumbnail(badgeLabel = card.badgeLabel)
 
-        Spacer(modifier = Modifier.width(16.dp))
+        Spacer(modifier = Modifier.width(ShippopotamusSpacing.s16))
 
         ArtifactCardTexts(card = card)
     }
@@ -212,7 +212,7 @@ private fun ArtifactCardThumbnail(badgeLabel: String) {
                 tint = EnclaveThemeAccessor.colors.accent,
                 modifier = Modifier.size(32.dp),
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s4))
             Box(
                 modifier =
                     Modifier.enclaveSurface(
@@ -223,7 +223,7 @@ private fun ArtifactCardThumbnail(badgeLabel: String) {
             ) {
                 Text(
                     text = badgeLabel,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                    modifier = Modifier.padding(horizontal = ShippopotamusSpacing.s4, vertical = 1.dp),
                     style =
                         EnclaveThemeAccessor.spec.typography.artifactBadge,
                     color = EnclaveThemeAccessor.colors.onAccent,

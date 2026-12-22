@@ -15,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
@@ -45,7 +44,7 @@ fun ReassignmentView(
             text = reassignmentBodyText(typesList, reassignmentOptions.isNotEmpty()),
             style = EnclaveThemeAccessor.spec.typography.bodyMedium,
             color = EnclaveThemeAccessor.colors.textMuted,
-            modifier = Modifier.padding(bottom = 16.dp),
+            modifier = Modifier.padding(bottom = ShippopotamusSpacing.s16),
         )
 
         if (reassignmentOptions.isNotEmpty()) {
@@ -65,7 +64,7 @@ fun ReassignmentView(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
 
         EnclavePrimaryButton(
             text = "Delete & Reassign",
@@ -77,7 +76,7 @@ fun ReassignmentView(
             },
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
 
         EnclaveSecondaryButton(
             text = "Cancel",

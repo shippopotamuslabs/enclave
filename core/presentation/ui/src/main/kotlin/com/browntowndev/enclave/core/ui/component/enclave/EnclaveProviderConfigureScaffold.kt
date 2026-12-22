@@ -98,7 +98,7 @@ fun EnclaveProviderConfigureScaffold(
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
         ) {
             content()
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s32))
         }
     }
 }

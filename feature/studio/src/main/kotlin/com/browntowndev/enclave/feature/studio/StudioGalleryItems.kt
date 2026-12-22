@@ -207,7 +207,7 @@ private fun BoxScope.GallerySavedBadge() {
             tint = EnclaveThemeAccessor.colors.textPrimary,
             modifier =
                 Modifier
-                    .padding(4.dp)
+                    .padding(ShippopotamusSpacing.s4)
                     .size(16.dp),
         )
     }

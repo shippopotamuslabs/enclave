@@ -113,7 +113,7 @@ private fun VisualSettingsSection(
         onUpdateSettings = onUpdateSettings,
     )
 
-    Spacer(modifier = Modifier.height(24.dp))
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s24))
 
     when (state.mediaType) {
         StudioMediaTypeUi.VIDEO -> {
@@ -147,13 +147,13 @@ private fun VisualStylePresetsSection(
     onTemplateSelected: (StudioTemplateUi) -> Unit,
 ) {
     EnclaveSectionHeader(text = "Visual Style Presets")
-    Spacer(modifier = Modifier.height(8.dp))
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
     StudioTemplateRow(
         templates = templates,
         selectedTemplateId = selectedTemplateId,
         onTemplateSelected = onTemplateSelected,
     )
-    Spacer(modifier = Modifier.height(24.dp))
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s24))
 }
 
 @Composable
@@ -164,7 +164,7 @@ private fun AspectRatioSettingsCard(
     onUpdateSettings: (StudioGenerationSettingsUi) -> Unit,
 ) {
     SettingsCard {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(ShippopotamusSpacing.s16)) {
             Text(
                 text = "Aspect Ratio",
                 style = EnclaveThemeAccessor.spec.typography.titleMedium,

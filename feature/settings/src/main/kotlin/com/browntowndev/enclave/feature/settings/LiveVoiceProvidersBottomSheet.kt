@@ -20,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
@@ -124,13 +123,13 @@ internal fun LiveVoiceProvidersSheetContent(
                         text = "No Live Voice providers configured.",
                         style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                         color = EnclaveThemeAccessor.colors.textMuted,
-                        modifier = Modifier.padding(vertical = 16.dp),
+                        modifier = Modifier.padding(vertical = ShippopotamusSpacing.s16),
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
         EnclavePrimaryButton(
             text = "Add Live Voice Provider",
             icon = Icons.Default.Add,
