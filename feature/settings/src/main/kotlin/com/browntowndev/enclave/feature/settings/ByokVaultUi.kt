@@ -9,6 +9,8 @@ internal const val BYOK_VAULT_TOGGLE_SUBTITLE =
     "Your key is encrypted on the server and is not stored on this device."
 internal const val BYOK_VAULT_STORED_NOTE = "Stored in your vault. The key is not on this device."
 internal const val BYOK_VAULT_DELETE_LABEL = "Delete from vault"
+internal const val BYOK_VAULT_TEST_CONNECTION_NOTE =
+    "Vault credentials are used through your vault and can't be tested here."
 
 /**
  * The vault toggle shows only while signed in (Provided picker precedent)
@@ -27,25 +29,37 @@ internal fun byokVaultToggleVisible(
         provider.supportsByokVaultProxyChat &&
         (credentialsId.isEmpty() || vaultCredentialId != null)
 
+internal enum class ByokVaultOperation {
+    STORE,
+    DELETE,
+}
+
 /** Plain distinct copy for vault failures; never echoes server text or keys. */
-internal fun byokVaultErrorMessage(error: Throwable): String =
+internal fun byokVaultErrorMessage(
+    error: Throwable,
+    operation: ByokVaultOperation,
+): String =
     when (error) {
         is ProvidedInferenceException.Unauthenticated ->
             "Your session has expired. Sign in again and try again."
         is ProvidedInferenceException.EntitlementRequired ->
-            "Vault storage is not available for this account."
+            if (operation == ByokVaultOperation.STORE) {
+                "Vault storage is not available for this account."
+            } else {
+                "Couldn't delete this vault credential. Check your connection and try again."
+            }
         is ProvidedInferenceException.RateLimited ->
             "The vault is busy right now. Try again in a moment."
         is ProvidedInferenceException.AllowanceExhausted ->
-            "Vault storage is not available for this account."
-        else -> "Couldn't store this key in your vault. Check your connection and try again."
-    }
-
-internal fun byokVaultDeleteErrorMessage(error: Throwable): String =
-    when (error) {
-        is ProvidedInferenceException.Unauthenticated ->
-            "Your session has expired. Sign in again and try again."
-        is ProvidedInferenceException.RateLimited ->
-            "The vault is busy right now. Try again in a moment."
-        else -> "Couldn't delete this vault credential. Check your connection and try again."
+            if (operation == ByokVaultOperation.STORE) {
+                "Vault storage is not available for this account."
+            } else {
+                "Couldn't delete this vault credential. Check your connection and try again."
+            }
+        else ->
+            if (operation == ByokVaultOperation.STORE) {
+                "Couldn't store this key in your vault. Check your connection and try again."
+            } else {
+                "Couldn't delete this vault credential. Check your connection and try again."
+            }
     }

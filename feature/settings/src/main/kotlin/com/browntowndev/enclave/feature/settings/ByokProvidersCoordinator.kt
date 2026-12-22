@@ -43,6 +43,8 @@ internal class ByokProvidersCoordinator
         private val enrollByokVaultCredentialUseCase: EnrollByokVaultCredentialUseCase,
         private val deleteByokVaultCredentialUseCase: DeleteByokVaultCredentialUseCase,
     ) {
+        // Composition root for the two sub-coordinators below: they are
+        // constructed manually here and declare no @Inject constructor.
         private val openRouterSheetCoordinator =
             OpenRouterProvidersSheetCoordinator(
                 apiProviderUseCases = apiProviderUseCases,
@@ -248,15 +250,34 @@ internal class ByokProvidersCoordinator
             apiState: MutableStateFlow<ApiProvidersTransientState>,
             enabled: Boolean,
         ) {
-            apiState.update { it.copy(storeInVault = enabled, vaultSaveError = null) }
+            apiState.update { state ->
+                // The vault proxy uses canonical provider endpoints only,
+                // so enabling the vault clears any custom base URL.
+                val draft = if (enabled) state.assetDraft?.copy(baseUrl = null) else state.assetDraft
+                state.copy(assetDraft = draft, storeInVault = enabled, vaultSaveError = null)
+            }
         }
 
-        fun onDeleteVaultCredential(
+        fun onDeleteVaultedApiModelAsset(
             scope: CoroutineScope,
+            deletionState: MutableStateFlow<DeletionTransientState>,
+            id: ApiCredentialsId,
             vaultCredentialId: String,
             onShowSnackbar: (String) -> Unit,
             onSuccess: () -> Unit = {},
-        ) = vaultCoordinator.onDeleteVaultCredential(scope, vaultCredentialId, onShowSnackbar, onSuccess)
+        ) {
+            deletionHelper.prepareDeletion(
+                scope = scope,
+                deletionState = deletionState,
+                target = ModelDeletionTarget.ApiProvider(id),
+                failureMessage = "Failed to delete API provider",
+                userMessage = "Failed to delete provider",
+                onImmediateSuccess = onSuccess,
+                afterExecute = {
+                    vaultCoordinator.deleteVaultCredential(vaultCredentialId, onShowSnackbar)
+                },
+            )
+        }
 
         fun onSaveApiCredentials(
             scope: CoroutineScope,
@@ -291,6 +312,33 @@ internal class ByokProvidersCoordinator
                     classification = FailureClassification.EXPECTED,
                 ),
             ) {
+                // Legacy save on a vaulted draft with a typed key or a
+                // reusable source converts it to a device credential: the
+                // server vault credential is deleted first and the row is
+                // saved under a fresh alias (blank here; the repository
+                // mints one), never under the vaulted: marker. A failed
+                // server delete aborts the save with the row untouched.
+                // A blank re-save (no key, no reusable source) falls
+                // through and keeps the vaulted row as-is.
+                val vaultCredentialId = assetDraft.byokVaultCredentialId
+                val convertsFromVault =
+                    vaultCredentialId != null &&
+                        (currentApiKey.value.isNotBlank() || sourceCredentialAlias != null)
+                if (convertsFromVault && vaultCredentialId != null) {
+                    try {
+                        deleteByokVaultCredentialUseCase(vaultCredentialId)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        loggingPort.error(
+                            COORDINATOR_TAG,
+                            "Failed to delete BYOK vault credential before device save",
+                            e,
+                        )
+                        onShowSnackbar(byokVaultErrorMessage(e, ByokVaultOperation.DELETE))
+                        return@launch
+                    }
+                }
                 val result =
                     apiProviderUseCases
                         .saveApiProviderDraft(
@@ -299,7 +347,7 @@ internal class ByokProvidersCoordinator
                                 displayName = assetDraft.displayName,
                                 provider = assetDraft.provider.toDomain(),
                                 baseUrl = assetDraft.baseUrl,
-                                credentialAlias = assetDraft.credentialAlias,
+                                credentialAlias = if (convertsFromVault) "" else assetDraft.credentialAlias,
                                 apiKey = currentApiKey.value,
                                 sourceCredentialAlias = sourceCredentialAlias,
                             ),
@@ -433,6 +481,15 @@ internal class ByokProvidersCoordinator
             onShowSnackbar: (String) -> Unit,
         ) {
             val assetDraft = apiState.value.assetDraft ?: return
+            // A saved vault credential has no device key to test with; the
+            // vault proxy path is exercised by real chat calls, not here.
+            if (
+                assetDraft.byokVaultCredentialId != null &&
+                    currentApiKey.value.isBlank() &&
+                    apiState.value.selectedReusableApiCredentialAlias == null
+            ) {
+                return
+            }
             val credentialAlias = resolveApiCredentialAlias(apiState.value, assetDraft)
             val canTest =
                 currentApiKey.value.isNotBlank() ||

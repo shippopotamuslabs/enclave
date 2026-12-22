@@ -3,7 +3,10 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.EnrollByokVaultCredentialUseCaseImpl
 import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraftSaveResult
+import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
+import com.browntowndev.enclave.application.usecase.settings.PreparedModelDeletion
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeByokVaultPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
@@ -14,12 +17,14 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapp
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.config.byokVaultCredentialId
 import com.browntowndev.enclave.domain.model.config.isByokVaulted
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,16 +46,19 @@ class ByokVaultSettingsTest {
         apiProviderUseCases: FakeSettingsApiProviderUseCases,
         vaultPort: FakeByokVaultPort,
         repository: FakeApiModelPort,
+        deletionUseCases: FakeSettingsDeletionUseCases = FakeSettingsDeletionUseCases(),
+        deletionHelper: SettingsDeletionHelper? = null,
     ) = ByokProvidersCoordinator(
         apiProviderUseCases = apiProviderUseCases,
         deletionHelper =
-            SettingsDeletionHelper(FakeSettingsDeletionUseCases(), ReassignmentOptionUiMapper(), FakeViewModelErrorHandler()),
+            deletionHelper
+                ?: SettingsDeletionHelper(deletionUseCases, ReassignmentOptionUiMapper(), FakeViewModelErrorHandler()),
         apiModelAssetUiMapper = ApiModelAssetUiMapper(),
         errorHandler = FakeViewModelErrorHandler(),
         loggingPort = FakeLoggingPort(),
         emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
         clock = SystemClock(),
-        enrollByokVaultCredentialUseCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository),
+        enrollByokVaultCredentialUseCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, FakeApiKeyProvider()),
         deleteByokVaultCredentialUseCase = DeleteByokVaultCredentialUseCaseImpl(vaultPort, repository),
     )
 
@@ -74,11 +82,12 @@ class ByokVaultSettingsTest {
         credentialsId: String = "",
         provider: ApiProvider = ApiProvider.OPENAI,
         vaultId: String? = null,
+        baseUrl: String? = null,
     ) = ApiModelAssetUi(
         credentialsId = credentialsId,
         displayName = "Main",
         provider = provider.toAssignmentUi(),
-        baseUrl = null,
+        baseUrl = baseUrl,
         credentialAlias = vaultId?.let(ByokVaultCredentialMarker::aliasFor) ?: "",
         configurations = emptyList(),
         byokVaultCredentialId = vaultId,
@@ -291,13 +300,9 @@ class ByokVaultSettingsTest {
             assertEquals("cred-2", successAsset?.byokVaultCredentialId)
         }
 
-    @Test
-    fun `vault delete success removes the server credential and the local row`() =
-        runTest {
-            val apiProviderUseCases = FakeSettingsApiProviderUseCases()
-            val vaultPort = FakeByokVaultPort()
-            val repository = FakeApiModelPort()
-            repository.seedCredentials(
+    private fun seededVaultRepository() =
+        FakeApiModelPort().apply {
+            seedCredentials(
                 listOf(
                     ApiCredentials(
                         id = ApiCredentialsId("local-9"),
@@ -308,48 +313,134 @@ class ByokVaultSettingsTest {
                     ),
                 ),
             )
-            val coordinator = coordinator(apiProviderUseCases, vaultPort, repository)
+        }
+
+    @Test
+    fun `vaulted delete routes through prepare and execute before the server delete`() =
+        runTest {
+            val apiProviderUseCases = FakeSettingsApiProviderUseCases()
+            val vaultPort = FakeByokVaultPort()
+            val repository = seededVaultRepository()
+            val deletionUseCases = FakeSettingsDeletionUseCases()
+            deletionUseCases.prepareModelDeletion.result =
+                PreparedModelDeletion.Ready(ModelDeletionTarget.ApiProvider(ApiCredentialsId("local-9")))
+            val coordinator = coordinator(apiProviderUseCases, vaultPort, repository, deletionUseCases)
+            val deletionState = MutableStateFlow(DeletionTransientState())
             var succeeded = false
             var snackbar: String? = null
 
-            coordinator.onDeleteVaultCredential(
+            coordinator.onDeleteVaultedApiModelAsset(
                 scope = this,
+                deletionState = deletionState,
+                id = ApiCredentialsId("local-9"),
                 vaultCredentialId = "cred-1",
                 onShowSnackbar = { snackbar = it },
                 onSuccess = { succeeded = true },
             )
             advanceUntilIdle()
 
+            assertEquals(
+                listOf(ModelDeletionTarget.ApiProvider(ApiCredentialsId("local-9"))),
+                deletionUseCases.prepareModelDeletion.calls,
+            )
+            assertEquals(1, deletionUseCases.executeModelDeletionWithReassignment.calls.size)
+            assertEquals(listOf("cred-1"), vaultPort.deleteCalls)
             assertTrue(succeeded)
             assertNull(snackbar)
-            assertEquals(listOf("cred-1"), vaultPort.deleteCalls)
             assertTrue(repository.getAllCredentials().isEmpty())
         }
 
     @Test
-    fun `vault delete failure surfaces distinctly and leaves the row visible`() =
+    fun `vaulted delete of the last model is blocked without touching the server`() =
+        runTest {
+            val apiProviderUseCases = FakeSettingsApiProviderUseCases()
+            val vaultPort = FakeByokVaultPort()
+            val repository = seededVaultRepository()
+            val deletionUseCases = FakeSettingsDeletionUseCases()
+            deletionUseCases.prepareModelDeletion.result = PreparedModelDeletion.BlockedLastModel
+            val coordinator = coordinator(apiProviderUseCases, vaultPort, repository, deletionUseCases)
+            val deletionState = MutableStateFlow(DeletionTransientState())
+            var succeeded = false
+
+            coordinator.onDeleteVaultedApiModelAsset(
+                scope = this,
+                deletionState = deletionState,
+                id = ApiCredentialsId("local-9"),
+                vaultCredentialId = "cred-1",
+                onShowSnackbar = {},
+                onSuccess = { succeeded = true },
+            )
+            advanceUntilIdle()
+
+            assertTrue(deletionState.value.showLastModelAlert)
+            assertTrue(deletionUseCases.executeModelDeletionWithReassignment.calls.isEmpty())
+            assertTrue(vaultPort.deleteCalls.isEmpty())
+            assertFalse(succeeded)
+            assertEquals(1, repository.getAllCredentials().size)
+        }
+
+    @Test
+    fun `vaulted delete needing reassignment defers the server delete until confirm`() =
+        runTest {
+            val apiProviderUseCases = FakeSettingsApiProviderUseCases()
+            val vaultPort = FakeByokVaultPort()
+            val repository = seededVaultRepository()
+            val deletionUseCases = FakeSettingsDeletionUseCases()
+            deletionUseCases.prepareModelDeletion.result =
+                PreparedModelDeletion.Ready(
+                    target = ModelDeletionTarget.ApiProvider(ApiCredentialsId("local-9")),
+                    modelTypesNeedingReassignment = listOf(ModelType.MAIN),
+                )
+            val deletionHelper =
+                SettingsDeletionHelper(deletionUseCases, ReassignmentOptionUiMapper(), FakeViewModelErrorHandler())
+            val coordinator =
+                coordinator(apiProviderUseCases, vaultPort, repository, deletionUseCases, deletionHelper)
+            val deletionState = MutableStateFlow(DeletionTransientState())
+
+            coordinator.onDeleteVaultedApiModelAsset(
+                scope = this,
+                deletionState = deletionState,
+                id = ApiCredentialsId("local-9"),
+                vaultCredentialId = "cred-1",
+                onShowSnackbar = {},
+                onSuccess = {},
+            )
+            advanceUntilIdle()
+
+            assertNotNull(deletionState.value.pendingTarget)
+            assertTrue(deletionUseCases.executeModelDeletionWithReassignment.calls.isEmpty())
+            assertTrue(vaultPort.deleteCalls.isEmpty())
+
+            deletionHelper.onConfirmDeletionWithReassignment(
+                scope = this,
+                deletionState = deletionState,
+                replacementLocalConfigId = null,
+                replacementApiConfigId = ApiModelConfigurationId("cfg-2"),
+            )
+            advanceUntilIdle()
+
+            assertEquals(1, deletionUseCases.executeModelDeletionWithReassignment.calls.size)
+            assertEquals(listOf("cred-1"), vaultPort.deleteCalls)
+        }
+
+    @Test
+    fun `vault delete failure surfaces distinctly and does not report success`() =
         runTest {
             val apiProviderUseCases = FakeSettingsApiProviderUseCases()
             val vaultPort = FakeByokVaultPort()
             vaultPort.deleteFailure = ProvidedInferenceException.Upstream(500, "boom")
-            val repository = FakeApiModelPort()
-            repository.seedCredentials(
-                listOf(
-                    ApiCredentials(
-                        id = ApiCredentialsId("local-9"),
-                        displayName = "Main",
-                        provider = ApiProvider.OPENAI,
-                        credentialAlias = ByokVaultCredentialMarker.aliasFor("cred-1"),
-                        encryptedApiKey = null,
-                    ),
-                ),
-            )
-            val coordinator = coordinator(apiProviderUseCases, vaultPort, repository)
+            val repository = seededVaultRepository()
+            val deletionUseCases = FakeSettingsDeletionUseCases()
+            deletionUseCases.prepareModelDeletion.result =
+                PreparedModelDeletion.Ready(ModelDeletionTarget.ApiProvider(ApiCredentialsId("local-9")))
+            val coordinator = coordinator(apiProviderUseCases, vaultPort, repository, deletionUseCases)
             var succeeded = false
             var snackbar: String? = null
 
-            coordinator.onDeleteVaultCredential(
+            coordinator.onDeleteVaultedApiModelAsset(
                 scope = this,
+                deletionState = MutableStateFlow(DeletionTransientState()),
+                id = ApiCredentialsId("local-9"),
                 vaultCredentialId = "cred-1",
                 onShowSnackbar = { snackbar = it },
                 onSuccess = { succeeded = true },
@@ -361,4 +452,203 @@ class ByokVaultSettingsTest {
             assertTrue(snackbar!!.contains("delete", ignoreCase = true))
             assertEquals(1, repository.getAllCredentials().size)
         }
+
+    @Test
+    fun `typed-key legacy save on a vaulted draft deletes the vault credential and saves a device credential`() =
+        runTest {
+            val apiProviderUseCases = FakeSettingsApiProviderUseCases()
+            apiProviderUseCases.saveApiProviderDraft.result =
+                Result.success(
+                    ApiProviderDraftSaveResult(
+                        persistedAsset =
+                            domainAsset("local-9", "api-minted").copy(
+                                credentials =
+                                    domainAsset("local-9", "api-minted")
+                                        .credentials
+                                        .copy(encryptedApiKey = byteArrayOf(1)),
+                            ),
+                    ),
+                )
+            val vaultPort = FakeByokVaultPort()
+            val repository = seededVaultRepository()
+            val coordinator = coordinator(apiProviderUseCases, vaultPort, repository)
+            val apiState =
+                MutableStateFlow(
+                    ApiProvidersTransientState(
+                        assetDraft = draftUi(credentialsId = "local-9", vaultId = "cred-1"),
+                        storeInVault = false,
+                    ),
+                )
+            var successAsset: ApiModelAssetUi? = null
+
+            coordinator.onSaveApiCredentials(
+                scope = this,
+                apiState = apiState,
+                currentApiKey = MutableStateFlow("sk-device"),
+                onSuccess = { asset, _ -> successAsset = asset },
+                onShowSnackbar = {},
+                isSignedIn = false,
+            )
+            advanceUntilIdle()
+
+            assertEquals(listOf("cred-1"), vaultPort.deleteCalls)
+            val savedDraft = apiProviderUseCases.saveApiProviderDraft.calls.single()
+            assertEquals("local-9", savedDraft.id.value)
+            assertEquals("sk-device", savedDraft.apiKey)
+            assertEquals("", savedDraft.credentialAlias)
+            assertNull(savedDraft.sourceCredentialAlias)
+            assertEquals("api-minted", successAsset?.credentialAlias)
+            assertNull(successAsset?.byokVaultCredentialId)
+        }
+
+    @Test
+    fun `server delete failure aborts the legacy conversion save and leaves the row unchanged`() =
+        runTest {
+            val apiProviderUseCases = FakeSettingsApiProviderUseCases()
+            val vaultPort = FakeByokVaultPort()
+            vaultPort.deleteFailure = ProvidedInferenceException.Upstream(500, "boom")
+            val repository = seededVaultRepository()
+            val coordinator = coordinator(apiProviderUseCases, vaultPort, repository)
+            val apiState =
+                MutableStateFlow(
+                    ApiProvidersTransientState(
+                        assetDraft = draftUi(credentialsId = "local-9", vaultId = "cred-1"),
+                        storeInVault = false,
+                    ),
+                )
+            var succeeded = false
+            var snackbar: String? = null
+
+            coordinator.onSaveApiCredentials(
+                scope = this,
+                apiState = apiState,
+                currentApiKey = MutableStateFlow("sk-device"),
+                onSuccess = { _, _ -> succeeded = true },
+                onShowSnackbar = { snackbar = it },
+                isSignedIn = false,
+            )
+            advanceUntilIdle()
+
+            assertFalse(succeeded)
+            assertNotNull(snackbar)
+            assertTrue(snackbar!!.contains("delete", ignoreCase = true))
+            assertTrue(apiProviderUseCases.saveApiProviderDraft.calls.isEmpty())
+            assertEquals(1, repository.getAllCredentials().size)
+            assertEquals(
+                ByokVaultCredentialMarker.aliasFor("cred-1"),
+                repository.getAllCredentials().single().credentialAlias,
+            )
+        }
+
+    @Test
+    fun `blank legacy re-save keeps the vaulted row untouched`() =
+        runTest {
+            val apiProviderUseCases = FakeSettingsApiProviderUseCases()
+            apiProviderUseCases.saveApiProviderDraft.result =
+                Result.success(
+                    ApiProviderDraftSaveResult(
+                        persistedAsset = domainAsset("local-9", ByokVaultCredentialMarker.aliasFor("cred-1")),
+                    ),
+                )
+            val vaultPort = FakeByokVaultPort()
+            val repository = seededVaultRepository()
+            val coordinator = coordinator(apiProviderUseCases, vaultPort, repository)
+            val apiState =
+                MutableStateFlow(
+                    ApiProvidersTransientState(
+                        assetDraft = draftUi(credentialsId = "local-9", vaultId = "cred-1"),
+                        storeInVault = false,
+                    ),
+                )
+            var succeeded = false
+
+            coordinator.onSaveApiCredentials(
+                scope = this,
+                apiState = apiState,
+                currentApiKey = MutableStateFlow(""),
+                onSuccess = { _, _ -> succeeded = true },
+                onShowSnackbar = {},
+                isSignedIn = false,
+            )
+            advanceUntilIdle()
+
+            assertTrue(succeeded)
+            assertTrue(vaultPort.deleteCalls.isEmpty())
+            assertEquals(
+                ByokVaultCredentialMarker.aliasFor("cred-1"),
+                apiProviderUseCases.saveApiProviderDraft.calls.single().credentialAlias,
+            )
+        }
+
+    @Test
+    fun `vault enroll ignores a custom base URL and uses the canonical provider base`() =
+        runTest {
+            val apiProviderUseCases = FakeSettingsApiProviderUseCases()
+            val vaultPort = FakeByokVaultPort()
+            val repository = FakeApiModelPort()
+            apiProviderUseCases.getApiModelAssets.flow =
+                MutableStateFlow(listOf(domainAsset("local-1", ByokVaultCredentialMarker.aliasFor("cred-1"))))
+            val coordinator = coordinator(apiProviderUseCases, vaultPort, repository)
+            val apiState =
+                MutableStateFlow(
+                    ApiProvidersTransientState(
+                        assetDraft = draftUi(baseUrl = "https://custom.example.test/v1"),
+                        storeInVault = true,
+                    ),
+                )
+
+            coordinator.onSaveApiCredentials(
+                scope = this,
+                apiState = apiState,
+                currentApiKey = MutableStateFlow("sk-secret"),
+                onSuccess = { _, _ -> },
+                onShowSnackbar = {},
+                isSignedIn = true,
+            )
+            advanceUntilIdle()
+
+            val saved = repository.saveCredentialsCalls.single()
+            assertEquals(ApiProvider.OPENAI.defaultBaseUrl(), saved.credentials.baseUrl)
+        }
+
+    @Test
+    fun `test connection is a no-op for a saved vaulted asset`() =
+        runTest {
+            val apiProviderUseCases = FakeSettingsApiProviderUseCases()
+            val coordinator =
+                coordinator(apiProviderUseCases, FakeByokVaultPort(), FakeApiModelPort())
+            val apiState =
+                MutableStateFlow(
+                    ApiProvidersTransientState(assetDraft = draftUi(credentialsId = "local-9", vaultId = "cred-1")),
+                )
+
+            coordinator.onTestApiProviderConnection(
+                scope = this,
+                apiState = apiState,
+                currentApiKey = MutableStateFlow(""),
+                onShowSnackbar = {},
+            )
+            advanceUntilIdle()
+
+            assertTrue(apiProviderUseCases.testApiProviderConnection.calls.isEmpty())
+        }
+
+    @Test
+    fun `merged vault error copy is identical for shared failures and distinct per operation`() {
+        val expired = "Your session has expired. Sign in again and try again."
+        assertEquals(expired, byokVaultErrorMessage(ProvidedInferenceException.Unauthenticated(), ByokVaultOperation.STORE))
+        assertEquals(expired, byokVaultErrorMessage(ProvidedInferenceException.Unauthenticated(), ByokVaultOperation.DELETE))
+        assertTrue(
+            byokVaultErrorMessage(ProvidedInferenceException.Upstream(500, "boom"), ByokVaultOperation.STORE)
+                .contains("store"),
+        )
+        assertTrue(
+            byokVaultErrorMessage(ProvidedInferenceException.Upstream(500, "boom"), ByokVaultOperation.DELETE)
+                .contains("delete"),
+        )
+        assertEquals(
+            "Vault storage is not available for this account.",
+            byokVaultErrorMessage(ProvidedInferenceException.EntitlementRequired("entitlement_required"), ByokVaultOperation.STORE),
+        )
+    }
 }

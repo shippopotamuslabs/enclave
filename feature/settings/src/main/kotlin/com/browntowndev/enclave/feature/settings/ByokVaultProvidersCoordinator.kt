@@ -20,39 +20,37 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
-/**
- * Vault enroll/delete for the BYOK editor (ENC-1159), split out of
- * [ByokProvidersCoordinator] to keep it under the class-size gate.
- */
-internal class ByokVaultProvidersCoordinator
-    @Inject
-    constructor(
+// ByokProvidersCoordinator is the composition root that constructs this
+// sub-coordinator manually, so it declares no @Inject constructor.
+internal class ByokVaultProvidersCoordinator(
+
         private val apiProviderUseCases: SettingsApiProviderUseCases,
         private val apiModelAssetUiMapper: ApiModelAssetUiMapper,
         private val loggingPort: LoggingPort,
         private val enrollByokVaultCredentialUseCase: EnrollByokVaultCredentialUseCase,
         private val deleteByokVaultCredentialUseCase: DeleteByokVaultCredentialUseCase,
     ) {
-        fun onDeleteVaultCredential(
-            scope: CoroutineScope,
+        /**
+         * Server vault delete run inside the deletion execute step (after
+         * reassignment/local deletion succeeds), so a blocked or pending
+         * deletion never touches the server credential. Returns false (and
+         * surfaces the vault copy) on failure.
+         */
+        suspend fun deleteVaultCredential(
             vaultCredentialId: String,
             onShowSnackbar: (String) -> Unit,
-            onSuccess: () -> Unit = {},
-        ) {
-            scope.launch {
-                try {
-                    deleteByokVaultCredentialUseCase(vaultCredentialId)
-                    onSuccess()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    loggingPort.error("ByokVaultProvidersCoordinator", "Failed to delete BYOK vault credential", e)
-                    onShowSnackbar(byokVaultDeleteErrorMessage(e))
-                }
+        ): Boolean =
+            try {
+                deleteByokVaultCredentialUseCase(vaultCredentialId)
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                loggingPort.error(TAG, "Failed to delete BYOK vault credential", e)
+                onShowSnackbar(byokVaultErrorMessage(e, ByokVaultOperation.DELETE))
+                false
             }
-        }
 
         /**
          * Returns true when the enroll branch handled this save (toggle on,
@@ -112,13 +110,17 @@ internal class ByokVaultProvidersCoordinator
             scope.launch {
                 var oldVaultRemovalFailed = false
                 try {
+                    // The vault proxy drives the provider's canonical
+                    // endpoint only, so a custom base URL is never
+                    // forwarded (null enrolls the canonical base) — and
+                    // custom headers are not forwarded by the proxy either.
                     val metadata =
                         enrollByokVaultCredentialUseCase(
                             provider = provider,
                             label = assetDraft.displayName,
                             apiKey = currentApiKey.value,
                             existingCredentialsId = existingCredentialsId?.let(::ApiCredentialsId),
-                            baseUrl = assetDraft.baseUrl,
+                            baseUrl = null,
                         )
                     val previousVaultId = assetDraft.byokVaultCredentialId
                     if (previousVaultId != null && previousVaultId != metadata.id) {
@@ -128,7 +130,7 @@ internal class ByokVaultProvidersCoordinator
                             throw e
                         } catch (e: Exception) {
                             oldVaultRemovalFailed = true
-                            loggingPort.error("ByokVaultProvidersCoordinator", "Failed to remove replaced BYOK vault credential", e)
+                            loggingPort.error(TAG, "Failed to remove replaced BYOK vault credential", e)
                         }
                     }
                     val enrolledAlias = ByokVaultCredentialMarker.aliasFor(metadata.id)
@@ -190,9 +192,13 @@ internal class ByokVaultProvidersCoordinator
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    loggingPort.error("ByokVaultProvidersCoordinator", "Failed to store BYOK credential in vault", e)
-                    apiState.update { it.copy(vaultSaveError = byokVaultErrorMessage(e)) }
+                    loggingPort.error(TAG, "Failed to store BYOK credential in vault", e)
+                    apiState.update { it.copy(vaultSaveError = byokVaultErrorMessage(e, ByokVaultOperation.STORE)) }
                 }
             }
         }
+
+    private companion object {
+        const val TAG = "ByokVaultProvidersCoordinator"
     }
+}

@@ -401,7 +401,7 @@ class ByokProvidersCoordinatorTest {
             assertTrue(apiState.value.endpointFetchError)
             assertEquals("Failed to fetch providers", snackbarMessage)
             assertEquals(1, loggingPort.errorCalls.size)
-            assertEquals("ByokProvidersCoordinator", loggingPort.errorCalls.single().tag)
+            assertEquals("OpenRouterProvidersSheetCoordinator", loggingPort.errorCalls.single().tag)
             assertEquals("Failed to fetch OpenRouter model endpoints", loggingPort.errorCalls.single().message)
             assertTrue(loggingPort.errorCalls.single().throwable is java.io.IOException)
 

@@ -70,7 +70,7 @@ fun ByokBottomSheet(
     onSelectApiModelConfig: (ApiModelConfigUi?) -> Unit,
     onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
     onDeleteApiModelConfig: (String, () -> Unit) -> Unit,
-    onDeleteVaultCredential: (String, () -> Unit) -> Unit = { _, _ -> },
+    onDeleteVaultCredential: (String, String, () -> Unit) -> Unit = { _, _, _ -> },
     onConfirmDeletionWithReassignment: (
         String?,
         String?,
@@ -212,7 +212,7 @@ fun ByokBottomSheet(
                     when (deleteTarget) {
                         is ByokDeleteTarget.Asset ->
                             if (deleteTarget.vaultCredentialId != null) {
-                                onDeleteVaultCredential(deleteTarget.vaultCredentialId, hideSheet)
+                                onDeleteVaultCredential(deleteTarget.id, deleteTarget.vaultCredentialId, hideSheet)
                             } else {
                                 onDeleteApiModelAsset(deleteTarget.id, hideSheet)
                             }

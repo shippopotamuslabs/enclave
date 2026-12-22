@@ -625,7 +625,6 @@ class FakeSaveApiProviderDraftUseCase :
     }
 }
 
-/** Recording [SaveApiPresetUseCase] fake (ENC-28). */
 /** Recording fake for vault enrollment (ENC-1159); returns canned metadata. */
 class FakeEnrollByokVaultCredentialUseCase(
     var result: ByokVaultCredential =
@@ -666,6 +665,7 @@ class FakeDeleteByokVaultCredentialUseCase : DeleteByokVaultCredentialUseCase {
     }
 }
 
+/** Recording [SaveApiPresetUseCase] fake (ENC-28). */
 class FakeSaveApiPresetUseCase :
     SaveApiPresetUseCase(
         com.browntowndev.enclave.application.usecase.byok.SaveApiModelConfigurationUseCaseImpl(FakeApiModelPort()),

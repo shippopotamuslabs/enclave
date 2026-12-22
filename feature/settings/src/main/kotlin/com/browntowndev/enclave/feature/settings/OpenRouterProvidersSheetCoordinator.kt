@@ -15,15 +15,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
-import javax.inject.Inject
 
-/**
- * OpenRouter endpoints sheet fetch for the BYOK editor, split out of
- * [ByokProvidersCoordinator] to keep it under the class-size gate.
- */
-internal class OpenRouterProvidersSheetCoordinator
-    @Inject
-    constructor(
+// ByokProvidersCoordinator is the composition root that constructs this
+// sub-coordinator manually, so it declares no @Inject constructor.
+internal class OpenRouterProvidersSheetCoordinator(
         private val apiProviderUseCases: SettingsApiProviderUseCases,
         private val loggingPort: LoggingPort,
         private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
@@ -78,7 +73,7 @@ internal class OpenRouterProvidersSheetCoordinator
                     throw e
                 } catch (e: Exception) {
                     emitEndpointsFetchOutcome(startedMs, success = false)
-                    loggingPort.error("ByokProvidersCoordinator", "Failed to fetch OpenRouter model endpoints", e)
+                    loggingPort.error(TAG, "Failed to fetch OpenRouter model endpoints", e)
                     apiState.update {
                         it.copy(
                             isLoadingEndpoints = false,
@@ -120,13 +115,14 @@ internal class OpenRouterProvidersSheetCoordinator
                 emitOperationOutcomeUseCase(outcome)
             }.exceptionOrNull()?.let { failure ->
                 loggingPort.warning(
-                    "ByokProvidersCoordinator",
+                    TAG,
                     "Failed to emit OpenRouter endpoints outcome: ${failure::class.simpleName}",
                 )
             }
         }
 
         private companion object {
+            const val TAG = "OpenRouterProvidersSheetCoordinator"
             const val OPERATION_NAME = "settings.provider.openrouter.endpoints"
         }
     }

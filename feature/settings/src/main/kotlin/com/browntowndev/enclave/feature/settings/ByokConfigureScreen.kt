@@ -23,6 +23,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigu
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 
 @Composable
@@ -162,7 +163,10 @@ internal fun ByokConfigureRoute(
         },
         onStoreInVaultChange = viewModel::onStoreInVaultChange,
         onDeleteVaultCredential = { vaultCredentialId ->
-            viewModel.onDeleteVaultCredential(vaultCredentialId) {
+            viewModel.onDeleteVaultedApiModelAsset(
+                ApiCredentialsId(uiState.apiProviderEditor.assetDraft?.credentialsId.orEmpty()),
+                vaultCredentialId,
+            ) {
                 viewModel.onBackToByokList()
                 onNavigateBack()
             }
@@ -330,6 +334,7 @@ fun ByokConfigureScreen(
                     onApiKeyChange = onApiKeyChange,
                     onSelectReusableCredential = onSelectReusableApiCredential,
                     onTestConnection = onTestApiProviderConnection,
+                    baseUrlEnabled = !(uiState.apiProviderEditor.showVaultToggle && uiState.apiProviderEditor.storeInVault),
                 )
                 if (uiState.apiProviderEditor.showVaultToggle) {
                     EnclaveToggleRow(

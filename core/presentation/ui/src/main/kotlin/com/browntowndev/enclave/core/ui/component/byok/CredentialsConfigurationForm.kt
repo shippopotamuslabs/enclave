@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -35,6 +36,7 @@ fun CredentialsConfigurationForm(
     onApiKeyChange: (String) -> Unit,
     onSelectReusableCredential: (String?) -> Unit,
     onTestConnection: () -> Unit,
+    baseUrlEnabled: Boolean = true,
 ) {
     val isKeySaved = selectedReusableCredential != null || asset.credentialsId.isNotEmpty()
 
@@ -55,6 +57,7 @@ fun CredentialsConfigurationForm(
                 EnclaveOutlinedTextField(
                     value = asset.baseUrl ?: "",
                     onValueChange = { onAssetChange(asset.copy(baseUrl = it)) },
+                    enabled = baseUrlEnabled,
                     label = { Text("Base URL (Optional)") },
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -70,10 +73,21 @@ fun CredentialsConfigurationForm(
             onSelectReusableCredential = onSelectReusableCredential,
         )
 
+        val isVaultedSavedAsset =
+            asset.byokVaultCredentialId != null && apiKey.isBlank() && selectedReusableCredential == null
         val canTestConnection =
-            apiKey.isNotBlank() ||
-                selectedReusableCredential != null ||
-                asset.credentialsId.isNotEmpty()
+            !isVaultedSavedAsset &&
+                (
+                    apiKey.isNotBlank() ||
+                        selectedReusableCredential != null ||
+                        asset.credentialsId.isNotEmpty()
+                    )
+        if (isVaultedSavedAsset) {
+            Text(
+                text = "Vault credentials are used through your vault and can't be tested here.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,

@@ -451,11 +451,14 @@ internal class SettingsViewModel
 
         fun onStoreInVaultChange(enabled: Boolean) = apiProvidersDelegate.onStoreInVaultChange(_apiState, enabled)
 
-        fun onDeleteVaultCredential(
+        fun onDeleteVaultedApiModelAsset(
+            id: ApiCredentialsId,
             vaultCredentialId: String,
             onSuccess: () -> Unit = {},
-        ) = apiProvidersDelegate.onDeleteVaultCredential(
+        ) = apiProvidersDelegate.onDeleteVaultedApiModelAsset(
             viewModelScope,
+            _deletionState,
+            id,
             vaultCredentialId,
             { _snackbarMessages.trySend(it) },
             onSuccess,

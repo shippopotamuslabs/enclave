@@ -126,12 +126,21 @@ internal class SettingsApiProvidersDelegate
             enabled: Boolean,
         ) = byokCoordinator.onStoreInVaultChange(apiState, enabled)
 
-        fun onDeleteVaultCredential(
+        fun onDeleteVaultedApiModelAsset(
             scope: CoroutineScope,
+            deletionState: MutableStateFlow<DeletionTransientState>,
+            id: ApiCredentialsId,
             vaultCredentialId: String,
             onShowSnackbar: (String) -> Unit,
             onSuccess: () -> Unit = {},
-        ) = byokCoordinator.onDeleteVaultCredential(scope, vaultCredentialId, onShowSnackbar, onSuccess)
+        ) = byokCoordinator.onDeleteVaultedApiModelAsset(
+            scope,
+            deletionState,
+            id,
+            vaultCredentialId,
+            onShowSnackbar,
+            onSuccess,
+        )
 
         fun onFetchTtsModels(
             scope: CoroutineScope,
