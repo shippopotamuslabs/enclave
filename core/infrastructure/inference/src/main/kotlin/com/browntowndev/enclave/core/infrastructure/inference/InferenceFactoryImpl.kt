@@ -188,30 +188,12 @@ class InferenceFactoryImpl
         override suspend fun <T> withInferenceService(
             modelType: ModelType,
             block: suspend (LlmInferencePort) -> T,
-        ): T =
-            try {
-                localRunner.withInferenceServiceImpl(modelType, block)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: InferenceIOException) {
-                throw e
-            } catch (e: java.io.IOException) {
-                throw InferenceIOException(message = e.message, cause = e)
-            }
+        ): T = runTranslatingIoExceptions { localRunner.withInferenceServiceImpl(modelType, block) }
 
         override suspend fun <T> withInferenceServiceForLocalConfig(
             configId: com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId,
             block: suspend (LlmInferencePort) -> T,
-        ): T =
-            try {
-                localRunner.withInferenceServiceForLocalConfigImpl(configId, block)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: InferenceIOException) {
-                throw e
-            } catch (e: java.io.IOException) {
-                throw InferenceIOException(message = e.message, cause = e)
-            }
+        ): T = runTranslatingIoExceptions { localRunner.withInferenceServiceForLocalConfigImpl(configId, block) }
 
         override suspend fun <T> withRawApiServiceForConfig(
             configId: ApiModelConfigurationId,
@@ -240,9 +222,14 @@ class InferenceFactoryImpl
         override suspend fun <T> withProvidedServiceForModel(
             configId: com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId,
             block: suspend (LlmInferencePort) -> T,
-        ): T =
+        ): T = runTranslatingIoExceptions { localRunner.withProvidedServiceForModelImpl(configId, block) }
+
+        // Single IOException ladder for the delegating factory methods:
+        // cancellation and InferenceIOException pass through unchanged, a
+        // raw IOException surfaces as InferenceIOException.
+        private suspend fun <T> runTranslatingIoExceptions(block: suspend () -> T): T =
             try {
-                localRunner.withProvidedServiceForModelImpl(configId, block)
+                block()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: InferenceIOException) {

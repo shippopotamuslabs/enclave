@@ -20,26 +20,16 @@ internal object ChatInferenceServiceIntentCodec {
         intent: Intent,
         override: ChatModelOverride,
     ) {
-        when (override) {
-            is ChatModelOverride.Local -> {
-                intent.putExtra(EXTRA_MODEL_OVERRIDE_CONFIG_ID, override.configId.value)
-                intent.putExtra(EXTRA_MODEL_OVERRIDE_IS_LOCAL, true)
-                intent.putExtra(EXTRA_MODEL_OVERRIDE_DISPLAY_NAME, override.displayName)
-                intent.putExtra(EXTRA_MODEL_OVERRIDE_KIND, KIND_LOCAL)
+        val (configIdValue, kind, isLocal) =
+            when (override) {
+                is ChatModelOverride.Local -> Triple(override.configId.value, KIND_LOCAL, true)
+                is ChatModelOverride.Api -> Triple(override.configId.value, KIND_API, false)
+                is ChatModelOverride.Provided -> Triple(override.configId.value, KIND_PROVIDED, false)
             }
-            is ChatModelOverride.Api -> {
-                intent.putExtra(EXTRA_MODEL_OVERRIDE_CONFIG_ID, override.configId.value)
-                intent.putExtra(EXTRA_MODEL_OVERRIDE_IS_LOCAL, false)
-                intent.putExtra(EXTRA_MODEL_OVERRIDE_DISPLAY_NAME, override.displayName)
-                intent.putExtra(EXTRA_MODEL_OVERRIDE_KIND, KIND_API)
-            }
-            is ChatModelOverride.Provided -> {
-                intent.putExtra(EXTRA_MODEL_OVERRIDE_CONFIG_ID, override.configId.value)
-                intent.putExtra(EXTRA_MODEL_OVERRIDE_IS_LOCAL, false)
-                intent.putExtra(EXTRA_MODEL_OVERRIDE_DISPLAY_NAME, override.displayName)
-                intent.putExtra(EXTRA_MODEL_OVERRIDE_KIND, KIND_PROVIDED)
-            }
-        }
+        intent.putExtra(EXTRA_MODEL_OVERRIDE_CONFIG_ID, configIdValue)
+        intent.putExtra(EXTRA_MODEL_OVERRIDE_IS_LOCAL, isLocal)
+        intent.putExtra(EXTRA_MODEL_OVERRIDE_DISPLAY_NAME, override.displayName)
+        intent.putExtra(EXTRA_MODEL_OVERRIDE_KIND, kind)
     }
 
     fun getModelOverride(intent: Intent): ChatModelOverride? {

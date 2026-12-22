@@ -61,15 +61,12 @@ internal class InferenceFactoryLocalRunner(
                     modelType = ModelType.FAST,
                 )
             }
-        return try {
-            block(service)
-        } finally {
-            try {
-                service.closeSession()
-            } finally {
-                inferenceLockManager.releaseLock(lockType)
-            }
-        }
+        return runBlockReleasingLock(
+            lockType = lockType,
+            service = service,
+            block = block,
+            onComplete = { service.closeSession() },
+        )
     }
 
     internal suspend fun <T> withInferenceServiceForLocalConfigImpl(
@@ -111,11 +108,16 @@ internal class InferenceFactoryLocalRunner(
         lockType: InferenceType,
         service: LlmInferencePort,
         block: suspend (LlmInferencePort) -> T,
+        onComplete: suspend () -> Unit = {},
     ): T =
         try {
             block(service)
         } finally {
-            inferenceLockManager.releaseLock(lockType)
+            try {
+                onComplete()
+            } finally {
+                inferenceLockManager.releaseLock(lockType)
+            }
         }
 }
 

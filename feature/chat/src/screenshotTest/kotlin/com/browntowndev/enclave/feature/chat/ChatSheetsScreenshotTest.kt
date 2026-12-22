@@ -16,6 +16,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionContent
+import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionTab
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.ProvidedModelAssetUi
@@ -224,9 +225,9 @@ private fun ModelOverrideSheetWithProvidedSample() {
                     ),
                 ),
             selectedProvidedModelId = "openai/gpt-5",
-            // Local (0), API (1), Enclave Cloud (2): show the Provided tab
-            // content (incl. the partner-infrastructure line) in goldens.
-            initialSelectedTabIndex = 2,
+            // Show the Provided tab content (incl. the
+            // partner-infrastructure line) in goldens.
+            initialTab = AssignmentSelectionTab.Provided,
             onDismiss = {},
             onSelect = {},
         )

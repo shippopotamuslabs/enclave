@@ -166,7 +166,7 @@ class AssignmentSelectionBottomSheetTest {
                         ),
                     ),
                 selectedProvidedModelId = null,
-                initialSelectedTabIndex = 1,
+                initialTab = AssignmentSelectionTab.Provided,
                 onDismiss = {},
                 onSelect = {},
             )

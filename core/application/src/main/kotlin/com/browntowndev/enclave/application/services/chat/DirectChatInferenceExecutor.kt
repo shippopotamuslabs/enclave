@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.inference.ChatInferenceExecutor
 import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
+import com.browntowndev.enclave.application.port.inference.LlmInferencePort
 import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
 import com.browntowndev.enclave.application.port.inference.NoopOnDeviceInferenceCancellationPort
@@ -32,6 +33,8 @@ import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.util.Clock
 import kotlinx.coroutines.CoroutineDispatcher
@@ -166,51 +169,34 @@ open class DirectChatInferenceExecutor
                     if (userHasImage) {
                         emit(MessageGenerationState.Processing(modelType))
                     }
-                    if (resolvedConfiguration.isProvided) {
-                        executeWithProvidedConfiguration(
-                            prompt = prompt,
-                            userMessageId = userMessageId,
-                            assistantMessageId = assistantMessageId,
-                            chatId = chatId,
-                            modelType = modelType,
-                            resolvedConfiguration = resolvedConfiguration,
+                    val runWithService: suspend (suspend (LlmInferencePort) -> Unit) -> Unit =
+                        when (val configId = resolvedConfiguration.id) {
+                            is LocalModelConfigurationId -> { block ->
+                                inferenceFactory.withInferenceServiceForLocalConfig(configId, block)
+                            }
+                            is ApiModelConfigurationId -> { block ->
+                                inferenceFactory.withApiServiceForConfig(configId, block)
+                            }
+                            is ProvidedModelConfigurationId -> { block ->
+                                inferenceFactory.withProvidedServiceForModel(configId, block)
+                            }
+                            else -> throw IllegalStateException(
+                                "Override configuration must carry a Local, Api, or Provided configuration id " +
+                                    "(got ${configId::class.simpleName})",
+                            )
+                        }
+                    runWithService { service ->
+                        emitAll(
+                            turnDelegate.generateWithService(
+                                prompt = prompt,
+                                userMessageId = userMessageId,
+                                assistantMessageId = assistantMessageId,
+                                chatId = chatId,
+                                service = service,
+                                modelType = modelType,
+                                explicitConfiguration = resolvedConfiguration,
+                            ),
                         )
-                    } else if (resolvedConfiguration.isLocal) {
-                        val localConfigId =
-                            resolvedConfiguration.id
-                                as? com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-                                ?: throw IllegalStateException(
-                                    "Local override configuration must carry a LocalModelConfigurationId " +
-                                        "(got ${resolvedConfiguration.id::class.simpleName})",
-                                )
-                        inferenceFactory.withInferenceServiceForLocalConfig(localConfigId) { service ->
-                            emitAll(
-                                turnDelegate.generateWithService(
-                                    prompt = prompt,
-                                    userMessageId = userMessageId,
-                                    assistantMessageId = assistantMessageId,
-                                    chatId = chatId,
-                                    service = service,
-                                    modelType = modelType,
-                                    explicitConfiguration = resolvedConfiguration,
-                                ),
-                            )
-                        }
-                    } else {
-                        val configId = resolvedConfiguration.id as ApiModelConfigurationId
-                        inferenceFactory.withApiServiceForConfig(configId) { service ->
-                            emitAll(
-                                turnDelegate.generateWithService(
-                                    prompt = prompt,
-                                    userMessageId = userMessageId,
-                                    assistantMessageId = assistantMessageId,
-                                    chatId = chatId,
-                                    service = service,
-                                    modelType = modelType,
-                                    explicitConfiguration = resolvedConfiguration,
-                                ),
-                            )
-                        }
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -218,36 +204,6 @@ open class DirectChatInferenceExecutor
                     emitInferenceFailureState(e, modelType)
                 }
             }.flowOn(ioDispatcher)
-
-        private suspend fun FlowCollector<MessageGenerationState>.executeWithProvidedConfiguration(
-            prompt: String,
-            userMessageId: MessageId,
-            assistantMessageId: MessageId,
-            chatId: ChatId,
-            modelType: ModelType,
-            resolvedConfiguration: ActiveModelConfiguration,
-        ) {
-            val providedConfigId =
-                resolvedConfiguration.id
-                    as? com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId
-                    ?: throw IllegalStateException(
-                        "Provided override configuration must carry a ProvidedModelConfigurationId " +
-                            "(got ${resolvedConfiguration.id::class.simpleName})",
-                    )
-            inferenceFactory.withProvidedServiceForModel(providedConfigId) { service ->
-                emitAll(
-                    turnDelegate.generateWithService(
-                        prompt = prompt,
-                        userMessageId = userMessageId,
-                        assistantMessageId = assistantMessageId,
-                        chatId = chatId,
-                        service = service,
-                        modelType = modelType,
-                        explicitConfiguration = resolvedConfiguration,
-                    ),
-                )
-            }
-        }
 
         /**
          * Resolves [modelOverride] via the active-model provider and delegates

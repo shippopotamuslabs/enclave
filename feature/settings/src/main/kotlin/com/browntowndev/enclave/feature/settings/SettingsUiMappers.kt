@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.ProvidedModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+import com.browntowndev.enclave.core.ui.component.assignment.toUi as sharedProvidedToUi
 import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
 import com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
@@ -126,12 +127,7 @@ internal fun providedTtsAssetUi(
         null
     }
 
-internal fun ProvidedCatalogModel.toUi(): ProvidedModelAssetUi =
-    ProvidedModelAssetUi(
-        modelId = modelId,
-        displayName = displayName,
-        isMultimodal = isMultimodal,
-    )
+internal fun ProvidedCatalogModel.toUi(): ProvidedModelAssetUi = sharedProvidedToUi()
 
 private fun DefaultModelAssignment.providedLabel(): String? =
     if (com.browntowndev.enclave.domain.model.config.ProvidedTtsAsset
