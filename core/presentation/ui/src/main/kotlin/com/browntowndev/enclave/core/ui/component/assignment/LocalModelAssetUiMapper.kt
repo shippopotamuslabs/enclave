@@ -5,7 +5,6 @@ import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
-import com.browntowndev.enclave.domain.model.media.LocalStableDiffusionModelPolicy
 import javax.inject.Inject
 
 private object LocalModelAssetConstants {
@@ -34,13 +33,18 @@ class LocalModelAssetUiMapper
                     cleanName.ifBlank { rawName }
                 }
 
+            // Runnable check (descriptor match by SHA pin) gates capability and slots:
+            // a drifted SHA is still an image model by identity, but cannot run.
+            val isRunnableImageGenerationAsset =
+                LocalImageGenerationModelRegistry.isRunnableImageGenerationAsset(asset)
             val isImageGenerationCapable =
                 LOCAL_ON_DEVICE_IMAGE_GENERATION_ENABLED &&
-                    LocalStableDiffusionModelPolicy.supports(asset)
+                    isRunnableImageGenerationAsset
 
-            // Single diffusion-identity signal for pickers, owned by the registry:
-            // non-null marks the asset as a diffusion model (SHA pin or config-id fallback).
-            val imageGenerationPackId = LocalImageGenerationModelRegistry.packIdFor(asset)
+            // Broad identity for pack id: non-null marks the asset as a diffusion model
+            // (SHA pin or catalog config-id fallback when the SHA drifted).
+            val broadImageGenerationPackId = LocalImageGenerationModelRegistry.packIdFor(asset)
+            val imageGenerationPackId = broadImageGenerationPackId
 
             // The persisted local registry drops each config's defaultAssignments, so derive the
             // image-gen slot membership from the descriptor; otherwise SD/SDXL/Juggernaut never

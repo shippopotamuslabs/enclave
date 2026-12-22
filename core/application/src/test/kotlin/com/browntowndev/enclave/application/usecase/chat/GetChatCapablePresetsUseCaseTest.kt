@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import app.cash.turbine.test
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
@@ -63,16 +64,13 @@ class GetChatCapablePresetsUseCaseTest {
                 listOf(
                     localAsset(
                         displayName = "Qwen 3 8B",
-                        isImageGenerationCapable = false,
                         configId = "preset-A",
                     ),
                     // Real on-device pack member: pinned SHA, catalog config id, no utilityType.
                     localAsset(
                         displayName = "SD 1.5",
-                        isImageGenerationCapable = true,
                         configId = "sd15-local-config",
                         sha256 = LocalImageGenerationModelRegistry.SD15_QNN_SHA256,
-                        utilityType = null,
                     ),
                 )
             apiRepo.credentials =
@@ -116,56 +114,48 @@ class GetChatCapablePresetsUseCaseTest {
                 listOf(
                     localAsset(
                         displayName = "Qwen 3 8B",
-                        isImageGenerationCapable = false,
                         configId = "preset-qwen",
                     ),
                     localAsset(
                         displayName = "Gemma 4 E4B",
-                        isImageGenerationCapable = false,
                         configId = "preset-gemma",
                     ),
                     localAsset(
                         displayName = "Stable Diffusion 1.5 (NPU)",
-                        isImageGenerationCapable = true,
                         configId = "sd15-local-config",
                         sha256 = LocalImageGenerationModelRegistry.SD15_QNN_SHA256,
-                        utilityType = null,
                     ),
                     localAsset(
                         displayName = "Stable Diffusion 1.5 (CPU)",
-                        isImageGenerationCapable = true,
                         configId = "sd15-cpu-local-config",
                         sha256 = LocalImageGenerationModelRegistry.SD15_CPU_SHA256,
-                        utilityType = null,
                     ),
                     localAsset(
                         displayName = "Stable Diffusion XL (NPU)",
-                        isImageGenerationCapable = true,
                         configId = "sdxl-local-config",
                         sha256 = LocalImageGenerationModelRegistry.SDXL_QNN_SHA256,
-                        utilityType = null,
                     ),
                     localAsset(
                         displayName = "Juggernaut XL (NPU)",
-                        isImageGenerationCapable = true,
                         configId = "juggernaut-local-config",
                         sha256 = LocalImageGenerationModelRegistry.JUGGERNAUT_XL_QNN_SHA256,
-                        utilityType = null,
                     ),
                     localAsset(
                         displayName = "Whisper",
-                        isImageGenerationCapable = false,
                         configId = "preset-whisper",
                         utilityType = UtilityType.WHISPER,
                     ),
                 )
 
-            val presets = useCase().first()
+            useCase().test {
+                val presets = awaitItem()
 
-            assertEquals(
-                listOf("Qwen 3 8B", "Gemma 4 E4B"),
-                presets.localAssets.map { it.metadata.displayName },
-            )
+                assertEquals(
+                    listOf("Qwen 3 8B", "Gemma 4 E4B"),
+                    presets.localAssets.map { it.metadata.displayName },
+                )
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
     @Test
@@ -176,31 +166,29 @@ class GetChatCapablePresetsUseCaseTest {
                 listOf(
                     localAsset(
                         displayName = "Gemma 4 E4B",
-                        isImageGenerationCapable = false,
                         configId = "preset-gemma",
                     ),
                     localAsset(
                         displayName = "Juggernaut XL (NPU) drifted",
-                        isImageGenerationCapable = true,
                         configId = "juggernaut-local-config",
                         sha256 = "0".repeat(64),
-                        utilityType = null,
                     ),
                     localAsset(
                         displayName = "Stable Diffusion 1.5 (CPU) drifted",
-                        isImageGenerationCapable = true,
                         configId = "sd15-cpu-local-config",
                         sha256 = "1".repeat(64),
-                        utilityType = null,
                     ),
                 )
 
-            val presets = useCase().first()
+            useCase().test {
+                val presets = awaitItem()
 
-            assertEquals(
-                listOf("Gemma 4 E4B"),
-                presets.localAssets.map { it.metadata.displayName },
-            )
+                assertEquals(
+                    listOf("Gemma 4 E4B"),
+                    presets.localAssets.map { it.metadata.displayName },
+                )
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
     @Test
@@ -256,11 +244,9 @@ class GetChatCapablePresetsUseCaseTest {
 
     private fun localAsset(
         displayName: String,
-        isImageGenerationCapable: Boolean,
         configId: String,
         sha256: String = "sha-$displayName",
-        utilityType: UtilityType? =
-            if (isImageGenerationCapable) UtilityType.SD15_QNN_PACK else null,
+        utilityType: UtilityType? = null,
     ): LocalModelAsset =
         LocalModelAsset(
             metadata =

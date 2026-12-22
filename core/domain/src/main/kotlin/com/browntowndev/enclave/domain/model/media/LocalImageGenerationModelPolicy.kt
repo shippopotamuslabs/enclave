@@ -56,7 +56,8 @@ object LocalImageGenerationModelPolicy {
                 ),
         )
 
-    fun supports(asset: LocalModelAsset): Boolean = LocalImageGenerationModelRegistry.descriptorFor(asset) != null
+    fun supports(asset: LocalModelAsset): Boolean =
+        LocalImageGenerationModelRegistry.isRunnableImageGenerationAsset(asset)
 
     fun policyFor(id: LocalImageGenerationModelId): LocalImageGenerationPolicy =
         policies[id] ?: error("No local image generation policy for $id")
