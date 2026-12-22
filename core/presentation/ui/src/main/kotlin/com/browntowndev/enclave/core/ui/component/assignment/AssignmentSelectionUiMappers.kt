@@ -1,31 +1,33 @@
 package com.browntowndev.enclave.core.ui.component.assignment
 
-import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
-import com.browntowndev.enclave.domain.model.config.ApiModelAsset
-import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.ApiModelSavedPricing
-import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
-import com.browntowndev.enclave.domain.model.config.LocalModelAsset
-import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
-import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
-import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
-import com.browntowndev.enclave.domain.model.media.LocalStableDiffusionModelPolicy
 import com.browntowndev.enclave.application.port.media.LOCAL_ON_DEVICE_IMAGE_GENERATION_ENABLED
 import com.browntowndev.enclave.application.usecase.settings.ApiPresetDraft
 import com.browntowndev.enclave.application.usecase.settings.ApiPresetRoutingPolicy
 import com.browntowndev.enclave.application.usecase.settings.toApiModelConfiguration
-import javax.inject.Inject
 import com.browntowndev.enclave.core.ui.component.byok.ApiModelParameterSupportUi
 import com.browntowndev.enclave.core.ui.component.byok.ApiReasoningControlStyleUi
 import com.browntowndev.enclave.core.ui.component.byok.ApiReasoningPolicyUi
 import com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterModelEndpointUi
+import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.domain.model.config.ApiModelAsset
+import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
+import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.ApiModelSavedPricing
+import com.browntowndev.enclave.domain.model.config.LocalModelAsset
+import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint
+import com.browntowndev.enclave.domain.model.config.byokVaultCredentialId
+import com.browntowndev.enclave.domain.model.config.isByokVaulted
 import com.browntowndev.enclave.domain.model.inference.ApiModelParameterSupport
 import com.browntowndev.enclave.domain.model.inference.ApiReasoningControlStyle
 import com.browntowndev.enclave.domain.model.inference.ApiReasoningPolicy
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
+import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.StoredProviderBaseUrlMigration
+import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
+import com.browntowndev.enclave.domain.model.media.LocalStableDiffusionModelPolicy
+import javax.inject.Inject
 
 private object LocalModelAssetConstants {
     val dashGgufRegex = Regex("-GGUF$", RegexOption.IGNORE_CASE)
@@ -65,6 +67,8 @@ class ApiModelAssetUiMapper
                     ) ?: asset.credentials.provider.defaultBaseUrl(),
                 credentialAlias = asset.credentials.credentialAlias,
                 configurations = asset.configurations.map(::mapConfig),
+                byokVaultCredentialId =
+                    asset.credentials.byokVaultCredentialId.takeIf { asset.credentials.isByokVaulted },
             )
 
         fun mapReusable(asset: ApiModelAsset): ReusableApiCredentialUi =

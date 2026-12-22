@@ -1,7 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.data
 
+import com.browntowndev.enclave.application.port.inference.ByokVaultPort
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
+import com.browntowndev.enclave.core.infrastructure.data.byok.ByokVaultPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.provided.FirebaseProvidedEndpointsPort
 import com.browntowndev.enclave.core.infrastructure.data.provided.FirebaseProvidedInferenceTokenPort
 import dagger.Binds
@@ -28,4 +30,10 @@ abstract class ProvidedInferenceModule {
     abstract fun bindProvidedEndpointsPort(
         impl: FirebaseProvidedEndpointsPort,
     ): ProvidedEndpointsPort
+
+    @Binds
+    @Singleton
+    abstract fun bindByokVaultPort(
+        impl: ByokVaultPortImpl,
+    ): ByokVaultPort
 }

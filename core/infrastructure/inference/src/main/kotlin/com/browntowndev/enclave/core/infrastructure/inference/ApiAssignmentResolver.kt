@@ -7,6 +7,9 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.byokVaultCredentialId
+import com.browntowndev.enclave.domain.model.config.isByokVaulted
+import com.browntowndev.enclave.domain.model.config.supportsByokVaultProxyChat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -20,6 +23,17 @@ internal sealed interface ApiAssignmentResolution {
         val apiConfig: ApiModelConfiguration,
         val apiCreds: ApiCredentials,
         val apiKey: String,
+    ) : ApiAssignmentResolution
+
+    /**
+     * Vault-backed credential (ENC-1159): no device key exists; chat goes
+     * through the BYOK proxy with [vaultCredentialId] instead. Only for
+     * OpenAI-compatible providers today (see `supportsByokVaultProxyChat`).
+     */
+    data class Vaulted(
+        val apiConfig: ApiModelConfiguration,
+        val apiCreds: ApiCredentials,
+        val vaultCredentialId: String,
     ) : ApiAssignmentResolution
 
     data class Mismatch(
@@ -53,6 +67,26 @@ internal class ApiAssignmentResolver(
                 apiConfig = apiConfig,
                 apiCreds = apiCreds,
                 apiKey = apiKey,
+            )
+        }
+
+        // ENC-1159 routing decision: a vaulted credential (metadata-only
+        // row, no device key) routes through the BYOK proxy for
+        // OpenAI-compatible providers. Native-format providers
+        // (Anthropic/Google) fall through to the mismatch below until a
+        // native-format proxy client lands.
+        val vaultCredentialId = apiCreds?.byokVaultCredentialId
+        val vaultedProxyEligible =
+            apiConfig != null &&
+                apiCreds?.encryptedApiKey == null &&
+                apiCreds?.provider?.supportsByokVaultProxyChat == true &&
+                apiKey == null &&
+                vaultCredentialId != null
+        if (vaultedProxyEligible) {
+            return ApiAssignmentResolution.Vaulted(
+                apiConfig = apiConfig,
+                apiCreds = apiCreds,
+                vaultCredentialId = vaultCredentialId,
             )
         }
 

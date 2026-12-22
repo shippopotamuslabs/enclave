@@ -185,6 +185,7 @@ class InferenceFactoryImpl
                 apiAssignmentResolver = apiAssignmentResolver,
                 cache = activeCache,
                 apiServiceRegistry = apiServiceRegistry,
+                resolveOrCreateVaultedService = ::resolveOrCreateVaultedService,
                 createLocalService = ::createLocalService,
             )
 
@@ -425,4 +426,57 @@ class InferenceFactoryImpl
                     )
                 }
             }
+
+        /**
+         * Vaulted API service (ENC-1159): same assignment/cache/Rust-loop
+         * discipline as ApiServiceRegistry.resolveOrCreate, but the service talks
+         * to the BYOK proxy with the vault credential id instead of a
+         * device-held key. Identity hashes the empty key plus the vault
+         * alias (via headers/credentials id), so rotating the vault
+         * credential (new row) invalidates the cache entry.
+         */
+        private suspend fun resolveOrCreateVaultedService(
+            modelType: ModelType,
+            resolved: ApiAssignmentResolution.Vaulted,
+        ): LlmInferencePort {
+            val apiConfig = resolved.apiConfig
+            val apiCreds = resolved.apiCreds
+            val requestHeaders = apiServiceBuilder.buildRequestHeaders(apiCreds.provider, apiConfig.customHeaders)
+            val resolvedBaseUrl = apiCreds.baseUrl?.takeIf { it.isNotBlank() } ?: apiCreds.provider.defaultBaseUrl()
+            val requestedIdentity =
+                apiServiceBuilder.createApiIdentity(
+                    modelType = modelType,
+                    apiConfig = apiConfig,
+                    apiCredentials = apiCreds,
+                    apiKey = "",
+                    requestHeaders = requestHeaders,
+                    resolvedBaseUrl = resolvedBaseUrl,
+                )
+
+            return activeCache.withLock {
+                if (activeCache.identityFor(modelType) == requestedIdentity) {
+                    return@withLock requireNotNull(activeCache.serviceFor(modelType)) {
+                        "Active service for $modelType was checked present above"
+                    }
+                }
+
+                activeCache.removeServiceFor(modelType)
+
+                val newService =
+                    ByokProxyInferenceServiceImpl(
+                        vaultCredentialId = resolved.vaultCredentialId,
+                        provider = apiCreds.provider,
+                        modelId = apiConfig.modelId,
+                        modelType = modelType,
+                        tokenPort = providedTokenPort,
+                        endpointPort = providedEndpointPort,
+                        loggingPort = loggingPort,
+                        okHttpClient = providedHttpClient,
+                    )
+
+                val finalService = rustLoopWrapperFactory.wrapWithRustLoop(newService, apiCreds.provider.name, modelType)
+                activeCache.store(modelType, requestedIdentity, finalService)
+                return@withLock finalService
+            }
+        }
     }
