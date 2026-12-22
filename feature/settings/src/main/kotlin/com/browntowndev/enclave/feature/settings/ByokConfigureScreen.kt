@@ -49,7 +49,7 @@ internal fun LiveVoiceConfigureRoute(
 @Composable
 internal fun TtsConfigureRoute(
     onNavigateBack: () -> Unit,
-    viewModel: SettingsViewModel = hiltViewModel(),
+    viewModel: TtsConfigureViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = rememberSettingsSnackbarHostState(viewModel)
