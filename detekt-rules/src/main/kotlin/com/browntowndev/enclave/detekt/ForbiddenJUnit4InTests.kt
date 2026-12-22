@@ -53,6 +53,10 @@ import org.jetbrains.kotlin.psi.KtImportDirective
  * Six `:core:presentation:ui` Compose tests migrated to the shared
  * `ComposeRuleExtension` bridge in a later ENC-903 slice; no ui
  * Compose-rule files remain allowlisted.
+ * Four `:feature:chat` component tests migrated to JUnit 5
+ * (`RobolectricExtension`, with the bridged Compose extension where
+ * applicable) in a later ENC-903 slice; no chat Compose-rule files
+ * remain allowlisted.
  *
  * Bridge carve-out (deliberate, not an oversight):
  * already-JUnit 5 bridged tests are NOT allowlisted: they use the shared
@@ -159,10 +163,6 @@ class ForbiddenJUnit4InTests(config: Config) : Rule(config) {
         // to JUnit 5; never add entries.
         private val ALLOWLISTED_FILE_SUFFIXES: Set<String> =
             setOf(
-                "/feature/chat/src/test/kotlin/com/browntowndev/enclave/feature/chat/components/StreamingResponseHapticEffectLifecycleTest.kt",
-                "/feature/chat/src/test/kotlin/com/browntowndev/enclave/feature/chat/components/StreamingResponseHapticEffectTest.kt",
-                "/feature/chat/src/test/kotlin/com/browntowndev/enclave/feature/chat/components/assistantresponse/AssistantResponseActionRowTelemetryTest.kt",
-                "/feature/chat/src/test/kotlin/com/browntowndev/enclave/feature/chat/components/messagebubble/PlainTextClipDataTest.kt",
                 "/feature/settings/src/test/kotlin/com/browntowndev/enclave/feature/settings/UnlockVaultScreenTest.kt",
             )
     }

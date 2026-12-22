@@ -3,37 +3,40 @@ package com.browntowndev.enclave.feature.chat.components
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.feature.chat.ResponseHapticPhase
-import org.junit.Assert.assertEquals
-import org.junit.Rule
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class StreamingResponseHapticEffectLifecycleTest {
-    @get:Rule
     val androidComposeRule = createAndroidComposeRule<ComponentActivity>()
+
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension(androidComposeRule)
 
     @Test
     fun appBackgrounded_stopsActiveThinkingPulse() {
         val controller = FakeStreamingResponseHapticController()
 
-        androidComposeRule.setContent {
+        composeExtension.setContent {
             StreamingResponseHapticEffect(
                 hapticsEnabled = true,
                 phase = ResponseHapticPhase.ThinkingPulse,
                 controller = controller,
             )
         }
-        androidComposeRule.waitForIdle()
+        composeExtension.waitForIdle()
 
         assertEquals(1, controller.startThinkingPulseCount)
 
         androidComposeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
-        androidComposeRule.waitForIdle()
+        composeExtension.waitForIdle()
 
         assertEquals(1, controller.stopCount)
         assertEquals("none", controller.activePattern)
@@ -43,19 +46,19 @@ class StreamingResponseHapticEffectLifecycleTest {
     fun appForegrounded_afterBackground_resumesThinkingPulseWhenStillThinking() {
         val controller = FakeStreamingResponseHapticController()
 
-        androidComposeRule.setContent {
+        composeExtension.setContent {
             StreamingResponseHapticEffect(
                 hapticsEnabled = true,
                 phase = ResponseHapticPhase.ThinkingPulse,
                 controller = controller,
             )
         }
-        androidComposeRule.waitForIdle()
+        composeExtension.waitForIdle()
         androidComposeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
-        androidComposeRule.waitForIdle()
+        composeExtension.waitForIdle()
 
         androidComposeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
-        androidComposeRule.waitForIdle()
+        composeExtension.waitForIdle()
 
         assertEquals(2, controller.startThinkingPulseCount)
         assertEquals("thinking-pulse", controller.activePattern)
