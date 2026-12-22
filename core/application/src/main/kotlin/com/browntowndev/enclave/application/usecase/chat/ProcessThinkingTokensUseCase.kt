@@ -11,6 +11,8 @@ import kotlin.math.max
  * 2) Standard "all thinking first, then answer" flows
  * 3) Tokens split across chunk boundaries
  *
+ * Redundant opposite-family tokens are dropped without state change.
+ *
  * Example:
  * "Hello <thi" + "nk>reasoning</th" + "ink> world"
  *
@@ -51,99 +53,26 @@ open class ProcessThinkingTokensUseCase
             val emitted = mutableListOf<EmittedSegment>()
 
             while (buffer.isNotEmpty()) {
-                // Find the earliest start token occurrence (regardless of current thinking state)
-                var startIdx = -1
-                var matchedStartToken = ""
-                for (token in START_TOKENS) {
-                    val idx = buffer.indexOf(token)
-                    if (idx >= 0 && (startIdx == -1 || idx < startIdx)) {
-                        startIdx = idx
-                        matchedStartToken = token
+                // Earliest token wins. Assigning state from the matched token makes
+                // opposite-family tokens no-ops (dropped without state change).
+                val match = earliestToken(buffer, ALL_TOKENS)
+                if (match != null) {
+                    if (match.first > 0) {
+                        val kind = if (thinking) SegmentKind.THINKING else SegmentKind.VISIBLE
+                        emitted += EmittedSegment(kind = kind, text = buffer.substring(0, match.first))
                     }
-                }
-
-                // Find the earliest end token occurrence
-                var endIdx = -1
-                var matchedEndToken = ""
-                for (token in END_TOKENS) {
-                    val idx = buffer.indexOf(token)
-                    if (idx >= 0 && (endIdx == -1 || idx < endIdx)) {
-                        endIdx = idx
-                        matchedEndToken = token
-                    }
-                }
-
-                when {
-                    // Both tokens present - process the first one found
-                    startIdx >= 0 && endIdx >= 0 -> {
-                        if (startIdx < endIdx) {
-                            // Start token comes first
-                            if (startIdx > 0) {
-                                emitted +=
-                                    EmittedSegment(
-                                        kind = if (thinking) SegmentKind.THINKING else SegmentKind.VISIBLE,
-                                        text = buffer.substring(0, startIdx),
-                                    )
-                            }
-                            thinking = true
-                            buffer = buffer.substring(startIdx + matchedStartToken.length)
-                        } else {
-                            // End token comes first
-                            if (endIdx > 0) {
-                                val textToEmit = buffer.substring(0, endIdx)
-                                // No trimming - preserve LLM output exactly as-is
-                                emitted +=
-                                    EmittedSegment(
-                                        kind = if (thinking) SegmentKind.THINKING else SegmentKind.VISIBLE,
-                                        text = textToEmit,
-                                    )
-                            }
-                            thinking = false
-                            buffer = buffer.substring(endIdx + matchedEndToken.length)
-                        }
-                    }
-                    // Only start token
-                    startIdx >= 0 -> {
-                        if (startIdx > 0) {
-                            emitted +=
-                                EmittedSegment(
-                                    kind = if (thinking) SegmentKind.THINKING else SegmentKind.VISIBLE,
-                                    text = buffer.substring(0, startIdx),
-                                )
-                        }
-                        thinking = true
-                        buffer = buffer.substring(startIdx + matchedStartToken.length)
-                    }
-                    // Only end token
-                    endIdx >= 0 -> {
-                        if (endIdx > 0) {
-                            val textToEmit = buffer.substring(0, endIdx)
-                            // No trimming - preserve LLM output exactly as-is
-                            emitted +=
-                                EmittedSegment(
-                                    kind = if (thinking) SegmentKind.THINKING else SegmentKind.VISIBLE,
-                                    text = textToEmit,
-                                )
-                        }
-                        thinking = false
-                        buffer = buffer.substring(endIdx + matchedEndToken.length)
-                    }
-                    // No complete tokens - check for partial tokens
-                    else -> {
-                        val suffixToKeep = longestPossibleTokenPrefixSuffix(buffer)
-
-                        val safeEmitLength = buffer.length - suffixToKeep.length
-                        if (safeEmitLength > 0) {
-                            emitted +=
-                                EmittedSegment(
-                                    kind = if (thinking) SegmentKind.THINKING else SegmentKind.VISIBLE,
-                                    text = buffer.substring(0, safeEmitLength),
-                                )
-                            buffer = buffer.substring(safeEmitLength)
-                        } else {
-                            // Entire buffer could still become a token prefix, so hold it.
-                            break
-                        }
+                    thinking = match.second in START_TOKENS
+                    buffer = buffer.substring(match.first + match.second.length)
+                } else {
+                    val kind = if (thinking) SegmentKind.THINKING else SegmentKind.VISIBLE
+                    val suffixToKeep = longestPossibleTokenPrefixSuffix(buffer)
+                    val safeEmitLength = buffer.length - suffixToKeep.length
+                    if (safeEmitLength > 0) {
+                        emitted += EmittedSegment(kind = kind, text = buffer.substring(0, safeEmitLength))
+                        buffer = buffer.substring(safeEmitLength)
+                    } else {
+                        // Entire buffer could still become a token prefix, so hold it.
+                        break
                     }
                 }
             }
@@ -171,6 +100,19 @@ open class ProcessThinkingTokensUseCase
                 accumulatedThinkingText = newAccumulatedThinking,
                 accumulatedVisibleText = newAccumulatedVisible,
             )
+        }
+
+        private fun earliestToken(text: String, tokens: List<String>): Pair<Int, String>? {
+            var bestIndex = -1
+            var bestToken = ""
+            for (token in tokens) {
+                val index = text.indexOf(token)
+                if (index >= 0 && (bestIndex == -1 || index < bestIndex)) {
+                    bestIndex = index
+                    bestToken = token
+                }
+            }
+            return if (bestIndex >= 0) bestIndex to bestToken else null
         }
 
         /**
