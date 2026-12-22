@@ -17,7 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.ShimmerText
@@ -103,6 +103,6 @@ fun ChatStatusChevron(
         modifier =
             modifier
                 .size(24.dp)
-                .rotate(rotation),
+                .graphicsLayer { rotationZ = rotation },
     )
 }
