@@ -177,7 +177,7 @@ class SetDefaultModelUseCaseImpl
             return enabledModelsGuard.withLock {
                 val allowlistRejection =
                     providedAllowlistRejection(
-                        enabledModelsState = state(),
+                        enabledModelsState = getState(),
                         providedModelId = target.catalogId,
                     )
                 if (allowlistRejection != SetDefaultModelOutcome.Success) {

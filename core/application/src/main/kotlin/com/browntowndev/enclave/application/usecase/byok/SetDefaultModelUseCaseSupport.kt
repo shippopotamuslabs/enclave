@@ -40,7 +40,7 @@ internal fun providedAllowlistRejection(
     enabledModelsState: EnabledModelsState,
     providedModelId: String,
 ): SetDefaultModelOutcome =
-    if (enabledModelsState.isSeeded && !enabledModelsState.isEnabled(providedModelId)) {
+    if (!enabledModelsState.admitsAssignment(providedModelId)) {
         SetDefaultModelOutcome.InvalidAssignment(
             "Model '$providedModelId' is not enabled.",
         )

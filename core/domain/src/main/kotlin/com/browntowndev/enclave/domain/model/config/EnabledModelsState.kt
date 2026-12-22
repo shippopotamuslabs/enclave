@@ -70,27 +70,29 @@ data class EnabledModelsState(
         return EnabledModelsState(enabledModelIds = updated, isSeeded = true)
     }
 
-    /** Reports the [SeedEnabledModelsOutcome] [seededWith] would produce for [starterModelIds]. */
-    fun seedOutcome(starterModelIds: Set<String>): SeedEnabledModelsOutcome =
-        when {
-            isSeeded -> SeedEnabledModelsOutcome.AlreadySeeded
-            EnabledModelsPolicy.normalizeIds(starterModelIds).isEmpty() -> SeedEnabledModelsOutcome.EmptyStarterIds
-            else -> SeedEnabledModelsOutcome.Seeded
+    /**
+     * Applies one-time seeding with [starterModelIds] in a single transition.
+     *
+     * Returns the updated state paired with [SeedEnabledModelsOutcome.Seeded] on a
+     * successful seed. When already seeded or when [starterModelIds] normalizes to
+     * empty, returns `this` paired with the matching outcome, ensuring an empty
+     * seed input never locks out real starter seeding.
+     */
+    fun seededWith(starterModelIds: Set<String>): Pair<EnabledModelsState, SeedEnabledModelsOutcome> {
+        val sanitized = EnabledModelsPolicy.normalizeIds(starterModelIds)
+        return when {
+            isSeeded -> this to SeedEnabledModelsOutcome.AlreadySeeded
+            sanitized.isEmpty() -> this to SeedEnabledModelsOutcome.EmptyStarterIds
+            else -> EnabledModelsState(enabledModelIds = sanitized, isSeeded = true) to SeedEnabledModelsOutcome.Seeded
         }
+    }
 
     /**
-     * Applies one-time seeding with [starterModelIds].
+     * Returns true when [modelId] may be assigned to a `PROVIDED` slot.
      *
-     * Returns `this to false` when already seeded or when [starterModelIds] normalizes
-     * to empty, ensuring an empty seed input never locks out real starter seeding.
+     * An unseeded state admits every id; a seeded state admits only enabled ids.
      */
-    fun seededWith(starterModelIds: Set<String>): Pair<EnabledModelsState, Boolean> {
-        val sanitized = EnabledModelsPolicy.normalizeIds(starterModelIds)
-        if (isSeeded || sanitized.isEmpty()) {
-            return this to false
-        }
-        return EnabledModelsState(enabledModelIds = sanitized, isSeeded = true) to true
-    }
+    fun admitsAssignment(modelId: String): Boolean = !isSeeded || isEnabled(modelId)
 
     companion object {
         /** Builds a validated state from raw persisted strings at the storage boundary. */

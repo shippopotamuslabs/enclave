@@ -146,20 +146,24 @@ class EnabledModelsStateTest {
     }
 
     @Test
-    fun `seedOutcome reports seeded already seeded and empty starter ids`() {
-        assertEquals(
-            SeedEnabledModelsOutcome.Seeded,
-            EnabledModelsState().seedOutcome(setOf("openai/gpt-5")),
-        )
-        assertEquals(
-            SeedEnabledModelsOutcome.AlreadySeeded,
-            EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true)
-                .seedOutcome(setOf("anthropic/claude-sonnet-4.5")),
-        )
-        assertEquals(
-            SeedEnabledModelsOutcome.EmptyStarterIds,
-            EnabledModelsState().seedOutcome(setOf("", "   ")),
-        )
+    fun `admitsAssignment admits seeded enabled model`() {
+        val state = EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true)
+
+        assertTrue(state.admitsAssignment("openai/gpt-5"))
+    }
+
+    @Test
+    fun `admitsAssignment rejects seeded disabled model`() {
+        val state = EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true)
+
+        assertFalse(state.admitsAssignment("anthropic/claude-sonnet-4.5"))
+    }
+
+    @Test
+    fun `admitsAssignment admits any model while unseeded`() {
+        val state = EnabledModelsState(enabledModelIds = emptySet(), isSeeded = false)
+
+        assertTrue(state.admitsAssignment("anthropic/claude-sonnet-4.5"))
     }
 
     @Test
@@ -178,10 +182,10 @@ class EnabledModelsStateTest {
 
     @Test
     fun `seededWith seeds normalized ids once when unseeded`() {
-        val (updated, didSeed) =
+        val (updated, outcome) =
             EnabledModelsState().seededWith(setOf(" openai/gpt-5 ", "google/gemini-3-flash-preview", " "))
 
-        assertTrue(didSeed)
+        assertEquals(SeedEnabledModelsOutcome.Seeded, outcome)
         assertEquals(
             EnabledModelsState(
                 enabledModelIds = setOf("openai/gpt-5", "google/gemini-3-flash-preview"),
@@ -195,9 +199,9 @@ class EnabledModelsStateTest {
     fun `seededWith returns unchanged state when already seeded`() {
         val existing = EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true)
 
-        val (updated, didSeed) = existing.seededWith(setOf("anthropic/claude-sonnet-4.5"))
+        val (updated, outcome) = existing.seededWith(setOf("anthropic/claude-sonnet-4.5"))
 
-        assertFalse(didSeed)
+        assertEquals(SeedEnabledModelsOutcome.AlreadySeeded, outcome)
         assertEquals(existing, updated)
     }
 
@@ -205,9 +209,9 @@ class EnabledModelsStateTest {
     fun `seededWith returns unchanged unseeded state when input normalizes to empty`() {
         val existing = EnabledModelsState()
 
-        val (updated, didSeed) = existing.seededWith(setOf("", "   "))
+        val (updated, outcome) = existing.seededWith(setOf("", "   "))
 
-        assertFalse(didSeed)
+        assertEquals(SeedEnabledModelsOutcome.EmptyStarterIds, outcome)
         assertEquals(existing, updated)
     }
 

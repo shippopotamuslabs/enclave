@@ -49,7 +49,7 @@ class SetModelEnabledUseCase
                 return SetEnabledModelOutcome.InvalidModelId
             }
             return enabledModelsGuard.withLock {
-                val currentState = state()
+                val currentState = getState()
                 val needsBaseline = !currentState.isSeeded
                 val assignments =
                     if (enabled && currentState.isSeeded) {

@@ -53,13 +53,13 @@ class FakeEnabledModelsPort(
 
     override suspend fun seedIfUnseeded(starterModelIds: Set<String>): SeedEnabledModelsOutcome {
         failure?.let { throw it }
-        var outcome: SeedEnabledModelsOutcome = SeedEnabledModelsOutcome.Seeded
-        state.update { current ->
-            outcome = current.seedOutcome(starterModelIds)
-            val (updated, _) = current.seededWith(starterModelIds)
-            updated
+        while (true) {
+            val current = state.value
+            val (updated, outcome) = current.seededWith(starterModelIds)
+            if (state.compareAndSet(current, updated)) {
+                return outcome
+            }
         }
-        return outcome
     }
 
     override suspend fun clear() {
