@@ -114,6 +114,30 @@ internal fun StudioGalleryList(
                 generationPlaceholderCount = generationPlaceholderCount,
             )
         }
+    val visibleGalleryRowsByGroup =
+        remember(
+            groupedGallery,
+            isGenerating,
+            activeGenerationPrompt,
+            generationPlaceholderCount,
+        ) {
+            groupedGallery.map { group ->
+                val isActiveGenerationGroup =
+                    isStudioActiveGenerationGroup(
+                        groupPrompt = group.prompt,
+                        isGenerating = isGenerating,
+                        activeGenerationPrompt = activeGenerationPrompt,
+                    )
+                buildStudioGalleryRows(
+                    group = group,
+                    placeholderCount = if (isActiveGenerationGroup) generationPlaceholderCount else 0,
+                ).filter { it.mediaItems.isNotEmpty() }
+            }
+        }
+    val generationPlaceholderRows =
+        remember(generationPlaceholderCount) {
+            (0 until generationPlaceholderCount).chunked(GRID_COLUMNS)
+        }
     var stickyHeaderHeightPx by remember { mutableIntStateOf(0) }
     var expandedPromptHeaderKeys by rememberSaveable { mutableStateOf(emptyList<String>()) }
     LaunchedEffect(promptHeaders) {
@@ -187,7 +211,7 @@ internal fun StudioGalleryList(
             }
 
             items(
-                items = galleryRows.filter { it.mediaItems.isNotEmpty() },
+                items = visibleGalleryRowsByGroup[index],
                 key = { row -> studioGalleryRowKey(row.mediaItems) },
                 contentType = { GALLERY_ROW_CONTENT_TYPE },
             ) { row ->
@@ -250,7 +274,7 @@ internal fun StudioGalleryList(
                 )
             }
             items(
-                items = (0 until generationPlaceholderCount).chunked(GRID_COLUMNS),
+                items = generationPlaceholderRows,
                 key = { row -> "$PLACEHOLDER_ROW_KEY_PREFIX${row.first()}" },
                 contentType = { GALLERY_PLACEHOLDER_ROW_CONTENT_TYPE },
             ) { row ->
