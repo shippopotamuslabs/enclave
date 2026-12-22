@@ -29,15 +29,21 @@ class GalleryViewModelTest {
 
             fun galleryViewModel() =
                 GalleryViewModel(
-                    observeStudioAlbums = com.browntowndev.enclave.application.usecase.studio.ObserveStudioAlbumsUseCase(repository),
-                    observeStudioMedia = com.browntowndev.enclave.application.usecase.studio.ObserveStudioMediaUseCase(repository),
-                    shareStudioMedia = com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase(shareMediaPort),
-                    observeDefaultModelAssignments = com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
-                    createStudioAlbum = com.browntowndev.enclave.application.usecase.studio.CreateStudioAlbumUseCase(repository),
-                    renameStudioAlbum = com.browntowndev.enclave.application.usecase.studio.RenameStudioAlbumUseCase(repository),
-                    deleteStudioMedia = com.browntowndev.enclave.application.usecase.studio.DeleteStudioMediaUseCase(repository),
-                    deleteStudioAlbum = com.browntowndev.enclave.application.usecase.studio.DeleteStudioAlbumUseCase(repository),
-                    moveStudioMediaToAlbum = com.browntowndev.enclave.application.usecase.studio.MoveStudioMediaToAlbumUseCase(repository),
+                    albumDeps =
+                        GalleryAlbumDeps(
+                            observeStudioAlbums = com.browntowndev.enclave.application.usecase.studio.ObserveStudioAlbumsUseCase(repository),
+                            observeStudioMedia = com.browntowndev.enclave.application.usecase.studio.ObserveStudioMediaUseCase(repository),
+                            shareStudioMedia = com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase(shareMediaPort),
+                            observeDefaultModelAssignments = com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
+                            createStudioAlbum = com.browntowndev.enclave.application.usecase.studio.CreateStudioAlbumUseCase(repository),
+                        ),
+                    mediaDeps =
+                        GalleryMediaDeps(
+                            renameStudioAlbum = com.browntowndev.enclave.application.usecase.studio.RenameStudioAlbumUseCase(repository),
+                            deleteStudioMedia = com.browntowndev.enclave.application.usecase.studio.DeleteStudioMediaUseCase(repository),
+                            deleteStudioAlbum = com.browntowndev.enclave.application.usecase.studio.DeleteStudioAlbumUseCase(repository),
+                            moveStudioMediaToAlbum = com.browntowndev.enclave.application.usecase.studio.MoveStudioMediaToAlbumUseCase(repository),
+                        ),
                     errorHandler = errorHandler,
                 )
     private val repository = FakeStudioPort()

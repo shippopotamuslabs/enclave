@@ -39,8 +39,6 @@ internal const val GITHUB_PR_DETAIL_LOAD_OPERATION = "chat.githubpr.detail.load"
 internal const val GITHUB_PR_MERGE_OPERATION = "chat.githubpr.merge"
 
 /** Loads the chat session's pull request and runs merge when GitHub reports it ready (ENC-1069). */
-// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
-@Suppress("TooManyFunctions")
 @HiltViewModel
 class GitHubPrViewerViewModel
     @Inject
@@ -78,7 +76,7 @@ class GitHubPrViewerViewModel
                     if (wasLive && !liveNow) {
                         loadJob?.cancel()
                         loadJob = null
-                        publish(GitHubPrViewerSession.Loading())
+                        publishSession(session, screenState, GitHubPrViewerSession.Loading())
                     }
                     wasLive = liveNow
                 }
@@ -92,7 +90,7 @@ class GitHubPrViewerViewModel
             val normalized = chatId?.trim().orEmpty()
             if (normalized.isEmpty()) {
                 loadJob?.cancel()
-                publish(GitHubPrViewerSession.Failed(GitHubPrViewerFailureUi.MissingChat))
+                publishSession(session, screenState, GitHubPrViewerSession.Failed(GitHubPrViewerFailureUi.MissingChat))
                 return
             }
             val current = session.value
@@ -100,7 +98,7 @@ class GitHubPrViewerViewModel
                 return
             }
             loadJob?.cancel()
-            publish(GitHubPrViewerSession.Loading(normalized))
+            publishSession(session, screenState, GitHubPrViewerSession.Loading(normalized))
             loadJob = viewModelScope.launch { loadSession(normalized) }
         }
 
@@ -112,7 +110,7 @@ class GitHubPrViewerViewModel
                 } else {
                     loaded.expandedPaths + path
                 }
-            publish(loaded.copy(expandedPaths = expandedPaths))
+            publishSession(session, screenState, loaded.copy(expandedPaths = expandedPaths))
         }
 
         fun onMerge() {
@@ -121,7 +119,7 @@ class GitHubPrViewerViewModel
             if (loaded.merging || !loaded.detail.pullRequest.canMerge()) {
                 return
             }
-            publish(loaded.copy(merging = true))
+            publishSession(session, screenState, loaded.copy(merging = true))
             loadJob =
                 viewModelScope.launch {
                     try {
@@ -165,7 +163,7 @@ class GitHubPrViewerViewModel
             val selected = requests.preferredPullRequest()
             if (selected == null) {
                 if (session.value.chatId != chatId) return
-                publish(GitHubPrViewerSession.Empty(chatId))
+                publishSession(session, screenState, GitHubPrViewerSession.Empty(chatId))
             } else {
                 loadDetail(
                     chatId = chatId,
@@ -218,7 +216,7 @@ class GitHubPrViewerViewModel
                             } else {
                                 expandedPaths
                             }
-                        publish(
+                        publishSession(session, screenState, 
                             GitHubPrViewerSession.Loaded(
                                 chatId = chatId,
                                 detail = detail.value,
@@ -270,7 +268,7 @@ class GitHubPrViewerViewModel
                 } else {
                     result.toFailure()
                 }
-            publish(GitHubPrViewerSession.Failed(reason, chatId))
+            publishSession(session, screenState, GitHubPrViewerSession.Failed(reason, chatId))
         }
 
         private fun reportUnexpected(
@@ -292,13 +290,9 @@ class GitHubPrViewerViewModel
             reason: GitHubPrViewerFailureUi,
         ) {
             if (session.value.chatId != chatId) return
-            publish(GitHubPrViewerSession.Failed(reason, chatId))
+            publishSession(session, screenState, GitHubPrViewerSession.Failed(reason, chatId))
         }
 
-        private fun publish(next: GitHubPrViewerSession) {
-            session.value = next
-            screenState.value = next.toScreenState()
-        }
     }
 
 /** Presentation state for the pull-request viewer route, including CAC access. */
@@ -307,15 +301,6 @@ data class GitHubPrViewerUiState(
     val signedOut: Boolean = false,
     val screen: GitHubPrViewerScreenState = GitHubPrViewerScreenState.Loading,
 )
-
-private fun GitHubPrViewerSession.toScreenState(): GitHubPrViewerScreenState =
-    when (this) {
-        is GitHubPrViewerSession.Loading -> GitHubPrViewerScreenState.Loading
-        is GitHubPrViewerSession.Empty -> GitHubPrViewerScreenState.Empty
-        is GitHubPrViewerSession.Loaded ->
-            GitHubPrViewerScreenState.Ready(detail.toViewerUi(expandedPaths))
-        is GitHubPrViewerSession.Failed -> GitHubPrViewerScreenState.Failed(reason)
-    }
 
 private fun List<GitHubPullRequest>.preferredPullRequest(): GitHubPullRequest? =
     firstOrNull { it.state == GitHubPullRequestState.OPEN } ?: firstOrNull()
@@ -333,7 +318,7 @@ private fun GitHubPrResult<*>.toFailure(): GitHubPrViewerFailureUi =
         -> error("toFailure maps only non-success pull-request results")
     }
 
-private sealed interface GitHubPrViewerSession {
+internal sealed interface GitHubPrViewerSession {
     val chatId: String?
 
     data class Loading(

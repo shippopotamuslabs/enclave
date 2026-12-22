@@ -28,23 +28,32 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-// ENC-943: GalleryViewModel: Hilt-injected album/media use cases; constructor graph is the feature's dependency surface.
-@Suppress("LongParameterList")
 @HiltViewModel
 class GalleryViewModel
     @Inject
     constructor(
-        private val observeStudioAlbums: ObserveStudioAlbumsUseCase,
-        private val observeStudioMedia: ObserveStudioMediaUseCase,
-        private val shareStudioMedia: ShareStudioMediaUseCase,
-        private val observeDefaultModelAssignments: ObserveDefaultModelAssignmentsUseCase,
-        private val createStudioAlbum: CreateStudioAlbumUseCase,
-        private val renameStudioAlbum: RenameStudioAlbumUseCase,
-        private val deleteStudioMedia: DeleteStudioMediaUseCase,
-        private val deleteStudioAlbum: DeleteStudioAlbumUseCase,
-        private val moveStudioMediaToAlbum: MoveStudioMediaToAlbumUseCase,
+        private val albumDeps: GalleryAlbumDeps,
+        private val mediaDeps: GalleryMediaDeps,
         private val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
+        private val observeStudioAlbums: ObserveStudioAlbumsUseCase
+            get() = albumDeps.observeStudioAlbums
+        private val observeStudioMedia: ObserveStudioMediaUseCase
+            get() = albumDeps.observeStudioMedia
+        private val shareStudioMedia: ShareStudioMediaUseCase
+            get() = albumDeps.shareStudioMedia
+        private val observeDefaultModelAssignments: ObserveDefaultModelAssignmentsUseCase
+            get() = albumDeps.observeDefaultModelAssignments
+        private val createStudioAlbum: CreateStudioAlbumUseCase
+            get() = albumDeps.createStudioAlbum
+        private val renameStudioAlbum: RenameStudioAlbumUseCase
+            get() = mediaDeps.renameStudioAlbum
+        private val deleteStudioMedia: DeleteStudioMediaUseCase
+            get() = mediaDeps.deleteStudioMedia
+        private val deleteStudioAlbum: DeleteStudioAlbumUseCase
+            get() = mediaDeps.deleteStudioAlbum
+        private val moveStudioMediaToAlbum: MoveStudioMediaToAlbumUseCase
+            get() = mediaDeps.moveStudioMediaToAlbum
         private val userAlbums = observeStudioAlbums()
         private val itemAspectRatios = MutableStateFlow<Map<String, Float>>(emptyMap())
 

@@ -31,24 +31,31 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-// ENC-943: ProfileBuilderViewModel: Hilt-injected profile use cases plus application scope for onCleared cleanup.
-@Suppress("LongParameterList")
 @HiltViewModel
 class ProfileBuilderViewModel
     @Inject
     constructor(
-        private val observeApiModelConfigurations: ObserveApiModelConfigurationsUseCase,
-        private val clearProfileCorpus: ClearProfileCorpusUseCase,
-        private val prepareProfileCorpus: PrepareProfileCorpusUseCase,
-        private val startProfileAnalysis: StartProfileAnalysisUseCase,
-        private val observeProfileAnalysisProgress: ObserveProfileAnalysisProgressUseCase,
-        private val getLatestProfileSynthesis: GetLatestProfileSynthesisUseCase,
-        private val savePsychProfile: SavePsychProfileUseCase,
+        private val corpusDeps: ProfileCorpusDeps,
+        private val analysisDeps: ProfileAnalysisDeps,
         private val errorHandler: ViewModelErrorHandler,
         // ENC-780: onCleared cleanup outlives viewModelScope, so it runs on the
         // application scope instead of a raw CoroutineScope.
         @ApplicationScope private val applicationScope: CoroutineScope,
     ) : ViewModel() {
+        private val observeApiModelConfigurations: ObserveApiModelConfigurationsUseCase
+            get() = corpusDeps.observeApiModelConfigurations
+        private val clearProfileCorpus: ClearProfileCorpusUseCase
+            get() = corpusDeps.clearProfileCorpus
+        private val prepareProfileCorpus: PrepareProfileCorpusUseCase
+            get() = corpusDeps.prepareProfileCorpus
+        private val startProfileAnalysis: StartProfileAnalysisUseCase
+            get() = corpusDeps.startProfileAnalysis
+        private val observeProfileAnalysisProgress: ObserveProfileAnalysisProgressUseCase
+            get() = analysisDeps.observeProfileAnalysisProgress
+        private val getLatestProfileSynthesis: GetLatestProfileSynthesisUseCase
+            get() = analysisDeps.getLatestProfileSynthesis
+        private val savePsychProfile: SavePsychProfileUseCase
+            get() = analysisDeps.savePsychProfile
         private val initialState = ProfileBuilderInternalState()
         private val _uiState = MutableStateFlow(initialState)
 

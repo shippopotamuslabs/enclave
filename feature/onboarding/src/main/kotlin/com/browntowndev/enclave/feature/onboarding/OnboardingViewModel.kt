@@ -49,27 +49,43 @@ import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
 import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 
-// ENC-943: OnboardingViewModel: step-event facade over media/completion coordinators for the onboarding flow.
-@Suppress("LongParameterList", "TooManyFunctions", "LargeClass")
 @HiltViewModel
 class OnboardingViewModel
     @Inject
     constructor(
-        private val confirmAge: ConfirmAgeUseCase,
-        private val setAutomaticErrorTracking: SetAutomaticErrorTrackingUseCase,
-        private val completeOnboarding: CompleteOnboardingUseCase,
-        private val bulkAssignApiProviderUseCase: BulkAssignApiProviderUseCase,
-        private val discoverApiModelsUseCase: DiscoverApiModelsUseCase,
-        private val saveTtsProviderUseCase: SaveTtsProviderUseCase,
-        saveMediaProviderUseCase: SaveMediaProviderUseCase,
-        private val setDefaultModelUseCase: SetDefaultModelUseCase,
-        private val resolveOnboardingFlowModeUseCase: ResolveOnboardingFlowModeUseCase,
-        private val skipOnboardingOptionalSetup: SkipOnboardingOptionalSetupUseCase,
-        private val testApiProviderConnectionUseCase: TestApiProviderConnectionUseCase,
-        private val applyApiModelMetadataDefaultsUseCase: ApplyApiModelMetadataDefaultsUseCase,
-        fetchApiProviderModelDetailUseCase: FetchApiProviderModelDetailUseCase,
-        private val errorHandler: ViewModelErrorHandler,
+        private val completionDeps: OnboardingCompletionDeps,
+        private val discoveryDeps: OnboardingDiscoveryDeps,
+        private val connectionDeps: OnboardingConnectionDeps,
+        internal val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
+        private val confirmAge: ConfirmAgeUseCase
+            get() = completionDeps.confirmAge
+        private val setAutomaticErrorTracking: SetAutomaticErrorTrackingUseCase
+            get() = completionDeps.setAutomaticErrorTracking
+        private val completeOnboarding: CompleteOnboardingUseCase
+            get() = completionDeps.completeOnboarding
+        private val bulkAssignApiProviderUseCase: BulkAssignApiProviderUseCase
+            get() = completionDeps.bulkAssignApiProviderUseCase
+        private val saveTtsProviderUseCase: SaveTtsProviderUseCase
+            get() = completionDeps.saveTtsProviderUseCase
+        internal val discoverApiModelsUseCase: DiscoverApiModelsUseCase
+            get() = discoveryDeps.discoverApiModelsUseCase
+        private val saveMediaProviderUseCase: SaveMediaProviderUseCase
+            get() = discoveryDeps.saveMediaProviderUseCase
+        private val setDefaultModelUseCase: SetDefaultModelUseCase
+            get() = discoveryDeps.setDefaultModelUseCase
+        private val resolveOnboardingFlowModeUseCase: ResolveOnboardingFlowModeUseCase
+            get() = discoveryDeps.resolveOnboardingFlowModeUseCase
+        private val skipOnboardingOptionalSetup: SkipOnboardingOptionalSetupUseCase
+            get() = discoveryDeps.skipOnboardingOptionalSetup
+        internal val testApiProviderConnectionUseCase: TestApiProviderConnectionUseCase
+            get() = connectionDeps.testApiProviderConnectionUseCase
+        internal val applyApiModelMetadataDefaultsUseCase: ApplyApiModelMetadataDefaultsUseCase
+            get() = connectionDeps.applyApiModelMetadataDefaultsUseCase
+        private val fetchApiProviderModelDetailUseCase: FetchApiProviderModelDetailUseCase
+            get() = connectionDeps.fetchApiProviderModelDetailUseCase
+        internal val vmScope: CoroutineScope
+            get() = viewModelScope
         companion object {
             const val AGE_GATE_CONTENT_DESCRIPTION = "I confirm I am 18 or older"
             const val AUTOMATIC_ERROR_TRACKING_CONTENT_DESCRIPTION = "Allow automatic tracking of errors"
@@ -77,6 +93,8 @@ class OnboardingViewModel
 
         private val _uiState = MutableStateFlow(OnboardingUiState())
         val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
+
+        internal fun mutableUiStateFlow(): MutableStateFlow<OnboardingUiState> = _uiState
 
         private val _events = Channel<OnboardingEvent>(Channel.BUFFERED)
         val events = _events.receiveAsFlow()
@@ -111,7 +129,7 @@ class OnboardingViewModel
 
         // Bumped on every discovery launch and whenever provider/key/baseUrl inputs
         // change mid-flight, so stale discovery completions are discarded.
-        private var discoveryGeneration = 0
+        internal var discoveryGeneration = 0
 
         init {
             viewModelScope.launch {
@@ -119,38 +137,6 @@ class OnboardingViewModel
             }
         }
 
-        fun onAgeConfirmedChange(confirmed: Boolean) {
-            _uiState.update { it.copy(ageConfirmed = confirmed) }
-        }
-
-        fun onAutomaticErrorTrackingChange(enabled: Boolean) {
-            _uiState.update { it.copy(automaticErrorTrackingEnabled = enabled) }
-        }
-
-        fun onTosReviewedChange(reviewed: Boolean) {
-            _uiState.update { it.copy(tosReviewed = reviewed) }
-        }
-
-        fun onTosAcceptedChange(accepted: Boolean) {
-            _uiState.update { it.copy(tosAccepted = accepted) }
-        }
-
-        fun onNextStep() {
-            val state = _uiState.value
-            when (state.currentStep) {
-                0 -> {
-                    if (state.ageConfirmed && state.tosAccepted && state.flowMode == OnboardingFlowModeUi.RESTORED) {
-                        onCompleteOnboarding()
-                    } else {
-                        _uiState.update { current -> advanceOnboardingFromTermsStep(current) }
-                    }
-                }
-                1 -> _uiState.update { current -> advanceOnboardingFromModelChoiceStep(current) }
-                2 -> _uiState.update { it.copy(currentStep = 3) }
-                3 -> onCompleteOnboarding()
-                else -> Unit
-            }
-        }
 
         fun onPreviousStep() {
             val state = _uiState.value
@@ -166,238 +152,8 @@ class OnboardingViewModel
             }
         }
 
-        fun onModelChoiceSelected(choice: ModelChoice) {
-            _uiState.update { it.copy(selectedModelChoice = choice) }
-        }
-
-        fun onProviderSelected(provider: ApiProviderUi) {
-            val snapshot = _uiState.value
-            if (snapshot.hasSelectedProvider && snapshot.apiModelAssetDraft.provider == provider) return
-            discoveryGeneration++
-            _uiState.update { state ->
-                if (state.hasSelectedProvider && state.apiModelAssetDraft.provider == provider) {
-                    state
-                } else {
-                    resetByokDraftsForProvider(
-                        state,
-                        state.apiModelAssetDraft.copy(
-                            provider = provider,
-                            baseUrl =
-                                nextBaseUrlForProviderSwitch(
-                                    state.apiModelAssetDraft.provider,
-                                    state.apiModelAssetDraft.baseUrl,
-                                    provider,
-                                ),
-                        ),
-                        applyApiModelMetadataDefaultsUseCase,
-                    )
-                }
-            }
-        }
-
-        fun onApiModelAssetFieldChange(asset: ApiModelAssetUi) {
-            val snapshot = _uiState.value
-            if (asset.provider != snapshot.apiModelAssetDraft.provider ||
-                asset.baseUrl != snapshot.apiModelAssetDraft.baseUrl
-            ) {
-                discoveryGeneration++
-            }
-            _uiState.update { state ->
-                if (asset.provider != state.apiModelAssetDraft.provider) {
-                    resetByokDraftsForProvider(state, asset, applyApiModelMetadataDefaultsUseCase)
-                } else {
-                    state.copy(
-                        apiModelAssetDraft = asset,
-                        apiModelDiscovery =
-                            if (asset.baseUrl != state.apiModelAssetDraft.baseUrl) {
-                                state.apiModelDiscovery.copy(isLoading = false)
-                            } else {
-                                state.apiModelDiscovery
-                            },
-                        connectionTestStatus = state.connectionTestStatus.resetIfSucceeded(),
-                    )
-                }
-            }
-        }
-
-        fun onApiKeyChanged(key: String) {
-            if (key != _uiState.value.apiKey) discoveryGeneration++
-            _uiState.update { state ->
-                state.copy(
-                    apiKey = key,
-                    apiModelDiscovery =
-                        if (key != state.apiKey) {
-                            state.apiModelDiscovery.copy(isLoading = false)
-                        } else {
-                            state.apiModelDiscovery
-                        },
-                    connectionTestStatus = state.connectionTestStatus.resetIfSucceeded(),
-                )
-            }
-        }
-
-        fun onApiModelConfigFieldChange(config: ApiModelConfigUi) {
-            applyConfigChange(config, _uiState, applyApiModelMetadataDefaultsUseCase)
-        }
-
-        fun onDiscoverModels() {
-            val state = _uiState.value
-            if (!state.hasSelectedProvider) return
-            val providerUi = state.apiModelAssetDraft.provider
-            val provider = providerUi.toDomain()
-            val apiKeyAtLaunch = state.apiKey
-            val baseUrlAtLaunch = state.apiModelAssetDraft.baseUrl
-            val generation = ++discoveryGeneration
-            val launch =
-                ApiDiscoveryLaunch(
-                    generation = generation,
-                    providerUi = providerUi,
-                    apiKeyAtLaunch = apiKeyAtLaunch,
-                    baseUrlAtLaunch = baseUrlAtLaunch,
-                )
-            _uiState.update { it.copy(apiModelDiscovery = it.apiModelDiscovery.copy(isLoading = true), discoveryError = null) }
-            viewModelScope.launch {
-                try {
-                    val request =
-                        ApiModelDiscoveryRequest(
-                            provider = provider,
-                            currentApiKey = state.apiKey,
-                            credentialAlias = null,
-                            baseUrl = state.apiModelAssetDraft.baseUrl,
-                            selectedModelId = state.apiModelPresetDraft.modelId.takeIf { it.isNotBlank() },
-                        )
-                    val result = discoverApiModelsUseCase(request)
-                    val models = result.models.filter { it.isChatCapable }.map { it.toUi() }
-                    _uiState.update { current ->
-                        apiDiscoverySuccessState(current, launch, discoveryGeneration, models, result.isTruncated)
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (!isStaleDiscovery(
-                        isStaleDiscoveryArgs = IsStaleDiscoveryArgs(
-                            state = _uiState.value,
-                            generation = generation,
-                            currentGeneration = discoveryGeneration,
-                            providerUi = providerUi,
-                            apiKeyAtLaunch = apiKeyAtLaunch,
-                            baseUrlAtLaunch = baseUrlAtLaunch,
-                        ),
-                    )) {
-                        errorHandler.handleExpected(
-                            operationName = "onboarding.model.discovery",
-                            userMessage = "",
-                            cause = e,
-                        )
-                        _uiState.update { current ->
-                            apiDiscoveryFailureState(current, launch, discoveryGeneration)
-                        }
-                    }
-                }
-            }
-        }
-
-        fun onUpdateModelSearchQuery(query: String) {
-            _uiState.update { it.copy(apiModelDiscovery = it.apiModelDiscovery.withSearchQuery(query)) }
-        }
-
-        fun onToggleModelProviderFilter(providerName: String) {
-            _uiState.update {
-                it.copy(apiModelDiscovery = it.apiModelDiscovery.withProviderFilterToggled(providerName))
-            }
-        }
-
-        fun onClearModelProviderFilters() {
-            _uiState.update { it.copy(apiModelDiscovery = it.apiModelDiscovery.withClearedProviderFilters()) }
-        }
-
-        fun onUpdateModelSortOption(sortOption: ModelSortOption) {
-            _uiState.update { it.copy(apiModelDiscovery = it.apiModelDiscovery.withSortOption(sortOption)) }
-        }
-
-        fun onTestApiProviderConnection() {
-            val state = _uiState.value
-            if (!state.hasSelectedProvider) return
-            val providerUi = state.apiModelAssetDraft.provider
-            val provider = providerUi.toDomain()
-            if (state.apiKey.isBlank()) return
-            val keyAtLaunch = state.apiKey
-            val baseUrlAtLaunch = state.apiModelAssetDraft.baseUrl
-            _uiState.update { it.copy(connectionTestStatus = ApiConnectionTestStatus.TESTING) }
-            viewModelScope.launch {
-                val result =
-                    testApiProviderConnectionUseCase(
-                        provider = provider,
-                        currentApiKey = state.apiKey,
-                        credentialAlias = null,
-                        baseUrl = state.apiModelAssetDraft.baseUrl,
-                    )
-                _uiState.update { current ->
-                    val stale =
-                        current.apiKey != keyAtLaunch ||
-                            current.apiModelAssetDraft.baseUrl != baseUrlAtLaunch ||
-                            !current.hasSelectedProvider ||
-                            current.apiModelAssetDraft.provider != providerUi
-                    current.copy(
-                        connectionTestStatus =
-                            if (!stale && result.isSuccess) {
-                                ApiConnectionTestStatus.SUCCESS
-                            } else {
-                                ApiConnectionTestStatus.IDLE
-                            },
-                    )
-                }
-            }
-        }
-
-        fun onShowOpenRouterProvidersSheet(show: Boolean) {
-            if (!show) {
-                _uiState.update { it.copy(isOpenRouterProvidersSheetOpen = false) }
-                return
-            }
-            val state = _uiState.value
-            val modelId = state.apiModelPresetDraft.modelId
-            if (modelId.isBlank()) return
-            // ENC-1168 (F7): the OpenRouter endpoints leg was deleted with
-            // the direct catalog fetches; the sheet shows the empty state.
-            _uiState.update {
-                it.copy(
-                    isOpenRouterProvidersSheetOpen = true,
-                    openRouterEndpointsState = OpenRouterEndpointsUiState(endpoints = emptyList()),
-                )
-            }
-        }
-
         fun onSkipMedia() {
             _uiState.update { it.copy(currentStep = 3) }
-        }
-
-        fun onTtsAssetFieldChange(asset: TtsProviderAssetUi) {
-            val previous = _uiState.value.ttsProviderAssetDraft
-            val scopeChanged =
-                previous.provider != asset.provider ||
-                    previous.baseUrl != asset.baseUrl ||
-                    previous.credentialAlias != asset.credentialAlias
-            val storedAsset =
-                if (previous.provider != asset.provider) {
-                    asset.copy(modelName = null, baseUrl = null)
-                } else {
-                    asset
-                }
-            _uiState.update {
-                it.copy(
-                    ttsProviderAssetDraft = storedAsset,
-                    isTtsConfigured = false,
-                )
-            }
-            if (scopeChanged) {
-                _uiState.update { it.copy(ttsDiscovery = ApiModelDiscoveryUiState()) }
-                launchFetchTtsModels(viewModelScope, _uiState, discoverApiModelsUseCase, errorHandler)
-            }
-        }
-
-        fun onTtsApiKeyChanged(key: String) {
-            _uiState.update { it.copy(ttsApiKey = key, isTtsConfigured = false) }
         }
 
         fun onTtsProviderConfirmed() {
@@ -444,12 +200,9 @@ class OnboardingViewModel
             }
         }
 
-
-
         fun onCompleteOnboarding() {
             completionCoordinator.complete()
         }
-
 
     }
 
@@ -485,7 +238,7 @@ internal fun isStaleDiscovery(
  * parameter support (invoked here in the ViewModel), idle connection status,
  * and cleared key/error. [asset] already carries the switched provider/baseUrl.
  */
-private fun resetByokDraftsForProvider(
+internal fun resetByokDraftsForProvider(
     state: OnboardingUiState,
     asset: ApiModelAssetUi,
     applyApiModelMetadataDefaultsUseCase: ApplyApiModelMetadataDefaultsUseCase,
@@ -504,7 +257,7 @@ private fun resetByokDraftsForProvider(
         discoveryError = null,
     )
 
-private fun applyConfigChange(
+internal fun applyConfigChange(
     config: ApiModelConfigUi,
     uiState: MutableStateFlow<OnboardingUiState>,
     applyApiModelMetadataDefaultsUseCase: ApplyApiModelMetadataDefaultsUseCase,
@@ -528,7 +281,7 @@ private fun applyConfigChange(
     }
 }
 
-private fun applyMetadataDefaults(
+internal fun applyMetadataDefaults(
     preset: ApiModelConfigUi,
     state: OnboardingUiState,
     applyApiModelMetadataDefaultsUseCase: ApplyApiModelMetadataDefaultsUseCase,
@@ -551,7 +304,7 @@ private fun applyMetadataDefaults(
     )
 }
 
-private fun launchFetchTtsModels(
+internal fun launchFetchTtsModels(
     scope: CoroutineScope,
     uiState: MutableStateFlow<OnboardingUiState>,
     discoverApiModelsUseCase: DiscoverApiModelsUseCase,
@@ -614,7 +367,7 @@ private fun launchFetchTtsModels(
     }
 }
 
-private fun ttsDiscoveryScopeCurrent(
+internal fun ttsDiscoveryScopeCurrent(
     current: OnboardingUiState,
     providerAtLaunch: ApiProviderUi,
     baseUrlAtLaunch: String?,
@@ -623,7 +376,7 @@ private fun ttsDiscoveryScopeCurrent(
     return draft.provider == providerAtLaunch && draft.baseUrl == baseUrlAtLaunch
 }
 
-private fun ttsDiscoverySuccessState(
+internal fun ttsDiscoverySuccessState(
     current: OnboardingUiState,
     providerAtLaunch: ApiProviderUi,
     baseUrlAtLaunch: String?,
@@ -649,7 +402,7 @@ private fun ttsDiscoverySuccessState(
     )
 }
 
-private fun ttsDiscoveryFailureState(
+internal fun ttsDiscoveryFailureState(
     current: OnboardingUiState,
     providerAtLaunch: ApiProviderUi,
     baseUrlAtLaunch: String?,
@@ -663,14 +416,14 @@ private fun ttsDiscoveryFailureState(
     )
 }
 
-private data class ApiDiscoveryLaunch(
+internal data class ApiDiscoveryLaunch(
     val generation: Int,
     val providerUi: ApiProviderUi,
     val apiKeyAtLaunch: String,
     val baseUrlAtLaunch: String?,
 )
 
-private fun apiDiscoverySuccessState(
+internal fun apiDiscoverySuccessState(
     current: OnboardingUiState,
     launch: ApiDiscoveryLaunch,
     currentGeneration: Int,
@@ -704,7 +457,7 @@ private fun apiDiscoverySuccessState(
     )
 }
 
-private fun apiDiscoveryFailureState(
+internal fun apiDiscoveryFailureState(
     current: OnboardingUiState,
     launch: ApiDiscoveryLaunch,
     currentGeneration: Int,

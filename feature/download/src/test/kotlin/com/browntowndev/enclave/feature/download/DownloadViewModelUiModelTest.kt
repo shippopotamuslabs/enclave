@@ -27,6 +27,7 @@ class DownloadViewModelUiModelTest {
 
     private fun buildViewModel(result: DownloadModelsResult): DownloadViewModel =
         DownloadViewModel(
+            orchestratorDeps = DownloadOrchestratorDeps(
             modelDownloadOrchestrator = orchestrator,
             observeDownloadWork =
                 com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(
@@ -39,6 +40,8 @@ class DownloadViewModelUiModelTest {
                         override suspend fun parseProgress(currentDownloads: List<FileProgress>) = null
                     },
                 ),
+            ),
+            optionalPackDeps = DownloadOptionalPackDeps(
             observeOptionalPackDecisions =
                 com.browntowndev.enclave.application.usecase.download
                     .ObserveOptionalPackDecisionsUseCase(optionalPackDecisionPort),
@@ -47,6 +50,7 @@ class DownloadViewModelUiModelTest {
                     .SetOptionalPackDecisionUseCase(optionalPackDecisionPort),
             errorHandler = errorHandler,
             loggingPort = FakeLoggingPort(),
+            ),
             modelsResult = result,
             initialErrorMessage = null,
             autoStartDownloads = false,

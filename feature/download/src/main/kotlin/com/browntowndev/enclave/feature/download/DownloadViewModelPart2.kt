@@ -1,0 +1,36 @@
+package com.browntowndev.enclave.feature.download
+
+import kotlinx.coroutines.launch
+
+/**
+ * Download actions split out of [DownloadViewModel] so the class stays
+ * under the TooManyFunctions threshold (ENC-943).
+ */
+
+fun DownloadViewModel.downloadOptionalPack(packId: String) = coordinator.downloadPack(packId)
+
+fun DownloadViewModel.retryOptionalPack(packId: String) = coordinator.downloadPack(packId)
+
+fun DownloadViewModel.requestSkipOptionalPack(packId: String) = coordinator.requestSkip(packId)
+
+fun DownloadViewModel.setRememberSkipDecision(remember: Boolean) = coordinator.setRememberSkipDecision(remember)
+
+fun DownloadViewModel.dismissSkipOptionalPackSheet() = coordinator.dismissSkipSheet()
+
+fun DownloadViewModel.confirmSkipOptionalPack() = coordinator.confirmSkip()
+
+fun DownloadViewModel.pauseDownloads() {
+    loggingPort.info(DownloadViewModel.TAG, "User action: pause downloads")
+    downloadsStarted = false
+    modelDownloadOrchestrator.pauseDownloads()
+}
+
+fun DownloadViewModel.resumeDownloads() {
+    loggingPort.info(DownloadViewModel.TAG, "User action: resume downloads")
+    vmScope.launch { modelDownloadOrchestrator.resumeDownloads() }
+}
+
+fun DownloadViewModel.cancelDownloads() {
+    loggingPort.info(DownloadViewModel.TAG, "User action: cancel downloads")
+    vmScope.launch { modelDownloadOrchestrator.cancelDownloads() }
+}

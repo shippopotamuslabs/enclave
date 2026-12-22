@@ -21,6 +21,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -38,26 +39,35 @@ import kotlinx.coroutines.launch
  * Enforces mandatory auto-starting essential utilities separately from opt-in optional
  * capability packs, persists optional declines, and contains optional failures to their pack.
  */
-// ENC-943: DownloadViewModel: facade over the download coordinator; handlers are the screen's event surface.
-@Suppress("LongParameterList", "TooManyFunctions")
 @HiltViewModel(assistedFactory = DownloadViewModel.Factory::class)
 class DownloadViewModel
     @AssistedInject
     constructor(
-        private val modelDownloadOrchestrator: ModelDownloadOrchestratorPort,
-        private val observeDownloadWork: ObserveDownloadWorkUseCase,
-        private val parseDownloadProgress: ParseDownloadProgressUseCase,
-        private val observeOptionalPackDecisions: ObserveOptionalPackDecisionsUseCase,
-        private val setOptionalPackDecision: SetOptionalPackDecisionUseCase,
-        private val errorHandler: ViewModelErrorHandler,
-        private val loggingPort: LoggingPort,
+        private val orchestratorDeps: DownloadOrchestratorDeps,
+        private val optionalPackDeps: DownloadOptionalPackDeps,
         @Assisted private val modelsResult: DownloadModelsResult,
         @Assisted private val initialErrorMessage: String?,
         @Assisted private val autoStartDownloads: Boolean = true,
         @Assisted private val refreshDownloadPlan: DownloadPlanRefresher? = null,
     ) : ViewModel() {
+        internal val modelDownloadOrchestrator: ModelDownloadOrchestratorPort
+            get() = orchestratorDeps.modelDownloadOrchestrator
+        private val observeDownloadWork: ObserveDownloadWorkUseCase
+            get() = orchestratorDeps.observeDownloadWork
+        private val parseDownloadProgress: ParseDownloadProgressUseCase
+            get() = orchestratorDeps.parseDownloadProgress
+        private val observeOptionalPackDecisions: ObserveOptionalPackDecisionsUseCase
+            get() = optionalPackDeps.observeOptionalPackDecisions
+        private val setOptionalPackDecision: SetOptionalPackDecisionUseCase
+            get() = optionalPackDeps.setOptionalPackDecision
+        private val errorHandler: ViewModelErrorHandler
+            get() = optionalPackDeps.errorHandler
+        internal val loggingPort: LoggingPort
+            get() = optionalPackDeps.loggingPort
+        internal val vmScope: CoroutineScope
+            get() = viewModelScope
         companion object {
-            private const val TAG = "DownloadViewModel"
+            internal const val TAG = "DownloadViewModel"
             private const val THROTTLE_MS = 5000L
         }
 
@@ -123,10 +133,10 @@ class DownloadViewModel
         private var workObservationJob: Job? = null
 
         @Volatile
-        private var downloadsStarted = false
+        internal var downloadsStarted = false
 
         private val _wifiOnly = MutableStateFlow(true)
-        private val coordinator =
+        internal val coordinator =
             OptionalPackBatchCoordinator(
                 screenPlan = screenPlan,
                 modelsResult = modelsResult,
@@ -281,18 +291,6 @@ class DownloadViewModel
             }
         }
 
-        fun downloadOptionalPack(packId: String) = coordinator.downloadPack(packId)
-
-        fun retryOptionalPack(packId: String) = coordinator.downloadPack(packId)
-
-        fun requestSkipOptionalPack(packId: String) = coordinator.requestSkip(packId)
-
-        fun setRememberSkipDecision(remember: Boolean) = coordinator.setRememberSkipDecision(remember)
-
-        fun dismissSkipOptionalPackSheet() = coordinator.dismissSkipSheet()
-
-        fun confirmSkipOptionalPack() = coordinator.confirmSkip()
-
         fun onAppForegrounded() {
             loggingPort.debug(TAG, "App foregrounded")
             isInForeground = true
@@ -305,22 +303,6 @@ class DownloadViewModel
         fun onAppBackgrounded() {
             loggingPort.debug(TAG, "App backgrounded")
             isInForeground = false
-        }
-
-        fun pauseDownloads() {
-            loggingPort.info(TAG, "User action: pause downloads")
-            downloadsStarted = false
-            modelDownloadOrchestrator.pauseDownloads()
-        }
-
-        fun resumeDownloads() {
-            loggingPort.info(TAG, "User action: resume downloads")
-            viewModelScope.launch { modelDownloadOrchestrator.resumeDownloads() }
-        }
-
-        fun cancelDownloads() {
-            loggingPort.info(TAG, "User action: cancel downloads")
-            viewModelScope.launch { modelDownloadOrchestrator.cancelDownloads() }
         }
 
         fun retryFailed() {

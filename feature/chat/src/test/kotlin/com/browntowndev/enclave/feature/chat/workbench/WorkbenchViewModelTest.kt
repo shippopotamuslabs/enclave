@@ -72,13 +72,17 @@ class WorkbenchViewModelTest {
         entitlement: EntitlementState = EntitlementState.Entitled(),
     ): WorkbenchViewModel =
         WorkbenchViewModel(
+            connectionDeps = WorkbenchConnectionDeps(
             getGitHubConnection = GetGitHubConnectionUseCase(gitHubPort),
             getGitHubConnectUrl = GetGitHubConnectUrlUseCase(gitHubPort),
             saveEnvironmentDraft = SaveCacEnvironmentDraftUseCase(port),
+            ),
+            environmentDeps = WorkbenchEnvironmentDeps(
             getEnvironmentForApproval = GetCacEnvironmentForApprovalUseCase(port),
             approveEnvironment = ApproveCacEnvironmentUseCase(port),
             publishEnvironment = PublishCacEnvironmentUseCase(port),
             listEnvironments = ListCacEnvironmentSummariesUseCase(port),
+            ),
             observeEntitlementState = ObserveEntitlementStateUseCase(FakeEntitlementPort(entitlement)),
             errorHandler = errorHandler,
         )

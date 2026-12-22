@@ -71,6 +71,7 @@ class DownloadViewModelActionsTest {
         refreshPlan: DownloadPlanRefresher? = refreshDownloadPlan,
     ): DownloadViewModel =
         DownloadViewModel(
+            orchestratorDeps = DownloadOrchestratorDeps(
             modelDownloadOrchestrator = orchestrator,
             observeDownloadWork =
                 com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(
@@ -84,6 +85,8 @@ class DownloadViewModelActionsTest {
                             null
                     },
                 ),
+            ),
+            optionalPackDeps = DownloadOptionalPackDeps(
             observeOptionalPackDecisions =
                 com.browntowndev.enclave.application.usecase.download
                     .ObserveOptionalPackDecisionsUseCase(optionalPackDecisionPort),
@@ -92,6 +95,7 @@ class DownloadViewModelActionsTest {
                     .SetOptionalPackDecisionUseCase(optionalPackDecisionPort),
             errorHandler = errorHandler,
             loggingPort = FakeLoggingPort(),
+            ),
             modelsResult = modelsResult,
             initialErrorMessage = initialErrorMessage,
             autoStartDownloads = autoStartDownloads,

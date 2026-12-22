@@ -38,13 +38,19 @@ class ProfileBuilderTestFixture {
 
     fun createViewModel(): ProfileBuilderViewModel =
         ProfileBuilderViewModel(
-            observeApiModelConfigurations = ObserveApiModelConfigurationsUseCase(apiModelRepository),
-            clearProfileCorpus = ClearProfileCorpusUseCase(ingestionPort),
-            prepareProfileCorpus = PrepareProfileCorpusUseCase(analysisPort),
-            startProfileAnalysis = StartProfileAnalysisUseCase(analysisPort),
-            observeProfileAnalysisProgress = ObserveProfileAnalysisProgressUseCase(analysisPort),
-            getLatestProfileSynthesis = GetLatestProfileSynthesisUseCase(analysisPort),
-            savePsychProfile = SavePsychProfileUseCase(memoriesRepository),
+            corpusDeps =
+                ProfileCorpusDeps(
+                    observeApiModelConfigurations = ObserveApiModelConfigurationsUseCase(apiModelRepository),
+                    clearProfileCorpus = ClearProfileCorpusUseCase(ingestionPort),
+                    prepareProfileCorpus = PrepareProfileCorpusUseCase(analysisPort),
+                    startProfileAnalysis = StartProfileAnalysisUseCase(analysisPort),
+                ),
+            analysisDeps =
+                ProfileAnalysisDeps(
+                    observeProfileAnalysisProgress = ObserveProfileAnalysisProgressUseCase(analysisPort),
+                    getLatestProfileSynthesis = GetLatestProfileSynthesisUseCase(analysisPort),
+                    savePsychProfile = SavePsychProfileUseCase(memoriesRepository),
+                ),
             errorHandler = errorHandler,
             applicationScope = CoroutineScope(Dispatchers.IO),
         )
