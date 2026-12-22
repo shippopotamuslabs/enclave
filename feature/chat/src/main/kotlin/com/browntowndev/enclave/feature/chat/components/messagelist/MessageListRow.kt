@@ -49,7 +49,7 @@ internal fun MessageListRow(
                 callbacks = callbacks,
                 isPreview = isPreview,
             ),
-            modifier = remember(heightKey) { heightTracker.heightTrackingModifier(heightKey) },
+            modifier = remember(heightKey, heightTracker) { heightTracker.heightTrackingModifier(heightKey) },
         )
         if (showBottomSpacer) {
             MessageListBottomSpacer(
