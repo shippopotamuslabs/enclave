@@ -85,6 +85,7 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Provider
@@ -1257,6 +1258,89 @@ class RustLoopInferenceServiceTest {
 
             assertTrue(events.none { it is InferenceEvent.Error }, "sendPrompt failed instead of streaming: " + events)
             assertEquals(listOf("Hello", " world"), streamedTokens)
+        }
+
+    @Test
+    @Tag("characterization")
+    fun completeModelTurn_propagatesInnerFailureWithoutAdvancingTelemetrySequence() =
+        runTest {
+            val streamedTokens = mutableListOf<String>()
+            val seenSequenceIndices = mutableListOf<Int>()
+            var caughtFailure: IllegalStateException? = null
+            val callCount = AtomicInteger(0)
+            val inner =
+                object : RustCompatibleInferenceService {
+                    override val baseUrl: String? = null
+
+                    override fun sendPrompt(
+                        prompt: String,
+                        closeConversation: Boolean,
+                    ) = flowOf(InferenceEvent.Finished(ModelType.THINKING))
+
+                    override fun sendPrompt(
+                        prompt: String,
+                        options: GenerationOptions,
+                        closeConversation: Boolean,
+                    ) = flowOf(InferenceEvent.Finished(ModelType.THINKING))
+
+                    override suspend fun setHistory(messages: List<ChatMessage>) {}
+
+                    override suspend fun closeSession() {}
+
+                    override suspend fun completeSingleTurn(
+                        sessionMessages: List<AgentLoopMessage>,
+                        systemPrompt: String,
+                        contextSidecars: String?,
+                        availableTools: List<ToolDefinition>,
+                        allowToolCall: Boolean,
+                        onTextToken: suspend (String) -> Unit,
+                        onThinkingToken: suspend (String) -> Unit,
+                        options: GenerationOptions,
+                        onLifecycleEvent: suspend (InferenceEvent) -> Unit,
+                    ): AgentModelTurnResult {
+                        val callNumber = callCount.incrementAndGet()
+                        seenSequenceIndices.add(options.telemetrySequenceIndex)
+                        if (callNumber == 1) {
+                            onTextToken("partial")
+                            throw IllegalStateException("provider exploded")
+                        }
+                        return AgentModelTurnResult(
+                            assistantText = "recovered",
+                            toolCalls = emptyList(),
+                            finishReason = AgentFinishReason.Stop,
+                        )
+                    }
+                }
+            val port =
+                CapturingAgentLoopPort { host ->
+                    try {
+                        host.completeModelTurn(
+                            sessionMessages = emptyList(),
+                            systemPrompt = "system",
+                            activeToolNames = emptyList(),
+                            allowToolCall = false,
+                            onTextToken = { streamedTokens.add(it) },
+                        )
+                    } catch (e: IllegalStateException) {
+                        caughtFailure = e
+                    }
+                    host.completeModelTurn(
+                        sessionMessages = emptyList(),
+                        systemPrompt = "system",
+                        activeToolNames = emptyList(),
+                        allowToolCall = false,
+                        onTextToken = { streamedTokens.add(it) },
+                    )
+                    send(AgentLoopEvent.Finished)
+                }
+            val service = createService(agentLoopPort = port, inner = inner)
+
+            val events = service.sendPrompt("stream").toList()
+
+            assertTrue(events.none { it is InferenceEvent.Error }, "sendPrompt failed instead of recovering: " + events)
+            assertEquals("provider exploded", caughtFailure?.message)
+            assertEquals(listOf("partial"), streamedTokens)
+            assertEquals(listOf(0, 0), seenSequenceIndices)
         }
 
     @Test
