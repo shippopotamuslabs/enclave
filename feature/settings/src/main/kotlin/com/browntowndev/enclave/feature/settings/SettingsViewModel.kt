@@ -49,9 +49,9 @@ import javax.inject.Inject
 
 private const val STATE_SHARING_TIMEOUT_MS = 5_000L
 
-// ENC-943 (TooManyFunctions, 120 functions): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
-// ENC-943 (LargeClass, 599 lines): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
-// ENC-943 (LongParameterList, 20 params): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
+// ENC-943 (TooManyFunctions, 111 functions): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
+// ENC-943 (LargeClass, 516 lines): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
+// ENC-943 (LongParameterList, 21 params): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
 @Suppress("TooManyFunctions", "LargeClass", "LongParameterList")
 @HiltViewModel
 internal class SettingsViewModel
@@ -77,12 +77,12 @@ internal class SettingsViewModel
         private val setThemeFamilyUseCase: SetThemeFamilyUseCase,
         private val byokState: ByokConfigureStateHolder,
         private val ttsHolder: TtsConfigureStateHolder,
+        private val liveVoiceHolder: LiveVoiceConfigureStateHolder,
     ) : ViewModel() {
         private val _sheetVisibility = MutableStateFlow(SheetVisibilityState())
         private val _memoriesState = MutableStateFlow(MemoriesTransientState())
         private val _feedbackText = MutableStateFlow("")
         private val _localModelsState = MutableStateFlow(LocalModelsTransientState())
-        private val _liveVoiceState = MutableStateFlow(LiveVoiceProvidersTransientState())
         private val _mediaState = MutableStateFlow(MediaProvidersTransientState())
         private val _assignmentState = MutableStateFlow(AssignmentDialogTransientState())
         private val _dataControlsState = MutableStateFlow(DataControlsTransientState())
@@ -200,7 +200,7 @@ internal class SettingsViewModel
                         localModelsState = _localModelsState,
                         apiState = byokState.apiState,
                         ttsState = ttsHolder.ttsState,
-                        liveVoiceState = _liveVoiceState,
+                        liveVoiceState = liveVoiceHolder.liveVoiceState,
                         mediaState = _mediaState,
                         searchSkillState = byokState.searchSkillState,
                         assignmentsState = _assignmentState,
@@ -410,37 +410,19 @@ internal class SettingsViewModel
 
         fun onShowTtsProvidersSheet(show: Boolean) = apiProvidersDelegate.onShowTtsProvidersSheet(ttsHolder.ttsState, show)
 
-        fun onShowLiveVoiceProvidersSheet(show: Boolean) = apiProvidersDelegate.onShowLiveVoiceProvidersSheet(_liveVoiceState, show)
-
-        fun onFetchLiveVoiceModels() = apiProvidersDelegate.onFetchLiveVoiceModels(viewModelScope, _liveVoiceState, byokState.currentApiKey)
+        fun onShowLiveVoiceProvidersSheet(show: Boolean) =
+            apiProvidersDelegate.onShowLiveVoiceProvidersSheet(liveVoiceHolder.liveVoiceState, show)
 
         fun onStartCreateTtsProviderAsset() = apiProvidersDelegate.onStartCreateTtsProviderAsset(ttsHolder.ttsState)
 
-        fun onStartCreateLiveVoiceProviderAsset() = apiProvidersDelegate.onStartCreateLiveVoiceProviderAsset(_liveVoiceState)
+        fun onStartCreateLiveVoiceProviderAsset() =
+            apiProvidersDelegate.onStartCreateLiveVoiceProviderAsset(liveVoiceHolder.liveVoiceState)
 
         fun onSelectTtsProviderAsset(asset: TtsProviderAssetUi?) =
             apiProvidersDelegate.onSelectTtsProviderAsset(viewModelScope, ttsHolder.ttsState, byokState.currentApiKey, asset)
 
-        fun onLiveVoiceAssetFieldChange(asset: LiveVoiceProviderAssetUi) =
-            apiProvidersDelegate.onLiveVoiceAssetFieldChange(
-                viewModelScope,
-                _liveVoiceState,
-                byokState.currentApiKey,
-                assignmentsUseCases = assignmentUseCases,
-                asset = asset,
-            )
-
-        fun onSaveLiveVoiceProvider(onSuccess: () -> Unit) =
-            apiProvidersDelegate.onSaveLiveVoiceProvider(
-                viewModelScope,
-                _liveVoiceState,
-                byokState.currentApiKey,
-                assignmentsUseCases = assignmentUseCases,
-                onSuccess = onSuccess,
-            )
-
         fun onSelectLiveVoiceProviderAsset(asset: LiveVoiceProviderAssetUi?) =
-            apiProvidersDelegate.onSelectLiveVoiceProviderAsset(viewModelScope, _liveVoiceState, byokState.currentApiKey, asset)
+            apiProvidersDelegate.onSelectLiveVoiceProviderAsset(viewModelScope, liveVoiceHolder.liveVoiceState, byokState.currentApiKey, asset)
 
         fun onDeleteLiveVoiceProviderAsset(id: com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId) =
             apiProvidersDelegate.onDeleteLiveVoiceProviderAsset(viewModelScope, id, assignmentUseCases)
@@ -491,56 +473,6 @@ internal class SettingsViewModel
             apiProvidersDelegate.onApiKeyChange(byokState.apiState, byokState.currentApiKey, key)
         }
 
-        fun onSelectReusableLiveVoiceApiCredential(credentialAlias: String?) {
-            val provider =
-                _liveVoiceState.value.assetDraft
-                    ?.provider
-                    ?.toDomain()
-                    ?: _liveVoiceState.value.selectedAsset
-                        ?.provider
-                        ?.toDomain()
-                    ?: return
-            viewModelScope.launch(
-                errorHandler.coroutineExceptionHandler(
-                    "settings.liveVoice.reusableCredential.select",
-                    "Failed to select reusable Live Voice API credential",
-                    "",
-                    classification = FailureClassification.EXPECTED,
-                ),
-            ) {
-                val reusableCredential =
-                    findReusableCredentialMatch(
-                        apiModelAssetsFlow,
-                        mediaProviderAssetsFlow,
-                        ttsProviderAssetsFlow,
-                        liveVoiceProviderAssetsFlow,
-                        provider,
-                        credentialAlias,
-                    )
-                val currentProvider =
-                    _liveVoiceState.value.assetDraft
-                        ?.provider
-                        ?.toDomain()
-                        ?: _liveVoiceState.value.selectedAsset
-                            ?.provider
-                            ?.toDomain()
-                if (currentProvider != provider) return@launch
-                byokState.currentApiKey.value = ""
-                _liveVoiceState.update { state ->
-                    state.copy(
-                        selectedReusableApiCredentialAlias = reusableCredential?.credentialAlias,
-                        selectedReusableApiCredentialName = reusableCredential?.displayName,
-                        discoveredApiModels = emptyList(),
-                        discoveredApiModelScope = null,
-                        isDiscoveringApiModels = false,
-                        modelSearchQuery = "",
-                        modelProviderFilters = emptySet(),
-                        modelSortOption = ModelSortOption.A_TO_Z,
-                    )
-                }
-            }
-        }
-
         fun onSelectReusableMediaApiCredential(credentialAlias: String?) {
             val draft = _mediaState.value.assetDraft ?: return
             val provider = draft.provider.toDomain()
@@ -588,20 +520,8 @@ internal class SettingsViewModel
             }
         }
 
-        fun onUpdateLiveVoiceModelSearchQuery(query: String) {
-            _liveVoiceState.value = _liveVoiceState.value.copy(modelSearchQuery = query)
-        }
-
         fun onUpdateMediaModelSearchQuery(query: String) {
             _mediaState.value = _mediaState.value.copy(modelSearchQuery = query)
-        }
-
-        fun onToggleLiveVoiceModelProviderFilter(provider: String) {
-            val filters = _liveVoiceState.value.modelProviderFilters
-            _liveVoiceState.value =
-                _liveVoiceState.value.copy(
-                    modelProviderFilters = if (filters.contains(provider)) filters - provider else filters + provider,
-                )
         }
 
         fun onToggleMediaModelProviderFilter(provider: String) {
@@ -612,16 +532,8 @@ internal class SettingsViewModel
                 )
         }
 
-        fun onClearLiveVoiceModelProviderFilters() {
-            _liveVoiceState.value = _liveVoiceState.value.copy(modelProviderFilters = emptySet())
-        }
-
         fun onClearMediaModelProviderFilters() {
             _mediaState.value = _mediaState.value.copy(modelProviderFilters = emptySet())
-        }
-
-        fun onUpdateLiveVoiceModelSortOption(option: ModelSortOption) {
-            _liveVoiceState.value = _liveVoiceState.value.copy(modelSortOption = option)
         }
 
         fun onUpdateMediaModelSortOption(option: ModelSortOption) {
@@ -790,18 +702,14 @@ internal class SettingsViewModel
             apiProvidersDelegate.onSelectApiProviderAsset(viewModelScope, byokState.apiState, byokState.currentApiKey, null)
         }
 
-        fun onBackToLiveVoiceList() {
-            byokState.currentApiKey.value = ""
-            _liveVoiceState.value = LiveVoiceProvidersTransientState()
-        }
-
         override fun onCleared() {
-            // ENC-521: the shared BYOK and TTS holders outlive this
-            // graph-scoped ViewModel only until the settings graph is
-            // popped; reset them so the next settings entry starts clean,
-            // as the old graph-scoped flows did.
+            // ENC-521: the shared BYOK, TTS, and Live Voice holders
+            // outlive this graph-scoped ViewModel only until the
+            // settings graph is popped; reset them so the next settings
+            // entry starts clean, as the old graph-scoped flows did.
             byokState.reset()
             ttsHolder.reset()
+            liveVoiceHolder.reset()
             super.onCleared()
         }
     }

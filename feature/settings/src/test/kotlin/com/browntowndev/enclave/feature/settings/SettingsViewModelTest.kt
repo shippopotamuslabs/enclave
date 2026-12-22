@@ -405,6 +405,7 @@ class SettingsViewModelTest {
                 setThemeFamilyUseCase = SetThemeFamilyUseCase(themePreferencesPort),
                 byokState = byokState,
                 ttsHolder = TtsConfigureStateHolder(),
+                liveVoiceHolder = LiveVoiceConfigureStateHolder(),
             )
         }
         viewModel = createUnsubscribedViewModel()

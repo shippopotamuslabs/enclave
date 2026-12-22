@@ -14,6 +14,7 @@ import com.browntowndev.enclave.feature.settings.ByokConfigureViewModel
 import com.browntowndev.enclave.feature.settings.ByokCustomHeadersRoute
 import com.browntowndev.enclave.feature.settings.ConnectorsRoute
 import com.browntowndev.enclave.feature.settings.LiveVoiceConfigureRoute
+import com.browntowndev.enclave.feature.settings.LiveVoiceConfigureViewModel
 import com.browntowndev.enclave.feature.settings.LocalModelConfigureRoute
 import com.browntowndev.enclave.feature.settings.MediaConfigureRoute
 import com.browntowndev.enclave.feature.settings.ModelConfigurationRoute
@@ -129,7 +130,6 @@ internal fun NavGraphBuilder.settingsTtsConfigureRoute(
 
 internal fun NavGraphBuilder.settingsLiveVoiceConfigureRoute(
     onPopBackStack: () -> Unit,
-    graphBackStackEntry: (NavBackStackEntry) -> NavBackStackEntry,
 ) {
     composable(
         route = SettingsDestination.LIVE_VOICE_CONFIGURE,
@@ -137,14 +137,18 @@ internal fun NavGraphBuilder.settingsLiveVoiceConfigureRoute(
         exitTransition = { settingsExitTransition() },
         popEnterTransition = { settingsPopEnterTransition() },
         popExitTransition = { settingsPopExitTransition() },
-    ) { backStackEntry ->
+    ) { _ ->
         // Glass host for the live-voice configure detail route (ENC-434,
         // ENC-431/432 precedent): one shared HazeState for the glazed
         // back header; the Neo family ignores it (glass disabled in spec).
         EnclaveGlassHost {
             LiveVoiceConfigureRoute(
                 onNavigateBack = { onPopBackStack() },
-                viewModel = hiltViewModel(settingsGraphEntry(backStackEntry, graphBackStackEntry)),
+                // ENC-521: destination binds its own destination-scoped
+                // LiveVoiceConfigureViewModel instance (plain hiltViewModel
+                // on this entry) over the shared @Singleton
+                // LiveVoiceConfigureStateHolder.
+                viewModel = hiltViewModel<LiveVoiceConfigureViewModel>(),
             )
         }
     }

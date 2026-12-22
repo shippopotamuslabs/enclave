@@ -189,6 +189,7 @@ class SettingsViewModelEventTest {
                 setThemeFamilyUseCase = SetThemeFamilyUseCase(themePreferencesPort),
                 byokState = ByokConfigureStateHolder(),
                 ttsHolder = TtsConfigureStateHolder(),
+                liveVoiceHolder = LiveVoiceConfigureStateHolder(),
             )
     }
 
