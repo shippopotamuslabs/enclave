@@ -51,6 +51,7 @@ import com.browntowndev.enclave.feature.chat.delegates.TtsController
 import com.browntowndev.enclave.feature.chat.mapping.ChatMessageUiMapper
 import com.browntowndev.enclave.feature.chat.mapping.PhotoAttachmentPolicyResolver
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -78,52 +79,115 @@ import javax.inject.Inject
  * ViewModel for the Chat screen.
  * Wires domain ports and feature delegates into a single [ChatUiState] flow.
  */
+
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
-// ENC-943 (TooManyFunctions, 79 functions): ChatViewModel is the pre-existing ENC-897 allowlisted screen facade over chat delegates; grouping rejected: splitting would scatter the chat screen lifecycle across delegates.
-// ENC-943 (LongParameterList, 30 params): ChatViewModel is the pre-existing ENC-897 allowlisted screen facade over chat delegates; grouping rejected: splitting would scatter the chat screen lifecycle across delegates.
-// ENC-943 (LargeClass, 738 lines): ChatViewModel is the pre-existing ENC-897 allowlisted screen facade over chat delegates; grouping rejected: splitting would scatter the chat screen lifecycle across delegates.
-@Suppress("TooManyFunctions", "LongParameterList", "LargeClass")
 class ChatViewModel
     @Inject
     constructor(
-        private val chatUseCases: ChatUseCases,
-        private val chatSessionInteractor: ChatSessionInteractor,
+        private val coreDeps: ChatCoreDeps,
+        private val inputDeps: ChatInputDeps,
+        private val sessionDeps: ChatSessionDeps,
+        private val uiDeps: ChatUiDeps,
+        private val toolDeps: ChatToolDeps,
         private val savedStateHandle: SavedStateHandle,
-        inferenceLockManager: InferenceLockManager,
-        private val clearActiveChatTurnSnapshot: ClearActiveChatTurnSnapshotUseCase,
-        private val markWebSearchSourcesExtracted: MarkWebSearchSourcesExtractedUseCase,
-        private val errorHandler: ViewModelErrorHandler,
-        private val loggingPort: LoggingPort,
-        private val observeChatStudioMedia: ObserveChatStudioMediaUseCase,
-        private val inferenceOrchestrator: InferenceOrchestrator,
-        private val chatInputCoordinator: ChatInputCoordinator,
-        private val speechInputCoordinator: SpeechInputCoordinator,
-        private val ttsController: TtsController,
-        private val toolExecutionBannerCoordinator: ToolExecutionBannerCoordinator,
-        private val cacSessionCoordinator: CacSessionCoordinator,
-        private val providerAuthCoordinator: ProviderAuthCoordinator,
-        private val artifactExportCoordinator: ArtifactExportCoordinator,
-        private val chatShareCoordinator: ChatShareCoordinator,
-        private val chatTelemetryCoordinator: ChatTelemetryCoordinator,
-        private val chatUiStateReducer: ChatUiStateReducer,
-        private val chatMessageUiMapper: ChatMessageUiMapper,
-        private val photoAttachmentPolicyResolver: PhotoAttachmentPolicyResolver,
-        private val liveVoiceCoordinator: LiveVoiceCoordinator,
-        private val getSelectedChatMode: GetSelectedChatModeUseCase,
-        private val setSelectedChatMode: SetSelectedChatModeUseCase,
-        private val localModelAssetUiMapper: LocalModelAssetUiMapper,
-        private val apiModelAssetUiMapper: ApiModelAssetUiMapper,
-        private val observeOutboundToolConfirmation: ObserveOutboundToolConfirmationUseCase,
-        private val resolveOutboundToolConfirmation: ResolveOutboundToolConfirmationUseCase,
-        private val optionalPackCoordinator: InFeatureOptionalPackCoordinator,
     ) : ViewModel() {
+        internal val chatUseCases: ChatUseCases
+            get() = coreDeps.chatUseCases
+
+        private val chatSessionInteractor: ChatSessionInteractor
+            get() = coreDeps.chatSessionInteractor
+
+        internal val clearActiveChatTurnSnapshot: ClearActiveChatTurnSnapshotUseCase
+            get() = coreDeps.clearActiveChatTurnSnapshot
+
+        internal val markWebSearchSourcesExtracted: MarkWebSearchSourcesExtractedUseCase
+            get() = coreDeps.markWebSearchSourcesExtracted
+
+        internal val getSelectedChatMode: GetSelectedChatModeUseCase
+            get() = coreDeps.getSelectedChatMode
+
+        internal val setSelectedChatMode: SetSelectedChatModeUseCase
+            get() = coreDeps.setSelectedChatMode
+
+        internal val inferenceOrchestrator: InferenceOrchestrator
+            get() = inputDeps.inferenceOrchestrator
+
+        internal val chatInputCoordinator: ChatInputCoordinator
+            get() = inputDeps.chatInputCoordinator
+
+        internal val speechInputCoordinator: SpeechInputCoordinator
+            get() = inputDeps.speechInputCoordinator
+
+        internal val ttsController: TtsController
+            get() = inputDeps.ttsController
+
+        internal val toolExecutionBannerCoordinator: ToolExecutionBannerCoordinator
+            get() = inputDeps.toolExecutionBannerCoordinator
+
+        internal val cacSessionCoordinator: CacSessionCoordinator
+            get() = sessionDeps.cacSessionCoordinator
+
+        internal val providerAuthCoordinator: ProviderAuthCoordinator
+            get() = sessionDeps.providerAuthCoordinator
+
+        internal val artifactExportCoordinator: ArtifactExportCoordinator
+            get() = sessionDeps.artifactExportCoordinator
+
+        internal val chatShareCoordinator: ChatShareCoordinator
+            get() = sessionDeps.chatShareCoordinator
+
+        internal val chatTelemetryCoordinator: ChatTelemetryCoordinator
+            get() = sessionDeps.chatTelemetryCoordinator
+
+        private val chatUiStateReducer: ChatUiStateReducer
+            get() = uiDeps.chatUiStateReducer
+
+        internal val chatMessageUiMapper: ChatMessageUiMapper
+            get() = uiDeps.chatMessageUiMapper
+
+        internal val photoAttachmentPolicyResolver: PhotoAttachmentPolicyResolver
+            get() = uiDeps.photoAttachmentPolicyResolver
+
+        internal val liveVoiceCoordinator: LiveVoiceCoordinator
+            get() = uiDeps.liveVoiceCoordinator
+
+        private val localModelAssetUiMapper: LocalModelAssetUiMapper
+            get() = uiDeps.localModelAssetUiMapper
+
+        private val apiModelAssetUiMapper: ApiModelAssetUiMapper
+            get() = uiDeps.apiModelAssetUiMapper
+
+        internal val errorHandler: ViewModelErrorHandler
+            get() = toolDeps.errorHandler
+
+        internal val loggingPort: LoggingPort
+            get() = toolDeps.loggingPort
+
+        private val observeChatStudioMedia: ObserveChatStudioMediaUseCase
+            get() = inputDeps.observeChatStudioMedia
+
+        internal val inferenceLockManager: InferenceLockManager
+            get() = toolDeps.inferenceLockManager
+
+        private val observeOutboundToolConfirmation: ObserveOutboundToolConfirmationUseCase
+            get() = toolDeps.observeOutboundToolConfirmation
+
+        internal val resolveOutboundToolConfirmation: ResolveOutboundToolConfirmationUseCase
+            get() = toolDeps.resolveOutboundToolConfirmation
+
+        internal val optionalPackCoordinator: InFeatureOptionalPackCoordinator
+            get() = toolDeps.optionalPackCoordinator
+
+        internal val vmScope: CoroutineScope
+            get() = viewModelScope
+
         val initialChatId: ChatId?
             get() = savedStateHandle.get<String>(ChatNavArgs.CHAT_ID)?.let { ChatId(it) }
 
         val artifactExportMessages = artifactExportCoordinator.artifactExportMessages
         val shareUiEvents = chatShareCoordinator.shareUiEvents
-        private val _chatErrorMessages = Channel<Int>(Channel.BUFFERED)
+        internal val _chatErrorMessages = Channel<Int>(Channel.BUFFERED)
         val chatErrorMessages: Flow<Int> = _chatErrorMessages.receiveAsFlow()
 
         private val pendingOutboundToolConfirmationFlow: StateFlow<OutboundToolConfirmationUi?> =
@@ -168,7 +232,7 @@ class ChatViewModel
                 )
 
         // ENC-525: session read-model flows owned by the application-layer interactor.
-        private val chatSessionFlows =
+        internal val chatSessionFlows =
             chatSessionInteractor.sessionFlows(
                 scope = viewModelScope,
                 navigationChatId = navigationChatIdFlow,
@@ -183,7 +247,7 @@ class ChatViewModel
                 },
             )
 
-        private val activeChatIdFlow = chatSessionFlows.activeChatId
+        internal val activeChatIdFlow = chatSessionFlows.activeChatId
 
         private val activeChatIdStringStateFlow =
             activeChatIdFlow.map { it?.value }.stateIn(
@@ -200,14 +264,14 @@ class ChatViewModel
                     com.browntowndev.enclave.application.port.repository
                         .SettingsData(),
             )
-        private val dbMessagesFlow = chatSessionFlows.dbMessages
-        private val mergedDbMessagesFlow = chatSessionFlows.mergedDbMessages
-        private val activeTurnKeyFlow = chatSessionFlows.activeTurnKey
-        private val activeTurnSnapshotStateFlow = chatSessionFlows.snapshotStates
-        private val modelDisplayNamesFlow = chatSessionFlows.modelDisplayNames
-        private val hasConfiguredChatModelFlow = chatSessionFlows.hasConfiguredChatModel
-        private val hasTtsProviderAssignedFlow = chatSessionFlows.hasTtsProviderAssigned
-        private val hasLiveVoiceProviderAssignedFlow = chatSessionFlows.hasLiveVoiceProviderAssigned
+        internal val dbMessagesFlow = chatSessionFlows.dbMessages
+        internal val mergedDbMessagesFlow = chatSessionFlows.mergedDbMessages
+        internal val activeTurnKeyFlow = chatSessionFlows.activeTurnKey
+        internal val activeTurnSnapshotStateFlow = chatSessionFlows.snapshotStates
+        internal val modelDisplayNamesFlow = chatSessionFlows.modelDisplayNames
+        internal val hasConfiguredChatModelFlow = chatSessionFlows.hasConfiguredChatModel
+        internal val hasTtsProviderAssignedFlow = chatSessionFlows.hasTtsProviderAssigned
+        internal val hasLiveVoiceProviderAssignedFlow = chatSessionFlows.hasLiveVoiceProviderAssigned
 
         private val photoAttachmentPolicyFlow =
             combine(
@@ -220,30 +284,9 @@ class ChatViewModel
                 photoAttachmentPolicyResolver.resolve(selectedMode, modelOverride)
             }
 
-        private val uiInputsFlow =
-            combine(
-                chatSessionFlows.settings,
-                chatInputCoordinator.inputText,
-                chatInputCoordinator.selectedMode,
-                chatInputCoordinator.selectedModelOverride,
-                chatInputCoordinator.selectedImageUris,
-                chatInputCoordinator.selectedFileName,
-                speechInputCoordinator.speechState,
-                speechInputCoordinator.canUndoCleanup,
-            ) { args: Array<Any?> ->
-                UiInputs(
-                    settings = args[0] as SettingsData,
-                    inputText = args[1] as String,
-                    selectedMode = args[2] as ChatModeUi,
-                    selectedModelOverride = args[3] as ChatModelOverride?,
-                    selectedImageUris = args[4] as List<String>,
-                    selectedFileName = args[5] as String?,
-                    speechState = args[6] as SpeechState,
-                    canUndoDictationCleanup = args[7] as Boolean,
-                )
-            }
+        private val uiInputsFlow = buildUiInputsFlow()
 
-        private val uiInputsWithPolicyFlow =
+        internal val uiInputsWithPolicyFlow =
             combine(
                 uiInputsFlow,
                 photoAttachmentPolicyFlow,
@@ -251,65 +294,15 @@ class ChatViewModel
                 UiInputsWithPolicy(inputs, attachmentPolicy)
             }
 
-        private val ttsPlaybackFlow =
-            combine(
-                toolExecutionBannerCoordinator.activeToolCallBanner,
-                hasTtsProviderAssignedFlow,
-                ttsController.isPlayingTts,
-                ttsController.isLoadingTts,
-                ttsController.isPausedTts,
-            ) { activeToolCallBanner, hasTtsProviderAssigned, isPlayingTts, isLoadingTts, isPausedTts ->
-                TtsPlaybackState(
-                    activeToolCallBanner = activeToolCallBanner,
-                    hasTtsProviderAssigned = hasTtsProviderAssigned,
-                    isPlayingTts = isPlayingTts,
-                    isLoadingTts = isLoadingTts,
-                    isPausedTts = isPausedTts,
-                )
-            }
+        internal val ttsPlaybackFlow = buildTtsPlaybackFlow()
 
         private val studioMediaFlow =
             observeChatStudioMedia()
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS), emptyMap())
 
-        private val chatUiCombineInputsFlow =
-            combine(
-                uiInputsWithPolicyFlow,
-                inferenceLockManager.isInferenceBlocked,
-                mergedDbMessagesFlow,
-                activeTurnSnapshotStateFlow,
-                ttsPlaybackFlow,
-                studioMediaFlow,
-                chatShareCoordinator.shareState,
-                chatShareCoordinator.isReadOnly,
-                chatShareCoordinator.sharedMessages,
-                artifactExportCoordinator.artifactExportSheet,
-                modelDisplayNamesFlow,
-                activeChatIdFlow,
-                hasLiveVoiceProviderAssignedFlow,
-                liveVoiceCoordinator.state,
-                hasConfiguredChatModelFlow,
-            ) { args ->
-                ChatUiCombineInputs(
-                    inputsWithPolicy = args[0] as UiInputsWithPolicy,
-                    isBlocked = args[1] as Boolean,
-                    dbMessages = args[2] as List<Message>,
-                    activeTurnSnapshotState = args[3] as ActiveTurnSnapshotState,
-                    ttsPlayback = args[4] as TtsPlaybackState,
-                    studioMediaMap = args[5] as Map<String, com.browntowndev.enclave.application.port.repository.StudioMediaAsset>,
-                    shareState = args[6] as ShareState,
-                    isReadOnly = args[7] as Boolean,
-                    sharedMessages = args[8] as List<Message>,
-                    artifactExportSheet = args[9] as ArtifactExportSheetState,
-                    modelDisplayNames = args[10] as Map<ModelType, ModelDisplayNameResult>,
-                    chatId = args[11] as ChatId?,
-                    hasLiveVoiceProviderAssigned = args[12] as Boolean,
-                    liveVoiceState = args[13] as LiveVoiceUiState,
-                    hasConfiguredChatModel = args[14] as Boolean,
-                )
-            }
+        private val chatUiCombineInputsFlow = buildChatUiCombineInputsFlow()
 
-        private val reduceResultFlow =
+        internal val reduceResultFlow =
             chatUiCombineInputsFlow
                 .scan(ReduceAccumulator()) { accumulator, inputs ->
                     val reduceResult =
@@ -331,21 +324,7 @@ class ChatViewModel
                 )
 
         private val uiStateWithoutPendingConfirmation: Flow<ChatUiState> =
-            combine(
-                reduceResultFlow,
-                chatTelemetryCoordinator.responseStatsSheet,
-                chatTelemetryCoordinator.chatStatsSheet,
-                _isModelOverrideSheetVisible,
-                modelOverrideSheetAssetsFlow,
-            ) { reduceResult, responseStatsSheet, chatStatsSheet, isSheetVisible, sheetAssets ->
-                reduceResult.uiState.copy(
-                    responseStatsSheet = responseStatsSheet,
-                    chatStatsSheet = chatStatsSheet,
-                    isModelOverrideSheetVisible = isSheetVisible,
-                    modelOverrideSheetLocalAssets = sheetAssets.localAssets,
-                    modelOverrideSheetApiAssets = sheetAssets.apiAssets,
-                )
-            }
+            buildUiStateWithoutPendingConfirmation()
 
         private val uiStateWithPendingConfirmation: Flow<ChatUiState> =
             combine(uiStateWithoutPendingConfirmation, pendingOutboundToolConfirmationFlow) { state, pendingConfirmation ->
@@ -369,561 +348,24 @@ class ChatViewModel
                 initialValue = ChatUiState(),
             )
 
-        fun onDownloadOptionalPack() = optionalPackCoordinator.onDownload(viewModelScope)
+        internal fun mutableModelOverrideSheetVisibleFlow(): MutableStateFlow<Boolean> =
+            _isModelOverrideSheetVisible
 
-        fun onDeclineOptionalPack() = optionalPackCoordinator.onDecline(viewModelScope)
+        internal fun modelOverrideSheetAssetsStateFlow(): StateFlow<ModelOverrideSheetAssets> =
+            modelOverrideSheetAssetsFlow
 
-        fun onRepairOptionalPack() = optionalPackCoordinator.onRepair(viewModelScope)
+        internal fun activeChatIdStringFlow(): StateFlow<String?> = activeChatIdStringStateFlow
 
-        fun onUnassignBrokenOptionalPack() = optionalPackCoordinator.onUnassign(viewModelScope)
+        internal fun settingsDataFlow(): StateFlow<SettingsData> = settingsStateFlow
+
+        internal fun studioMediaStateFlow():
+            StateFlow<Map<String, com.browntowndev.enclave.application.port.repository.StudioMediaAsset>> =
+            studioMediaFlow
 
         init {
-            optionalPackCoordinator.start(
-                scope = viewModelScope,
-                featureScope = FeaturePackScope.CHAT,
-                operationNamePrefix = "chat",
-            )
-            cacSessionCoordinator.start(
-                scope = viewModelScope,
-                chatIdState = activeChatIdStringStateFlow,
-                settingsFlow = settingsStateFlow,
-            )
-            providerAuthCoordinator.start(viewModelScope)
-
-            viewModelScope.launch {
-                val persistedMode = getSelectedChatMode().first()
-                chatInputCoordinator.onModeChange(ChatModeMapper.run { persistedMode.toUi() })
-            }
-
-            activeChatIdFlow
-                .onEach { chatId ->
-                    chatShareCoordinator.onActiveChatChanged(chatId)
-                }.launchIn(viewModelScope)
-
-            inferenceOrchestrator.promptTooLargeFailures
-                .onEach { failure ->
-                    speechInputCoordinator.onInputChanged(failure.prompt)
-                    chatInputCoordinator.onInputChange(failure.prompt)
-                    _chatErrorMessages.send(R.string.chat_prompt_too_large)
-                }.launchIn(viewModelScope)
-
-            inferenceOrchestrator.messageNotSavedFailures
-                .onEach {
-                    _chatErrorMessages.send(R.string.chat_response_not_saved)
-                }.launchIn(viewModelScope)
-
-            combine(
-                dbMessagesFlow,
-                inferenceOrchestrator.optimisticUserMessage,
-            ) { dbMessages, optimisticUserMessage ->
-                optimisticUserMessage != null &&
-                    dbMessages.any { message -> message.id == optimisticUserMessage.id }
-            }.distinctUntilChanged()
-                .onEach { optimisticConfirmedInDb ->
-                    if (optimisticConfirmedInDb) {
-                        inferenceOrchestrator.clearOptimisticUser()
-                    }
-                }.launchIn(viewModelScope)
-
-            combine(
-                reduceResultFlow,
-                mergedDbMessagesFlow,
-                activeTurnSnapshotStateFlow,
-            ) { reduceResult, dbMessages, snapshotState ->
-                Triple(reduceResult, dbMessages, snapshotState)
-            }.onEach { (reduceResult, dbMessages, snapshotState) ->
-                reduceResult.acknowledgedTurnKey?.let { key ->
-                    maybeAcknowledgeCompletedTurn(
-                        key = key,
-                        dbMessages = dbMessages,
-                        activeSnapshot = snapshotState.snapshot,
-                        acknowledgedTurnKeys = inferenceOrchestrator.acknowledgedTurnKeys.value,
-                        onAcknowledge = inferenceOrchestrator::acknowledgeTurn,
-                    )
-                }
-            }.launchIn(viewModelScope)
-
-            speechInputCoordinator.observeResults(viewModelScope) { text ->
-                chatInputCoordinator.onInputChange(text)
-            }
-
-            toolExecutionBannerCoordinator.start(
-                scope = viewModelScope,
-                currentChatId = { inferenceOrchestrator.currentChatId.value },
-                initialChatId = initialChatId,
-                activeTurnKey = { activeTurnKeyFlow.value },
-                onExtractingUrl = { url -> markWebSearchSourceExtracted(url) },
-            )
-        }
-
-        fun onArtifactCardClick(
-            messageId: MessageId,
-            card: ArtifactCardUiModel,
-        ) {
-            artifactExportCoordinator.onArtifactCardClick(messageId, card)
-        }
-
-        fun dismissArtifactExportSheet() = artifactExportCoordinator.dismissArtifactExportSheet()
-
-        fun onArtifactExportSelectFormat(format: WizardExportFormat) = artifactExportCoordinator.onArtifactExportSelectFormat(format)
-
-        fun onArtifactExportSelectDestination(destination: WizardExportDestination) =
-            artifactExportCoordinator.onArtifactExportSelectDestination(destination)
-
-        fun onArtifactExportWizardBack() = artifactExportCoordinator.onArtifactExportWizardBack()
-
-        fun onArtifactExportWizardNext() = artifactExportCoordinator.onArtifactExportWizardNext()
-
-        fun onConfirmArtifactExport() {
-            artifactExportCoordinator.onConfirmArtifactExport(
-                scope = viewModelScope,
-                currentChatId = inferenceOrchestrator.currentChatId.value,
-                initialChatId = initialChatId,
-            )
-        }
-
-        fun onInputChange(inputText: String) {
-            speechInputCoordinator.onInputChanged(inputText)
-            chatInputCoordinator.onInputChange(inputText)
-        }
-
-        /** ENC-1157: revert a dictation cleanup back to the raw transcript in one tap. */
-        fun onUndoDictationCleanup() {
-            speechInputCoordinator.undoCleanup()?.let { rawText ->
-                chatInputCoordinator.onInputChange(rawText)
-            }
-        }
-
-        fun onEditMessage(message: String) {
-            speechInputCoordinator.onInputChanged(message)
-            chatInputCoordinator.onInputChange(message)
-        }
-
-        fun onPlayTts(text: String) {
-            ttsController.onPlayTts(
-                text = text,
-                scope = viewModelScope,
-                hasTtsProviderAssigned = uiState.value.hasTtsProviderAssigned,
-            )
-        }
-
-        fun onStopTts() = ttsController.onStopTts()
-
-        fun onPauseTts() = ttsController.onPauseTts()
-
-        fun onModeChange(mode: ChatModeUi) {
-            chatInputCoordinator.onModeChange(mode)
-            viewModelScope.launch(
-                errorHandler.coroutineExceptionHandler(
-                    "chat.attachment.policy",
-                    "Failed to evaluate attachment policy",
-                    "Could not update the selected mode.",
-                    classification = FailureClassification.EXPECTED,
-                ),
-            ) {
-                val policy =
-                    photoAttachmentPolicyResolver.resolve(
-                        mode,
-                        chatInputCoordinator.selectedModelOverride.value,
-                    )
-                if (!policy.isEnabled) {
-                    chatInputCoordinator.clearSelectedImages()
-                } else if (chatInputCoordinator.selectedImageUris.value.size > policy.maxItems) {
-                    chatInputCoordinator.trimSelectedImages(policy.maxItems)
-                }
-            }
-            if (mode != ChatModeUi.OTHER) {
-                viewModelScope.launch {
-                    setSelectedChatMode(ChatModeMapper.run { mode.toDomain() })
-                }
-            }
-        }
-
-        fun onOtherClick() {
-            _isModelOverrideSheetVisible.value = true
-        }
-
-        fun onDismissModelOverrideSheet() {
-            _isModelOverrideSheetVisible.value = false
-        }
-
-        fun onModelOverrideSelected(
-            selection: com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection,
-        ) {
-            val sheetAssets = modelOverrideSheetAssetsFlow.value
-            when (selection) {
-                is com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection.Local -> {
-                    val localId = selection.id
-                    val displayName =
-                        sheetAssets.localAssets
-                            .flatMap { it.configurations }
-                            .firstOrNull { it.id == localId }
-                            ?.displayName
-                            ?: sheetAssets.localAssets
-                                .firstOrNull { asset -> asset.configurations.any { it.id == localId } }
-                                ?.friendlyName
-                            ?: "Local model"
-                    chatInputCoordinator.onModelOverrideSelected(
-                        ChatModelOverride.Local(
-                            configId =
-                                com.browntowndev.enclave.domain.model.config
-                                    .LocalModelConfigurationId(localId),
-                            displayName = displayName,
-                        ),
-                    )
-                }
-                is com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection.Api -> {
-                    val apiId = selection.id
-                    val displayName =
-                        sheetAssets.apiAssets
-                            .flatMap { it.configurations }
-                            .firstOrNull { it.id == apiId }
-                            ?.let { it.displayName.ifBlank { it.modelId } }
-                            ?: sheetAssets.apiAssets
-                                .firstOrNull { asset -> asset.configurations.any { it.id == apiId } }
-                                ?.displayName
-                            ?: "API model"
-                    chatInputCoordinator.onModelOverrideSelected(
-                        ChatModelOverride.Api(
-                            configId =
-                                com.browntowndev.enclave.domain.model.config
-                                    .ApiModelConfigurationId(apiId),
-                            displayName = displayName,
-                        ),
-                    )
-                }
-                else -> Unit
-            }
-            _isModelOverrideSheetVisible.value = false
-        }
-
-        fun onImagesSelected(uris: List<String>) {
-            viewModelScope.launch(
-                errorHandler.coroutineExceptionHandler(
-                    ChatOperationNames.IMAGE_PREPARE,
-                    "Failed to prepare images",
-                    "Could not attach the selected images. Please try again.",
-                    classification = FailureClassification.EXPECTED,
-                ),
-            ) {
-                val policy =
-                    photoAttachmentPolicyResolver.resolve(
-                        chatInputCoordinator.selectedMode.value,
-                        chatInputCoordinator.selectedModelOverride.value,
-                    )
-                if (!policy.isEnabled) {
-                    chatInputCoordinator.clearSelectedImages()
-                    return@launch
-                }
-                chatInputCoordinator.onImagesSelected(
-                    uris = uris,
-                    scope = viewModelScope,
-                    maxItems = policy.maxItems,
-                    append = true,
-                )
-            }
-        }
-
-        fun removeImage(uri: String) = chatInputCoordinator.removeImage(uri)
-
-        fun clearSelectedImages() = chatInputCoordinator.clearSelectedImages()
-
-        fun onFileSelected(uri: String?) = chatInputCoordinator.onFileSelected(uri, viewModelScope)
-
-        fun clearSelectedFile() = chatInputCoordinator.clearSelectedFile()
-
-        fun stopGeneration() {
-            val currentUiState = uiState.value
-            if (!currentUiState.isGenerating || !currentUiState.canStop) {
-                loggingPort.debug(
-                    TAG,
-                    "stopGeneration ignored isGenerating=${currentUiState.isGenerating} canStop=${currentUiState.canStop}",
-                )
-                return
-            }
-            val activeTurnKey = activeTurnKeyFlow.value ?: currentUiState.activeTurnKeyFromIndicator()
-            val finalContent =
-                activeTurnKey
-                    ?.let { key ->
-                        activeTurnSnapshotStateFlow.value.snapshot
-                            ?.messages
-                            ?.get(key.assistantMessageId)
-                    }?.content
-            inferenceOrchestrator.stopInference(
-                scope = viewModelScope,
-                activeTurnKey = activeTurnKey,
-                finalContent = finalContent,
-            )
-            toolExecutionBannerCoordinator.clearBanner()
-        }
-
-        fun onNavigationChatIdChanged(chatId: ChatId?) {
-            inferenceOrchestrator.syncActiveChatFromNavigation(chatId)
-        }
-
-        fun createNewChat() {
-            onStopTts()
-            liveVoiceCoordinator.cancel()
-            speechInputCoordinator.stopListening()
-            activeTurnKeyFlow.value?.let { key ->
-                viewModelScope.launch {
-                    clearActiveChatTurnSnapshot(key)
-                    inferenceOrchestrator.acknowledgeTurn(key)
-                }
-            }
-            inferenceOrchestrator.createNewChat()
-            chatInputCoordinator.clearInput()
-            chatInputCoordinator.clearModelOverride()
-            _isModelOverrideSheetVisible.value = false
-            viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                val persistedMode = getSelectedChatMode().first()
-                chatInputCoordinator.onModeChange(ChatModeMapper.run { persistedMode.toUi() })
-            }
-            toolExecutionBannerCoordinator.clearBanner()
-        }
-
-        fun onSendMessage() {
-            val input = chatInputCoordinator.inputText.value
-            val fileText = chatInputCoordinator.selectedFileText.value
-            val fileName = chatInputCoordinator.selectedFileName.value
-
-            viewModelScope.launch(
-                errorHandler.coroutineExceptionHandler(
-                    "chat.message.send",
-                    "Failed to send message",
-                    "Could not send message. Please try again.",
-                    classification = FailureClassification.EXPECTED,
-                ),
-            ) {
-                if (!hasConfiguredChatModelFlow.first() && chatInputCoordinator.selectedModelOverride.value == null) {
-                    return@launch
-                }
-                val selectedImageUris =
-                    if (
-                        photoAttachmentPolicyResolver
-                            .resolve(
-                                chatInputCoordinator.selectedMode.value,
-                                chatInputCoordinator.selectedModelOverride.value,
-                            ).isEnabled
-                    ) {
-                        chatInputCoordinator.selectedImageUris.value
-                    } else {
-                        emptyList()
-                    }
-                val fileAttachments =
-                    if (fileText != null && fileName != null) {
-                        listOf(FileAttachment(name = fileName, content = fileText))
-                    } else {
-                        emptyList()
-                    }
-                val responseMode =
-                    ChatResponseModeMapper.fromSelection(
-                        chatInputCoordinator.selectedMode.value,
-                        chatInputCoordinator.selectedModelOverride.value,
-                    )
-                inferenceOrchestrator.sendMessage(
-                    scope = viewModelScope,
-                    input = input,
-                    responseMode = responseMode,
-                    selectedImageUris = selectedImageUris,
-                    fileAttachments = fileAttachments,
-                    initialChatId = initialChatId,
-                    onInputCleared = {
-                        speechInputCoordinator.clearUndoState()
-                        chatInputCoordinator.clearInput()
-                    },
-                )
-            }
-        }
-
-        fun onShareClick(messageId: MessageId) {
-            chatShareCoordinator.onShareClick(
-                messageId = messageId,
-                chatId = inferenceOrchestrator.currentChatId.value ?: initialChatId,
-            )
-        }
-
-        fun onShareTurn() {
-            chatShareCoordinator.onShareTurn(
-                scope = viewModelScope,
-                chatId = inferenceOrchestrator.currentChatId.value ?: initialChatId,
-            )
-        }
-
-        fun onShareFullChat() {
-            chatShareCoordinator.onShareFullChat(
-                scope = viewModelScope,
-                chatId = inferenceOrchestrator.currentChatId.value ?: initialChatId,
-            )
-        }
-
-        fun onDismissShareSheet() = chatShareCoordinator.onDismissShareSheet()
-
-        fun onResponseStatsClick(messageId: MessageId) {
-            val snapshot = activeTurnSnapshotStateFlow.value.snapshot
-            // Only use in-memory telemetry rows that belong to the clicked message. Previously this fell
-            // back to every message's rows in the active snapshot when the clicked message had none, which
-            // inflated the displayed input total with unrelated rows and then "dropped" once persistence
-            // replaced the in-memory data with the correct per-message rows.
-            val inMemoryRows =
-                snapshot
-                    ?.messages
-                    ?.get(messageId)
-                    ?.telemetryRows
-                    .orEmpty()
-            chatTelemetryCoordinator.onResponseStatsClick(
-                messageId = messageId,
-                inMemoryTelemetryRows = inMemoryRows,
-                scope = viewModelScope,
-            )
-        }
-
-        fun onChatStatsClick() {
-            val chatId = inferenceOrchestrator.currentChatId.value ?: initialChatId ?: return
-            val snapshot = activeTurnSnapshotStateFlow.value.snapshot
-            val inMemoryRows =
-                snapshot
-                    ?.messages
-                    ?.values
-                    ?.flatMap { it.telemetryRows }
-                    .orEmpty()
-            chatTelemetryCoordinator.onChatStatsClick(
-                chatId = chatId,
-                inMemoryTelemetryRows = inMemoryRows,
-                scope = viewModelScope,
-            )
-        }
-
-        fun dismissResponseStatsSheet() = chatTelemetryCoordinator.dismissResponseStats()
-
-        fun dismissChatStatsSheet() = chatTelemetryCoordinator.dismissChatStats()
-
-        fun onLoadSharedChat(
-            shareId: String,
-            decryptionKey: String? = null,
-        ) {
-            chatShareCoordinator.onLoadSharedChat(viewModelScope, shareId, decryptionKey)
-        }
-
-        fun onConfirmSharedChatImport() {
-            chatShareCoordinator.onConfirmSharedChatImport(viewModelScope)
-        }
-
-        fun onCancelSharedChatImport() {
-            chatShareCoordinator.onCancelSharedChatImport()
-        }
-
-        fun onMicClick() {
-            speechInputCoordinator.onMicClick(viewModelScope, chatInputCoordinator.inputText.value)
-        }
-
-        fun onStartLiveVoice() {
-            onStopTts()
-            speechInputCoordinator.stopListening()
-            liveVoiceCoordinator.start(
-                scope = viewModelScope,
-                chatId = uiState.value.chatId?.let { ChatId(it) },
-            )
-        }
-
-        fun onEndLiveVoice() {
-            liveVoiceCoordinator.end(viewModelScope)
-        }
-
-        fun onToggleMute() {
-            liveVoiceCoordinator.toggleMute()
-        }
-
-        fun onApproveOutboundToolConfirmation(requestId: String) {
-            resolveOutboundToolConfirmation(requestId = requestId, approved = true)
-        }
-
-        fun onDenyOutboundToolConfirmation(requestId: String) {
-            resolveOutboundToolConfirmation(requestId = requestId, approved = false)
-        }
-
-        fun onCacRemoteSessionClick() = cacSessionCoordinator.openChooser(viewModelScope)
-
-        fun onCacChooserEnvironmentSelected(environment: String) = cacSessionCoordinator.onEnvironmentSelected(environment)
-
-        fun onCacChooserSearchQueryChange(query: String) = cacSessionCoordinator.onChooserSearchQueryChange(query)
-
-        fun onCacFromGitHubClick() = cacSessionCoordinator.onFromGitHubClicked()
-
-        fun onCacRepoPickerBack() = cacSessionCoordinator.onRepoPickerBack()
-
-        fun onCacRepoPickerContinueClick() = cacSessionCoordinator.onRepoPickerContinue(viewModelScope)
-
-        fun onCacChooserRepositorySelected(repository: String) = cacSessionCoordinator.onRepositorySelected(repository)
-
-        fun onCacChooserRepoRetry() = cacSessionCoordinator.onRepoRetry(viewModelScope)
-
-        fun onCacRepoConnectClick(openUrl: (String) -> Unit) =
-            cacSessionCoordinator.onRepoConnectClick(viewModelScope, openUrl)
-
-        fun onCacRepoBrowserOpenFailed(error: Exception) = cacSessionCoordinator.onBrowserOpenFailed(error)
-
-        fun onProviderAuthConnectClick(openUrl: (String) -> Unit) =
-            providerAuthCoordinator.onConnectClick(viewModelScope, openUrl)
-
-        fun onProviderAuthBrowserOpenFailed(error: Exception) =
-            providerAuthCoordinator.onBrowserOpenFailed(error)
-
-        fun onProviderAuthResume() = providerAuthCoordinator.onResume(viewModelScope)
-
-        fun onProviderAuthRetry() = providerAuthCoordinator.onRetry(viewModelScope)
-
-        fun onProviderAuthContinue() = providerAuthCoordinator.onContinue()
-
-        fun onProviderAuthCancel() = providerAuthCoordinator.onCancel()
-
-        fun onProviderAuthDismiss() = providerAuthCoordinator.onDismiss()
-
-        fun onCacChooserDismiss() = cacSessionCoordinator.dismissChooser()
-
-        fun onCacChooserResume() = cacSessionCoordinator.refreshChooser(viewModelScope)
-
-        fun onCacChooserRetryEnvironmentsLoad() =
-            cacSessionCoordinator.refreshChooser(viewModelScope, reloadEnvironments = true)
-
-        fun onCacStartSessionClick() = cacSessionCoordinator.requestStart()
-
-        fun onCacStartConfirmed() = cacSessionCoordinator.confirmStart(viewModelScope)
-
-        fun onCacStartDismissed() = cacSessionCoordinator.dismissPendingSheets()
-
-        fun onCacPaywallDismissed() = cacSessionCoordinator.dismissPendingSheets()
-
-        fun onCacWorkbenchClick(onNavigateToWorkbench: () -> Unit) {
-            cacSessionCoordinator.onCacAccessClick(onNavigateToWorkbench)
-        }
-
-        fun onCacWorkingDiffClick(
-            chatId: String?,
-            onNavigateToWorkingDiff: (String) -> Unit,
-        ) {
-            cacSessionCoordinator.onCacAccessClick {
-                chatId?.let(onNavigateToWorkingDiff)
-            }
-        }
-
-        fun onCacSessionStopClick() = cacSessionCoordinator.stopSession(viewModelScope)
-
-        fun onCacSessionBannerDismiss() = cacSessionCoordinator.dismissBanner()
-
-        fun onCacEnvironmentApprovalHandled() = cacSessionCoordinator.clearPendingEnvironmentApproval()
-
-        internal fun mapToChatMessageForTesting(message: Message): ChatMessage =
-            chatMessageUiMapper.map(message, modelDisplayNamesFlow.value)
-
-        private fun markWebSearchSourceExtracted(url: String) {
-            val key = activeTurnKeyFlow.value ?: return
-            viewModelScope.launch {
-                markWebSearchSourcesExtracted(
-                    key = key,
-                    urls = listOf(url),
-                )
-            }
+            startChatCoordinators()
+            observeChatFailures()
+            observeTurnAndToolEvents()
         }
 
         override fun onCleared() {
@@ -935,7 +377,7 @@ class ChatViewModel
         }
 
         companion object {
-            private const val TAG = "ChatViewModel"
+            internal const val TAG = "ChatViewModel"
             private const val SUBSCRIBE_TIMEOUT_MS = 5000L
         }
     }
@@ -945,7 +387,7 @@ private data class ReduceAccumulator(
     val reduceResult: ChatUiStateReducer.ReduceResult? = null,
 )
 
-private data class ChatUiCombineInputs(
+internal data class ChatUiCombineInputs(
     val inputsWithPolicy: UiInputsWithPolicy,
     val isBlocked: Boolean,
     val dbMessages: List<Message>,
@@ -1001,7 +443,7 @@ private fun buildReduceParams(
     )
 }
 
-private data class UiInputs(
+internal data class UiInputs(
     val settings: SettingsData,
     val inputText: String,
     val selectedMode: ChatModeUi,
@@ -1012,31 +454,22 @@ private data class UiInputs(
     val canUndoDictationCleanup: Boolean = false,
 )
 
-private data class ModelOverrideSheetAssets(
+internal data class ModelOverrideSheetAssets(
     val localAssets: List<com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi> = emptyList(),
     val apiAssets: List<com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi> = emptyList(),
 )
 
-private data class UiInputsWithPolicy(
+internal data class UiInputsWithPolicy(
     val inputs: UiInputs,
     val attachmentPolicy: com.browntowndev.enclave.feature.chat.mapping.PhotoAttachmentPolicy,
 )
 
-private data class TtsPlaybackState(
+internal data class TtsPlaybackState(
     val activeToolCallBanner: ToolCallBannerUi?,
     val hasTtsProviderAssigned: Boolean,
     val isPlayingTts: Boolean,
     val isLoadingTts: Boolean,
     val isPausedTts: Boolean,
 )
-
-private fun ChatUiState.activeTurnKeyFromIndicator(): ActiveChatTurnKey? {
-    val chatId = chatId ?: return null
-    val messageId = activeIndicatorMessageId ?: return null
-    return messageId
-        .takeIf { id ->
-            messages.any { message -> message.id == id && message.role == MessageRole.Assistant }
-        }?.let { id -> ActiveChatTurnKey(ChatId(chatId), MessageId(id)) }
-}
 
 internal fun List<Message>.dbMessagesFingerprintForTesting(): Any = dbMessagesFingerprint()

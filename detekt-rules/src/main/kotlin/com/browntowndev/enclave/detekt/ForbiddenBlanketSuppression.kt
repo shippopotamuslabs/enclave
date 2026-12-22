@@ -207,9 +207,7 @@ class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
          */
         private val VIEW_MODEL_COMPLEXITY_ALLOWLIST =
             setOf(
-                "/feature/chat/ChatViewModel.kt",
                 "/feature/settings/SettingsViewModel.kt",
-                "/presentation/MainViewModel.kt",
             )
 
         /** One rule exempted in one file (matched by path suffix). */
