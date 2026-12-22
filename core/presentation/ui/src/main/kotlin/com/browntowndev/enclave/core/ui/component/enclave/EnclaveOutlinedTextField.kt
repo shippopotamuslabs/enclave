@@ -28,7 +28,9 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  *
  * [isError], [keyboardActions], and [supportingText] are passthroughs to
  * the Material field (defaults preserve the historic no-error /
- * default-actions / no-supporting-text behavior).
+ * default-actions / no-supporting-text behavior). With [isError] set,
+ * Material renders the supporting text and border in the error colors
+ * from [enclaveOutlinedTextFieldColors] (spec error role).
  *
  * When a caller explicitly passes `singleLine = false`, their `maxLines`
  * is authoritative — including an explicit `maxLines = 1` cap, which
