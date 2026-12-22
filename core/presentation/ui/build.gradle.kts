@@ -97,6 +97,10 @@ dependencies {
     testFixturesImplementation(libs.androidx.compose.material3)
     testFixturesImplementation(libs.androidx.compose.foundation)
     testFixturesImplementation(libs.haze)
+    // ComposeRuleExtension bridge (ENC-903) lives in testFixtures so feature
+    // Robolectric Compose tests can register it under JUnit 5.
+    testFixturesImplementation(libs.androidx.compose.ui.test.junit4)
+    testFixturesImplementation(libs.junit.jupiter)
 }
 
 tasks.withType<Test> {

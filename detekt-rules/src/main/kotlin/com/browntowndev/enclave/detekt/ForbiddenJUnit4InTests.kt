@@ -36,10 +36,13 @@ import org.jetbrains.kotlin.psi.KtImportDirective
  * The non-Compose Robolectric tests in `:feature:studio-generation-service`
  * migrated to `RobolectricExtension` in a later ENC-903 slice; the
  * Compose-rule files above remain allowlisted legacy debt.
+ * The Compose-rule test in `:feature:history` migrated to the bridged
+ * JUnit 5 Compose extension in a later ENC-903 slice.
  *
  * Bridge carve-out (deliberate, not an oversight):
- * `GitHubConnectionSectionTest` is already JUnit 5 and is NOT allowlisted:
- * it only bridges the JUnit 4 `AndroidComposeTestRule` via
+ * already-JUnit 5 bridged tests are NOT allowlisted: they use the shared
+ * `ComposeRuleExtension` (`:core:presentation:ui` testFixtures), which only
+ * bridges the JUnit 4 `AndroidComposeTestRule` via
  * `org.junit.runner.Description` / `org.junit.runners.model.Statement`.
  * Those are runner/rule *execution machinery* that the bridged rule
  * exposes — `Description` describes the rule and `Statement` is the rule
@@ -163,7 +166,6 @@ class ForbiddenJUnit4InTests(config: Config) : Rule(config) {
                 "/feature/chat/src/test/kotlin/com/browntowndev/enclave/feature/chat/components/StreamingResponseHapticEffectTest.kt",
                 "/feature/chat/src/test/kotlin/com/browntowndev/enclave/feature/chat/components/assistantresponse/AssistantResponseActionRowTelemetryTest.kt",
                 "/feature/chat/src/test/kotlin/com/browntowndev/enclave/feature/chat/components/messagebubble/PlainTextClipDataTest.kt",
-                "/feature/history/src/test/kotlin/com/browntowndev/enclave/feature/history/DeleteConfirmationDialogTest.kt",
                 "/feature/settings/src/test/kotlin/com/browntowndev/enclave/feature/settings/AssignmentSelectionExtractionRegressionTest.kt",
                 "/feature/settings/src/test/kotlin/com/browntowndev/enclave/feature/settings/ByokConfigureFormsTest.kt",
                 "/feature/settings/src/test/kotlin/com/browntowndev/enclave/feature/settings/DeepSeekCredentialsFieldsTest.kt",

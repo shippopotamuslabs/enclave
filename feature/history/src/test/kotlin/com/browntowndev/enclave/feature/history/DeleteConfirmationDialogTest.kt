@@ -1,25 +1,25 @@
 package com.browntowndev.enclave.feature.history
 
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import org.junit.Rule
-import org.junit.Test
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class DeleteConfirmationDialogTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     @Test
     fun dialog_displaysCorrectText() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 DeleteConfirmationDialog(
                     onConfirm = {},
@@ -28,16 +28,16 @@ class DeleteConfirmationDialogTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Delete Chat?").assertIsDisplayed()
-        composeTestRule.onNodeWithText("This chat will be permanently deleted. This action cannot be undone.").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Delete").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Cancel").assertIsDisplayed()
+        composeExtension.onNodeWithText("Delete Chat?").assertIsDisplayed()
+        composeExtension.onNodeWithText("This chat will be permanently deleted. This action cannot be undone.").assertIsDisplayed()
+        composeExtension.onNodeWithText("Delete").assertIsDisplayed()
+        composeExtension.onNodeWithText("Cancel").assertIsDisplayed()
     }
 
     @Test
     fun dialog_confirmClick_triggersOnConfirm() {
         var confirmClicked = false
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 DeleteConfirmationDialog(
                     onConfirm = { confirmClicked = true },
@@ -46,14 +46,14 @@ class DeleteConfirmationDialogTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Delete").performClick()
+        composeExtension.onNodeWithText("Delete").performClick()
         assert(confirmClicked)
     }
 
     @Test
     fun dialog_dismissClick_triggersOnDismiss() {
         var dismissClicked = false
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 DeleteConfirmationDialog(
                     onConfirm = {},
@@ -62,7 +62,7 @@ class DeleteConfirmationDialogTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Cancel").performClick()
+        composeExtension.onNodeWithText("Cancel").performClick()
         assert(dismissClicked)
     }
 }

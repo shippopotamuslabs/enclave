@@ -76,6 +76,7 @@ dependencies {
     testImplementation(libs.mockk)
     testImplementation(libs.kotlin.reflect)
     testImplementation(testFixtures(project(":core:domain")))
+    testImplementation(testFixtures(project(":core:presentation:ui")))
     // ENC-626: :core:presentation:ui harness now comes from the central AGP
     // test-suite convention in root build.gradle.kts.
     testImplementation(project(":core:support:testing"))

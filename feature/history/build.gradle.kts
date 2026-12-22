@@ -35,6 +35,7 @@ dependencies {
     implementation(project(":core:domain"))
     implementation(project(":core:application"))
     testImplementation(testFixtures(project(":core:domain")))
+    testImplementation(testFixtures(project(":core:presentation:ui")))
     implementation(project(":core:presentation:ui"))
 
     // AndroidX Core
@@ -69,6 +70,7 @@ dependencies {
     testImplementation(libs.mockk.agent)
     testImplementation(libs.turbine)
     testImplementation(libs.robolectric)
+    testImplementation(libs.robolectric.junit.platform)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
