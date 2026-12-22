@@ -10,7 +10,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -18,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 /**
@@ -80,11 +80,11 @@ fun VaultMismatchConfirmDialog(
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                enabled = !isReconciling,
-            ) {
-                if (isReconciling) {
+            if (isReconciling) {
+                EnclaveTextButton(
+                    onClick = onConfirm,
+                    enabled = !isReconciling,
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         EnclaveCircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
@@ -96,21 +96,22 @@ fun VaultMismatchConfirmDialog(
                             color = spec.colors.error,
                         )
                     }
-                } else {
-                    Text(
-                        text = "Replace local",
-                        color = spec.colors.error,
-                    )
                 }
+            } else {
+                EnclaveTextButton(
+                    text = "Replace local",
+                    onClick = onConfirm,
+                    enabled = !isReconciling,
+                    color = spec.colors.error,
+                )
             }
         },
         dismissButton = {
-            TextButton(
+            EnclaveTextButton(
+                text = "Cancel",
                 onClick = onCancel,
                 enabled = !isReconciling,
-            ) {
-                Text("Cancel")
-            }
+            )
         },
     )
 }

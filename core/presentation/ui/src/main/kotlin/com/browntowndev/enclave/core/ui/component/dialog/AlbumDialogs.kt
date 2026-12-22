@@ -1,15 +1,15 @@
 package com.browntowndev.enclave.core.ui.component.dialog
 
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 
 /**
  * Album dialogs on the shared [EnclaveAlertDialog] spec chrome (ENC-443
@@ -18,7 +18,7 @@ import androidx.compose.ui.Modifier
  * role; Neo panel is 4.dp, identical to the former bridge `extraLarge`
  * value under Neo), container color from `surfaceRaised`, and title/text
  * content colors from `textPrimary`/`textMuted`. The text field and
- * buttons stay bridge-fed Material primitives.
+ * buttons are the Enclave primitives (ENC-794 slice B1-a).
  */
 @Composable
 fun AddAlbumDialog(
@@ -33,7 +33,7 @@ fun AddAlbumDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = "New Album") },
         text = {
-            OutlinedTextField(
+            EnclaveOutlinedTextField(
                 value = albumName,
                 onValueChange = { albumName = it },
                 label = { Text(text = "Album name") },
@@ -42,17 +42,17 @@ fun AddAlbumDialog(
             )
         },
         confirmButton = {
-            TextButton(
+            EnclaveTextButton(
+                text = "Confirm",
                 onClick = { onConfirm(trimmedName) },
                 enabled = trimmedName.isNotEmpty(),
-            ) {
-                Text(text = "Confirm")
-            }
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = "Cancel")
-            }
+            EnclaveTextButton(
+                text = "Cancel",
+                onClick = onDismiss,
+            )
         },
     )
 }
@@ -71,7 +71,7 @@ fun RenameAlbumDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = "Rename Album") },
         text = {
-            OutlinedTextField(
+            EnclaveOutlinedTextField(
                 value = albumName,
                 onValueChange = { albumName = it },
                 label = { Text(text = "Album name") },
@@ -80,17 +80,17 @@ fun RenameAlbumDialog(
             )
         },
         confirmButton = {
-            TextButton(
+            EnclaveTextButton(
+                text = "Confirm",
                 onClick = { onConfirm(trimmedName) },
                 enabled = trimmedName.isNotEmpty() && trimmedName != currentName,
-            ) {
-                Text(text = "Confirm")
-            }
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = "Cancel")
-            }
+            EnclaveTextButton(
+                text = "Cancel",
+                onClick = onDismiss,
+            )
         },
     )
 }
