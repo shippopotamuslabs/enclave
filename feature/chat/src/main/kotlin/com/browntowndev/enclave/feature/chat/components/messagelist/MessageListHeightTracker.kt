@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.feature.chat.components.messagelist
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
@@ -11,25 +14,37 @@ import androidx.compose.ui.unit.dp
  * The whole tracking protocol lives here so call sites stay declarative:
  * items record their measured height from a layout pass via
  * [heightTrackingModifier], and the bottom spacer queries the active turn's
- * content height via [activeTurnContentHeightPx]. Heights are plain Kotlin
- * state, never snapshot state: nothing here is read in Composition, so a
- * streaming height change triggers no recomposition.
+ * content height via [activeTurnContentHeightPx]. Item heights are plain
+ * Kotlin state, never snapshot state: they are produced and consumed
+ * inside the same LazyColumn measure pass, and nothing here is read in
+ * Composition, so a streaming height change triggers no recomposition.
  *
  * The tracker also holds the list viewport height (ENC-1100): the outer
  * container records it from its layout-pass constraints via
- * [viewportRecordingModifier] before measuring its content, and the
- * bottom spacer reads it in its own layout pass to derive the
- * active-interaction minimum height. This replaces the
- * `BoxWithConstraints` subcomposition that used to supply `maxHeight`.
+ * [viewportRecordingModifier] before measuring its content, replacing
+ * the `BoxWithConstraints` subcomposition that used to supply
+ * `maxHeight`. The viewport is the one snapshot-backed value here: it
+ * is written by the container's layout pass but consumed by the bottom
+ * spacer's layout pass, and a height-only resize (keyboard, split
+ * screen) may not remeasure the last row on its own. Snapshot backing
+ * makes a viewport change invalidate exactly the spacer's measure;
+ * both sides still touch it only in the Layout phase, so nothing
+ * recomposes. Query it via [activeInteractionMinHeight].
  */
 internal class MessageListHeightTracker {
     private val heights = mutableMapOf<String, Int>()
 
     /** Viewport height recorded by [viewportRecordingModifier]; 0 until the first layout pass. */
-    var viewportHeight: Dp = 0.dp
-        private set
+    private var viewportHeight: Dp by mutableStateOf(0.dp)
 
     fun get(heightKey: String): Int? = heights[heightKey]
+
+    /** Active-interaction minimum height for the recorded viewport, via the scroll policy. */
+    fun activeInteractionMinHeight(verticalContentPadding: Dp): Dp =
+        activeInteractionMinHeight(
+            viewportHeight = viewportHeight,
+            verticalContentPadding = verticalContentPadding,
+        )
 
     fun recordHeight(
         heightKey: String,

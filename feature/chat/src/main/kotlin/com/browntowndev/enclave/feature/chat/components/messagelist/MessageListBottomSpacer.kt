@@ -21,17 +21,15 @@ import androidx.compose.ui.unit.Dp
 internal fun MessageListBottomSpacer(
     heightTracker: MessageListHeightTracker,
     activeTurnMessageHeightKeys: List<String>,
-    bottomContentPadding: Dp,
-    itemSpacingPx: Float,
+    verticalContentPadding: Dp,
+    itemSpacing: Dp,
 ) {
     Spacer(
         modifier =
             Modifier.layout { measurable, constraints ->
+                val itemSpacingPx = itemSpacing.toPx()
                 val targetMinHeightPx =
-                    activeInteractionMinHeight(
-                        viewportHeight = heightTracker.viewportHeight,
-                        bottomContentPadding = bottomContentPadding,
-                    ).toPx()
+                    heightTracker.activeInteractionMinHeight(verticalContentPadding).toPx()
                 val elementHeightPx =
                     messageListBottomSpacerElementHeightPx(
                         targetMinHeightPx = targetMinHeightPx,

@@ -18,8 +18,8 @@ internal fun shouldCommitMessageHeightPx(
 
 internal fun activeInteractionMinHeight(
     viewportHeight: Dp,
-    bottomContentPadding: Dp,
-): Dp = maxOf(0.dp, viewportHeight - bottomContentPadding)
+    verticalContentPadding: Dp,
+): Dp = maxOf(0.dp, viewportHeight - verticalContentPadding)
 
 internal sealed interface MessageListProgrammaticScrollAction {
     data object None : MessageListProgrammaticScrollAction

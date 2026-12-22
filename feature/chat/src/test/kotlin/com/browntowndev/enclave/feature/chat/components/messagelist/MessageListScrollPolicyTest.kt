@@ -93,11 +93,11 @@ class MessageListScrollPolicyTest {
     }
 
     @Test
-    fun `active interaction height leaves only bottom content padding below viewport`() {
+    fun `active interaction height leaves only vertical content padding below viewport`() {
         val minHeight =
             activeInteractionMinHeight(
                 viewportHeight = 720.dp,
-                bottomContentPadding = 16.dp,
+                verticalContentPadding = 16.dp,
             )
 
         assertEquals(704.dp, minHeight)

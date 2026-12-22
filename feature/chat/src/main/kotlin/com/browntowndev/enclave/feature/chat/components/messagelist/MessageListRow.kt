@@ -32,8 +32,8 @@ internal fun MessageListRow(
     heightTracker: MessageListHeightTracker,
     showBottomSpacer: Boolean,
     activeTurnMessageHeightKeys: List<String>,
-    bottomContentPadding: Dp,
-    itemSpacingPx: Float,
+    verticalContentPadding: Dp,
+    itemSpacing: Dp,
 ) {
     val heightKey = message.messageListHeightKey()
     Column {
@@ -53,8 +53,8 @@ internal fun MessageListRow(
             MessageListBottomSpacer(
                 heightTracker = heightTracker,
                 activeTurnMessageHeightKeys = activeTurnMessageHeightKeys,
-                bottomContentPadding = bottomContentPadding,
-                itemSpacingPx = itemSpacingPx,
+                verticalContentPadding = verticalContentPadding,
+                itemSpacing = itemSpacing,
             )
         }
     }

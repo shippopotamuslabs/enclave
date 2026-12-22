@@ -20,7 +20,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -176,8 +175,6 @@ private fun MessageListContent(
     ) {
         val bottomContentPadding = 16.dp
         val itemSpacing = 12.dp
-        val density = LocalDensity.current
-        val itemSpacingPx = with(density) { itemSpacing.toPx() }
         // Heights live only in the Layout phase (ENC-1096): items record their
         // measured height into this plain (non-snapshot) tracker from a layout
         // pass, and the bottom spacer reads the tracker from its own layout
@@ -261,8 +258,8 @@ private fun MessageListContent(
                     heightTracker = heightTracker,
                     showBottomSpacer = index == messages.lastIndex && latestUserMessageIndex != -1,
                     activeTurnMessageHeightKeys = activeTurnMessageHeightKeys,
-                    bottomContentPadding = topContentPadding + bottomContentPadding,
-                    itemSpacingPx = itemSpacingPx,
+                    verticalContentPadding = topContentPadding + bottomContentPadding,
+                    itemSpacing = itemSpacing,
                 )
             }
         }
