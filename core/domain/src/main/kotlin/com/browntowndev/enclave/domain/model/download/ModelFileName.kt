@@ -11,5 +11,9 @@ value class ModelFileName(
 ) {
     init {
         require(raw.isNotBlank()) { "ModelFileName cannot be blank" }
+        require(raw != "." && raw != "..") { "ModelFileName cannot be a directory component" }
+        require(!raw.contains('/') && !raw.contains('\\')) {
+            "ModelFileName cannot contain directory separators"
+        }
     }
 }

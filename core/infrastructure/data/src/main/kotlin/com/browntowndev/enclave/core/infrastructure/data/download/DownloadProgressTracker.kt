@@ -174,7 +174,7 @@ class DownloadProgressTracker(
         fileStates.values.map { state ->
             val filename = state.spec.remoteFileName
             val (fileSpeed, fileEta) =
-                if (state.status == FileStatus.DOWNLOADING) {
+                if (state.status == FileStatus.DOWNLOADING && filename.isNotBlank()) {
                     speedTracker.calculateSpeedAndEta(
                         ModelFileName(filename),
                         state.bytesDownloaded,

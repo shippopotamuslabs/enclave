@@ -12,5 +12,6 @@ value class ModelDownloadDir(
 ) {
     init {
         require(raw.isNotBlank()) { "ModelDownloadDir cannot be blank" }
+        require(raw.startsWith("/")) { "ModelDownloadDir must be an absolute path" }
     }
 }

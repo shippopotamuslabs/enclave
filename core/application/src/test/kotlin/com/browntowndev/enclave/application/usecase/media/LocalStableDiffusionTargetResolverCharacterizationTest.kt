@@ -43,19 +43,9 @@ class LocalStableDiffusionTargetResolverCharacterizationTest {
             assertEquals(LocalImageGenerationBackendKind.CPU_MNN, target.selectedBackend)
         }
 
-    @Test
-    fun `cpu mnn model file with no directory component falls back to the file path as parent`() =
-        runTest {
-            val target = resolverWith(modelFilePath = "stable-diffusion-v1-5-Q4_0.gguf").resolve(configId)
-
-            // Current implicit behavior: a bare file name has no parent, so the file path
-            // itself becomes the parent and the domain resolver absolutizes it against
-            // the process working directory when building the launch dir.
-            assertEquals(
-                java.io.File("stable-diffusion-v1-5-Q4_0.gguf/sd15-cpu").absolutePath,
-                target.modelDir.raw,
-            )
-        }
+    // The former bare-file-name case is unreachable end to end: DownloadedModelPath
+    // now rejects relative paths, and the string-layer fallback it pinned stays
+    // covered in infrastructure (QnnModelDirectoryImplTest).
 
     @Test
     fun `cpu mnn nested absolute model path resolves launch dir beside the model file`() =

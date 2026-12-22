@@ -32,13 +32,15 @@ class QnnModelDirectoryImplTest {
     }
 
     @Test
-    fun `resolveMnnLaunchDirForFile bare file name falls back to the file path as parent`() {
+    fun `resolveMnnModelDirForFile bare file name falls back to the file path as parent`() {
+        // The typed handle now rejects bare names, so the fallback is pinned
+        // at the string layer the port delegates to.
         val launchDir =
-            directories.resolveMnnLaunchDirForFile(DownloadedModelPath("stable-diffusion-v1-5-Q4_0.gguf"))
+            LocalImageGenerationPaths.resolveMnnModelDirForFile("stable-diffusion-v1-5-Q4_0.gguf")
 
         assertEquals(
             File("stable-diffusion-v1-5-Q4_0.gguf/sd15-cpu").absolutePath,
-            launchDir.raw,
+            launchDir,
         )
     }
 

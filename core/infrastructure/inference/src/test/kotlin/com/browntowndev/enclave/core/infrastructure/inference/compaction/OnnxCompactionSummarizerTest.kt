@@ -38,8 +38,8 @@ class OnnxCompactionSummarizerTest {
     fun isModelInstalled_falseWhenEncoderMissing() =
         runTest {
             utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_ENCODER] = null
-            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_DECODER] = DownloadedModelPath("decoder")
-            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_TOKENIZER] = DownloadedModelPath("tokenizer")
+            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_DECODER] = DownloadedModelPath("/decoder")
+            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_TOKENIZER] = DownloadedModelPath("/tokenizer")
 
             assertNull(summarizer.summarize("hello"))
         }
@@ -57,9 +57,9 @@ class OnnxCompactionSummarizerTest {
     @Test
     fun summarize_returnsNullForBlankPrompt() =
         runTest {
-            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_ENCODER] = DownloadedModelPath("path")
-            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_DECODER] = DownloadedModelPath("path")
-            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_TOKENIZER] = DownloadedModelPath("path")
+            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_ENCODER] = DownloadedModelPath("/path")
+            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_DECODER] = DownloadedModelPath("/path")
+            utilityModelFilePort.utilityPaths[UtilityType.TITLE_GENERATOR_TOKENIZER] = DownloadedModelPath("/path")
 
             assertNull(summarizer.summarize("   "))
         }

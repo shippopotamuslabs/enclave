@@ -11,5 +11,6 @@ value class ExternalFilesDir(
 ) {
     init {
         require(raw.isNotBlank()) { "ExternalFilesDir cannot be blank" }
+        require(raw.startsWith("/")) { "ExternalFilesDir must be an absolute path" }
     }
 }

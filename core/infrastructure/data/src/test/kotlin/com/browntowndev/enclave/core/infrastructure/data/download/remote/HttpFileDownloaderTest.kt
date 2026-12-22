@@ -722,24 +722,11 @@ class HttpFileDownloaderTest {
         }
 
     @Test
-    fun downloadFile_rejectsPathTraversalFilename_beforeNetworkRequest() {
-        val testConfig =
-            FileDownloaderPort.FileDownloadConfig(
-                filename = ModelFileName("../outside.gguf"),
-                expectedSha256 = computeSha256("dummy"),
-                expectedSizeBytes = 5L,
-            )
-
-        assertThrows(SecurityException::class.java) {
-            kotlinx.coroutines.test.runTest {
-                httpFileDownloader.downloadFile(
-                    config = testConfig,
-                    downloadUrl = "https://config.enclave-app.com/model.gguf",
-                    targetDir = ModelDownloadDir(tempDir.absolutePath),
-                    existingBytes = 0L,
-                    progressCallback = null,
-                )
-            }
+    fun pathTraversalFilename_rejectedAtModelFileNameConstruction() {
+        // ModelFileName now rejects directory components, so a traversal name
+        // can no longer reach the downloader at all.
+        assertThrows(IllegalArgumentException::class.java) {
+            ModelFileName("../outside.gguf")
         }
     }
 

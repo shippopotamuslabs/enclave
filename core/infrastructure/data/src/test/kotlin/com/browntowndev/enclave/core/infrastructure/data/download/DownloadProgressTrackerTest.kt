@@ -202,6 +202,33 @@ class DownloadProgressTrackerTest {
     }
 
     @Test
+    fun computeOverallProgress_blankRemoteFilenameWhileDownloading_returnsSnapshotWithoutThrowing() {
+        tracker.initialize(
+            TEST_SESSION_ID,
+            listOf(
+                DownloadFileSpec(
+                    remoteFileName = "",
+                    localFileName = "main.litertlm",
+                    sha256 = "sha256_main",
+                    sizeInBytes = 1000L,
+                    huggingFaceModelName = "model/name",
+                    source = "HUGGING_FACE",
+                    modelFileFormat = "LITERTLM",
+                ),
+            ),
+        )
+
+        tracker.updateFileState(TEST_SESSION_ID, "sha256_main") {
+            it.copy(status = FileStatus.DOWNLOADING, bytesDownloaded = 500L)
+        }
+
+        val snapshot = tracker.computeOverallProgress()
+
+        assertEquals(1, snapshot.totalFiles)
+        assertTrue(snapshot.filesProgress.single().speedMBs == 0.0)
+    }
+
+    @Test
     fun computeOverallProgress_returnsZero_whenNoFiles() {
         tracker.initialize(
             TEST_SESSION_ID,
