@@ -64,64 +64,80 @@ internal object LiveVoiceUiStateReducer {
         when (event) {
             LiveVoiceUiEvent.SessionStartRequested -> LiveVoiceUiState.Connecting
             is LiveVoiceUiEvent.Failed -> LiveVoiceUiState.Error(event.message)
-            is LiveVoiceUiEvent.Connected ->
-                LiveVoiceUiState.Listening(
-                    userCaption = event.snapshot.userCaption,
-                    assistantCaption = event.snapshot.assistantCaption,
-                    isMuted = event.snapshot.isMuted,
-                    micLevel = 0f,
-                )
-            is LiveVoiceUiEvent.AssistantAudio ->
-                LiveVoiceUiState.AssistantSpeaking(
-                    userCaption = event.snapshot.userCaption,
-                    assistantCaption = event.snapshot.assistantCaption,
-                    isMuted = event.snapshot.isMuted,
-                    audioLevel = event.snapshot.audioLevel,
-                    activeToolCallBanner = event.snapshot.activeToolCallBanner,
-                )
-            is LiveVoiceUiEvent.ListeningActivated ->
-                LiveVoiceUiState.Listening(
-                    userCaption = event.snapshot.userCaption,
-                    assistantCaption = event.snapshot.assistantCaption,
-                    isMuted = event.snapshot.isMuted,
-                    micLevel = event.snapshot.micLevel,
-                )
-            is LiveVoiceUiEvent.ListeningAfterAssistant ->
-                if (state is LiveVoiceUiState.AssistantSpeaking || state is LiveVoiceUiState.Listening) {
-                    LiveVoiceUiState.Listening(
-                        userCaption = event.snapshot.userCaption,
-                        assistantCaption = event.snapshot.assistantCaption,
-                        isMuted = event.snapshot.isMuted,
-                        micLevel = event.snapshot.micLevel,
-                    )
-                } else {
-                    state
-                }
-            is LiveVoiceUiEvent.Refresh ->
-                when (state) {
-                    is LiveVoiceUiState.Listening ->
-                        state.copy(
-                            userCaption = event.snapshot.userCaption,
-                            assistantCaption = event.snapshot.assistantCaption,
-                            isMuted = event.snapshot.isMuted,
-                            micLevel = event.snapshot.micLevel,
-                            activeToolCallBanner = event.snapshot.activeToolCallBanner,
-                        )
-                    is LiveVoiceUiState.AssistantSpeaking ->
-                        state.copy(
-                            userCaption = event.snapshot.userCaption,
-                            assistantCaption = event.snapshot.assistantCaption,
-                            isMuted = event.snapshot.isMuted,
-                            audioLevel = event.snapshot.audioLevel,
-                            activeToolCallBanner = event.snapshot.activeToolCallBanner,
-                        )
-                    else -> state
-                }
+            is LiveVoiceUiEvent.Connected -> onConnected(event.snapshot)
+            is LiveVoiceUiEvent.AssistantAudio -> onAssistantAudio(event.snapshot)
+            is LiveVoiceUiEvent.ListeningActivated -> onListeningActivated(event.snapshot)
+            is LiveVoiceUiEvent.ListeningAfterAssistant -> onListeningAfterAssistant(state, event.snapshot)
+            is LiveVoiceUiEvent.Refresh -> onRefresh(state, event.snapshot)
             is LiveVoiceUiEvent.Teardown ->
                 if (event.resetToIdle) {
                     LiveVoiceUiState.Idle
                 } else {
                     state
                 }
+        }
+
+    private fun onConnected(snapshot: LiveVoiceUiSnapshot): LiveVoiceUiState =
+        LiveVoiceUiState.Listening(
+            userCaption = snapshot.userCaption,
+            assistantCaption = snapshot.assistantCaption,
+            isMuted = snapshot.isMuted,
+            micLevel = 0f,
+        )
+
+    private fun onAssistantAudio(snapshot: LiveVoiceUiSnapshot): LiveVoiceUiState =
+        LiveVoiceUiState.AssistantSpeaking(
+            userCaption = snapshot.userCaption,
+            assistantCaption = snapshot.assistantCaption,
+            isMuted = snapshot.isMuted,
+            audioLevel = snapshot.audioLevel,
+            activeToolCallBanner = snapshot.activeToolCallBanner,
+        )
+
+    private fun onListeningActivated(snapshot: LiveVoiceUiSnapshot): LiveVoiceUiState =
+        LiveVoiceUiState.Listening(
+            userCaption = snapshot.userCaption,
+            assistantCaption = snapshot.assistantCaption,
+            isMuted = snapshot.isMuted,
+            micLevel = snapshot.micLevel,
+        )
+
+    private fun onListeningAfterAssistant(
+        state: LiveVoiceUiState,
+        snapshot: LiveVoiceUiSnapshot,
+    ): LiveVoiceUiState =
+        if (state is LiveVoiceUiState.AssistantSpeaking || state is LiveVoiceUiState.Listening) {
+            LiveVoiceUiState.Listening(
+                userCaption = snapshot.userCaption,
+                assistantCaption = snapshot.assistantCaption,
+                isMuted = snapshot.isMuted,
+                micLevel = snapshot.micLevel,
+            )
+        } else {
+            state
+        }
+
+    private fun onRefresh(
+        state: LiveVoiceUiState,
+        snapshot: LiveVoiceUiSnapshot,
+    ): LiveVoiceUiState =
+        when (state) {
+            is LiveVoiceUiState.Listening ->
+                state.copy(
+                    userCaption = snapshot.userCaption,
+                    assistantCaption = snapshot.assistantCaption,
+                    isMuted = snapshot.isMuted,
+                    micLevel = snapshot.micLevel,
+                    activeToolCallBanner = snapshot.activeToolCallBanner,
+                )
+            is LiveVoiceUiState.AssistantSpeaking ->
+                state.copy(
+                    userCaption = snapshot.userCaption,
+                    assistantCaption = snapshot.assistantCaption,
+                    isMuted = snapshot.isMuted,
+                    audioLevel = snapshot.audioLevel,
+                    activeToolCallBanner = snapshot.activeToolCallBanner,
+                )
+            else -> state
         }
 }
