@@ -3,6 +3,7 @@ package com.browntowndev.enclave.architecture
 import com.lemonappdev.konsist.api.Konsist
 import com.lemonappdev.konsist.api.container.KoScope
 import com.lemonappdev.konsist.api.declaration.KoFileDeclaration
+import com.lemonappdev.konsist.api.declaration.combined.KoClassAndInterfaceDeclaration
 import java.io.File
 
 /**
@@ -66,6 +67,167 @@ internal object ArchitectureTestSupport {
             localNameToFqName[localName] = fqName
         }
         return FileImports(localNameToFqName, wildcardPackages)
+    }
+
+    /**
+     * The single classes-plus-interfaces declaration query shared by the
+     * architecture gates: every class and interface declaration in the
+     * scope, as the common [KoClassAndInterfaceDeclaration] type (which
+     * carries annotations, functions, parents, and type parameters).
+     * Callers derive fully-qualified names and repo-relative paths from
+     * the declarations themselves instead of re-querying per check.
+     */
+    fun allDeclarations(scope: KoScope): List<KoClassAndInterfaceDeclaration> =
+        buildList {
+            addAll(scope.classes())
+            addAll(scope.interfaces())
+        }
+
+    private enum class ModuleRoot { APP, CORE, FEATURE }
+
+    /**
+     * Production source directories for the full walk: the `app` shell,
+     * every `core` child and grandchild module, and every `feature`
+     * module, each under both `src/main/kotlin` and `src/main/java`
+     * layouts (Kotlin sources may legally live in either; a `java` tree
+     * holding no `.kt` files contributes nothing and is skipped).
+     * This is the single definition of the production scope; the
+     * `architectureTest` Gradle inputs mirror these patterns.
+     */
+    fun productionSourceDirs(root: File): List<File> =
+        sourceDirs(root, setOf(ModuleRoot.APP, ModuleRoot.CORE, ModuleRoot.FEATURE), listOf("kotlin", "java"))
+
+    /**
+     * Presentation source directories: exactly the `app` shell and the
+     * `feature` modules under `src/main/kotlin` only — the set
+     * `PresentationArchitectureKonsistTest` has always loaded. The
+     * shared walk is parameterized so this scope is unchanged.
+     */
+    fun presentationSourceDirs(root: File): List<File> =
+        sourceDirs(root, setOf(ModuleRoot.APP, ModuleRoot.FEATURE), listOf("kotlin"))
+
+    fun loadProductionScope(): KoScope {
+        val root = repoRoot()
+        val dirs = productionSourceDirs(root)
+        require(dirs.isNotEmpty()) { "No production source directories found under ${root.absolutePath}" }
+        return loadScopes(dirs)
+    }
+
+    fun loadPresentationScope(): KoScope {
+        val root = repoRoot()
+        val dirs = presentationSourceDirs(root)
+        require(dirs.isNotEmpty()) { "No presentation source directories found under ${root.absolutePath}" }
+        return loadScopes(dirs)
+    }
+
+    private fun sourceDirs(
+        root: File,
+        roots: Set<ModuleRoot>,
+        layouts: List<String>,
+    ): List<File> {
+        val dirs = mutableListOf<File>()
+        fun addModule(moduleDir: File) {
+            layouts.forEach { layout ->
+                val dir = File(moduleDir, "src/main/$layout")
+                if (dir.isDirectory && (layout == "kotlin" || dir.walkTopDown().any { it.extension == "kt" })) {
+                    dirs += dir
+                }
+            }
+        }
+        if (ModuleRoot.APP in roots) addModule(File(root, "app"))
+        if (ModuleRoot.CORE in roots) {
+            File(root, "core")
+                .listFiles { file -> file.isDirectory }
+                ?.sortedBy { it.name }
+                ?.forEach { child ->
+                    addModule(child)
+                    child
+                        .listFiles { file -> file.isDirectory }
+                        ?.sortedBy { it.name }
+                        ?.forEach { grandChild -> addModule(grandChild) }
+                }
+        }
+        if (ModuleRoot.FEATURE in roots) {
+            File(root, "feature")
+                .listFiles { file -> file.isDirectory }
+                ?.sortedBy { it.name }
+                ?.forEach { moduleDir -> addModule(moduleDir) }
+        }
+        return dirs
+    }
+
+    private val TYPE_TOKEN_REGEX = Regex("""[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*""")
+
+    /** Every identifier (dotted paths kept whole) appearing in [text]. */
+    fun typeTokens(text: String): List<String> = TYPE_TOKEN_REGEX.findAll(text).map { it.value }.toList()
+
+    /**
+     * Resolves one type token to its single winning fully-qualified name
+     * using Kotlin shadowing precedence: an explicit import (or import
+     * alias) wins first, then a same-package declaration, then wildcard
+     * imports (the first wildcard candidate declared in
+     * [declaredFqNames] wins). The first candidate that resolves to any
+     * declared type decides — callers test only the winner, never
+     * "any candidate". Dotted tokens expand an imported first segment
+     * (package or type alias) and are otherwise taken as written
+     * (fully-qualified). Returns `null` only for an empty token with
+     * nothing to fall back on.
+     */
+    fun resolveTypeToken(
+        token: String,
+        packageName: String,
+        imports: FileImports,
+        declaredFqNames: Set<String>,
+    ): String? {
+        if ('.' in token) {
+            val firstSegment = token.substringBefore('.')
+            val importedPrefix = imports.localNameToFqName[firstSegment]
+            return if (importedPrefix != null) {
+                importedPrefix + token.substring(firstSegment.length)
+            } else {
+                token
+            }
+        }
+        imports.localNameToFqName[token]?.let { return it }
+        val samePackage = if (packageName.isNotEmpty()) "$packageName.$token" else null
+        if (samePackage != null && samePackage in declaredFqNames) return samePackage
+        var firstWildcard: String? = null
+        imports.wildcardPackages.forEach { pkg ->
+            val candidate = "$pkg.$token"
+            if (firstWildcard == null) firstWildcard = candidate
+            if (candidate in declaredFqNames) return candidate
+        }
+        return samePackage ?: firstWildcard
+    }
+
+    /**
+     * Resolves an annotation's written name (its source text, e.g.
+     * `@RoomEntity`, `@Entity(...)`, `@androidx.room.Entity`) to a
+     * fully-qualified name with the same precedence as
+     * [resolveTypeToken]: explicit import (aliases included) first,
+     * then a declared same-package type, then wildcard imports.
+     * Callers compare the result against the target FQ name (e.g.
+     * `androidx.room.Entity`), so aliased Room annotations match and
+     * unrelated same-named annotations do not.
+     */
+    fun resolveAnnotationFqName(
+        annotationText: String,
+        packageName: String,
+        imports: FileImports,
+        declaredFqNames: Set<String>,
+    ): String? {
+        val raw =
+            annotationText
+                .trim()
+                .removePrefix("@")
+                .substringBefore('(')
+                .trim()
+                .split(Regex("\\s+"))
+                .firstOrNull()
+                ?.trimEnd(',')
+                ?: return null
+        if (raw.isEmpty()) return null
+        return resolveTypeToken(raw, packageName, imports, declaredFqNames)
     }
 
     fun bodyTextWithoutImports(file: KoFileDeclaration): String =

@@ -5,7 +5,6 @@ import com.lemonappdev.konsist.api.declaration.KoFunctionDeclaration
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import java.io.File
 
 private typealias FileImports = ArchitectureTestSupport.FileImports
 
@@ -158,27 +157,10 @@ class PresentationArchitectureKonsistTest {
             packageName.endsWith(".navigation") ||
             packageName.contains(".navigation.")
 
-    private fun loadPresentationScope(): KoScope {
-        val root = ArchitectureTestSupport.repoRoot()
-        val dirs = presentationSourceDirs(root)
-        require(dirs.isNotEmpty()) { "No presentation source directories found under ${root.absolutePath}" }
-        return ArchitectureTestSupport.loadScopes(dirs)
-    }
-
-    private fun presentationSourceDirs(root: File): List<File> {
-        val dirs = mutableListOf<File>()
-        val appMain = File(root, "app/src/main/kotlin")
-        if (appMain.isDirectory) dirs += appMain
-        val featureRoot = File(root, "feature")
-        featureRoot
-            .listFiles { file -> file.isDirectory }
-            ?.sortedBy { it.name }
-            ?.forEach { moduleDir ->
-                val mainDir = File(moduleDir, "src/main/kotlin")
-                if (mainDir.isDirectory) dirs += mainDir
-            }
-        return dirs
-    }
+    // Scope discovery lives in ArchitectureTestSupport; the shared walk
+    // is parameterized to load exactly the app + feature `src/main/kotlin`
+    // set this test has always used.
+    private fun loadPresentationScope(): KoScope = ArchitectureTestSupport.loadPresentationScope()
 
     private fun collectViewModelFqNames(): Set<String> =
         presentationScope

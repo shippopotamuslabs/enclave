@@ -34,14 +34,28 @@ tasks.register<Test>("architectureTest") {
     testClassesDirs = architectureTest.output.classesDirs
     classpath = architectureTest.runtimeClasspath
     useJUnitPlatform()
+    // Konsist scopes over all production sources are heap-heavy and retained
+    // per test class; a shared worker OOMs in CI (ENC-904). One fork, fresh
+    // JVM per class, explicit heap independent of the root test defaults.
+    maxHeapSize = "3g"
+    maxParallelForks = 1
+    forkEvery = 1
     systemProperty("enclave.repoRoot", rootProject.projectDir.absolutePath)
     inputs.files(
         rootProject.fileTree(rootProject.projectDir) {
+            // Mirror the ArchitectureTestSupport production walk exactly:
+            // app + every core child/grandchild + every feature module,
+            // under both src/main/kotlin and src/main/java layouts, so any
+            // directory the loader scans also invalidates this task.
             include(
                 "app/src/main/**/*.kt",
+                "app/src/main/**/*.java",
+                "core/*/src/main/**/*.kt",
+                "core/*/src/main/**/*.java",
+                "core/*/*/src/main/**/*.kt",
+                "core/*/*/src/main/**/*.java",
                 "feature/*/src/main/**/*.kt",
-                "core/domain/src/main/**/*.kt",
-                "core/application/src/main/**/*.kt",
+                "feature/*/src/main/**/*.java",
             )
         },
     )
