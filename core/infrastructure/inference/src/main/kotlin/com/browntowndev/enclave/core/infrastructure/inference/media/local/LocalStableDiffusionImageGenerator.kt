@@ -10,7 +10,7 @@ import com.browntowndev.enclave.domain.model.media.ImageGenerationTarget
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationError
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationMemoryPolicy
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelPolicy
-import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
+import com.browntowndev.enclave.application.port.download.QnnModelDirectoryPort
 import com.browntowndev.enclave.domain.model.media.NormalizedLocalImageGenerationRequest
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
 import com.browntowndev.enclave.application.port.repository.StudioPort
@@ -47,7 +47,7 @@ data class LocalStableDiffusionGenerationResult(
  * Vulkan / stable-diffusion.cpp is not used.
  */
 open class LocalStableDiffusionImageGenerator
-    // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 8 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -57,6 +57,7 @@ open class LocalStableDiffusionImageGenerator
         private val inferenceLockManager: InferenceLockManager,
         private val studioRepository: StudioPort,
         private val loggingPort: LoggingPort,
+        private val qnnModelDirectoryPort: QnnModelDirectoryPort,
         private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     ) {
         open suspend fun generate(
@@ -180,7 +181,7 @@ open class LocalStableDiffusionImageGenerator
         ) {
             val lacksCapability =
                 mode == LocalImageGenerationMode.IMG2IMG &&
-                    !LocalImageGenerationPaths.hasImg2ImgCapability(java.io.File(target.modelDir))
+                    !qnnModelDirectoryPort.hasImg2ImgCapability(target.modelDir)
             if (lacksCapability) {
                 throw LocalImageGenerationError.GenerationFailed(
                     target.selectedBackend,
@@ -222,7 +223,7 @@ open class LocalStableDiffusionImageGenerator
             return LocalImageGenerationNativeRequest(
                 backend = request.target.selectedBackend,
                 modelId = request.target.modelId,
-                modelDir = request.target.modelDir,
+                modelDir = request.target.modelDir.raw,
                 prompt = request.prompt,
                 // No user-supplied negative prompt exists in
                 // the local path today; always send the

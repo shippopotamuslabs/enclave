@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.download.remote
 import com.browntowndev.enclave.application.port.download.FileDownloaderPort
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadMetaFile
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.download.ModelDownloadDir
 import com.browntowndev.enclave.domain.model.error.FileDownloadException
 import kotlinx.coroutines.ensureActive
 import okhttp3.HttpUrl
@@ -72,7 +73,7 @@ internal class DownloadLog(
 /** Download coordinates threaded from downloadFileInternal into preparation (ENC-936 grouping). */
 internal class DownloadRequestTarget(
     val downloadUrl: String,
-    val targetDirPath: String,
+    val targetDir: ModelDownloadDir,
     val existingBytes: Long,
     val progressCallback: FileDownloaderPort.ProgressCallback?,
 )
@@ -116,16 +117,16 @@ internal suspend fun prepareDownloadResponse(
     log: DownloadLog,
     operations: DownloadRequestOperations,
 ): PreparedDownload {
-    val targetDir = File(target.targetDirPath)
+    val targetDir = File(target.targetDir.raw)
     // Log model info for debugging
     log.loggingPort.info(
         log.tag,
         "[DOWNLOAD_START] url=${target.downloadUrl}, sizeBytes=${config.expectedSizeBytes}, " +
-            "existingBytes=${target.existingBytes} filename=${config.filename}",
+            "existingBytes=${target.existingBytes} filename=${config.filename.raw}",
     )
 
     val requestUrl = DownloadSecurity.requireTrustedDownloadUrl(target.downloadUrl)
-    val filename = DownloadSecurity.requireSafeFileName(config.filename)
+    val filename = DownloadSecurity.requireSafeFileName(config.filename.raw)
     val downloadPaths = DownloadSecurity.resolveDownloadPaths(targetDir, filename)
     val metaFile = downloadPaths.metaFile
 

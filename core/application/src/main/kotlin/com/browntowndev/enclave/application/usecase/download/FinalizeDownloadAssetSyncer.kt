@@ -10,6 +10,8 @@ import com.browntowndev.enclave.application.usecase.modelconfig.SyncUtilityModel
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.download.ModelDownloadDir
+import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
 import kotlinx.coroutines.CancellationException
 
@@ -27,14 +29,14 @@ internal class FinalizeDownloadAssetSyncer(
     internal suspend fun syncMatchingAssets(
         matchingAssets: List<LocalModelAsset>,
         downloadedShas: List<String>,
-        modelsDirPath: String,
+        modelsDir: ModelDownloadDir,
         onInstallProgress: suspend (String, Long, Long) -> Unit,
     ) {
         val processedUtilityShas = mutableSetOf<String>()
         for (asset in matchingAssets) {
             if (asset.metadata.utilityType != null) {
                 if (asset.metadata.sha256 in processedUtilityShas) continue
-                syncUtilityAsset(asset, downloadedShas, modelsDirPath, onInstallProgress)
+                syncUtilityAsset(asset, downloadedShas, modelsDir, onInstallProgress)
                 processedUtilityShas += asset.metadata.sha256
             }
         }
@@ -50,7 +52,7 @@ internal class FinalizeDownloadAssetSyncer(
     internal suspend fun syncUtilityAsset(
         asset: LocalModelAsset,
         downloadedShas: List<String>,
-        modelsDirPath: String,
+        modelsDir: ModelDownloadDir,
         onInstallProgress: suspend (String, Long, Long) -> Unit,
     ) {
         try {
@@ -63,7 +65,7 @@ internal class FinalizeDownloadAssetSyncer(
                         installQnnPackIfNeeded(
                             asset = asset,
                             downloadedShas = downloadedShas,
-                            modelsDirPath = modelsDirPath,
+                            modelsDir = modelsDir,
                             onInstallProgress = onInstallProgress,
                         )
                     else -> true
@@ -91,7 +93,7 @@ internal class FinalizeDownloadAssetSyncer(
     internal suspend fun installQnnPackIfNeeded(
         asset: LocalModelAsset,
         downloadedShas: List<String>,
-        modelsDirPath: String,
+        modelsDir: ModelDownloadDir,
         onInstallProgress: suspend (String, Long, Long) -> Unit,
     ): Boolean {
         val requiresInstall = asset.metadata.sha256 in downloadedShas
@@ -104,7 +106,7 @@ internal class FinalizeDownloadAssetSyncer(
             )
         if (requiresInstall && !installed) {
             val zipOnDisk =
-                fileDownloader.downloadedFileExists(modelsDirPath, asset.metadata.localFileName)
+                fileDownloader.downloadedFileExists(modelsDir, ModelFileName(asset.metadata.localFileName))
             if (!zipOnDisk) {
                 return false
             }

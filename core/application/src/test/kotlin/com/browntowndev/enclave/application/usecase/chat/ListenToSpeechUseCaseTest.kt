@@ -2,6 +2,7 @@ package com.browntowndev.enclave.application.usecase.chat
 
 import app.cash.turbine.test
 import com.browntowndev.enclave.domain.model.config.UtilityType
+import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import com.browntowndev.enclave.application.port.inference.WhisperInferencePort
 import com.browntowndev.enclave.application.port.media.AudioCapturePort
 import com.browntowndev.enclave.application.port.media.SpeechState
@@ -82,7 +83,7 @@ class ListenToSpeechUseCaseTest {
                 assertEquals(SpeechState.Idle, awaitItem())
                 awaitComplete()
             }
-            assertEquals(listOf("/models/ggml-base.en.bin"), whisper.initializedPaths)
+            assertEquals(listOf(DownloadedModelPath("/models/ggml-base.en.bin")), whisper.initializedPaths)
             assertEquals(1, whisper.transcribeCalls)
             assertEquals(1, whisper.closeCalls)
         }
@@ -476,7 +477,7 @@ class ListenToSpeechUseCaseTest {
     private fun createUseCase(
         audioCapture: AudioCapturePort = FakeAudioCapture(emptyList(), FakeClock()),
         whisper: FakeWhisperInference = FakeWhisperInference(),
-        utilityModelFile: UtilityModelFilePort = FakeUtilityModelFile(path = "/models/ggml-base.en.bin"),
+        utilityModelFile: UtilityModelFilePort = FakeUtilityModelFile(path = DownloadedModelPath("/models/ggml-base.en.bin")),
         clock: Clock = FakeClock(),
         settings: FakeSettingsPort = FakeSettingsPort(),
         streaming: StreamingSttPort = StreamingSttPort {
@@ -528,12 +529,12 @@ class ListenToSpeechUseCaseTest {
         private val transcripts: ArrayDeque<String> = ArrayDeque(),
         private val suspendFirstTranscription: CompletableDeferred<Unit>? = null,
     ) : WhisperInferencePort {
-        val initializedPaths = mutableListOf<String>()
+        val initializedPaths = mutableListOf<DownloadedModelPath>()
         var transcribeCalls = 0
         var closeCalls = 0
         var lastSamples: FloatArray? = null
 
-        override suspend fun initialize(modelPath: String) {
+        override suspend fun initialize(modelPath: DownloadedModelPath) {
             initializedPaths += modelPath
         }
 
@@ -553,14 +554,14 @@ class ListenToSpeechUseCaseTest {
     }
 
     private class FakeUtilityModelFile(
-        private val path: String?,
+        private val path: DownloadedModelPath?,
     ) : UtilityModelFilePort {
-        override suspend fun resolveUtilityModelPath(utilityType: UtilityType): String? {
+        override suspend fun resolveUtilityModelPath(utilityType: UtilityType): DownloadedModelPath? {
             assertEquals(UtilityType.WHISPER, utilityType)
             return path
         }
 
-        override suspend fun resolveLocalModelPath(metadata: com.browntowndev.enclave.domain.model.config.LocalModelMetadata): String? =
+        override suspend fun resolveLocalModelPath(metadata: com.browntowndev.enclave.domain.model.config.LocalModelMetadata): DownloadedModelPath? =
             null
     }
 

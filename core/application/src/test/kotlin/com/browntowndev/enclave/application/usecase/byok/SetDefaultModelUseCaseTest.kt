@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.byok
 
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase
 import com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase
 import com.browntowndev.enclave.application.usecase.media.LocalStableDiffusionTargetResolver
@@ -27,6 +28,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.RemoteModelAsset
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
+import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
@@ -101,6 +103,7 @@ class SetDefaultModelUseCaseTest {
                 capabilityPort,
                 localStableDiffusionTargetResolver,
                 optionalPackDecisionPort,
+                FakeQnnModelDirectoryPort(),
             )
     }
 
@@ -684,7 +687,7 @@ class SetDefaultModelUseCaseTest {
                     isComplete = true,
                     members = emptyList(),
                 )
-            localStableDiffusionTargetResolver.launchDir = modelDir.absolutePath
+            localStableDiffusionTargetResolver.launchDir = DownloadedModelPath(modelDir.absolutePath)
 
             val outcome = useCase(ModelType.IMAGE_EDIT, target = DefaultModelTarget.Local(configId))
 
@@ -722,7 +725,7 @@ class SetDefaultModelUseCaseTest {
                     isComplete = true,
                     members = emptyList(),
                 )
-            localStableDiffusionTargetResolver.launchDir = modelDir.absolutePath
+            localStableDiffusionTargetResolver.launchDir = DownloadedModelPath(modelDir.absolutePath)
 
             val outcome = useCase(ModelType.IMAGE_EDIT, target = DefaultModelTarget.Local(configId))
 
@@ -802,7 +805,7 @@ class SetDefaultModelUseCaseTest {
                     isComplete = true,
                     members = emptyList(),
                 )
-            localStableDiffusionTargetResolver.launchDir = modelDir.absolutePath
+            localStableDiffusionTargetResolver.launchDir = DownloadedModelPath(modelDir.absolutePath)
 
             val outcome = useCase(ModelType.IMAGE_EDIT, target = DefaultModelTarget.Local(configId))
 
@@ -843,7 +846,7 @@ class SetDefaultModelUseCaseTest {
                     isComplete = true,
                     members = emptyList(),
                 )
-            localStableDiffusionTargetResolver.launchDir = modelDir.absolutePath
+            localStableDiffusionTargetResolver.launchDir = DownloadedModelPath(modelDir.absolutePath)
 
             val outcome = useCase(ModelType.IMAGE_EDIT, target = DefaultModelTarget.Local(configId))
 
@@ -1054,6 +1057,7 @@ class SetDefaultModelUseCaseTest {
                     capabilityPort,
                     localStableDiffusionTargetResolver,
                     optionalPackDecisionPort,
+                    FakeQnnModelDirectoryPort(),
                 )
 
             val error =
@@ -1157,6 +1161,7 @@ class SetDefaultModelUseCaseTest {
                     capabilityPort,
                     localStableDiffusionTargetResolver,
                     failingDecisionPort,
+                    FakeQnnModelDirectoryPort(),
                 )
 
             val outcome = resilientUseCase(ModelType.MAIN, target = DefaultModelTarget.Local(configId))
@@ -1185,9 +1190,11 @@ class SetDefaultModelUseCaseTest {
             FakeGpuCapability(),
             FakeLocalImageGenerationCapability(),
             SelectLocalImageGenerationBackendUseCase(),
+            FakeQnnModelDirectoryPort(),
         ) {
-        var launchDir: String? = null
+        var launchDir: DownloadedModelPath? = null
 
-        override suspend fun resolveLaunchDir(localConfigId: LocalModelConfigurationId): String = launchDir ?: error("launchDir not set")
+        override suspend fun resolveLaunchDir(localConfigId: LocalModelConfigurationId): DownloadedModelPath =
+            launchDir ?: error("launchDir not set")
     }
 }

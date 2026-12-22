@@ -10,8 +10,8 @@ import java.security.MessageDigest
  * render as their unsigned two-digit hex, matching the former copies.
  * Use this to hex-encode an already-computed digest — it does not hash.
  *
- * The streamed `File.sha256Hex()` variant is not here: `:core:domain`
- * must not use `java.io.File`, and the infrastructure modules that
+ * The streamed file-hashing variant is not here: `:core:domain`
+ * must not touch the filesystem, and the infrastructure modules that
  * stream files have no shared legal home, so each carries a thin
  * wrapper built on this primitive (`:core:infrastructure:data` in
  * `data.download`, `:core:infrastructure:inference` in

@@ -5,19 +5,11 @@ import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
-import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.io.TempDir
-import java.io.File
 
 class QnnPackResolutionTest {
-    @TempDir
-    lateinit var tempDir: File
-
     @Test
     fun `resolveUtilityType uses asset metadata, lookup map, and canonical catalog fallback`() {
         val sd15 = ModelPackTestFixtures.sd15QnnPackUtilityAsset()
@@ -63,22 +55,5 @@ class QnnPackResolutionTest {
             UtilityType.JUGGERNAUT_XL_QNN_PACK,
             QnnPackResolution.resolveUtilityType(catalogFallbackJuggernaut),
         )
-    }
-
-    @Test
-    fun `areArtifactsPresent checks expected directory for each QNN pack type`() {
-        val cpuVariant = Sd15QnnPackCatalog.cpuMnnVariant
-        assertTrue(cpuVariant.isCpuMnn)
-
-        val cpuDir = File(tempDir, LocalImageGenerationPaths.SD15_CPU_SUBDIR).apply { mkdirs() }
-        assertFalse(QnnPackResolution.areArtifactsPresent(tempDir, UtilityType.SD15_QNN_PACK, isSd15CpuVariant = true))
-        listOf("clip.mnn", "unet.mnn", "vae_decoder.mnn", "tokenizer.json").forEach { name ->
-            File(cpuDir, name).writeText("x")
-        }
-        assertTrue(QnnPackResolution.areArtifactsPresent(tempDir, UtilityType.SD15_QNN_PACK, isSd15CpuVariant = true))
-
-        val sdxlDir = File(tempDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR).apply { mkdirs() }
-        LocalImageGenerationPaths.REQUIRED_SDXL_QNN_FILES.forEach { File(sdxlDir, it).writeText("x") }
-        assertTrue(QnnPackResolution.areArtifactsPresent(tempDir, UtilityType.SDXL_QNN_PACK, isSd15CpuVariant = false))
     }
 }

@@ -12,6 +12,7 @@ import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
+import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.domain.model.download.InFeatureOptionalPackPrompt
 import com.browntowndev.enclave.domain.model.download.InFeaturePackOfferKind
 import com.browntowndev.enclave.domain.model.download.LocalImagePackIds
@@ -132,7 +133,10 @@ class ExecuteInFeaturePackActionUseCaseTest {
 
             useCase.repairPack(prompt).getOrThrow()
 
-            assertEquals(listOf(ModelPackTestFixtures.SDXL_DIFFUSION_FILE), modelFileScanner.deletedFileNames)
+            assertEquals(
+                listOf(ModelFileName(ModelPackTestFixtures.SDXL_DIFFUSION_FILE)),
+                modelFileScanner.deletedFileNames,
+            )
             assertEquals(1, workScheduler.cleanupCount)
             assertEquals(1, workScheduler.enqueued.size)
             assertEquals(OptionalPackDecision.CHOSEN, decisionPort.getDecision(LocalImagePackIds.SDXL))

@@ -3,6 +3,7 @@ package com.browntowndev.enclave.domain.model.media
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
+import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 
 sealed interface ImageGenerationTarget {
     data class Remote(
@@ -18,7 +19,7 @@ sealed interface ImageGenerationTarget {
         val localConfigId: LocalModelConfigurationId,
         val displayName: String,
         val modelId: LocalImageGenerationModelId,
-        val modelDir: String,
+        val modelDir: DownloadedModelPath,
         val catalogSha256: String,
         val selectedBackend: LocalImageGenerationBackendKind,
         val capabilities: ProviderCapabilities,

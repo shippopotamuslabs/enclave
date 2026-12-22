@@ -21,6 +21,7 @@ import com.browntowndev.enclave.core.infrastructure.data.artifact.SearchArtifact
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
+import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
@@ -743,6 +744,7 @@ class CompositeToolExecutorTest {
                             gpuCapabilityPort = FakeGpuCapability(),
                             capabilityPort = FakeLocalImageGenerationCapability(),
                             selectBackend = SelectLocalImageGenerationBackendUseCase(),
+                            qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
                         ),
                 )
             generateMediaUseCase =

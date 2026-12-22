@@ -41,7 +41,7 @@ internal class ModelFileScannerScanDelegate(
         qnnType: UtilityType,
     ): AssetScanOutcome {
         val artifactsPresent =
-            QnnPackResolution.areArtifactsPresent(
+            LocalImageGenerationPaths.areArtifactsPresent(
                 modelsDir = modelsDir,
                 qnnType = qnnType,
                 isSd15CpuVariant = QnnPackResolution.isSd15CpuAsset(expectedAsset),

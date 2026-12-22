@@ -12,6 +12,7 @@ import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResu
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.download.ModelConfig
+import com.browntowndev.enclave.domain.model.download.ModelDownloadDir
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.decodeFromString
@@ -122,8 +123,8 @@ internal class DownloadFinalizeWorkerDelegate(
             } else {
                 FinalizeDownloadUseCase.CatalogSource.REMOTE_WITH_RETRY
             }
-        val modelsDirPath =
-            File(applicationContext.getExternalFilesDir(null), ModelConfig.MODELS_DIR).absolutePath
+        val modelsDir =
+            ModelDownloadDir(File(applicationContext.getExternalFilesDir(null), ModelConfig.MODELS_DIR).absolutePath)
         return FinalizeInputParse.Ready(
             FinalizeInputs(
                 sessionId = sessionId,
@@ -133,7 +134,7 @@ internal class DownloadFinalizeWorkerDelegate(
                 targetModelId = targetModelId,
                 localOnly = localOnly,
                 catalogSource = catalogSource,
-                modelsDirPath = modelsDirPath,
+                modelsDir = modelsDir,
             ),
         )
     }

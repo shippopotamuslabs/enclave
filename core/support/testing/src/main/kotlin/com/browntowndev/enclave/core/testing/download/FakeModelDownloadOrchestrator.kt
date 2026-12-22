@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.testing.download
 
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
+import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.domain.model.download.DownloadProgressUpdate
 import com.browntowndev.enclave.domain.model.download.DownloadState
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
@@ -13,17 +14,17 @@ import kotlinx.coroutines.flow.StateFlow
 
 /** Trivial [DownloadSpeedTrackerPort] fake (ENC-28): zero speed, no ETA. */
 class FakeDownloadSpeedTracker : DownloadSpeedTrackerPort {
-    val clearedFiles = mutableListOf<String>()
+    val clearedFiles = mutableListOf<ModelFileName>()
     var clearAllCount = 0
         private set
 
-    override fun calculateSpeedAndEta(filename: String, bytesDownloaded: Long, totalSize: Long): Pair<Double, Long> =
+    override fun calculateSpeedAndEta(filename: ModelFileName, bytesDownloaded: Long, totalSize: Long): Pair<Double, Long> =
         0.0 to 0L
 
     override fun calculateAggregateSpeedAndEta(totalBytesDownloaded: Long, totalSize: Long): Pair<Double, Long> =
         0.0 to 0L
 
-    override fun clear(filename: String) {
+    override fun clear(filename: ModelFileName) {
         clearedFiles += filename
     }
 

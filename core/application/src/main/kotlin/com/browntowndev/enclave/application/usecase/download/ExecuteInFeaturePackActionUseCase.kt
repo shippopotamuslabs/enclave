@@ -9,6 +9,7 @@ import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
 import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
 import com.browntowndev.enclave.domain.model.download.InFeatureOptionalPackPrompt
 import com.browntowndev.enclave.domain.model.download.LocalImagePackIds
+import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import java.util.UUID
@@ -53,7 +54,7 @@ open class ExecuteInFeaturePackActionUseCase
         open suspend fun repairPack(prompt: InFeatureOptionalPackPrompt): Result<Unit> =
             suspendRunCatching {
                 prompt.localFileNamesToClean.forEach { fileName ->
-                    modelFileScanner.deleteModelFileByLocalFileName(fileName)
+                    modelFileScanner.deleteModelFileByLocalFileName(ModelFileName(fileName))
                 }
                 downloadWorkScheduler.cleanupTempFiles()
                 startDownload(prompt).getOrThrow()

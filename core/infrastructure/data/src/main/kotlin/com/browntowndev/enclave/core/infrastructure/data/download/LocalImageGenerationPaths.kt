@@ -1,12 +1,14 @@
-package com.browntowndev.enclave.domain.model.media
+package com.browntowndev.enclave.core.infrastructure.data.download
 
+import com.browntowndev.enclave.domain.model.config.UtilityType
+import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelFamily
 import java.io.File
 
 /**
  * Resolves on-disk directories for QNN / MNN packages relative to the catalog download folder
  * (parent of the verified GGUF sentinel file).
  */
-// ENC-943 (TooManyFunctions, 16 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-943 (TooManyFunctions, 17 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("TooManyFunctions")
 object LocalImageGenerationPaths {
     const val SD15_QNN_SUBDIR = "sd15-qnn"
@@ -188,4 +190,28 @@ object LocalImageGenerationPaths {
             "vae_decoder.mnn",
             "tokenizer.json",
         )
+
+    /**
+     * Whether the extracted artifacts for [qnnType] are present under [modelsDir]
+     * (moved from domain `QnnPackResolution` in ENC-1024; disk probing is
+     * infrastructure-only now).
+     */
+    fun areArtifactsPresent(
+        modelsDir: File,
+        qnnType: UtilityType,
+        isSd15CpuVariant: Boolean,
+    ): Boolean =
+        when (qnnType) {
+            UtilityType.SD15_QNN_PACK ->
+                if (isSd15CpuVariant) {
+                    hasMnnArtifacts(File(modelsDir, SD15_CPU_SUBDIR))
+                } else {
+                    hasSd15QnnArtifacts(File(modelsDir, SD15_QNN_SUBDIR))
+                }
+            UtilityType.SDXL_QNN_PACK ->
+                hasSdxlQnnArtifacts(File(modelsDir, SDXL_QNN_SUBDIR))
+            UtilityType.JUGGERNAUT_XL_QNN_PACK ->
+                hasJuggernautImageEditArtifacts(File(modelsDir, JUGGERNAUT_XL_QNN_SUBDIR))
+            else -> false
+        }
 }

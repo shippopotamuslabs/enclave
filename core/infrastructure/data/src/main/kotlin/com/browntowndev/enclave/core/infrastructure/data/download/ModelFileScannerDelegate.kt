@@ -10,7 +10,7 @@ internal class ModelFileScannerDelegate(
     private val externalFilesDirectory: ExternalFilesDirectoryPort,
     private val logger: LoggingPort,
 ) {
-    fun modelsDirectory(): File = File(externalFilesDirectory.externalFilesDir(), ModelConfig.MODELS_DIR)
+    fun modelsDirectory(): File = File(externalFilesDirectory.externalFilesDir()?.raw, ModelConfig.MODELS_DIR)
 
     fun isSafeChildOf(
         child: File,

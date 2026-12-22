@@ -626,16 +626,16 @@ class FakeFailingDefaultModelRepository : com.browntowndev.enclave.application.p
 
 /** Fake [com.browntowndev.enclave.application.port.repository.UtilityModelFilePort] with per-type path knobs. */
 class FakeUtilityModelFilePort : com.browntowndev.enclave.application.port.repository.UtilityModelFilePort {
-    val utilityPaths = mutableMapOf<com.browntowndev.enclave.domain.model.config.UtilityType, String?>()
-    var localModelPath: String? = null
+    val utilityPaths = mutableMapOf<com.browntowndev.enclave.domain.model.config.UtilityType, com.browntowndev.enclave.domain.model.download.DownloadedModelPath?>()
+    var localModelPath: com.browntowndev.enclave.domain.model.download.DownloadedModelPath? = null
     val resolveCalls = mutableListOf<com.browntowndev.enclave.domain.model.config.UtilityType>()
 
-    override suspend fun resolveUtilityModelPath(utilityType: com.browntowndev.enclave.domain.model.config.UtilityType): String? {
+    override suspend fun resolveUtilityModelPath(utilityType: com.browntowndev.enclave.domain.model.config.UtilityType): com.browntowndev.enclave.domain.model.download.DownloadedModelPath? {
         resolveCalls += utilityType
         return utilityPaths[utilityType]
     }
 
-    override suspend fun resolveLocalModelPath(metadata: com.browntowndev.enclave.domain.model.config.LocalModelMetadata): String? =
+    override suspend fun resolveLocalModelPath(metadata: com.browntowndev.enclave.domain.model.config.LocalModelMetadata): com.browntowndev.enclave.domain.model.download.DownloadedModelPath? =
         localModelPath
 }
 

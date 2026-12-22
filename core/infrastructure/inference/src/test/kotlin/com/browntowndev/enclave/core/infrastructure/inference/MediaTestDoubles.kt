@@ -15,6 +15,7 @@ import com.browntowndev.enclave.core.infrastructure.inference.media.local.LocalS
 import com.browntowndev.enclave.core.infrastructure.inference.media.local.MnnCpuStableDiffusionBackend
 import com.browntowndev.enclave.core.infrastructure.inference.media.local.QnnStableDiffusionBackend
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -246,6 +247,7 @@ class FakeLocalStableDiffusionImageGenerator(
         inferenceLockManager = FakeInferenceLockManager(),
         studioRepository = FakeStudioPort(),
         loggingPort = FakeLoggingPort(),
+        qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
         dispatcher = Dispatchers.Unconfined,
     ) {
     data class Call(

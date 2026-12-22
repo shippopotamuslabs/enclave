@@ -21,6 +21,9 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.realWorkerParamete
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
+import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
+import com.browntowndev.enclave.domain.model.download.ModelDownloadDir
+import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.domain.model.error.FileDownloadException
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -51,14 +54,14 @@ class ModelDownloadWorkerTest {
         override suspend fun downloadFile(
             config: FileDownloaderPort.FileDownloadConfig,
             downloadUrl: String,
-            targetDirPath: String,
+            targetDir: ModelDownloadDir,
             existingBytes: Long,
             progressCallback: FileDownloaderPort.ProgressCallback?,
         ): FileDownloaderPort.DownloadResult {
-            failuresByFilename[config.filename]?.let { throw it }
+            failuresByFilename[config.filename.raw]?.let { throw it }
             failure?.let { throw it }
             return FileDownloaderPort.DownloadResult(
-                filePath = "$targetDirPath/${config.filename}",
+                filePath = DownloadedModelPath("${targetDir.raw}/${config.filename.raw}"),
                 bytesDownloaded = 0,
                 totalBytes = config.expectedSizeBytes,
                 isResumed = false,
@@ -68,19 +71,19 @@ class ModelDownloadWorkerTest {
         override suspend fun getServerFileSize(url: String): Long? = null
 
         override fun isDownloadCompleteOnDisk(
-            targetDirPath: String,
-            filename: String,
+            targetDir: ModelDownloadDir,
+            filename: ModelFileName,
             expectedSizeBytes: Long,
         ): Boolean = false
 
         override fun prepareResumeOffset(
-            targetDirPath: String,
-            filename: String,
+            targetDir: ModelDownloadDir,
+            filename: ModelFileName,
         ): Long = 0L
 
         override fun downloadedFileExists(
-            targetDirPath: String,
-            filename: String,
+            targetDir: ModelDownloadDir,
+            filename: ModelFileName,
         ): Boolean = false
     }
 
@@ -94,7 +97,7 @@ class ModelDownloadWorkerTest {
     /** Minimal [DownloadSpeedTrackerPort] fake (ENC-28) for the real progress tracker. */
     private class FakeDownloadSpeedTracker : DownloadSpeedTrackerPort {
         override fun calculateSpeedAndEta(
-            filename: String,
+            filename: ModelFileName,
             bytesDownloaded: Long,
             totalSize: Long,
         ): Pair<Double, Long> = Pair(0.0, 0L)
@@ -104,7 +107,7 @@ class ModelDownloadWorkerTest {
             totalSize: Long,
         ): Pair<Double, Long> = Pair(0.0, 0L)
 
-        override fun clear(filename: String) = Unit
+        override fun clear(filename: ModelFileName) = Unit
 
         override fun clearAll() = Unit
     }

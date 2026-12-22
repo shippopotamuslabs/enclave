@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.inference
 import androidx.annotation.VisibleForTesting
 import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
+import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import com.browntowndev.enclave.application.port.inference.AgentPolicyPort
 import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
 import com.browntowndev.enclave.application.port.inference.ConversationTelemetryContext
@@ -184,7 +185,7 @@ class ConversationManagerImpl
                     val modelPath = getModelPath(asset.metadata.localFileName)
                     if (cache.engine == null || cache.currentModelPath != modelPath) {
                         modelIntegrityVerifier.verifyFile(
-                            filePath = modelPath,
+                            filePath = DownloadedModelPath(modelPath),
                             expectedSha256 = asset.metadata.sha256,
                             expectedSizeInBytes = asset.metadata.sizeInBytes,
                         )
@@ -238,7 +239,8 @@ class ConversationManagerImpl
         }
 
         @VisibleForTesting
-        internal fun getModelPath(filename: String): String = resolveModelPath(externalFilesDirectory.externalFilesDir(), filename)
+        internal fun getModelPath(filename: String): String =
+            resolveModelPath(externalFilesDirectory.externalFilesDir()?.raw, filename)
 
         @VisibleForTesting
         internal fun createEngine(

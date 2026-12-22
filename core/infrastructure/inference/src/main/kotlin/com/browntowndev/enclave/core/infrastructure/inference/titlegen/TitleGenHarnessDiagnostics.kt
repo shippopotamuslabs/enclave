@@ -108,15 +108,15 @@ object TitleGenHarnessDiagnostics {
         val encoderPath = utilityModelFilePort.resolveUtilityModelPath(UtilityType.TITLE_GENERATOR_ENCODER)
         val decoderPath = utilityModelFilePort.resolveUtilityModelPath(UtilityType.TITLE_GENERATOR_DECODER)
         val tokenizerPath = utilityModelFilePort.resolveUtilityModelPath(UtilityType.TITLE_GENERATOR_TOKENIZER)
-        val encoderFile = encoderPath?.let(::File)
+        val encoderFile = encoderPath?.let { File(it.raw) }
         val encoderSize = encoderFile?.takeIf { it.exists() }?.length()
         val encoderShaPrefix = encoderFile?.takeIf { it.exists() }?.let { it.shortSha256Hex() }
 
         val assetPaths =
             HarnessAssetPaths(
-                encoderPath = encoderPath,
-                decoderPath = decoderPath,
-                tokenizerPath = tokenizerPath,
+                encoderPath = encoderPath?.raw,
+                decoderPath = decoderPath?.raw,
+                tokenizerPath = tokenizerPath?.raw,
                 encoderSize = encoderSize,
                 encoderShaPrefix = encoderShaPrefix,
             )

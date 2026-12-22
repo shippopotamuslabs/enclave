@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
 import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
+import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.domain.util.Clock
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -32,12 +33,12 @@ class DownloadSpeedTracker
             }
 
         override fun calculateSpeedAndEta(
-            filename: String,
+            filename: ModelFileName,
             bytesDownloaded: Long,
             totalSize: Long,
         ): Pair<Double, Long> {
             val currentTime = clock.currentTimeMillis()
-            val samples = getOrCreateFileSamples(filename)
+            val samples = getOrCreateFileSamples(filename.raw)
 
             // Add current sample for this specific file
             samples.add(SpeedSample(currentTime, bytesDownloaded))
@@ -101,8 +102,8 @@ class DownloadSpeedTracker
             return Pair(speedMBps, etaSeconds)
         }
 
-        override fun clear(filename: String) {
-            fileSpeedSamples.remove(filename)
+        override fun clear(filename: ModelFileName) {
+            fileSpeedSamples.remove(filename.raw)
         }
 
         override fun clearAll() {

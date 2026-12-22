@@ -3,6 +3,9 @@ package com.browntowndev.enclave.core.infrastructure.data.download.remote
 import com.browntowndev.enclave.application.port.download.FileDownloaderPort
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadMetaFile
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
+import com.browntowndev.enclave.domain.model.download.ModelDownloadDir
+import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.domain.model.error.FileDownloadException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -42,12 +45,12 @@ class HttpFileDownloader
         override suspend fun downloadFile(
             config: FileDownloaderPort.FileDownloadConfig,
             downloadUrl: String,
-            targetDirPath: String,
+            targetDir: ModelDownloadDir,
             existingBytes: Long,
             progressCallback: FileDownloaderPort.ProgressCallback?,
         ): FileDownloaderPort.DownloadResult =
             try {
-                delegate.downloadFileInternal(config, downloadUrl, targetDirPath, existingBytes, progressCallback)
+                delegate.downloadFileInternal(config, downloadUrl, targetDir, existingBytes, progressCallback)
             } catch (e: FileDownloadException) {
                 throw e
             } catch (e: IOException) {
@@ -61,7 +64,7 @@ class HttpFileDownloader
             progressCallback: FileDownloaderPort.ProgressCallback?,
         ): FileDownloaderPort.DownloadResult =
             withContext(Dispatchers.IO) {
-                val filename = DownloadSecurity.requireSafeFileName(config.filename)
+                val filename = DownloadSecurity.requireSafeFileName(config.filename.raw)
                 val downloadPaths = DownloadSecurity.resolveDownloadPaths(targetDir, filename)
                 val targetFile = downloadPaths.targetFile
                 val tempFile = downloadPaths.tempFile
@@ -118,11 +121,11 @@ class HttpFileDownloader
                         tempFile = tempFile,
                         targetFile = targetFile,
                         metaFile = metaFile,
-                        configFileName = config.filename,
+                        configFileName = config.filename.raw,
                     )
 
                     FileDownloaderPort.DownloadResult(
-                        filePath = targetFile.absolutePath,
+                        filePath = DownloadedModelPath(targetFile.absolutePath),
                         bytesDownloaded = totalBytesRead,
                         totalBytes = actualTotalSize.coerceAtLeast(config.expectedSizeBytes),
                         isResumed = false,
@@ -131,24 +134,24 @@ class HttpFileDownloader
             }
 
         override fun isDownloadCompleteOnDisk(
-            targetDirPath: String,
-            filename: String,
+            targetDir: ModelDownloadDir,
+            filename: ModelFileName,
             expectedSizeBytes: Long,
         ): Boolean {
-            val targetFile = DownloadSecurity.resolveDownloadPaths(java.io.File(targetDirPath), filename).targetFile
+            val targetFile = DownloadSecurity.resolveDownloadPaths(File(targetDir.raw), filename.raw).targetFile
             return targetFile.exists() && targetFile.length() == expectedSizeBytes
         }
 
         override fun downloadedFileExists(
-            targetDirPath: String,
-            filename: String,
-        ): Boolean = DownloadSecurity.resolveDownloadPaths(java.io.File(targetDirPath), filename).targetFile.isFile
+            targetDir: ModelDownloadDir,
+            filename: ModelFileName,
+        ): Boolean = DownloadSecurity.resolveDownloadPaths(File(targetDir.raw), filename.raw).targetFile.isFile
 
         override fun prepareResumeOffset(
-            targetDirPath: String,
-            filename: String,
+            targetDir: ModelDownloadDir,
+            filename: ModelFileName,
         ): Long {
-            val paths = DownloadSecurity.resolveDownloadPaths(java.io.File(targetDirPath), filename)
+            val paths = DownloadSecurity.resolveDownloadPaths(File(targetDir.raw), filename.raw)
             val tempLength = if (paths.tempFile.exists()) paths.tempFile.length() else 0L
             val committedOffset = DownloadMetaFile.safeResumeOffset(paths.metaFile, tempLength)
             DownloadMetaFile.truncateTempToCommittedOffset(paths.tempFile, committedOffset)
@@ -202,10 +205,10 @@ internal fun finalizeDownloadedFile(
     operations: DownloadIoOperations,
 ): FileDownloaderPort.DownloadResult {
     operations.verify(digest, config, paths, outcome.totalBytesRead, "Download failed")
-    operations.rename(paths.tempFile, paths.targetFile, paths.metaFile, config.filename)
+    operations.rename(paths.tempFile, paths.targetFile, paths.metaFile, config.filename.raw)
 
     return FileDownloaderPort.DownloadResult(
-        filePath = paths.targetFile.absolutePath,
+        filePath = DownloadedModelPath(paths.targetFile.absolutePath),
         bytesDownloaded = outcome.totalBytesRead,
         totalBytes = outcome.actualTotalSize.coerceAtLeast(config.expectedSizeBytes),
         isResumed = outcome.isResuming,

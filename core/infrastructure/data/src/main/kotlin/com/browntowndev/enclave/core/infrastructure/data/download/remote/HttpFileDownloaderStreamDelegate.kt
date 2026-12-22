@@ -27,20 +27,20 @@ internal class HttpFileDownloaderStreamDelegate(
         val computedHash = digest.digest().toLowercaseHex()
         val expectedHash = config.expectedSha256.lowercase()
         if (computedHash != expectedHash) {
-            logger.error(TAG, "SHA-256 mismatch for ${config.filename}. Expected: $expectedHash, Got: $computedHash")
+            logger.error(TAG, "SHA-256 mismatch for ${config.filename.raw}. Expected: $expectedHash, Got: $computedHash")
             paths.tempFile.delete()
             paths.metaFile.delete()
             throw FileDownloadException(DownloadHttpErrors.SHA256_MISMATCH_MESSAGE)
         }
-        logger.info(TAG, "SHA-256 verified for ${config.filename}")
+        logger.info(TAG, "SHA-256 verified for ${config.filename.raw}")
 
         if (totalBytesRead != config.expectedSizeBytes) {
-            logger.error(TAG, "[MISMATCHED FILE SIZE] $sizeMismatchSubject for ${config.filename}")
+            logger.error(TAG, "[MISMATCHED FILE SIZE] $sizeMismatchSubject for ${config.filename.raw}")
             logger.error(TAG, "[MISMATCHED FILE SIZE] Config Size: ${config.expectedSizeBytes}")
             logger.error(TAG, "[MISMATCHED FILE SIZE] Downloaded Size: $totalBytesRead")
             throw FileDownloadException(DownloadHttpErrors.INCOMPLETE_DOWNLOAD_MESSAGE)
         } else {
-            logger.info(TAG, "[COMPLETED DOWNLOAD] ${config.filename}. Size: $totalBytesRead")
+            logger.info(TAG, "[COMPLETED DOWNLOAD] ${config.filename.raw}. Size: $totalBytesRead")
         }
     }
 

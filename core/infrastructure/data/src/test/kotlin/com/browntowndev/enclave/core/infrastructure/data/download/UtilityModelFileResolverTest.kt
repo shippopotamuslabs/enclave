@@ -9,9 +9,9 @@ import com.browntowndev.enclave.domain.model.config.UtilityModelId
 import com.browntowndev.enclave.domain.model.config.UtilityModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadSource
+import com.browntowndev.enclave.domain.model.download.ExternalFilesDir
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
-import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -41,7 +41,7 @@ class UtilityModelFileResolverTest {
 
             val path = resolver.resolveUtilityModelPath(UtilityType.WHISPER)
 
-            assertEquals(modelFile.absolutePath, path)
+            assertEquals(modelFile.absolutePath, path?.raw)
         }
 
     @Test
@@ -99,7 +99,7 @@ class UtilityModelFileResolverTest {
 
             val path = resolver.resolveUtilityModelPath(UtilityType.WHISPER)
 
-            assertEquals(File(modelsDir, "ggml-base.en.bin").absolutePath, path)
+            assertEquals(File(modelsDir, "ggml-base.en.bin").absolutePath, path?.raw)
         }
 
     @Test
@@ -135,7 +135,7 @@ class UtilityModelFileResolverTest {
 
             val path = resolver.resolveUtilityModelPath(UtilityType.SD15_QNN_PACK)
 
-            assertEquals(packDir.absolutePath, path)
+            assertEquals(packDir.absolutePath, path?.raw)
         }
 
     @Test
@@ -153,7 +153,7 @@ class UtilityModelFileResolverTest {
 
             val path = resolver.resolveUtilityModelPath(UtilityType.SDXL_QNN_PACK)
 
-            assertEquals(packDir.absolutePath, path)
+            assertEquals(packDir.absolutePath, path?.raw)
         }
 
     @Test
@@ -171,7 +171,7 @@ class UtilityModelFileResolverTest {
 
             val path = resolver.resolveUtilityModelPath(UtilityType.JUGGERNAUT_XL_QNN_PACK)
 
-            assertEquals(packDir.absolutePath, path)
+            assertEquals(packDir.absolutePath, path?.raw)
         }
 
     @Test
@@ -203,7 +203,7 @@ class UtilityModelFileResolverTest {
                     ),
                 )
 
-            assertEquals(packDir.absolutePath, path)
+            assertEquals(packDir.absolutePath, path?.raw)
         }
 
     @Test
@@ -216,7 +216,7 @@ class UtilityModelFileResolverTest {
 
             val path = resolver.resolveLocalModelPath(localMetadata(sizeInBytes = 4L, sha256 = FOUR_ZERO_SHA256))
 
-            assertEquals(diffusionFile.absolutePath, path)
+            assertEquals(diffusionFile.absolutePath, path?.raw)
         }
 
     @Test
@@ -294,7 +294,7 @@ class UtilityModelFileResolverTest {
 
             // With manifest -> allowed; then tamper one byte -> rejected
             seedManifest(LocalImageGenerationPaths.SD15_QNN_SUBDIR, sd15QnnPackMetadata().sha256, packDir)
-            assertEquals(packDir.absolutePath, resolver.resolveUtilityModelPath(UtilityType.SD15_QNN_PACK))
+            assertEquals(packDir.absolutePath, resolver.resolveUtilityModelPath(UtilityType.SD15_QNN_PACK)?.raw)
 
             File(packDir, "unet.bin").writeBytes(byteArrayOf(9))
             assertNull(resolver.resolveUtilityModelPath(UtilityType.SD15_QNN_PACK))
@@ -312,7 +312,7 @@ class UtilityModelFileResolverTest {
 
     private fun resolver(repository: UtilityModelPort = FakeUtilityModelPort()): UtilityModelFileResolver =
         UtilityModelFileResolver(
-            externalFilesDirectory = ExternalFilesDirectoryPort { tempDir.absolutePath },
+            externalFilesDirectory = ExternalFilesDirectoryPort { ExternalFilesDir(tempDir.absolutePath) },
             utilityModelRepository = repository,
             manifestStore = QnnPackManifestStore(internalFilesDir()),
         )

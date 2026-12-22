@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.studio.service
 
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeImageGenerationPort
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
@@ -42,6 +43,7 @@ class FakeGenerateMediaUseCase :
                     FakeGpuCapability(),
                     FakeLocalImageGenerationCapability(),
                     SelectLocalImageGenerationBackendUseCase(),
+                    FakeQnnModelDirectoryPort(),
                 ),
             ),
             FakeImageGenerationPort(),
@@ -62,6 +64,7 @@ class FakeGenerateMediaUseCase :
                 FakeGpuCapability(),
                 FakeLocalImageGenerationCapability(),
                 SelectLocalImageGenerationBackendUseCase(),
+                FakeQnnModelDirectoryPort(),
             ),
         ),
         FakeStudioPort(),

@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.port.download
 
+import com.browntowndev.enclave.domain.model.download.ModelFileName
+
 /**
  * Domain abstraction for tracking download speed.
  * This is implemented in the data layer to keep domain pure.
@@ -13,7 +15,7 @@ interface DownloadSpeedTrackerPort {
      * @return Pair of (speed in MB/s, ETA in seconds)
      */
     fun calculateSpeedAndEta(
-        filename: String,
+        filename: ModelFileName,
         bytesDownloaded: Long,
         totalSize: Long,
     ): Pair<Double, Long>
@@ -32,7 +34,7 @@ interface DownloadSpeedTrackerPort {
     /**
      * Clear speed samples for a specific file.
      */
-    fun clear(filename: String)
+    fun clear(filename: ModelFileName)
 
     /**
      * Clear all speed samples (for reset).

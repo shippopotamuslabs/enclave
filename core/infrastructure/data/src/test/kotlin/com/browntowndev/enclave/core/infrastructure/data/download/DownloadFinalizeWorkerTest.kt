@@ -35,11 +35,11 @@ import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.SlotResolvedLocalModel
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.ModelPack
+import com.browntowndev.enclave.domain.model.download.ExternalFilesDir
 import com.browntowndev.enclave.domain.model.download.ModelPackVerificationDepth
 import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
@@ -1306,7 +1306,7 @@ class DownloadFinalizeWorkerTest {
             assertFalse(LocalImageGenerationPaths.hasSdxlQnnArtifacts(packDir))
             val packVerifier =
                 ModelPackVerifierImpl(
-                    ExternalFilesDirectoryPort { context.getExternalFilesDir(null)?.absolutePath },
+                    ExternalFilesDirectoryPort { context.getExternalFilesDir(null)?.absolutePath?.let { ExternalFilesDir(it) } },
                 )
             val completeness =
                 packVerifier.verifyPack(
@@ -1735,7 +1735,7 @@ class DownloadFinalizeWorkerTest {
 
             val realInstaller =
                 Sd15QnnPackInstaller(
-                    externalFilesDirectory = ExternalFilesDirectoryPort { context.getExternalFilesDir(null)?.absolutePath },
+                    externalFilesDirectory = ExternalFilesDirectoryPort { context.getExternalFilesDir(null)?.absolutePath?.let { ExternalFilesDir(it) } },
                     logger = loggingPort,
                     manifestStore = QnnPackManifestStore(File(tempDir, "internal-manifests").apply { mkdirs() }),
                 )

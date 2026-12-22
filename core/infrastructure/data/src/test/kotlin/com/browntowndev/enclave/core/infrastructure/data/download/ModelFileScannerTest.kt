@@ -10,10 +10,10 @@ import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadSource
+import com.browntowndev.enclave.domain.model.download.ExternalFilesDir
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
 import com.browntowndev.enclave.domain.util.sha256Hex
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
@@ -42,7 +42,7 @@ class ModelFileScannerTest {
 
         scanner =
             ModelFileScanner(
-                externalFilesDirectory = ExternalFilesDirectoryPort { tempDir.absolutePath },
+                externalFilesDirectory = ExternalFilesDirectoryPort { ExternalFilesDir(tempDir.absolutePath) },
                 localModelRepository = FakeLocalModelPort(),
                 activeModelProvider = FakeActiveModelProvider(),
                 logger = FakeLoggingPort(),

@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.download
 
 import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
+import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.domain.model.download.DownloadKey
 import com.browntowndev.enclave.domain.model.download.FileStatus
 import org.junit.jupiter.api.Assertions
@@ -19,10 +20,10 @@ class DownloadProgressTrackerTest {
     /** Hand-written [DownloadSpeedTrackerPort] fake (ENC-28) with per-file scripted speeds. */
     private class FakeDownloadSpeedTracker : DownloadSpeedTrackerPort {
         var defaultSpeedAndEta: Pair<Double, Long> = Pair(1.0, 60L)
-        val speedsByFile = mutableMapOf<String, Pair<Double, Long>>()
+        val speedsByFile = mutableMapOf<ModelFileName, Pair<Double, Long>>()
 
         override fun calculateSpeedAndEta(
-            filename: String,
+            filename: ModelFileName,
             bytesDownloaded: Long,
             totalSize: Long,
         ): Pair<Double, Long> = speedsByFile[filename] ?: defaultSpeedAndEta
@@ -32,7 +33,7 @@ class DownloadProgressTrackerTest {
             totalSize: Long,
         ): Pair<Double, Long> = defaultSpeedAndEta
 
-        override fun clear(filename: String) = Unit
+        override fun clear(filename: ModelFileName) = Unit
 
         override fun clearAll() = Unit
     }
@@ -188,8 +189,8 @@ class DownloadProgressTrackerTest {
         )
 
         // Script different speeds for each file
-        speedTracker.speedsByFile["file1.litertlm"] = Pair(4.0, 100L)
-        speedTracker.speedsByFile["file2.litertlm"] = Pair(6.0, 150L)
+        speedTracker.speedsByFile[ModelFileName("file1.litertlm")] = Pair(4.0, 100L)
+        speedTracker.speedsByFile[ModelFileName("file2.litertlm")] = Pair(6.0, 150L)
 
         tracker.updateFileState(TEST_SESSION_ID, "sha256_file1") { it.copy(status = FileStatus.DOWNLOADING, bytesDownloaded = 500L) }
         tracker.updateFileState(TEST_SESSION_ID, "sha256_file2") { it.copy(status = FileStatus.DOWNLOADING, bytesDownloaded = 500L) }
@@ -327,7 +328,7 @@ class DownloadProgressTrackerTest {
     }
 
     private fun createFileSpec(
-        filename: String,
+        filename: ModelFileName,
         sizeBytes: Long,
         sha256: String = "abc123",
     ): DownloadFileSpec =

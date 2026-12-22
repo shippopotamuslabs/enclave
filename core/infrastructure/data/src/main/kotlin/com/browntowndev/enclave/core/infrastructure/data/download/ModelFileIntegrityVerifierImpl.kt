@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
 import com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
+import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -14,17 +15,17 @@ class ModelFileIntegrityVerifierImpl
     @Inject
     constructor() : ModelFileIntegrityVerifierPort {
         override fun verifyFile(
-            filePath: String,
+            filePath: DownloadedModelPath,
             expectedSha256: String,
             expectedSizeInBytes: Long?,
         ) {
             val expectedHash = expectedSha256.trim().lowercase()
             if (expectedHash.isEmpty()) {
-                fail("Missing expected SHA-256 digest for model file: $filePath")
+                fail("Missing expected SHA-256 digest for model file: ${filePath.raw}")
             }
-            val file = File(filePath)
+            val file = File(filePath.raw)
             if (!file.exists() || !file.isFile) {
-                fail("Model file is missing or not a regular file: $filePath")
+                fail("Model file is missing or not a regular file: ${filePath.raw}")
             }
             if (expectedSizeInBytes != null && expectedSizeInBytes > 0L && file.length() != expectedSizeInBytes) {
                 fail("Model file size mismatch for ${file.name}: expected=$expectedSizeInBytes actual=${file.length()}")

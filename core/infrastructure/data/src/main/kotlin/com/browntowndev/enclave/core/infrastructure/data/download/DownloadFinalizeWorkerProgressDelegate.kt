@@ -7,6 +7,7 @@ import androidx.work.workDataOf
 import com.browntowndev.enclave.application.usecase.download.FinalizeDownloadUseCase
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
 import com.browntowndev.enclave.domain.model.config.LocalModelId
+import com.browntowndev.enclave.domain.model.download.ModelDownloadDir
 import com.browntowndev.enclave.domain.util.formatBytesPair
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.google.common.util.concurrent.ListenableFuture
@@ -20,7 +21,7 @@ internal data class FinalizeInputs(
     val targetModelId: LocalModelId?,
     val localOnly: Boolean,
     val catalogSource: FinalizeDownloadUseCase.CatalogSource,
-    val modelsDirPath: String,
+    val modelsDir: ModelDownloadDir,
 )
 
 internal sealed interface FinalizeInputParse {

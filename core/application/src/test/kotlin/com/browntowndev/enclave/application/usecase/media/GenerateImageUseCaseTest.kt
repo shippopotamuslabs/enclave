@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.media
 
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeImageGenerationPort
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
@@ -8,6 +9,7 @@ import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -58,6 +60,7 @@ class GenerateImageUseCaseTest {
                         gpuCapabilityPort = gpuCapability,
                         capabilityPort = capabilityPort,
                         selectBackend = SelectLocalImageGenerationBackendUseCase(),
+                        qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
                     ),
             )
         useCase =
@@ -105,14 +108,14 @@ class GenerateImageUseCaseTest {
             ),
         )
         localModelRepository.seedAssetForConfig(configId, sd15Asset())
-        utilityModelFile.localModelPath = "/abs/models/stable-diffusion-v1-5-Q4_0.gguf"
+        utilityModelFile.localModelPath = DownloadedModelPath("/abs/models/stable-diffusion-v1-5-Q4_0.gguf")
         gpuCapability.localImageGenerationSupported = true
         capabilityPort.capabilities = supportedCapabilities()
         return ImageGenerationTarget.LocalStableDiffusion(
             localConfigId = configId,
             displayName = "Stable Diffusion 1.5",
             modelId = LocalImageGenerationModelId.SD15_QNN,
-            modelDir = "/abs/models/sd15-qnn",
+            modelDir = DownloadedModelPath("/abs/models/sd15-qnn"),
             catalogSha256 = LocalImageGenerationModelRegistry.SD15_QNN_SHA256,
             selectedBackend = LocalImageGenerationBackendKind.QNN_NPU,
             capabilities = LocalImageGenerationModelPolicy.providerCapabilitiesFor(LocalImageGenerationModelId.SD15_QNN),

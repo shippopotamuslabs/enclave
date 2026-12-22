@@ -9,6 +9,7 @@ import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResu
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.FileStatus
+import com.browntowndev.enclave.domain.model.download.ModelDownloadDir
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -61,7 +62,7 @@ internal class ModelDownloadWorkerDelegate(
                     outcomeDelegateProvider().executeDownload(
                         sessionId = runContext.sessionId,
                         uniqueSpecs = runContext.uniqueSpecs,
-                        targetDirPath = targetDir.absolutePath,
+                        targetDir = ModelDownloadDir(targetDir.absolutePath),
                         preservedFailures = preservedFailures,
                         progressChannel = progressChannel,
                     )
