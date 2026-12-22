@@ -34,6 +34,12 @@ tasks.register<Test>("architectureTest") {
     testClassesDirs = architectureTest.output.classesDirs
     classpath = architectureTest.runtimeClasspath
     useJUnitPlatform()
+    // Konsist scopes over all production sources are heap-heavy and retained
+    // per test class; a shared worker OOMs in CI (ENC-904). One fork, fresh
+    // JVM per class, explicit heap independent of the root test defaults.
+    maxHeapSize = "3g"
+    maxParallelForks = 1
+    forkEvery = 1
     systemProperty("enclave.repoRoot", rootProject.projectDir.absolutePath)
     inputs.files(
         rootProject.fileTree(rootProject.projectDir) {
