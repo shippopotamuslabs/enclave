@@ -292,6 +292,152 @@ internal object ArchitectureTestSupport {
         return resolveTypeToken(raw, packageName, imports, declaredFqNames)
     }
 
+    private val WHITESPACE_REGEX = Regex("""\s+""")
+
+    private val TYPE_ALIAS_TARGET_REGEX = Regex("""=\s*(.+)$""", setOf(RegexOption.DOT_MATCHES_ALL))
+
+    /**
+     * Type text with annotations removed and whitespace squashed away:
+     * the canonical normalization shared by the architecture gates that
+     * key signatures on type text (Modifier-last, DAO dispatch).
+     */
+    fun normalizeTypeText(text: String): String = stripAnnotations(text).replace(WHITESPACE_REGEX, "")
+
+    /**
+     * [text] with every annotation removed. An annotation's argument
+     * list is skipped with balanced parentheses, honouring string,
+     * raw-string, and char literals inside it, so nested calls or a
+     * paren inside a string argument cannot leave residue behind.
+     * Only a `(` immediately after the annotation name opens an
+     * argument list: `@Composable () -> Unit` keeps its function type.
+     */
+    fun stripAnnotations(text: String): String {
+        val out = StringBuilder(text.length)
+        var index = 0
+        while (index < text.length) {
+            when (val char = text[index]) {
+                '"' -> {
+                    val end =
+                        if (text.startsWith("\"\"\"", index)) {
+                            rawStringEnd(text, index)
+                        } else {
+                            quotedEnd(text, index, '"')
+                        }
+                    out.append(text, index, end)
+                    index = end
+                }
+                '@' -> {
+                    var end = index + 1
+                    end = annotationNameEnd(text, end)
+                    if (end == index + 1) {
+                        out.append(char)
+                        index++
+                    } else {
+                        // Use-site target (`@get:Name`): the annotation
+                        // name continues after the colon.
+                        if (end < text.length && text[end] == ':') {
+                            end = annotationNameEnd(text, end + 1)
+                        }
+                        if (end < text.length && text[end] == '(') {
+                            end = balancedParenEnd(text, end)
+                        }
+                        index = end
+                    }
+                }
+                else -> {
+                    out.append(char)
+                    index++
+                }
+            }
+        }
+        return out.toString()
+    }
+
+    private fun annotationNameEnd(text: String, start: Int): Int {
+        var end = start
+        while (end < text.length && (text[end].isLetterOrDigit() || text[end] == '_' || text[end] == '.')) {
+            end++
+        }
+        return end
+    }
+
+    private fun rawStringEnd(text: String, start: Int): Int {
+        val close = text.indexOf("\"\"\"", start + 3)
+        return if (close < 0) text.length else close + 3
+    }
+
+    /** Index just past the closing quote of the literal at [start]; escapes honoured. */
+    private fun quotedEnd(text: String, start: Int, quote: Char): Int {
+        var index = start + 1
+        while (index < text.length) {
+            when (text[index]) {
+                '\\' -> index++
+                quote -> return index + 1
+            }
+            index++
+        }
+        return text.length
+    }
+
+    /** Index just past the `)` matching the `(` at [start]; nesting and literals honoured. */
+    private fun balancedParenEnd(text: String, start: Int): Int {
+        var depth = 0
+        var index = start
+        while (index < text.length) {
+            when (text[index]) {
+                '"' -> {
+                    index =
+                        if (text.startsWith("\"\"\"", index)) {
+                            rawStringEnd(text, index)
+                        } else {
+                            quotedEnd(text, index, '"')
+                        }
+                        continue
+                }
+                '\'' -> {
+                    index = quotedEnd(text, index, '\'')
+                    continue
+                }
+                '(' -> depth++
+                ')' -> {
+                    depth--
+                    if (depth == 0) return index + 1
+                }
+            }
+            index++
+        }
+        return text.length
+    }
+
+    /** Resolution inputs of one in-scope type alias, for alias expansion. */
+    internal data class TypeAliasTarget(
+        val targetText: String,
+        val packageName: String,
+        val imports: FileImports,
+    )
+
+    /**
+     * Every type alias declared in [scope], by fully-qualified name,
+     * with its target type text (the text after the first `=`) and the
+     * package/imports of the file declaring it, so a caller can resolve
+     * the target in its own context and expand alias chains such as
+     * `typealias MyModifier = Modifier`.
+     */
+    fun typeAliasTargets(scope: KoScope): Map<String, TypeAliasTarget> =
+        scope.typeAliases.associate { alias ->
+            val pkg = alias.containingFile.packagee?.name.orEmpty()
+            val fqName = alias.fullyQualifiedName ?: if (pkg.isEmpty()) alias.name else "$pkg.${alias.name}"
+            val targetText =
+                TYPE_ALIAS_TARGET_REGEX
+                    .find(alias.text)
+                    ?.groupValues
+                    ?.get(1)
+                    ?.trim()
+                    ?.trimEnd(';')
+                    .orEmpty()
+            fqName to TypeAliasTarget(targetText, pkg, cachedFileImports(alias.containingFile))
+        }
+
     /** Fully-qualified name of a declaration, falling back to its simple name. */
     fun fqNameOf(decl: KoClassAndInterfaceDeclaration): String = decl.fullyQualifiedName ?: decl.name
 
