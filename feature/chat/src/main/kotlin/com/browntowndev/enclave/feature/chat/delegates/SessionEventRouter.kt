@@ -25,19 +25,13 @@ internal suspend fun LiveVoiceCoordinator.handleLiveVoiceEvent(event: LiveVoiceE
 
 internal fun LiveVoiceCoordinator.handleConnected() {
     voiceChatAudioRouteUseCase.activateSpeakerphone()
-    _state.value =
-        LiveVoiceUiState.Listening(
-            userCaption = userCaption,
-            assistantCaption = assistantCaption,
-            isMuted = isMuted,
-            micLevel = 0f,
-        )
+    dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Connected(liveVoiceUiSnapshot()))
     startCapturePump()
 }
 
 internal fun LiveVoiceCoordinator.handleUserTranscriptDelta(event: LiveVoiceEvent.UserTranscriptDelta) {
     userCaption += event.text
-    updateActiveUiState()
+    dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Refresh(liveVoiceUiSnapshot()))
 }
 
 internal fun LiveVoiceCoordinator.handleUserTranscriptDone(event: LiveVoiceEvent.UserTranscriptDone) {
@@ -52,7 +46,7 @@ internal fun LiveVoiceCoordinator.handleUserTranscriptDone(event: LiveVoiceEvent
     if (event.text.isNotBlank()) {
         registerAllowedExtractUrlsUseCase(chatId, event.text)
     }
-    updateActiveUiState()
+    dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Refresh(liveVoiceUiSnapshot()))
 }
 
 internal fun LiveVoiceCoordinator.handleAssistantTranscriptDelta(event: LiveVoiceEvent.AssistantTranscriptDelta) {
@@ -63,7 +57,7 @@ internal fun LiveVoiceCoordinator.handleAssistantTranscriptDelta(event: LiveVoic
         beginAssistantTurn()
     }
     assistantCaption += event.text
-    updateActiveUiState()
+    dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Refresh(liveVoiceUiSnapshot()))
 }
 
 internal suspend fun LiveVoiceCoordinator.handleAssistantTranscriptDone(event: LiveVoiceEvent.AssistantTranscriptDone) {
@@ -76,7 +70,7 @@ internal suspend fun LiveVoiceCoordinator.handleAssistantTranscriptDone(event: L
         turnPersisted = false
         assistantTranscriptFinalized = false
     }
-    updateActiveUiState()
+    dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Refresh(liveVoiceUiSnapshot()))
 }
 
 internal suspend fun LiveVoiceCoordinator.handleAssistantAudioChunk(event: LiveVoiceEvent.AssistantAudioChunk) {
@@ -92,14 +86,7 @@ internal suspend fun LiveVoiceCoordinator.handleAssistantAudioChunk(event: LiveV
     streamingAudioPlaybackUseCase.enqueueChunk(event.pcm16)
     enqueueAssistantAudioLevelSamples(event.pcm16)
     advanceAssistantAudioLevel()
-    _state.value =
-        LiveVoiceUiState.AssistantSpeaking(
-            userCaption = userCaption,
-            assistantCaption = assistantCaption,
-            isMuted = isMuted,
-            audioLevel = latestAssistantAudioLevel,
-            activeToolCallBanner = activeToolCallBanner,
-        )
+    dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.AssistantAudio(liveVoiceUiSnapshot()))
 }
 
 internal suspend fun LiveVoiceCoordinator.handleSpeechStarted() {
@@ -113,7 +100,7 @@ internal fun LiveVoiceCoordinator.handleError(event: LiveVoiceEvent.Error) {
         loggingPort.debug(LiveVoiceCoordinator.TAG, "Ignoring benign live voice error: ${event.message}")
         return
     }
-    _state.value = LiveVoiceUiState.Error(event.message)
+    dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Failed(event.message))
     teardown(resetToIdle = false)
 }
 

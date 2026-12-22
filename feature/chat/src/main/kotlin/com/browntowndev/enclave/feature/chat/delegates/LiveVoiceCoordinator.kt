@@ -164,7 +164,7 @@ class LiveVoiceCoordinator
 
         fun toggleMute() {
             isMuted = !isMuted
-            updateActiveUiState()
+            dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Refresh(liveVoiceUiSnapshot()))
         }
 
         fun cancel() {
@@ -225,10 +225,9 @@ class LiveVoiceCoordinator
                     .captureEvents(captureSampleRateHz)
                     .catch { error ->
                         loggingPort.error(TAG, "Live Voice capture error: ${error.message}")
-                        _state.value =
-                            LiveVoiceUiState.Error(
-                                error.message ?: "Microphone capture failed",
-                            )
+                        dispatchLiveVoiceUiEvent(
+                            LiveVoiceUiEvent.Failed(error.message ?: "Microphone capture failed"),
+                        )
                         teardown(resetToIdle = false)
                     }.onEach { event ->
                         when (event) {
@@ -264,7 +263,7 @@ class LiveVoiceCoordinator
 
             maybeInterruptForBargeIn(micLevel)
 
-            updateActiveUiState()
+            dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Refresh(liveVoiceUiSnapshot()))
             if (isMuted) return
 
             val mayUploadMic =
@@ -335,13 +334,7 @@ class LiveVoiceCoordinator
             playerInitialized = false
             playbackStarted = false
             bargeInDetector.resetBargeInState()
-            _state.value =
-                LiveVoiceUiState.Listening(
-                    userCaption = userCaption,
-                    assistantCaption = assistantCaption,
-                    isMuted = isMuted,
-                    micLevel = latestMicLevel,
-                )
+            dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.ListeningActivated(liveVoiceUiSnapshot()))
         }
 
         internal fun transitionToListeningAfterAssistant() {
@@ -354,13 +347,7 @@ class LiveVoiceCoordinator
                 suppressAssistantOutput = false
                 bargeInDetector.resetBargeInState()
             }
-            _state.value =
-                LiveVoiceUiState.Listening(
-                    userCaption = userCaption,
-                    assistantCaption = assistantCaption,
-                    isMuted = isMuted,
-                    micLevel = latestMicLevel,
-                )
+            dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.ListeningAfterAssistant(liveVoiceUiSnapshot()))
         }
 
         internal var latestMicLevel: Float = 0f
@@ -389,29 +376,19 @@ class LiveVoiceCoordinator
             latestAssistantAudioLevel = 0f
         }
 
-        internal fun updateActiveUiState() {
-            val current = _state.value
-            _state.value =
-                when (current) {
-                    is LiveVoiceUiState.Listening ->
-                        current.copy(
-                            userCaption = userCaption,
-                            assistantCaption = assistantCaption,
-                            isMuted = isMuted,
-                            micLevel = latestMicLevel,
-                            activeToolCallBanner = activeToolCallBanner,
-                        )
-                    is LiveVoiceUiState.AssistantSpeaking ->
-                        current.copy(
-                            userCaption = userCaption,
-                            assistantCaption = assistantCaption,
-                            isMuted = isMuted,
-                            audioLevel = latestAssistantAudioLevel,
-                            activeToolCallBanner = activeToolCallBanner,
-                        )
-                    else -> current
-                }
+        internal fun dispatchLiveVoiceUiEvent(event: LiveVoiceUiEvent) {
+            _state.value = LiveVoiceUiStateReducer.reduce(_state.value, event)
         }
+
+        internal fun liveVoiceUiSnapshot(): LiveVoiceUiSnapshot =
+            LiveVoiceUiSnapshot(
+                userCaption = userCaption,
+                assistantCaption = assistantCaption,
+                isMuted = isMuted,
+                micLevel = latestMicLevel,
+                audioLevel = latestAssistantAudioLevel,
+                activeToolCallBanner = activeToolCallBanner,
+            )
 
         private fun stopJobsAndPlayback() {
             toolJobs.values.forEach { it.cancel() }
@@ -481,9 +458,7 @@ class LiveVoiceCoordinator
             liveVoiceSessionController.closeIn(sessionTeardownScope) { error ->
                 loggingPort.error(TAG, "Failed to close Live Voice session: ${error.message}")
             }
-            if (resetToIdle) {
-                _state.value = LiveVoiceUiState.Idle
-            }
+            dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Teardown(resetToIdle = resetToIdle))
         }
 
         internal inner class ToolCallExecutor {
@@ -561,7 +536,7 @@ class LiveVoiceCoordinator
                     }
                 }
                 activeToolCallBanner = ToolCallBannerMapper.toStartedBanner(event.name)
-                updateActiveUiState()
+                dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Refresh(liveVoiceUiSnapshot()))
                 val result =
                     withContext(toolExecutionDispatcher) {
                         executeToolCallUseCase.execute(
@@ -624,7 +599,7 @@ class LiveVoiceCoordinator
                 toolJobs.remove(callId, currentCoroutineContext()[Job])
                 if (toolJobs.isEmpty()) {
                     activeToolCallBanner = null
-                    updateActiveUiState()
+                    dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Refresh(liveVoiceUiSnapshot()))
                 }
             }
         }

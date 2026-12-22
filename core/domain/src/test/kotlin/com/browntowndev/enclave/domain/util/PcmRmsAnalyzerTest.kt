@@ -238,6 +238,47 @@ class PcmRmsAnalyzerTest {
         assertTrue(detector.observeHighEnergy(micLevel = 0.2f, useFullDuplexCapture = false))
     }
 
+    @Test
+    @DisplayName("characterization: windowLevels of an exact 960-byte frame is one full window")
+    fun windowLevelsExactWindow() {
+        val frame = pcm16(*IntArray(480) { 16384 })
+
+        assertEquals(listOf(0.5f), PcmRms.windowLevels(frame))
+    }
+
+    @Test
+    @DisplayName("characterization: windowLevels drops a lone trailing byte in a second window")
+    fun windowLevelsDropsLoneByteInSecondWindow() {
+        // One full loud window (960 bytes) plus a single dangling byte: the
+        // partial second window holds no complete sample and is dropped.
+        val frame = ByteArray(961)
+
+        for (index in 0 until 960 step 2) {
+            frame[index] = 0x00
+            frame[index + 1] = 0x40
+        }
+
+        assertEquals(listOf(0.5f), PcmRms.windowLevels(frame))
+    }
+
+    @Test
+    @DisplayName("characterization: a frame exactly at the full-duplex threshold counts as high energy")
+    fun fullDuplexThresholdFrameCounts() {
+        detector.baselineRms = 0.02f // full-duplex threshold = 0.02 + 0.01 = 0.03
+
+        assertFalse(detector.observeHighEnergy(micLevel = 0.03f, useFullDuplexCapture = true))
+        assertFalse(detector.observeHighEnergy(micLevel = 0.03f, useFullDuplexCapture = true))
+        assertTrue(detector.observeHighEnergy(micLevel = 0.03f, useFullDuplexCapture = true))
+    }
+
+    @Test
+    @DisplayName("characterization: frames just below the fixed threshold never count as high energy")
+    fun belowThresholdFramesDoNotCount() {
+        assertFalse(detector.observeHighEnergy(micLevel = 0.0149f, useFullDuplexCapture = false))
+        assertFalse(detector.observeHighEnergy(micLevel = 0.0149f, useFullDuplexCapture = false))
+        assertFalse(detector.observeHighEnergy(micLevel = 0.0149f, useFullDuplexCapture = false))
+    }
+
     private companion object {
         const val TOLERANCE = 1e-6f
     }
