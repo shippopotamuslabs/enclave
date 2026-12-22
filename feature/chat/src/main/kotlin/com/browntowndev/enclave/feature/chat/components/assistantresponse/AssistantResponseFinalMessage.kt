@@ -100,7 +100,11 @@ internal fun AssistantResponseFinalMessage(
             contentPadding = PaddingValues(horizontal = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(message.content.artifacts, key = { card -> card.artifactId }) { card ->
+            items(
+                items = message.content.artifacts,
+                key = { card -> card.artifactId },
+                contentType = { "artifact_card" },
+            ) { card ->
                 ArtifactCard(
                     card = card,
                     onClick = { onArtifactCardClick(message.id, card) },
