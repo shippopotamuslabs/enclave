@@ -15,7 +15,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -74,9 +73,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.browntowndev.enclave.core.ui.R
@@ -151,7 +148,7 @@ fun UniversalInputBar(
                         },
                     ),
         ) {
-            BoxWithConstraints(
+            Box(
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -186,65 +183,25 @@ fun UniversalInputBar(
                                 // onSizeChanged, and expandFraction is animation
                                 // state. Reading all three here, instead of in
                                 // Composition, keeps those writes from invalidating
-                                // the Composition that sizes this node. The three
-                                // branches reproduce the previous heightIn /
-                                // fillMaxHeight(0.7f) / height(lerp) behavior,
-                                // including coercion into the incoming constraints.
-                                val effectiveAttachmentHeight =
-                                    if (attachmentContent != null) attachmentHeight else 0.dp
-                                val unconstrainedHeight =
-                                    InputBarLayoutMetrics.topPadding + effectiveAttachmentHeight + inputHeight +
-                                        InputBarLayoutMetrics.bottomRowReserve
-                                val collapsedHeight =
-                                    unconstrainedHeight.coerceIn(
-                                        InputBarLayoutMetrics.minCollapsedHeight,
-                                        maxHeightCollapsed,
-                                    )
-                                // 70% of the offered height, as fillMaxHeight(0.7f)
-                                // resolved it; unbounded height falls back to the
-                                // collapsed height (previously the lerp target was
-                                // the same coerced value via BoxWithConstraints).
-                                val expandedHeight =
-                                    if (constraints.maxHeight == Constraints.Infinity) {
-                                        collapsedHeight
-                                    } else {
-                                        constraints.maxHeight.toDp() * 0.7f
-                                    }
+                                // the Composition that sizes this node. The policy
+                                // itself is the pure helper in InputBarLayoutMetrics.
+                                // No attachment content means an effective attachment
+                                // height of 0, applied here instead of as a
+                                // Composition-phase state write.
                                 val targetConstraints =
-                                    when (expandFraction) {
-                                        0f -> {
-                                            val minPx =
-                                                InputBarLayoutMetrics.minCollapsedHeight
-                                                    .toPx().toInt()
-                                                    .coerceIn(constraints.minHeight, constraints.maxHeight)
-                                            val maxPx =
-                                                maxOf(
-                                                    minPx,
-                                                    maxHeightCollapsed.toPx().toInt()
-                                                        .coerceIn(constraints.minHeight, constraints.maxHeight),
-                                                )
-                                            constraints.copy(minHeight = minPx, maxHeight = maxPx)
-                                        }
-                                        1f -> {
-                                            val expandedPx =
-                                                expandedHeight.toPx().toInt()
-                                                    .coerceIn(constraints.minHeight, constraints.maxHeight)
-                                            constraints.copy(minHeight = expandedPx, maxHeight = expandedPx)
-                                        }
-                                        else -> {
-                                            val currentPx =
-                                                lerp(collapsedHeight, expandedHeight, expandFraction)
-                                                    .toPx().toInt()
-                                                    .coerceIn(constraints.minHeight, constraints.maxHeight)
-                                            constraints.copy(minHeight = currentPx, maxHeight = currentPx)
-                                        }
-                                    }
+                                    resolveInputBarHeightConstraints(
+                                        constraints = constraints,
+                                        attachmentHeight =
+                                            if (attachmentContent != null) attachmentHeight else 0.dp,
+                                        inputHeight = inputHeight,
+                                        maxHeightCollapsed = maxHeightCollapsed,
+                                        expandFraction = expandFraction,
+                                    )
                                 val placeable = measurable.measure(targetConstraints)
                                 layout(placeable.width, placeable.height) {
                                     placeable.placeRelative(0, 0)
                                 }
-                            }
-                            .padding(start = 16.dp, end = 16.dp),
+                            }.padding(start = 16.dp, end = 16.dp),
                 ) {
                     // TOP CONTENT (Pinned attachments + Scrollable input)
                     Column(
@@ -324,7 +281,6 @@ fun UniversalInputBar(
                         }
                     }
 
-
                     // Bottom Right: Trailing Container (Mic, Send)
                     if (trailingAction != null) {
                         Row(
@@ -340,7 +296,7 @@ fun UniversalInputBar(
                         }
                     }
                 }
-            } // End BoxWithConstraints
+            }
         }
     }
 }
@@ -543,9 +499,10 @@ fun UniversalVoiceTrailingAction(
                 enter = fadeIn() + expandHorizontally(),
                 exit = fadeOut() + shrinkHorizontally(),
             ) {
-                val expandCollapseIcon = painterResource(
-                    id = if (isExpanded) R.drawable.collapse_content else R.drawable.expand_content
-                )
+                val expandCollapseIcon =
+                    painterResource(
+                        id = if (isExpanded) R.drawable.collapse_content else R.drawable.expand_content,
+                    )
                 StandardTrailingAction(
                     painter = expandCollapseIcon,
                     onClick = {
