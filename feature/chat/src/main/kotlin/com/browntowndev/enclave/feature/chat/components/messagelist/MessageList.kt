@@ -2,7 +2,7 @@ package com.browntowndev.enclave.feature.chat.components.messagelist
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -167,23 +167,26 @@ private fun MessageListContent(
     callbacks: MessageListCallbacks,
     isPreview: Boolean,
 ) {
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    val heightTracker = remember(chatId) { MessageListHeightTracker() }
+    Box(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .then(remember(heightTracker) { heightTracker.viewportRecordingModifier() }),
+    ) {
         val bottomContentPadding = 16.dp
         val itemSpacing = 12.dp
-        val activeInteractionMinHeight =
-            activeInteractionMinHeight(
-                viewportHeight = maxHeight,
-                bottomContentPadding = topContentPadding + bottomContentPadding,
-            )
         val density = LocalDensity.current
-        val targetMinHeightPx = with(density) { activeInteractionMinHeight.toPx() }
         val itemSpacingPx = with(density) { itemSpacing.toPx() }
         // Heights live only in the Layout phase (ENC-1096): items record their
         // measured height into this plain (non-snapshot) tracker from a layout
         // pass, and the bottom spacer reads the tracker from its own layout
         // pass. No snapshot state is written during layout or read in
         // Composition, so streaming height changes never recompose this scope.
-        val heightTracker = remember(chatId) { MessageListHeightTracker() }
+        // The viewport height joins the tracker the same way (ENC-1100): the
+        // outer Box records it from its layout-pass constraints before its
+        // content is measured, replacing the BoxWithConstraints
+        // subcomposition that used to supply maxHeight.
 
         val activeTurnMessageHeightKeys =
             if (latestUserMessageIndex != -1) {
@@ -258,7 +261,7 @@ private fun MessageListContent(
                     heightTracker = heightTracker,
                     showBottomSpacer = index == messages.lastIndex && latestUserMessageIndex != -1,
                     activeTurnMessageHeightKeys = activeTurnMessageHeightKeys,
-                    targetMinHeightPx = targetMinHeightPx,
+                    bottomContentPadding = topContentPadding + bottomContentPadding,
                     itemSpacingPx = itemSpacingPx,
                 )
             }
