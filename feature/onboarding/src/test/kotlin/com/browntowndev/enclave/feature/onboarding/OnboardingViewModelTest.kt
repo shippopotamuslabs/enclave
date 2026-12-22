@@ -25,6 +25,7 @@ import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.FakeResolveOnboardingFlowModeUseCase
+import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
 import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
@@ -43,8 +44,6 @@ import com.browntowndev.enclave.domain.model.onboarding.OnboardingFlowMode
 import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
 import com.browntowndev.enclave.application.usecase.FakeSettingsPort
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
-import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
-import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.port.download.OptionalPackDecisionPort
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
@@ -85,34 +84,6 @@ private class GatedFetchApiProviderModelsUseCase(
     ): ApiModelCatalogResult {
         gate.await()
         return gatedResult
-    }
-}
-
-/** Recording [SetDefaultModelUseCase] fake for media use-as-default assertions. */
-private class FakeSetDefaultModelUseCase : SetDefaultModelUseCase {
-    data class Args(
-        val modelType: ModelType,
-        val localConfigId: LocalModelConfigurationId?,
-        val apiConfigId: ApiModelConfigurationId?,
-        val ttsProviderId: TtsProviderId?,
-        val mediaProviderId: MediaProviderId?,
-        val liveVoiceProviderId: LiveVoiceProviderId?,
-    )
-
-    val calls = mutableListOf<Args>()
-
-    var outcomeToReturn: SetDefaultModelOutcome = SetDefaultModelOutcome.Success
-
-    override suspend fun invoke(
-        modelType: ModelType,
-        localConfigId: LocalModelConfigurationId?,
-        apiConfigId: ApiModelConfigurationId?,
-        ttsProviderId: TtsProviderId?,
-        mediaProviderId: MediaProviderId?,
-        liveVoiceProviderId: LiveVoiceProviderId?,
-    ): SetDefaultModelOutcome {
-        calls += Args(modelType, localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId)
-        return outcomeToReturn
     }
 }
 
