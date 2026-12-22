@@ -2,31 +2,31 @@ package com.browntowndev.enclave.feature.studio
 
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
-import org.junit.Rule
-import org.junit.Test
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class GalleryScreenTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     @Test
     fun videoItemsRenderStaticThumbnailWithoutPlayerControls() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 GalleryScreen(
                     uiState =
@@ -62,20 +62,20 @@ class GalleryScreenTest {
             }
         }
 
-        composeTestRule.waitUntil(timeoutMillis = 5_000) {
-            composeTestRule
+        composeExtension.waitUntil(timeoutMillis = 5_000) {
+            composeExtension
                 .onAllNodesWithContentDescription("Video prompt")
                 .fetchSemanticsNodes()
                 .isNotEmpty()
         }
-        composeTestRule.onNodeWithContentDescription("Video prompt").assertIsDisplayed()
-        composeTestRule.onAllNodesWithContentDescription("Unmute video").assertCountEquals(0)
-        composeTestRule.onAllNodesWithContentDescription("Play video").assertCountEquals(0)
+        composeExtension.onNodeWithContentDescription("Video prompt").assertIsDisplayed()
+        composeExtension.onAllNodesWithContentDescription("Unmute video").assertCountEquals(0)
+        composeExtension.onAllNodesWithContentDescription("Play video").assertCountEquals(0)
     }
 
     @Test
     fun defaultAlbumIsSelectableAndHidesDeleteIcon() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 GalleryScreen(
                     uiState =
@@ -108,28 +108,28 @@ class GalleryScreenTest {
         }
 
         // Initially no selection, so no delete icon
-        composeTestRule.onAllNodesWithContentDescription("Delete").assertCountEquals(0)
+        composeExtension.onAllNodesWithContentDescription("Delete").assertCountEquals(0)
 
         // Long click other album to start selection mode
-        composeTestRule.onNodeWithText("Other Album").performTouchInput { longClick() }
-        composeTestRule.waitUntil(timeoutMillis = 5_000) {
-            composeTestRule
+        composeExtension.onNodeWithText("Other Album").performTouchInput { longClick() }
+        composeExtension.waitUntil(timeoutMillis = 5_000) {
+            composeExtension
                 .onAllNodesWithContentDescription("Delete")
                 .fetchSemanticsNodes()
                 .isNotEmpty()
         }
-        composeTestRule.onNodeWithContentDescription("Delete").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Delete").assertIsDisplayed()
 
         // Select default album
-        composeTestRule.onNodeWithText("Default Album").performClick()
+        composeExtension.onNodeWithText("Default Album").performClick()
 
         // Delete icon should be hidden because default album is selected
-        composeTestRule.onAllNodesWithContentDescription("Delete").assertCountEquals(0)
+        composeExtension.onAllNodesWithContentDescription("Delete").assertCountEquals(0)
 
         // Deselect default album
-        composeTestRule.onNodeWithText("Default Album").performClick()
+        composeExtension.onNodeWithText("Default Album").performClick()
 
         // Delete icon should be visible again (only other album selected)
-        composeTestRule.onNodeWithContentDescription("Delete").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Delete").assertIsDisplayed()
     }
 }

@@ -5,7 +5,6 @@ import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import app.cash.turbine.test
@@ -35,6 +34,7 @@ import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaAction
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -66,24 +66,24 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Rule
-import org.junit.Test
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
 @OptIn(ExperimentalCoroutinesApi::class)
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class StudioMediaTasksRedTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     private val testDispatcher = UnconfinedTestDispatcher()
     private val shareMediaPort = FakeShareMediaPort()
@@ -116,7 +116,7 @@ class StudioMediaTasksRedTest {
     private lateinit var generationCoordinator: StudioGenerationCoordinator
     private lateinit var viewModel: MultimodalViewModel
 
-    @Before
+    @BeforeEach
     fun setup() {
         Dispatchers.setMain(testDispatcher)
         studioRepository.emitMedia(listOf(referenceAsset()))
@@ -124,7 +124,7 @@ class StudioMediaTasksRedTest {
         viewModel = createViewModel()
     }
 
-    @After
+    @AfterEach
     fun tearDown() {
         Dispatchers.resetMain()
     }
@@ -252,26 +252,26 @@ class StudioMediaTasksRedTest {
     fun `UI-01 image reference picker shown but disabled without edit model`() {
         composeReferenceDock(mediaType = MediaCapability.IMAGE, hasImageEditModel = false)
 
-        composeTestRule.onNodeWithContentDescription("Reference image").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Reference image").assertIsNotEnabled()
-        composeTestRule.onNodeWithText(STUDIO_REFERENCE_IMAGE_EDIT_UNAVAILABLE).assertDoesNotExist()
+        composeExtension.onNodeWithContentDescription("Reference image").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Reference image").assertIsNotEnabled()
+        composeExtension.onNodeWithText(STUDIO_REFERENCE_IMAGE_EDIT_UNAVAILABLE).assertDoesNotExist()
     }
 
     @Test
     fun `UI-02 image reference picker shown when edit model is present`() {
         composeReferenceDock(mediaType = MediaCapability.IMAGE)
 
-        composeTestRule.onNodeWithContentDescription("Reference image").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Reference image").assertIsEnabled()
+        composeExtension.onNodeWithContentDescription("Reference image").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Reference image").assertIsEnabled()
     }
 
     @Test
     fun `UI-03 video reference picker shown but disabled without image-to-video model`() {
         composeReferenceDock(mediaType = MediaCapability.VIDEO, hasImageToVideoModel = false)
 
-        composeTestRule.onNodeWithContentDescription("Reference image").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Reference image").assertIsNotEnabled()
-        composeTestRule.onNodeWithText(STUDIO_REFERENCE_I2V_UNAVAILABLE).assertDoesNotExist()
+        composeExtension.onNodeWithContentDescription("Reference image").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Reference image").assertIsNotEnabled()
+        composeExtension.onNodeWithText(STUDIO_REFERENCE_I2V_UNAVAILABLE).assertDoesNotExist()
     }
 
     @Test
@@ -323,7 +323,7 @@ class StudioMediaTasksRedTest {
         hasImageEditModel: Boolean = true,
         hasImageToVideoModel: Boolean = true,
     ) {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 StudioInputDock(
                     prompt = "",

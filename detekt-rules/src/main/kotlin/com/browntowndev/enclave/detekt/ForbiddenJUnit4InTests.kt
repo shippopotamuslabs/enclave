@@ -38,6 +38,8 @@ import org.jetbrains.kotlin.psi.KtImportDirective
  * Compose-rule files above remain allowlisted legacy debt.
  * The Compose-rule test in `:feature:history` migrated to the bridged
  * JUnit 5 Compose extension in a later ENC-903 slice.
+ * The Compose-rule tests in `:feature:studio` migrated to the bridged
+ * JUnit 5 Compose extension in a later ENC-903 slice.
  *
  * Bridge carve-out (deliberate, not an oversight):
  * already-JUnit 5 bridged tests are NOT allowlisted: they use the shared
@@ -175,9 +177,6 @@ class ForbiddenJUnit4InTests(config: Config) : Rule(config) {
                 "/feature/settings/src/test/kotlin/com/browntowndev/enclave/feature/settings/SettingsScreenTest.kt",
                 "/feature/settings/src/test/kotlin/com/browntowndev/enclave/feature/settings/SettingsUsageSpendScreenTest.kt",
                 "/feature/settings/src/test/kotlin/com/browntowndev/enclave/feature/settings/UnlockVaultScreenTest.kt",
-                "/feature/studio/src/test/kotlin/com/browntowndev/enclave/feature/studio/GalleryScreenTest.kt",
-                "/feature/studio/src/test/kotlin/com/browntowndev/enclave/feature/studio/StudioImageSettingsUiTest.kt",
-                "/feature/studio/src/test/kotlin/com/browntowndev/enclave/feature/studio/StudioMediaTasksRedTest.kt",
             )
     }
 }
