@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.architecture
 
 import com.lemonappdev.konsist.api.container.KoScope
-import com.lemonappdev.konsist.api.declaration.KoFileDeclaration
 import com.lemonappdev.konsist.api.declaration.KoFunctionDeclaration
 import com.lemonappdev.konsist.api.declaration.combined.KoClassAndInterfaceDeclaration
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -57,33 +56,34 @@ class RoomIsolationKonsistTest {
         ArchitectureTestSupport.allDeclarations(domainScope).mapNotNull { it.fullyQualifiedName }.toSet()
     }
     private val declaredFqNames: Set<String> by lazy {
-        allDecls.mapNotNull { it.fullyQualifiedName }.toSet() + typeAliasFqNames()
+        ArchitectureTestSupport.declaredFqNames(productionScope, allDecls)
     }
     private val domainTypeAliasFqNames: Set<String> by lazy {
         computeDomainTypeAliases(typeAliasInfos(), declaredFqNames, domainFqNames)
     }
-    private val importsByPath = mutableMapOf<String, ArchitectureTestSupport.FileImports>()
     private val byFqName: Map<String, KoClassAndInterfaceDeclaration> by lazy {
-        allDecls.associateBy { decl -> fqNameOf(decl) }
+        allDecls.associateBy { decl -> ArchitectureTestSupport.fqNameOf(decl) }
     }
     private val parentsByFqName: Map<String, List<String>> by lazy {
-        allDecls.associate { decl -> fqNameOf(decl) to parentFqNamesOf(decl) }
+        allDecls.associate { decl -> ArchitectureTestSupport.fqNameOf(decl) to parentFqNamesOf(decl) }
     }
 
     @Test
     fun `room AST scope loads production sources and room declarations`() {
         assertTrue(productionScope.files.isNotEmpty(), "Expected production Kotlin files to be loaded")
-        val entities = declarationsWithAnnotation(ROOM_ENTITY_FQ)
-        val daos = declarationsWithAnnotation(ROOM_DAO_FQ)
+        val entities =
+            ArchitectureTestSupport.declarationsWithAnnotation(allDecls, ROOM_ENTITY_FQ, declaredFqNames)
+        val daos =
+            ArchitectureTestSupport.declarationsWithAnnotation(allDecls, ROOM_DAO_FQ, declaredFqNames)
         assertTrue(entities.size >= 20, "Expected at least 20 @Entity declarations, found ${entities.size}")
         assertTrue(daos.size >= 20, "Expected at least 20 @Dao declarations, found ${daos.size}")
         assertTrue(
-            entities.any { fqNameOf(it).endsWith(".ChatEntity") },
-            "Expected ChatEntity among @Entity declarations, found: ${entities.map { fqNameOf(it) }.sorted()}",
+            entities.any { ArchitectureTestSupport.fqNameOf(it).endsWith(".ChatEntity") },
+            "Expected ChatEntity among @Entity declarations, found: ${entities.map { ArchitectureTestSupport.fqNameOf(it) }.sorted()}",
         )
         assertTrue(
-            daos.any { fqNameOf(it).endsWith(".ChatDao") },
-            "Expected ChatDao among @Dao declarations, found: ${daos.map { fqNameOf(it) }.sorted()}",
+            daos.any { ArchitectureTestSupport.fqNameOf(it).endsWith(".ChatDao") },
+            "Expected ChatDao among @Dao declarations, found: ${daos.map { ArchitectureTestSupport.fqNameOf(it) }.sorted()}",
         )
         assertTrue(
             domainFqNames.size >= 100,
@@ -94,9 +94,17 @@ class RoomIsolationKonsistTest {
     @Test
     fun `entity and dao declarations live only in infrastructure data`() {
         val violations =
-            (declarationsWithAnnotation(ROOM_ENTITY_FQ) + declarationsWithAnnotation(ROOM_DAO_FQ))
-                .filter { decl -> !relativePathOf(decl).startsWith(DATA_MODULE_PREFIX) }
-                .map { decl -> "${fqNameOf(decl)} (${relativePathOf(decl)})" }
+            (
+                ArchitectureTestSupport.declarationsWithAnnotation(allDecls, ROOM_ENTITY_FQ, declaredFqNames) +
+                    ArchitectureTestSupport.declarationsWithAnnotation(allDecls, ROOM_DAO_FQ, declaredFqNames)
+                )
+                .filter { decl ->
+                    !ArchitectureTestSupport.relativePath(decl.containingFile).startsWith(DATA_MODULE_PREFIX)
+                }
+                .map { decl ->
+                    "${ArchitectureTestSupport.fqNameOf(decl)} " +
+                        "(${ArchitectureTestSupport.relativePath(decl.containingFile)})"
+                }
                 .sorted()
 
         assertTrue(
@@ -119,7 +127,7 @@ class RoomIsolationKonsistTest {
                 resolveDomainReturnTypes(
                     returnTypeText = returnTypeText,
                     packageName = fn.containingFile.packagee?.name.orEmpty(),
-                    imports = fileImports(fn.containingFile),
+                    imports = ArchitectureTestSupport.cachedFileImports(fn.containingFile),
                     declaredFqNames = declaredFqNames,
                     domainFqNames = domainFqNames,
                     domainTypeAliasFqNames = domainTypeAliasFqNames,
@@ -348,33 +356,6 @@ class RoomIsolationKonsistTest {
         val typeParamBounds: Map<String, List<String>>,
     )
 
-    private fun fqNameOf(decl: KoClassAndInterfaceDeclaration): String = decl.fullyQualifiedName ?: decl.name
-
-    private fun relativePathOf(decl: KoClassAndInterfaceDeclaration): String =
-        ArchitectureTestSupport.relativePath(decl.containingFile)
-
-    private fun fileImports(file: KoFileDeclaration): ArchitectureTestSupport.FileImports =
-        importsByPath.getOrPut(file.path) { ArchitectureTestSupport.collectFileImports(file) }
-
-    private fun declarationsWithAnnotation(annotationFqName: String): List<KoClassAndInterfaceDeclaration> =
-        allDecls.filter { decl ->
-            val packageName = decl.containingFile.packagee?.name.orEmpty()
-            decl.annotations.any { annotation ->
-                ArchitectureTestSupport.resolveAnnotationFqName(
-                    annotationText = annotation.text,
-                    packageName = packageName,
-                    imports = fileImports(decl.containingFile),
-                    declaredFqNames = declaredFqNames,
-                ) == annotationFqName
-            }
-        }
-
-    private fun typeAliasFqNames(): Set<String> =
-        productionScope.typeAliases.mapNotNull { alias ->
-            alias.fullyQualifiedName
-                ?: alias.containingFile.packagee?.name?.let { pkg -> "$pkg.${alias.name}" }
-        }.toSet()
-
     private fun typeAliasInfos(): List<TypeAliasInfo> =
         productionScope.typeAliases.map { alias ->
             val pkg = alias.containingFile.packagee?.name.orEmpty()
@@ -382,13 +363,13 @@ class RoomIsolationKonsistTest {
                 fqName = alias.fullyQualifiedName ?: if (pkg.isEmpty()) alias.name else "$pkg.${alias.name}",
                 targetText = extractTypeAliasTarget(alias.text).orEmpty(),
                 packageName = pkg,
-                imports = fileImports(alias.containingFile),
+                imports = ArchitectureTestSupport.cachedFileImports(alias.containingFile),
             )
         }
 
     private fun parentFqNamesOf(decl: KoClassAndInterfaceDeclaration): List<String> {
         val packageName = decl.containingFile.packagee?.name.orEmpty()
-        val imports = fileImports(decl.containingFile)
+        val imports = ArchitectureTestSupport.cachedFileImports(decl.containingFile)
         return decl.parents().mapNotNull { parent ->
             val raw = parent.text.substringBefore('(').substringBefore('<').trim().split(Regex("\\s+")).firstOrNull().orEmpty()
             if (raw.isEmpty()) {
@@ -409,8 +390,10 @@ class RoomIsolationKonsistTest {
 
     private fun daoFunctions(): List<DaoFunction> =
         buildList {
-            declarationsWithAnnotation(ROOM_DAO_FQ).forEach { daoDecl ->
-                val daoFqName = fqNameOf(daoDecl)
+            ArchitectureTestSupport
+                .declarationsWithAnnotation(allDecls, ROOM_DAO_FQ, declaredFqNames)
+                .forEach { daoDecl ->
+                val daoFqName = ArchitectureTestSupport.fqNameOf(daoDecl)
                 val chain = listOf(daoFqName) + ancestorFqNames(daoFqName, parentsByFqName)
                 val seenSignatures = mutableSetOf<String>()
                 chain.forEach { declaringFqName ->
