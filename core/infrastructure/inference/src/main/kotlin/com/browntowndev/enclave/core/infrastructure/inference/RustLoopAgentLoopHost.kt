@@ -65,8 +65,6 @@ internal class RustLoopAgentLoopHost(
         modelTurnInProgress.set(true)
         val turnOptions =
             options.copy(
-                assistantMessageId = options.assistantMessageId,
-                chatId = options.chatId,
                 telemetrySequenceIndex = telemetrySequenceIndex.get(),
                 transcriptRevision = transcriptRevision,
             )
@@ -108,14 +106,20 @@ internal class RustLoopAgentLoopHost(
     }
 
     override suspend fun executeTools(calls: List<AgentToolCall>): List<AgentToolResult> =
-        rustLoopToolExecutor.executeToolsWithTaintGuard(calls, options, taintTracker)
+        rustLoopToolExecutor.executeToolsWithTaintGuard(calls = calls, options = options, taintTracker = taintTracker)
 
     override suspend fun onToolResult(
         toolName: String,
         argumentsJson: String,
         resultJson: String,
     ) {
-        rustLoopToolExecutor.emitToolSideEffects(toolName, argumentsJson, resultJson, options, sendEvent)
+        rustLoopToolExecutor.emitToolSideEffects(
+            toolName = toolName,
+            argumentsJson = argumentsJson,
+            resultJson = resultJson,
+            options = options,
+            emit = sendEvent,
+        )
     }
 
     override suspend fun summarize(request: AgentSummaryRequest): AgentSummaryResult {

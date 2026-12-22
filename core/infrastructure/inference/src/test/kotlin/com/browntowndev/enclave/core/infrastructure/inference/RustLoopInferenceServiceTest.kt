@@ -1265,52 +1265,16 @@ class RustLoopInferenceServiceTest {
     fun completeModelTurn_propagatesInnerFailureWithoutAdvancingTelemetrySequence() =
         runTest {
             val streamedTokens = mutableListOf<String>()
-            val seenSequenceIndices = mutableListOf<Int>()
             var caughtFailure: IllegalStateException? = null
-            val callCount = AtomicInteger(0)
             val inner =
-                object : RustCompatibleInferenceService {
-                    override val baseUrl: String? = null
-
-                    override fun sendPrompt(
-                        prompt: String,
-                        closeConversation: Boolean,
-                    ) = flowOf(InferenceEvent.Finished(ModelType.THINKING))
-
-                    override fun sendPrompt(
-                        prompt: String,
-                        options: GenerationOptions,
-                        closeConversation: Boolean,
-                    ) = flowOf(InferenceEvent.Finished(ModelType.THINKING))
-
-                    override suspend fun setHistory(messages: List<ChatMessage>) {}
-
-                    override suspend fun closeSession() {}
-
-                    override suspend fun completeSingleTurn(
-                        sessionMessages: List<AgentLoopMessage>,
-                        systemPrompt: String,
-                        contextSidecars: String?,
-                        availableTools: List<ToolDefinition>,
-                        allowToolCall: Boolean,
-                        onTextToken: suspend (String) -> Unit,
-                        onThinkingToken: suspend (String) -> Unit,
-                        options: GenerationOptions,
-                        onLifecycleEvent: suspend (InferenceEvent) -> Unit,
-                    ): AgentModelTurnResult {
-                        val callNumber = callCount.incrementAndGet()
-                        seenSequenceIndices.add(options.telemetrySequenceIndex)
+                RecordingRustCompatibleService(
+                    beforeReturn = { callNumber, onTextToken ->
                         if (callNumber == 1) {
                             onTextToken("partial")
                             throw IllegalStateException("provider exploded")
                         }
-                        return AgentModelTurnResult(
-                            assistantText = "recovered",
-                            toolCalls = emptyList(),
-                            finishReason = AgentFinishReason.Stop,
-                        )
-                    }
-                }
+                    },
+                )
             val port =
                 CapturingAgentLoopPort { host ->
                     try {
@@ -1340,7 +1304,7 @@ class RustLoopInferenceServiceTest {
             assertTrue(events.none { it is InferenceEvent.Error }, "sendPrompt failed instead of recovering: " + events)
             assertEquals("provider exploded", caughtFailure?.message)
             assertEquals(listOf("partial"), streamedTokens)
-            assertEquals(listOf(0, 0), seenSequenceIndices)
+            assertEquals(listOf(0, 0), inner.telemetrySequenceIndices)
         }
 
     @Test
@@ -2321,6 +2285,7 @@ class RustLoopInferenceServiceTest {
 
     private class RecordingRustCompatibleService(
         private val responses: List<AgentModelTurnResult> = emptyList(),
+        private val beforeReturn: (suspend (callNumber: Int, onTextToken: suspend (String) -> Unit) -> Unit)? = null,
     ) : RustCompatibleInferenceService {
         var lastSystemPrompt: String? = null
         var lastContextSidecars: String? = null
@@ -2363,6 +2328,7 @@ class RustLoopInferenceServiceTest {
             lastContextSidecars = contextSidecars
             lastAvailableTools = availableTools
             telemetrySequenceIndices.add(options.telemetrySequenceIndex)
+            beforeReturn?.invoke(completeSingleTurnCallCount, onTextToken)
             responses.getOrNull(completeSingleTurnCallCount - 1)?.let { return it }
             return AgentModelTurnResult(
                 assistantText = "done",
