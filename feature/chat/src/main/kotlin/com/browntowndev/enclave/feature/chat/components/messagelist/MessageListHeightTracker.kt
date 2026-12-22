@@ -1,7 +1,9 @@
 package com.browntowndev.enclave.feature.chat.components.messagelist
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
@@ -91,3 +93,41 @@ internal class MessageListHeightTracker {
             itemSpacingPx = itemSpacingPx,
         )
 }
+
+/**
+ * Height-tracking modifier for one message row, remembered on both inputs
+ * it captures.
+ *
+ * Tracker-capture discipline: the modifier returned by
+ * [MessageListHeightTracker.heightTrackingModifier] captures its tracker
+ * and height key for its whole lifetime. The tracker instance is replaced
+ * when the chat id changes (`remember(chatId)` in `MessageList`), and the
+ * height key alone does not change across that transition, so the tracker
+ * must be a `remember` key alongside the height key. Dropping it would
+ * keep recording heights into the orphaned old tracker while the bottom
+ * spacer queries the new one.
+ */
+@Composable
+internal fun rememberHeightTrackingModifier(
+    heightKey: String,
+    heightTracker: MessageListHeightTracker,
+): Modifier =
+    remember(heightKey, heightTracker) {
+        heightTracker.heightTrackingModifier(heightKey)
+    }
+
+/**
+ * Viewport-recording modifier for the message-list container, remembered
+ * on the tracker it captures.
+ *
+ * Tracker-capture discipline: same rule as
+ * [rememberHeightTrackingModifier]. The modifier captures its tracker for
+ * its whole lifetime, and the tracker instance is replaced when the chat
+ * id changes, so the tracker must be the `remember` key. Dropping it
+ * would keep recording the viewport into the orphaned old tracker.
+ */
+@Composable
+internal fun rememberViewportRecordingModifier(heightTracker: MessageListHeightTracker): Modifier =
+    remember(heightTracker) {
+        heightTracker.viewportRecordingModifier()
+    }

@@ -192,7 +192,7 @@ private fun MessageListContent(
         modifier =
             modifier
                 .fillMaxSize()
-                .then(remember(heightTracker) { heightTracker.viewportRecordingModifier() }),
+                .then(rememberViewportRecordingModifier(heightTracker = heightTracker)),
     ) {
         val bottomContentPadding = 16.dp
         val itemSpacing = 12.dp

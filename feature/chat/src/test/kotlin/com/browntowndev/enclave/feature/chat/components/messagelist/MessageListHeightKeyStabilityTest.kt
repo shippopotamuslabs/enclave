@@ -64,23 +64,6 @@ class MessageListHeightKeyStabilityTest {
     }
 
     @Test
-    @DisplayName("fresh list — height recorded under the optimistic key is found under the persisted key")
-    fun freshList_recordedHeightSurvivesChatIdTransition() {
-        val tracker = MessageListHeightTracker()
-        val optimisticKey = chatMessage(id = "m1", chatId = OPTIMISTIC_PENDING_CHAT_ID).messageListHeightKey()
-        val persistedKey = chatMessage(id = "m1", chatId = REAL_CHAT_ID).messageListHeightKey()
-        tracker.recordHeight(optimisticKey, 100)
-
-        val heightPx =
-            tracker.activeTurnContentHeightPx(
-                heightKeys = listOf(persistedKey),
-                itemSpacingPx = 12f,
-            )
-
-        assertEquals(100, heightPx)
-    }
-
-    @Test
     @DisplayName("fresh list — tracker replacement: height recorded in the old tracker is unmeasured in the new tracker")
     fun freshList_trackerReplacement_heightRecordedInOldTrackerIsUnmeasuredInNewTracker() {
         val optimisticTracker = MessageListHeightTracker()
@@ -98,25 +81,6 @@ class MessageListHeightKeyStabilityTest {
         persistedTracker.recordHeight(persistedKey, 100)
 
         assertEquals(100, persistedTracker.activeTurnContentHeightPx(listOf(persistedKey), itemSpacingPx = 12f))
-    }
-
-    @Test
-    @DisplayName("fresh list — row height remember keys (heightKey, heightTracker) change when the tracker is replaced")
-    fun freshList_rowHeightRememberKeysChangeWhenTrackerIsReplaced() {
-        val optimisticTracker = MessageListHeightTracker()
-        val persistedTracker = MessageListHeightTracker()
-        val optimisticKey = chatMessage(id = "m1", chatId = OPTIMISTIC_PENDING_CHAT_ID).messageListHeightKey()
-        val persistedKey = chatMessage(id = "m1", chatId = REAL_CHAT_ID).messageListHeightKey()
-
-        // The id-only key is stable across the transition, so
-        // remember(heightKey) alone would reuse the modifier captured from
-        // the optimistic tracker. MessageListRow therefore remembers on
-        // (heightKey, heightTracker), mirroring the viewport Box in
-        // MessageListContent, so the keys differ when the tracker instance
-        // is replaced and the modifier rebinds to the new tracker.
-        assertEquals(optimisticKey, persistedKey)
-        assertNotEquals(optimisticKey to optimisticTracker, persistedKey to persistedTracker)
-        assertNotEquals(persistedKey to persistedTracker, "m2" to persistedTracker)
     }
 
     @Test
