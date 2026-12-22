@@ -161,6 +161,13 @@ class InferenceFactoryImpl
                 decryptBytesProvider = { mediaDecryptor() },
             )
 
+        private val apiServiceRegistry =
+            ApiServiceRegistry(
+                cache = activeCache,
+                apiServiceBuilder = apiServiceBuilder,
+                rustLoopWrapperFactory = rustLoopWrapperFactory,
+            )
+
         private val providedServiceResolver =
             ProvidedInferenceServiceResolver(
                 cache = activeCache,
@@ -177,7 +184,7 @@ class InferenceFactoryImpl
                 defaultModelRepository = defaultModelRepository,
                 apiAssignmentResolver = apiAssignmentResolver,
                 cache = activeCache,
-                resolveOrCreateApiService = ::resolveOrCreateApiService,
+                resolveOrCreateApiService = apiServiceRegistry::resolveOrCreate,
                 createLocalService = ::createLocalService,
             )
 
@@ -418,48 +425,4 @@ class InferenceFactoryImpl
                     )
                 }
             }
-
-        private suspend fun resolveOrCreateApiService(
-            modelType: ModelType,
-            resolved: ApiAssignmentResolution.Resolved,
-        ): LlmInferencePort {
-            val apiConfig = resolved.apiConfig
-            val apiCreds = resolved.apiCreds
-            val apiKey = resolved.apiKey
-            val requestHeaders = apiServiceBuilder.buildRequestHeaders(apiCreds.provider, apiConfig.customHeaders)
-            val resolvedBaseUrl = apiCreds.baseUrl?.takeIf { it.isNotBlank() } ?: apiCreds.provider.defaultBaseUrl()
-            val requestedIdentity =
-                apiServiceBuilder.createApiIdentity(
-                    modelType = modelType,
-                    apiConfig = apiConfig,
-                    apiCredentials = apiCreds,
-                    apiKey = apiKey,
-                    requestHeaders = requestHeaders,
-                    resolvedBaseUrl = resolvedBaseUrl,
-                )
-
-            return activeCache.withLock {
-                if (activeCache.identityFor(modelType) == requestedIdentity) {
-                    return@withLock requireNotNull(activeCache.serviceFor(modelType)) {
-                        "Active service for $modelType was checked present above"
-                    }
-                }
-
-                activeCache.removeServiceFor(modelType)
-
-                val newService =
-                    apiServiceBuilder.buildUncachedApiService(
-                        apiConfig = apiConfig,
-                        apiCreds = apiCreds,
-                        apiKey = apiKey,
-                        requestHeaders = requestHeaders,
-                        resolvedBaseUrl = resolvedBaseUrl,
-                        modelType = modelType,
-                    )
-
-                val finalService = rustLoopWrapperFactory.wrapWithRustLoop(newService, apiCreds.provider.name, modelType)
-                activeCache.store(modelType, requestedIdentity, finalService)
-                return@withLock finalService
-            }
-        }
     }
