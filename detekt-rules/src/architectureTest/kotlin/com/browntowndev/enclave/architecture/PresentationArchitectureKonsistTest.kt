@@ -630,12 +630,6 @@ class PresentationArchitectureKonsistTest {
                         "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/ByokConfigureScreen.kt:ByokConfigureRoute(()->Unit,()->Unit,ByokConfigureViewModel)",
                         "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/ByokCustomHeadersScreen.kt:ByokCustomHeadersRoute(()->Unit,ByokConfigureViewModel)",
                     ),
-                // ENC-521: TTS configure route binds its own
-                // destination-scoped instance over the shared holder
-                "com.browntowndev.enclave.feature.settings.TtsConfigureViewModel" to
-                    setOf(
-                        "feature/settings/src/main/kotlin/com/browntowndev/enclave/feature/settings/ByokConfigureScreen.kt:TtsConfigureRoute(()->Unit,TtsConfigureViewModel)",
-                    ),
                 // ENC-1024/ENC-1086: Connectors list + GitHub detail each bind their own destination-scoped instance
                 "com.browntowndev.enclave.feature.settings.GitHubConnectionViewModel" to
                     setOf(
