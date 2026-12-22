@@ -113,7 +113,7 @@ class DaoDispatcherKonsistTest {
     @Test
     fun `dao call inside withContext IO is flagged`() {
         val hits = findInSynthetic(DAO_PROP_SOURCE)
-        assertEquals(listOf("deleteAll()"), hits.map { "${it.daoMethod}(${it.enclosingFunction})" }.sorted())
+        assertEquals(listOf("deleteAll(clear())"), hits.map { "${it.daoMethod}(${it.enclosingFunction})" }.sorted())
     }
 
     @Test
