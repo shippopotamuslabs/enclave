@@ -1,21 +1,21 @@
 package com.browntowndev.enclave.core.ui.component.vault
 
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import org.junit.Rule
-import org.junit.Test
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class VaultUnlockContentTddRedTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     private val authenticatedUser =
         VaultAuthUiState.Authenticated(
@@ -29,7 +29,7 @@ class VaultUnlockContentTddRedTest {
 
     @Test
     fun `SCENARIO-18 LinearProgressIndicator renders with visual purity and correct test tags`() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 VaultUnlockContent(
                     authState = authenticatedUser,
@@ -46,16 +46,16 @@ class VaultUnlockContentTddRedTest {
         }
 
         // Progress indicator with determinate progress should be shown
-        composeTestRule.onNodeWithTag("unlock_sync_progress_indicator").assertExists()
+        composeExtension.onNodeWithTag("unlock_sync_progress_indicator").assertExists()
         // Status text should be displayed
-        composeTestRule.onNodeWithText("Syncing updates...").assertIsDisplayed()
+        composeExtension.onNodeWithText("Syncing updates...").assertIsDisplayed()
         // Indeterminate indicator should NOT be shown when progress is known
-        composeTestRule.onNodeWithTag("unlock_sync_progress_indicator_indeterminate").assertDoesNotExist()
+        composeExtension.onNodeWithTag("unlock_sync_progress_indicator_indeterminate").assertDoesNotExist()
     }
 
     @Test
     fun `SCENARIO-18b Indeterminate indicator renders when progress fraction is null`() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 VaultUnlockContent(
                     authState = authenticatedUser,
@@ -72,16 +72,16 @@ class VaultUnlockContentTddRedTest {
         }
 
         // Indeterminate progress indicator should be shown
-        composeTestRule.onNodeWithTag("unlock_sync_progress_indicator_indeterminate").assertExists()
+        composeExtension.onNodeWithTag("unlock_sync_progress_indicator_indeterminate").assertExists()
         // Determinate indicator should NOT be shown when progress is unknown
-        composeTestRule.onNodeWithTag("unlock_sync_progress_indicator").assertDoesNotExist()
+        composeExtension.onNodeWithTag("unlock_sync_progress_indicator").assertDoesNotExist()
         // Status text should show the status message
-        composeTestRule.onNodeWithText("Checking for updates...").assertIsDisplayed()
+        composeExtension.onNodeWithText("Checking for updates...").assertIsDisplayed()
     }
 
     @Test
     fun `SCENARIO-18c Progress indicator is hidden when not unlocking`() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 VaultUnlockContent(
                     authState = authenticatedUser,
@@ -98,7 +98,7 @@ class VaultUnlockContentTddRedTest {
         }
 
         // No progress indicators should be shown when not unlocking
-        composeTestRule.onNodeWithTag("unlock_sync_progress_indicator").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("unlock_sync_progress_indicator_indeterminate").assertDoesNotExist()
+        composeExtension.onNodeWithTag("unlock_sync_progress_indicator").assertDoesNotExist()
+        composeExtension.onNodeWithTag("unlock_sync_progress_indicator_indeterminate").assertDoesNotExist()
     }
 }

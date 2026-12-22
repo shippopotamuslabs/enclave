@@ -6,22 +6,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.isToggleable
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import org.junit.Rule
-import org.junit.Test
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class VaultUnlockContentTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     private val authenticatedUser =
         VaultAuthUiState.Authenticated(
@@ -35,7 +35,7 @@ class VaultUnlockContentTest {
 
     @Test
     fun unlockingLatchReleasesWhenVaultStaysLockedAfterUnlockWork() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 VaultUnlockContent(
                     authState = authenticatedUser,
@@ -50,13 +50,13 @@ class VaultUnlockContentTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Signing In...").assertDoesNotExist()
-        composeTestRule.onNodeWithText("Enclave Password").assertExists()
+        composeExtension.onNodeWithText("Signing In...").assertDoesNotExist()
+        composeExtension.onNodeWithText("Enclave Password").assertExists()
     }
 
     @Test
     fun configuredBiometricsShowUseBiometricsActionInsteadOfToggle() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 VaultUnlockContent(
                     authState = authenticatedUser,
@@ -71,15 +71,15 @@ class VaultUnlockContentTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Use Biometrics").assertExists()
-        composeTestRule.onAllNodesWithText("Biometric Unlock").assertCountEquals(0)
-        composeTestRule.onNode(isToggleable()).assertDoesNotExist()
+        composeExtension.onNodeWithText("Use Biometrics").assertExists()
+        composeExtension.onAllNodesWithText("Biometric Unlock").assertCountEquals(0)
+        composeExtension.onNode(isToggleable()).assertDoesNotExist()
     }
 
     @Test
     fun biometricToggleStartsOffWhenBiometricsNotYetConfigured() {
         var initial by mutableStateOf(false)
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 VaultUnlockContent(
                     authState = authenticatedUser,
@@ -93,14 +93,14 @@ class VaultUnlockContentTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Biometric Unlock").assertExists()
-        composeTestRule.onNode(isToggleable()).assertIsOff()
+        composeExtension.onNodeWithText("Biometric Unlock").assertExists()
+        composeExtension.onNode(isToggleable()).assertIsOff()
     }
 
     @Test
     fun biometricToggleResyncsWhenInitialBiometricEnabledChangesToFalse() {
         var initial by mutableStateOf(true)
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 VaultUnlockContent(
                     authState = authenticatedUser,
@@ -115,16 +115,16 @@ class VaultUnlockContentTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Use Biometrics").assertExists()
+        composeExtension.onNodeWithText("Use Biometrics").assertExists()
 
-        composeTestRule.runOnIdle { initial = false }
-        composeTestRule.onNodeWithText("Biometric Unlock").assertExists()
-        composeTestRule.onNode(isToggleable()).assertIsOff()
+        composeExtension.runOnIdle { initial = false }
+        composeExtension.onNodeWithText("Biometric Unlock").assertExists()
+        composeExtension.onNode(isToggleable()).assertIsOff()
     }
 
     @Test
     fun biometricEnrollmentPendingReleasesUnlockingLatchAndShowsPasswordForm() {
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 VaultUnlockContent(
                     authState = authenticatedUser,
@@ -139,8 +139,8 @@ class VaultUnlockContentTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Signing In...").assertDoesNotExist()
-        composeTestRule.onNodeWithText("Enclave Password").assertExists()
+        composeExtension.onNodeWithText("Signing In...").assertDoesNotExist()
+        composeExtension.onNodeWithText("Enclave Password").assertExists()
     }
 
     @Test
@@ -148,7 +148,7 @@ class VaultUnlockContentTest {
         var isUnlocking by mutableStateOf(true)
         var errorMessage by mutableStateOf<String?>(null)
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 VaultUnlockContent(
                     authState = authenticatedUser,
@@ -163,16 +163,16 @@ class VaultUnlockContentTest {
         }
 
         // Initially in unlocking state (Signing In... or similar is visible)
-        composeTestRule.onNodeWithTag("unlock_sync_status_text").assertExists()
+        composeExtension.onNodeWithTag("unlock_sync_status_text").assertExists()
 
         // Decryption fails: set error message and clear unlocking flag
-        composeTestRule.runOnIdle {
+        composeExtension.runOnIdle {
             isUnlocking = false
             errorMessage = "Decryption failed: Incorrect password"
         }
 
         // Latch should release and the error message should be displayed along with password fields
-        composeTestRule.onNodeWithText("Decryption failed: Incorrect password").assertExists()
-        composeTestRule.onNodeWithText("Enclave Password").assertExists()
+        composeExtension.onNodeWithText("Decryption failed: Incorrect password").assertExists()
+        composeExtension.onNodeWithText("Enclave Password").assertExists()
     }
 }

@@ -2,29 +2,29 @@ package com.browntowndev.enclave.core.ui.component
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryIconButton
+import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class EnclaveSecondaryIconButtonTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    @RegisterExtension
+    val composeExtension = ComposeRuleExtension()
 
     @Test
     fun whenNeoSecondaryIconButtonIsClicked_thenOnClickFires() {
         var clicked = false
 
-        composeTestRule.setContent {
+        composeExtension.setContent {
             EnclaveTheme {
                 EnclaveSecondaryIconButton(
                     onClick = { clicked = true },
@@ -34,7 +34,7 @@ class EnclaveSecondaryIconButtonTest {
             }
         }
 
-        composeTestRule.onNodeWithContentDescription("Copy").performClick()
+        composeExtension.onNodeWithContentDescription("Copy").performClick()
 
         assertTrue(clicked)
     }
