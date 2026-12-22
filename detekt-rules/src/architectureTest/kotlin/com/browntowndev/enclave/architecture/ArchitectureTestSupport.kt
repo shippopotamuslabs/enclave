@@ -52,6 +52,17 @@ internal object ArchitectureTestSupport {
             imp.text.trim().removePrefix("import ").trim().substringBefore(" as ").trim()
         }
 
+    private val fileImportsByPath = mutableMapOf<String, FileImports>()
+
+    /**
+     * [collectFileImports] cached by file path: annotation and type
+     * resolution query a file's imports once per declaration, so the
+     * parse is shared across every gate instead of repeated (or copied
+     * into each test class).
+     */
+    fun cachedFileImports(file: KoFileDeclaration): FileImports =
+        fileImportsByPath.getOrPut(file.path) { collectFileImports(file) }
+
     fun collectFileImports(file: KoFileDeclaration): FileImports {
         val localNameToFqName = mutableMapOf<String, String>()
         val wildcardPackages = mutableSetOf<String>()
@@ -197,7 +208,15 @@ internal object ArchitectureTestSupport {
             if (firstWildcard == null) firstWildcard = candidate
             if (candidate in declaredFqNames) return candidate
         }
-        return samePackage ?: firstWildcard
+        // Nothing declared matches. An undeclared same-package candidate
+        // must not shadow a wildcard candidate: library types reached
+        // only through a wildcard import (e.g. `@Dao` via
+        // `import androidx.room.*`) are never in [declaredFqNames],
+        // which is built from in-scope declarations only, so the
+        // wildcard spelling is the intended referent there. Prefer it
+        // whenever one exists; fall back to the same-package spelling
+        // only when no wildcard import could have supplied the token.
+        return firstWildcard ?: samePackage
     }
 
     /**
@@ -236,8 +255,10 @@ internal object ArchitectureTestSupport {
     /**
      * Declarations in [allDecls] carrying an annotation that resolves to
      * [annotationFqName] (aliases included, via [resolveAnnotationFqName]).
-     * Additive shared helper for architecture gates that key on a Room
-     * annotation; `RoomIsolationKonsistTest` keeps its own query.
+     * File imports come from [cachedFileImports], so the per-declaration
+     * query does not re-parse a file's imports for every declaration.
+     * This is the single annotation-resolution query shared by every
+     * architecture gate.
      */
     fun declarationsWithAnnotation(
         allDecls: List<KoClassAndInterfaceDeclaration>,
@@ -246,11 +267,29 @@ internal object ArchitectureTestSupport {
     ): List<KoClassAndInterfaceDeclaration> =
         allDecls.filter { decl ->
             val packageName = decl.containingFile.packagee?.name.orEmpty()
-            val imports = collectFileImports(decl.containingFile)
+            val imports = cachedFileImports(decl.containingFile)
             decl.annotations.any { annotation ->
                 resolveAnnotationFqName(annotation.text, packageName, imports, declaredFqNames) == annotationFqName
             }
         }
+
+    /** Fully-qualified names of every type alias declared in [scope]. */
+    fun typeAliasFqNames(scope: KoScope): Set<String> =
+        scope.typeAliases.mapNotNull { alias ->
+            alias.fullyQualifiedName
+                ?: alias.containingFile.packagee?.name?.let { pkg -> "$pkg.${alias.name}" }
+        }.toSet()
+
+    /**
+     * Every declared type name in [scope]: the fully-qualified names of
+     * [allDecls] plus the scope's type aliases — the set type-token
+     * resolution checks same-package and wildcard candidates against.
+     */
+    fun declaredFqNames(
+        scope: KoScope,
+        allDecls: List<KoClassAndInterfaceDeclaration>,
+    ): Set<String> =
+        allDecls.mapNotNull { it.fullyQualifiedName }.toSet() + typeAliasFqNames(scope)
 
     fun bodyTextWithoutImports(file: KoFileDeclaration): String =
         stripCommentsAndStrings(file.text)

@@ -28,10 +28,21 @@ import org.junit.jupiter.api.Test
  * locals) resolved with [ArchitectureTestSupport.resolveTypeToken]
  * precedence, from locals inferred from a DAO-accessor call, and from
  * accessor chains (`database.cleanupDao().clearUserData()`) whose
- * accessor name is declared in-scope returning an `@Dao` type.
- * Inferred types without an annotation or accessor, generic/extended
- * receivers, and DAO calls reached through same-file helper functions
- * called from inside the block are not flagged.
+ * accessor is declared in-scope returning an `@Dao` type and whose
+ * root receiver resolves to the accessor's owner type. Safe-call
+ * segments (`chatDao?.deleteAll()`, `this.dao.deleteAll()`) resolve
+ * like plain ones, and fully-qualified or import-aliased
+ * `Dispatchers.IO` spellings count as IO blocks. Receiver matching is
+ * scoped to the declaring class/function brace range; enclosing
+ * functions are attributed by containing brace range, with
+ * [DaoDispatcherDetector.NON_FUNCTION_MARKER] outside named
+ * functions. Inferred types without an annotation or accessor,
+ * generic/extended receivers, and DAO calls reached through same-file
+ * helper functions called from inside the block are not flagged.
+ *
+ * The pure detector lives in [DaoDispatcherDetector]; this class owns
+ * only Konsist loading, the integration gate, exemptions, and the
+ * synthetic regression tests.
  */
 class DaoDispatcherKonsistTest {
     private val dataScope: KoScope by lazy {
@@ -39,31 +50,42 @@ class DaoDispatcherKonsistTest {
     }
     private val allDecls by lazy { ArchitectureTestSupport.allDeclarations(dataScope) }
     private val declaredFqNames: Set<String> by lazy {
-        allDecls.mapNotNull { it.fullyQualifiedName }.toSet() + typeAliasFqNames()
+        ArchitectureTestSupport.declaredFqNames(dataScope, allDecls)
     }
     private val daoFqNames: Set<String> by lazy {
         ArchitectureTestSupport
-            .declarationsWithAnnotation(allDecls, ROOM_DAO_FQ, declaredFqNames)
+            .declarationsWithAnnotation(allDecls, ROOM_DAO_FQ, declaredFqNames + ROOM_DAO_FQ)
             .map { ArchitectureTestSupport.fqNameOf(it) }
             .toSet()
     }
 
-    /** Accessor function names (e.g. `cleanupDao`) whose return type is an `@Dao`. */
-    private val daoAccessorNames: Set<String> by lazy {
-        val names = mutableSetOf<String>()
+    /**
+     * Accessor function names (e.g. `cleanupDao`) whose return type is
+     * an `@Dao`, mapped to the fully-qualified names of their declaring
+     * types.
+     */
+    private val daoAccessors: Map<String, Set<String>> by lazy {
+        val owners = mutableMapOf<String, MutableSet<String>>()
         allDecls.forEach { decl ->
             val packageName = decl.containingFile.packagee?.name.orEmpty()
-            val imports = ArchitectureTestSupport.collectFileImports(decl.containingFile)
+            val imports = ArchitectureTestSupport.cachedFileImports(decl.containingFile)
             decl.functions().forEach { fn ->
                 val returnText = fn.returnType?.text ?: return@forEach
                 val resolvesToDao =
                     ArchitectureTestSupport.typeTokens(returnText).any { token ->
-                        ArchitectureTestSupport.resolveTypeToken(token, packageName, imports, declaredFqNames) in daoFqNames
+                        ArchitectureTestSupport.resolveTypeToken(
+                            token,
+                            packageName,
+                            imports,
+                            declaredFqNames,
+                        ) in daoFqNames
                     }
-                if (resolvesToDao) names += fn.name
+                if (resolvesToDao) {
+                    owners.getOrPut(fn.name) { mutableSetOf() } += ArchitectureTestSupport.fqNameOf(decl)
+                }
             }
         }
-        names
+        owners
     }
 
     @Test
@@ -75,26 +97,37 @@ class DaoDispatcherKonsistTest {
             "Expected CleanupDao among @Dao types, found: ${daoFqNames.sorted()}",
         )
         assertTrue(
-            "cleanupDao" in daoAccessorNames,
-            "Expected cleanupDao() to resolve as a DAO accessor, found: ${daoAccessorNames.sorted()}",
+            "cleanupDao" in daoAccessors,
+            "Expected cleanupDao() to resolve as a DAO accessor, found: ${daoAccessors.keys.sorted()}",
         )
     }
 
     @Test
     fun `dao calls are never wrapped in withContext IO`() {
         var ioBlockCount = 0
-        val foundKeys = mutableSetOf<String>()
-        val violations = mutableListOf<String>()
+        val foundKeys = mutableSetOf<ViolationIdentity>()
+        val violations = mutableListOf<ViolationIdentity>()
 
         dataScope.files.forEach { file ->
-            val pkg = file.packagee?.name.orEmpty()
-            val imports = ArchitectureTestSupport.collectFileImports(file)
-            val hits =
-                findDaoCallsInIoBlocks(file.text, pkg, imports, declaredFqNames, daoFqNames, daoAccessorNames)
-            ioBlockCount += countIoBlocks(file.text)
+            val context =
+                DaoResolutionContext(
+                    packageName = file.packagee?.name.orEmpty(),
+                    imports = ArchitectureTestSupport.cachedFileImports(file),
+                    declaredFqNames = declaredFqNames,
+                    daoFqNames = daoFqNames,
+                    daoAccessors = daoAccessors,
+                )
+            val hits = DaoDispatcherDetector.findDaoCallsInIoBlocks(file.text, context)
+            ioBlockCount += DaoDispatcherDetector.countIoBlocks(file.text, context)
             val relative = ArchitectureTestSupport.relativePath(file)
             hits.forEach { hit ->
-                val key = "$relative#${hit.enclosingFunction}:${hit.daoMethod}"
+                val key =
+                    ViolationIdentity(
+                        relativePath = relative,
+                        enclosingClass = hit.enclosingClass,
+                        enclosingFunction = hit.enclosingFunction,
+                        daoMethod = hit.daoMethod,
+                    )
                 foundKeys += key
                 if (key !in EXEMPT_VIOLATIONS) violations += key
             }
@@ -201,151 +234,209 @@ class DaoDispatcherKonsistTest {
                 }
             }
             """.trimIndent()
-        val accessors = setOf("cleanupDao")
-        val hits =
-            findDaoCallsInIoBlocks(
-                sourceText = source,
-                packageName = "com.example.data",
-                imports = ArchitectureTestSupport.FileImports(emptyMap(), emptySet()),
-                declaredFqNames = setOf("com.example.data.ChatDao", "com.example.data.CleanupDao"),
-                daoFqNames = setOf("com.example.data.ChatDao", "com.example.data.CleanupDao"),
-                daoAccessorNames = accessors,
-            )
+        val hits = findInSynthetic(source, syntheticContext(daoAccessors = CLEANUP_ACCESSORS))
         assertEquals(listOf("clearUserData"), hits.map { it.daoMethod })
     }
 
-    private fun typeAliasFqNames(): Set<String> =
-        dataScope.typeAliases.mapNotNull { alias ->
-            alias.fullyQualifiedName
-                ?: alias.containingFile.packagee?.name?.let { pkg -> "$pkg.${alias.name}" }
-        }.toSet()
+    @Test
+    fun `safe call dao invocations inside io block are flagged`() {
+        val viaSafeCallVar =
+            """
+            package com.example.data
+            import com.example.data.ChatDao
+            class Repo(private val chatDao: ChatDao?) {
+                suspend fun clear() {
+                    withContext(Dispatchers.IO) { chatDao?.deleteAll() }
+                }
+            }
+            """.trimIndent()
+        assertEquals(listOf("deleteAll"), findInSynthetic(viaSafeCallVar).map { it.daoMethod })
 
-    private fun findInSynthetic(source: String): List<IoBlockViolation> =
-        findDaoCallsInIoBlocks(
-            sourceText = source,
+        val viaSafeCallChain =
+            """
+            package com.example.data
+            class Repo(private val database: com.example.data.EnclaveDatabase) {
+                suspend fun clearAllData() {
+                    withContext(Dispatchers.IO) { database?.cleanupDao()?.clearUserData() }
+                }
+            }
+            """.trimIndent()
+        val hits = findInSynthetic(viaSafeCallChain, syntheticContext(daoAccessors = CLEANUP_ACCESSORS))
+        assertEquals(listOf("clearUserData"), hits.map { it.daoMethod })
+    }
+
+    @Test
+    fun `this qualified dao property call inside io block is flagged`() {
+        val source =
+            """
+            package com.example.data
+            import com.example.data.ChatDao
+            class Repo(private val dao: ChatDao) {
+                suspend fun clear() {
+                    withContext(Dispatchers.IO) { this.dao.deleteAll() }
+                }
+            }
+            """.trimIndent()
+        assertEquals(listOf("deleteAll"), findInSynthetic(source).map { it.daoMethod })
+    }
+
+    @Test
+    fun `dao local inferred from safe call accessor initializer is flagged`() {
+        val source =
+            """
+            package com.example.data
+            class Repo(private val database: com.example.data.EnclaveDatabase) {
+                suspend fun clearAllData() {
+                    val dao = database?.cleanupDao()
+                    withContext(Dispatchers.IO) { dao?.clearUserData() }
+                }
+            }
+            """.trimIndent()
+        val hits = findInSynthetic(source, syntheticContext(daoAccessors = CLEANUP_ACCESSORS))
+        assertEquals(listOf("clearUserData"), hits.map { it.daoMethod })
+    }
+
+    @Test
+    fun `wildcard imported room dao annotation resolves`() {
+        val wildcardRoom = ArchitectureTestSupport.FileImports(emptyMap(), setOf("androidx.room"))
+        assertEquals(
+            ROOM_DAO_FQ,
+            ArchitectureTestSupport.resolveAnnotationFqName(
+                annotationText = "@Dao",
+                packageName = "com.example.data",
+                imports = wildcardRoom,
+                declaredFqNames = setOf(CHAT_DAO_FQ),
+            ),
+        )
+    }
+
+    @Test
+    fun `same named receivers resolve only inside their declaring class`() {
+        val source =
+            """
+            package com.example.data
+            import com.example.data.ChatDao
+            class DaoRepo(private val chatDao: ChatDao) {
+                suspend fun clear() {
+                    withContext(Dispatchers.IO) { chatDao.deleteAll() }
+                }
+            }
+            class ApiRepo(private val chatDao: com.example.other.ChatApi) {
+                suspend fun clear() {
+                    withContext(Dispatchers.IO) { chatDao.deleteAll() }
+                }
+            }
+            """.trimIndent()
+        val hits = findInSynthetic(source)
+        assertEquals(listOf("DaoRepo"), hits.map { it.enclosingClass })
+        assertEquals(listOf("deleteAll"), hits.map { it.daoMethod })
+    }
+
+    @Test
+    fun `fully qualified dispatchers IO block is flagged`() {
+        val source =
+            """
+            package com.example.data
+            import com.example.data.ChatDao
+            class Repo(private val chatDao: ChatDao) {
+                suspend fun clear() {
+                    withContext(kotlinx.coroutines.Dispatchers.IO) { chatDao.deleteAll() }
+                }
+            }
+            """.trimIndent()
+        assertEquals(listOf("deleteAll"), findInSynthetic(source).map { it.daoMethod })
+    }
+
+    @Test
+    fun `import aliased dispatchers IO block is flagged`() {
+        val source =
+            """
+            package com.example.data
+            import com.example.data.ChatDao
+            import kotlinx.coroutines.Dispatchers as D
+            class Repo(private val chatDao: ChatDao) {
+                suspend fun clear() {
+                    withContext(D.IO) { chatDao.deleteAll() }
+                }
+            }
+            """.trimIndent()
+        val context =
+            syntheticContext(
+                imports =
+                    ArchitectureTestSupport.FileImports(
+                        mapOf(
+                            "ChatDao" to CHAT_DAO_FQ,
+                            "D" to "kotlinx.coroutines.Dispatchers",
+                        ),
+                        emptySet(),
+                    ),
+            )
+        assertEquals(listOf("deleteAll"), findInSynthetic(source, context).map { it.daoMethod })
+    }
+
+    @Test
+    fun `io block in init block is attributed to non-function marker`() {
+        val source =
+            """
+            package com.example.data
+            import com.example.data.ChatDao
+            class Repo(private val chatDao: ChatDao) {
+                fun unrelated() {}
+                init {
+                    withContext(Dispatchers.IO) { chatDao.deleteAll() }
+                }
+            }
+            """.trimIndent()
+        val hits = findInSynthetic(source)
+        assertEquals(1, hits.size)
+        assertEquals(DaoDispatcherDetector.NON_FUNCTION_MARKER, hits.single().enclosingFunction)
+        assertEquals("Repo", hits.single().enclosingClass)
+    }
+
+    @Test
+    fun `io block after local function is attributed to enclosing named function`() {
+        val source =
+            """
+            package com.example.data
+            import com.example.data.ChatDao
+            class Repo(private val chatDao: ChatDao) {
+                suspend fun outer() {
+                    fun local() {}
+                    withContext(Dispatchers.IO) { chatDao.deleteAll() }
+                }
+            }
+            """.trimIndent()
+        val hits = findInSynthetic(source)
+        assertEquals(listOf("outer()"), hits.map { it.enclosingFunction })
+    }
+
+    private fun syntheticContext(
+        daoAccessors: Map<String, Set<String>> = emptyMap(),
+        imports: ArchitectureTestSupport.FileImports =
+            ArchitectureTestSupport.FileImports(mapOf("ChatDao" to CHAT_DAO_FQ), emptySet()),
+    ): DaoResolutionContext =
+        DaoResolutionContext(
             packageName = "com.example.data",
-            imports = ArchitectureTestSupport.FileImports(mapOf("ChatDao" to CHAT_DAO_FQ), emptySet()),
-            declaredFqNames = setOf(CHAT_DAO_FQ),
-            daoFqNames = setOf(CHAT_DAO_FQ),
-            daoAccessorNames = emptySet(),
+            imports = imports,
+            declaredFqNames = setOf(CHAT_DAO_FQ, CLEANUP_DAO_FQ, DATABASE_FQ),
+            daoFqNames = setOf(CHAT_DAO_FQ, CLEANUP_DAO_FQ),
+            daoAccessors = daoAccessors,
         )
 
-    internal data class IoBlockViolation(
-        val daoMethod: String,
-        val enclosingFunction: String,
-    )
-
-    internal fun countIoBlocks(sourceText: String): Int =
-        ArchitectureTestSupport.stripCommentsAndStrings(sourceText).let { stripped ->
-            IO_BLOCK_REGEX.findAll(stripped).count()
-        }
-
-    /**
-     * DAO calls textually inside `withContext(Dispatchers.IO) { ... }`
-     * blocks in [sourceText]. Pure: receiver names resolve from
-     * explicit type annotations or a DAO-accessor initializer in the
-     * same text; accessor names are supplied by the caller.
-     */
-    internal fun findDaoCallsInIoBlocks(
-        sourceText: String,
-        packageName: String,
-        imports: ArchitectureTestSupport.FileImports,
-        declaredFqNames: Set<String>,
-        daoFqNames: Set<String>,
-        daoAccessorNames: Set<String>,
-    ): List<IoBlockViolation> {
-        val stripped = ArchitectureTestSupport.stripCommentsAndStrings(sourceText)
-        val daoVars = daoReceiverNames(stripped, packageName, imports, declaredFqNames, daoFqNames, daoAccessorNames)
-        val violations = mutableListOf<IoBlockViolation>()
-        IO_BLOCK_REGEX.findAll(stripped).forEach { match ->
-            val openBrace = match.value.lastIndexOf('{')
-            val bodyStart = match.range.first + openBrace + 1
-            val bodyEnd = matchingBraceEnd(stripped, bodyStart - 1) ?: return@forEach
-            val body = stripped.substring(bodyStart, bodyEnd)
-            val enclosing = enclosingFunction(stripped, match.range.first)
-            CHAIN_CALL_REGEX.findAll(body).forEach { call ->
-                val identifiers = IDENTIFIER_REGEX.findAll(call.value).map { it.value }.toList()
-                if (identifiers.size < 2) return@forEach
-                val receiverIsDaoVar = identifiers.first() in daoVars
-                val receiverIsDaoAccessor = identifiers.dropLast(1).any { it in daoAccessorNames }
-                if (receiverIsDaoVar || receiverIsDaoAccessor) {
-                    violations += IoBlockViolation(daoMethod = identifiers.last(), enclosingFunction = enclosing)
-                }
-            }
-        }
-        return violations
-    }
-
-    private fun daoReceiverNames(
-        stripped: String,
-        packageName: String,
-        imports: ArchitectureTestSupport.FileImports,
-        declaredFqNames: Set<String>,
-        daoFqNames: Set<String>,
-        daoAccessorNames: Set<String>,
-    ): Set<String> {
-        val names = mutableSetOf<String>()
-        fun consider(name: String, typeToken: String) {
-            val resolved = ArchitectureTestSupport.resolveTypeToken(typeToken, packageName, imports, declaredFqNames)
-            if (resolved in daoFqNames) names += name
-        }
-        VAL_VAR_TYPE_REGEX.findAll(stripped).forEach { consider(it.groupValues[1], it.groupValues[2]) }
-        PARAM_TYPE_REGEX.findAll(stripped).forEach { consider(it.groupValues[1], it.groupValues[2]) }
-        ACCESSOR_INIT_REGEX.findAll(stripped).forEach { match ->
-            if (match.groupValues[2] in daoAccessorNames) names += match.groupValues[1]
-        }
-        return names
-    }
-
-    private fun matchingBraceEnd(text: String, openBraceIndex: Int): Int? {
-        var depth = 0
-        for (index in openBraceIndex until text.length) {
-            when (text[index]) {
-                '{' -> depth++
-                '}' -> {
-                    depth--
-                    if (depth == 0) return index
-                }
-            }
-        }
-        return null
-    }
-
-    private fun enclosingFunction(stripped: String, position: Int): String {
-        val match = FUN_REGEX.findAll(stripped.substring(0, position)).lastOrNull() ?: return "?"
-        val name = match.groupValues[1].substringAfterLast('.')
-        val params =
-            match.groupValues[2]
-                .split(',')
-                .map { raw ->
-                    raw
-                        .substringBefore('=')
-                        .substringAfter(':', "")
-                        .replace(ANNOTATION_REGEX, "")
-                        .trim()
-                        .replace(WHITESPACE_REGEX, "")
-                }.filter { it.isNotEmpty() }
-                .joinToString(",")
-        return "$name($params)"
-    }
+    private fun findInSynthetic(
+        source: String,
+        context: DaoResolutionContext = syntheticContext(),
+    ): List<IoBlockViolation> =
+        DaoDispatcherDetector.findDaoCallsInIoBlocks(source, context)
 
     companion object {
         private const val DATA_KOTLIN_DIR = "core/infrastructure/data/src/main/kotlin"
         private const val ROOM_DAO_FQ = "androidx.room.Dao"
         private const val CHAT_DAO_FQ = "com.example.data.ChatDao"
+        private const val CLEANUP_DAO_FQ = "com.example.data.CleanupDao"
+        private const val DATABASE_FQ = "com.example.data.EnclaveDatabase"
 
-        private val IO_BLOCK_REGEX = Regex("""withContext\s*\(\s*Dispatchers\s*\.\s*IO\s*\)\s*\{""")
-        private val CHAIN_CALL_REGEX =
-            Regex("""[A-Za-z_]\w*(?:\s*\(\s*\))?(?:\s*\.\s*[A-Za-z_]\w*(?:\s*\(\s*\))?)+\s*\(""")
-        private val IDENTIFIER_REGEX = Regex("""[A-Za-z_]\w*""")
-        private val VAL_VAR_TYPE_REGEX = Regex("""(?:val|var)\s+(\w+)\s*:\s*([A-Za-z_][\w.]*)""")
-        private val PARAM_TYPE_REGEX =
-            Regex("""[(,]\s*(?:@[\w.]+(?:\([^()]*\))?\s*)*(?:val\s+|var\s+)?(\w+)\s*:\s*([A-Za-z_][\w.]*)""")
-        private val ACCESSOR_INIT_REGEX =
-            Regex("""(?:val|var)\s+(\w+)\s*=\s*(?:[A-Za-z_][\w.]*\s*\.\s*)?(\w+)\s*\(\s*\)""")
-        private val FUN_REGEX = Regex("""fun\s+(?:<[^>]*>\s*)?([\w.]+)\s*\(([^()]*)\)""")
-        private val ANNOTATION_REGEX = Regex("""@[\w.]+(?:\([^()]*\))?\s*""")
-        private val WHITESPACE_REGEX = Regex("""\s+""")
+        private val CLEANUP_ACCESSORS = mapOf("cleanupDao" to setOf(DATABASE_FQ))
 
         private const val DAO_PROP_SOURCE =
             "package com.example.data\n" +
@@ -356,19 +447,35 @@ class DaoDispatcherKonsistTest {
                 "    }\n" +
                 "}\n"
 
+        private const val CLEANUP_REPO_PATH =
+            "core/infrastructure/data/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/data/repository/" +
+                "CleanupRepositoryImpl.kt"
+
         /**
          * Census exemptions (ENC-785): the only direct DAO-in-IO calls
          * on the base. Remove an entry when its site is fixed in
          * slice 2 — do not extend this list.
          */
-        private val EXEMPT_VIOLATIONS: Set<String> =
+        private val EXEMPT_VIOLATIONS: Set<ViolationIdentity> =
             setOf(
-                "core/infrastructure/data/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/data/repository/" +
-                    "CleanupRepositoryImpl.kt#clearAllData():clearUserData",
-                "core/infrastructure/data/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/data/repository/" +
-                    "CleanupRepositoryImpl.kt#clearUserContent():clearUserContent",
-                "core/infrastructure/data/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/data/repository/" +
-                    "CleanupRepositoryImpl.kt#deleteAllArtifacts():deleteDocuments",
+                ViolationIdentity(
+                    relativePath = CLEANUP_REPO_PATH,
+                    enclosingClass = "CleanupRepositoryImpl",
+                    enclosingFunction = "clearAllData()",
+                    daoMethod = "clearUserData",
+                ),
+                ViolationIdentity(
+                    relativePath = CLEANUP_REPO_PATH,
+                    enclosingClass = "CleanupRepositoryImpl",
+                    enclosingFunction = "clearUserContent()",
+                    daoMethod = "clearUserContent",
+                ),
+                ViolationIdentity(
+                    relativePath = CLEANUP_REPO_PATH,
+                    enclosingClass = "CleanupRepositoryImpl",
+                    enclosingFunction = "deleteAllArtifacts()",
+                    daoMethod = "deleteDocuments",
+                ),
             )
     }
 }
