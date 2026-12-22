@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
-import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryResult
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
 import com.browntowndev.enclave.core.ui.component.assignment.ProviderAssetUi
@@ -16,31 +15,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 internal data class ProviderAssetLabel(val operation: String, val devMessage: String, val userMessage: String)
-
-/**
- * Reusable credential wins over the draft's own alias; blank aliases never
- * resolve. Shared by the generic transient state and the BYOK coordinator,
- * whose state carries extra preset/connection fields (ENC-793 slice 12).
- */
-internal fun resolveReusableCredentialAlias(selectedReusableAlias: String?, assetCredentialAlias: String): String? =
-    selectedReusableAlias?.takeIf { it.isNotBlank() } ?: assetCredentialAlias.takeIf { it.isNotBlank() }
-
-/** Source alias for a save: the selected reusable credential only when no fresh key was typed. */
-internal fun saveSourceCredentialAlias(selectedReusableAlias: String?, currentApiKey: String): String? =
-    if (currentApiKey.isBlank()) selectedReusableAlias else null
-
-/** Single discovery-request construction shared by the generic lifecycle and BYOK fetch paths. */
-internal suspend fun fetchDiscoveredApiModels(
-    apiProviderUseCases: SettingsApiProviderUseCases,
-    provider: ApiProvider,
-    currentApiKey: String,
-    credentialAlias: String?,
-    baseUrl: String?,
-    selectedModelId: String?,
-): ApiModelDiscoveryResult =
-    apiProviderUseCases.discoverApiModels(
-        ApiModelDiscoveryRequest(provider, currentApiKey, credentialAlias, baseUrl, selectedModelId),
-    )
 
 internal data class ProviderAssetLabels(
     val fetch: ProviderAssetLabel,
@@ -80,7 +54,7 @@ internal data class ProviderAssetOps<A : ProviderAssetUi<*>, ID>(
  *
  * BYOK (slice 12) keeps its own lifecycle — preset-scoped model, connection-test
  * fingerprints, credential-only save, deletion-helper routing — and shares only
- * the discovery/credential primitives above.
+ * the discovery/credential primitives in ApiProviderDiscoverySupport.
  */
 internal class ProviderAssetCoordinatorSupport<A, ID>(
     private val apiProviderUseCases: SettingsApiProviderUseCases,
@@ -105,8 +79,15 @@ internal class ProviderAssetCoordinatorSupport<A, ID>(
                 val provider = draft.provider.toDomain()
                 val result =
                     fetchDiscoveredApiModels(
-                        apiProviderUseCases, provider, currentApiKey.value, credentialAlias, draft.baseUrl,
-                        ops.selectedModelIdFor(draft),
+                        apiProviderUseCases = apiProviderUseCases,
+                        request =
+                            ApiModelDiscoveryRequest(
+                                provider = provider,
+                                currentApiKey = currentApiKey.value,
+                                credentialAlias = credentialAlias,
+                                baseUrl = draft.baseUrl,
+                                selectedModelId = ops.selectedModelIdFor(draft),
+                            ),
                     )
                 val models = ops.filterModels(result.models, provider, draft)
                 state.update { it.withDiscovered(models, result.scope, result.isTruncated) }

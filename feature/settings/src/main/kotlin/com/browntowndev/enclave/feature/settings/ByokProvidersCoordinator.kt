@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraft
 import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
@@ -246,33 +247,24 @@ internal class ByokProvidersCoordinator
             val credentialAlias = resolveApiCredentialAlias(apiState.value, assetDraft)
             if (currentApiKey.value.isBlank() && credentialAlias == null) return
 
-            apiState.update { it.copy(isDiscoveringApiModels = true) }
-            scope.launch(
-                errorHandler.coroutineExceptionHandler(
-                    OPERATION_PROVIDERS_API_MODELS_FETCH,
-                    "Failed to fetch provider models",
-                    "Failed to fetch models",
-                    classification = FailureClassification.EXPECTED,
-                ),
-            ) {
-                try {
-                    val result =
-                        fetchDiscoveredApiModels(
-                            apiProviderUseCases, assetDraft.provider.toDomain(), currentApiKey.value,
-                            credentialAlias, assetDraft.baseUrl, presetDraft.modelId.takeIf(String::isNotBlank),
-                        )
-                    apiState.update { state ->
-                        state.copy(
-                            discoveredApiModels = result.models.filterChatModels(),
-                            discoveredApiModelScope = result.scope,
-                            isDiscoveryTruncated = result.isTruncated,
-                            presetDraft = state.normalizeVisionCapability(state.presetDraft, result.models),
-                        )
-                    }
-                } finally {
-                    apiState.update { it.copy(isDiscoveringApiModels = false) }
-                }
-            }
+            launchDiscoveryFetch(
+                scope = scope,
+                apiState = apiState,
+                requestProvider = {
+                    ApiModelDiscoveryRequest(
+                        provider = assetDraft.provider.toDomain(),
+                        currentApiKey = currentApiKey.value,
+                        credentialAlias = credentialAlias,
+                        baseUrl = assetDraft.baseUrl,
+                        selectedModelId = presetDraft.modelId.takeIf(String::isNotBlank),
+                    )
+                },
+                operation = OPERATION_PROVIDERS_API_MODELS_FETCH,
+                devMessage = "Failed to fetch provider models",
+                userMessage = "Failed to fetch models",
+                toggleDiscovering = true,
+                filterModels = { it.filterChatModels() },
+            )
         }
 
         fun onSaveApiCredentials(
@@ -499,28 +491,24 @@ internal class ByokProvidersCoordinator
             val credentialAlias = resolveApiCredentialAlias(apiState.value, asset)
             if (currentApiKey.value.isBlank() && credentialAlias == null) return
 
-            scope.launch(
-                errorHandler.coroutineExceptionHandler(
-                    "settings.providers.api.modelDetails.fetch",
-                    "Failed to fetch xAI model details",
-                    "Failed to fetch model details",
-                    classification = FailureClassification.EXPECTED,
-                ),
-            ) {
-                val result =
-                    fetchDiscoveredApiModels(
-                        apiProviderUseCases, asset.provider.toDomain(), currentApiKey.value,
-                        credentialAlias, asset.baseUrl, preset.modelId,
+            launchDiscoveryFetch(
+                scope = scope,
+                apiState = apiState,
+                requestProvider = {
+                    ApiModelDiscoveryRequest(
+                        provider = asset.provider.toDomain(),
+                        currentApiKey = currentApiKey.value,
+                        credentialAlias = credentialAlias,
+                        baseUrl = asset.baseUrl,
+                        selectedModelId = preset.modelId,
                     )
-                apiState.update { state ->
-                    state.copy(
-                        discoveredApiModels = result.models,
-                        discoveredApiModelScope = result.scope,
-                        isDiscoveryTruncated = result.isTruncated,
-                        presetDraft = state.normalizeVisionCapability(state.presetDraft, result.models),
-                    )
-                }
-            }
+                },
+                operation = "settings.providers.api.modelDetails.fetch",
+                devMessage = "Failed to fetch xAI model details",
+                userMessage = "Failed to fetch model details",
+                toggleDiscovering = false,
+                filterModels = { it },
+            )
         }
 
         private fun maybeFetchModelsOnReEntry(
@@ -538,31 +526,72 @@ internal class ByokProvidersCoordinator
             val credentialAlias = resolveApiCredentialAlias(state, asset)
             if (currentApiKey.value.isBlank() && credentialAlias == null) return
 
-            apiState.update { it.copy(isDiscoveringApiModels = true) }
+            launchDiscoveryFetch(
+                scope = scope,
+                apiState = apiState,
+                requestProvider = {
+                    ApiModelDiscoveryRequest(
+                        provider = asset.provider.toDomain(),
+                        currentApiKey = currentApiKey.value,
+                        credentialAlias = credentialAlias,
+                        baseUrl = asset.baseUrl,
+                        selectedModelId = preset.modelId.takeIf(String::isNotBlank),
+                    )
+                },
+                operation = OPERATION_PROVIDERS_API_MODELS_FETCH,
+                devMessage = "Failed to fetch provider models on re-entry",
+                userMessage = "Failed to fetch models",
+                toggleDiscovering = true,
+                filterModels = { it },
+            )
+        }
+
+        /**
+         * Shared launch/fetch/apply for the three BYOK discovery paths. The
+         * paths differ only in their guards (kept at the call sites), the
+         * model filter, whether [toggleDiscovering] flips the discovering
+         * flag, and the error-handler label; [requestProvider] is evaluated
+         * inside the launch so it reads the API key at fetch time, as before.
+         */
+        private fun launchDiscoveryFetch(
+            scope: CoroutineScope,
+            apiState: MutableStateFlow<ApiProvidersTransientState>,
+            requestProvider: () -> ApiModelDiscoveryRequest,
+            operation: String,
+            devMessage: String,
+            userMessage: String,
+            toggleDiscovering: Boolean,
+            filterModels: (List<DiscoveredApiModel>) -> List<DiscoveredApiModel>,
+        ) {
+            if (toggleDiscovering) {
+                apiState.update { it.copy(isDiscoveringApiModels = true) }
+            }
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
-                    OPERATION_PROVIDERS_API_MODELS_FETCH,
-                    "Failed to fetch provider models on re-entry",
-                    "Failed to fetch models",
+                    operation,
+                    devMessage,
+                    userMessage,
                     classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 try {
                     val result =
                         fetchDiscoveredApiModels(
-                            apiProviderUseCases, asset.provider.toDomain(), currentApiKey.value,
-                            credentialAlias, asset.baseUrl, preset.modelId.takeIf(String::isNotBlank),
+                            apiProviderUseCases = apiProviderUseCases,
+                            request = requestProvider(),
                         )
-                    apiState.update { current ->
-                        current.copy(
-                            discoveredApiModels = result.models,
+                    apiState.update { state ->
+                        state.copy(
+                            discoveredApiModels = filterModels(result.models),
                             discoveredApiModelScope = result.scope,
                             isDiscoveryTruncated = result.isTruncated,
-                            presetDraft = current.normalizeVisionCapability(current.presetDraft, result.models),
+                            presetDraft = state.normalizeVisionCapability(state.presetDraft, result.models),
                         )
                     }
                 } finally {
-                    apiState.update { it.copy(isDiscoveringApiModels = false) }
+                    if (toggleDiscovering) {
+                        apiState.update { it.copy(isDiscoveringApiModels = false) }
+                    }
                 }
             }
         }
