@@ -17,6 +17,9 @@ import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderEntity
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort
+import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeImageGenerationPort
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
@@ -543,6 +546,72 @@ class FakeXSearchRepository :
         searchQueries += query
         searchFailure?.let { throw it }
         return resultsByQuery[query] ?: defaultResult
+    }
+}
+
+/** Subclass fake for [ProvidedSearchRepository] (ENC-1156): canned results or [failure]. */
+class FakeProvidedSearchRepository(
+    tokenPort: FakeProvidedInferenceTokenPort = FakeProvidedInferenceTokenPort(),
+    endpointsPort: FakeProvidedEndpointsPort = FakeProvidedEndpointsPort(),
+) : ProvidedSearchRepository(
+        OkHttpClient(),
+        tokenPort,
+        endpointsPort,
+        FakeLoggingPort(),
+        FakeTavilySearchRepository(),
+        FakeExaSearchRepository(),
+        FakeXSearchRepository(),
+    ) {
+    var available: Boolean = true
+    var tavilyResult: String = """{"query":"q","results":[]}"""
+    var exaResult: String = """{"query":"q","results":[]}"""
+    var tavilyExtractResult: String = """{"results":[]}"""
+    var exaExtractResult: String = """{"results":[]}"""
+    var xResult: String = """[]"""
+    var failure: Throwable? = null
+    val tavilyQueries = mutableListOf<String>()
+    val exaQueries = mutableListOf<String>()
+    val tavilyExtractCalls = mutableListOf<List<String>>()
+    val exaExtractCalls = mutableListOf<List<String>>()
+    val xQueries = mutableListOf<String>()
+
+    override suspend fun isAvailable(): Boolean = available
+
+    override suspend fun tavilySearch(query: String): String {
+        tavilyQueries += query
+        failure?.let { throw it }
+        return tavilyResult
+    }
+
+    override suspend fun exaSearch(query: String): String {
+        exaQueries += query
+        failure?.let { throw it }
+        return exaResult
+    }
+
+    override suspend fun tavilyExtract(
+        urls: List<String>,
+        extractDepth: String,
+        format: String,
+    ): String {
+        tavilyExtractCalls += urls
+        failure?.let { throw it }
+        return tavilyExtractResult
+    }
+
+    override suspend fun exaExtract(urls: List<String>): String {
+        exaExtractCalls += urls
+        failure?.let { throw it }
+        return exaExtractResult
+    }
+
+    override suspend fun xSearch(
+        query: String,
+        sortOrder: String,
+    ): String {
+        xQueries += query
+        failure?.let { throw it }
+        return xResult
     }
 }
 

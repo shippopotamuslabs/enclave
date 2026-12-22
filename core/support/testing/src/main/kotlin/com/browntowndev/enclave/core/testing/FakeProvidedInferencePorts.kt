@@ -1,7 +1,12 @@
 package com.browntowndev.enclave.core.testing
 
+import com.browntowndev.enclave.application.port.inference.PROVIDED_EXA_CONTENTS_FUNCTION
+import com.browntowndev.enclave.application.port.inference.PROVIDED_EXA_SEARCH_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_INFERENCE_PROXY_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_USAGE_FUNCTION
+import com.browntowndev.enclave.application.port.inference.PROVIDED_WEB_EXTRACT_FUNCTION
+import com.browntowndev.enclave.application.port.inference.PROVIDED_WEB_SEARCH_FUNCTION
+import com.browntowndev.enclave.application.port.inference.PROVIDED_X_SEARCH_FUNCTION
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.application.port.inference.ProvidedMonthlyUsagePort
@@ -12,15 +17,25 @@ class FakeProvidedInferenceTokenPort(var token: String? = "test-id-token") : Pro
     override suspend fun idToken(): String? = token
 }
 
-/** Fake for the Provided endpoints port (ENC-1148, ENC-1155). */
+/** Fake for the Provided endpoints port (ENC-1148, ENC-1155, ENC-1156). */
 class FakeProvidedEndpointsPort(
     var inferenceUrl: String? = "https://example.test/inferenceProxy",
     var usageUrl: String? = "https://example.test/providedUsage",
+    var webSearchUrl: String? = "https://example.test/providedWebSearch",
+    var webExtractUrl: String? = "https://example.test/providedWebExtract",
+    var exaSearchUrl: String? = "https://example.test/providedExaSearch",
+    var exaContentsUrl: String? = "https://example.test/providedExaContents",
+    var xSearchUrl: String? = "https://example.test/providedXSearch",
 ) : ProvidedEndpointsPort {
     override fun url(functionName: String): String? =
         when (functionName) {
             PROVIDED_INFERENCE_PROXY_FUNCTION -> inferenceUrl
             PROVIDED_USAGE_FUNCTION -> usageUrl
+            PROVIDED_WEB_SEARCH_FUNCTION -> webSearchUrl
+            PROVIDED_WEB_EXTRACT_FUNCTION -> webExtractUrl
+            PROVIDED_EXA_SEARCH_FUNCTION -> exaSearchUrl
+            PROVIDED_EXA_CONTENTS_FUNCTION -> exaContentsUrl
+            PROVIDED_X_SEARCH_FUNCTION -> xSearchUrl
             else -> null
         }
 }

@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.theme.ObserveThemePreferencesUseCase
 import com.browntowndev.enclave.application.theme.SetThemeFamilyUseCase
@@ -105,6 +106,7 @@ internal class SettingsViewModel
         private val localModelUseCases = settingsUseCases.localModels
         private val assignmentUseCases = settingsUseCases.assignments
         private val memoriesUseCases = settingsUseCases.memories
+        private val getAuthStateUseCase = settingsUseCases.auth.getAuthState
 
         private val localModelAssetsFlow = localModelUseCases.getLocalModelAssets()
         private val utilityModelsFlow = localModelUseCases.observeActiveUtilityModels()
@@ -956,6 +958,7 @@ internal class SettingsViewModel
                     _searchSkillState,
                     _currentTavilyApiKey,
                     _currentExaApiKey,
+                    getAuthStateUseCase().value is AuthState.Authenticated,
                     onSuccess,
                 )
             }
@@ -982,6 +985,7 @@ internal class SettingsViewModel
                     buildXSearchEditorState(persisted),
                     _xSearchState,
                     _currentXApiKey,
+                    getAuthStateUseCase().value is AuthState.Authenticated,
                     onSuccess,
                 )
             }

@@ -112,21 +112,27 @@ open class ExaSearchRepository
                     throw UpstreamProviderException("Exa search request failed with HTTP ${response.code}")
                 }
 
-                val body = response.body.string()
-                val exaResponse = json.decodeFromString<ExaSearchResponse>(body)
-
-                val mappedResults =
-                    exaResponse.results.map { result ->
-                        SearchResult(
-                            title = result.title,
-                            url = result.url,
-                            content = result.highlights.joinToString("\n...\n"),
-                            score = result.score,
-                        )
-                    }
-
-                return Json.encodeToString(MappedSearchResponse(query, mappedResults))
+                return mapSearchResponse(query, response.body.string())
             }
+        }
+
+        internal fun mapSearchResponse(
+            query: String,
+            body: String,
+        ): String {
+            val exaResponse = json.decodeFromString<ExaSearchResponse>(body)
+
+            val mappedResults =
+                exaResponse.results.map { result ->
+                    SearchResult(
+                        title = result.title,
+                        url = result.url,
+                        content = result.highlights.joinToString("\n...\n"),
+                        score = result.score,
+                    )
+                }
+
+            return Json.encodeToString(MappedSearchResponse(query, mappedResults))
         }
 
         open fun extract(urls: List<String>): String =
@@ -163,18 +169,21 @@ open class ExaSearchRepository
                     throw UpstreamProviderException("Exa contents request failed with HTTP ${response.code}")
                 }
 
-                val body = response.body.string()
-                val exaResponse = json.decodeFromString<ExaContentsResponse>(body)
-
-                val mappedResults =
-                    exaResponse.results.map { result ->
-                        ExtractResult(
-                            url = result.url,
-                            raw_content = result.text,
-                        )
-                    }
-
-                return Json.encodeToString(MappedExtractResponse(mappedResults))
+                return mapContentsResponse(response.body.string())
             }
+        }
+
+        internal fun mapContentsResponse(body: String): String {
+            val exaResponse = json.decodeFromString<ExaContentsResponse>(body)
+
+            val mappedResults =
+                exaResponse.results.map { result ->
+                    ExtractResult(
+                        url = result.url,
+                        raw_content = result.text,
+                    )
+                }
+
+            return Json.encodeToString(MappedExtractResponse(mappedResults))
         }
     }

@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
+import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
@@ -33,6 +34,8 @@ open class SearchToolExecutorImpl
         private val exaSearchRepository: ExaSearchRepository,
         private val telemetryEventPort: TelemetryEventPort? = null,
         private val allowedExtractUrlStore: AllowedExtractUrlStorePort = DenyAllowedExtractUrlStorePort,
+        private val defaultModelPort: DefaultModelPort? = null,
+        private val providedSearchRepository: ProvidedSearchRepository? = null,
     ) : ToolExecutorPort {
         companion object {
             private const val TAG = "SearchToolExecutor"
@@ -61,12 +64,55 @@ open class SearchToolExecutorImpl
                     "searchProvider=${settings.searchProvider} queryChars=${query.length}",
             )
 
+            val byokKeyPresent =
+                when (settings.searchProvider) {
+                    SearchProvider.TAVILY -> settings.tavilyKeyPresent
+                    SearchProvider.EXA -> settings.exaKeyPresent
+                }
+            val proxySearchRepository = providedSearchRepository
+            val providedRepository =
+                if (proxySearchRepository != null &&
+                    shouldUseProvidedSearch(
+                        defaultModelPort = defaultModelPort,
+                        modelType = request.modelType,
+                        byokKeyPresent = byokKeyPresent,
+                        providedSearchRepository = proxySearchRepository,
+                    )
+                ) {
+                    proxySearchRepository
+                } else {
+                    null
+                }
+
             val resultJson =
                 try {
-                    when (settings.searchProvider) {
-                        SearchProvider.TAVILY -> tavilySearchRepository.search(query)
-                        SearchProvider.EXA -> exaSearchRepository.search(query)
+                    when {
+                        providedRepository != null ->
+                            when (settings.searchProvider) {
+                                SearchProvider.TAVILY -> providedRepository.tavilySearch(query)
+                                SearchProvider.EXA -> providedRepository.exaSearch(query)
+                            }
+
+                        else ->
+                            when (settings.searchProvider) {
+                                SearchProvider.TAVILY -> tavilySearchRepository.search(query)
+                                SearchProvider.EXA -> exaSearchRepository.search(query)
+                            }
                     }
+                } catch (e: ProvidedSearchProxyException) {
+                    loggingPort.warning(TAG, "Provided search failed code=${e.code}")
+                    telemetryEventPort?.emitToolExecutionOutcome(
+                        startedAtMs = startedAtMs,
+                        toolName = request.toolName,
+                        success = false,
+                        severity = TelemetrySeverity.WARNING,
+                        errorMessage = e.message,
+                        loggingPort = loggingPort,
+                    )
+                    return ToolExecutionResult(
+                        toolName = request.toolName,
+                        resultJson = providedProxyErrorJson(e),
+                    )
                 } catch (e: UpstreamProviderException) {
                     loggingPort.warning(
                         TAG,

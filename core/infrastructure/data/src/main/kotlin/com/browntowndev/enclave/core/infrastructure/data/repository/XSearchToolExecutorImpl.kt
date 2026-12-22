@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.usecase.inference.BuildXQueryUseCase
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
@@ -22,6 +23,8 @@ open class XSearchToolExecutorImpl
         private val settingsRepository: SettingsPort,
         private val xSearchRepository: XSearchRepository,
         private val buildXQueryUseCase: BuildXQueryUseCase,
+        private val defaultModelPort: DefaultModelPort? = null,
+        private val providedSearchRepository: ProvidedSearchRepository? = null,
     ) : ToolExecutorPort {
         companion object {
             private const val TAG = "XSearchToolExecutor"
@@ -50,9 +53,34 @@ open class XSearchToolExecutorImpl
                     "queryChars=${query.length} sortOrder=${params.sort_order.name}",
             )
 
+            val proxySearchRepository = providedSearchRepository
+            val providedRepository =
+                if (proxySearchRepository != null &&
+                    shouldUseProvidedSearch(
+                        defaultModelPort = defaultModelPort,
+                        modelType = request.modelType,
+                        byokKeyPresent = settings.xApiKeyPresent,
+                        providedSearchRepository = proxySearchRepository,
+                    )
+                ) {
+                    proxySearchRepository
+                } else {
+                    null
+                }
+
             val resultJson =
                 try {
-                    xSearchRepository.search(query, params.sort_order.name)
+                    if (providedRepository != null) {
+                        providedRepository.xSearch(query, params.sort_order.name)
+                    } else {
+                        xSearchRepository.search(query, params.sort_order.name)
+                    }
+                } catch (e: ProvidedSearchProxyException) {
+                    loggingPort.warning(TAG, "Provided X search failed code=${e.code}")
+                    return ToolExecutionResult(
+                        toolName = request.toolName,
+                        resultJson = providedProxyErrorJson(e),
+                    )
                 } catch (e: UpstreamProviderException) {
                     loggingPort.warning(
                         TAG,

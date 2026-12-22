@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
 import app.cash.turbine.test
+import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.theme.ObserveThemePreferencesUseCase
@@ -758,6 +759,26 @@ class SettingsViewModelTest {
             assertEquals(listOf("x-api-key"), saveXApiKeyCalls)
             assertEquals("", viewModel.uiState.value.xSearchEditor.currentApiKey)
             assertEquals(false, viewModel.uiState.value.xSearchEditor.enabled)
+        }
+
+    @Test
+    fun `onSaveSearchSettings signed-in with blank keys saves enabled web and X search`() =
+        runTest {
+            getAuthStateUseCase.authState.value =
+                AuthState.Authenticated(UserProfile("uid", null, null, null))
+            viewModel.onSearchEnabledChange(true)
+            viewModel.onXSearchEnabledChange(true)
+
+            var searchSaved = false
+            var xSearchSaved = false
+            viewModel.onSaveSearchSkillSettings(onSuccess = { searchSaved = true })
+            viewModel.onSaveXSearchSettings(onSuccess = { xSearchSaved = true })
+            advanceUntilIdle()
+
+            assertTrue(searchSaved)
+            assertTrue(xSearchSaved)
+            assertEquals(listOf(true), updateSearchEnabledUseCase.calls)
+            assertEquals(listOf(true), updateXSearchEnabledUseCase.calls)
         }
 
     @Test

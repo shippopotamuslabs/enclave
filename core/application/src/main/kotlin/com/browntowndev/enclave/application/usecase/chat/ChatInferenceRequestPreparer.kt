@@ -32,6 +32,7 @@ import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
+import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
@@ -88,8 +89,18 @@ class ChatInferenceRequestPreparer(
         val settings = settingsRepository.settingsFlow.first()
         val config = explicitConfiguration ?: activeModelProvider.getActiveConfiguration(modelType)
         allowedExtractUrlStore.registerUrlsFromText(chatId, prompt)
-        val webSearchConfigured = settings.isWebSearchSkillConfigured
-        val xSearchConfigured = settings.isXSearchSkillConfigured
+        // ENC-1156: a Provided assignment for this slot also configures
+        // search when the user toggle is on — the tool executors route
+        // to the Provided proxy when no BYOK key is present and fall
+        // back to the existing direct path signed-out (executor gates
+        // on the ID token), so eligibility widens here but execution
+        // routing stays in the executors.
+        val providedAssignment =
+            defaultModelRepository.getDefault(modelType)?.source == ModelSource.PROVIDED
+        val webSearchConfigured =
+            settings.isWebSearchSkillConfigured || (settings.searchEnabled && providedAssignment)
+        val xSearchConfigured =
+            settings.isXSearchSkillConfigured || (settings.xSearchEnabled && providedAssignment)
         val cacAccess = entitlementPort.entitlementState.value.toCacAccess()
         val cacConfigured = cacAccess == CacAccess.Live
         // Turn-local history snapshot (ENC-641): the executor loads the conversation

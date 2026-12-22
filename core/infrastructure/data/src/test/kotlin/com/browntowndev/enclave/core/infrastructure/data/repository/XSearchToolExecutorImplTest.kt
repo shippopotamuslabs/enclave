@@ -2,8 +2,11 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.inference.BuildXQueryUseCase
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
@@ -120,5 +123,80 @@ class XSearchToolExecutorImplTest {
                 )
 
             assertEquals("""{"success":false,"error":"Network error: Connection refused"}""", result.resultJson)
+        }
+
+    private fun providedDefaultModelPort(): FakeDefaultModelPort =
+        FakeDefaultModelPort().apply {
+            seed(
+                DefaultModelAssignment.fromTarget(
+                    ModelType.FAST,
+                    DefaultModelTarget.Provided("catalog/model-1"),
+                ),
+            )
+        }
+
+    @Test
+    fun `execute routes to Provided proxy when assignment is Provided and no X BYOK key is present`() =
+        runTest {
+            val settingsRepository =
+                FakeSettingsPort(SettingsData(xSearchEnabled = true, xApiKeyPresent = false))
+            val xSearchRepository = FakeXSearchRepository()
+            val providedSearchRepository = FakeProvidedSearchRepository()
+            providedSearchRepository.xResult = """[{"id":"1","via":"proxy"}]"""
+            val executor =
+                XSearchToolExecutorImpl(
+                    loggingPort = FakeLoggingPort(),
+                    settingsRepository = settingsRepository,
+                    xSearchRepository = xSearchRepository,
+                    buildXQueryUseCase = BuildXQueryUseCase(),
+                    defaultModelPort = providedDefaultModelPort(),
+                    providedSearchRepository = providedSearchRepository,
+                )
+
+            val result =
+                executor.execute(
+                    ToolCallRequest(
+                        toolName = "search_x_recent",
+                        argumentsJson = """{"query":"AI news"}""",
+                        provider = "PROVIDED",
+                        modelType = ModelType.FAST,
+                    ),
+                )
+
+            assertEquals("""[{"id":"1","via":"proxy"}]""", result.resultJson)
+            assertEquals(1, providedSearchRepository.xQueries.size)
+            assertEquals(emptyList<String>(), xSearchRepository.searchQueries)
+        }
+
+    @Test
+    fun `execute keeps direct X path when X BYOK key is present`() =
+        runTest {
+            val settingsRepository =
+                FakeSettingsPort(SettingsData(xSearchEnabled = true, xApiKeyPresent = true))
+            val xSearchRepository = FakeXSearchRepository()
+            xSearchRepository.defaultResult = """[{"id":"1","via":"direct"}]"""
+            val providedSearchRepository = FakeProvidedSearchRepository()
+            val executor =
+                XSearchToolExecutorImpl(
+                    loggingPort = FakeLoggingPort(),
+                    settingsRepository = settingsRepository,
+                    xSearchRepository = xSearchRepository,
+                    buildXQueryUseCase = BuildXQueryUseCase(),
+                    defaultModelPort = providedDefaultModelPort(),
+                    providedSearchRepository = providedSearchRepository,
+                )
+
+            val result =
+                executor.execute(
+                    ToolCallRequest(
+                        toolName = "search_x_recent",
+                        argumentsJson = """{"query":"AI news"}""",
+                        provider = "PROVIDED",
+                        modelType = ModelType.FAST,
+                    ),
+                )
+
+            assertEquals("""[{"id":"1","via":"direct"}]""", result.resultJson)
+            assertEquals(emptyList<String>(), providedSearchRepository.xQueries)
         }
 }

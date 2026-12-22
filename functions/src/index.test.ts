@@ -4,7 +4,12 @@ import {
     buildPublicStorageMediaUrl,
     ensureInferenceKey,
     inferenceProxy,
+    providedExaContents,
+    providedExaSearch,
     providedUsage,
+    providedWebExtract,
+    providedWebSearch,
+    providedXSearch,
     revokeInferenceKey,
     rotateInferenceKey,
     share,
@@ -28,6 +33,14 @@ describe('inference key provisioning exports', () => {
 
     it('exports the ENC-1155 providedUsage function', () => {
         expect(providedUsage).to.be.a('function');
+    });
+
+    it('exports the ENC-1156 provided search functions', () => {
+        expect(providedWebSearch).to.be.a('function');
+        expect(providedWebExtract).to.be.a('function');
+        expect(providedExaSearch).to.be.a('function');
+        expect(providedExaContents).to.be.a('function');
+        expect(providedXSearch).to.be.a('function');
     });
 
     it('exports the share function', () => {

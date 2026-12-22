@@ -8,6 +8,21 @@ const val PROVIDED_INFERENCE_PROXY_FUNCTION = "inferenceProxy"
 /** Gen 2 function name for the Provided monthly-usage read (ENC-1155). */
 const val PROVIDED_USAGE_FUNCTION = "providedUsage"
 
+/** Gen 2 function name for Provided Tavily web search (ENC-1156). */
+const val PROVIDED_WEB_SEARCH_FUNCTION = "providedWebSearch"
+
+/** Gen 2 function name for Provided Tavily web extract (ENC-1156). */
+const val PROVIDED_WEB_EXTRACT_FUNCTION = "providedWebExtract"
+
+/** Gen 2 function name for Provided Exa web search (ENC-1156). */
+const val PROVIDED_EXA_SEARCH_FUNCTION = "providedExaSearch"
+
+/** Gen 2 function name for Provided Exa contents/extract (ENC-1156). */
+const val PROVIDED_EXA_CONTENTS_FUNCTION = "providedExaContents"
+
+/** Gen 2 function name for Provided X recent search (ENC-1156). */
+const val PROVIDED_X_SEARCH_FUNCTION = "providedXSearch"
+
 /**
  * Supplies the signed-in user's Firebase ID token for Provided (proxy)
  * inference requests (ENC-1148). Returns null when nobody is signed in;

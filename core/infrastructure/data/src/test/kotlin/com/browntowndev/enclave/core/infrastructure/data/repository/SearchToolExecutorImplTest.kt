@@ -2,9 +2,12 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.core.testing.FakeAllowedExtractUrlStore
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
@@ -247,5 +250,185 @@ class SearchToolExecutorImplTest {
 
             assertEquals(true, allowedStore.isAllowed(chatId, "https://docs.enclave.test/guide"))
             assertEquals(false, allowedStore.isAllowed(chatId, "https://docs.enclave.test/guide?leak=1"))
+        }
+
+    private fun providedDefaultModelPort(): FakeDefaultModelPort =
+        FakeDefaultModelPort().apply {
+            seed(
+                DefaultModelAssignment.fromTarget(
+                    ModelType.FAST,
+                    DefaultModelTarget.Provided("catalog/model-1"),
+                ),
+            )
+        }
+
+    private fun webSearchRequest() =
+        ToolCallRequest(
+            toolName = "web_search",
+            argumentsJson = """{"query":"enclave"}""",
+            provider = "PROVIDED",
+            modelType = ModelType.FAST,
+        )
+
+    @Test
+    fun `execute routes to Provided proxy when assignment is Provided and no BYOK key is present`() =
+        runTest {
+            val settingsRepository =
+                FakeSettingsPort(
+                    SettingsData(
+                        searchEnabled = true,
+                        searchProvider = SearchProvider.TAVILY,
+                        tavilyKeyPresent = false,
+                    ),
+                )
+            val tavilySearchRepository = FakeTavilySearchRepository()
+            val providedSearchRepository = FakeProvidedSearchRepository()
+            providedSearchRepository.tavilyResult = """{"query":"enclave","results":[],"via":"proxy"}"""
+            val executor =
+                SearchToolExecutorImpl(
+                    loggingPort = FakeLoggingPort(),
+                    settingsRepository = settingsRepository,
+                    tavilySearchRepository = tavilySearchRepository,
+                    exaSearchRepository = FakeExaSearchRepository(),
+                    defaultModelPort = providedDefaultModelPort(),
+                    providedSearchRepository = providedSearchRepository,
+                )
+
+            val result = executor.execute(webSearchRequest())
+
+            assertEquals("""{"query":"enclave","results":[],"via":"proxy"}""", result.resultJson)
+            assertEquals(listOf("enclave"), providedSearchRepository.tavilyQueries)
+            assertEquals(emptyList<String>(), tavilySearchRepository.searchQueries)
+        }
+
+    @Test
+    fun `execute routes Exa search to Provided proxy when Exa key is absent`() =
+        runTest {
+            val settingsRepository =
+                FakeSettingsPort(
+                    SettingsData(
+                        searchEnabled = true,
+                        searchProvider = SearchProvider.EXA,
+                        exaKeyPresent = false,
+                    ),
+                )
+            val exaSearchRepository = FakeExaSearchRepository()
+            val providedSearchRepository = FakeProvidedSearchRepository()
+            providedSearchRepository.exaResult = """{"query":"enclave","results":[],"via":"proxy"}"""
+            val executor =
+                SearchToolExecutorImpl(
+                    loggingPort = FakeLoggingPort(),
+                    settingsRepository = settingsRepository,
+                    tavilySearchRepository = FakeTavilySearchRepository(),
+                    exaSearchRepository = exaSearchRepository,
+                    defaultModelPort = providedDefaultModelPort(),
+                    providedSearchRepository = providedSearchRepository,
+                )
+
+            val result = executor.execute(webSearchRequest())
+
+            assertEquals("""{"query":"enclave","results":[],"via":"proxy"}""", result.resultJson)
+            assertEquals(listOf("enclave"), providedSearchRepository.exaQueries)
+            assertEquals(emptyList<String>(), exaSearchRepository.searchQueries)
+        }
+
+    @Test
+    fun `execute keeps direct Tavily path when BYOK key is present for a Provided assignment`() =
+        runTest {
+            val settingsRepository =
+                FakeSettingsPort(
+                    SettingsData(
+                        searchEnabled = true,
+                        searchProvider = SearchProvider.TAVILY,
+                        tavilyKeyPresent = true,
+                    ),
+                )
+            val tavilySearchRepository = FakeTavilySearchRepository()
+            tavilySearchRepository.resultsByQuery =
+                mapOf("enclave" to """{"query":"enclave","results":[],"via":"direct"}""")
+            val providedSearchRepository = FakeProvidedSearchRepository()
+            val executor =
+                SearchToolExecutorImpl(
+                    loggingPort = FakeLoggingPort(),
+                    settingsRepository = settingsRepository,
+                    tavilySearchRepository = tavilySearchRepository,
+                    exaSearchRepository = FakeExaSearchRepository(),
+                    defaultModelPort = providedDefaultModelPort(),
+                    providedSearchRepository = providedSearchRepository,
+                )
+
+            val result = executor.execute(webSearchRequest())
+
+            assertEquals("""{"query":"enclave","results":[],"via":"direct"}""", result.resultJson)
+            assertEquals(emptyList<String>(), providedSearchRepository.tavilyQueries)
+        }
+
+    @Test
+    fun `execute does not use the proxy when signed out`() =
+        runTest {
+            val settingsRepository =
+                FakeSettingsPort(
+                    SettingsData(
+                        searchEnabled = true,
+                        searchProvider = SearchProvider.TAVILY,
+                        tavilyKeyPresent = false,
+                    ),
+                )
+            val tavilySearchRepository = FakeTavilySearchRepository()
+            tavilySearchRepository.resultsByQuery =
+                mapOf("enclave" to """{"query":"enclave","results":[],"via":"direct"}""")
+            val providedSearchRepository = FakeProvidedSearchRepository()
+            providedSearchRepository.available = false
+            val executor =
+                SearchToolExecutorImpl(
+                    loggingPort = FakeLoggingPort(),
+                    settingsRepository = settingsRepository,
+                    tavilySearchRepository = tavilySearchRepository,
+                    exaSearchRepository = FakeExaSearchRepository(),
+                    defaultModelPort = providedDefaultModelPort(),
+                    providedSearchRepository = providedSearchRepository,
+                )
+
+            val result = executor.execute(webSearchRequest())
+
+            assertEquals("""{"query":"enclave","results":[],"via":"direct"}""", result.resultJson)
+            assertEquals(emptyList<String>(), providedSearchRepository.tavilyQueries)
+        }
+
+    @Test
+    fun `execute maps a Provided proxy allowance failure distinctly`() =
+        runTest {
+            val settingsRepository =
+                FakeSettingsPort(
+                    SettingsData(
+                        searchEnabled = true,
+                        searchProvider = SearchProvider.TAVILY,
+                        tavilyKeyPresent = false,
+                    ),
+                )
+            val tavilySearchRepository = FakeTavilySearchRepository()
+            val providedSearchRepository = FakeProvidedSearchRepository()
+            providedSearchRepository.failure =
+                ProvidedSearchProxyException(
+                    ProvidedSearchProxyException.CODE_ALLOWANCE_EXHAUSTED,
+                    "Monthly allowance exhausted.",
+                )
+            val executor =
+                SearchToolExecutorImpl(
+                    loggingPort = FakeLoggingPort(),
+                    settingsRepository = settingsRepository,
+                    tavilySearchRepository = tavilySearchRepository,
+                    exaSearchRepository = FakeExaSearchRepository(),
+                    defaultModelPort = providedDefaultModelPort(),
+                    providedSearchRepository = providedSearchRepository,
+                )
+
+            val result = executor.execute(webSearchRequest())
+
+            assertEquals(
+                """{"success":false,"error":"allowance_exhausted","message":"Monthly allowance exhausted."}""",
+                result.resultJson,
+            )
+            assertEquals(emptyList<String>(), tavilySearchRepository.searchQueries)
         }
 }
