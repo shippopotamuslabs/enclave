@@ -130,7 +130,49 @@ class ActiveChatTurnStoreMergeCharacterizationTest {
         }
 
     @Test
-    @Tag("characterization")
+    fun `media quadruple stays aligned when types repeat across uris`() =
+        runTest {
+            val store = ActiveChatTurnStore()
+            store.publish(
+                key,
+                AccumulatedMessages(
+                    messages =
+                        mapOf(
+                            MessageId("A") to
+                                snapshot(
+                                    content = "A",
+                                    generatedMediaUris = listOf("u1", "u2"),
+                                    generatedMediaAssetIds = listOf("a1", "a2"),
+                                    generatedMediaTypes = listOf("image", "image"),
+                                    generatedMediaPrompts = listOf("p1", "p2"),
+                                ),
+                        ),
+                ),
+            )
+            store.publish(
+                key,
+                AccumulatedMessages(
+                    messages =
+                        mapOf(
+                            MessageId("A") to
+                                snapshot(
+                                    content = "A plus",
+                                    generatedMediaUris = listOf("u2", "u3"),
+                                    generatedMediaAssetIds = listOf("a2", "a3"),
+                                    generatedMediaTypes = listOf("image", "video"),
+                                    generatedMediaPrompts = listOf("p2", "p3"),
+                                ),
+                        ),
+                ),
+            )
+
+            assertEquals(listOf("u1", "u2", "u3"), mediaUris(store))
+            assertEquals(listOf("a1", "a2", "a3"), mediaAssetIds(store))
+            assertEquals(listOf("image", "image", "video"), mediaTypes(store))
+            assertEquals(listOf("p1", "p2", "p3"), mediaPrompts(store))
+        }
+
+    @Test
     fun `mergeDistinct duplicates within incoming are removed`() =
         runTest {
             val store = ActiveChatTurnStore()
@@ -157,7 +199,6 @@ class ActiveChatTurnStoreMergeCharacterizationTest {
         }
 
     @Test
-    @Tag("characterization")
     fun `mergeDistinct duplicates within receiver are removed`() =
         runTest {
             val store = ActiveChatTurnStore()
@@ -185,7 +226,7 @@ class ActiveChatTurnStoreMergeCharacterizationTest {
 
     @Test
     @Tag("characterization")
-    fun `mergeArtifacts empty incoming keeps receiver values`() =
+    fun `artifacts empty incoming keeps receiver values`() =
         runTest {
             val store = ActiveChatTurnStore()
             val artifact = artifact("artifact-1", "content")
@@ -205,7 +246,7 @@ class ActiveChatTurnStoreMergeCharacterizationTest {
 
     @Test
     @Tag("characterization")
-    fun `mergeArtifacts merged equal to receiver keeps receiver values`() =
+    fun `artifacts merged equal to receiver keeps receiver values`() =
         runTest {
             val store = ActiveChatTurnStore()
             val artifact = artifact("artifact-1", "content")
@@ -237,7 +278,7 @@ class ActiveChatTurnStoreMergeCharacterizationTest {
 
     @Test
     @Tag("characterization")
-    fun `mergeArtifacts merged equal to incoming takes incoming values`() =
+    fun `artifacts merged equal to incoming takes incoming values`() =
         runTest {
             val store = ActiveChatTurnStore()
             val artifact = artifact("artifact-1", "content")
@@ -257,7 +298,7 @@ class ActiveChatTurnStoreMergeCharacterizationTest {
 
     @Test
     @Tag("characterization")
-    fun `mergeArtifacts disjoint artifact ids are unioned in order`() =
+    fun `artifacts disjoint artifact ids are unioned in order`() =
         runTest {
             val store = ActiveChatTurnStore()
             val first = artifact("artifact-1", "content one")
@@ -287,6 +328,15 @@ class ActiveChatTurnStoreMergeCharacterizationTest {
     private fun mediaUris(store: ActiveChatTurnStore): List<String>? =
         store.snapshotValue(key)?.messages?.get(MessageId("A"))?.generatedMediaUris
 
+    private fun mediaAssetIds(store: ActiveChatTurnStore): List<String>? =
+        store.snapshotValue(key)?.messages?.get(MessageId("A"))?.generatedMediaAssetIds
+
+    private fun mediaTypes(store: ActiveChatTurnStore): List<String>? =
+        store.snapshotValue(key)?.messages?.get(MessageId("A"))?.generatedMediaTypes
+
+    private fun mediaPrompts(store: ActiveChatTurnStore): List<String>? =
+        store.snapshotValue(key)?.messages?.get(MessageId("A"))?.generatedMediaPrompts
+
     private fun artifacts(store: ActiveChatTurnStore): List<ArtifactGenerationRequest>? =
         store.snapshotValue(key)?.messages?.get(MessageId("A"))?.artifacts
 
@@ -294,6 +344,9 @@ class ActiveChatTurnStoreMergeCharacterizationTest {
         content: String,
         artifacts: List<ArtifactGenerationRequest> = emptyList(),
         generatedMediaUris: List<String> = emptyList(),
+        generatedMediaAssetIds: List<String> = emptyList(),
+        generatedMediaTypes: List<String> = emptyList(),
+        generatedMediaPrompts: List<String> = emptyList(),
     ): MessageSnapshot =
         MessageSnapshot(
             messageId = MessageId("A"),
@@ -302,6 +355,9 @@ class ActiveChatTurnStoreMergeCharacterizationTest {
             thinkingRaw = "",
             artifacts = artifacts,
             generatedMediaUris = generatedMediaUris,
+            generatedMediaAssetIds = generatedMediaAssetIds,
+            generatedMediaTypes = generatedMediaTypes,
+            generatedMediaPrompts = generatedMediaPrompts,
         )
 
     private fun artifact(

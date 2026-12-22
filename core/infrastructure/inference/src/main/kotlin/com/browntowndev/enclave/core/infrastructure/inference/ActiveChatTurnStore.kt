@@ -128,11 +128,15 @@ class ActiveChatTurnStore
                         messages =
                             activeSnapshot.messages.mapValues { (id, snapshot) ->
                                 if (id == assistantMessageId) {
+                                    val mergedMediums =
+                                        snapshot.generatedMediums().mergeDistinct(
+                                            generatedMediums(mediaUris, mediaIds, mediaTypes, prompts),
+                                        )
                                     snapshot.copy(
-                                        generatedMediaUris = (snapshot.generatedMediaUris + mediaUris).distinct(),
-                                        generatedMediaAssetIds = (snapshot.generatedMediaAssetIds + mediaIds).distinct(),
-                                        generatedMediaTypes = (snapshot.generatedMediaTypes + mediaTypes).distinct(),
-                                        generatedMediaPrompts = (snapshot.generatedMediaPrompts + prompts).distinct(),
+                                        generatedMediaUris = mergedMediums.map { it.uri },
+                                        generatedMediaAssetIds = mergedMediums.mapNotNull { it.assetId },
+                                        generatedMediaTypes = mergedMediums.mapNotNull { it.type },
+                                        generatedMediaPrompts = mergedMediums.mapNotNull { it.prompt },
                                     )
                                 } else {
                                     snapshot
@@ -216,11 +220,12 @@ private fun AccumulatedMessages?.isTerminalSnapshot(): Boolean =
         }
 
 private fun MessageSnapshot.mergeWith(incoming: MessageSnapshot): MessageSnapshot {
-    val mergedArtifacts = artifacts.mergeArtifacts(incoming.artifacts)
-    val mergedMediaUris = generatedMediaUris.mergeDistinct(incoming.generatedMediaUris)
-    val mergedMediaAssetIds = generatedMediaAssetIds.mergeDistinct(incoming.generatedMediaAssetIds)
-    val mergedMediaTypes = generatedMediaTypes.mergeDistinct(incoming.generatedMediaTypes)
-    val mergedMediaPrompts = generatedMediaPrompts.mergeDistinct(incoming.generatedMediaPrompts)
+    val mergedArtifacts = mergeArtifactGenerationRequests(artifacts, incoming.artifacts)
+    val mergedMediums = generatedMediums().mergeDistinct(incoming.generatedMediums())
+    val mergedMediaUris = mergedMediums.map { it.uri }
+    val mergedMediaAssetIds = mergedMediums.mapNotNull { it.assetId }
+    val mergedMediaTypes = mergedMediums.mapNotNull { it.type }
+    val mergedMediaPrompts = mergedMediums.mapNotNull { it.prompt }
 
     val merged =
         incoming.copy(
@@ -251,13 +256,42 @@ private fun MessageSnapshot.mergeWith(incoming: MessageSnapshot): MessageSnapsho
 /** Active turn still streaming — presentation fields must not be pinned to a prior snapshot. */
 private fun MessageSnapshot.isLiveSnapshot(): Boolean = !isComplete && messageState != MessageState.COMPLETE
 
-private fun List<ArtifactGenerationRequest>.mergeArtifacts(
-    incoming: List<ArtifactGenerationRequest>,
-): List<ArtifactGenerationRequest> = mergeArtifactGenerationRequests(this, incoming)
+// Media fields are index-aligned per URI (one type/prompt/id per URI, in order), so the
+// quadruple is deduped jointly by URI: repeated types/prompts for distinct URIs survive
+// and the four lists stay aligned. Ragged companion lists (shorter than URIs) unzip via
+// mapNotNull at the call sites. First-seen entry wins, duplicates anywhere are dropped.
+private data class GeneratedMedium(
+    val uri: String,
+    val assetId: String?,
+    val type: String?,
+    val prompt: String?,
+)
 
-// Union in first-seen order; duplicates already present in the receiver are dropped too,
-// matching attachMedia, which distincts the full concatenation.
-private fun List<String>.mergeDistinct(incoming: List<String>): List<String> = (this + incoming).distinct()
+private fun generatedMediums(
+    uris: List<String>,
+    assetIds: List<String>,
+    types: List<String>,
+    prompts: List<String>,
+): List<GeneratedMedium> =
+    uris.indices.map { index ->
+        GeneratedMedium(
+            uri = uris[index],
+            assetId = assetIds.getOrNull(index),
+            type = types.getOrNull(index),
+            prompt = prompts.getOrNull(index),
+        )
+    }
+
+private fun MessageSnapshot.generatedMediums(): List<GeneratedMedium> =
+    generatedMediums(
+        uris = generatedMediaUris,
+        assetIds = generatedMediaAssetIds,
+        types = generatedMediaTypes,
+        prompts = generatedMediaPrompts,
+    )
+
+private fun List<GeneratedMedium>.mergeDistinct(incoming: List<GeneratedMedium>): List<GeneratedMedium> =
+    (this + incoming).distinctBy { it.uri }
 
 private fun MessageSnapshot.matchesWith(
     other: MessageSnapshot,
