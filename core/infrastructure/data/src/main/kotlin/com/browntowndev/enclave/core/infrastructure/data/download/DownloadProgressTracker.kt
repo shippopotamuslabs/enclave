@@ -173,10 +173,16 @@ class DownloadProgressTracker(
     private fun buildFilesProgress(): List<FileProgress> =
         fileStates.values.map { state ->
             val filename = state.spec.remoteFileName
+            val modelFileName =
+                if (state.status == FileStatus.DOWNLOADING) {
+                    runCatching { ModelFileName(filename) }.getOrNull()
+                } else {
+                    null
+                }
             val (fileSpeed, fileEta) =
-                if (state.status == FileStatus.DOWNLOADING && filename.isNotBlank()) {
+                if (modelFileName != null) {
                     speedTracker.calculateSpeedAndEta(
-                        ModelFileName(filename),
+                        modelFileName,
                         state.bytesDownloaded,
                         state.totalBytes,
                     )
