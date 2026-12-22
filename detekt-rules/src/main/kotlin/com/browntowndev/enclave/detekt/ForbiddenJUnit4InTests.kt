@@ -33,6 +33,9 @@ import org.jetbrains.kotlin.psi.KtImportDirective
  * tests) and Compose rules can be bridged or migrated in later slices.
  * The plain inference adapter tests used only JUnit 4 `@Test`/`Assert`
  * with no runner; those migrated to JUnit 5 in the ENC-903 slice-2 pass.
+ * The non-Compose Robolectric tests in `:feature:studio-generation-service`
+ * migrated to `RobolectricExtension` in a later ENC-903 slice; the
+ * Compose-rule files above remain allowlisted legacy debt.
  *
  * Bridge carve-out (deliberate, not an oversight):
  * `GitHubConnectionSectionTest` is already JUnit 5 and is NOT allowlisted:
@@ -173,9 +176,6 @@ class ForbiddenJUnit4InTests(config: Config) : Rule(config) {
                 "/feature/studio/src/test/kotlin/com/browntowndev/enclave/feature/studio/GalleryScreenTest.kt",
                 "/feature/studio/src/test/kotlin/com/browntowndev/enclave/feature/studio/StudioImageSettingsUiTest.kt",
                 "/feature/studio/src/test/kotlin/com/browntowndev/enclave/feature/studio/StudioMediaTasksRedTest.kt",
-                "/feature/studio-generation-service/src/test/kotlin/com/browntowndev/enclave/feature/studio/service/MultimediaGenerationServiceTest.kt",
-                "/feature/studio-generation-service/src/test/kotlin/com/browntowndev/enclave/feature/studio/service/StudioGenerationIntentCodecOverrideTest.kt",
-                "/feature/studio-generation-service/src/test/kotlin/com/browntowndev/enclave/feature/studio/service/StudioGenerationIntentCodecTest.kt",
             )
     }
 }

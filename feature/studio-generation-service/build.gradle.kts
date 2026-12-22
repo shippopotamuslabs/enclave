@@ -45,6 +45,7 @@ dependencies {
     testImplementation(libs.mockk)
     testImplementation(project(":core:support:testing"))
     testImplementation(libs.robolectric)
+    testImplementation(libs.robolectric.junit.platform)
     testRuntimeOnly(libs.junit.vintage.engine)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
