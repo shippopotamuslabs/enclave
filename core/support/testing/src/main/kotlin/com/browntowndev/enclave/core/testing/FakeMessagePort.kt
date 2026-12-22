@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatSummary
+import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageVisionAnalysis
@@ -65,6 +66,15 @@ class FakeMessagePort(
     }
 
     override suspend fun saveVisionAnalysis(
+        userMessageId: MessageId,
+        imageUri: String,
+        promptText: String,
+        analysisText: String,
+        modelType: ModelType,
+    ) = seedVisionAnalysis(userMessageId, imageUri, promptText, analysisText, modelType)
+
+    /** Non-suspend twin of [saveVisionAnalysis] for seeding fixtures (ENC-784). */
+    fun seedVisionAnalysis(
         userMessageId: MessageId,
         imageUri: String,
         promptText: String,
@@ -176,3 +186,26 @@ class FakeMessagePort(
         messagesState.value = messagesState.value.filterNot { it.id == messageId }
     }
 }
+
+/**
+ * Consolidated test factory (ENC-784): a [FakeMessagePort] seeded with
+ * [initialMessages], [resolvedImageTarget], and any [visionAnalyses] to seed
+ * (each analysis carries its own userMessageId).
+ */
+fun fakeMessageRepository(
+    initialMessages: List<Message> = emptyList(),
+    resolvedImageTarget: ResolvedImageTarget? = null,
+    visionAnalyses: List<MessageVisionAnalysis> = emptyList(),
+): FakeMessagePort =
+    FakeMessagePort(initial = initialMessages).apply {
+        this.resolvedImageTarget = resolvedImageTarget
+        visionAnalyses.forEach { analysis ->
+            seedVisionAnalysis(
+                userMessageId = analysis.userMessageId,
+                imageUri = analysis.imageUri,
+                promptText = analysis.promptText,
+                analysisText = analysis.analysisText,
+                modelType = analysis.modelType,
+            )
+        }
+    }

@@ -11,6 +11,9 @@ import com.browntowndev.enclave.application.usecase.FakeInferenceFactory
 import com.browntowndev.enclave.application.usecase.FakeInferenceService
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
+import com.browntowndev.enclave.core.testing.fakeActiveModelProvider
+import com.browntowndev.enclave.core.testing.fakeMessageRepository
+import com.browntowndev.enclave.core.testing.fakeSettingsRepository
 import com.browntowndev.enclave.core.testing.FatalTestError
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -102,8 +105,8 @@ class DirectChatInferenceExecutorTest {
 
     private fun createExecutor(
         inferenceFactory: FakeInferenceFactory,
-        activeModelProvider: ActiveModelProviderPort = fakeActiveModelProvider(),
-        messageRepository: MessagePort = fakeMessageRepository(),
+        activeModelProvider: ActiveModelProviderPort = fakeActiveModelProvider(fastConfig = fastConfig(), visionConfig = fastConfig()),
+        messageRepository: MessagePort = fakeMessageRepository(initialMessages = emptyList()),
         settingsRepository: SettingsPort = fakeSettingsRepository(),
     ): DirectChatInferenceExecutor =
         DirectChatInferenceExecutor(
@@ -532,7 +535,7 @@ class DirectChatInferenceExecutorTest {
                                     LocalModelConfigurationId("fast"),
                                     "Fast",
                                 ),
-                            resolvedConfiguration = fakeActiveModelProvider().configuration!!,
+                            resolvedConfiguration = fastConfig(),
                             backgroundInferenceEnabled = false,
                         ).toList(states)
                 }
@@ -685,28 +688,21 @@ class DirectChatInferenceExecutorTest {
             assertEquals("Failed to decrypt model configuration", failed.error.message)
         }
 
-
-    private fun fakeActiveModelProvider(
-        fastConfig: ActiveModelConfiguration =
-            ActiveModelConfiguration(
-                modelId = "test-model",
-                id = LocalModelConfigurationId("fast"),
-                isLocal = true,
-                name = "Fast",
-                systemPrompt = "System",
-                temperature = 0.7,
-                topK = 40,
-                topP = 0.9,
-                maxTokens = 100,
-                minP = 0.0,
-                repetitionPenalty = 1.0,
-                contextWindow = 4096,
-                thinkingEnabled = false,
-                isMultimodal = false,
-            ),
-    ): FakeActiveModelProvider = FakeActiveModelProvider(configuration = fastConfig)
-
-    private fun fakeMessageRepository(): FakeMessagePort = FakeMessagePort()
-
-    private fun fakeSettingsRepository(settings: SettingsData = SettingsData()): FakeSettingsPort = FakeSettingsPort(initial = settings)
+    private fun fastConfig(): ActiveModelConfiguration =
+        ActiveModelConfiguration(
+            modelId = "test-model",
+            id = LocalModelConfigurationId("fast"),
+            isLocal = true,
+            name = "Fast",
+            systemPrompt = "System",
+            temperature = 0.7,
+            topK = 40,
+            topP = 0.9,
+            maxTokens = 100,
+            minP = 0.0,
+            repetitionPenalty = 1.0,
+            contextWindow = 4096,
+            thinkingEnabled = false,
+            isMultimodal = false,
+        )
 }

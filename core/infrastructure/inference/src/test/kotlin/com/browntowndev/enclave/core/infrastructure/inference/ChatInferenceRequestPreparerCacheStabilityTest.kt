@@ -6,14 +6,14 @@ import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.domain.util.ToolDiscoveryInstruction
 
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
-import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
+import com.browntowndev.enclave.core.testing.fakeActiveModelProvider
+import com.browntowndev.enclave.core.testing.fakeMessageRepository
+import com.browntowndev.enclave.core.testing.fakeSettingsRepository
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMediaToolDefinitionFactoryPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
-import com.browntowndev.enclave.core.testing.FakeMessagePort
-import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
@@ -85,30 +85,6 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
             localModelFormat = ModelFileFormat.GGUF,
         )
 
-    private fun fakeActiveModelProvider(): FakeActiveModelProvider =
-        FakeActiveModelProvider(configuration = apiModelConfig()).apply {
-            configurationsByType[ModelType.VISION] = null
-        }
-
-    private fun fakeLocalModelProvider(): FakeActiveModelProvider =
-        FakeActiveModelProvider(configuration = localModelConfig()).apply {
-            configurationsByType[ModelType.VISION] = null
-        }
-
-    private fun fakeSettingsRepository(settings: SettingsData): FakeSettingsPort = FakeSettingsPort(initial = settings)
-
-    private fun fakeMessageRepository(): FakeMessagePort =
-        FakeMessagePort(
-            initial =
-                listOf(
-                    Message(
-                        id = MessageId("user"),
-                        chatId = ChatId("chat-1"),
-                        content = Content(text = ""),
-                    ),
-                ),
-        )
-
     private fun fakeMemoriesRepository(): FakeMemoriesPort = FakeMemoriesPort()
 
     private fun fakeEmbeddingEngine(): FakeEmbeddingEngine = FakeEmbeddingEngine()
@@ -127,7 +103,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
         settings: SettingsData,
         monotonicToolActivation: MonotonicToolActivationPort,
         searchIntentClassifier: SearchIntentClassifierPort = neverSearchClassifier(),
-        activeModelProvider: ActiveModelProviderPort = fakeActiveModelProvider(),
+        activeModelProvider: ActiveModelProviderPort = fakeActiveModelProvider(fastConfig = apiModelConfig()),
     ): ChatInferenceRequestPreparer =
         ChatInferenceRequestPreparer(
             toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
@@ -141,7 +117,17 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
                         com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Unknown
                     },
                 ),
-            messageRepository = fakeMessageRepository(),
+            messageRepository =
+                fakeMessageRepository(
+                    initialMessages =
+                        listOf(
+                            Message(
+                                id = MessageId("user"),
+                                chatId = ChatId("chat-1"),
+                                content = Content(text = ""),
+                            ),
+                        ),
+                ),
             memoriesRepository = fakeMemoriesRepository(),
             embeddingEnginePort = fakeEmbeddingEngine(),
             promptComposer = SearchToolPromptComposer(),
@@ -177,7 +163,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
                 buildPreparer(
                     settings = SettingsData(searchEnabled = true, tavilyKeyPresent = true),
                     monotonicToolActivation = store,
-                    activeModelProvider = fakeLocalModelProvider(),
+                    activeModelProvider = fakeActiveModelProvider(fastConfig = localModelConfig()),
                 )
 
             val result1 = invoke(preparer, "hello")
@@ -222,7 +208,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
                             xApiKeyPresent = true,
                         ),
                     monotonicToolActivation = store,
-                    activeModelProvider = fakeLocalModelProvider(),
+                    activeModelProvider = fakeActiveModelProvider(fastConfig = localModelConfig()),
                 )
 
             val result1 = invoke(preparer, "plain text")
@@ -281,7 +267,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
                     // webSearchConfigured=false so start_artifact is deferred
                     settings = SettingsData(searchEnabled = false),
                     monotonicToolActivation = store,
-                    activeModelProvider = fakeLocalModelProvider(),
+                    activeModelProvider = fakeActiveModelProvider(fastConfig = localModelConfig()),
                 )
 
             val result1 = invoke(preparer, "what is the weather today", chatId = "chat-2")
@@ -329,7 +315,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
                             xApiKeyPresent = true,
                         ),
                     monotonicToolActivation = IdentityMonotonicToolActivationPort,
-                    activeModelProvider = fakeLocalModelProvider(),
+                    activeModelProvider = fakeActiveModelProvider(fastConfig = localModelConfig()),
                 )
 
             val result2 = invoke(preparer, "export this conversation as a markdown artifact")
@@ -397,7 +383,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
                 buildPreparer(
                     settings = cacSettings(),
                     monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    activeModelProvider = fakeLocalModelProvider(),
+                    activeModelProvider = fakeActiveModelProvider(fastConfig = localModelConfig()),
                 )
 
             val result =
@@ -432,7 +418,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
                 buildPreparer(
                     settings = cacSettings(),
                     monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    activeModelProvider = fakeActiveModelProvider(),
+                    activeModelProvider = fakeActiveModelProvider(fastConfig = apiModelConfig()),
                 )
 
             val result =
@@ -462,7 +448,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
                 buildPreparer(
                     settings = cacSettings(),
                     monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    activeModelProvider = fakeLocalModelProvider(),
+                    activeModelProvider = fakeActiveModelProvider(fastConfig = localModelConfig()),
                 )
 
             val turn1 = invoke(preparer, "hello")
@@ -486,7 +472,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
                 buildPreparer(
                     settings = SettingsData(searchEnabled = true, tavilyKeyPresent = true),
                     monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    activeModelProvider = fakeLocalModelProvider(),
+                    activeModelProvider = fakeActiveModelProvider(fastConfig = localModelConfig()),
                 )
 
             val result = invoke(preparer, "hello")

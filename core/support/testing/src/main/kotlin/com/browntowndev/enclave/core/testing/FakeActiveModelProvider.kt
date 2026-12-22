@@ -41,3 +41,22 @@ class FakeActiveModelProvider(
         return if (hasOverrideConfiguration) overrideConfiguration else configuration
     }
 }
+
+/**
+ * Consolidated test factory (ENC-784): [fastConfig] serves every model type
+ * except VISION, which resolves to [visionConfig] (null is explicit
+ * no-vision; pass `visionConfig = fastConfig` for VISION-to-fast fallback).
+ * A non-null [overrideConfig] makes getActiveConfigurationByOverride return it.
+ */
+fun fakeActiveModelProvider(
+    fastConfig: ActiveModelConfiguration? = null,
+    visionConfig: ActiveModelConfiguration? = null,
+    overrideConfig: ActiveModelConfiguration? = null,
+): FakeActiveModelProvider =
+    FakeActiveModelProvider(configuration = fastConfig).apply {
+        configurationsByType[ModelType.VISION] = visionConfig
+        if (overrideConfig != null) {
+            overrideConfiguration = overrideConfig
+            hasOverrideConfiguration = true
+        }
+    }

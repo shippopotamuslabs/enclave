@@ -6,11 +6,11 @@ import com.browntowndev.enclave.domain.util.SystemClock
 
 import com.browntowndev.enclave.application.usecase.FakeInferenceLockManager
 import com.browntowndev.enclave.application.usecase.FakePipelineExecutor
-import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatInferenceExecutorPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.core.testing.fakeActiveModelProvider
+import com.browntowndev.enclave.core.testing.fakeMessageRepository
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
@@ -45,18 +45,6 @@ class GenerateChatResponseOverrideBehaviorTest {
             override fun clear() {}
         }
 
-    private fun fakeMessageRepository(): FakeMessagePort =
-        FakeMessagePort(
-            initial =
-                listOf(
-                    Message(
-                        id = MessageId("1"),
-                        chatId = ChatId("3"),
-                        content = Content(text = "Hello"),
-                    ),
-                ),
-        )
-
     @Nested
     @DisplayName("MD01 — API override resolves explicit config, never FAST slot")
     inner class ApiOverride {
@@ -68,11 +56,11 @@ class GenerateChatResponseOverrideBehaviorTest {
                 val overrideConfig = activeApiConfig(name = "Grok Beta", id = ApiModelConfigurationId("api-grok-beta"))
 
                 val activeModelProvider =
-                    FakeActiveModelProvider(configuration = fastSlotConfig).apply {
-                        configurationsByType[ModelType.VISION] = null
-                        overrideConfiguration = overrideConfig
-                        hasOverrideConfiguration = true
-                    }
+                    fakeActiveModelProvider(
+                        fastConfig = fastSlotConfig,
+                        visionConfig = null,
+                        overrideConfig = overrideConfig,
+                    )
 
                 val executor = FakeChatInferenceExecutorPort()
 
@@ -80,7 +68,17 @@ class GenerateChatResponseOverrideBehaviorTest {
                     GenerateChatResponseUseCase(
                         pipelineExecutor = FakePipelineExecutor(),
                         chatRepository = FakeChatPort(),
-                        messageRepository = fakeMessageRepository(),
+                        messageRepository =
+                            fakeMessageRepository(
+                                initialMessages =
+                                    listOf(
+                                        Message(
+                                            id = MessageId("1"),
+                                            chatId = ChatId("3"),
+                                            content = Content(text = "Hello"),
+                                        ),
+                                    ),
+                            ),
                         activeModelProvider = activeModelProvider,
                         extractedUrlTracker = noOpTracker,
                         chatInferenceExecutor = executor,
@@ -129,11 +127,11 @@ class GenerateChatResponseOverrideBehaviorTest {
                     )
 
                 val activeModelProvider =
-                    FakeActiveModelProvider(configuration = fastSlotConfig).apply {
-                        configurationsByType[ModelType.VISION] = null
-                        overrideConfiguration = overrideConfig
-                        hasOverrideConfiguration = true
-                    }
+                    fakeActiveModelProvider(
+                        fastConfig = fastSlotConfig,
+                        visionConfig = null,
+                        overrideConfig = overrideConfig,
+                    )
 
                 val executor = FakeChatInferenceExecutorPort()
 
@@ -141,7 +139,17 @@ class GenerateChatResponseOverrideBehaviorTest {
                     GenerateChatResponseUseCase(
                         pipelineExecutor = FakePipelineExecutor(),
                         chatRepository = FakeChatPort(),
-                        messageRepository = fakeMessageRepository(),
+                        messageRepository =
+                            fakeMessageRepository(
+                                initialMessages =
+                                    listOf(
+                                        Message(
+                                            id = MessageId("1"),
+                                            chatId = ChatId("3"),
+                                            content = Content(text = "Hello"),
+                                        ),
+                                    ),
+                            ),
                         activeModelProvider = activeModelProvider,
                         extractedUrlTracker = noOpTracker,
                         chatInferenceExecutor = executor,

@@ -9,7 +9,6 @@ import com.browntowndev.enclave.application.port.repository.ActiveModelProviderP
 import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
-import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.services.chat.DirectChatInferenceExecutor
 import com.browntowndev.enclave.application.usecase.FakeInferenceFactory
@@ -17,7 +16,9 @@ import com.browntowndev.enclave.application.usecase.FakeInferenceLockManager
 import com.browntowndev.enclave.application.usecase.FakeInferenceService
 import com.browntowndev.enclave.application.usecase.FakePipelineExecutor
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
-import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
+import com.browntowndev.enclave.core.testing.fakeActiveModelProvider
+import com.browntowndev.enclave.core.testing.fakeMessageRepository
+import com.browntowndev.enclave.core.testing.fakeSettingsRepository
 import com.browntowndev.enclave.core.testing.FatalTestError
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
@@ -25,11 +26,9 @@ import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMediaToolDefinitionFactoryPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
-import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
-import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -71,12 +70,14 @@ class GenerateChatResponseUseCaseImageToolTest {
 
             val messageRepository =
                 fakeMessageRepository(
-                    currentMessage =
-                        Message(
-                            id = MessageId("1"),
-                            chatId = ChatId("chat"),
-                            content = Content(text = "What should I fix?", imageUris = listOf("file:///tmp/image.jpg")),
-                            role = Role.USER,
+                    initialMessages =
+                        listOf(
+                            Message(
+                                id = MessageId("1"),
+                                chatId = ChatId("chat"),
+                                content = Content(text = "What should I fix?", imageUris = listOf("file:///tmp/image.jpg")),
+                                role = Role.USER,
+                            ),
                         ),
                     resolvedImageTarget =
                         ResolvedImageTarget(
@@ -133,7 +134,6 @@ class GenerateChatResponseUseCaseImageToolTest {
 
             val messageRepository =
                 fakeMessageRepository(
-                    currentMessage = currentMessage,
                     resolvedImageTarget =
                         ResolvedImageTarget(
                             userMessageId = MessageId("1"), // Resolved from PREVIOUS message
@@ -141,7 +141,7 @@ class GenerateChatResponseUseCaseImageToolTest {
                         ),
                     // The previous image-bearing message is part of chat history;
                     // the turn snapshot (ENC-641) resolves from it directly.
-                    chatMessages =
+                    initialMessages =
                         listOf(
                             Message(
                                 id = MessageId("1"),
@@ -150,6 +150,7 @@ class GenerateChatResponseUseCaseImageToolTest {
                                 role = Role.USER,
                                 createdAt = 1L,
                             ),
+                            currentMessage,
                         ),
                 )
 
@@ -186,12 +187,14 @@ class GenerateChatResponseUseCaseImageToolTest {
 
             val messageRepository =
                 fakeMessageRepository(
-                    currentMessage =
-                        Message(
-                            id = MessageId("1"),
-                            chatId = ChatId("chat"),
-                            content = Content(text = "Inspect this", imageUris = listOf("file:///photo.jpg")),
-                            role = Role.USER,
+                    initialMessages =
+                        listOf(
+                            Message(
+                                id = MessageId("1"),
+                                chatId = ChatId("chat"),
+                                content = Content(text = "Inspect this", imageUris = listOf("file:///photo.jpg")),
+                                role = Role.USER,
+                            ),
                         ),
                     resolvedImageTarget =
                         ResolvedImageTarget(
@@ -233,12 +236,14 @@ class GenerateChatResponseUseCaseImageToolTest {
             val pipelineExecutor = FakePipelineExecutor().apply { shouldThrow = RuntimeException("pipeline boom") }
             val messageRepository =
                 fakeMessageRepository(
-                    currentMessage =
-                        Message(
-                            id = MessageId("1"),
-                            chatId = ChatId("chat"),
-                            content = Content(text = "Inspect this"),
-                            role = Role.USER,
+                    initialMessages =
+                        listOf(
+                            Message(
+                                id = MessageId("1"),
+                                chatId = ChatId("chat"),
+                                content = Content(text = "Inspect this"),
+                                role = Role.USER,
+                            ),
                         ),
                 )
             val useCase =
@@ -272,12 +277,14 @@ class GenerateChatResponseUseCaseImageToolTest {
             val pipelineExecutor = FakePipelineExecutor().apply { shouldThrow = error }
             val messageRepository =
                 fakeMessageRepository(
-                    currentMessage =
-                        Message(
-                            id = MessageId("1"),
-                            chatId = ChatId("chat"),
-                            content = Content(text = "Inspect this"),
-                            role = Role.USER,
+                    initialMessages =
+                        listOf(
+                            Message(
+                                id = MessageId("1"),
+                                chatId = ChatId("chat"),
+                                content = Content(text = "Inspect this"),
+                                role = Role.USER,
+                            ),
                         ),
                 )
             val useCase =
@@ -303,7 +310,6 @@ class GenerateChatResponseUseCaseImageToolTest {
             assertSame(error, thrown)
         }
 
-
     @Test
     fun `FAST non vision models expose attached image inspect when API vision is configured`() =
         runTest {
@@ -316,12 +322,14 @@ class GenerateChatResponseUseCaseImageToolTest {
 
             val messageRepository =
                 fakeMessageRepository(
-                    currentMessage =
-                        Message(
-                            id = MessageId("1"),
-                            chatId = ChatId("chat"),
-                            content = Content(text = "What color is the bicycle?", imageUris = listOf("file:///photo.jpg")),
-                            role = Role.USER,
+                    initialMessages =
+                        listOf(
+                            Message(
+                                id = MessageId("1"),
+                                chatId = ChatId("chat"),
+                                content = Content(text = "What color is the bicycle?", imageUris = listOf("file:///photo.jpg")),
+                                role = Role.USER,
+                            ),
                         ),
                     resolvedImageTarget =
                         ResolvedImageTarget(
@@ -383,12 +391,14 @@ class GenerateChatResponseUseCaseImageToolTest {
 
             val messageRepository =
                 fakeMessageRepository(
-                    currentMessage =
-                        Message(
-                            id = MessageId("1"),
-                            chatId = ChatId("chat"),
-                            content = Content(text = "What color is the bicycle?", imageUris = listOf("file:///photo.jpg")),
-                            role = Role.USER,
+                    initialMessages =
+                        listOf(
+                            Message(
+                                id = MessageId("1"),
+                                chatId = ChatId("chat"),
+                                content = Content(text = "What color is the bicycle?", imageUris = listOf("file:///photo.jpg")),
+                                role = Role.USER,
+                            ),
                         ),
                     resolvedImageTarget =
                         ResolvedImageTarget(
@@ -467,9 +477,8 @@ class GenerateChatResponseUseCaseImageToolTest {
 
             val messageRepository =
                 fakeMessageRepository(
-                    currentMessage = currentUser,
-                    chatMessages = listOf(priorUser, currentUser),
-                    visionAnalyses = mapOf(MessageId("prior-user") to listOf(analysis)),
+                    initialMessages = listOf(priorUser, currentUser),
+                    visionAnalyses = listOf(analysis),
                 )
 
             val useCase =
@@ -556,14 +565,6 @@ class GenerateChatResponseUseCaseImageToolTest {
             clock = SystemClock(), ioDispatcher = Dispatchers.IO, defaultDispatcher = Dispatchers.Default,)
     }
 
-    private fun fakeActiveModelProvider(
-        fastConfig: ActiveModelConfiguration,
-        visionConfig: ActiveModelConfiguration?,
-    ): FakeActiveModelProvider =
-        FakeActiveModelProvider(configuration = fastConfig).apply {
-            configurationsByType[ModelType.VISION] = visionConfig
-        }
-
     private fun fastTextConfig(): ActiveModelConfiguration =
         ActiveModelConfiguration(
             modelId = "test-model",
@@ -608,27 +609,4 @@ class GenerateChatResponseUseCaseImageToolTest {
             thinkingEnabled = false,
             isMultimodal = true,
         )
-
-    private suspend fun fakeMessageRepository(
-        currentMessage: Message,
-        resolvedImageTarget: ResolvedImageTarget? = null,
-        chatMessages: List<Message> = emptyList(),
-        visionAnalyses: Map<MessageId, List<MessageVisionAnalysis>> = emptyMap(),
-    ): FakeMessagePort {
-        val seed = (chatMessages + currentMessage).distinctBy { it.id }
-        val repository = FakeMessagePort(initial = seed)
-        repository.resolvedImageTarget = resolvedImageTarget
-        visionAnalyses.values.flatten().forEach { analysis ->
-            repository.saveVisionAnalysis(
-                userMessageId = analysis.userMessageId,
-                imageUri = analysis.imageUri,
-                promptText = analysis.promptText,
-                analysisText = analysis.analysisText,
-                modelType = analysis.modelType,
-            )
-        }
-        return repository
-    }
-
-    private fun fakeSettingsRepository(settings: SettingsData = SettingsData()): FakeSettingsPort = FakeSettingsPort(initial = settings)
 }
