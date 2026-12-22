@@ -41,18 +41,11 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.ToolFamily
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
-import com.browntowndev.enclave.domain.model.inference.WebSearchParams
-import com.browntowndev.enclave.domain.model.inference.XGetThreadParams
-import com.browntowndev.enclave.domain.model.memory.MemoryRetrievalPolicy
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
-import com.browntowndev.enclave.domain.util.ParseOutcome
-import com.browntowndev.enclave.domain.util.SearchIntentPolicy
-import com.browntowndev.enclave.domain.util.SharedTextPatterns
-import com.browntowndev.enclave.domain.util.WebSearchResultParser
-import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 
@@ -75,7 +68,16 @@ class ChatInferenceRequestPreparer(
     private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort = NoopToolSearchEmbeddingCachePort,
     private val allowedExtractUrlStore: AllowedExtractUrlStorePort = DenyAllowedExtractUrlStorePort,
     private val clock: Clock,
+    turnContextContributors: List<TurnContextContributor>? = null,
 ) {
+    private val resolvedTurnContextContributors: List<TurnContextContributor> =
+        turnContextContributors
+            ?: listOf(
+                MemoryTurnContextContributor(memoriesRepository),
+                WebSearchPreRetrievalContributor(searchIntentClassifier, toolArgumentsCodecPort, toolExecutor),
+                XSearchPreRetrievalContributor(searchIntentClassifier, toolArgumentsCodecPort, toolExecutor),
+            )
+
     @Suppress("CyclomaticComplexMethod")
     suspend operator fun invoke(
         prompt: String,
@@ -150,19 +152,7 @@ class ChatInferenceRequestPreparer(
             }
         val reasoningBudget = resolveLocalReasoningBudget(config)
 
-        val coreMemories = memoriesRepository.getCoreMemories()
         val embedding = if (prompt.isNotBlank()) embeddingEnginePort.getEmbedding(prompt) else null
-        val retrievedMemories =
-            if (embedding != null) {
-                memoriesRepository.searchMemories(
-                    queryVector = embedding,
-                    limit = MemoryRetrievalPolicy.CHAT_RETRIEVAL_LIMIT,
-                    maxDistance = MemoryRetrievalPolicy.MAX_L2_DISTANCE,
-                    excludeCategories = MemoryRetrievalPolicy.CHAT_EXCLUDED_CATEGORIES,
-                )
-            } else {
-                emptyList()
-            }
 
         val intentDecision =
             ToolIntentActivationPolicy.resolve(
@@ -173,105 +163,27 @@ class ChatInferenceRequestPreparer(
                 cacAccess = cacAccess,
             )
 
-        var preRetrievalSources = emptyList<WebSearchSource>()
-
-        val (retrievedSearchResults, retrievedXSearchResults) =
+        val turnContext =
+            TurnContext(
+                prompt = prompt,
+                chatId = chatId,
+                userMessageId = userMessageId,
+                assistantMessageId = assistantMessageId,
+                modelType = modelType,
+                config = config,
+                embedding = embedding,
+                intentDecision = intentDecision,
+                xSearchConfigured = xSearchConfigured,
+            )
+        val contributions =
             coroutineScope {
-                val webDeferred =
-                    async {
-                        if (intentDecision.runWebPreRetrieval) {
-                            // Delegation is observable to the injected classifier;
-                            // the probability value itself is not consumed here.
-                            searchIntentClassifier.getSearchIntentProbability(
-                                requireNotNull(embedding) { "Web pre-retrieval requires a prompt embedding" },
-                            )
-                            suspendRunCatching {
-                                val argumentsJson =
-                                    toolArgumentsCodecPort.encode(WebSearchParams(prompt))
-                                val searchRequest =
-                                    ToolCallRequest(
-                                        toolName = ToolDefinition.WEB_SEARCH.name,
-                                        argumentsJson = argumentsJson,
-                                        provider = config?.apiProvider?.name ?: "local",
-                                        modelType = modelType,
-                                        chatId = chatId,
-                                        userMessageId = userMessageId,
-                                        assistantMessageId = assistantMessageId,
-                                    )
-                                val searchResult = toolExecutor.execute(searchRequest)
-                                webSearchOutcomePair(assistantMessageId, searchResult.resultJson)
-                            }.orDegradedPreRetrieval()
-                        } else {
-                            emptyList<WebSearchSource>() to null
-                        }
-                    }
-
-                val xDeferred =
-                    async {
-                        if (!xSearchConfigured) return@async emptyList<WebSearchSource>() to null
-
-                        val tokens = prompt.split(SharedTextPatterns.WHITESPACE_REGEX)
-                        val matchedUrl = tokens.firstOrNull { X_STATUS_URL_REGEX.containsMatchIn(it) }?.trimEnd('.', ',', ';', '?', '!')
-
-                        val heuristicNonSearch = SearchIntentPolicy.isHeuristicNonSearchPrompt(prompt)
-                        val researchBypass = SearchIntentPolicy.hasConcurrentResearchIntent(prompt)
-                        val classifierSaysSearch =
-                            embedding != null &&
-                                searchIntentClassifier.requiresSearch(embedding, SearchIntentPolicy.PRE_RETRIEVAL_THRESHOLD)
-                        val requiresXSearch = xSearchConfigured && classifierSaysSearch && !(heuristicNonSearch && !researchBypass)
-
-                        if (matchedUrl != null) {
-                            suspendRunCatching {
-                                val argumentsJson =
-                                    toolArgumentsCodecPort.encode(XGetThreadParams(matchedUrl))
-                                val threadRequest =
-                                    ToolCallRequest(
-                                        toolName = ToolDefinition.X_GET_THREAD.name,
-                                        argumentsJson = argumentsJson,
-                                        provider = config?.apiProvider?.name ?: "local",
-                                        modelType = modelType,
-                                        chatId = chatId,
-                                        userMessageId = userMessageId,
-                                        assistantMessageId = assistantMessageId,
-                                    )
-                                val threadResult = toolExecutor.execute(threadRequest)
-                                webSearchOutcomePair(assistantMessageId, threadResult.resultJson)
-                            }.orDegradedPreRetrieval()
-                        } else if (intentDecision.activateSearchX || requiresXSearch) {
-                            suspendRunCatching {
-                                val deriveUseCase =
-                                    com.browntowndev.enclave.application.usecase.inference
-                                        .DeriveXSearchParamsFromPromptUseCase()
-                                val deriveResult = deriveUseCase(prompt)
-                                val params = deriveResult.params
-                                if (params != null) {
-                                    val argumentsJson = toolArgumentsCodecPort.encode(params)
-                                    val searchRequest =
-                                        ToolCallRequest(
-                                            toolName = ToolDefinition.X_SEARCH.name,
-                                            argumentsJson = argumentsJson,
-                                            provider = config?.apiProvider?.name ?: "local",
-                                            modelType = modelType,
-                                            chatId = chatId,
-                                            userMessageId = userMessageId,
-                                            assistantMessageId = assistantMessageId,
-                                        )
-                                    val searchResult = toolExecutor.execute(searchRequest)
-                                    webSearchOutcomePair(assistantMessageId, searchResult.resultJson)
-                                } else {
-                                    emptyList<WebSearchSource>() to null
-                                }
-                            }.orDegradedPreRetrieval()
-                        } else {
-                            emptyList<WebSearchSource>() to null
-                        }
-                    }
-
-                val webRes = webDeferred.await()
-                val xRes = xDeferred.await()
-                preRetrievalSources = webRes.first + xRes.first
-                webRes.second to xRes.second
+                resolvedTurnContextContributors.map { contributor -> async { contributor.contribute(turnContext) } }.awaitAll()
             }
+        val coreMemories = contributions.flatMap { it.coreMemories }
+        val retrievedMemories = contributions.flatMap { it.retrievedMemories }
+        val retrievedSearchResults = contributions.firstNotNullOfOrNull { it.retrievedSearchResultJson }
+        val retrievedXSearchResults = contributions.firstNotNullOfOrNull { it.retrievedXSearchResultJson }
+        val preRetrievalSources = contributions.flatMap { it.preRetrievalSources }
 
         val strategy =
             when {
@@ -631,26 +543,6 @@ class ChatInferenceRequestPreparer(
         return target?.let { ResolvedImageTarget(userMessageId = it.id, imageUris = it.content.imageUris) }
     }
 
-    private fun webSearchOutcomePair(
-        messageId: MessageId,
-        resultJson: String,
-    ): Pair<List<WebSearchSource>, String?> =
-        when (val outcome = WebSearchResultParser.parse(messageId, resultJson)) {
-            is ParseOutcome.Parsed -> outcome.value to resultJson
-            ParseOutcome.NotThisFormat ->
-                emptyList<WebSearchSource>() to resultJson
-            is ParseOutcome.Malformed ->
-                // Degraded: malformed pre-retrieval payload yields no sources this turn.
-                emptyList<WebSearchSource>() to null
-        }
-
-    private fun Result<Pair<List<WebSearchSource>, String?>>.orDegradedPreRetrieval(): Pair<List<WebSearchSource>, String?> =
-        getOrElse { error ->
-            if (error is Error) throw error
-            // Degraded: pre-retrieval source unavailable this turn.
-            emptyList<WebSearchSource>() to null
-        }
-
     companion object {
         private val PRELOADED_TOOL_NAMES =
             setOf(
@@ -662,21 +554,8 @@ class ChatInferenceRequestPreparer(
                 ToolDefinition.ATTACHED_IMAGE_INSPECT.name,
             )
 
-        private val X_STATUS_URL_REGEX =
-            Regex(
-                """https?://(?:www\.)?(?:x|twitter)\.com/[a-zA-Z0-9_]+/status/(\d+)""",
-                RegexOption.IGNORE_CASE,
-            )
-
-        fun parseTweetIdFromUrl(tweetUrlOrId: String): String {
-            val match = X_STATUS_URL_REGEX.find(tweetUrlOrId)
-            if (match != null) {
-                return match.groupValues[1]
-            }
-            // Fallback if it is already just the numeric ID or something else
-            val numericOnly = tweetUrlOrId.filter { it.isDigit() }
-            return numericOnly.takeIf { it.isNotEmpty() } ?: tweetUrlOrId
-        }
+        fun parseTweetIdFromUrl(tweetUrlOrId: String): String =
+            XSearchPreRetrievalContributor.parseTweetIdFromUrl(tweetUrlOrId)
     }
 }
 
