@@ -76,10 +76,7 @@ internal class RustLoopAgentLoopHost(
                 inner.completeSingleTurn(
                     sessionMessages = sessionMessages,
                     systemPrompt = systemPrompt,
-                    contextSidecars =
-                        buildContextSidecars(
-                            contextReferenceIds = contextReferenceIds,
-                        ),
+                    contextSidecars = buildContextSidecars(contextReferenceIds),
                     availableTools =
                         wireToolsForRequest(
                             activeToolNames = activeToolNames,
