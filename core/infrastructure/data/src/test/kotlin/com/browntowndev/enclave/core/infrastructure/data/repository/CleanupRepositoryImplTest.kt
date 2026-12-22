@@ -371,7 +371,9 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `clearAllData clears pending embedding regeneration`() =
         runTest {
-            embeddingCoordinator.markFailed(PendingWork(messageIds = listOf("msg-1")))
+            embeddingCoordinator.markFailed(
+                PendingWork(messageIds = listOf("msg-1"), memoryIds = emptyList(), documentIds = emptyList()),
+            )
             assertTrue(embeddingCoordinator.hasPendingWork())
 
             cleanupRepository.clearAllData()
@@ -404,6 +406,16 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
     fun `deleteAllArtifacts passes now as purge cutoff after deleting documents and leaves other state`() =
         runTest {
             seedChat()
+            database.messageDao().upsert(
+                MessageEntity(
+                    id = MessageId("msg-1"),
+                    chatId = ChatId("chat-1"),
+                    role = Role.USER,
+                    messageState = MessageState.COMPLETE,
+                    content = "hi",
+                    createdAt = 1000L,
+                ),
+            )
             database.documentDao().insertDocument(
                 DocumentEntity(
                     id = "doc-1",
