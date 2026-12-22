@@ -442,7 +442,7 @@ class RoomIsolationKonsistTest {
         private const val ROOM_ENTITY_FQ = "androidx.room.Entity"
         private const val ROOM_DAO_FQ = "androidx.room.Dao"
 
-        private data class TypeAliasInfo(
+        internal data class TypeAliasInfo(
             val fqName: String,
             val targetText: String,
             val packageName: String,
