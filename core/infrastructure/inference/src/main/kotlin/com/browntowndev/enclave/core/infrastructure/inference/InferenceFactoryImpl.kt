@@ -184,7 +184,7 @@ class InferenceFactoryImpl
                 defaultModelRepository = defaultModelRepository,
                 apiAssignmentResolver = apiAssignmentResolver,
                 cache = activeCache,
-                resolveOrCreateApiService = apiServiceRegistry::resolveOrCreate,
+                apiServiceRegistry = apiServiceRegistry,
                 createLocalService = ::createLocalService,
             )
 

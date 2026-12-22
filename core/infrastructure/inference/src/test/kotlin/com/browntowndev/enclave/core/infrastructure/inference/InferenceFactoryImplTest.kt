@@ -1051,19 +1051,7 @@ class InferenceFactoryImplTest {
     @Tag("characterization")
     fun `characterization - withInferenceService reuses API service on equal config`() =
         runTest {
-            val assignment = DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = ApiModelConfigurationId("7"))
-            val config =
-                apiModelConfiguration(
-                    id = ApiModelConfigurationId("7"),
-                    modelId = "gpt-4o",
-                    displayName = "Thinking preset",
-                )
-            val credentials = apiCredentials()
-
-            defaultModelRepository.seed(assignment)
-            apiModelRepository.seedConfigurations(listOf(config))
-            apiModelRepository.seedCredentials(listOf(credentials))
-            apiKeyProvider.saveApiKey("alias", "secret")
+            seedApiAssignment()
 
             val first = factory.withInferenceService(ModelType.THINKING) { it }
             val second = factory.withInferenceService(ModelType.THINKING) { it }
@@ -1076,19 +1064,14 @@ class InferenceFactoryImplTest {
     @Tag("characterization")
     fun `characterization - withInferenceService reuses API service when only display name changes`() =
         runTest {
-            val assignment = DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = ApiModelConfigurationId("7"))
             var config =
                 apiModelConfiguration(
                     id = ApiModelConfigurationId("7"),
                     modelId = "gpt-4o",
                     displayName = "Thinking preset",
                 )
-            val credentials = apiCredentials()
 
-            defaultModelRepository.seed(assignment)
-            apiModelRepository.seedConfigurations(listOf(config))
-            apiModelRepository.seedCredentials(listOf(credentials))
-            apiKeyProvider.saveApiKey("alias", "secret")
+            seedApiAssignment(config = config)
 
             val first = factory.withInferenceService(ModelType.THINKING) { it }
 
@@ -1103,19 +1086,14 @@ class InferenceFactoryImplTest {
     @Tag("characterization")
     fun `characterization - withInferenceService recreates API service when custom headers change`() =
         runTest {
-            val assignment = DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = ApiModelConfigurationId("7"))
             var config =
                 apiModelConfiguration(
                     id = ApiModelConfigurationId("7"),
                     modelId = "gpt-4o",
                     displayName = "Thinking preset",
                 )
-            val credentials = apiCredentials()
 
-            defaultModelRepository.seed(assignment)
-            apiModelRepository.seedConfigurations(listOf(config))
-            apiModelRepository.seedCredentials(listOf(credentials))
-            apiKeyProvider.saveApiKey("alias", "secret")
+            seedApiAssignment(config = config)
 
             val first = factory.withInferenceService(ModelType.THINKING) { it }
 
@@ -1131,7 +1109,6 @@ class InferenceFactoryImplTest {
     @Tag("characterization")
     fun `characterization - withInferenceService recreates API service when base URL changes`() =
         runTest {
-            val assignment = DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = ApiModelConfigurationId("7"))
             val config =
                 apiModelConfiguration(
                     id = ApiModelConfigurationId("7"),
@@ -1140,10 +1117,7 @@ class InferenceFactoryImplTest {
                 )
             var credentials = apiCredentials()
 
-            defaultModelRepository.seed(assignment)
-            apiModelRepository.seedConfigurations(listOf(config))
-            apiModelRepository.seedCredentials(listOf(credentials))
-            apiKeyProvider.saveApiKey("alias", "secret")
+            seedApiAssignment(credentials = credentials)
 
             val first = factory.withInferenceService(ModelType.THINKING) { it }
 
@@ -1159,19 +1133,14 @@ class InferenceFactoryImplTest {
     @Tag("characterization")
     fun `characterization - withInferenceService recreates API service when reasoning effort changes`() =
         runTest {
-            val assignment = DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = ApiModelConfigurationId("7"))
             var config =
                 apiModelConfiguration(
                     id = ApiModelConfigurationId("7"),
                     modelId = "gpt-4o",
                     displayName = "Thinking preset",
                 )
-            val credentials = apiCredentials()
 
-            defaultModelRepository.seed(assignment)
-            apiModelRepository.seedConfigurations(listOf(config))
-            apiModelRepository.seedCredentials(listOf(credentials))
-            apiKeyProvider.saveApiKey("alias", "secret")
+            seedApiAssignment(config = config)
 
             val first = factory.withInferenceService(ModelType.THINKING) { it }
 
@@ -1192,14 +1161,8 @@ class InferenceFactoryImplTest {
                     modelId = "gpt-4o",
                     displayName = "Thinking preset",
                 )
-            val credentials = apiCredentials()
 
-            defaultModelRepository.seed(
-                DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = ApiModelConfigurationId("7")),
-            )
-            apiModelRepository.seedConfigurations(listOf(config))
-            apiModelRepository.seedCredentials(listOf(credentials))
-            apiKeyProvider.saveApiKey("alias", "secret")
+            seedApiAssignment(config = config)
 
             val first = factory.withInferenceService(ModelType.THINKING) { it }
 
@@ -1251,19 +1214,14 @@ class InferenceFactoryImplTest {
             assertSame(fast, thinking)
             val unloadsBeforeSwitch = llamaEngine.unloadCount
 
-            val config =
-                apiModelConfiguration(
-                    id = ApiModelConfigurationId("7"),
-                    modelId = "gpt-4o",
-                    displayName = "API preset",
-                )
-            val credentials = apiCredentials()
-            defaultModelRepository.seed(
-                DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = ApiModelConfigurationId("7")),
+            seedApiAssignment(
+                config =
+                    apiModelConfiguration(
+                        id = ApiModelConfigurationId("7"),
+                        modelId = "gpt-4o",
+                        displayName = "API preset",
+                    ),
             )
-            apiModelRepository.seedConfigurations(listOf(config))
-            apiModelRepository.seedCredentials(listOf(credentials))
-            apiKeyProvider.saveApiKey("alias", "secret")
 
             val apiService = factory.withInferenceService(ModelType.THINKING) { it }
 
@@ -1341,6 +1299,24 @@ class InferenceFactoryImplTest {
             assertNotSame(first, third)
         }
 
+    private suspend fun seedApiAssignment(
+        modelType: ModelType = ModelType.THINKING,
+        config: ApiModelConfiguration =
+            apiModelConfiguration(
+                id = ApiModelConfigurationId("7"),
+                modelId = "gpt-4o",
+                displayName = "Thinking preset",
+            ),
+        credentials: ApiCredentials = apiCredentials(),
+    ) {
+        defaultModelRepository.seed(
+            DefaultModelAssignment(modelType = modelType, apiConfigId = config.id),
+        )
+        apiModelRepository.seedConfigurations(listOf(config))
+        apiModelRepository.seedCredentials(listOf(credentials))
+        apiKeyProvider.saveApiKey("alias", "secret")
+    }
+
     private fun apiCredentials(
         provider: ApiProvider = ApiProvider.OPENAI,
         baseUrl: String? = provider.defaultBaseUrl() ?: "https://api.openai.com/v1",
@@ -1376,30 +1352,26 @@ class InferenceFactoryImplTest {
         apiCredentialsId: ApiCredentialsId,
         modelId: String,
     ): com.browntowndev.enclave.application.port.inference.LlmInferencePort {
-        defaultModelRepository.seed(
-            DefaultModelAssignment(
-                modelType = modelType,
-                apiConfigId = apiConfigId,
-            ),
+        seedApiAssignment(
+            modelType = modelType,
+            config =
+                apiModelConfiguration(
+                    id = apiConfigId,
+                    apiCredentialsId = apiCredentialsId,
+                    modelId = modelId,
+                    displayName = "${provider.name} preset",
+                ),
+            credentials =
+                apiCredentials(
+                    id = apiCredentialsId,
+                    provider = provider,
+                    baseUrl =
+                        when (provider) {
+                            ApiProvider.OPENAI -> "https://api.openai.com/v1"
+                            else -> provider.defaultBaseUrl()
+                        },
+                ),
         )
-        apiModelRepository.seedConfigurations(listOf(
-            apiModelConfiguration(
-                id = apiConfigId,
-                apiCredentialsId = apiCredentialsId,
-                modelId = modelId,
-                displayName = "${provider.name} preset",
-            )))
-        apiModelRepository.seedCredentials(listOf(
-            apiCredentials(
-                id = apiCredentialsId,
-                provider = provider,
-                baseUrl =
-                    when (provider) {
-                        ApiProvider.OPENAI -> "https://api.openai.com/v1"
-                        else -> provider.defaultBaseUrl()
-                    },
-            )))
-        apiKeyProvider.saveApiKey("alias", "secret")
         return factory.withInferenceService(modelType) { it }
     }
 

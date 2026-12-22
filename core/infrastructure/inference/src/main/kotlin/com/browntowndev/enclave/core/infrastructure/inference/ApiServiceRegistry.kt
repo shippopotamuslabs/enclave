@@ -37,15 +37,7 @@ internal class ApiServiceRegistry(
                 resolvedBaseUrl = resolvedBaseUrl,
             )
 
-        return cache.withLock {
-            if (cache.identityFor(modelType) == requestedIdentity) {
-                return@withLock requireNotNull(cache.serviceFor(modelType)) {
-                    "Active service for $modelType was checked present above"
-                }
-            }
-
-            cache.removeServiceFor(modelType)
-
+        return cache.getOrCreate(modelType, requestedIdentity) {
             val newService =
                 apiServiceBuilder.buildUncachedApiService(
                     apiConfig = apiConfig,
@@ -55,10 +47,11 @@ internal class ApiServiceRegistry(
                     resolvedBaseUrl = resolvedBaseUrl,
                     modelType = modelType,
                 )
-
-            val finalService = rustLoopWrapperFactory.wrapWithRustLoop(newService, apiCreds.provider.name, modelType)
-            cache.store(modelType, requestedIdentity, finalService)
-            return@withLock finalService
+            rustLoopWrapperFactory.wrapWithRustLoop(
+                service = newService,
+                provider = apiCreds.provider.name,
+                modelType = modelType,
+            )
         }
     }
 }

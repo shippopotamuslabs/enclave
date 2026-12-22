@@ -20,6 +20,29 @@ internal class ActiveServiceCache {
 
     suspend fun <T> withLock(block: suspend () -> T): T = mutex.withLock { block() }
 
+    /**
+     * Compound get-or-create under the cache lock, in the order every resolver
+     * uses: identity hit returns the cached service, otherwise the previous
+     * service for the slot is removed (closed when unshared), [create] builds
+     * and wraps the replacement, and the result is stored — all inside the
+     * lock, exactly as the former per-resolver blocks did.
+     */
+    suspend fun getOrCreate(
+        modelType: ModelType,
+        identity: ServiceIdentity,
+        create: suspend () -> LlmInferencePort,
+    ): LlmInferencePort = withLock {
+        if (identityFor(modelType) == identity) {
+            return@withLock requireNotNull(serviceFor(modelType)) {
+                "Active service for $modelType was checked present above"
+            }
+        }
+        removeServiceFor(modelType)
+        val service = create()
+        store(modelType, identity, service)
+        service
+    }
+
     fun identityFor(modelType: ModelType): ServiceIdentity? = activeIdentities[modelType]
 
     fun serviceFor(modelType: ModelType): LlmInferencePort? = activeServices[modelType]

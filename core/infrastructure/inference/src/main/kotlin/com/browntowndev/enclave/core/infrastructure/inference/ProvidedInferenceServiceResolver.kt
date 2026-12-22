@@ -44,13 +44,7 @@ internal class ProvidedInferenceServiceResolver(
                 )
         val requestedIdentity =
             ServiceIdentity.Provided(modelType = modelType, modelId = catalogModelId)
-        return cache.withLock {
-            if (cache.identityFor(modelType) == requestedIdentity) {
-                return@withLock requireNotNull(cache.serviceFor(modelType)) {
-                    "Active service for $modelType was checked present above"
-                }
-            }
-            cache.removeServiceFor(modelType)
+        return cache.getOrCreate(modelType, requestedIdentity) {
             val raw =
                 ProvidedInferenceServiceImpl(
                     catalogModelId = catalogModelId,
@@ -60,9 +54,7 @@ internal class ProvidedInferenceServiceResolver(
                     loggingPort = loggingPort,
                     okHttpClient = httpClient,
                 )
-            val finalService = rustLoopWrapperFactory.wrapWithRustLoop(raw, "PROVIDED", modelType)
-            cache.store(modelType, requestedIdentity, finalService)
-            return@withLock finalService
+            rustLoopWrapperFactory.wrapWithRustLoop(raw, "PROVIDED", modelType)
         }
     }
 }
