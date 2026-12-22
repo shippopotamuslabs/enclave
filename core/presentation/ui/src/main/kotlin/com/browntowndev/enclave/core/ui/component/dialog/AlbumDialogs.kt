@@ -1,15 +1,17 @@
 package com.browntowndev.enclave.core.ui.component.dialog
 
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 
 /**
  * Album dialogs on the shared [EnclaveAlertDialog] spec chrome (ENC-443
@@ -18,7 +20,7 @@ import androidx.compose.ui.Modifier
  * role; Neo panel is 4.dp, identical to the former bridge `extraLarge`
  * value under Neo), container color from `surfaceRaised`, and title/text
  * content colors from `textPrimary`/`textMuted`. The text field and
- * buttons stay bridge-fed Material primitives.
+ * buttons are the Enclave primitives (ENC-794 slice B1-a).
  */
 @Composable
 fun AddAlbumDialog(
@@ -26,34 +28,13 @@ fun AddAlbumDialog(
     onConfirm: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var albumName by rememberSaveable { mutableStateOf("") }
-    val trimmedName = albumName.trim()
-    EnclaveAlertDialog(
+    AlbumNameDialog(
+        title = "New Album",
+        initialName = "",
+        onDismiss = onDismiss,
+        onConfirm = onConfirm,
         modifier = modifier,
-        onDismissRequest = onDismiss,
-        title = { Text(text = "New Album") },
-        text = {
-            OutlinedTextField(
-                value = albumName,
-                onValueChange = { albumName = it },
-                label = { Text(text = "Album name") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(trimmedName) },
-                enabled = trimmedName.isNotEmpty(),
-            ) {
-                Text(text = "Confirm")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = "Cancel")
-            }
-        },
+        isConfirmEnabled = { it.isNotEmpty() },
     )
 }
 
@@ -64,14 +45,33 @@ fun RenameAlbumDialog(
     onConfirm: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var albumName by rememberSaveable { mutableStateOf(currentName) }
+    AlbumNameDialog(
+        title = "Rename Album",
+        initialName = currentName,
+        onDismiss = onDismiss,
+        onConfirm = onConfirm,
+        modifier = modifier,
+        isConfirmEnabled = { it.isNotEmpty() && it != currentName },
+    )
+}
+
+@Composable
+private fun AlbumNameDialog(
+    title: String,
+    initialName: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    isConfirmEnabled: (String) -> Boolean,
+) {
+    var albumName by rememberSaveable { mutableStateOf(initialName) }
     val trimmedName = albumName.trim()
     EnclaveAlertDialog(
         modifier = modifier,
         onDismissRequest = onDismiss,
-        title = { Text(text = "Rename Album") },
+        title = { Text(text = title) },
         text = {
-            OutlinedTextField(
+            EnclaveOutlinedTextField(
                 value = albumName,
                 onValueChange = { albumName = it },
                 label = { Text(text = "Album name") },
@@ -80,17 +80,19 @@ fun RenameAlbumDialog(
             )
         },
         confirmButton = {
-            TextButton(
+            EnclaveTextButton(
+                text = "Confirm",
                 onClick = { onConfirm(trimmedName) },
-                enabled = trimmedName.isNotEmpty() && trimmedName != currentName,
-            ) {
-                Text(text = "Confirm")
-            }
+                enabled = isConfirmEnabled(trimmedName),
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = "Cancel")
-            }
+            EnclaveTextButton(
+                text = "Cancel",
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
         },
     )
 }
