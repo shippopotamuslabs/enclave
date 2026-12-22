@@ -16,6 +16,7 @@ import com.browntowndev.enclave.feature.settings.ConnectorsRoute
 import com.browntowndev.enclave.feature.settings.LiveVoiceConfigureRoute
 import com.browntowndev.enclave.feature.settings.LiveVoiceConfigureViewModel
 import com.browntowndev.enclave.feature.settings.LocalModelConfigureRoute
+import com.browntowndev.enclave.feature.settings.LocalModelConfigureViewModel
 import com.browntowndev.enclave.feature.settings.MediaConfigureRoute
 import com.browntowndev.enclave.feature.settings.MediaConfigureViewModel
 import com.browntowndev.enclave.feature.settings.ModelConfigurationRoute
@@ -206,7 +207,6 @@ internal fun NavGraphBuilder.settingsByokCustomHeadersRoute(
 
 internal fun NavGraphBuilder.settingsLocalModelConfigureRoute(
     onPopBackStack: () -> Unit,
-    graphBackStackEntry: (NavBackStackEntry) -> NavBackStackEntry,
 ) {
     composable(
         route = SettingsDestination.LOCAL_MODEL_CONFIGURE,
@@ -214,7 +214,7 @@ internal fun NavGraphBuilder.settingsLocalModelConfigureRoute(
         exitTransition = { settingsExitTransition() },
         popEnterTransition = { settingsPopEnterTransition() },
         popExitTransition = { settingsPopExitTransition() },
-    ) { backStackEntry ->
+    ) { _ ->
         // Glass host for the local-model-configure detail route
         // (ENC-436, ENC-431/432/433/434/435 precedent): one shared
         // HazeState for the glazed back header; the Neo family ignores
@@ -222,7 +222,11 @@ internal fun NavGraphBuilder.settingsLocalModelConfigureRoute(
         EnclaveGlassHost {
             LocalModelConfigureRoute(
                 onNavigateBack = { onPopBackStack() },
-                viewModel = hiltViewModel(settingsGraphEntry(backStackEntry, graphBackStackEntry)),
+                // ENC-525: destination binds its own destination-scoped
+                // LocalModelConfigureViewModel instance (plain
+                // hiltViewModel on this entry) over the shared
+                // @Singleton LocalModelConfigureStateHolder.
+                viewModel = hiltViewModel<LocalModelConfigureViewModel>(),
             )
         }
     }

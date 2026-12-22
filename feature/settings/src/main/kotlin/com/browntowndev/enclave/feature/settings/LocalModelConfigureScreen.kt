@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.PersistentTooltip
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
@@ -43,7 +44,7 @@ internal const val MODEL_FORMAT_LITERT = "LiteRT"
 @Composable
 internal fun LocalModelConfigureRoute(
     onNavigateBack: () -> Unit,
-    viewModel: SettingsViewModel,
+    viewModel: LocalModelConfigureViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
