@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data
 
-import com.browntowndev.enclave.application.port.inference.ProvidedInferenceEndpointPort
+import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
-import com.browntowndev.enclave.core.infrastructure.data.provided.FirebaseProvidedInferenceEndpointPort
+import com.browntowndev.enclave.core.infrastructure.data.provided.FirebaseProvidedEndpointsPort
 import com.browntowndev.enclave.core.infrastructure.data.provided.FirebaseProvidedInferenceTokenPort
 import dagger.Binds
 import dagger.Module
@@ -25,7 +25,7 @@ abstract class ProvidedInferenceModule {
 
     @Binds
     @Singleton
-    abstract fun bindProvidedInferenceEndpointPort(
-        impl: FirebaseProvidedInferenceEndpointPort,
-    ): ProvidedInferenceEndpointPort
+    abstract fun bindProvidedEndpointsPort(
+        impl: FirebaseProvidedEndpointsPort,
+    ): ProvidedEndpointsPort
 }

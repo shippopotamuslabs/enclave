@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.provided
 
 import android.content.Context
-import com.browntowndev.enclave.application.port.inference.ProvidedInferenceEndpointPort
+import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.core.infrastructure.data.FirebaseAvailability
 import com.browntowndev.enclave.core.infrastructure.data.cloudFunctionsUrl
@@ -9,13 +9,6 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.Fireba
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
-
-/**
- * Derives the Gen 2 `inferenceProxy` function URL for [projectId]
- * (ENC-1148), mirroring `cacGatewayUrl`: the project id comes from the
- * Firebase app config shipped with the APK; it is not a credential.
- */
-fun inferenceProxyUrl(projectId: String): String = cloudFunctionsUrl(projectId, "inferenceProxy")
 
 /**
  * Production [ProvidedInferenceTokenPort]: delegates to the existing
@@ -32,17 +25,21 @@ class FirebaseProvidedInferenceTokenPort
     }
 
 /**
- * Production [ProvidedInferenceEndpointPort]: derives the proxy URL from
+ * Production [ProvidedEndpointsPort] (ENC-1148, ENC-1155): derives any
+ * Provided Gen 2 function URL (`inferenceProxy`, `providedUsage`) from
  * the default Firebase app's project id via
- * [FirebaseAvailability.configBackedProjectId]. Returns null on dark
- * builds; callers treat null as not configured.
+ * [FirebaseAvailability.configBackedProjectId]. The project id ships in
+ * the APK config and is not a credential. Returns null on dark builds;
+ * callers treat null as not configured.
  */
 @Singleton
-class FirebaseProvidedInferenceEndpointPort
+class FirebaseProvidedEndpointsPort
     @Inject
     constructor(
         @ApplicationContext private val context: Context,
-    ) : ProvidedInferenceEndpointPort {
-        override fun endpointUrl(): String? =
-            FirebaseAvailability.configBackedProjectId(context)?.let(::inferenceProxyUrl)
+    ) : ProvidedEndpointsPort {
+        override fun url(functionName: String): String? =
+            FirebaseAvailability.configBackedProjectId(context)?.let { projectId ->
+                cloudFunctionsUrl(projectId, functionName)
+            }
     }

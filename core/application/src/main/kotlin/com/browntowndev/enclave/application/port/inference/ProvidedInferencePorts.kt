@@ -1,5 +1,13 @@
 package com.browntowndev.enclave.application.port.inference
 
+import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult
+
+/** Gen 2 function name for Provided inference (the proxy) (ENC-1148). */
+const val PROVIDED_INFERENCE_PROXY_FUNCTION = "inferenceProxy"
+
+/** Gen 2 function name for the Provided monthly-usage read (ENC-1155). */
+const val PROVIDED_USAGE_FUNCTION = "providedUsage"
+
 /**
  * Supplies the signed-in user's Firebase ID token for Provided (proxy)
  * inference requests (ENC-1148). Returns null when nobody is signed in;
@@ -10,10 +18,23 @@ fun interface ProvidedInferenceTokenPort {
 }
 
 /**
- * Supplies the inference-proxy endpoint URL, or null when it cannot be
- * derived (dark builds). Mirrors the CAC gateway URL pattern: derived
- * from the shipped Firebase project id, which is not a credential.
+ * Supplies Provided endpoint URLs by Gen 2 function name (ENC-1148,
+ * ENC-1155): one port for both the inference proxy and the usage read,
+ * derived from the shipped Firebase project id (not a credential) the
+ * same way as the CAC gateway URL. Returns null when the URL cannot be
+ * derived (dark builds); callers treat null as not configured.
  */
-fun interface ProvidedInferenceEndpointPort {
-    fun endpointUrl(): String?
+fun interface ProvidedEndpointsPort {
+    fun url(functionName: String): String?
+}
+
+/**
+ * Reads the signed-in user's current-month Provided-pool usage
+ * (ENC-1155) from the user-authed `providedUsage` function. Returns a
+ * sealed [ProvidedMonthlyUsageResult] rather than throwing: signed-out
+ * is an ordinary state for this read, and every failure variant stays
+ * distinct from a successful zero-usage read.
+ */
+fun interface ProvidedMonthlyUsagePort {
+    suspend fun monthlyUsage(): ProvidedMonthlyUsageResult
 }

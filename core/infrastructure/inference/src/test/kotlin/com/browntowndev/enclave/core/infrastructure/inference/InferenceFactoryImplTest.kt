@@ -19,7 +19,7 @@ import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeProvidedInferenceEndpointPort
+import com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort
 import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
@@ -114,7 +114,7 @@ class InferenceFactoryImplTest {
                 compactionSummarizer = CompactionSummarizerPort.Dummy,
                 deviceMemoryProbe = DeviceMemoryProbePort.Permissive,
                 providedTokenPort = FakeProvidedInferenceTokenPort(),
-                providedEndpointPort = FakeProvidedInferenceEndpointPort(),
+                providedEndpointPort = FakeProvidedEndpointsPort(),
                 providedHttpClient = okhttp3.OkHttpClient(),
             )
     }

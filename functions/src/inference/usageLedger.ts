@@ -195,7 +195,16 @@ export function ledgerEntryPath(uid: string, periodKey: string, reservationId: s
     return `${summaryPath(uid, periodKey)}/ledger/${reservationId}`;
 }
 
-export function computeRemainingMicroUsd(summary: UsageSummary): number {
+export function computeRemainingMicroUsd(
+    summary: Pick<
+        UsageSummary,
+        | 'allowanceMicroUsd'
+        | 'settledTokensMicroUsd'
+        | 'settledComputeMicroUsd'
+        | 'reservedTokensMicroUsd'
+        | 'reservedComputeMicroUsd'
+    >,
+): number {
     return (
         summary.allowanceMicroUsd -
         summary.settledTokensMicroUsd -

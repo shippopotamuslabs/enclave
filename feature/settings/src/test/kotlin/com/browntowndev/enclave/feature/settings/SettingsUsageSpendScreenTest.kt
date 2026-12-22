@@ -53,6 +53,60 @@ class SettingsUsageSpendScreenTest {
     }
 
     @Test
+    fun `ENC_1155 sheet shows provided pool split alongside local estimate`() {
+        composeExtension.setContent {
+            EnclaveTheme {
+                UsageSpendBottomSheet(
+                    state =
+                        UsageSpendSheetUiState(
+                            isVisible = true,
+                            selectedPeriod = UsagePeriodUi.CURRENT_MONTH,
+                            totalCostLabel = "$0.006700",
+                            providedUsage =
+                                ProvidedUsageSectionUi.Success(
+                                    planLabel = "freeAccess",
+                                    allowanceLabel = "$50",
+                                    usedLabel = "$15.75",
+                                    remainingLabel = "$33.5",
+                                    tokensLabel = "$12.5",
+                                    computeLabel = "$3.25",
+                                    reservedLabel = "$0.75",
+                                ),
+                        ),
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeExtension.onNodeWithTag("usage_spend_provided").assertExists()
+        composeExtension.onNodeWithTag("telemetry_metric_provided_tokens").assertExists()
+        composeExtension.onNodeWithTag("telemetry_metric_provided_compute").assertExists()
+        composeExtension.onNodeWithText("Provided pool (monthly)").assertExists()
+        composeExtension.onNodeWithText("$33.5").assertExists()
+        composeExtension.onNodeWithText("Total spend (local estimate)").assertExists()
+    }
+
+    @Test
+    fun `ENC_1155 sheet without provided usage shows no pool section`() {
+        composeExtension.setContent {
+            EnclaveTheme {
+                UsageSpendBottomSheet(
+                    state =
+                        UsageSpendSheetUiState(
+                            isVisible = true,
+                            selectedPeriod = UsagePeriodUi.LIFETIME,
+                            totalCostLabel = "$0.006700",
+                        ),
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeExtension.onNodeWithTag("usage_spend_provided").assertDoesNotExist()
+        composeExtension.onNodeWithTag("usage_spend_total").assertExists()
+    }
+
+    @Test
     fun `TEL_012 settings sheet surfaces missing cost turn count`() {
         composeExtension.setContent {
             EnclaveTheme {

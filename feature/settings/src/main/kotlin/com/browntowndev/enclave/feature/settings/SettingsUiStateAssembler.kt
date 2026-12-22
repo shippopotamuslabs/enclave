@@ -110,6 +110,7 @@ class SettingsUiStateAssembler
             syncIndexingStatus: SyncIndexingStatus = SyncIndexingStatus.Idle,
             localModelPresence: Map<com.browntowndev.enclave.domain.model.config.LocalModelId, LocalModelPresenceRow> =
                 emptyMap(),
+            providedMonthlyUsageResult: com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult? = null,
         ): SettingsUiState {
             val resolvedPackRows = modelPackRows
             val sd15CpuFallbackActive = resolvedPackRows.any { it.sd15CpuFallbackActive }
@@ -390,6 +391,7 @@ val assignmentRows =
                     usageSpendUiMapper.mapUsageSpend(
                         summary = usageSpendSummary,
                         isVisible = sheetVisibility.usageSpend,
+                        providedResult = providedMonthlyUsageResult,
                     ),
                 localModelsSheet =
                     LocalModelsSheetUiState(

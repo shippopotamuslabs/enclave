@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.port.inference.LlmInferencePort
-import com.browntowndev.enclave.application.port.inference.ProvidedInferenceEndpointPort
+import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
@@ -20,7 +20,7 @@ import okhttp3.OkHttpClient
 internal class ProvidedInferenceServiceResolver(
     private val cache: ActiveServiceCache,
     private val tokenPort: ProvidedInferenceTokenPort,
-    private val endpointPort: ProvidedInferenceEndpointPort,
+    private val endpointPort: ProvidedEndpointsPort,
     private val httpClient: OkHttpClient,
     private val loggingPort: LoggingPort,
     private val rustLoopWrapperFactory: RustLoopWrapperFactory,

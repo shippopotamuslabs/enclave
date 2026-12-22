@@ -18,6 +18,7 @@ import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
+import com.browntowndev.enclave.core.testing.FakeProvidedMonthlyUsagePort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelFileScanner
 import com.browntowndev.enclave.core.testing.FakeModelPackVerifierPort
@@ -47,6 +48,8 @@ import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.config.UtilityModelMetadata
 import com.browntowndev.enclave.domain.model.download.ScheduledDownload
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult
+import com.browntowndev.enclave.application.usecase.inference.GetProvidedMonthlyUsageUseCase
 import com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.settings.AppTheme
@@ -140,6 +143,8 @@ import com.browntowndev.enclave.application.usecase.settings.UpdateShowSearchPro
 import com.browntowndev.enclave.application.usecase.settings.UpdateThemeUseCase
 import com.browntowndev.enclave.application.usecase.settings.UpdateXSearchEnabledUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -222,6 +227,31 @@ class FakeObserveActiveUtilityModelsUseCase : ObserveActiveUtilityModelsUseCase(
     var flow: Flow<List<UtilityModelMetadata>> = MutableStateFlow(emptyList())
 
     override fun invoke(): Flow<List<UtilityModelMetadata>> = flow
+}
+
+/** Result-backed [GetProvidedMonthlyUsageUseCase] fake (ENC-1155). */
+class FakeGetProvidedMonthlyUsageUseCase(
+    var result: ProvidedMonthlyUsageResult = ProvidedMonthlyUsageResult.SignedOut,
+) : GetProvidedMonthlyUsageUseCase(FakeProvidedMonthlyUsagePort()) {
+    var invocationCount = 0
+
+    var cancellationCount = 0
+
+    /** When true, invoke suspends until cancelled (records the cancellation). */
+    var hangUntilCancelled = false
+
+    override suspend fun invoke(): ProvidedMonthlyUsageResult {
+        invocationCount++
+        if (hangUntilCancelled) {
+            try {
+                awaitCancellation()
+            } catch (e: CancellationException) {
+                cancellationCount++
+                throw e
+            }
+        }
+        return result
+    }
 }
 
 /** Flow-backed [ObserveUsageSpendSummaryUseCase] fake (ENC-28). */

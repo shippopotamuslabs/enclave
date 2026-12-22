@@ -65,6 +65,7 @@ internal class SettingsViewModel
         private val apiProvidersDelegate: SettingsApiProvidersDelegate,
         private val searchDelegate: SettingsSearchDelegate,
         private val assignmentsDelegate: SettingsAssignmentsDelegate,
+        private val usageSpendDelegate: SettingsUsageSpendDelegate,
         private val deletionHelper: SettingsDeletionHelper,
         settingsUseCases: SettingsUseCases,
         private val settingsUiStateFactory: SettingsUiStateFactory,
@@ -91,6 +92,7 @@ internal class SettingsViewModel
         private val _xSearchState = MutableStateFlow(XSearchTransientState())
         private val _vaultReauthSheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
         private val _usageSpendPeriod = MutableStateFlow(UsagePeriodUi.LIFETIME)
+        private val _providedUsageOpenRequests = MutableStateFlow(0)
         private val _snackbarMessages = Channel<String>(Channel.BUFFERED)
 
         private val _currentApiKey = MutableStateFlow("")
@@ -174,6 +176,8 @@ internal class SettingsViewModel
                     observeUsageSpendSummaryUseCase(period.toDomain())
                 }.distinctUntilChanged()
 
+        private val providedMonthlyUsageFlow = usageSpendDelegate.providedMonthlyUsageFlow(_providedUsageOpenRequests)
+
         private val themeFamilyFlow =
             observeThemePreferencesUseCase()
                 .map { prefs ->
@@ -216,6 +220,7 @@ internal class SettingsViewModel
                         syncIndexingStatus = observeEmbeddingProgress.syncIndexingStatus,
                         vaultReauthSheet = _vaultReauthSheet,
                         usageSpendSummary = usageSpendSummaryFlow,
+                        providedMonthlyUsageResult = providedMonthlyUsageFlow,
                         modelPackRows = modelPackRowsFlow,
                         localModelPresence = localModelPresenceFlow,
                     ),
@@ -279,7 +284,8 @@ internal class SettingsViewModel
 
         fun onShowFeedbackSheet(show: Boolean) = generalDelegate.onShowFeedbackSheet(_sheetVisibility, show)
 
-        fun onShowUsageSpendSheet(show: Boolean) = generalDelegate.onShowUsageSpendSheet(_sheetVisibility, show)
+        fun onShowUsageSpendSheet(show: Boolean) =
+            usageSpendDelegate.onShowUsageSpendSheet(_sheetVisibility, _providedUsageOpenRequests, show)
 
         fun onUsageSpendPeriodChange(period: UsagePeriodUi) {
             _usageSpendPeriod.value = period
