@@ -116,8 +116,8 @@ class UtilityModelFileResolverTest {
 
             val path = resolver.resolveUtilityModelPath(UtilityType.WHISPER)
 
-            assertTrue(path!!.endsWith("/ggml-base.en.bin"))
-            assertTrue(!path.endsWith("/model.onnx"))
+            assertTrue(path!!.raw.endsWith("/ggml-base.en.bin"))
+            assertTrue(!path.raw.endsWith("/model.onnx"))
         }
 
     @Test

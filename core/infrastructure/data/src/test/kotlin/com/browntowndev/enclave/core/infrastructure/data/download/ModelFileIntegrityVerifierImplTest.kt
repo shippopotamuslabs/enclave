@@ -38,16 +38,16 @@ class ModelFileIntegrityVerifierImplTest {
         val mismatchedSize = File(tempDir, "short.gguf").apply { writeBytes(bytes) }
 
         assertThrows(SecurityException::class.java) {
-            verifier.verifyFile(DownloadedModelPath(.absolutePath), "", null)
+            verifier.verifyFile(DownloadedModelPath(tampered.absolutePath), "", null)
         }
         assertThrows(SecurityException::class.java) {
-            verifier.verifyFile(DownloadedModelPath(.absolutePath), sha256, null)
+            verifier.verifyFile(DownloadedModelPath(missing.absolutePath), sha256, null)
         }
         assertThrows(SecurityException::class.java) {
-            verifier.verifyFile(DownloadedModelPath(.absolutePath), sha256, bytes.size.toLong())
+            verifier.verifyFile(DownloadedModelPath(tampered.absolutePath), sha256, bytes.size.toLong())
         }
         assertThrows(SecurityException::class.java) {
-            verifier.verifyFile(DownloadedModelPath(.absolutePath), sha256, bytes.size.toLong() + 1)
+            verifier.verifyFile(DownloadedModelPath(mismatchedSize.absolutePath), sha256, bytes.size.toLong() + 1)
         }
     }
 }
