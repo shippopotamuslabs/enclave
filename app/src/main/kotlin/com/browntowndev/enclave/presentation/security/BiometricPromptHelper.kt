@@ -54,7 +54,9 @@ class BiometricPromptHelper(
                 .build()
 
         if (cipherHandle != null) {
-            val cipher = cipherHandle.cipherToken as Cipher
+            val cipher =
+                cipherHandle.cipherToken as? Cipher
+                    ?: return Result.failure(ClassCastException("BiometricCipherHandle token is not a Cipher"))
             prompt.authenticate(info, BiometricPrompt.CryptoObject(cipher))
         } else {
             prompt.authenticate(info)
