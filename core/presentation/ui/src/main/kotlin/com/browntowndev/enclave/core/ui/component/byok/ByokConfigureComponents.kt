@@ -43,6 +43,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.domain.util.formatFixed
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiReasoningEffortUi
 import com.browntowndev.enclave.core.ui.component.assignment.CustomHeaderUi
@@ -323,7 +324,7 @@ fun TuningSlider(
     enabled: Boolean = true,
 ) {
     var showDialog by remember { mutableStateOf(false) }
-    var textValue by remember(value) { mutableStateOf("%.2f".format(value)) }
+    var textValue by remember(value) { mutableStateOf(value.formatFixed(2)) }
 
     Column {
         Row(
@@ -337,7 +338,7 @@ fun TuningSlider(
                 PersistentTooltip(description = description)
             }
             Text(
-                text = "%.2f".format(value),
+                text = value.formatFixed(2),
                 style = EnclaveThemeAccessor.spec.typography.bodySmall,
                 color = EnclaveThemeAccessor.colors.accent,
                 modifier = Modifier.clickable(enabled = enabled) { showDialog = true },
@@ -369,7 +370,7 @@ fun TuningSlider(
             text = {
                 Column {
                     Text(
-                        text = "Enter a value between ${"%.2f".format(range.start)} and ${"%.2f".format(range.endInclusive)}",
+                        text = "Enter a value between ${range.start.formatFixed(2)} and ${range.endInclusive.formatFixed(2)}",
                         style = EnclaveThemeAccessor.spec.typography.bodySmall,
                         modifier = Modifier.padding(bottom = 8.dp),
                     )

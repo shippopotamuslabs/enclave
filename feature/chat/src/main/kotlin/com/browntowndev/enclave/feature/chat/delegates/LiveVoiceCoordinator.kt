@@ -34,6 +34,7 @@ import com.browntowndev.enclave.feature.chat.mapping.ToolCallBannerMapper
 import com.browntowndev.enclave.domain.util.BargeInDetector
 import com.browntowndev.enclave.domain.util.PcmRms
 import com.browntowndev.enclave.domain.util.RealtimeAudioCaptureGain
+import com.browntowndev.enclave.domain.util.formatFixed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -313,7 +314,7 @@ class LiveVoiceCoordinator
                 if (!userBargeInActive && bargeInDetector.observeHighEnergy(micLevel, shouldUseFullDuplexCapture())) {
                     loggingPort.debug(
                         TAG,
-                        "Local barge-in detected at mic level ${"%.3f".format(micLevel)}",
+                        "Local barge-in detected at mic level ${micLevel.formatFixed(3)}",
                     )
                     interruptAssistantOutput(persistPartialTurn = true)
                 }

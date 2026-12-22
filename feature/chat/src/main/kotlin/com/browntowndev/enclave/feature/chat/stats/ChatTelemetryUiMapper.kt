@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.telemetry.TelemetryCostSource
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryCostStatus
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySummaryBuilder
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
+import com.browntowndev.enclave.domain.util.formatFixed
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Locale
@@ -229,14 +230,14 @@ class ChatTelemetryUiMapper
             if (speed == null) {
                 NOT_AVAILABLE
             } else {
-                String.format(Locale.US, "%.1f tok/s", speed)
+                "${speed.formatFixed(1, Locale.US)} tok/s"
             }
 
         private fun formatPercent(value: Double?): String =
             if (value == null) {
                 NOT_AVAILABLE
             } else {
-                String.format(Locale.US, "%.1f%%", value)
+                "${value.formatFixed(1, Locale.US)}%"
             }
 
         private fun formatInt(value: Int?): String = value?.toString() ?: NOT_AVAILABLE

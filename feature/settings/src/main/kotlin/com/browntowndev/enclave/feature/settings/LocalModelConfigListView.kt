@@ -31,6 +31,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwipeToDeleteRow
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
+import com.browntowndev.enclave.domain.util.formatFixed
 
 @Composable
 internal fun LocalModelConfigListView(
@@ -93,7 +94,7 @@ internal fun LocalModelConfigListView(
                 ) {
                     SettingsProviderCard(
                         title = config.displayName,
-                        subtitle = "Temp: ${config.temperature.format(2)} | Max: ${config.maxTokens}",
+                        subtitle = "Temp: ${config.temperature.formatFixed(2)} | Max: ${config.maxTokens}",
                         onClick = { onEditConfig(config) },
                     )
                 }
