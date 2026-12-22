@@ -33,7 +33,11 @@ class CleanupRepositoryImpl
             withContext(Dispatchers.IO) {
                 syncTrigger.cancelAllSyncWork()
                 embeddingRegenerationCoordinator.clearPending()
-                database.cleanupDao().clearUserData()
+            }
+            // Room owns its dispatcher: the DAO call stays outside IO, in its
+            // original position between the surrounding statements.
+            database.cleanupDao().clearUserData()
+            withContext(Dispatchers.IO) {
                 apiKeyManager.clearAll()
                 searchToolSettingsSyncQueue.clearAll()
                 deleteLocalMediaFiles()
@@ -43,8 +47,8 @@ class CleanupRepositoryImpl
         }
 
         override suspend fun clearUserContent() {
+            database.cleanupDao().clearUserContent()
             withContext(Dispatchers.IO) {
-                database.cleanupDao().clearUserContent()
                 clearSearchKeys()
                 deleteLocalMediaFiles()
                 studioRepository.clearInMemoryCaches()
@@ -71,8 +75,8 @@ class CleanupRepositoryImpl
 
         override suspend fun deleteAllArtifacts() {
             val purgeCutoffMillis = System.currentTimeMillis()
+            database.cleanupDao().deleteDocuments()
             withContext(Dispatchers.IO) {
-                database.cleanupDao().deleteDocuments()
                 syncTrigger.triggerCloudArtifactsPurge(purgeCutoffMillis)
             }
         }

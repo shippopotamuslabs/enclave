@@ -20,8 +20,14 @@ import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEnt
 import com.browntowndev.enclave.core.infrastructure.data.local.messageDao
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncStateStore
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.testEmbeddingRegenerationCoordinator
+import com.browntowndev.enclave.core.infrastructure.data.inertWorkManager
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
+import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
+import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
+import com.browntowndev.enclave.core.infrastructure.data.sync.PendingWork
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -34,6 +40,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -59,6 +66,7 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue
     private lateinit var studioRepository: FakeStudioPort
     private lateinit var cleanupRepository: CleanupRepositoryImpl
+    private lateinit var embeddingCoordinator: EmbeddingRegenerationCoordinator
 
     @BeforeEach
     fun setup() {
@@ -71,6 +79,7 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
         preferencesDataStore = InMemoryPreferencesDataStore()
         searchToolSettingsSyncQueue = SearchToolSettingsSyncQueue(preferencesDataStore, CoroutineScope(Dispatchers.Unconfined))
         studioRepository = FakeStudioPort()
+        embeddingCoordinator = testEmbeddingRegenerationCoordinator()
         cleanupRepository =
             CleanupRepositoryImpl(
                 context = context,
@@ -80,7 +89,7 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
                 preferencesDataStore = preferencesDataStore,
                 searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
                 studioRepository = studioRepository,
-                embeddingRegenerationCoordinator = testEmbeddingRegenerationCoordinator(),
+                embeddingRegenerationCoordinator = embeddingCoordinator,
             )
     }
 
@@ -354,4 +363,108 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
                     .size,
             )
         }
+
+    // Characterization pins (ENC-785 slice 2): behavior below predates the
+    // DAO-dispatcher unwrap and must survive it unchanged.
+
+    @Tag("characterization")
+    @Test
+    fun `clearAllData clears pending embedding regeneration`() =
+        runTest {
+            embeddingCoordinator.markFailed(PendingWork(messageIds = listOf("msg-1")))
+            assertTrue(embeddingCoordinator.hasPendingWork())
+
+            cleanupRepository.clearAllData()
+
+            assertFalse(embeddingCoordinator.hasPendingWork())
+        }
+
+    @Tag("characterization")
+    @Test
+    fun `clearUserContent preserves non-search keys sync state and does not cancel sync work`() =
+        runTest {
+            seedChat()
+            seedNonSearchByokKeys()
+            val syncStateStore = FirestoreSyncStateStore(preferencesDataStore)
+            syncStateStore.setActiveOwnerUid("user-1")
+
+            cleanupRepository.clearUserContent()
+
+            // Only the search keys are deleted; other BYOK keys survive.
+            assertEquals("sk-openai", apiKeyManager.get("api-openai"))
+            assertEquals("sk-tts", apiKeyManager.get("tts-1"))
+            // No sync cancellation, purge, or sync-state wipe.
+            assertEquals(0, syncTrigger.cancelAllSyncWorkCalls)
+            assertEquals(0, syncTrigger.triggerCloudArtifactsPurgeCalls)
+            assertEquals("user-1", syncStateStore.activeOwnerUid())
+        }
+
+    @Tag("characterization")
+    @Test
+    fun `deleteAllArtifacts passes now as purge cutoff after deleting documents and leaves other state`() =
+        runTest {
+            seedChat()
+            database.documentDao().insertDocument(
+                DocumentEntity(
+                    id = "doc-1",
+                    messageId = MessageId("msg-1"),
+                    json = "{}",
+                    title = "Doc",
+                ),
+            )
+            val mediaFiles = seedLocalMediaFiles()
+            var documentPresentAtPurge: Boolean? = null
+            val cutoffTrigger =
+                CutoffRecordingCloudSyncTrigger {
+                    documentPresentAtPurge =
+                        runBlocking { database.documentDao().getDocumentById("doc-1") } != null
+                }
+            val repo =
+                CleanupRepositoryImpl(
+                    context = context,
+                    database = database,
+                    apiKeyManager = apiKeyManager,
+                    syncTrigger = cutoffTrigger,
+                    preferencesDataStore = preferencesDataStore,
+                    searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
+                    studioRepository = studioRepository,
+                    embeddingRegenerationCoordinator = embeddingCoordinator,
+                )
+
+            val before = System.currentTimeMillis()
+            repo.deleteAllArtifacts()
+            val after = System.currentTimeMillis()
+
+            assertEquals(1, cutoffTrigger.purgeCutoffs.size)
+            assertTrue(
+                cutoffTrigger.purgeCutoffs.single() in before..after,
+                "Expected purge cutoff within [$before, $after], was ${cutoffTrigger.purgeCutoffs.single()}",
+            )
+            // Ordering pin: the local documents are already deleted when the
+            // cloud purge is triggered.
+            assertEquals(false, documentPresentAtPurge)
+            // Nothing else is touched: chats, media files, studio caches survive.
+            assertEquals(
+                1,
+                database
+                    .chatDao()
+                    .getAllChats()
+                    .first()
+                    .size,
+            )
+            mediaFiles.forEach { assertTrue(it.exists(), "Expected ${it.absolutePath} to survive") }
+            assertEquals(0, studioRepository.clearInMemoryCachesCallCount)
+        }
+}
+
+/** Records purge cutoffs and runs [onPurge] synchronously at purge time. */
+private class CutoffRecordingCloudSyncTrigger(
+    private val onPurge: () -> Unit = {},
+) : CloudSyncTrigger(inertWorkManager(), FakeLoggingPort(), FakeEntitlementPort(), { "test-user" }) {
+    val purgeCutoffs = mutableListOf<Long>()
+
+    override fun triggerCloudArtifactsPurge(cutoffMillis: Long) {
+        purgeCutoffs += cutoffMillis
+        onPurge()
+    }
 }
