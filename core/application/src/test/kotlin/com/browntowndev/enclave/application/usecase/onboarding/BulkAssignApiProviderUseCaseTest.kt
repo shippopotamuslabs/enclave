@@ -3,7 +3,7 @@ package com.browntowndev.enclave.application.usecase.onboarding
 import com.browntowndev.enclave.application.usecase.settings.ApiPresetDraft
 import com.browntowndev.enclave.application.usecase.usecase.FakeSaveApiCredentialsUseCase
 import com.browntowndev.enclave.application.usecase.usecase.FakeSaveApiModelConfigurationUseCase
-import com.browntowndev.enclave.application.usecase.usecase.FakeSetDefaultModelUseCase
+import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
