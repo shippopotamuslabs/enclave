@@ -17,19 +17,20 @@ import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.junit.jupiter.RobolectricExtension
 import java.lang.reflect.Field
 
-@RunWith(org.robolectric.RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class MultimediaGenerationServiceTest {
     private val generateMediaUseCase = FakeGenerateMediaUseCase()
@@ -39,7 +40,7 @@ class MultimediaGenerationServiceTest {
 
     private lateinit var service: MultimediaGenerationService
 
-    @Before
+    @BeforeEach
     fun setUp() {
         service = MultimediaGenerationService()
         attachBaseContext(service, RuntimeEnvironment.getApplication())

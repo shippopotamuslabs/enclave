@@ -38,14 +38,13 @@ dependencies {
     ksp(libs.hilt.compiler)
 
     // Test dependencies
-    testImplementation(libs.junit)
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.kotlin.test.junit5)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.mockk)
     testImplementation(project(":core:support:testing"))
     testImplementation(libs.robolectric)
-    testRuntimeOnly(libs.junit.vintage.engine)
+    testImplementation(libs.robolectric.junit.platform)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
