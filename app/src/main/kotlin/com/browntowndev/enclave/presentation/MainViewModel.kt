@@ -688,6 +688,7 @@ private fun setVaultUnlocking() {
                 is VaultReconcileResult.SyncStarted,
                 is VaultReconcileResult.SyncSubscriptionRequired,
                 -> {
+                    markCloudSyncStarted()
                     pendingVaultReconciliationPayload = null
                     true
                 }
@@ -697,6 +698,7 @@ private fun setVaultUnlocking() {
                         "startCloudSyncAndListen: cloud sync worker failed: ${result.cause?.message}",
                     )
                     pendingVaultReconciliationPayload = null
+                    markCloudSyncStartFailed()
                     failCloudAdoption(pending, null)
                     false
                 }

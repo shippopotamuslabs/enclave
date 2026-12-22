@@ -232,6 +232,35 @@ class MainViewModelVaultCharacterizationTest {
         }
 
     @Test
+    fun `confirm adopt then sync start failure defers sync with error message`() =
+        runTest(testDispatcher) {
+            stubAuthenticatedExistingVaultUnlock()
+            val payload =
+                VaultReconciliationOutcome.MismatchRequiresClobber(
+                    cloudDek = ByteArray(32) { 0xCC.toByte() },
+                    cloudSalt = "cloud-salt",
+                    cloudWrappedDek = "cloud-wrapped",
+                    cloudVerification = null,
+                )
+            fixture.detectVaultReconciliationStateUseCase.result = Result.success(payload)
+            fixture.startCloudSyncListeningUseCase.result =
+                StartCloudSyncResult.Failed(IllegalStateException("sync boom"))
+
+            val viewModel = fixture.createViewModel()
+            advanceUntilIdle()
+            viewModel.unlockVault("password")
+            advanceUntilIdle()
+            viewModel.confirmAdoptCloud()
+            advanceUntilIdle()
+
+            assertEquals(listOf(payload), fixture.adoptCloudVaultUseCase.calls)
+            assertEquals(listOf(false), fixture.startCloudSyncListeningUseCase.calls)
+            val state = readyState(viewModel)
+            assertEquals("Failed to start cloud sync", state.vaultErrorMessage)
+            assertTrue(state.cloudSyncDeferred)
+        }
+
+    @Test
     fun `google sign in with changed uid clears key before stopping listener`() =
         runTest(testDispatcher) {
             fixture.cryptoManager.hasCachedKeyValue = true

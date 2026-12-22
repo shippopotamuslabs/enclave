@@ -14,8 +14,9 @@ import javax.inject.Inject
  * Two entry preconditions exist and are explicit at the call site:
  * - `dekAlreadyCached = true` (cold-start password unlock): the caller has already proven
  *   the password against the local wrapped DEK, so no second unlock runs. A `NoCloudVault`
- *   bootstrap failure is reported on [VaultReconcileResult.SyncStarted] and sync still
- *   starts, matching the cold-start contract.
+ *   bootstrap failure is carried as `bootstrapCause` on [VaultReconcileResult.SyncStarted],
+ *   [VaultReconcileResult.SyncSubscriptionRequired], or [VaultReconcileResult.SyncFailed]
+ *   alike, and the sync start still runs, matching the cold-start contract.
  * - `dekAlreadyCached = false` (settings re-auth): [prepareForReauth] cleared the DEK and
  *   stopped listening before the password prompt, so reconciliation unlocks from stored
  *   metadata after detection, and `NoCloudVault` branches on local material (bootstrap an
