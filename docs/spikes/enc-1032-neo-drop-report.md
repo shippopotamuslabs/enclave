@@ -735,6 +735,32 @@ Unresolved:
   own Sean decision if Android deletion should mirror there. The spike
   recommends no mirroring assumption.
 
+## 6. Prototype golden delta (orchestrator measurement, 2026-12-23)
+
+The prototype branch compiles. The orchestrator ran the full root
+screenshot suite (`testDebugScreenshotTestDefaultTestSuite --continue`)
+on prototype commit `4bf72d31c` and compared every rendered PNG
+against its committed golden (PIL pixel diff, all modules):
+
+- 139 of 801 rendered goldens changed (17%). 662 are pixel-identical.
+- 24 are size changes only: same width, taller height (the Material
+  button min-height plus padding). Example: `ByokCredentialsForm`
+  1203px → 1260px (+57px at 3x density, ≈19dp).
+- 115 are same-size pixel diffs: content below the taller button
+  shifts down inside the fixed-height canvas. Full-screen captures
+  show the largest percentages (up to 28%) because every field below
+  the button moves, not because colors change.
+- Visual spot checks (golden vs actual side by side): TextButton
+  preview cells and the LiveVoiceConfigure screen. Label text, tint,
+  and layout are unchanged. The delta is height/shift only. No tint
+  or alignment defect appeared in the samples.
+
+Verdict for section 5: height-only diffs approve the Material-wrapper
+pattern for `EnclaveTextButton`, with re-records priced into any
+phase-2 rewire. The 48dp bake-in ruling (ENC-1028 slice d) is
+compatible: the wrapper already supplies the larger touch target that
+grows the button.
+
 
 
 
