@@ -11,20 +11,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.addOutline
-import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.semantics.backgroundColor
+import androidx.compose.ui.semantics.shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.theme.EnclaveColors
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassStyle
 import com.browntowndev.enclave.core.ui.theme.EnclaveSurfacePolicy
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.GlassStyleResolver
+import com.browntowndev.enclave.core.ui.theme.LocalEnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.blur.hazeBlur
@@ -87,25 +88,16 @@ fun enclaveButtonShadowOffset(): Dp =
 /**
  * Solid offset fill behind the node (neo hard shadow, no blur).
  * Apply before [background] so the face paints on top.
+ *
+ * Node-backed (ENC-1114): value-equal element (the former `drawWithCache`
+ * lambda identity invalidated its cache every recomposition); identical
+ * translated outline path, cached per size/layoutDirection/shape.
  */
 fun Modifier.enclaveHardShadow(
     offset: Dp = EnclaveNeoTokens.buttonShadowOffsetLight,
     color: Color,
     shape: Shape = EnclaveNeoTokens.shape,
-): Modifier =
-    drawWithCache {
-        // The outline Path depends only on size/layoutDirection/shape, so it is
-        // built once and reused across redraws until the cache invalidates
-        // (size change, or a new modifier element from recomposition).
-        val outline = shape.createOutline(size, layoutDirection, this)
-        val path = Path().apply { addOutline(outline) }
-        onDrawBehind {
-            val offsetPx = offset.toPx()
-            withTransform({ translate(left = offsetPx, top = offsetPx) }) {
-                drawPath(path, color)
-            }
-        }
-    }
+): Modifier = this.then(EnclaveHardShadowElement(offset, color, shape))
 
 fun Modifier.enclaveBorder(
     width: Dp = EnclaveNeoTokens.borderWidth,
@@ -113,7 +105,7 @@ fun Modifier.enclaveBorder(
     shape: Shape = EnclaveNeoTokens.shape,
 ): Modifier = border(width, color, shape)
 
-private data class ResolvedBorder(
+internal data class ResolvedBorder(
     val width: Dp,
     val color: Color,
 )
@@ -124,10 +116,15 @@ private data class ResolvedBorder(
  * should be drawn (Tonal default), else the resolved (width, color).
  * Explicit [borderColor] and explicit [explicitBorderWidth] win; the
  * 0.dp-default sentinel picks `borderSubtle`, otherwise `borderStrong`.
+ *
+ * Pure (ENC-1114): takes the spec's [colors] explicitly so the Node
+ * implementations can resolve inside their draw phase via
+ * `currentValueOf(LocalEnclaveTheme)` instead of reading the theme in
+ * composition. Logic is verbatim from the former composable version.
  */
-@Composable
-private fun resolveSurfaceBorder(
+internal fun resolveSurfaceBorder(
     policy: EnclaveSurfacePolicy,
+    colors: EnclaveColors,
     outlined: Boolean,
     borderColor: Color?,
     explicitBorderWidth: Dp? = null,
@@ -146,9 +143,9 @@ private fun resolveSurfaceBorder(
     val color =
         borderColor
             ?: if (isBorderlessDefault) {
-                EnclaveThemeAccessor.colors.borderSubtle
+                colors.borderSubtle
             } else {
-                EnclaveThemeAccessor.colors.borderStrong
+                colors.borderStrong
             }
     return ResolvedBorder(width = width, color = color)
 }
@@ -161,30 +158,39 @@ private fun resolveSurfaceBorder(
  * the caller passes an explicit [borderColor]). A null [borderColor] falls
  * back to `borderStrong` under Neo and `borderSubtle` under Tonal.
  * Resolution lives in [resolveSurfaceBorder]; this keeps only rendering.
+ *
+ * Node-backed (ENC-1114): null [shadowColor]/[shadowOffset]/[shape]
+ * are the only nullable inputs, and each means exactly one thing —
+ * resolve from the active spec in the draw phase (same values the
+ * former composable defaults read). Identical draw order/primitives
+ * to the former modifier chain: shadow path, shaped fill, content,
+ * border last — the border paints over content edges, matching the
+ * shipped output pinned by the screenshot goldens (review F5). The
+ * border replicates foundation 1.13.1 `BorderLogic` for a solid color
+ * in [EnclaveBorderRenderer] (a delegating node cannot chain multiple
+ * draw delegates safely).
  */
-@Composable
 fun Modifier.enclaveSurface(
     backgroundColor: Color,
     borderColor: Color? = null,
     withShadow: Boolean = false,
-    shadowColor: Color = EnclaveThemeAccessor.elevations.hardShadowColor,
-    shadowOffset: Dp = EnclaveThemeAccessor.elevations.buttonShadowOffset,
-    shape: Shape = EnclaveThemeAccessor.shapes.panel,
+    shadowColor: Color? = null,
+    shadowOffset: Dp? = null,
+    shape: Shape? = null,
     outlined: Boolean = false,
-): Modifier {
-    val elevations = EnclaveThemeAccessor.elevations
-    val policy = EnclaveThemeAccessor.surfacePolicy
-    val shadowed =
-        if (withShadow && elevations.useHardShadow) {
-            enclaveHardShadow(offset = shadowOffset, color = shadowColor, shape = shape)
-        } else {
-            this
-        }
-    val filled = shadowed.background(backgroundColor, shape)
-    val border = resolveSurfaceBorder(policy = policy, outlined = outlined, borderColor = borderColor)
-        ?: return filled
-    return filled.enclaveBorder(width = border.width, color = border.color, shape = shape)
-}
+): Modifier =
+    this.then(
+        EnclaveSurfaceElement(
+            backgroundColor = backgroundColor,
+            borderColor = borderColor,
+            withShadow = withShadow,
+            shadowColor = shadowColor,
+            shadowOffset = shadowOffset,
+            shape = shape,
+            outlined = outlined,
+            isMenuSurface = false,
+        ),
+    )
 
 /**
  * Canonical dropdown-menu surface (ENC-444): panel shape on
@@ -192,13 +198,25 @@ fun Modifier.enclaveSurface(
  * (hard shadow under Neo, none under Tonal — `enclaveSurface` resolves
  * both from the spec policy). Single owner for the menu chrome every
  * `DropdownMenu` in the app must use.
+ *
+ * Menu mode is the element's explicit `isMenuSurface` flag (review F4):
+ * the node resolves the fill to `surfaceRaised` from the flag, not from
+ * a null color. A null borderColor resolves exactly as the former
+ * explicit `borderStrong` did (borderless Tonal default draws nothing;
+ * otherwise the non-borderless fallback is `borderStrong`).
  */
-@Composable
 fun Modifier.enclaveMenuSurface(): Modifier =
-    enclaveSurface(
-        backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
-        borderColor = enclaveBorderColor(),
-        withShadow = true,
+    this.then(
+        EnclaveSurfaceElement(
+            backgroundColor = null,
+            borderColor = null,
+            withShadow = true,
+            shadowColor = null,
+            shadowOffset = null,
+            shape = null,
+            outlined = false,
+            isMenuSurface = true,
+        ),
     )
 
 /**
@@ -206,6 +224,11 @@ fun Modifier.enclaveMenuSurface(): Modifier =
  * Same ENC-39 border policy as [enclaveSurface] via [resolveSurfaceBorder]:
  * under Tonal nothing is drawn unless [outlined] is true; under Neo edges
  * draw exactly as before. A null [borderWidth] resolves from the policy.
+ *
+ * Remains a composable factory (ENC-1114 remainder): its only call sites
+ * are the two `PromptHeaderDivider` states, so the never-skipped cost is
+ * not at surface fan-out; migrating it in this change would exceed the
+ * diff budget already spent on [enclaveSurface].
  */
 @Composable
 fun Modifier.enclaveSurfaceEdges(
@@ -219,10 +242,10 @@ fun Modifier.enclaveSurfaceEdges(
     borderWidth: Dp? = null,
     outlined: Boolean = false,
 ): Modifier {
-    val policy = EnclaveThemeAccessor.surfacePolicy
     val border =
         resolveSurfaceBorder(
-            policy = policy,
+            policy = EnclaveThemeAccessor.surfacePolicy,
+            colors = EnclaveThemeAccessor.colors,
             outlined = outlined,
             borderColor = borderColor,
             explicitBorderWidth = borderWidth,
@@ -280,7 +303,10 @@ fun Modifier.enclaveSurfaceEdges(
  * shadow is not clipped while the indication drawn by `clickable` is.
  * Defaults mirror [enclaveSurface] (panel shape, elevation shadow) with
  * `enabled = true` and a null indication; a null [interactionSource] is
- * remembered internally.
+ * remembered internally. Null [shadowColor]/[shadowOffset] pass through
+ * to the surface node, which resolves the same spec values in its draw
+ * phase — one resolution path for every caller (review F4); callers
+ * that pass explicit values keep them verbatim.
  */
 @Composable
 internal fun Modifier.enclaveSurfaceClipClickable(
@@ -292,8 +318,8 @@ internal fun Modifier.enclaveSurfaceClipClickable(
     backgroundColor: Color,
     borderColor: Color?,
     withShadow: Boolean,
-    shadowColor: Color = enclaveShadowColor(),
-    shadowOffset: Dp = enclaveButtonShadowOffset(),
+    shadowColor: Color? = null,
+    shadowOffset: Dp? = null,
     outlined: Boolean = false,
 ): Modifier {
     val resolvedIndication = indication ?: LocalIndication.current
