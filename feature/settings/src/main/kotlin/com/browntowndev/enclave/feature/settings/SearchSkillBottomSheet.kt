@@ -174,24 +174,6 @@ internal fun shouldShowProviderSwitchAlert(state: SearchSkillEditorUiState): Boo
 }
 
 @Composable
-internal fun ApiKeyInput(
-    label: String,
-    value: String,
-    onValueChange: (String) -> Unit,
-    keyPresent: Boolean,
-    onClearKey: () -> Unit,
-) {
-    EnclaveApiKeyField(
-        label = label,
-        value = value,
-        onValueChange = onValueChange,
-        keyPresent = keyPresent,
-        onClearKey = onClearKey,
-        modifier = Modifier.fillMaxWidth(),
-    )
-}
-
-@Composable
 private fun WebSearchTabContent(
     searchState: SearchSkillEditorUiState,
     onSearchEnabledChange: (Boolean) -> Unit,
@@ -245,21 +227,23 @@ private fun WebSearchTabContent(
 
             when (searchState.selectedProvider) {
                 SearchProviderUi.TAVILY -> {
-                    ApiKeyInput(
+                    EnclaveApiKeyField(
                         label = "Tavily API Key",
                         value = searchState.currentTavilyApiKey,
                         onValueChange = onTavilyApiKeyChange,
                         keyPresent = searchState.tavilyKeyPresent,
                         onClearKey = onClearTavilyApiKey,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 SearchProviderUi.EXA -> {
-                    ApiKeyInput(
+                    EnclaveApiKeyField(
                         label = "Exa API Key",
                         value = searchState.currentExaApiKey,
                         onValueChange = onExaApiKeyChange,
                         keyPresent = searchState.exaKeyPresent,
                         onClearKey = onClearExaApiKey,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
@@ -297,12 +281,13 @@ private fun XSearchTabContent(
         )
 
         if (xSearchState.enabled) {
-            ApiKeyInput(
+            EnclaveApiKeyField(
                 label = "X API Key",
                 value = xSearchState.currentApiKey,
                 onValueChange = onApiKeyChange,
                 keyPresent = xSearchState.apiKeyPresent,
                 onClearKey = onClearApiKey,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
 
