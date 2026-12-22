@@ -33,7 +33,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.util.Clock
 
-// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+// ENC-943 (LongParameterList, 11 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 class ChatInferenceRequestPreparer(
     private val turnContextDependencies: TurnContextDependencies,
@@ -68,7 +68,7 @@ class ChatInferenceRequestPreparer(
             toolSearchEmbeddingCache = toolSearchEmbeddingCache,
         )
 
-    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     suspend operator fun invoke(
         prompt: String,
@@ -213,7 +213,7 @@ object DummyToolExecutor : ToolExecutorPort {
     override suspend fun execute(request: ToolCallRequest): ToolExecutionResult = ToolExecutionResult(request.toolName, "{}")
 }
 
-// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal class SearchConfiguration(
     val settings: SettingsData,
@@ -234,7 +234,7 @@ internal class ToolActivationPlan(
     val toolSearchIndex: ToolSearchIndexSnapshot?,
 )
 
-// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal class TurnResolution(
     val intentDecision: ToolIntentActivationDecision,

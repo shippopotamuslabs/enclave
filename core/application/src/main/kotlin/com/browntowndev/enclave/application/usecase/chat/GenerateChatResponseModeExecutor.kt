@@ -20,7 +20,7 @@ internal class GenerateChatResponseModeExecutor(
     private val chatInferenceExecutor: ChatInferenceExecutorPort,
     private val pipelineExecutor: PipelineExecutorPort,
 ) {
-    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     internal fun executeResponseMode(
         responseMode: ChatResponseMode,
@@ -77,7 +77,7 @@ internal class GenerateChatResponseModeExecutor(
                 )
         }
 
-    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     internal fun executeOverrideMode(
         modelOverride: ChatModelOverride,
@@ -123,7 +123,7 @@ internal class GenerateChatResponseModeExecutor(
             )
         }
 
-    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     internal fun executeSingleModelMode(
         prompt: String,
@@ -144,7 +144,7 @@ internal class GenerateChatResponseModeExecutor(
             backgroundInferenceEnabled = backgroundInferenceEnabled,
         )
 
-    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     internal fun executeCrewMode(
         prompt: String,

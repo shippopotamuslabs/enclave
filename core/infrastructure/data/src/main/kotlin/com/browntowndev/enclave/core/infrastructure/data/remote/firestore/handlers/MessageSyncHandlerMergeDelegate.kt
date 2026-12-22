@@ -3,12 +3,14 @@ import com.browntowndev.enclave.core.infrastructure.data.local.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.mappers.*
-import com.browntowndev.enclave.domain.util.sha256Hex
 import com.browntowndev.enclave.domain.model.chat.*
 import com.browntowndev.enclave.domain.model.config.*
 import com.browntowndev.enclave.domain.model.inference.*
+import com.browntowndev.enclave.domain.util.sha256Hex
 
-internal class MessageSyncHandlerMergeDelegate(private val ctx: FirestoreSyncContext) {
+internal class MessageSyncHandlerMergeDelegate(
+    private val ctx: FirestoreSyncContext,
+) {
     /**
      * Stale same-device echo guard: an overwrite request whose updatedAt is strictly older
      * than the local row would clobber a newer in-flight write (e.g. COMPLETE) and reset
@@ -99,15 +101,19 @@ internal class MessageSyncHandlerMergeDelegate(private val ctx: FirestoreSyncCon
     suspend fun missingParentSkipFor(entity: MessageWithFiles): UpsertLocalOutcome.Skipped? {
         missingParentSkip(
             parentExists = ctx.daos.chatDao.existsByIdIncludingDeleted(entity.message.chatId),
-            entityKind = "Message", entityId = entity.message.id.value,
-            parentKind = "Chat", parentId = entity.message.chatId.value,
+            entityKind = "Message",
+            entityId = entity.message.id.value,
+            parentKind = "Chat",
+            parentId = entity.message.chatId.value,
         )?.let { return it }
         val userMessageId = entity.message.userMessageId
         if (userMessageId != null && userMessageId != entity.message.id) {
             missingParentSkip(
                 parentExists = ctx.daos.messageDao.existsByIdIncludingDeleted(userMessageId),
-                entityKind = "Message", entityId = entity.message.id.value,
-                parentKind = "Message", parentId = userMessageId.value,
+                entityKind = "Message",
+                entityId = entity.message.id.value,
+                parentKind = "Message",
+                parentId = userMessageId.value,
             )?.let { return it }
         }
         return null

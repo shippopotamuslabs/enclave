@@ -1,9 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.toolsearch
 
-import com.browntowndev.enclave.core.infrastructure.toolsearch.ToolSearchResolverCore
-
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.usecase.chat.ToolSearchTestFixtures
+import com.browntowndev.enclave.core.infrastructure.toolsearch.ToolSearchResolverCore
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition

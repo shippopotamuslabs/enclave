@@ -10,12 +10,12 @@ import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
-import java.math.BigDecimal
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import java.math.BigDecimal
 
 class ModelPackSettingsUiTest {
     private lateinit var assembler: SettingsUiStateAssembler
@@ -43,62 +43,63 @@ class ModelPackSettingsUiTest {
         val state =
             assembler.create(
                 SettingsUiStateCreateArgs(
-                persistedSettings = SettingsData(),
-                localAssets =
-                    listOf(
-                        ModelPackTestFixtures.diffusionAsset(),
-                        ModelPackTestFixtures.whisperAsset(),
-                    ),
-                apiAssets = emptyList(),
-                ttsAssets = emptyList(),
-                mediaAssets = emptyList(),
-                defaultModels = emptyList(),
-                authState = AuthState.Unauthenticated,
-                sheetVisibility = SheetVisibilityState(),
-                memories = emptyList(),
-                feedbackText = "",
-                localModelsState = LocalModelsTransientState(isSheetOpen = true),
-                apiState = ApiProvidersTransientState(),
-                ttsState = TtsProvidersTransientState(),
-                mediaState = MediaProvidersTransientState(),
-                searchSkillState = SearchSkillTransientState(),
-                assignmentsState = AssignmentDialogTransientState(),
-                deletionState = DeletionTransientState(),
-                memoriesState = MemoriesTransientState(),
-                dataControlsState = DataControlsTransientState(),
-                currentTavilyApiKey = "",
-                currentExaApiKey = "",
-                currentXApiKey = "",
-                xSearchState = XSearchTransientState(),
-                vaultReauthSheet = VaultReauthSheetState.Hidden,
-                usageSpendSummary =
-                    UsageSpendSummary(
-                        period = UsagePeriod.LIFETIME,
-                        periodStartUtcMs = null,
-                        periodEndUtcMs = null,
-                        totalCostUsd = BigDecimal.ZERO,
-                        telemetryBackedTurnCount = 0,
-                        missingCostTurnCount = 0,
-                        providerBreakdown = emptyList(),
-                    ),
-                modelPackRows =
-                    listOf(
-                        ModelPackSettingsRow(
-                            pack = ModelPackTestFixtures.sd15Pack(),
-                            completeness =
-                                ModelPackCompleteness(
-                                    packId = ModelPackTestFixtures.PACK_ID,
-                                    installedCount = 1,
-                                    totalCount = 1,
-                                    isComplete = true,
-                                    members = emptyList(),
-                                ),
-                            isDiffusionSoftDeleted = false,
-                            areUtilityRegistryEntriesAbsent = false,
-                            showDownloadAction = false,
+                    persistedSettings = SettingsData(),
+                    localAssets =
+                        listOf(
+                            ModelPackTestFixtures.diffusionAsset(),
+                            ModelPackTestFixtures.whisperAsset(),
                         ),
-                    ),
-            ))
+                    apiAssets = emptyList(),
+                    ttsAssets = emptyList(),
+                    mediaAssets = emptyList(),
+                    defaultModels = emptyList(),
+                    authState = AuthState.Unauthenticated,
+                    sheetVisibility = SheetVisibilityState(),
+                    memories = emptyList(),
+                    feedbackText = "",
+                    localModelsState = LocalModelsTransientState(isSheetOpen = true),
+                    apiState = ApiProvidersTransientState(),
+                    ttsState = TtsProvidersTransientState(),
+                    mediaState = MediaProvidersTransientState(),
+                    searchSkillState = SearchSkillTransientState(),
+                    assignmentsState = AssignmentDialogTransientState(),
+                    deletionState = DeletionTransientState(),
+                    memoriesState = MemoriesTransientState(),
+                    dataControlsState = DataControlsTransientState(),
+                    currentTavilyApiKey = "",
+                    currentExaApiKey = "",
+                    currentXApiKey = "",
+                    xSearchState = XSearchTransientState(),
+                    vaultReauthSheet = VaultReauthSheetState.Hidden,
+                    usageSpendSummary =
+                        UsageSpendSummary(
+                            period = UsagePeriod.LIFETIME,
+                            periodStartUtcMs = null,
+                            periodEndUtcMs = null,
+                            totalCostUsd = BigDecimal.ZERO,
+                            telemetryBackedTurnCount = 0,
+                            missingCostTurnCount = 0,
+                            providerBreakdown = emptyList(),
+                        ),
+                    modelPackRows =
+                        listOf(
+                            ModelPackSettingsRow(
+                                pack = ModelPackTestFixtures.sd15Pack(),
+                                completeness =
+                                    ModelPackCompleteness(
+                                        packId = ModelPackTestFixtures.PACK_ID,
+                                        installedCount = 1,
+                                        totalCount = 1,
+                                        isComplete = true,
+                                        members = emptyList(),
+                                    ),
+                                isDiffusionSoftDeleted = false,
+                                areUtilityRegistryEntriesAbsent = false,
+                                showDownloadAction = false,
+                            ),
+                        ),
+                ),
+            )
 
         assertEquals(1, state.localModelsSheet.modelPacks.size)
         assertEquals(
@@ -126,63 +127,64 @@ class ModelPackSettingsUiTest {
         val state =
             assembler.create(
                 SettingsUiStateCreateArgs(
-                persistedSettings = SettingsData(),
-                localAssets =
-                    listOf(
-                        ModelPackTestFixtures.sdxlDiffusionAsset(),
-                        ModelPackTestFixtures.sdxlQnnPackUtilityAsset(),
-                    ),
-                apiAssets = emptyList(),
-                ttsAssets = emptyList(),
-                mediaAssets = emptyList(),
-                defaultModels = emptyList(),
-                authState = AuthState.Unauthenticated,
-                sheetVisibility = SheetVisibilityState(),
-                memories = emptyList(),
-                feedbackText = "",
-                localModelsState = LocalModelsTransientState(isSheetOpen = true),
-                apiState = ApiProvidersTransientState(),
-                ttsState = TtsProvidersTransientState(),
-                mediaState = MediaProvidersTransientState(),
-                searchSkillState = SearchSkillTransientState(),
-                assignmentsState = AssignmentDialogTransientState(),
-                deletionState = DeletionTransientState(),
-                memoriesState = MemoriesTransientState(),
-                dataControlsState = DataControlsTransientState(),
-                currentTavilyApiKey = "",
-                currentExaApiKey = "",
-                currentXApiKey = "",
-                xSearchState = XSearchTransientState(),
-                vaultReauthSheet = VaultReauthSheetState.Hidden,
-                usageSpendSummary =
-                    UsageSpendSummary(
-                        period = UsagePeriod.LIFETIME,
-                        periodStartUtcMs = null,
-                        periodEndUtcMs = null,
-                        totalCostUsd = BigDecimal.ZERO,
-                        telemetryBackedTurnCount = 0,
-                        missingCostTurnCount = 0,
-                        providerBreakdown = emptyList(),
-                    ),
-                modelPackRows =
-                    listOf(
-                        ModelPackSettingsRow(
-                            pack = ModelPackTestFixtures.sdxlPack(),
-                            completeness =
-                                ModelPackCompleteness(
-                                    packId = ModelPackTestFixtures.SDXL_PACK_ID,
-                                    installedCount = 2,
-                                    totalCount = 2,
-                                    isComplete = true,
-                                    members = emptyList(),
-                                ),
-                            isDiffusionSoftDeleted = false,
-                            areUtilityRegistryEntriesAbsent = false,
-                            showDownloadAction = false,
-                            isEligible = true,
+                    persistedSettings = SettingsData(),
+                    localAssets =
+                        listOf(
+                            ModelPackTestFixtures.sdxlDiffusionAsset(),
+                            ModelPackTestFixtures.sdxlQnnPackUtilityAsset(),
                         ),
-                    ),
-            ))
+                    apiAssets = emptyList(),
+                    ttsAssets = emptyList(),
+                    mediaAssets = emptyList(),
+                    defaultModels = emptyList(),
+                    authState = AuthState.Unauthenticated,
+                    sheetVisibility = SheetVisibilityState(),
+                    memories = emptyList(),
+                    feedbackText = "",
+                    localModelsState = LocalModelsTransientState(isSheetOpen = true),
+                    apiState = ApiProvidersTransientState(),
+                    ttsState = TtsProvidersTransientState(),
+                    mediaState = MediaProvidersTransientState(),
+                    searchSkillState = SearchSkillTransientState(),
+                    assignmentsState = AssignmentDialogTransientState(),
+                    deletionState = DeletionTransientState(),
+                    memoriesState = MemoriesTransientState(),
+                    dataControlsState = DataControlsTransientState(),
+                    currentTavilyApiKey = "",
+                    currentExaApiKey = "",
+                    currentXApiKey = "",
+                    xSearchState = XSearchTransientState(),
+                    vaultReauthSheet = VaultReauthSheetState.Hidden,
+                    usageSpendSummary =
+                        UsageSpendSummary(
+                            period = UsagePeriod.LIFETIME,
+                            periodStartUtcMs = null,
+                            periodEndUtcMs = null,
+                            totalCostUsd = BigDecimal.ZERO,
+                            telemetryBackedTurnCount = 0,
+                            missingCostTurnCount = 0,
+                            providerBreakdown = emptyList(),
+                        ),
+                    modelPackRows =
+                        listOf(
+                            ModelPackSettingsRow(
+                                pack = ModelPackTestFixtures.sdxlPack(),
+                                completeness =
+                                    ModelPackCompleteness(
+                                        packId = ModelPackTestFixtures.SDXL_PACK_ID,
+                                        installedCount = 2,
+                                        totalCount = 2,
+                                        isComplete = true,
+                                        members = emptyList(),
+                                    ),
+                                isDiffusionSoftDeleted = false,
+                                areUtilityRegistryEntriesAbsent = false,
+                                showDownloadAction = false,
+                                isEligible = true,
+                            ),
+                        ),
+                ),
+            )
 
         assertEquals(1, state.localModelsSheet.models.size)
         assertTrue(
@@ -203,42 +205,43 @@ class ModelPackSettingsUiTest {
         val state =
             assembler.create(
                 SettingsUiStateCreateArgs(
-                persistedSettings = SettingsData(),
-                localAssets = listOf(ModelPackTestFixtures.diffusionAsset()),
-                apiAssets = emptyList(),
-                ttsAssets = emptyList(),
-                mediaAssets = emptyList(),
-                defaultModels = emptyList(),
-                authState = AuthState.Unauthenticated,
-                sheetVisibility = SheetVisibilityState(),
-                memories = emptyList(),
-                feedbackText = "",
-                localModelsState = LocalModelsTransientState(isSheetOpen = true),
-                apiState = ApiProvidersTransientState(),
-                ttsState = TtsProvidersTransientState(),
-                mediaState = MediaProvidersTransientState(),
-                searchSkillState = SearchSkillTransientState(),
-                assignmentsState = AssignmentDialogTransientState(),
-                deletionState = DeletionTransientState(),
-                memoriesState = MemoriesTransientState(),
-                dataControlsState = DataControlsTransientState(),
-                currentTavilyApiKey = "",
-                currentExaApiKey = "",
-                currentXApiKey = "",
-                xSearchState = XSearchTransientState(),
-                vaultReauthSheet = VaultReauthSheetState.Hidden,
-                usageSpendSummary =
-                    UsageSpendSummary(
-                        period = UsagePeriod.LIFETIME,
-                        periodStartUtcMs = null,
-                        periodEndUtcMs = null,
-                        totalCostUsd = BigDecimal.ZERO,
-                        telemetryBackedTurnCount = 0,
-                        missingCostTurnCount = 0,
-                        providerBreakdown = emptyList(),
-                    ),
-                modelPackRows = emptyList(),
-            ))
+                    persistedSettings = SettingsData(),
+                    localAssets = listOf(ModelPackTestFixtures.diffusionAsset()),
+                    apiAssets = emptyList(),
+                    ttsAssets = emptyList(),
+                    mediaAssets = emptyList(),
+                    defaultModels = emptyList(),
+                    authState = AuthState.Unauthenticated,
+                    sheetVisibility = SheetVisibilityState(),
+                    memories = emptyList(),
+                    feedbackText = "",
+                    localModelsState = LocalModelsTransientState(isSheetOpen = true),
+                    apiState = ApiProvidersTransientState(),
+                    ttsState = TtsProvidersTransientState(),
+                    mediaState = MediaProvidersTransientState(),
+                    searchSkillState = SearchSkillTransientState(),
+                    assignmentsState = AssignmentDialogTransientState(),
+                    deletionState = DeletionTransientState(),
+                    memoriesState = MemoriesTransientState(),
+                    dataControlsState = DataControlsTransientState(),
+                    currentTavilyApiKey = "",
+                    currentExaApiKey = "",
+                    currentXApiKey = "",
+                    xSearchState = XSearchTransientState(),
+                    vaultReauthSheet = VaultReauthSheetState.Hidden,
+                    usageSpendSummary =
+                        UsageSpendSummary(
+                            period = UsagePeriod.LIFETIME,
+                            periodStartUtcMs = null,
+                            periodEndUtcMs = null,
+                            totalCostUsd = BigDecimal.ZERO,
+                            telemetryBackedTurnCount = 0,
+                            missingCostTurnCount = 0,
+                            providerBreakdown = emptyList(),
+                        ),
+                    modelPackRows = emptyList(),
+                ),
+            )
 
         assertTrue(state.localModelsSheet.modelPacks.isEmpty())
     }

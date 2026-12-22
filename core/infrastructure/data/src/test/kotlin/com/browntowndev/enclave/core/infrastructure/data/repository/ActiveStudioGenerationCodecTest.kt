@@ -1,16 +1,16 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
-import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
+import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.domain.model.media.AspectRatio
+import com.browntowndev.enclave.domain.model.media.GenerationQuality
+import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
+import com.browntowndev.enclave.domain.model.media.MusicGenerationSettings
+import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
-import com.browntowndev.enclave.domain.model.media.AspectRatio
-import com.browntowndev.enclave.domain.model.media.GenerationQuality
-import com.browntowndev.enclave.domain.model.media.MusicGenerationSettings
-import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
 import org.junit.jupiter.api.Test
 
 @Tag("slow")

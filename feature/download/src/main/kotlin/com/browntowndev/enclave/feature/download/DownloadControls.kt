@@ -29,7 +29,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveGlassEffect
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.util.FeatureFlags
 
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 10 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 internal fun DownloadControls(

@@ -26,8 +26,7 @@ internal class CacGitHubPrPortImplDelegate(
             is CacDashboardCall.Failed -> GitHubPrResult.Failure(result.diagnostic)
         }
 
-    fun listPath(sessionId: String): String =
-        "/api/sessions/${encodeDashboardPathSegment(sessionId)}/pull-requests"
+    fun listPath(sessionId: String): String = "/api/sessions/${encodeDashboardPathSegment(sessionId)}/pull-requests"
 
     fun detailPath(ref: GitHubSessionPullRequestRef): String =
         "/api/sessions/${encodeDashboardPathSegment(ref.sessionId)}/pull-requests/${ref.number}"

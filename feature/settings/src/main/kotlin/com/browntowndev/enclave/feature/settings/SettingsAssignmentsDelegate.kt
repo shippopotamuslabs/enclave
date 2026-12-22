@@ -1,11 +1,11 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
-import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -40,10 +40,12 @@ internal class SettingsAssignmentsDelegate
                     classification = FailureClassification.EXPECTED,
                 ),
             ) {
-                assignmentUseCases.setDefaultModel(
-                    modelType = modelType,
-                    target = target,
-                ).failureOrNull()?.let { throw it }
+                assignmentUseCases
+                    .setDefaultModel(
+                        modelType = modelType,
+                        target = target,
+                    ).failureOrNull()
+                    ?.let { throw it }
                 onShowAssignmentDialog(assignmentState, false, null)
             }
         }

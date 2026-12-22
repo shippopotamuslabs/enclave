@@ -7,10 +7,10 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
-import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGatePort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadSchedulerPort
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton

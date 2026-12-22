@@ -32,10 +32,14 @@ class FirebaseGemmaModelDownloadUrlResolverTest {
                 functions.getHttpsCallable(FirebaseGemmaModelDownloadUrlResolver.CALLABLE_NAME)
             } returns callable
             every { callable.call(mapOf("fileName" to "gemma-4-E4B-it.litertlm")) } returns
-                Tasks.forResult(callableResult(mapOf(
-                    "url" to "https://us.aws.cdn.hf.co/xet/gemma-4-E4B-it.litertlm?Expires=1796843902&Signature=test",
-                    "expiresAtMillis" to 1_700_000_000_123L,
-                )))
+                Tasks.forResult(
+                    callableResult(
+                        mapOf(
+                            "url" to "https://us.aws.cdn.hf.co/xet/gemma-4-E4B-it.litertlm?Expires=1796843902&Signature=test",
+                            "expiresAtMillis" to 1_700_000_000_123L,
+                        ),
+                    ),
+                )
 
             val result = resolver.resolveGemmaDownloadUrl("gemma-4-E4B-it.litertlm")
 

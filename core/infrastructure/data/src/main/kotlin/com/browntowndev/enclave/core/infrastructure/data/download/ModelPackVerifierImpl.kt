@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
+import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
+import com.browntowndev.enclave.application.port.download.ModelPackVerifierPort
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.config.requiredArtifacts
@@ -17,8 +19,6 @@ import com.browntowndev.enclave.domain.model.download.QnnPackUtilityLookup
 import com.browntowndev.enclave.domain.model.download.Sd15QnnPackCatalog
 import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities
-import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
-import com.browntowndev.enclave.application.port.download.ModelPackVerifierPort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -89,10 +89,11 @@ class ModelPackVerifierImpl
                         isSd15CpuFallback = isSd15CpuFallback,
                     )
                 val status = verifyAsset(context, asset, ModelPackRole.DIFFUSION)
-                ModelPackCompleteness.fromMembers(
-                    packId = asset.metadata.id.value,
-                    members = listOf(status),
-                ).presenceState
+                ModelPackCompleteness
+                    .fromMembers(
+                        packId = asset.metadata.id.value,
+                        members = listOf(status),
+                    ).presenceState
             }
 
         private fun verificationContext(

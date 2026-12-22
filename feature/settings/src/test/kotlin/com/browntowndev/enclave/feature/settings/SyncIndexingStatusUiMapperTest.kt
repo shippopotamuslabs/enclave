@@ -9,10 +9,11 @@ class SyncIndexingStatusUiMapperTest {
     @Test
     fun `cloud sync failure maps to generic copy without the raw reason`() {
         val ui =
-            SyncIndexingStatus.Failed(
-                phase = SyncIndexingPhase.CLOUD_SYNC,
-                reason = "SQLiteConstraintException: FOREIGN KEY constraint failed",
-            ).toUi()
+            SyncIndexingStatus
+                .Failed(
+                    phase = SyncIndexingPhase.CLOUD_SYNC,
+                    reason = "SQLiteConstraintException: FOREIGN KEY constraint failed",
+                ).toUi()
 
         assertEquals(SyncIndexingStatusUi.Failed("Cloud sync failed"), ui)
     }
@@ -20,10 +21,11 @@ class SyncIndexingStatusUiMapperTest {
     @Test
     fun `embedding indexing failure maps to generic copy without the raw reason`() {
         val ui =
-            SyncIndexingStatus.Failed(
-                phase = SyncIndexingPhase.EMBEDDING_INDEXING,
-                reason = "SQLiteConstraintException: FOREIGN KEY constraint failed",
-            ).toUi()
+            SyncIndexingStatus
+                .Failed(
+                    phase = SyncIndexingPhase.EMBEDDING_INDEXING,
+                    reason = "SQLiteConstraintException: FOREIGN KEY constraint failed",
+                ).toUi()
 
         assertEquals(SyncIndexingStatusUi.Failed("Data indexing failed"), ui)
     }

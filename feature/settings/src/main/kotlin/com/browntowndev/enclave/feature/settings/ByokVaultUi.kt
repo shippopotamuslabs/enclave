@@ -120,9 +120,7 @@ internal data class EnrollByServerIdAndStoreMarkerArgs(
  * the replaced server credential is removed best-effort (see
  * [deleteVaultCredentialBestEffort]). Returns the vault credential id.
  */
-internal suspend fun enrollByServerIdAndStoreMarker(
-    enrollByServerIdAndStoreMarkerArgs: EnrollByServerIdAndStoreMarkerArgs,
-): String {
+internal suspend fun enrollByServerIdAndStoreMarker(enrollByServerIdAndStoreMarkerArgs: EnrollByServerIdAndStoreMarkerArgs): String {
     val vaultCredentialId =
         enrollByServerIdAndStoreMarkerArgs.enrollVaultCredentialByServerIdUseCase(
             serverProviderId = enrollByServerIdAndStoreMarkerArgs.serverProviderId,
@@ -130,8 +128,10 @@ internal suspend fun enrollByServerIdAndStoreMarker(
             apiKey = enrollByServerIdAndStoreMarkerArgs.pendingKey,
         )
     enrollByServerIdAndStoreMarkerArgs.storeMarker(ByokVaultCredentialMarker.aliasFor(vaultCredentialId))
-    if (enrollByServerIdAndStoreMarkerArgs.previousVaultCredentialId != null && enrollByServerIdAndStoreMarkerArgs
-        .previousVaultCredentialId != vaultCredentialId) {
+    if (enrollByServerIdAndStoreMarkerArgs.previousVaultCredentialId != null &&
+        enrollByServerIdAndStoreMarkerArgs
+            .previousVaultCredentialId != vaultCredentialId
+    ) {
         deleteVaultCredentialBestEffort(
             deleteByokVaultCredentialUseCase = enrollByServerIdAndStoreMarkerArgs.deleteByokVaultCredentialUseCase,
             loggingPort = enrollByServerIdAndStoreMarkerArgs.loggingPort,

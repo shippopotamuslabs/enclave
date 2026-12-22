@@ -5,10 +5,11 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.biometric.BiometricManager
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.security.BiometricCipherPort
 import com.browntowndev.enclave.application.port.security.BiometricPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -16,9 +17,8 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CancellationException
 
-// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+// ENC-943 (TooManyFunctions, 14 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("TooManyFunctions")
 @Singleton
 class AndroidBiometricManager
@@ -26,7 +26,8 @@ class AndroidBiometricManager
     constructor(
         @ApplicationContext private val context: Context,
         private val loggingPort: LoggingPort,
-    ) : BiometricPort, BiometricCipherPort {
+    ) : BiometricPort,
+        BiometricCipherPort {
         private val keyStore: KeyStore by lazy {
             KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         }

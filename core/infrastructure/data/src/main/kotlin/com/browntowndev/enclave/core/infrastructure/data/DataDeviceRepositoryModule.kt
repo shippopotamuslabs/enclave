@@ -1,11 +1,11 @@
 package com.browntowndev.enclave.core.infrastructure.data
 
-import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
-import com.browntowndev.enclave.core.infrastructure.data.repository.DeviceEnvironmentRepository
 import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
 import com.browntowndev.enclave.application.port.device.SnapdragonTierPort
+import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
 import com.browntowndev.enclave.core.infrastructure.data.device.AndroidDeviceMemoryProbePort
 import com.browntowndev.enclave.core.infrastructure.data.device.SnapdragonTierPortImpl
+import com.browntowndev.enclave.core.infrastructure.data.repository.DeviceEnvironmentRepository
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn

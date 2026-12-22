@@ -21,7 +21,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * surface has no app-bar chrome and no glass is glazed over or behind the credential
  * field.
  */
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 11 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 fun UnlockVaultScreen(

@@ -20,14 +20,17 @@ class ProvidedPickerTest {
                 scope = this,
                 assignmentState = assignmentState,
                 modelType = ModelType.MAIN,
-                target = com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Provided("anthropic/claude-sonnet-4.5"),
+                target =
+                    com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+                        .Provided("anthropic/claude-sonnet-4.5"),
             )
             advanceUntilIdle()
 
             val call = assignments.setDefaultModel.calls.single()
             assertEquals(ModelType.MAIN, call.modelType)
             assertEquals(
-                com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Provided("anthropic/claude-sonnet-4.5"),
+                com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+                    .Provided("anthropic/claude-sonnet-4.5"),
                 call.target,
             )
             assertTrue(!assignmentState.value.isOpen)

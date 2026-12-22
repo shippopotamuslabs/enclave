@@ -2,17 +2,17 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
 import androidx.work.Constraints
 import androidx.work.Data
 import androidx.work.WorkInfo
-import androidx.work.Configuration
 import androidx.work.WorkManager
 import androidx.work.impl.utils.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadFinalizeWorker
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadWorkKeys
 import com.browntowndev.enclave.core.infrastructure.data.download.ModelDownloadWorker
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.jupiter.api.Assertions.assertEquals

@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.application.port.media.SpeechState
 import com.browntowndev.enclave.application.port.media.isActiveVoiceInput
 
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 fun UniversalPromptTextField(

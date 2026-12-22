@@ -5,10 +5,10 @@ import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
-import java.math.BigDecimal
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import java.math.BigDecimal
 
 internal fun redactInferenceOutcome(outcome: InferenceOutcome): InferenceOutcome =
     outcome.copy(errorMessage = TelemetryPayloadRedactor.redact(outcome.errorMessage))

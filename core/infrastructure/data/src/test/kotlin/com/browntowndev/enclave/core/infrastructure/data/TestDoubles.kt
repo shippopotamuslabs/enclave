@@ -10,7 +10,6 @@ import androidx.room.InvalidationTracker
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.work.Configuration
 import androidx.work.Data
-import androidx.work.ForegroundInfo
 import androidx.work.ForegroundUpdater
 import androidx.work.ListenableWorker
 import androidx.work.ProgressUpdater
@@ -19,9 +18,9 @@ import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.impl.utils.SerialExecutorImpl
 import androidx.work.impl.utils.SynchronousExecutor
-import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.impl.utils.taskexecutor.SerialExecutor
 import androidx.work.impl.utils.taskexecutor.TaskExecutor
+import androidx.work.testing.WorkManagerTestInitHelper
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingDao
@@ -107,7 +106,6 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.google.common.util.concurrent.Futures
-import com.google.common.util.concurrent.ListenableFuture
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -678,8 +676,7 @@ class FakeMessageInferenceTelemetryDao : MessageInferenceTelemetryDao() {
     override fun observeByChatId(chatId: String): Flow<List<MessageInferenceTelemetryEntity>> =
         rowsFlow.map { rows -> rows.filter { it.chatId == chatId && !it.deleted } }
 
-    override fun observeAll(): Flow<List<MessageInferenceTelemetryEntity>> =
-        rowsFlow.map { rows -> rows.filter { !it.deleted } }
+    override fun observeAll(): Flow<List<MessageInferenceTelemetryEntity>> = rowsFlow.map { rows -> rows.filter { !it.deleted } }
 
     override suspend fun claimPending() {
         rowsById.values
@@ -824,8 +821,7 @@ class FakeDocumentDao : DocumentDao {
             }
         }
 
-    override suspend fun getDocumentById(id: String): DocumentEntity? =
-        documentsById[id]?.takeUnless { it.deleted }
+    override suspend fun getDocumentById(id: String): DocumentEntity? = documentsById[id]?.takeUnless { it.deleted }
 
     override fun getDocumentsByChatIdFlow(chatId: ChatId): Flow<List<DocumentEntity>> =
         documentsFlow.map { stored ->
@@ -893,8 +889,7 @@ class FakeDocumentDao : DocumentDao {
             .forEach { put(it.copy(pendingSync = 2)) }
     }
 
-    override suspend fun getClaimedForSync(): List<DocumentEntity> =
-        documentsById.values.filterNotNull().filter { it.pendingSync == 2 }
+    override suspend fun getClaimedForSync(): List<DocumentEntity> = documentsById.values.filterNotNull().filter { it.pendingSync == 2 }
 
     override suspend fun markSynced(ids: List<String>) {
         // SQL has no pending_sync = 2 guard for documents.
@@ -957,8 +952,7 @@ class FakeLocalModelConfigurationsDao : LocalModelConfigurationsDao {
     override suspend fun getById(id: LocalModelConfigurationId): LocalModelConfigurationEntity? =
         configurationsById[id]?.takeUnless { it.deleted }
 
-    override suspend fun existsByIdIncludingDeleted(id: LocalModelConfigurationId): Boolean =
-        configurationsById.containsKey(id)
+    override suspend fun existsByIdIncludingDeleted(id: LocalModelConfigurationId): Boolean = configurationsById.containsKey(id)
 
     override suspend fun getByModelIdAndName(
         localModelId: LocalModelId,
@@ -1017,8 +1011,7 @@ class FakeLocalModelConfigurationsDao : LocalModelConfigurationsDao {
     }
 
     /** Active (non-deleted) configurations, for cross-DAO EXISTS checks in [FakeLocalModelsDao]. */
-    fun activeConfigurations(): List<LocalModelConfigurationEntity> =
-        configurationsFlow.value.filter { !it.deleted }
+    fun activeConfigurations(): List<LocalModelConfigurationEntity> = configurationsFlow.value.filter { !it.deleted }
 }
 
 class FakeLocalModelsDao : LocalModelsDao {
@@ -1046,23 +1039,18 @@ class FakeLocalModelsDao : LocalModelsDao {
         publish()
     }
 
-    private fun hasActiveConfiguration(modelId: LocalModelId): Boolean =
-        configurations.any { it.localModelId == modelId && !it.deleted }
+    private fun hasActiveConfiguration(modelId: LocalModelId): Boolean = configurations.any { it.localModelId == modelId && !it.deleted }
 
-    override suspend fun getById(id: LocalModelId): LocalModelEntity? =
-        modelsById[id]?.takeUnless { it.deleted }
+    override suspend fun getById(id: LocalModelId): LocalModelEntity? = modelsById[id]?.takeUnless { it.deleted }
 
-    override suspend fun existsByIdIncludingDeleted(id: LocalModelId): Boolean =
-        modelsById.containsKey(id)
+    override suspend fun existsByIdIncludingDeleted(id: LocalModelId): Boolean = modelsById.containsKey(id)
 
     override suspend fun getBySha256(sha256: String): LocalModelEntity? =
         modelsById.values.firstOrNull { it.sha256 == sha256 && !it.deleted }
 
-    override suspend fun getAll(): List<LocalModelEntity> =
-        modelsById.values.filter { !it.deleted }
+    override suspend fun getAll(): List<LocalModelEntity> = modelsById.values.filter { !it.deleted }
 
-    override suspend fun getAllActive(): List<LocalModelEntity> =
-        modelsById.values.filter { !it.deleted && hasActiveConfiguration(it.id) }
+    override suspend fun getAllActive(): List<LocalModelEntity> = modelsById.values.filter { !it.deleted && hasActiveConfiguration(it.id) }
 
     override fun observeAllActive(): Flow<List<LocalModelEntity>> =
         modelsFlow.map { models ->
@@ -1150,8 +1138,7 @@ class FakeMemoriesDao : MemoriesDao {
         publish()
     }
 
-    override suspend fun getMemoryById(id: String): MemoriesEntity? =
-        memoriesById[id]?.takeUnless { it.deleted }
+    override suspend fun getMemoryById(id: String): MemoriesEntity? = memoriesById[id]?.takeUnless { it.deleted }
 
     override suspend fun getMemoriesByCategories(categories: List<MemoryCategory>): List<MemoriesEntity> =
         memoriesById.values.filter { !it.deleted && it.category in categories }
@@ -1184,8 +1171,7 @@ class FakeMemoriesDao : MemoriesDao {
         }
     }
 
-    override suspend fun getAllIds(): List<String> =
-        memoriesById.values.filter { !it.deleted }.map { it.id }
+    override suspend fun getAllIds(): List<String> = memoriesById.values.filter { !it.deleted }.map { it.id }
 }
 
 class FakeMessageFileDao : MessageFileDao {
@@ -1202,8 +1188,7 @@ class FakeMessageFileDao : MessageFileDao {
 
     override suspend fun insert(entity: MessageFileEntity) = put(entity)
 
-    override suspend fun getById(id: String): MessageFileEntity? =
-        filesById[id]?.takeUnless { it.deleted }
+    override suspend fun getById(id: String): MessageFileEntity? = filesById[id]?.takeUnless { it.deleted }
 
     override suspend fun getByIdIncludingDeleted(id: String): MessageFileEntity? = filesById[id]
 
@@ -1329,8 +1314,7 @@ class FakeMessageVisionAnalysisDao : MessageVisionAnalysisDao {
 
     override suspend fun upsert(entity: MessageVisionAnalysisEntity) = put(entity)
 
-    override suspend fun getById(id: String): MessageVisionAnalysisEntity? =
-        analysesById[id]?.takeUnless { it.deleted }
+    override suspend fun getById(id: String): MessageVisionAnalysisEntity? = analysesById[id]?.takeUnless { it.deleted }
 
     override suspend fun softDeleteById(
         id: String,
@@ -1414,8 +1398,7 @@ class FakeStudioAlbumDao : StudioAlbumDao {
         albumsById[id]?.let { put(it.copy(name = name, pendingSync = 1, updatedAt = timestamp)) }
     }
 
-    override suspend fun getAlbumById(id: String): StudioAlbumEntity? =
-        albumsById[id]?.takeUnless { it.deleted }
+    override suspend fun getAlbumById(id: String): StudioAlbumEntity? = albumsById[id]?.takeUnless { it.deleted }
 
     override suspend fun existsByIdIncludingDeleted(id: String): Boolean = albumsById.containsKey(id)
 
@@ -1499,8 +1482,7 @@ class FakeStudioMediaDao : StudioMediaDao {
         publish()
     }
 
-    override suspend fun getMediaById(id: String): StudioMediaEntity? =
-        mediaById[id]?.takeUnless { it.deleted }
+    override suspend fun getMediaById(id: String): StudioMediaEntity? = mediaById[id]?.takeUnless { it.deleted }
 
     override suspend fun updateMediaAlbum(
         mediaIds: List<String>,
@@ -1547,11 +1529,9 @@ class FakeStudioMediaDao : StudioMediaDao {
     override suspend fun getPendingUploads(): List<StudioMediaEntity> =
         mediaById.values.filter { it.syncStatus == "PENDING_UPLOAD" && !it.deleted }
 
-    override suspend fun getFailedUploads(): List<StudioMediaEntity> =
-        mediaById.values.filter { it.syncStatus == "FAILED" && !it.deleted }
+    override suspend fun getFailedUploads(): List<StudioMediaEntity> = mediaById.values.filter { it.syncStatus == "FAILED" && !it.deleted }
 
-    override suspend fun getUploaded(): List<StudioMediaEntity> =
-        mediaById.values.filter { it.syncStatus == "UPLOADED" && !it.deleted }
+    override suspend fun getUploaded(): List<StudioMediaEntity> = mediaById.values.filter { it.syncStatus == "UPLOADED" && !it.deleted }
 
     override suspend fun getPendingDeletions(): List<StudioMediaEntity> =
         mediaById.values.filter { it.deleted && it.syncStatus != "DELETED" }
@@ -1608,17 +1588,13 @@ class FakeTtsProviderDao : TtsProviderDao {
         publish()
     }
 
-    override fun getTtsProviders(): Flow<List<TtsProviderEntity>> =
-        providersFlow.map { providers -> providers.filter { !it.deleted } }
+    override fun getTtsProviders(): Flow<List<TtsProviderEntity>> = providersFlow.map { providers -> providers.filter { !it.deleted } }
 
-    override suspend fun getTtsProvidersSync(): List<TtsProviderEntity> =
-        providersById.values.filter { !it.deleted }
+    override suspend fun getTtsProvidersSync(): List<TtsProviderEntity> = providersById.values.filter { !it.deleted }
 
-    override suspend fun getTtsProvider(id: String): TtsProviderEntity? =
-        providersById[id]?.takeUnless { it.deleted }
+    override suspend fun getTtsProvider(id: String): TtsProviderEntity? = providersById[id]?.takeUnless { it.deleted }
 
-    override suspend fun existsByIdIncludingDeleted(id: String): Boolean =
-        providersById.containsKey(id)
+    override suspend fun existsByIdIncludingDeleted(id: String): Boolean = providersById.containsKey(id)
 
     override suspend fun upsertTtsProvider(entity: TtsProviderEntity) = put(entity)
 
@@ -1678,14 +1654,11 @@ class FakeLiveVoiceProviderDao : LiveVoiceProviderDao {
     override fun getLiveVoiceProviders(): Flow<List<LiveVoiceProviderEntity>> =
         providersFlow.map { providers -> providers.filter { !it.deleted } }
 
-    override suspend fun getLiveVoiceProvidersSync(): List<LiveVoiceProviderEntity> =
-        providersById.values.filter { !it.deleted }
+    override suspend fun getLiveVoiceProvidersSync(): List<LiveVoiceProviderEntity> = providersById.values.filter { !it.deleted }
 
-    override suspend fun getLiveVoiceProvider(id: String): LiveVoiceProviderEntity? =
-        providersById[id]?.takeUnless { it.deleted }
+    override suspend fun getLiveVoiceProvider(id: String): LiveVoiceProviderEntity? = providersById[id]?.takeUnless { it.deleted }
 
-    override suspend fun existsByIdIncludingDeleted(id: String): Boolean =
-        providersById.containsKey(id)
+    override suspend fun existsByIdIncludingDeleted(id: String): Boolean = providersById.containsKey(id)
 
     override suspend fun upsertLiveVoiceProvider(entity: LiveVoiceProviderEntity) = put(entity)
 
@@ -1742,8 +1715,7 @@ class FakeUtilityModelsDao : UtilityModelsDao {
         publish()
     }
 
-    override suspend fun getById(id: UtilityModelId): UtilityModelEntity? =
-        modelsById[id]?.takeUnless { it.deleted }
+    override suspend fun getById(id: UtilityModelId): UtilityModelEntity? = modelsById[id]?.takeUnless { it.deleted }
 
     override suspend fun getByUtilityType(utilityType: UtilityType): UtilityModelEntity? =
         modelsById.values.firstOrNull { it.utilityType == utilityType && !it.deleted }
@@ -1751,11 +1723,9 @@ class FakeUtilityModelsDao : UtilityModelsDao {
     override suspend fun getBySha256(sha256: String): UtilityModelEntity? =
         modelsById.values.firstOrNull { it.sha256 == sha256 && !it.deleted }
 
-    override suspend fun getAll(): List<UtilityModelEntity> =
-        modelsById.values.filter { !it.deleted }
+    override suspend fun getAll(): List<UtilityModelEntity> = modelsById.values.filter { !it.deleted }
 
-    override fun observeAllActive(): Flow<List<UtilityModelEntity>> =
-        modelsFlow.map { models -> models.filter { !it.deleted } }
+    override fun observeAllActive(): Flow<List<UtilityModelEntity>> = modelsFlow.map { models -> models.filter { !it.deleted } }
 
     override suspend fun upsert(entity: UtilityModelEntity): Long {
         put(entity)
@@ -1817,8 +1787,7 @@ class FakeWebSearchSourceDao : WebSearchSourceDao {
 
     override suspend fun upsert(entity: WebSearchSourceEntity) = put(entity)
 
-    override suspend fun getById(id: String): WebSearchSourceEntity? =
-        sourcesById[id]?.takeUnless { it.deleted }
+    override suspend fun getById(id: String): WebSearchSourceEntity? = sourcesById[id]?.takeUnless { it.deleted }
 
     override suspend fun softDeleteById(
         id: String,
@@ -1900,8 +1869,7 @@ class FakeApiCredentialsDao : ApiCredentialsDao {
     override fun observeAll(): Flow<List<com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEntity>> =
         credentialsFlow.map { activeSorted() }
 
-    override suspend fun getAll(): List<com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEntity> =
-        activeSorted()
+    override suspend fun getAll(): List<com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEntity> = activeSorted()
 
     override suspend fun getById(id: ApiCredentialsId): com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEntity? =
         credentialsById[id]?.takeUnless { it.deleted }
@@ -1910,14 +1878,17 @@ class FakeApiCredentialsDao : ApiCredentialsDao {
         id: ApiCredentialsId,
     ): com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEntity? = credentialsById[id]
 
-    override suspend fun getByCredentialAlias(credentialAlias: String): com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEntity? =
+    override suspend fun getByCredentialAlias(
+        credentialAlias: String,
+    ): com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEntity? =
         credentialsById.values.firstOrNull { it.credentialAlias == credentialAlias && !it.deleted }
 
-    override suspend fun getByApiKeySignature(signature: String): com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEntity? =
+    override suspend fun getByApiKeySignature(
+        signature: String,
+    ): com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEntity? =
         credentialsById.values.firstOrNull { it.apiKeySignature == signature && !it.deleted }
 
-    override suspend fun getAllCredentialAliases(): List<String> =
-        credentialsById.values.map { it.credentialAlias }
+    override suspend fun getAllCredentialAliases(): List<String> = credentialsById.values.map { it.credentialAlias }
 
     override suspend fun releaseDeletedIdentityLocks(
         credentialAlias: String,
@@ -2031,11 +2002,9 @@ class FakeApiModelConfigurationsDao : ApiModelConfigurationsDao {
     ): com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationEntity? =
         configurationsById[id]?.takeUnless { it.deleted }
 
-    override suspend fun existsByIdIncludingDeleted(id: ApiModelConfigurationId): Boolean =
-        configurationsById.containsKey(id)
+    override suspend fun existsByIdIncludingDeleted(id: ApiModelConfigurationId): Boolean = configurationsById.containsKey(id)
 
-    override suspend fun upsert(entity: com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationEntity) =
-        put(entity)
+    override suspend fun upsert(entity: com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationEntity) = put(entity)
 
     override suspend fun softDeleteById(
         id: ApiModelConfigurationId,
@@ -2099,11 +2068,9 @@ class FakeDefaultModelsDao : DefaultModelsDao {
         publish()
     }
 
-    override suspend fun getDefault(modelType: ModelType): DefaultModelEntity? =
-        defaultsByModelType[modelType]?.takeUnless { it.deleted }
+    override suspend fun getDefault(modelType: ModelType): DefaultModelEntity? = defaultsByModelType[modelType]?.takeUnless { it.deleted }
 
-    override fun observeAll(): Flow<List<DefaultModelEntity>> =
-        defaultsFlow.map { defaults -> defaults.filter { !it.deleted } }
+    override fun observeAll(): Flow<List<DefaultModelEntity>> = defaultsFlow.map { defaults -> defaults.filter { !it.deleted } }
 
     override fun observeAllWithDetails(): Flow<List<DefaultModelAssignmentView>> =
         defaultsFlow.map { defaults ->
@@ -2140,8 +2107,7 @@ class FakeDefaultModelsDao : DefaultModelsDao {
                 }
         }
 
-    override suspend fun getAll(): List<DefaultModelEntity> =
-        defaultsByModelType.values.filter { !it.deleted }
+    override suspend fun getAll(): List<DefaultModelEntity> = defaultsByModelType.values.filter { !it.deleted }
 
     override suspend fun upsert(entity: DefaultModelEntity) = put(entity)
 
@@ -2202,11 +2168,9 @@ class FakeMediaProviderDao : MediaProviderDao {
         publish()
     }
 
-    override suspend fun getMediaProvider(id: String): MediaProviderEntity? =
-        providersById[id]?.takeUnless { it.deleted }
+    override suspend fun getMediaProvider(id: String): MediaProviderEntity? = providersById[id]?.takeUnless { it.deleted }
 
-    override suspend fun existsByIdIncludingDeleted(id: String): Boolean =
-        providersById.containsKey(id)
+    override suspend fun existsByIdIncludingDeleted(id: String): Boolean = providersById.containsKey(id)
 
     override fun observeAllMediaProviders(): Flow<List<MediaProviderEntity>> =
         if (providersById.isEmpty()) {
@@ -2321,8 +2285,7 @@ class FakeMessageQueryDao(
 
     val messageStore: FakeMessageStore get() = store
 
-    override suspend fun getMessageChatIdById(id: MessageId): ChatId? =
-        store.messagesById[id]?.takeUnless { it.deleted }?.chatId
+    override suspend fun getMessageChatIdById(id: MessageId): ChatId? = store.messagesById[id]?.takeUnless { it.deleted }?.chatId
 
     override suspend fun getMessageById(id: MessageId): MessageWithFiles? =
         if (store.messagesById.isEmpty()) {
@@ -2355,11 +2318,12 @@ class FakeMessageQueryDao(
         chatId: ChatId,
         ids: List<MessageId>,
     ): List<MessageWithFiles> =
-        store.sortedByCreatedAt(
-            store.messagesById.values.filter {
-                it.chatId == chatId && it.id in ids && !it.deleted
-            },
-        ).map { store.withFiles(it) }
+        store
+            .sortedByCreatedAt(
+                store.messagesById.values.filter {
+                    it.chatId == chatId && it.id in ids && !it.deleted
+                },
+            ).map { store.withFiles(it) }
 
     override fun getAllMessages(): Flow<List<MessageWithFiles>> =
         store.messagesFlow.map { messages ->
@@ -2367,9 +2331,10 @@ class FakeMessageQueryDao(
         }
 
     override suspend fun getMessagesByChatId(chatId: ChatId): List<MessageWithFiles> =
-        store.sortedByCreatedAt(
-            store.messagesById.values.filter { it.chatId == chatId && !it.deleted },
-        ).map { store.withFiles(it) }
+        store
+            .sortedByCreatedAt(
+                store.messagesById.values.filter { it.chatId == chatId && !it.deleted },
+            ).map { store.withFiles(it) }
 
     override suspend fun getMessagesBefore(
         chatId: ChatId,
@@ -2404,9 +2369,10 @@ class FakeMessageQueryDao(
         chatId: ChatId,
         states: List<MessageState>,
     ): List<MessageWithFiles> =
-        store.sortedByCreatedAt(
-            store.messagesById.values.filter { it.chatId == chatId && it.messageState in states },
-        ).map { store.withFiles(it) }
+        store
+            .sortedByCreatedAt(
+                store.messagesById.values.filter { it.chatId == chatId && it.messageState in states },
+            ).map { store.withFiles(it) }
 
     override suspend fun getClaimedForSync(): List<MessageWithFiles> =
         if (store.messagesById.isEmpty()) {
@@ -2731,11 +2697,9 @@ class FakeProfileCorpusDao : ProfileCorpusDao {
                 )
         }
 
-    override suspend fun getConversationById(id: String): ProfileCorpusConversationEntity? =
-        conversationsById[id]
+    override suspend fun getConversationById(id: String): ProfileCorpusConversationEntity? = conversationsById[id]
 
-    override suspend fun getMessageById(id: String): ProfileCorpusMessageEntity? =
-        corpusMessagesById[id]
+    override suspend fun getMessageById(id: String): ProfileCorpusMessageEntity? = corpusMessagesById[id]
 
     override suspend fun getMessagesForConversation(conversationId: String): List<ProfileCorpusMessageEntity> =
         if (messagesForConversation.containsKey(conversationId)) {
@@ -2751,8 +2715,7 @@ class FakeProfileCorpusDao : ProfileCorpusDao {
             .filter { it.corpusRunId == runId && it.role == "USER" }
             .sortedBy { it.orderIndex }
 
-    override suspend fun getConversationCount(runId: String): Int =
-        conversationsById.values.count { it.corpusRunId == runId }
+    override suspend fun getConversationCount(runId: String): Int = conversationsById.values.count { it.corpusRunId == runId }
 
     override suspend fun getTotalSelectedUserTokens(runId: String): Int? {
         val selected =
@@ -2945,16 +2908,13 @@ class FakeCleanupDao : CleanupDao {
 
     override suspend fun deleteChats() = record("deleteChats")
 
-    override suspend fun deleteMessageCommittedInferencePrompts() =
-        record("deleteMessageCommittedInferencePrompts")
+    override suspend fun deleteMessageCommittedInferencePrompts() = record("deleteMessageCommittedInferencePrompts")
 
     override suspend fun deleteMessages() = record("deleteMessages")
 
-    override suspend fun deleteMessageTranscriptSegments() =
-        record("deleteMessageTranscriptSegments")
+    override suspend fun deleteMessageTranscriptSegments() = record("deleteMessageTranscriptSegments")
 
-    override suspend fun deleteMessageInferenceTelemetry() =
-        record("deleteMessageInferenceTelemetry")
+    override suspend fun deleteMessageInferenceTelemetry() = record("deleteMessageInferenceTelemetry")
 
     override suspend fun deleteChatSummaries() = record("deleteChatSummaries")
 
@@ -2976,8 +2936,7 @@ class FakeCleanupDao : CleanupDao {
 
     override suspend fun deleteAllDefaultModels() = record("deleteAllDefaultModels")
 
-    override suspend fun deleteLocalModelConfigurations() =
-        record("deleteLocalModelConfigurations")
+    override suspend fun deleteLocalModelConfigurations() = record("deleteLocalModelConfigurations")
 
     override suspend fun deleteLocalModels() = record("deleteLocalModels")
 
@@ -3010,8 +2969,7 @@ class FakeCleanupDao : CleanupDao {
 
     override suspend fun deleteProfileCorpusMessages() = record("deleteProfileCorpusMessages")
 
-    override suspend fun deleteProfileCorpusConversations() =
-        record("deleteProfileCorpusConversations")
+    override suspend fun deleteProfileCorpusConversations() = record("deleteProfileCorpusConversations")
 
     override suspend fun deleteProfileCorpusFindings() = record("deleteProfileCorpusFindings")
 
@@ -3027,8 +2985,7 @@ class FakeMessageCommittedInferencePromptDao : MessageCommittedInferencePromptDa
         promptsByMessageId[entity.messageId] = entity
     }
 
-    override suspend fun getByMessageId(messageId: MessageId): MessageCommittedInferencePromptEntity? =
-        promptsByMessageId[messageId]
+    override suspend fun getByMessageId(messageId: MessageId): MessageCommittedInferencePromptEntity? = promptsByMessageId[messageId]
 
     override suspend fun getByMessageIds(messageIds: List<MessageId>): List<MessageCommittedInferencePromptEntity> =
         messageIds.mapNotNull { promptsByMessageId[it] }
@@ -3209,8 +3166,7 @@ class FakeEnclaveDatabase : EnclaveDatabase() {
 
     override fun createInvalidationTracker(): InvalidationTracker = fakeInvalidationTracker
 
-    override fun createOpenHelper(config: DatabaseConfiguration): SupportSQLiteOpenHelper =
-        FakeSupportSQLiteOpenHelper()
+    override fun createOpenHelper(config: DatabaseConfiguration): SupportSQLiteOpenHelper = FakeSupportSQLiteOpenHelper()
 
     override fun clearAllTables() = Unit
 }

@@ -4,12 +4,12 @@ import com.browntowndev.enclave.application.port.download.DownloadWorkObserverPo
 import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
 import com.browntowndev.enclave.domain.model.download.DownloadWorkLifecycle
 import com.browntowndev.enclave.domain.model.download.DownloadWorkSnapshot
 import com.browntowndev.enclave.domain.model.download.ScheduledDownload
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf

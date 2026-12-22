@@ -50,7 +50,7 @@ internal class ActiveModelProviderImplDelegate(
      * semantics stay exactly as they were; every other field derives
      * from the nullable [config]/[model] the same way on both paths.
      */
-    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     fun buildLocalConfiguration(
         id: LocalModelConfigurationId,
@@ -90,16 +90,18 @@ internal class ActiveModelProviderImplDelegate(
 
     suspend fun loadMediaDefaultConfiguration(mediaProviderId: MediaProviderId): ActiveModelConfiguration? {
         val provider = mediaProviderDao.getMediaProvider(mediaProviderId.value) ?: return null
-        val decryptedName = decryptStringOrNull(
-            provider.displayName,
-            AadContext("MediaProviderEntity", "displayName", provider.id).toBytes()
-        ) ?: provider.displayName
-        val decryptedModelName = provider.modelName?.let {
+        val decryptedName =
             decryptStringOrNull(
-                it,
-                AadContext("MediaProviderEntity", "modelName", provider.id).toBytes()
-            )
-        } ?: ""
+                provider.displayName,
+                AadContext("MediaProviderEntity", "displayName", provider.id).toBytes(),
+            ) ?: provider.displayName
+        val decryptedModelName =
+            provider.modelName?.let {
+                decryptStringOrNull(
+                    it,
+                    AadContext("MediaProviderEntity", "modelName", provider.id).toBytes(),
+                )
+            } ?: ""
         return buildMediaTtsConfiguration(
             id = ApiModelConfigurationId(provider.id),
             displayName = decryptedName,
@@ -111,14 +113,16 @@ internal class ActiveModelProviderImplDelegate(
 
     suspend fun loadTtsDefaultConfiguration(ttsProviderId: TtsProviderId): ActiveModelConfiguration? {
         val provider = ttsProviderDao.getTtsProvider(ttsProviderId.value) ?: return null
-        val decryptedName = decryptStringOrNull(
-            provider.displayName,
-            AadContext("TtsProviderEntity", "displayName", provider.id).toBytes()
-        ) ?: provider.displayName
-        val decryptedVoiceName = decryptStringOrNull(
-            provider.voiceName,
-            AadContext("TtsProviderEntity", "voiceName", provider.id).toBytes()
-        ) ?: provider.voiceName
+        val decryptedName =
+            decryptStringOrNull(
+                provider.displayName,
+                AadContext("TtsProviderEntity", "displayName", provider.id).toBytes(),
+            ) ?: provider.displayName
+        val decryptedVoiceName =
+            decryptStringOrNull(
+                provider.voiceName,
+                AadContext("TtsProviderEntity", "voiceName", provider.id).toBytes(),
+            ) ?: provider.voiceName
         return buildMediaTtsConfiguration(
             id = ApiModelConfigurationId(provider.id),
             displayName = decryptedName,

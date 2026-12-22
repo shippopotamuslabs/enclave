@@ -1,11 +1,11 @@
 package com.browntowndev.enclave.core.infrastructure.data.profile
 
+import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
+import com.browntowndev.enclave.application.port.profile.ConversationCorpusScorerPort
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusConversationEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusDao
 import com.browntowndev.enclave.domain.model.profile.ConversationScoringPolicy
 import com.browntowndev.enclave.domain.model.profile.SelectedCorpus
-import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
-import com.browntowndev.enclave.application.port.profile.ConversationCorpusScorerPort
 import com.browntowndev.enclave.domain.util.ConversationScorer
 import com.browntowndev.enclave.domain.util.ConversationSelector
 import kotlinx.coroutines.Dispatchers

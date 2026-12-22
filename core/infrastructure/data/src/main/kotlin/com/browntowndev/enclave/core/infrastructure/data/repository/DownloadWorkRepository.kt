@@ -2,8 +2,8 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadWorkKeys
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.download.DownloadKey
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import kotlinx.coroutines.CancellationException

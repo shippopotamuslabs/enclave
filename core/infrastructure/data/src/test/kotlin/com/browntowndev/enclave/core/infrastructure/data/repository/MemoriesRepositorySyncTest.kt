@@ -13,7 +13,6 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 
-
 /**
  * Translated from MockK to hand-written fakes (ENC-28): recording DAO fakes
  * capture the entities the repository writes, and the recording sync

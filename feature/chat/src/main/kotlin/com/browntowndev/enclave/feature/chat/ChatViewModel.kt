@@ -80,6 +80,9 @@ import javax.inject.Inject
  */
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
+// ENC-943 (TooManyFunctions, 79 functions): ChatViewModel is the pre-existing ENC-897 allowlisted screen facade over chat delegates; grouping rejected: splitting would scatter the chat screen lifecycle across delegates.
+// ENC-943 (LongParameterList, 30 params): ChatViewModel is the pre-existing ENC-897 allowlisted screen facade over chat delegates; grouping rejected: splitting would scatter the chat screen lifecycle across delegates.
+// ENC-943 (LargeClass, 738 lines): ChatViewModel is the pre-existing ENC-897 allowlisted screen facade over chat delegates; grouping rejected: splitting would scatter the chat screen lifecycle across delegates.
 @Suppress("TooManyFunctions", "LongParameterList", "LargeClass")
 class ChatViewModel
     @Inject

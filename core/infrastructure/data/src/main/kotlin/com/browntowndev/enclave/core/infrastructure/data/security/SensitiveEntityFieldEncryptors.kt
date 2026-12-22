@@ -35,186 +35,227 @@ object SensitiveEntityFieldEncryptors {
         entity: ChatEntity,
         healer: SensitivePersistenceSelfHealer,
     ): ChatEntity = part1Delegate.encrypt(entity, healer)
+
     fun decrypt(
         entity: ChatEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
     ): ChatEntity = part1Delegate.decrypt(entity, healer, readRepairs)
+
     fun encrypt(
         entity: MessageEntity,
         healer: SensitivePersistenceSelfHealer,
     ): MessageEntity = part1Delegate.encrypt(entity, healer)
+
     fun decrypt(
         entity: MessageEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
     ): MessageEntity = part1Delegate.decrypt(entity, healer, readRepairs)
+
     fun encrypt(
         entity: ChatSummaryEntity,
         healer: SensitivePersistenceSelfHealer,
     ): ChatSummaryEntity = part1Delegate.encrypt(entity, healer)
+
     fun decrypt(
         entity: ChatSummaryEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
     ): ChatSummaryEntity = part1Delegate.decrypt(entity, healer, readRepairs)
+
     fun encrypt(
         entity: MemoriesEntity,
         healer: SensitivePersistenceSelfHealer,
     ): MemoriesEntity = part1Delegate.encrypt(entity, healer)
+
     fun decrypt(
         entity: MemoriesEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
     ): MemoriesEntity = part1Delegate.decrypt(entity, healer, readRepairs)
+
     fun encrypt(
         entity: MessageVisionAnalysisEntity,
         healer: SensitivePersistenceSelfHealer,
     ): MessageVisionAnalysisEntity = part2Delegate.encrypt(entity, healer)
+
     fun decrypt(
         entity: MessageVisionAnalysisEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
     ): MessageVisionAnalysisEntity = part2Delegate.decrypt(entity, healer, readRepairs)
+
     fun encrypt(
         entity: MessageFileEntity,
         healer: SensitivePersistenceSelfHealer,
     ): MessageFileEntity = part2Delegate.encrypt(entity, healer)
+
     fun decrypt(
         entity: MessageFileEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
     ): MessageFileEntity = part2Delegate.decrypt(entity, healer, readRepairs)
+
     fun encrypt(
         entity: WebSearchSourceEntity,
         healer: SensitivePersistenceSelfHealer,
     ): WebSearchSourceEntity = part2Delegate.encrypt(entity, healer)
+
     fun decrypt(
         entity: WebSearchSourceEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
     ): WebSearchSourceEntity = part2Delegate.decrypt(entity, healer, readRepairs)
+
     fun encrypt(
         entity: MessageTranscriptSegmentEntity,
         healer: SensitivePersistenceSelfHealer,
     ): MessageTranscriptSegmentEntity = part2Delegate.encrypt(entity, healer)
+
     fun decrypt(
         entity: MessageTranscriptSegmentEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
     ): MessageTranscriptSegmentEntity = part2Delegate.decrypt(entity, healer, readRepairs)
+
     fun encrypt(
         entity: ApiModelConfigurationEntity,
         healer: SensitivePersistenceSelfHealer,
     ): ApiModelConfigurationEntity = part3Delegate.encrypt(entity, healer)
+
     fun encrypt(
         entity: LocalModelConfigurationEntity,
         healer: SensitivePersistenceSelfHealer,
     ): LocalModelConfigurationEntity = part3Delegate.encrypt(entity, healer)
+
     fun encrypt(
         entity: TtsProviderEntity,
         healer: SensitivePersistenceSelfHealer,
     ): TtsProviderEntity = part3Delegate.encrypt(entity, healer)
+
     fun decrypt(
         entity: TtsProviderEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
     ): TtsProviderEntity = part3Delegate.decrypt(entity, healer, readRepairs)
+
     fun encrypt(
         entity: LiveVoiceProviderEntity,
         healer: SensitivePersistenceSelfHealer,
     ): LiveVoiceProviderEntity = part3Delegate.encrypt(entity, healer)
+
     fun decrypt(
         entity: LiveVoiceProviderEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
     ): LiveVoiceProviderEntity = part3Delegate.decrypt(entity, healer, readRepairs)
+
     fun encrypt(
         entity: MediaProviderEntity,
         healer: SensitivePersistenceSelfHealer,
     ): MediaProviderEntity = part4Delegate.encrypt(entity, healer)
+
     fun decrypt(
         entity: MediaProviderEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
     ): MediaProviderEntity = part4Delegate.decrypt(entity, healer, readRepairs)
+
     fun encrypt(
         entity: ApiCredentialsEntity,
         healer: SensitivePersistenceSelfHealer,
     ): ApiCredentialsEntity = part4Delegate.encrypt(entity, healer)
+
     fun decrypt(
         entity: ApiCredentialsEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
     ): ApiCredentialsEntity = part4Delegate.decrypt(entity, healer, readRepairs)
+
     fun decrypt(
         entity: ApiModelConfigurationEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
     ): ApiModelConfigurationEntity = part3Delegate.decrypt(entity, healer, readRepairs)
+
     fun decrypt(
         entity: LocalModelConfigurationEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
     ): LocalModelConfigurationEntity = part3Delegate.decrypt(entity, healer, readRepairs)
+
     fun encrypt(
         entity: StudioAlbumEntity,
         healer: SensitivePersistenceSelfHealer,
     ): StudioAlbumEntity = part4Delegate.encrypt(entity, healer)
+
     fun decrypt(
         entity: StudioAlbumEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
     ): StudioAlbumEntity = part4Delegate.decrypt(entity, healer, readRepairs)
+
     fun encrypt(
         entity: StudioMediaEntity,
         healer: SensitivePersistenceSelfHealer,
     ): StudioMediaEntity = part5Delegate.encrypt(entity, healer)
+
     fun decrypt(
         entity: StudioMediaEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
     ): StudioMediaEntity = part5Delegate.decrypt(entity, healer, readRepairs)
+
     fun encrypt(
         entity: DocumentEntity,
         healer: SensitivePersistenceSelfHealer,
     ): DocumentEntity = part5Delegate.encrypt(entity, healer)
+
     fun decrypt(
         entity: DocumentEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
     ): DocumentEntity = part5Delegate.decrypt(entity, healer, readRepairs)
+
     fun encrypt(
         entity: ProfileCorpusConversationEntity,
         healer: SensitivePersistenceSelfHealer,
     ): ProfileCorpusConversationEntity = part5Delegate.encrypt(entity, healer)
+
     fun decrypt(
         entity: ProfileCorpusConversationEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
     ): ProfileCorpusConversationEntity = part5Delegate.decrypt(entity, healer, readRepairs)
+
     fun encrypt(
         entity: ProfileCorpusMessageEntity,
         healer: SensitivePersistenceSelfHealer,
     ): ProfileCorpusMessageEntity = part6Delegate.encrypt(entity, healer)
+
     fun decrypt(
         entity: ProfileCorpusMessageEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
     ): ProfileCorpusMessageEntity = part6Delegate.decrypt(entity, healer, readRepairs)
+
     fun encrypt(
         entity: ProfileFindingsEntity,
         healer: SensitivePersistenceSelfHealer,
     ): ProfileFindingsEntity = part6Delegate.encrypt(entity, healer)
+
     fun decrypt(
         entity: ProfileFindingsEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
     ): ProfileFindingsEntity = part6Delegate.decrypt(entity, healer, readRepairs)
+
     fun encrypt(
         entity: MessageCommittedInferencePromptEntity,
         healer: SensitivePersistenceSelfHealer,
     ): MessageCommittedInferencePromptEntity = part6Delegate.encrypt(entity, healer)
+
     fun decrypt(
         entity: MessageCommittedInferencePromptEntity,
         healer: SensitivePersistenceSelfHealer,

@@ -5,9 +5,9 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
-import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 
 internal const val TAG = "CloudSyncTrigger"
 

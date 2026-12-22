@@ -32,7 +32,6 @@ private data class SaveVaultedCredentialsNowArgs(
     val onShowSnackbar: (String) -> Unit,
 )
 
-
 /**
  * Outcome of the vault-save gate (ENC-1165 review F10): the enroll
  * predicate and its blocked-save reasons are computed once, where the
@@ -99,7 +98,7 @@ internal class ByokVaultProvidersCoordinator(
      * [VaultedCredentialSaveOutcome.NotApplicable] and the caller
      * handles the blank-key edit / vault-marker sharing salvage.
      */
-    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     fun onSaveVaultedCredentialsIfWanted(
         scope: CoroutineScope,
@@ -168,15 +167,16 @@ internal class ByokVaultProvidersCoordinator(
         scope.launch {
             try {
                 saveVaultedCredentialsNow(
-                    saveVaultedCredentialsNowArgs = SaveVaultedCredentialsNowArgs(
-                        apiState = apiState,
-                        currentApiKey = currentApiKey,
-                        assetDraft = assetDraft,
-                        provider = provider,
-                        existingCredentialsId = existingCredentialsId,
-                        onSuccess = onSuccess,
-                        onShowSnackbar = onShowSnackbar,
-                    ),
+                    saveVaultedCredentialsNowArgs =
+                        SaveVaultedCredentialsNowArgs(
+                            apiState = apiState,
+                            currentApiKey = currentApiKey,
+                            assetDraft = assetDraft,
+                            provider = provider,
+                            existingCredentialsId = existingCredentialsId,
+                            onSuccess = onSuccess,
+                            onShowSnackbar = onShowSnackbar,
+                        ),
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -187,9 +187,7 @@ internal class ByokVaultProvidersCoordinator(
         }
     }
 
-    private suspend fun saveVaultedCredentialsNow(
-        saveVaultedCredentialsNowArgs: SaveVaultedCredentialsNowArgs,
-    ) {
+    private suspend fun saveVaultedCredentialsNow(saveVaultedCredentialsNowArgs: SaveVaultedCredentialsNowArgs) {
         // The vault proxy drives the provider's canonical
         // endpoint only, so a custom base URL is never
         // forwarded (null enrolls the canonical base) — and

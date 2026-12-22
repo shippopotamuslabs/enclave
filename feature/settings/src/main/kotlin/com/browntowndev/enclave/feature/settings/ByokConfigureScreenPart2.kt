@@ -48,9 +48,7 @@ internal fun byokConfigureDerived(uiState: SettingsUiState): ByokConfigureDerive
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ByokConfigureScaffold(
-    byokConfigureScaffoldArgs: ByokConfigureScaffoldArgs,
-) {
+internal fun ByokConfigureScaffold(byokConfigureScaffoldArgs: ByokConfigureScaffoldArgs) {
     EnclaveProviderConfigureScaffold(
         title = byokConfigureScaffoldArgs.derived.title,
         saveText = byokSaveTextFor(byokConfigureScaffoldArgs.derived.isSearchMode, byokConfigureScaffoldArgs.derived.isPresetMode),
@@ -97,32 +95,34 @@ private fun ByokConfigureBody(
             )
         selectedConfig != null ->
             ByokPresetSection(
-                byokPresetSectionArgs = ByokPresetSectionArgs(
-                    uiState = uiState,
-                    draftAsset = derived.draftAsset,
-                    selectedConfig = selectedConfig,
-                    apiKey = apiKey,
-                    onApiModelConfigFieldChange = callbacks.onApiModelConfigFieldChange,
-                    onNavigateToCustomHeaders = callbacks.onNavigateToCustomHeaders,
-                    onFetchApiModels = callbacks.onFetchApiModels,
-                    onUpdateModelSearchQuery = callbacks.onUpdateModelSearchQuery,
-                    onToggleModelProviderFilter = callbacks.onToggleModelProviderFilter,
-                    onClearModelProviderFilters = callbacks.onClearModelProviderFilters,
-                    onUpdateModelSortOption = callbacks.onUpdateModelSortOption,
-                    onShowOpenRouterProvidersSheet = callbacks.onShowOpenRouterProvidersSheet,
-                ),
+                byokPresetSectionArgs =
+                    ByokPresetSectionArgs(
+                        uiState = uiState,
+                        draftAsset = derived.draftAsset,
+                        selectedConfig = selectedConfig,
+                        apiKey = apiKey,
+                        onApiModelConfigFieldChange = callbacks.onApiModelConfigFieldChange,
+                        onNavigateToCustomHeaders = callbacks.onNavigateToCustomHeaders,
+                        onFetchApiModels = callbacks.onFetchApiModels,
+                        onUpdateModelSearchQuery = callbacks.onUpdateModelSearchQuery,
+                        onToggleModelProviderFilter = callbacks.onToggleModelProviderFilter,
+                        onClearModelProviderFilters = callbacks.onClearModelProviderFilters,
+                        onUpdateModelSortOption = callbacks.onUpdateModelSortOption,
+                        onShowOpenRouterProvidersSheet = callbacks.onShowOpenRouterProvidersSheet,
+                    ),
             )
         else ->
             ByokCredentialsSection(
-                byokCredentialsSectionArgs = ByokCredentialsSectionArgs(
-                    uiState = uiState,
-                    draftAsset = derived.draftAsset,
-                    onApiModelAssetFieldChange = callbacks.onApiModelAssetFieldChange,
-                    onApiKeyChange = callbacks.onApiKeyChange,
-                    onSelectReusableApiCredential = callbacks.onSelectReusableApiCredential,
-                    onTestApiProviderConnection = callbacks.onTestApiProviderConnection,
-                    onDeleteVaultCredential = callbacks.onDeleteVaultCredential,
-                ),
+                byokCredentialsSectionArgs =
+                    ByokCredentialsSectionArgs(
+                        uiState = uiState,
+                        draftAsset = derived.draftAsset,
+                        onApiModelAssetFieldChange = callbacks.onApiModelAssetFieldChange,
+                        onApiKeyChange = callbacks.onApiKeyChange,
+                        onSelectReusableApiCredential = callbacks.onSelectReusableApiCredential,
+                        onTestApiProviderConnection = callbacks.onTestApiProviderConnection,
+                        onDeleteVaultCredential = callbacks.onDeleteVaultCredential,
+                    ),
             )
     }
 }
@@ -170,24 +170,33 @@ private fun draftAssetFor(uiState: SettingsUiState): ApiModelAssetUi =
         configurations = emptyList(),
     )
 
-internal fun isByokSaveEnabled(
-    isByokSaveEnabledArgs: IsByokSaveEnabledArgs,
-): Boolean {
-    return when {
-        isByokSaveEnabledArgs.isSearchMode -> isSearchSaveEnabled(isByokSaveEnabledArgs.uiState.searchSkillEditor, isByokSaveEnabledArgs
-            .searchApiKey)
-        isByokSaveEnabledArgs.selectedConfig != null -> isPresetSaveEnabled(isByokSaveEnabledArgs.uiState
-            .apiProviderEditor, isByokSaveEnabledArgs.selectedConfig)
-        else -> isCredentialsSaveEnabled(isByokSaveEnabledArgs.uiState.apiProviderEditor, isByokSaveEnabledArgs
-            .draftAsset, isByokSaveEnabledArgs.apiKey)
+internal fun isByokSaveEnabled(isByokSaveEnabledArgs: IsByokSaveEnabledArgs): Boolean =
+    when {
+        isByokSaveEnabledArgs.isSearchMode ->
+            isSearchSaveEnabled(
+                isByokSaveEnabledArgs.uiState.searchSkillEditor,
+                isByokSaveEnabledArgs
+                    .searchApiKey,
+            )
+        isByokSaveEnabledArgs.selectedConfig != null ->
+            isPresetSaveEnabled(
+                isByokSaveEnabledArgs.uiState
+                    .apiProviderEditor,
+                isByokSaveEnabledArgs.selectedConfig,
+            )
+        else ->
+            isCredentialsSaveEnabled(
+                isByokSaveEnabledArgs.uiState.apiProviderEditor,
+                isByokSaveEnabledArgs
+                    .draftAsset,
+                isByokSaveEnabledArgs.apiKey,
+            )
     }
-}
 
 private fun isSearchSaveEnabled(
     editor: SearchSkillEditorUiState,
     searchApiKey: String,
-): Boolean =
-    !editor.enabled || editor.tavilyKeyPresent || searchApiKey.isNotBlank()
+): Boolean = !editor.enabled || editor.tavilyKeyPresent || searchApiKey.isNotBlank()
 
 private fun isPresetSaveEnabled(
     editor: ApiProviderEditorUiState,

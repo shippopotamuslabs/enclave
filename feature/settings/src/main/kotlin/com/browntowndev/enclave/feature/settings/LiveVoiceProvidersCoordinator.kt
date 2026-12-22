@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.settings.LiveVoiceProviderDraft
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
@@ -10,12 +9,13 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import javax.inject.Inject
 
 internal class LiveVoiceProvidersCoordinator
     @Inject
@@ -26,14 +26,18 @@ internal class LiveVoiceProvidersCoordinator
     ) {
         private val support =
             ProviderAssetCoordinatorSupport<LiveVoiceProviderAssetUi, LiveVoiceProviderId>(
-                apiProviderUseCases, errorHandler, ProviderAssetOps<LiveVoiceProviderAssetUi, LiveVoiceProviderId>(
+                apiProviderUseCases,
+                errorHandler,
+                ProviderAssetOps<LiveVoiceProviderAssetUi, LiveVoiceProviderId>(
                     newDraft = { LiveVoiceProviderAssetUi(provider = ApiProviderUi.GOOGLE) },
                     // LiveVoice passes any non-blank selected model through without TTS candidate gating.
                     selectedModelIdFor = { asset -> asset.modelName?.takeIf(String::isNotBlank) },
                     filterModels = { models, provider, _ -> models.filterLiveVoiceModels(provider) },
                     setDefaultForId = { assignments, id, _ ->
-                        assignments.setDefaultModel(ModelType.LIVE_VOICE, DefaultModelTarget.LiveVoice(id))
-                            .failureOrNull()?.let { throw it }
+                        assignments
+                            .setDefaultModel(ModelType.LIVE_VOICE, DefaultModelTarget.LiveVoice(id))
+                            .failureOrNull()
+                            ?.let { throw it }
                     },
                     clearDefault = { assignments, _ -> assignments.clearDefaultModel(ModelType.LIVE_VOICE) },
                     saveDraft = { asset, apiKey, sourceAlias -> saveLiveVoiceDraft(liveVoiceUseCases, asset, apiKey, sourceAlias) },
@@ -46,27 +50,48 @@ internal class LiveVoiceProvidersCoordinator
                     },
                     labels =
                         ProviderAssetLabels(
-                            fetch = ProviderAssetLabel(
-                                "settings.providers.liveVoice.models.fetch", "Failed to fetch Live Voice provider models",
-                                "Failed to fetch models"),
-                            defaultUpdate = ProviderAssetLabel("settings.providers.liveVoice.default.update",
-                                "Failed to update default Live Voice provider", "Failed to update setting"),
-                            save = ProviderAssetLabel("settings.providers.liveVoice.save", "Failed to save Live Voice provider",
-                                "Failed to save provider"),
-                            delete = ProviderAssetLabel("settings.providers.liveVoice.delete", "Failed to delete Live Voice provider",
-                                "Failed to delete provider"),
+                            fetch =
+                                ProviderAssetLabel(
+                                    "settings.providers.liveVoice.models.fetch",
+                                    "Failed to fetch Live Voice provider models",
+                                    "Failed to fetch models",
+                                ),
+                            defaultUpdate =
+                                ProviderAssetLabel(
+                                    "settings.providers.liveVoice.default.update",
+                                    "Failed to update default Live Voice provider",
+                                    "Failed to update setting",
+                                ),
+                            save =
+                                ProviderAssetLabel(
+                                    "settings.providers.liveVoice.save",
+                                    "Failed to save Live Voice provider",
+                                    "Failed to save provider",
+                                ),
+                            delete =
+                                ProviderAssetLabel(
+                                    "settings.providers.liveVoice.delete",
+                                    "Failed to delete Live Voice provider",
+                                    "Failed to delete provider",
+                                ),
                         ),
                 ),
             )
-        fun onShowLiveVoiceProvidersSheet(liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>, show: Boolean) =
-            support.showSheet(liveVoiceState, show)
+
+        fun onShowLiveVoiceProvidersSheet(
+            liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>,
+            show: Boolean,
+        ) = support.showSheet(liveVoiceState, show)
+
         fun onFetchLiveVoiceModels(
             scope: CoroutineScope,
             liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
         ) = support.fetchModels(scope, liveVoiceState, currentApiKey)
+
         fun onStartCreateLiveVoiceProviderAsset(liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>) =
             support.startCreate(liveVoiceState)
+
         fun onLiveVoiceAssetFieldChange(
             scope: CoroutineScope,
             liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>,
@@ -74,12 +99,14 @@ internal class LiveVoiceProvidersCoordinator
             assignmentsUseCases: SettingsAssignmentUseCases,
             asset: LiveVoiceProviderAssetUi,
         ) = support.fieldChange(scope, liveVoiceState, currentApiKey, assignmentsUseCases, asset)
+
         fun onSelectLiveVoiceProviderAsset(
             scope: CoroutineScope,
             liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
             asset: LiveVoiceProviderAssetUi?,
         ) = support.select(scope, liveVoiceState, currentApiKey, asset)
+
         fun onSaveLiveVoiceProvider(
             scope: CoroutineScope,
             liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>,
@@ -87,6 +114,7 @@ internal class LiveVoiceProvidersCoordinator
             assignmentsUseCases: SettingsAssignmentUseCases,
             onSuccess: () -> Unit,
         ) = support.save(scope, liveVoiceState, currentApiKey, assignmentsUseCases, onSuccess)
+
         fun onDeleteLiveVoiceProviderAsset(
             scope: CoroutineScope,
             id: LiveVoiceProviderId,
@@ -101,15 +129,20 @@ internal suspend fun saveLiveVoiceDraft(
     apiKey: String,
     sourceCredentialAlias: String?,
 ): LiveVoiceProviderId =
-    liveVoiceUseCases.saveLiveVoiceProvider(
-        LiveVoiceProviderDraft(
-            id = LiveVoiceProviderId(asset.id), displayName = asset.displayName,
-            provider = asset.provider.toDomain(), modelName = asset.modelName,
-            voiceName = asset.voiceName, baseUrl = asset.baseUrl,
-            credentialAlias = asset.credentialAlias, apiKey = apiKey,
-            sourceCredentialAlias = sourceCredentialAlias,
-        ),
-    ).getOrNull() ?: throw IllegalStateException("Operation failed")
+    liveVoiceUseCases
+        .saveLiveVoiceProvider(
+            LiveVoiceProviderDraft(
+                id = LiveVoiceProviderId(asset.id),
+                displayName = asset.displayName,
+                provider = asset.provider.toDomain(),
+                modelName = asset.modelName,
+                voiceName = asset.voiceName,
+                baseUrl = asset.baseUrl,
+                credentialAlias = asset.credentialAlias,
+                apiKey = apiKey,
+                sourceCredentialAlias = sourceCredentialAlias,
+            ),
+        ).getOrNull() ?: throw IllegalStateException("Operation failed")
 
 /**
  * Deletes a LiveVoice provider, clearing the LIVE_VOICE default slot first

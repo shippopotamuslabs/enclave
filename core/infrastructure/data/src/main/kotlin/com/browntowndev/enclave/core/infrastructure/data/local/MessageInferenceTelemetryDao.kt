@@ -8,7 +8,7 @@ import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
-// ENC-943 (TooManyFunctions): Room DAO contract: one method per query.
+// ENC-943 (TooManyFunctions, 12 functions): Room DAO contract: one method per query.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("TooManyFunctions")
 @Dao
 abstract class MessageInferenceTelemetryDao {

@@ -3,10 +3,10 @@ package com.browntowndev.enclave.core.infrastructure.data.download
 import androidx.work.Data
 import androidx.work.NetworkType
 import androidx.work.WorkInfo
+import com.browntowndev.enclave.application.port.download.DownloadProgressParserPort
 import com.browntowndev.enclave.core.infrastructure.data.repository.DownloadWorkRepository
 import com.browntowndev.enclave.domain.model.download.DownloadProgressUpdate
 import com.browntowndev.enclave.domain.model.download.FileProgress
-import com.browntowndev.enclave.application.port.download.DownloadProgressParserPort
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -25,13 +25,15 @@ import javax.inject.Singleton
  * from, so the terminal update is always parsed.
  */
 @Singleton
-class DownloadProgressParserAdapter @Inject constructor(
-    private val repository: DownloadWorkRepository,
-    private val parser: WorkProgressParser,
-) : DownloadProgressParserPort {
-    override suspend fun parseProgress(currentDownloads: List<FileProgress>): DownloadProgressUpdate? =
-        repository.getCurrentWorkInfo()?.let { parser.parse(it.toObservedDownloadWork(), currentDownloads) }
-}
+class DownloadProgressParserAdapter
+    @Inject
+    constructor(
+        private val repository: DownloadWorkRepository,
+        private val parser: WorkProgressParser,
+    ) : DownloadProgressParserPort {
+        override suspend fun parseProgress(currentDownloads: List<FileProgress>): DownloadProgressUpdate? =
+            repository.getCurrentWorkInfo()?.let { parser.parse(it.toObservedDownloadWork(), currentDownloads) }
+    }
 
 internal fun WorkInfo.toObservedDownloadWork(): ObservedDownloadWork {
     val requiresUnmetered =

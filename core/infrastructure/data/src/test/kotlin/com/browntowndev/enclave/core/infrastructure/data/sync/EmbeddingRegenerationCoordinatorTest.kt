@@ -8,7 +8,6 @@ import androidx.work.NetworkType
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
-import java.io.File
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -18,6 +17,7 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.junit.jupiter.RobolectricExtension
+import java.io.File
 
 @ExtendWith(RobolectricExtension::class)
 @Tag("slow")
@@ -37,8 +37,10 @@ class EmbeddingRegenerationCoordinatorTest {
         val config =
             Configuration
                 .Builder()
-                .setTaskExecutor(androidx.work.impl.utils.SynchronousExecutor())
-                .setExecutor(java.util.concurrent.Executor { })
+                .setTaskExecutor(
+                    androidx.work.impl.utils
+                        .SynchronousExecutor(),
+                ).setExecutor(java.util.concurrent.Executor { })
                 .setWorkerFactory(
                     object : androidx.work.WorkerFactory() {
                         override fun createWorker(
@@ -202,7 +204,8 @@ class EmbeddingRegenerationCoordinatorTest {
     @Test
     fun `persisted pending flag survives process death and resumeIfPending re-schedules idle work`() =
         runTest {
-            val prefsFile = File(ApplicationProvider.getApplicationContext<Context>().filesDir, "coord_durable_${System.nanoTime()}.preferences_pb")
+            val prefsFile =
+                File(ApplicationProvider.getApplicationContext<Context>().filesDir, "coord_durable_${System.nanoTime()}.preferences_pb")
             val dataStore = PreferenceDataStoreFactory.create(scope = backgroundScope) { prefsFile }
             val firstCoordinator = EmbeddingRegenerationCoordinator(workManager, this, dataStore)
 
@@ -230,7 +233,8 @@ class EmbeddingRegenerationCoordinatorTest {
     @Test
     fun `markTerminallyFailed clears persisted pending flag on a real DataStore so fresh coordinators do not resume`() =
         runTest {
-            val prefsFile = File(ApplicationProvider.getApplicationContext<Context>().filesDir, "coord_terminal_${System.nanoTime()}.preferences_pb")
+            val prefsFile =
+                File(ApplicationProvider.getApplicationContext<Context>().filesDir, "coord_terminal_${System.nanoTime()}.preferences_pb")
             val dataStore = PreferenceDataStoreFactory.create(scope = backgroundScope) { prefsFile }
             val coordinatorWithStore = EmbeddingRegenerationCoordinator(workManager, this, dataStore)
 

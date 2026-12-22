@@ -24,7 +24,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetTabRow
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 11 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,8 +76,8 @@ private sealed interface AssignmentSelectionView {
     ) : AssignmentSelectionView
 }
 
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
-@Suppress("LongParameterList", "CyclomaticComplexMethod")
+// ENC-943 (LongParameterList, 12 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AssignmentSelectionContent(

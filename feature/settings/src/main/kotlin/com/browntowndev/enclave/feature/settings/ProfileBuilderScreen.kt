@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.feature.settings.steps.AnalysisProgressStepArgs
-import com.browntowndev.enclave.feature.settings.steps.FileImportStepArgs
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,12 +19,14 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveWizardStepBar
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.settings.steps.AnalysisProgressStep
+import com.browntowndev.enclave.feature.settings.steps.AnalysisProgressStepArgs
 import com.browntowndev.enclave.feature.settings.steps.CostEstimateStep
 import com.browntowndev.enclave.feature.settings.steps.FileImportStep
+import com.browntowndev.enclave.feature.settings.steps.FileImportStepArgs
 import com.browntowndev.enclave.feature.settings.steps.ModelSelectStep
 import com.browntowndev.enclave.feature.settings.steps.ReviewEditStep
 
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -169,14 +169,15 @@ private fun ProfileBuilderPagerPage(
             )
         PROFILE_BUILDER_STEP_FILES ->
             FileImportStep(
-                fileImportStepArgs = FileImportStepArgs(
-                    selectedFileNames = uiState.selectedFileNames,
-                    errorMessage = uiState.errorMessage,
-                    onPickFiles = onPickFiles,
-                    onBack = { callbacks.onGoToStep(PROFILE_BUILDER_STEP_MODEL) },
-                    onNext = callbacks.onProceedFromFiles,
-                    canProceed = uiState.canProceedFromStep1,
-                ),
+                fileImportStepArgs =
+                    FileImportStepArgs(
+                        selectedFileNames = uiState.selectedFileNames,
+                        errorMessage = uiState.errorMessage,
+                        onPickFiles = onPickFiles,
+                        onBack = { callbacks.onGoToStep(PROFILE_BUILDER_STEP_MODEL) },
+                        onNext = callbacks.onProceedFromFiles,
+                        canProceed = uiState.canProceedFromStep1,
+                    ),
             )
         PROFILE_BUILDER_STEP_COST ->
             CostEstimateStep(
@@ -187,15 +188,16 @@ private fun ProfileBuilderPagerPage(
             )
         PROFILE_BUILDER_STEP_PROGRESS ->
             AnalysisProgressStep(
-                analysisProgressStepArgs = AnalysisProgressStepArgs(
-                    currentPass = uiState.currentPass,
-                    currentPassName = uiState.currentPassName,
-                    totalPasses = uiState.totalPasses,
-                    isComplete = uiState.isAnalysisComplete,
-                    errorMessage = uiState.analysisError,
-                    onRetry = callbacks.onStartAnalysis,
-                    onBack = { callbacks.onGoToStep(PROFILE_BUILDER_STEP_COST) },
-                ),
+                analysisProgressStepArgs =
+                    AnalysisProgressStepArgs(
+                        currentPass = uiState.currentPass,
+                        currentPassName = uiState.currentPassName,
+                        totalPasses = uiState.totalPasses,
+                        isComplete = uiState.isAnalysisComplete,
+                        errorMessage = uiState.analysisError,
+                        onRetry = callbacks.onStartAnalysis,
+                        onBack = { callbacks.onGoToStep(PROFILE_BUILDER_STEP_COST) },
+                    ),
             )
         PROFILE_BUILDER_STEP_REVIEW ->
             ReviewEditStep(

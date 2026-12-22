@@ -31,7 +31,7 @@ class EnclaveApplication :
     Application(),
     Configuration.Provider,
     coil3.SingletonImageLoader.Factory {
-    // ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+    // ENC-943 (TooManyFunctions, 12 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
     @Suppress("TooManyFunctions")
     @EntryPoint
     @InstallIn(SingletonComponent::class)

@@ -29,7 +29,8 @@ internal class LocalInferenceServiceResolver(
      * bypassing slot assignment. Keys the active-service cache on the override
      * config id so the override preset's model weights are loaded.
      */
-    @Suppress("ReturnCount", "CyclomaticComplexMethod", "LongMethod", "ThrowsCount")
+    // ENC-943 (ThrowsCount): resolution failure paths rethrow after releasing the inference lock; grouping rejected: extraction would scatter this cohesive declaration.
+    @Suppress("ThrowsCount")
     suspend fun resolveLocalServiceForConfigId(
         configId: com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId,
     ): LlmInferencePort {
@@ -60,7 +61,9 @@ internal class LocalInferenceServiceResolver(
         return getOrCreateLocalService(overrideSlot, requestedIdentity, extension)
     }
 
-    @Suppress("ReturnCount", "CyclomaticComplexMethod", "LongMethod", "ThrowsCount")
+    // ENC-943 (CyclomaticComplexMethod, complexity 15): provider/source resolution dispatch; grouping rejected: extraction would scatter this cohesive declaration.
+    // ENC-943 (ThrowsCount): resolution failure paths rethrow after releasing the inference lock; grouping rejected: extraction would scatter this cohesive declaration.
+    @Suppress("CyclomaticComplexMethod", "ThrowsCount")
     suspend fun resolveService(
         modelType: ModelType,
         defaultAssignment: DefaultModelAssignment? = null,

@@ -17,11 +17,8 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
-
 @Composable
-internal fun AnalysisProgressStep(
-    analysisProgressStepArgs: AnalysisProgressStepArgs,
-) {
+internal fun AnalysisProgressStep(analysisProgressStepArgs: AnalysisProgressStepArgs) {
     Column(
         modifier =
             Modifier
@@ -33,8 +30,12 @@ internal fun AnalysisProgressStep(
         Spacer(Modifier.height(16.dp))
 
         if (analysisProgressStepArgs.errorMessage != null) {
-            AnalysisErrorContent(errorMessage =
-                analysisProgressStepArgs.errorMessage, onBack = analysisProgressStepArgs.onBack, onRetry = analysisProgressStepArgs.onRetry)
+            AnalysisErrorContent(
+                errorMessage =
+                    analysisProgressStepArgs.errorMessage,
+                onBack = analysisProgressStepArgs.onBack,
+                onRetry = analysisProgressStepArgs.onRetry,
+            )
         } else if (analysisProgressStepArgs.isComplete) {
             Text(
                 text = "Analysis complete. Preparing your profile for review…",

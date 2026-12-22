@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import com.browntowndev.enclave.application.port.repository.InferenceTelemetryPort
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageInferenceTelemetryDao
 import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageDao
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toDomain
@@ -11,7 +12,6 @@ import com.browntowndev.enclave.domain.model.telemetry.MessageTelemetrySummary
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySummaryBuilder
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
-import com.browntowndev.enclave.application.port.repository.InferenceTelemetryPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map

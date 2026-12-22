@@ -7,9 +7,9 @@ import android.os.Build
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import com.browntowndev.enclave.core.infrastructure.data.R
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.notifications.ForegroundNotificationChannels
 import com.browntowndev.enclave.core.notifications.ProgressNotifications
-import com.browntowndev.enclave.core.logging.LoggingPort
 import kotlinx.coroutines.CancellationException
 
 internal object SyncForegroundNotificationHelper {

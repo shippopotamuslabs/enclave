@@ -29,7 +29,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import kotlinx.coroutines.delay
 import androidx.annotation.OptIn as AndroidXOptIn
 
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @AndroidXOptIn(UnstableApi::class)
 @Composable

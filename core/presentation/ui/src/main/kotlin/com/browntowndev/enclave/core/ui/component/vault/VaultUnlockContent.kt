@@ -85,7 +85,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  *   [onBiometricUnlockClick] action instead of the opt-in toggle.
  * @param onBiometricUnlockClick invoked when the user taps "Use Biometrics" on an enrolled device.
  */
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 14 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 fun VaultUnlockContent(
@@ -335,7 +335,7 @@ private data class VaultPasswordFormBodyArgs(
     val onSubmitVaultPassword: (password: String, enableBiometric: Boolean) -> Unit,
 )
 
-// ENC-943 (LongMethod): Compose screen body: declarative layout in reading order.
+// ENC-943 (LongMethod, 78 lines): Compose screen body: declarative layout in reading order.; grouping rejected: extracting would fragment the declarative reading order.
 @Suppress("LongMethod")
 @Composable
 private fun VaultPasswordFormBody(

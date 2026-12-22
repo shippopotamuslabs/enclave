@@ -874,8 +874,6 @@ class EnclaveDatabaseMigrationTest {
 
     companion object {
         @JvmStatic
-        fun priorSchemaVersions(): List<Int> =
-            EnclaveDatabaseMigrations.ALL_MIGRATIONS.map { it.startVersion }
+        fun priorSchemaVersions(): List<Int> = EnclaveDatabaseMigrations.ALL_MIGRATIONS.map { it.startVersion }
     }
-
 }

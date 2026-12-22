@@ -39,7 +39,13 @@ class CacWorkingDiffPortImplTest {
             assertEquals(listOf("README.md"), diff.files.map { it.path })
             assertEquals(
                 "new line",
-                diff.files.single().hunks.single().lines.single { it.kind == GitHubDiffLineKind.ADDED }.text,
+                diff.files
+                    .single()
+                    .hunks
+                    .single()
+                    .lines
+                    .single { it.kind == GitHubDiffLineKind.ADDED }
+                    .text,
             )
             val req = server.requests.single()
             assertEquals("GET", req.method)
@@ -65,7 +71,12 @@ class CacWorkingDiffPortImplTest {
             val diff = (result as CacWorkingDiffResult.Success).value
             assertTrue(diff.truncated)
             assertTrue(diff.files.single().truncated)
-            assertTrue(diff.files.single().hunks.isEmpty())
+            assertTrue(
+                diff.files
+                    .single()
+                    .hunks
+                    .isEmpty(),
+            )
         }
 
     @Test

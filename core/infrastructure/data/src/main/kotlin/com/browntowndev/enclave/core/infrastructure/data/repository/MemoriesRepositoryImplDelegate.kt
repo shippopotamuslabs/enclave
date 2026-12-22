@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 import androidx.sqlite.db.SimpleSQLiteQuery
+import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MemoriesDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MemoriesEntity
@@ -10,7 +11,6 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomR
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
-import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 
 internal class MemoriesRepositoryImplDelegate(
     private val syncTrigger: CloudSyncTrigger,

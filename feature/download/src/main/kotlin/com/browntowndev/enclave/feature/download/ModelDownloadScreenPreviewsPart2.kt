@@ -124,7 +124,7 @@ private fun PreviewFileProgressEntry(
     FileProgressItem(file = file, progress = progress, downloadStatus = downloadStatus, postProcessProgress = null)
 }
 
-// ENC-943 (LongMethod): Preview fixture builder: declarative sample data.
+// ENC-943 (LongMethod, 88 lines): Preview fixture builder: declarative sample data.; grouping rejected: extracting would fragment the declarative reading order.
 @Suppress("LongMethod")
 @Preview(name = "File States")
 @Composable

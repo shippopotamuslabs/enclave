@@ -25,7 +25,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomShee
  * @param showConfirmDialog when true, an overlay [VaultMismatchConfirmDialog] is rendered on
  *   top of the sheet to gate the destructive clobber.
  */
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 fun VaultReauthBottomSheet(
@@ -67,7 +67,7 @@ fun VaultReauthBottomSheet(
  * ENC-439 screenshot golden staged via `EnclaveStagedSheet`, so the golden
  * cannot drift from production wiring (ENC-439 follow-up).
  */
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 internal fun VaultReauthSheetBody(

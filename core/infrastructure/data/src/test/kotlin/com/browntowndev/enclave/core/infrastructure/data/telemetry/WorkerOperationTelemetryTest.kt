@@ -32,17 +32,35 @@ class WorkerOperationTelemetryTest {
     ) : LoggingPort {
         val exceptionalCalls = mutableListOf<Triple<String, String, Throwable>>()
 
-        override fun debug(tag: String, message: String) = Unit
+        override fun debug(
+            tag: String,
+            message: String,
+        ) = Unit
 
-        override fun info(tag: String, message: String) = Unit
+        override fun info(
+            tag: String,
+            message: String,
+        ) = Unit
 
-        override fun warning(tag: String, message: String) {
+        override fun warning(
+            tag: String,
+            message: String,
+        ) {
             warningFailure?.let { throw it }
         }
 
-        override fun error(tag: String, message: String, throwable: Throwable?) = Unit
+        override fun error(
+            tag: String,
+            message: String,
+            throwable: Throwable?,
+        ) = Unit
 
-        override fun recordExceptionalFailure(tag: String, message: String, throwable: Throwable, correlationId: String?) {
+        override fun recordExceptionalFailure(
+            tag: String,
+            message: String,
+            throwable: Throwable,
+            correlationId: String?,
+        ) {
             recordFailure?.let { throw it }
             exceptionalCalls += Triple(tag, message, throwable)
         }

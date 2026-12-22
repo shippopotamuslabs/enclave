@@ -51,9 +51,10 @@ internal class HttpFileDownloaderResumeDelegate(
             if (!isValidResumeContentRange(contentRange, existingBytes, config.expectedSizeBytes)) {
                 initialResponse.close()
                 return restartFromScratch(
-                    reason = "HTTP 206 Content-Range mismatch for ${target.filename}: Content-Range='$contentRange', " +
-                        "requested=$existingBytes/${config.expectedSizeBytes}. " +
-                        "Deleting temp files and restarting.",
+                    reason =
+                        "HTTP 206 Content-Range mismatch for ${target.filename}: Content-Range='$contentRange', " +
+                            "requested=$existingBytes/${config.expectedSizeBytes}. " +
+                            "Deleting temp files and restarting.",
                     requestUrl = target.requestUrl,
                     config = config,
                     paths = target.paths,

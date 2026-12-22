@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
+import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelConfigurationsDao
@@ -10,14 +12,12 @@ import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncry
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class ActiveModelProviderImpl
-    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    // ENC-943 (LongParameterList, 8 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(

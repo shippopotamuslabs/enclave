@@ -61,7 +61,7 @@ data class OptionalPackSettingsState(
  * completeness, soft-delete and registry facts, failed-download hit, and eligibility.
  * Pure derivation; callers fetch the facts.
  */
-// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+// ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 fun resolveOptionalPackSettingsState(
     decision: OptionalPackDecision,

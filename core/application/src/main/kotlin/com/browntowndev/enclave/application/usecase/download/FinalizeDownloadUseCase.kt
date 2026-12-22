@@ -26,7 +26,7 @@ import javax.inject.Inject
  * foreground/progress mechanics, and Result mapping.
  */
 class FinalizeDownloadUseCase
-    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    // ENC-943 (LongParameterList, 10 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -89,7 +89,7 @@ class FinalizeDownloadUseCase
                 fileDownloader = fileDownloader,
             )
 
-        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        // ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
         @Suppress("LongParameterList")
         suspend operator fun invoke(
             requestKind: RequestKind,

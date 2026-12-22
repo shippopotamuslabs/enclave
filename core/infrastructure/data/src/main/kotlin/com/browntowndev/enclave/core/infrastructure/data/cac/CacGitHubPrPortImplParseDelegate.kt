@@ -8,7 +8,9 @@ import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestRef
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.serialization.SerializationException
 
-internal class CacGitHubPrPortImplParseDelegate(private val fetchDetailProvider: () -> CacGitHubPrPortImplDelegate) {
+internal class CacGitHubPrPortImplParseDelegate(
+    private val fetchDetailProvider: () -> CacGitHubPrPortImplDelegate,
+) {
     fun parseList(
         sessionId: String,
         body: String,
@@ -17,14 +19,12 @@ internal class CacGitHubPrPortImplParseDelegate(private val fetchDetailProvider:
     fun parseDetail(
         ref: GitHubSessionPullRequestRef,
         body: String,
-    ): GitHubPrResult<GitHubSessionPullRequestDetail> =
-        parseBody { parseSessionPullRequestDetail(body, ref.sessionId, ref.number) }
+    ): GitHubPrResult<GitHubSessionPullRequestDetail> = parseBody { parseSessionPullRequestDetail(body, ref.sessionId, ref.number) }
 
     fun parseMerge(
         ref: GitHubSessionPullRequestRef,
         body: String,
-    ): GitHubPrResult<GitHubPullRequest> =
-        parseBody { parseSessionPullRequestMerge(body, ref.sessionId, ref.number).pullRequest }
+    ): GitHubPrResult<GitHubPullRequest> = parseBody { parseSessionPullRequestMerge(body, ref.sessionId, ref.number).pullRequest }
 
     fun mapHttpError(result: CacDashboardCall.Http): GitHubPrResult<Nothing> {
         val message = parseErrorMessage(result.body)

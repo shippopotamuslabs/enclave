@@ -34,7 +34,7 @@ private sealed interface LocalModelsSheetView {
     ) : LocalModelsSheetView
 }
 
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 16 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,22 +67,23 @@ fun LocalModelsBottomSheetContent(
             val viewState = remember(uiState) { sheetViewFor(uiState) }
 
             LocalModelsSheetAnimatedContent(
-                localModelsSheetAnimatedContentArgs = LocalModelsSheetAnimatedContentArgs(
-                    viewState = viewState,
-                    uiState = uiState,
-                    reDownloadStates = reDownloadStates,
-                    packReDownloadStates = packReDownloadStates,
-                    onDismiss = onDismiss,
-                    onNavigateToLocalModelConfigure = onNavigateToLocalModelConfigure,
-                    onSelectLocalModelAsset = onSelectLocalModelAsset,
-                    onSelectLocalModelConfig = onSelectLocalModelConfig,
-                    onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
-                    onDismissDeletionSafety = onDismissDeletionSafety,
-                    onReDownloadModel = onReDownloadModel,
-                    onDownloadModelPack = onDownloadModelPack,
-                    hideAndNavigate = hideAndNavigate,
-                    onRequestDeleteTarget = { target -> pendingDeleteTarget = target },
-                ),
+                localModelsSheetAnimatedContentArgs =
+                    LocalModelsSheetAnimatedContentArgs(
+                        viewState = viewState,
+                        uiState = uiState,
+                        reDownloadStates = reDownloadStates,
+                        packReDownloadStates = packReDownloadStates,
+                        onDismiss = onDismiss,
+                        onNavigateToLocalModelConfigure = onNavigateToLocalModelConfigure,
+                        onSelectLocalModelAsset = onSelectLocalModelAsset,
+                        onSelectLocalModelConfig = onSelectLocalModelConfig,
+                        onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
+                        onDismissDeletionSafety = onDismissDeletionSafety,
+                        onReDownloadModel = onReDownloadModel,
+                        onDownloadModelPack = onDownloadModelPack,
+                        hideAndNavigate = hideAndNavigate,
+                        onRequestDeleteTarget = { target -> pendingDeleteTarget = target },
+                    ),
             )
         }
 
@@ -138,10 +139,10 @@ private data class LocalModelsSheetAnimatedContentArgs(
     val onRequestDeleteTarget: (LocalDeleteTarget) -> Unit,
 )
 
+// ENC-943 (LongMethod, 77 lines): Compose sheet body: declarative layout in reading order; grouping rejected: extracting would fragment the declarative reading order.
+@Suppress("LongMethod")
 @Composable
-private fun LocalModelsSheetAnimatedContent(
-    localModelsSheetAnimatedContentArgs: LocalModelsSheetAnimatedContentArgs,
-) {
+private fun LocalModelsSheetAnimatedContent(localModelsSheetAnimatedContentArgs: LocalModelsSheetAnimatedContentArgs) {
     AnimatedContent(targetState = localModelsSheetAnimatedContentArgs.viewState, label = "LocalModelsSheetTransition") { state ->
         when (state) {
             is LocalModelsSheetView.ConfigList -> {
@@ -151,21 +152,34 @@ private fun LocalModelsSheetAnimatedContent(
                     onBack = { localModelsSheetAnimatedContentArgs.onSelectLocalModelAsset(null) },
                     onEditConfig = { config ->
                         localModelsSheetAnimatedContentArgs.onSelectLocalModelConfig(config)
-                        localModelsSheetAnimatedContentArgs.hideAndNavigate(localModelsSheetAnimatedContentArgs
-                            .onNavigateToLocalModelConfigure)
+                        localModelsSheetAnimatedContentArgs.hideAndNavigate(
+                            localModelsSheetAnimatedContentArgs
+                                .onNavigateToLocalModelConfigure,
+                        )
                     },
                     onRequestDeleteAsset = { asset ->
-                        localModelsSheetAnimatedContentArgs.onRequestDeleteTarget(LocalDeleteTarget.Asset(asset.metadataId, asset
-                            .friendlyName))
+                        localModelsSheetAnimatedContentArgs.onRequestDeleteTarget(
+                            LocalDeleteTarget.Asset(
+                                asset.metadataId,
+                                asset
+                                    .friendlyName,
+                            ),
+                        )
                     },
                     onRequestDeleteConfig = { config ->
                         localModelsSheetAnimatedContentArgs.onRequestDeleteTarget(LocalDeleteTarget.Config(config.id, config.displayName))
                     },
                     onAddConfig = {
-                        localModelsSheetAnimatedContentArgs.onSelectLocalModelConfig(LocalModelConfigUi(localModelId =
-                            state.asset.metadataId))
-                        localModelsSheetAnimatedContentArgs.hideAndNavigate(localModelsSheetAnimatedContentArgs
-                            .onNavigateToLocalModelConfigure)
+                        localModelsSheetAnimatedContentArgs.onSelectLocalModelConfig(
+                            LocalModelConfigUi(
+                                localModelId =
+                                    state.asset.metadataId,
+                            ),
+                        )
+                        localModelsSheetAnimatedContentArgs.hideAndNavigate(
+                            localModelsSheetAnimatedContentArgs
+                                .onNavigateToLocalModelConfigure,
+                        )
                     },
                 )
             }
@@ -179,8 +193,13 @@ private fun LocalModelsSheetAnimatedContent(
                     onDismiss = localModelsSheetAnimatedContentArgs.onDismiss,
                     onSelectAsset = { asset -> localModelsSheetAnimatedContentArgs.onSelectLocalModelAsset(asset) },
                     onRequestDeleteAsset = { asset ->
-                        localModelsSheetAnimatedContentArgs.onRequestDeleteTarget(LocalDeleteTarget.Asset(asset.metadataId, asset
-                            .friendlyName))
+                        localModelsSheetAnimatedContentArgs.onRequestDeleteTarget(
+                            LocalDeleteTarget.Asset(
+                                asset.metadataId,
+                                asset
+                                    .friendlyName,
+                            ),
+                        )
                     },
                     onReDownloadModel = localModelsSheetAnimatedContentArgs.onReDownloadModel,
                     onDownloadModelPack = localModelsSheetAnimatedContentArgs.onDownloadModelPack,

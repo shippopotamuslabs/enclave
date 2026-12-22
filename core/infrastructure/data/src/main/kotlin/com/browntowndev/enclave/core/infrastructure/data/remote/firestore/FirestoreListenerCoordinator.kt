@@ -9,7 +9,7 @@ import kotlinx.coroutines.sync.withLock
  * Owns the single live `users/{uid}/sync_events` listener. Entity collection listeners were
  * removed in favor of the server-sequenced event feed (FEAT-cloud-sync-event-feed).
  */
-// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal class FirestoreListenerCoordinator(
     private val ctx: FirestoreSyncContext,

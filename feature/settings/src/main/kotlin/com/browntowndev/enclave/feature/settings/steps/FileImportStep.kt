@@ -19,11 +19,8 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
-
 @Composable
-internal fun FileImportStep(
-    fileImportStepArgs: FileImportStepArgs,
-) {
+internal fun FileImportStep(fileImportStepArgs: FileImportStepArgs) {
     Column(
         modifier =
             Modifier
@@ -55,8 +52,12 @@ internal fun FileImportStep(
         }
 
         Spacer(Modifier.height(16.dp))
-        FileImportBottomBar(onBack =
-            fileImportStepArgs.onBack, onNext = fileImportStepArgs.onNext, canProceed = fileImportStepArgs.canProceed)
+        FileImportBottomBar(
+            onBack =
+                fileImportStepArgs.onBack,
+            onNext = fileImportStepArgs.onNext,
+            canProceed = fileImportStepArgs.canProceed,
+        )
     }
 }
 

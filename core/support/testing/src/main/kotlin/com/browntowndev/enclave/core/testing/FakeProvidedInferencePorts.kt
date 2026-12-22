@@ -22,7 +22,7 @@ class FakeProvidedInferenceTokenPort(
 }
 
 /** Fake for the Provided endpoints port (ENC-1148, ENC-1155, ENC-1156). */
-// ENC-943 (LongParameterList): Test fake mirrors the substituted port's signature.
+// ENC-943 (LongParameterList, 9 params): Test fake mirrors the substituted port's signature.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 class FakeProvidedEndpointsPort(
     var inferenceUrl: String? = "https://example.test/inferenceProxy",

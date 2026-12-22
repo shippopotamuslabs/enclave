@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatSummaryDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingDao
@@ -23,7 +24,6 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
 import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import java.util.Date
 
 /**
@@ -43,6 +43,7 @@ import java.util.Date
  * caller's), so a caller that asserts on persistence or on read repairs
  * must pass the real collaborators explicitly.
  */
+
 /**
  * Bundled-driver in-memory database (ENC-460): needs no Android Context, so
  * DAO tests run as plain JUnit. Room 2.8.4's Android builder still

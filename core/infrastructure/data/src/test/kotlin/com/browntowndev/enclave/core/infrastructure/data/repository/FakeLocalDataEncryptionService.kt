@@ -3,8 +3,8 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 import com.browntowndev.enclave.core.infrastructure.data.security.CryptoAtRestEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 
 internal class FakeLocalDataEncryptionService : LocalDataEncryptionService {
     var lastEncryptAad: ByteArray? = null

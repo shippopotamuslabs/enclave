@@ -46,7 +46,8 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
-// ENC-943 (LongMethod): Compose screen body: declarative layout in reading order.
+// ENC-943 (LongMethod, 66 lines): Compose screen body: declarative layout in reading order.; grouping rejected: extracting would fragment the declarative reading order.
+// ENC-943 (LongParameterList, 78 params): Cohesive input contract for this single operation; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongMethod", "LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -151,69 +152,150 @@ fun SettingsScreen(
     val appearanceCallbacks = SettingsAppearanceCallbacks(onThemeFamilyChange, onThemeChange)
     val experienceCallbacks = SettingsExperienceCallbacks(onHapticResponseChange, onBackgroundInferenceChange)
     val dictationCallbacks = SettingsDictationCallbacks(onTranscriptionModeChange, onDictationStyleChange)
-    val modelsCallbacks = SettingsModelsCallbacks(
-        onNavigateToModelConfigure, onShowLocalModelsSheet, onShowByokSheet,
-        onShowTtsProvidersSheet, onShowLiveVoiceProvidersSheet, onShowMediaProvidersSheet, onNavigateToConnectors)
+    val modelsCallbacks =
+        SettingsModelsCallbacks(
+            onNavigateToModelConfigure,
+            onShowLocalModelsSheet,
+            onShowByokSheet,
+            onShowTtsProvidersSheet,
+            onShowLiveVoiceProvidersSheet,
+            onShowMediaProvidersSheet,
+            onNavigateToConnectors,
+        )
     val toolsCallbacks = SettingsToolsCallbacks(onShowSearchSkillSheet, onShowVisionSettingsSheet, onNavigateToProfileBuilder)
     val privacyCallbacks = SettingsPrivacyCallbacks(onShowUsageSpendSheet, onShowMemoriesSheet, onShowDataControlsSheet)
     val aboutCallbacks = SettingsAboutCallbacks(onShowTosSheet, onShowFeedbackSheet, onShowOssLicensesSheet)
     val visionCallbacks = SettingsVisionCallbacks(onShowVisionSettingsSheet, onSetDefaultModel)
-    val byokCallbacks = ByokSheetCallbacks(
-        uiState = uiState,
-        onShowByokSheet = onShowByokSheet,
-        onNavigateToByokConfigure = onNavigateToByokConfigure,
-        onStartCreateApiModelAsset = onStartCreateApiModelAsset,
-        onSelectApiModelAsset = onSelectApiModelAsset,
-        onSelectApiModelConfig = onSelectApiModelConfig,
-        onDeleteApiModelAsset = onDeleteApiModelAsset,
-        onDeleteApiModelConfig = onDeleteApiModelConfig,
-        onDeleteVaultCredential = onDeleteVaultCredential,
-        onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
-        onDismissDeletionSafety = onDismissDeletionSafety,
-        onDismiss = {},
-        hideAndNavigate = {},
-        hideSheet = {},
-        onRequestDeleteTarget = {},
-    )
-    val providerCallbacks = SettingsProviderCallbacks(onShowTtsProvidersSheet, onNavigateToTtsConfigure,
-        onStartCreateTtsProviderAsset, onSelectTtsProviderAsset,
-        onDeleteTtsProviderAsset, onShowLiveVoiceProvidersSheet, onNavigateToLiveVoiceConfigure,
-        onStartCreateLiveVoiceProviderAsset, onSelectLiveVoiceProviderAsset, onDeleteLiveVoiceProviderAsset,
-        onShowMediaProvidersSheet, onNavigateToMediaConfigure, onStartCreateMediaProviderAsset,
-        onSelectMediaProviderAsset, onDeleteMediaProviderAsset)
-    val localModelsCallbacks = SettingsLocalModelsCallbacks(onShowLocalModelsSheet, onNavigateToLocalModelConfigure,
-        onSelectLocalModelAsset, onSelectLocalModelConfig,
-        onDeleteLocalModelAsset, onDeleteLocalModelConfig, onConfirmDeletionWithReassignment, onDismissDeletionSafety,
-        onDeleteModelPack)
-    val dataControlsActions = DataControlsActions(
-        onDismiss = { onShowDataControlsSheet(false) }, onAutomaticErrorTrackingChange = onAutomaticErrorTrackingChange,
-        onRequestDeleteAllChats = onRequestDeleteAllChats, onConfirmDeleteAllChats = onConfirmDeleteAllChats,
-        onRequestDeleteAllMedia = onRequestDeleteAllMedia, onConfirmDeleteAllMedia = onConfirmDeleteAllMedia,
-        onRequestDeleteAllMemories = onRequestDeleteAllMemories, onConfirmDeleteAllMemories = onConfirmDeleteAllMemories,
-        onRequestDeleteAllArtifacts = onRequestDeleteAllArtifacts, onConfirmDeleteAllArtifacts = onConfirmDeleteAllArtifacts,
-        onRequestDeleteAccount = onRequestDeleteAccount, onConfirmDeleteAccount = onConfirmDeleteAccount,
-        onDismissConfirmation = onDismissDataControlsConfirmation)
-    val memoriesCallbacks = SettingsMemoriesCallbacks(
-        onShowMemoriesSheet, onAddMemory, onEditMemory, onUpdateMemoryDraft, onSaveMemory, onCancelMemoryEdit, onDeleteMemory)
-    val searchSkillActions = SearchSkillSheetActions(onSearchSkillTabChange, onSearchEnabledChange,
-        onSearchProviderChange, onTavilyApiKeyChange, onClearTavilyApiKey,
-        onExaApiKeyChange, onClearExaApiKey, onUpdateShowSearchProviderSwitchAlert, onSaveSearchSkillSettings,
-        onXSearchEnabledChange, onXApiKeyChange, onClearXApiKey, onSaveXSearchSettings)
-    val infoCallbacks = SettingsInfoCallbacks(
-        onShowOssLicensesSheet, onShowTosSheet, onShowUsageSpendSheet, onUsageSpendPeriodChange,
-        onSubmitVaultReauthPassword, onConfirmAdoptCloudFromSettings, onCancelVaultReauth)
+    val byokCallbacks =
+        ByokSheetCallbacks(
+            uiState = uiState,
+            onShowByokSheet = onShowByokSheet,
+            onNavigateToByokConfigure = onNavigateToByokConfigure,
+            onStartCreateApiModelAsset = onStartCreateApiModelAsset,
+            onSelectApiModelAsset = onSelectApiModelAsset,
+            onSelectApiModelConfig = onSelectApiModelConfig,
+            onDeleteApiModelAsset = onDeleteApiModelAsset,
+            onDeleteApiModelConfig = onDeleteApiModelConfig,
+            onDeleteVaultCredential = onDeleteVaultCredential,
+            onConfirmDeletionWithReassignment = onConfirmDeletionWithReassignment,
+            onDismissDeletionSafety = onDismissDeletionSafety,
+            onDismiss = {},
+            hideAndNavigate = {},
+            hideSheet = {},
+            onRequestDeleteTarget = {},
+        )
+    val providerCallbacks =
+        SettingsProviderCallbacks(
+            onShowTtsProvidersSheet,
+            onNavigateToTtsConfigure,
+            onStartCreateTtsProviderAsset,
+            onSelectTtsProviderAsset,
+            onDeleteTtsProviderAsset,
+            onShowLiveVoiceProvidersSheet,
+            onNavigateToLiveVoiceConfigure,
+            onStartCreateLiveVoiceProviderAsset,
+            onSelectLiveVoiceProviderAsset,
+            onDeleteLiveVoiceProviderAsset,
+            onShowMediaProvidersSheet,
+            onNavigateToMediaConfigure,
+            onStartCreateMediaProviderAsset,
+            onSelectMediaProviderAsset,
+            onDeleteMediaProviderAsset,
+        )
+    val localModelsCallbacks =
+        SettingsLocalModelsCallbacks(
+            onShowLocalModelsSheet,
+            onNavigateToLocalModelConfigure,
+            onSelectLocalModelAsset,
+            onSelectLocalModelConfig,
+            onDeleteLocalModelAsset,
+            onDeleteLocalModelConfig,
+            onConfirmDeletionWithReassignment,
+            onDismissDeletionSafety,
+            onDeleteModelPack,
+        )
+    val dataControlsActions =
+        DataControlsActions(
+            onDismiss = { onShowDataControlsSheet(false) },
+            onAutomaticErrorTrackingChange = onAutomaticErrorTrackingChange,
+            onRequestDeleteAllChats = onRequestDeleteAllChats,
+            onConfirmDeleteAllChats = onConfirmDeleteAllChats,
+            onRequestDeleteAllMedia = onRequestDeleteAllMedia,
+            onConfirmDeleteAllMedia = onConfirmDeleteAllMedia,
+            onRequestDeleteAllMemories = onRequestDeleteAllMemories,
+            onConfirmDeleteAllMemories = onConfirmDeleteAllMemories,
+            onRequestDeleteAllArtifacts = onRequestDeleteAllArtifacts,
+            onConfirmDeleteAllArtifacts = onConfirmDeleteAllArtifacts,
+            onRequestDeleteAccount = onRequestDeleteAccount,
+            onConfirmDeleteAccount = onConfirmDeleteAccount,
+            onDismissConfirmation = onDismissDataControlsConfirmation,
+        )
+    val memoriesCallbacks =
+        SettingsMemoriesCallbacks(
+            onShowMemoriesSheet,
+            onAddMemory,
+            onEditMemory,
+            onUpdateMemoryDraft,
+            onSaveMemory,
+            onCancelMemoryEdit,
+            onDeleteMemory,
+        )
+    val searchSkillActions =
+        SearchSkillSheetActions(
+            onSearchSkillTabChange,
+            onSearchEnabledChange,
+            onSearchProviderChange,
+            onTavilyApiKeyChange,
+            onClearTavilyApiKey,
+            onExaApiKeyChange,
+            onClearExaApiKey,
+            onUpdateShowSearchProviderSwitchAlert,
+            onSaveSearchSkillSettings,
+            onXSearchEnabledChange,
+            onXApiKeyChange,
+            onClearXApiKey,
+            onSaveXSearchSettings,
+        )
+    val infoCallbacks =
+        SettingsInfoCallbacks(
+            onShowOssLicensesSheet,
+            onShowTosSheet,
+            onShowUsageSpendSheet,
+            onUsageSpendPeriodChange,
+            onSubmitVaultReauthPassword,
+            onConfirmAdoptCloudFromSettings,
+            onCancelVaultReauth,
+        )
     SettingsScaffoldHost(
-        uiState = uiState, snackbarHostState = snackbarHostState, onCloseClick = onCloseClick,
-        listHolders = SettingsListHolders(
-            accountCallbacks, appearanceCallbacks, experienceCallbacks, dictationCallbacks,
-            modelsCallbacks, toolsCallbacks, privacyCallbacks, aboutCallbacks),
-        sheetHolders = SettingsSheetHolders(
-            visionCallbacks, byokCallbacks, providerCallbacks, localModelsCallbacks,
-            dataControlsActions, memoriesCallbacks, searchSkillActions, infoCallbacks),
+        uiState = uiState,
+        snackbarHostState = snackbarHostState,
+        onCloseClick = onCloseClick,
+        listHolders =
+            SettingsListHolders(
+                accountCallbacks,
+                appearanceCallbacks,
+                experienceCallbacks,
+                dictationCallbacks,
+                modelsCallbacks,
+                toolsCallbacks,
+                privacyCallbacks,
+                aboutCallbacks,
+            ),
+        sheetHolders =
+            SettingsSheetHolders(
+                visionCallbacks,
+                byokCallbacks,
+                providerCallbacks,
+                localModelsCallbacks,
+                dataControlsActions,
+                memoriesCallbacks,
+                searchSkillActions,
+                infoCallbacks,
+            ),
     )
 }
 
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 private class SettingsListHolders(
     val account: SettingsAccountCallbacks,
@@ -226,7 +308,7 @@ private class SettingsListHolders(
     val about: SettingsAboutCallbacks,
 )
 
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 internal class SettingsSheetHolders(
     val vision: SettingsVisionCallbacks,
@@ -260,7 +342,8 @@ private fun SettingsScaffoldHost(
         SettingsContentList(uiState = uiState, topPadding = chrome.top, holders = listHolders)
         SettingsProviderSheetsHost(uiState = uiState, holders = sheetHolders)
         SettingsInfoSheetsHost(
-            uiState = uiState, holders = sheetHolders,
+            uiState = uiState,
+            holders = sheetHolders,
             showSearchSkillSheet = listHolders.tools.onShowSearchSkillSheet,
         )
     }
@@ -306,7 +389,7 @@ private class SettingsDictationCallbacks(
     val onDictationStyleChange: (DictationStyleUi) -> Unit,
 )
 
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 private class SettingsModelsCallbacks(
     val onNavigateToModelConfigure: (ModelTypeUi) -> Unit,
@@ -344,7 +427,7 @@ internal class SettingsVisionCallbacks(
     ) -> Unit,
 )
 
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 15 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 internal class SettingsProviderCallbacks(
     val onShowTtsProvidersSheet: (Boolean) -> Unit,
@@ -364,7 +447,7 @@ internal class SettingsProviderCallbacks(
     val onDeleteMediaProviderAsset: (String) -> Unit,
 )
 
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 internal class SettingsLocalModelsCallbacks(
     val onShowLocalModelsSheet: (Boolean) -> Unit,
@@ -378,7 +461,7 @@ internal class SettingsLocalModelsCallbacks(
     val onDeleteModelPack: (String) -> Unit,
 )
 
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 internal class SettingsMemoriesCallbacks(
     val onShowMemoriesSheet: (Boolean) -> Unit,
@@ -390,7 +473,7 @@ internal class SettingsMemoriesCallbacks(
     val onDeleteMemory: (String) -> Unit,
 )
 
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 internal class SettingsInfoCallbacks(
     val onShowOssLicensesSheet: (Boolean) -> Unit,

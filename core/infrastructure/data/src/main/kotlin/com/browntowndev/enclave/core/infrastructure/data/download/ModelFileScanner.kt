@@ -14,10 +14,10 @@ import com.browntowndev.enclave.domain.model.download.ModelScanClassifier
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.download.QnnPackResolution
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import javax.inject.Inject
-import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import javax.inject.Inject
+import javax.inject.Singleton
 
 @Singleton
 class ModelFileScanner

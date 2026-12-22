@@ -117,7 +117,8 @@ class CacEnvironmentManagementPortImpl
             val localDrafts = draftDelegate.readAllLocalDrafts().map { it.toDomain() }
             val daemonEnvs =
                 try {
-                    draftDelegate.fetchDaemonEnvironmentList()
+                    draftDelegate
+                        .fetchDaemonEnvironmentList()
                         .filter { !it.curated && !it.archived }
                         .map { it.toDomain() }
                 } catch (error: CacRemoteException) {

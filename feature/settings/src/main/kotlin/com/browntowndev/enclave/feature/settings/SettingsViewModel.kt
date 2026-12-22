@@ -54,7 +54,9 @@ import javax.inject.Inject
 
 private const val STATE_SHARING_TIMEOUT_MS = 5_000L
 
-// ENC-943: SettingsViewModel is the settings screen facade (pre-existing ENC-897 allowlist entry).
+// ENC-943 (TooManyFunctions, 148 functions): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
+// ENC-943 (LargeClass, 874 lines): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
+// ENC-943 (LongParameterList, 18 params): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
 @Suppress("TooManyFunctions", "LargeClass", "LongParameterList")
 @HiltViewModel
 internal class SettingsViewModel

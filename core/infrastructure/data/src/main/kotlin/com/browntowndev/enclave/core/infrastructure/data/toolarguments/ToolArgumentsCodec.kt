@@ -47,7 +47,8 @@ object ToolArgumentsCodec {
 
     fun decode(request: ToolCallRequest): ToolParameters = request.parameters ?: decode(request.toolName, request.argumentsJson)
 
-    @Suppress("CyclomaticComplexMethod", "TooManyFunctions")
+    // ENC-943 (CyclomaticComplexMethod, complexity 15): per-tool-name argument decoding dispatch; grouping rejected: extraction would scatter this cohesive declaration.
+    @Suppress("CyclomaticComplexMethod")
     fun decode(
         toolName: String,
         argumentsJson: String,

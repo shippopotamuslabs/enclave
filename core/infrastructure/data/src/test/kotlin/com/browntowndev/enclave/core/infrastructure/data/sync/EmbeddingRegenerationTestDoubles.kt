@@ -94,23 +94,36 @@ class FakeDocumentDao : DocumentDao {
         documents[document.id] = document
     }
 
-    override suspend fun deleteDocument(id: String, timestamp: Long) {
+    override suspend fun deleteDocument(
+        id: String,
+        timestamp: Long,
+    ) {
         documents[id]?.let { documents[id] = it.copy(deleted = true, updatedAt = timestamp, pendingSync = 1) }
     }
 
-    override suspend fun updateTargetFormat(artifactId: String, targetFormat: MimeType, timestamp: Long) {
+    override suspend fun updateTargetFormat(
+        artifactId: String,
+        targetFormat: MimeType,
+        timestamp: Long,
+    ) {
         documents[artifactId]?.let {
             documents[artifactId] = it.copy(targetFormat = targetFormat, updatedAt = timestamp, pendingSync = 1)
         }
     }
 
-    override suspend fun softDeleteByMessageId(messageId: MessageId, timestamp: Long) {
+    override suspend fun softDeleteByMessageId(
+        messageId: MessageId,
+        timestamp: Long,
+    ) {
         documents.values
             .filter { it.messageId == messageId }
             .forEach { documents[it.id] = it.copy(deleted = true, updatedAt = timestamp, pendingSync = 1) }
     }
 
-    override suspend fun softDeleteByChatId(chatId: ChatId, timestamp: Long) = Unit
+    override suspend fun softDeleteByChatId(
+        chatId: ChatId,
+        timestamp: Long,
+    ) = Unit
 
     override suspend fun claimPending() {
         documents.values

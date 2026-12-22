@@ -27,7 +27,7 @@ import kotlinx.coroutines.CancellationException
  */
 @HiltWorker
 class EmbeddingRegenerationWorker
-    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    // ENC-943 (LongParameterList, 8 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @AssistedInject
     constructor(

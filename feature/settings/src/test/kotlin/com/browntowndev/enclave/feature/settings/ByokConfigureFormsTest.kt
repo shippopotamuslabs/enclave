@@ -68,12 +68,13 @@ class ByokConfigureFormsTest {
                     routing = OpenRouterRoutingConfiguration().toAssignmentUi(),
                     onRoutingChange = {},
                     canSelectTargetProvider = true,
-                    onShowProvidersSheet = { onShowProvidersSheetCalled = true }
+                    onShowProvidersSheet = { onShowProvidersSheetCalled = true },
                 )
             }
         }
 
-        composeExtension.onNodeWithTag("OpenRouterPreferredProviderBox", useUnmergedTree = true)
+        composeExtension
+            .onNodeWithTag("OpenRouterPreferredProviderBox", useUnmergedTree = true)
             .assertIsDisplayed()
             .performClick()
 
@@ -89,12 +90,13 @@ class ByokConfigureFormsTest {
                     routing = OpenRouterRoutingConfiguration().toAssignmentUi(),
                     onRoutingChange = {},
                     canSelectTargetProvider = false,
-                    onShowProvidersSheet = { onShowProvidersSheetCalled = true }
+                    onShowProvidersSheet = { onShowProvidersSheetCalled = true },
                 )
             }
         }
 
-        composeExtension.onNodeWithTag("OpenRouterPreferredProviderBox", useUnmergedTree = true)
+        composeExtension
+            .onNodeWithTag("OpenRouterPreferredProviderBox", useUnmergedTree = true)
             .assertIsDisplayed()
             .performClick()
 

@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreSensitiveFieldRepairer
 import com.browntowndev.enclave.core.infrastructure.data.repository.SettingsRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
@@ -8,11 +9,10 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersi
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.google.firebase.firestore.FirebaseFirestore
 import java.util.concurrent.atomic.AtomicBoolean
 
-// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+// ENC-943 (LongParameterList, 13 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal class FirestoreSyncDependencies(
     private val firestoreProvider: () -> FirebaseFirestore,
@@ -29,7 +29,7 @@ internal class FirestoreSyncDependencies(
     val searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue? = null,
     val settingsRepository: SettingsRepositoryImpl? = null,
 ) {
-    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    // ENC-943 (LongParameterList, 13 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     constructor(
         firestore: FirebaseFirestore,

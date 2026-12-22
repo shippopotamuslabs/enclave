@@ -33,8 +33,7 @@ class ModelPackUiMapper
             )
         }
 
-        fun completenessLabel(completeness: ModelPackCompleteness): String =
-            "${completeness.installedCount}/${completeness.totalCount}"
+        fun completenessLabel(completeness: ModelPackCompleteness): String = "${completeness.installedCount}/${completeness.totalCount}"
 
         private fun OptionalPackStatus.toUi(): OptionalPackStatusUi =
             when (this) {

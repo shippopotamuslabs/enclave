@@ -17,6 +17,7 @@ class FirebaseCloudStorageAdapter
         private companion object {
             const val TAG = "FirebaseCloudStorageAdapter"
         }
+
         override suspend fun downloadBytes(
             path: String,
             maxBytes: Long,

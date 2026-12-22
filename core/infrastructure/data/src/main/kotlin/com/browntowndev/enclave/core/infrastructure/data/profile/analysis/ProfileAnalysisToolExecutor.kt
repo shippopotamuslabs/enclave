@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.profile.analysis
 
+import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsEntity
@@ -13,7 +14,6 @@ import com.browntowndev.enclave.domain.model.inference.SearchConversationsParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.ToolParameters
-import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString

@@ -4,9 +4,9 @@ import com.browntowndev.enclave.application.port.inference.AuthProvider
 import com.browntowndev.enclave.application.port.inference.ProviderAuthPromptPort
 import com.browntowndev.enclave.application.port.inference.ProviderAuthPromptRequest
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Suspends a provider-gated agent action until the user completes sign-in, cancels,

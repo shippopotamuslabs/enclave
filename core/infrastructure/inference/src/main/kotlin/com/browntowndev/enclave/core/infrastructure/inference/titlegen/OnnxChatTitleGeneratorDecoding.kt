@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.titlegen
 
 import com.browntowndev.enclave.core.logging.LocalLoggingPort
 
-// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+// ENC-943 (LongParameterList, 11 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal class DecoderContext(
     val environment: ai.onnxruntime.OrtEnvironment,

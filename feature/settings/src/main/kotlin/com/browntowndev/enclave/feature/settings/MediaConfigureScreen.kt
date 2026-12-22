@@ -13,13 +13,13 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
+import com.browntowndev.enclave.core.ui.component.byok.MediaConfigurationForm
 import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
-import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
-import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.component.byok.MediaConfigurationForm
 import com.browntowndev.enclave.core.ui.component.byok.isMediaProviderSaveEnabled
+import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigureScaffold
+import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 
 @Composable
 internal fun MediaConfigureRoute(
@@ -56,7 +56,7 @@ internal fun MediaConfigureRoute(
     )
 }
 
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 13 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

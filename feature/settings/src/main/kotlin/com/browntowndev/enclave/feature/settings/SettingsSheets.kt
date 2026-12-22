@@ -51,9 +51,7 @@ internal data class ByokSheetCallbacks(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ByokSheetSection(
-    callbacks: ByokSheetCallbacks,
-) {
+internal fun ByokSheetSection(callbacks: ByokSheetCallbacks) {
     if (callbacks.uiState.home.isApiProvidersSheetOpen) {
         ByokBottomSheet(
             uiState = callbacks.uiState,
@@ -82,9 +80,7 @@ internal data class TtsSheetSectionArgs(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun TtsSheetSection(
-    ttsSheetSectionArgs: TtsSheetSectionArgs,
-) {
+internal fun TtsSheetSection(ttsSheetSectionArgs: TtsSheetSectionArgs) {
     if (ttsSheetSectionArgs.uiState.home.isTtsProvidersSheetOpen) {
         TtsProvidersBottomSheet(
             uiState = ttsSheetSectionArgs.uiState,
@@ -108,9 +104,7 @@ internal data class LiveVoiceSheetSectionArgs(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun LiveVoiceSheetSection(
-    liveVoiceSheetSectionArgs: LiveVoiceSheetSectionArgs,
-) {
+internal fun LiveVoiceSheetSection(liveVoiceSheetSectionArgs: LiveVoiceSheetSectionArgs) {
     if (liveVoiceSheetSectionArgs.uiState.home.isLiveVoiceProvidersSheetOpen) {
         LiveVoiceProvidersBottomSheet(
             uiState = liveVoiceSheetSectionArgs.uiState,
@@ -150,9 +144,7 @@ internal data class MemoriesSheetSectionArgs(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MemoriesSheetSection(
-    memoriesSheetSectionArgs: MemoriesSheetSectionArgs,
-) {
+internal fun MemoriesSheetSection(memoriesSheetSectionArgs: MemoriesSheetSectionArgs) {
     if (memoriesSheetSectionArgs.uiState.home.isMemoriesSheetOpen) {
         MemoriesBottomSheet(
             uiState = memoriesSheetSectionArgs.uiState,
@@ -182,9 +174,7 @@ internal data class LocalModelsSheetSectionArgs(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun LocalModelsSheetSection(
-    localModelsSheetSectionArgs: LocalModelsSheetSectionArgs,
-) {
+internal fun LocalModelsSheetSection(localModelsSheetSectionArgs: LocalModelsSheetSectionArgs) {
     if (localModelsSheetSectionArgs.uiState.home.isLocalModelsSheetOpen) {
         LocalModelsSheetRoute(
             uiState = localModelsSheetSectionArgs.uiState,
@@ -212,9 +202,7 @@ internal data class MediaProvidersSheetSectionArgs(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MediaProvidersSheetSection(
-    mediaProvidersSheetSectionArgs: MediaProvidersSheetSectionArgs,
-) {
+internal fun MediaProvidersSheetSection(mediaProvidersSheetSectionArgs: MediaProvidersSheetSectionArgs) {
     if (mediaProvidersSheetSectionArgs.uiState.home.isMediaProvidersSheetOpen) {
         MediaProvidersBottomSheet(
             uiState = mediaProvidersSheetSectionArgs.uiState,

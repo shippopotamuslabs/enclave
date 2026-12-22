@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
 import androidx.test.core.app.ApplicationProvider
+import com.browntowndev.enclave.application.port.download.ModelUrlProviderPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.config.CatalogAssetRequirement
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -12,7 +13,6 @@ import com.browntowndev.enclave.domain.model.download.ModelPackRole
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.application.port.download.ModelUrlProviderPort
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -1161,12 +1161,14 @@ class ModelConfigFetcherImplTest {
 
             assertEquals(
                 "chat_title_generator_model_quantized.onnx",
-                modelAssets.first { it.metadata.utilityType == UtilityType.TITLE_GENERATOR_ENCODER }
+                modelAssets
+                    .first { it.metadata.utilityType == UtilityType.TITLE_GENERATOR_ENCODER }
                     .metadata.localFileName,
             )
             assertEquals(
                 "embedding_model_model_quantized.onnx",
-                modelAssets.first { it.metadata.utilityType == UtilityType.ONNX_MODEL }
+                modelAssets
+                    .first { it.metadata.utilityType == UtilityType.ONNX_MODEL }
                     .metadata.localFileName,
             )
             modelAssets.forEach { asset ->

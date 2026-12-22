@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
-import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
+import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update

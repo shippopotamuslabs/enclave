@@ -27,8 +27,8 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.Clock
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
-import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import java.io.IOException
 
 /**
  * Operation-outcome emission (ENC-842) follows the ENC-834 wrapper

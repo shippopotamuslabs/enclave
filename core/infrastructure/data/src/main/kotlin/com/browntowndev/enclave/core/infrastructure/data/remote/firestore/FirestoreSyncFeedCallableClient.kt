@@ -20,7 +20,11 @@ internal open class FirestoreSyncFeedCallableClient(
         loggingPort,
         { name, data ->
             try {
-                functions.getHttpsCallable(name).call(data).await().data
+                functions
+                    .getHttpsCallable(name)
+                    .call(data)
+                    .await()
+                    .data
             } catch (failure: Throwable) {
                 if (failure.isPermissionDenied()) throw PermissionDenied(failure)
                 throw failure
@@ -28,7 +32,9 @@ internal open class FirestoreSyncFeedCallableClient(
         },
     )
 
-    internal class PermissionDenied(cause: Throwable) : RuntimeException(cause)
+    internal class PermissionDenied(
+        cause: Throwable,
+    ) : RuntimeException(cause)
 
     @Volatile
     private var permissionDeniedStopped = false

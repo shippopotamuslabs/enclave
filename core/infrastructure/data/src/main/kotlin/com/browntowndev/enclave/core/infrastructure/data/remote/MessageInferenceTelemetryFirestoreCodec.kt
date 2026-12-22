@@ -56,8 +56,14 @@ private fun requiredTelemetryFields(doc: DocumentSnapshot): RequiredTelemetryFie
     val sourceKind = doc.getString("sourceKind")?.takeIf { it.isNotBlank() }
     val requestStartedAtMs = doc.getLong("requestStartedAtMs")
     if (
-        messageId == null || chatId == null || providerKey == null || providerLabel == null ||
-            modelId == null || modelLabel == null || sourceKind == null || requestStartedAtMs == null
+        messageId == null ||
+        chatId == null ||
+        providerKey == null ||
+        providerLabel == null ||
+        modelId == null ||
+        modelLabel == null ||
+        sourceKind == null ||
+        requestStartedAtMs == null
     ) {
         return null
     }

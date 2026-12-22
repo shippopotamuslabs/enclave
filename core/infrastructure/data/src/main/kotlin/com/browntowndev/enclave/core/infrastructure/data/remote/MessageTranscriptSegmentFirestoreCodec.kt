@@ -30,7 +30,8 @@ internal fun messageTranscriptSegmentToFirestoreMap(
     return data
 }
 
-@Suppress("ReturnCount", "ComplexCondition")
+// ENC-943 (ComplexCondition, 5 conditions): Firestore field-presence checks guard each optional segment field; grouping rejected: extracting would scatter this cohesive declaration.
+@Suppress("ComplexCondition")
 internal fun messageTranscriptSegmentFromFirestore(
     doc: DocumentSnapshot,
     encryptedText: () -> String?,

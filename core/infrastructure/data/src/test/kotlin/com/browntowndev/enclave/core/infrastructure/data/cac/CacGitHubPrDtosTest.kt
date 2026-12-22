@@ -45,9 +45,28 @@ class CacGitHubPrDtosTest {
             )
         assertEquals(GitHubPullRequestMergeability.Mergeable, detail.pullRequest.mergeability)
         assertEquals("Slice 1", detail.pullRequest.body)
-        assertEquals(GitHubPullRequestFileStatus.MODIFIED, detail.pullRequest.files.single().status)
-        assertEquals("new line", detail.diffs.single().hunks.single().lines.single { it.text == "new line" }.text)
-        assertEquals("unit-tests", detail.checksAndReview.checks.runs.single().name)
+        assertEquals(
+            GitHubPullRequestFileStatus.MODIFIED,
+            detail.pullRequest.files
+                .single()
+                .status,
+        )
+        assertEquals(
+            "new line",
+            detail.diffs
+                .single()
+                .hunks
+                .single()
+                .lines
+                .single { it.text == "new line" }
+                .text,
+        )
+        assertEquals(
+            "unit-tests",
+            detail.checksAndReview.checks.runs
+                .single()
+                .name,
+        )
         assertEquals(1, detail.checksAndReview.review.conversationCount)
         assertFalse(detail.truncated)
     }

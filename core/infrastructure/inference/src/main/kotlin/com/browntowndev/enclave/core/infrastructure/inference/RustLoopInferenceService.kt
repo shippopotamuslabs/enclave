@@ -69,7 +69,9 @@ private const val CONTEXT_REFERENCE_POLICY_PREAMBLE =
  * History, compaction, tool retry, and KV-cache tracking are all delegated to the Rust
  * engine. Kotlin handles model I/O and tool execution at each callback boundary.
  */
-// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+// ENC-943 (LongParameterList, 19 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-943 (LargeClass, 470 lines): Large cohesive implementation/facade over delegated logic; grouping rejected: splitting would scatter one lifecycle across classes.
+// ENC-943 (TooManyFunctions, 17 functions): Cohesive component surface; delegates own the internal logic; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("LongParameterList", "LargeClass", "TooManyFunctions")
 class RustLoopInferenceService(
     private val inner: RustCompatibleInferenceService,
@@ -198,7 +200,7 @@ class RustLoopInferenceService(
             }
         }.flowOn(Dispatchers.IO)
 
-    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     private class RustLoopTurnContext(
         val startedAtMs: Long,
@@ -225,7 +227,7 @@ class RustLoopInferenceService(
         return taintTracker
     }
 
-    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     private fun buildRustLoopHost(
         options: GenerationOptions,

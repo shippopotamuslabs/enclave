@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.toList
 class RollingSummarizer(
     private val tokenCounter: TokenCounter,
 ) {
-    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     suspend fun summarize(
         messages: List<ChatMessage>,
@@ -57,7 +57,7 @@ class RollingSummarizer(
         return summarizePrompt(prompt, service)
     }
 
-    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     suspend fun summarizeAgentRequest(
         messages: List<ChatMessage>,
@@ -82,7 +82,7 @@ class RollingSummarizer(
         )
     }
 
-    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     fun buildAgentSummaryPrompt(
         messages: List<ChatMessage>,

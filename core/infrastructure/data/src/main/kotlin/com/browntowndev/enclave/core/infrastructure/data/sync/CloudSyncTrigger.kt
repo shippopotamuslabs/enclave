@@ -6,8 +6,8 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -151,7 +151,6 @@ open class CloudSyncTrigger
         open fun triggerCloudArtifactsPurge(cutoffMillis: Long) {
             delegate.enqueuePurge(CloudPurgeWorker.TYPE_ARTIFACTS, cutoffMillis)
         }
-
     }
 
 internal fun verifySyncOriginUid(

@@ -1,11 +1,13 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.telemetry
 
-import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
-import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.TelemetryDecodeResult
-import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.decode
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationAttributes
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProviderPort
+import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
+import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.TelemetryDecodeResult
+import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.decode
+import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
+import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -14,8 +16,6 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
-import com.browntowndev.enclave.core.logging.LocalLoggingPort
-import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import io.opentelemetry.api.GlobalOpenTelemetry
 import io.opentelemetry.api.common.AttributeKey
@@ -54,7 +54,11 @@ class OtelTelemetryEmitter(
     @InternalTelemetryLogging private val loggingPort: LocalLoggingPort,
     private val correlationProvider: TelemetryCorrelationProviderPort,
     private val loggerProvider: () -> Logger = {
-        GlobalOpenTelemetry.get().getLogsBridge().loggerBuilder(INSTRUMENTATION_SCOPE_NAME).build()
+        GlobalOpenTelemetry
+            .get()
+            .getLogsBridge()
+            .loggerBuilder(INSTRUMENTATION_SCOPE_NAME)
+            .build()
     },
     private val meterProvider: () -> Meter = {
         GlobalOpenTelemetry.get().getMeter(INSTRUMENTATION_SCOPE_NAME)

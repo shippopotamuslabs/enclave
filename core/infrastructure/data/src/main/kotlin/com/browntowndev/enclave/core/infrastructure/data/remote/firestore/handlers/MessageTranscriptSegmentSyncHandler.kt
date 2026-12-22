@@ -61,8 +61,10 @@ internal class MessageTranscriptSegmentSyncHandler(
     ): UpsertLocalOutcome {
         missingParentSkip(
             parentExists = ctx.daos.messageDao.existsByIdIncludingDeleted(entity.messageId),
-            entityKind = "MessageTranscriptSegment", entityId = entity.id,
-            parentKind = "Message", parentId = entity.messageId.value,
+            entityKind = "MessageTranscriptSegment",
+            entityId = entity.id,
+            parentKind = "Message",
+            parentId = entity.messageId.value,
         )?.let { return it }
         val existing = ctx.daos.messageTranscriptSegmentDao.getById(entity.id)
         if (existing == null || entity.updatedAt > existing.updatedAt) {

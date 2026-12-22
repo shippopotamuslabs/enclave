@@ -1,14 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.core.ui.error.ViewModelOperationNames
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-import com.browntowndev.enclave.domain.model.security.VaultAadContexts
-import com.browntowndev.enclave.domain.model.security.VaultMetadata
 import com.browntowndev.enclave.application.port.auth.AuthState
-import com.browntowndev.enclave.domain.model.settings.AppTheme
-import com.browntowndev.enclave.domain.model.settings.DictationStyle
-import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase.Companion.VAULT_VERIFICATION_MAGIC_STRING
 import com.browntowndev.enclave.application.usecase.security.AdoptCloudVaultUseCase
 import com.browntowndev.enclave.application.usecase.security.BootstrapCloudVaultFromLocalUseCase
@@ -17,12 +9,20 @@ import com.browntowndev.enclave.application.usecase.security.DetectVaultReconcil
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
 import com.browntowndev.enclave.application.usecase.security.StartInitialSyncUseCase
 import com.browntowndev.enclave.application.usecase.security.UnlockVaultFromStoredMetadataUseCase
-import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
-import com.browntowndev.enclave.application.usecase.settings.SettingsAuthUseCases
 import com.browntowndev.enclave.application.usecase.security.VaultCryptoUseCase
 import com.browntowndev.enclave.application.usecase.security.VaultMetadataUseCase
+import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
+import com.browntowndev.enclave.application.usecase.settings.SettingsAuthUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
 import com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.error.ViewModelOperationNames
+import com.browntowndev.enclave.domain.model.security.VaultAadContexts
+import com.browntowndev.enclave.domain.model.security.VaultMetadata
+import com.browntowndev.enclave.domain.model.settings.AppTheme
+import com.browntowndev.enclave.domain.model.settings.DictationStyle
+import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,11 +40,11 @@ import javax.inject.Inject
  * This keeps the destructive [AdoptCloudVaultUseCase] gated behind explicit user consent in
  * [onConfirmAdoptCloud].
  */
-// ENC-943 (LargeClass): Large cohesive implementation/facade over delegated logic.
-// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+// ENC-943 (LargeClass, 382 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
+// ENC-943 (TooManyFunctions, 28 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("LargeClass", "TooManyFunctions")
 internal class SettingsGeneralDelegate
-    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    // ENC-943 (LongParameterList, 12 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -173,9 +173,7 @@ internal class SettingsGeneralDelegate
             }
         }
 
-        fun onLogout(
-            scope: CoroutineScope,
-        ) {
+        fun onLogout(scope: CoroutineScope) {
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
                     "auth.signout",
@@ -330,8 +328,8 @@ internal class SettingsGeneralDelegate
         internal suspend fun startCloudSync(
             uploadLocalFirst: Boolean,
             vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
-        ): Boolean {
-            return when (startInitialSyncUseCase(uploadLocalFirst = uploadLocalFirst)) {
+        ): Boolean =
+            when (startInitialSyncUseCase(uploadLocalFirst = uploadLocalFirst)) {
                 is StartCloudSyncResult.Started -> true
                 is StartCloudSyncResult.SubscriptionRequired -> {
                     vaultReauthSheet.value =
@@ -350,7 +348,6 @@ internal class SettingsGeneralDelegate
                     false
                 }
             }
-        }
 
         private suspend fun ensureVerificationStored(): String? {
             val existing = vaultMetadataUseCase.getVaultVerificationData()?.takeIf { it.isNotBlank() }

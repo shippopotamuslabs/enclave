@@ -43,7 +43,7 @@ internal data class PersistAllMessageDataParams(
     val telemetry: List<com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry>,
 )
 
-// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal class ChatRepositoryImplPersistDelegate(
     private val messageDao: MessageDao,
@@ -55,7 +55,7 @@ internal class ChatRepositoryImplPersistDelegate(
     private val healer: SensitivePersistenceSelfHealer,
     private val triggerSync: () -> Unit,
 ) {
-    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    // ENC-943 (LongParameterList, 14 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     fun buildMessagePersistPayload(
         messageId: MessageId,
@@ -255,5 +255,4 @@ internal class ChatRepositoryImplPersistDelegate(
             rows = params.telemetry.map(TurnTelemetry::toEntity),
         )
     }
-
 }

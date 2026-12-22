@@ -31,7 +31,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * chrome. Hosts provide their own back header and top clearance
  * ([topPadding]); Settings keeps its glass scaffold around this body.
  */
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 fun ColumnScope.ByokCustomHeadersEditor(

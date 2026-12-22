@@ -8,8 +8,12 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class ConnectorsScreenTest {
-    private fun entry(id: String, name: String, description: String, connected: Boolean) =
-        ConnectorEntry(id, Icons.Default.Code, name, description, connected, if (connected) "View" else "Connect", "dest/$id")
+    private fun entry(
+        id: String,
+        name: String,
+        description: String,
+        connected: Boolean,
+    ) = ConnectorEntry(id, Icons.Default.Code, name, description, connected, if (connected) "View" else "Connect", "dest/$id")
 
     private val gitHubConnected = entry("github", "GitHub", "Connected as octocat", true)
     private val gitHubAvailable = entry("github", "GitHub", "Connect your GitHub account.", false)

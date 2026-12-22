@@ -30,8 +30,8 @@ import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
 import com.browntowndev.enclave.core.ui.component.byok.ConfigurationHeader
 import com.browntowndev.enclave.core.ui.component.byok.SystemPromptEditSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveOutlinedTextFieldColors
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigureScaffold
+import com.browntowndev.enclave.core.ui.component.enclave.enclaveOutlinedTextFieldColors
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 
 /** Model format string constant for GGUF models handled by llama.cpp. */
@@ -130,7 +130,6 @@ fun LocalModelConfigureScreen(
         TuningSlidersSection(config, isGgufFormat, onConfigChange)
 
         ThinkingSection(config, reasoningBudgetVisible, onConfigChange)
-
     }
 }
 
@@ -187,8 +186,7 @@ internal fun updatedConfigForThinking(
 private fun needsDefaultReasoningBudget(
     config: LocalModelConfigUi,
     checked: Boolean,
-): Boolean =
-    checked && (config.reasoningBudget.isBlank() || config.reasoningBudget == "0")
+): Boolean = checked && (config.reasoningBudget.isBlank() || config.reasoningBudget == "0")
 
 @Composable
 private fun PresetNameField(

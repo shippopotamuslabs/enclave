@@ -2,7 +2,7 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.application.usecase.profile.ClearProfileCorpusUseCase
 import com.browntowndev.enclave.application.usecase.profile.GetLatestProfileSynthesisUseCase
 import com.browntowndev.enclave.application.usecase.profile.ObserveApiModelConfigurationsUseCase
@@ -11,8 +11,8 @@ import com.browntowndev.enclave.application.usecase.profile.PrepareProfileCorpus
 import com.browntowndev.enclave.application.usecase.profile.SavePsychProfileUseCase
 import com.browntowndev.enclave.application.usecase.profile.StartProfileAnalysisUseCase
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.profile.AnalysisPass
-import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -274,7 +274,10 @@ private data class ProfileBuilderInternalState(
     val selectedFileNames: List<String> = emptyList(),
     val isPreparingCorpus: Boolean = false,
     val costEstimate: ProfileCostEstimateUi? = null,
-    val corpusRunId: String = java.util.UUID.randomUUID().toString(),
+    val corpusRunId: String =
+        java.util.UUID
+            .randomUUID()
+            .toString(),
     val analysisWorkId: String? = null,
     val currentPass: Int = 0,
     val currentPassName: String? = null,

@@ -3,9 +3,9 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 import com.browntowndev.enclave.domain.util.SharedTextPatterns
 import java.time.Duration
 import java.time.Instant
-import kotlin.math.ln1p as log1p
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.ln1p as log1p
 
 internal object XPostScoring {
     // Engagement weights

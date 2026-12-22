@@ -130,7 +130,12 @@ class SensitivePersistenceSelfHealerTest {
             )
 
         assertNull(result)
-        assertTrue(loggingPort.warningCalls.last().second.contains("REJECTED_MALFORMED_ENVELOPE"))
+        assertTrue(
+            loggingPort.warningCalls
+                .last()
+                .second
+                .contains("REJECTED_MALFORMED_ENVELOPE"),
+        )
     }
 
     @Test
@@ -145,7 +150,12 @@ class SensitivePersistenceSelfHealerTest {
             )
 
         assertNull(result)
-        assertTrue(loggingPort.warningCalls.last().second.contains("REJECTED_INVALID_CIPHERTEXT"))
+        assertTrue(
+            loggingPort.warningCalls
+                .last()
+                .second
+                .contains("REJECTED_INVALID_CIPHERTEXT"),
+        )
     }
 
     private companion object {

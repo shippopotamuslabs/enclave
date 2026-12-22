@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.security
 
-import com.browntowndev.enclave.domain.model.security.VaultAadContexts
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.domain.model.security.VaultAadContexts
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,7 +15,7 @@ import javax.crypto.spec.SecretKeySpec
 import javax.inject.Inject
 import javax.inject.Singleton
 
-// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+// ENC-943 (TooManyFunctions, 19 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("TooManyFunctions")
 @Singleton
 class CryptoManagerImpl

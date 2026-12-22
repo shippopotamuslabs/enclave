@@ -4,7 +4,9 @@ import com.browntowndev.enclave.core.testing.GitHubPrFixtures
 
 internal fun listJson(vararg summaries: String): String =
     """
-    {"session_id":"${GitHubPrFixtures.SESSION_ID}","repo":"${GitHubPrFixtures.REPO_SLUG}","head_branch":"${GitHubPrFixtures.HEAD_BRANCH}","pull_requests":[${summaries.joinToString(",")}]}
+    {"session_id":"${GitHubPrFixtures.SESSION_ID}","repo":"${GitHubPrFixtures.REPO_SLUG}","head_branch":"${GitHubPrFixtures.HEAD_BRANCH}","pull_requests":[${summaries.joinToString(
+        ",",
+    )}]}
     """.trimIndent()
 
 internal fun emptyListJson(): String =
@@ -36,5 +38,10 @@ internal fun detailJson(
 
 internal fun mergeJson(): String =
     """
-    {"ok":true,"merged":true,"sha":"cccccccccccccccccccccccccccccccccccccccc","message":"Pull Request successfully merged","pull_request":${detailJson(mergeable = false, mergeBlockReason = "\"already_merged\"", state = "merged", merged = true)}}
+    {"ok":true,"merged":true,"sha":"cccccccccccccccccccccccccccccccccccccccc","message":"Pull Request successfully merged","pull_request":${detailJson(
+        mergeable = false,
+        mergeBlockReason = "\"already_merged\"",
+        state = "merged",
+        merged = true,
+    )}}
     """.trimIndent()

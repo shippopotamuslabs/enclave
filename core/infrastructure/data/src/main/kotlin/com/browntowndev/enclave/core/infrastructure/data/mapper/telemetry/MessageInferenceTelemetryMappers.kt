@@ -109,9 +109,7 @@ fun MessageInferenceTelemetryEntity.toFirestoreFields(): Map<String, Any?> =
  *
  * Field coverage must stay aligned with [com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry.coalesceTokenFieldsWith].
  */
-fun MessageInferenceTelemetryEntity.coalesceTokenFieldsWith(
-    existing: MessageInferenceTelemetryEntity,
-): MessageInferenceTelemetryEntity =
+fun MessageInferenceTelemetryEntity.coalesceTokenFieldsWith(existing: MessageInferenceTelemetryEntity): MessageInferenceTelemetryEntity =
     copy(
         pendingSync = 0,
         firstOutputTokenAtMs = firstOutputTokenAtMs ?: existing.firstOutputTokenAtMs,

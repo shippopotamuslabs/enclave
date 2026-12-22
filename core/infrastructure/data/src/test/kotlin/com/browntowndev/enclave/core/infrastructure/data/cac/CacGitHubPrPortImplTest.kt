@@ -68,8 +68,22 @@ class CacGitHubPrPortImplTest {
             val detail = (result as GitHubPrResult.Success).value
             assertEquals(GitHubPullRequestMergeability.Mergeable, detail.pullRequest.mergeability)
             assertEquals(listOf("README.md"), detail.pullRequest.files.map { it.path })
-            assertEquals("new line", detail.diffs.single().hunks.single().lines.single { it.text == "new line" }.text)
-            assertEquals("unit-tests", detail.checksAndReview.checks.runs.single().name)
+            assertEquals(
+                "new line",
+                detail.diffs
+                    .single()
+                    .hunks
+                    .single()
+                    .lines
+                    .single { it.text == "new line" }
+                    .text,
+            )
+            assertEquals(
+                "unit-tests",
+                detail.checksAndReview.checks.runs
+                    .single()
+                    .name,
+            )
             assertEquals(1, detail.checksAndReview.review.conversationCount)
             val req = server.requests.single()
             assertEquals("$BASE/api/sessions/${GitHubPrFixtures.SESSION_ID}/pull-requests/42", req.url)

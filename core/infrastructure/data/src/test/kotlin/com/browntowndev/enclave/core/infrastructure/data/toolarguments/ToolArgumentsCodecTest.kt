@@ -5,25 +5,25 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.inference.AppendBlocksParams
 import com.browntowndev.enclave.domain.model.inference.CodingSessionStatusParams
 import com.browntowndev.enclave.domain.model.inference.EditFileParams
-import com.browntowndev.enclave.domain.model.inference.ListProcessesParams
-import com.browntowndev.enclave.domain.model.inference.ReadProcessLogParams
-import com.browntowndev.enclave.domain.model.inference.ReadFileParams
-import com.browntowndev.enclave.domain.model.inference.RunCommandParams
-import com.browntowndev.enclave.domain.model.inference.SetCodingTodosParams
-import com.browntowndev.enclave.domain.model.inference.StartCodingSessionParams
-import com.browntowndev.enclave.domain.model.inference.StopCodingSessionParams
 import com.browntowndev.enclave.domain.model.inference.ExtractDepth
 import com.browntowndev.enclave.domain.model.inference.ExtractFormat
 import com.browntowndev.enclave.domain.model.inference.FindingCategory
 import com.browntowndev.enclave.domain.model.inference.GenerateArtifactParams
 import com.browntowndev.enclave.domain.model.inference.GenerateImageToolParams
 import com.browntowndev.enclave.domain.model.inference.ListConversationsParams
+import com.browntowndev.enclave.domain.model.inference.ListProcessesParams
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ReadConversationParams
+import com.browntowndev.enclave.domain.model.inference.ReadFileParams
 import com.browntowndev.enclave.domain.model.inference.ReadFindingsParams
+import com.browntowndev.enclave.domain.model.inference.ReadProcessLogParams
 import com.browntowndev.enclave.domain.model.inference.RecordFindingParams
+import com.browntowndev.enclave.domain.model.inference.RunCommandParams
 import com.browntowndev.enclave.domain.model.inference.SearchChatHistoryParams
+import com.browntowndev.enclave.domain.model.inference.SetCodingTodosParams
 import com.browntowndev.enclave.domain.model.inference.StartArtifactParams
+import com.browntowndev.enclave.domain.model.inference.StartCodingSessionParams
+import com.browntowndev.enclave.domain.model.inference.StopCodingSessionParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.WebExtractParams
@@ -325,7 +325,8 @@ class ToolArgumentsCodecTest {
     @Test
     fun `search_tools and read_context_reference round-trip`() {
         val searchTools =
-            com.browntowndev.enclave.domain.model.inference.SearchToolsParams(capability = "generate an image", limit = 3)
+            com.browntowndev.enclave.domain.model.inference
+                .SearchToolsParams(capability = "generate an image", limit = 3)
         assertEquals(
             searchTools,
             ToolArgumentsCodec.decode(
@@ -334,7 +335,8 @@ class ToolArgumentsCodecTest {
             ),
         )
         val readContext =
-            com.browntowndev.enclave.domain.model.inference.ReadContextReferenceParams(reference_id = "ref-1")
+            com.browntowndev.enclave.domain.model.inference
+                .ReadContextReferenceParams(reference_id = "ref-1")
         assertEquals(
             readContext,
             ToolArgumentsCodec.decode(

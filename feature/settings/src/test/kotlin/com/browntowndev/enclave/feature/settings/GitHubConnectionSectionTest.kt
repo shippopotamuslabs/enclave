@@ -18,7 +18,10 @@ class GitHubConnectionSectionTest {
     @RegisterExtension
     val composeExtension = ComposeRuleExtension()
 
-    private fun setSection(state: GitHubSectionUiState, actions: GitHubSectionActions = GitHubSectionActions()) {
+    private fun setSection(
+        state: GitHubSectionUiState,
+        actions: GitHubSectionActions = GitHubSectionActions(),
+    ) {
         composeExtension.setContent {
             EnclaveTheme { GitHubConnectionSection(state = state, actions = actions) }
         }
@@ -97,5 +100,4 @@ class GitHubConnectionSectionTest {
         composeExtension.onNodeWithText("Retry").performClick()
         assertEquals(1, retries)
     }
-
 }

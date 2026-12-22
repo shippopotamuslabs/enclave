@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.profile
 
+import com.browntowndev.enclave.application.port.profile.ProfileExportStoragePort
 import com.browntowndev.enclave.core.infrastructure.data.FakeProfileAnalysisRunDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeProfileCorpusDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeProfileFindingsDao
@@ -8,7 +9,6 @@ import com.browntowndev.enclave.core.infrastructure.data.profile.parse.GenericFa
 import com.browntowndev.enclave.core.infrastructure.data.profile.parse.GoogleExportParser
 import com.browntowndev.enclave.core.infrastructure.data.profile.parse.OpenAiExportParser
 import com.browntowndev.enclave.core.infrastructure.data.profile.parse.XaiExportParser
-import com.browntowndev.enclave.application.port.profile.ProfileExportStoragePort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue

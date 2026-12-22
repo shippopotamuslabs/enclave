@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
 open class PrepareModelDeletionUseCase
-    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    // ENC-943 (LongParameterList, 8 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -172,7 +172,7 @@ open class PrepareModelDeletionUseCase
             )
         }
 
-        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        // ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
         @Suppress("LongParameterList")
         private suspend fun buildReassignmentCandidates(
             localAssets: List<LocalModelAsset>,

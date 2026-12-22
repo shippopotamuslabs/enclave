@@ -59,38 +59,38 @@ class ByokVaultPortImplTest {
 
     @Test
     fun `delete surfaces a server 500 as Upstream`() {
-            val error =
-                assertThrows(ProvidedInferenceException.Upstream::class.java) {
-                    runTest { portWith(500, errorBody("upstream_error")).delete("cred-9") }
-                }
-            assertEquals(500, error.status)
-        }
+        val error =
+            assertThrows(ProvidedInferenceException.Upstream::class.java) {
+                runTest { portWith(500, errorBody("upstream_error")).delete("cred-9") }
+            }
+        assertEquals(500, error.status)
+    }
 
     @Test
     fun `402 allowance_exhausted maps to AllowanceExhausted`() {
-            assertThrows(ProvidedInferenceException.AllowanceExhausted::class.java) {
-                runTest { portWith(402, errorBody("allowance_exhausted")).delete("cred-9") }
-            }
+        assertThrows(ProvidedInferenceException.AllowanceExhausted::class.java) {
+            runTest { portWith(402, errorBody("allowance_exhausted")).delete("cred-9") }
         }
+    }
 
     @Test
     fun `key_not_provisioned maps to EntitlementRequired`() {
-            val error =
-                assertThrows(ProvidedInferenceException.EntitlementRequired::class.java) {
-                    runTest { portWith(403, errorBody("key_not_provisioned")).delete("cred-9") }
-                }
-            assertEquals("key_not_provisioned", error.code)
-        }
+        val error =
+            assertThrows(ProvidedInferenceException.EntitlementRequired::class.java) {
+                runTest { portWith(403, errorBody("key_not_provisioned")).delete("cred-9") }
+            }
+        assertEquals("key_not_provisioned", error.code)
+    }
 
     @Test
     fun `a bare 403 with another code is Upstream, not entitlement`() {
-            val error =
-                assertThrows(ProvidedInferenceException.Upstream::class.java) {
-                    runTest { portWith(403, errorBody("forbidden_other")).delete("cred-9") }
-                }
-            assertEquals(403, error.status)
-            assertEquals("forbidden_other", error.code)
-        }
+        val error =
+            assertThrows(ProvidedInferenceException.Upstream::class.java) {
+                runTest { portWith(403, errorBody("forbidden_other")).delete("cred-9") }
+            }
+        assertEquals(403, error.status)
+        assertEquals("forbidden_other", error.code)
+    }
 
     @Test
     fun `enroll parses server metadata through the domain provider table`() =
@@ -104,12 +104,12 @@ class ByokVaultPortImplTest {
 
     @Test
     fun `enroll drops metadata with an unknown server provider as malformed`() {
-            val body = """{"id":"cred-9","provider":"no-such-provider","label":"Main","createdAtMs":7}"""
-            val error =
-                assertThrows(ProvidedInferenceException.Upstream::class.java) {
-                    runTest { portWith(200, body).enroll(ApiProvider.OPENAI, "Main", "sk-x") }
-                }
-            assertEquals("malformed_response", error.code)
-            assertTrue(error.status == 200, "${error.status}")
-        }
+        val body = """{"id":"cred-9","provider":"no-such-provider","label":"Main","createdAtMs":7}"""
+        val error =
+            assertThrows(ProvidedInferenceException.Upstream::class.java) {
+                runTest { portWith(200, body).enroll(ApiProvider.OPENAI, "Main", "sk-x") }
+            }
+        assertEquals("malformed_response", error.code)
+        assertTrue(error.status == 200, "${error.status}")
+    }
 }

@@ -18,9 +18,9 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -62,9 +62,7 @@ private fun confirmAssetDelete(
 }
 
 @Composable
-internal fun ByokDeleteConfirmationDialog(
-    byokDeleteConfirmationDialogArgs: ByokDeleteConfirmationDialogArgs,
-) {
+internal fun ByokDeleteConfirmationDialog(byokDeleteConfirmationDialogArgs: ByokDeleteConfirmationDialogArgs) {
     DeleteConfirmationDialog(
         title = byokDeleteTitle(byokDeleteConfirmationDialogArgs.target),
         message = byokDeleteMessage(byokDeleteConfirmationDialogArgs.target),
@@ -135,7 +133,7 @@ internal fun ByokAssetListView(
     }
 }
 
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 internal fun ByokConfigListView(

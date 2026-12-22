@@ -215,6 +215,5 @@ class EncryptedMediaFileStoreTest {
         assertArrayEquals(collision, file.readBytes())
     }
 
-    private fun ByteArray.startsWith(prefix: ByteArray): Boolean =
-        size >= prefix.size && prefix.indices.all { this[it] == prefix[it] }
+    private fun ByteArray.startsWith(prefix: ByteArray): Boolean = size >= prefix.size && prefix.indices.all { this[it] == prefix[it] }
 }

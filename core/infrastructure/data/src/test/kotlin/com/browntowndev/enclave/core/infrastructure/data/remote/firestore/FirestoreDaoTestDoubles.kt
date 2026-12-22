@@ -48,36 +48,38 @@ import kotlin.reflect.jvm.kotlinFunction
 // Recording proxy fake for DAO interfaces
 // ---------------------------------------------------------------------------
 
-class RecordingDaoHandle<T : Any> @PublishedApi internal constructor(
-    val dao: T,
-    private val scripts: MutableMap<String, (List<Any?>) -> Any?>,
-    val calls: MutableList<Call>,
-) {
-    data class Call(
-        val method: String,
-        val args: List<Any?>,
-    )
-
-    /** Script [method] to return [result] on every call. */
-    fun script(
-        method: String,
-        result: Any?,
+class RecordingDaoHandle<T : Any>
+    @PublishedApi
+    internal constructor(
+        val dao: T,
+        private val scripts: MutableMap<String, (List<Any?>) -> Any?>,
+        val calls: MutableList<Call>,
     ) {
-        scripts[method] = { result }
+        data class Call(
+            val method: String,
+            val args: List<Any?>,
+        )
+
+        /** Script [method] to return [result] on every call. */
+        fun script(
+            method: String,
+            result: Any?,
+        ) {
+            scripts[method] = { result }
+        }
+
+        /** Script [method] with a handler receiving the call arguments (excluding the continuation). */
+        fun script(
+            method: String,
+            handler: (List<Any?>) -> Any?,
+        ) {
+            scripts[method] = handler
+        }
+
+        fun callsTo(method: String): List<Call> = calls.filter { it.method == method }
+
+        fun countCalls(method: String): Int = callsTo(method).size
     }
-
-    /** Script [method] with a handler receiving the call arguments (excluding the continuation). */
-    fun script(
-        method: String,
-        handler: (List<Any?>) -> Any?,
-    ) {
-        scripts[method] = handler
-    }
-
-    fun callsTo(method: String): List<Call> = calls.filter { it.method == method }
-
-    fun countCalls(method: String): Int = callsTo(method).size
-}
 
 inline fun <reified T : Any> recordingDao(): RecordingDaoHandle<T> {
     val scripts = mutableMapOf<String, (List<Any?>) -> Any?>()
@@ -108,6 +110,7 @@ inline fun <reified T : Any> recordingDao(): RecordingDaoHandle<T> {
             scripts[kotlinName]?.let { return@InvocationHandler it(effectiveArgs) }
             relaxedDefault(method, isSuspend)
         }
+
     @Suppress("UNCHECKED_CAST")
     val dao =
         Proxy.newProxyInstance(
@@ -189,11 +192,9 @@ class FakeChatDao : ChatDao() {
         return 1
     }
 
-    override suspend fun delete(chatEntity: ChatEntity): Int =
-        if (entities.remove(chatEntity.id) != null) 1 else 0
+    override suspend fun delete(chatEntity: ChatEntity): Int = if (entities.remove(chatEntity.id) != null) 1 else 0
 
-    override fun getAllChats(): Flow<List<ChatEntity>> =
-        flowOf(entities.values.filter { !it.deleted })
+    override fun getAllChats(): Flow<List<ChatEntity>> = flowOf(entities.values.filter { !it.deleted })
 
     override suspend fun countActiveChats(): Int {
         events?.add("countActiveChats")
@@ -204,8 +205,7 @@ class FakeChatDao : ChatDao() {
 
     override suspend fun existsByIdIncludingDeleted(id: ChatId): Boolean = entities.containsKey(id)
 
-    override suspend fun getChatsByIds(ids: List<ChatId>): List<ChatEntity> =
-        ids.mapNotNull { entities[it] }.filter { !it.deleted }
+    override suspend fun getChatsByIds(ids: List<ChatId>): List<ChatEntity> = ids.mapNotNull { entities[it] }.filter { !it.deleted }
 
     override suspend fun claimPending() {
         entities.replaceAll { _, entity ->
@@ -213,8 +213,7 @@ class FakeChatDao : ChatDao() {
         }
     }
 
-    override suspend fun getClaimedForSync(): List<ChatEntity> =
-        entities.values.filter { it.pendingSync == 2 }
+    override suspend fun getClaimedForSync(): List<ChatEntity> = entities.values.filter { it.pendingSync == 2 }
 
     override suspend fun markSynced(ids: List<ChatId>) {
         markSyncedCalls += ids
@@ -273,8 +272,7 @@ class FakeChatSummaryDao : ChatSummaryDao() {
     val entities = linkedMapOf<Long, ChatSummaryEntity>()
     val insertOrUpdateCalls = mutableListOf<ChatSummaryEntity>()
 
-    override fun getSummaryForChat(chatId: ChatId): Flow<ChatSummaryEntity?> =
-        flowOf(entities.values.firstOrNull { it.chatId == chatId })
+    override fun getSummaryForChat(chatId: ChatId): Flow<ChatSummaryEntity?> = flowOf(entities.values.firstOrNull { it.chatId == chatId })
 
     override suspend fun getSummaryForChatSync(chatId: ChatId): ChatSummaryEntity? =
         entities.values.firstOrNull { it.chatId == chatId && !it.deleted }
@@ -314,8 +312,7 @@ class FakeMessageTranscriptSegmentDao : MessageTranscriptSegmentDao() {
     val entities = linkedMapOf<String, MessageTranscriptSegmentEntity>()
     val upsertCalls = mutableListOf<MessageTranscriptSegmentEntity>()
 
-    override fun observeSegmentsForChat(chatId: ChatId): Flow<List<MessageTranscriptSegmentEntity>> =
-        flowOf(entities.values.toList())
+    override fun observeSegmentsForChat(chatId: ChatId): Flow<List<MessageTranscriptSegmentEntity>> = flowOf(entities.values.toList())
 
     override suspend fun getById(id: String): MessageTranscriptSegmentEntity? = entities[id]
 
@@ -366,8 +363,7 @@ class FakeMessageInferenceTelemetryDao : MessageInferenceTelemetryDao() {
     override fun observeByChatId(chatId: String): Flow<List<MessageInferenceTelemetryEntity>> =
         flowOf(entities.values.filter { it.chatId == chatId })
 
-    override fun observeAll(): Flow<List<MessageInferenceTelemetryEntity>> =
-        flowOf(entities.values.toList())
+    override fun observeAll(): Flow<List<MessageInferenceTelemetryEntity>> = flowOf(entities.values.toList())
 
     override suspend fun claimPending() = Unit
 
@@ -410,8 +406,7 @@ class FakeTelemetryEventDao : TelemetryEventDao() {
         insertedEvents += event
     }
 
-    override suspend fun getPendingUploads(limit: Int): List<TelemetryEventEntity> =
-        insertedEvents.take(limit)
+    override suspend fun getPendingUploads(limit: Int): List<TelemetryEventEntity> = insertedEvents.take(limit)
 
     override suspend fun markUploaded(ids: List<String>) = Unit
 

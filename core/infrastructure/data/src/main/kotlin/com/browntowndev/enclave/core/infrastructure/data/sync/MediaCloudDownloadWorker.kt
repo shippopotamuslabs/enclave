@@ -22,7 +22,7 @@ import dagger.assisted.AssistedInject
  */
 @HiltWorker
 class MediaCloudDownloadWorker
-    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @AssistedInject
     constructor(
@@ -40,6 +40,7 @@ class MediaCloudDownloadWorker
         override val telemetryRetryFallbackMessage: String = "media_download_retry"
 
         override val telemetryFailureFallbackMessage: String = "media_download_failed"
+
         companion object {
             private const val TAG = "MediaCloudDownloadWorker"
             const val OPERATION_NAME = "media.cloud.download"
@@ -78,5 +79,4 @@ class MediaCloudDownloadWorker
                 }
             }
         }
-
     }

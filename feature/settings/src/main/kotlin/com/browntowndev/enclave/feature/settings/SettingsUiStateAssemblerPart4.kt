@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
-import com.browntowndev.enclave.core.ui.component.assignment.toUi
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.download.ModelPackRole
 import com.browntowndev.enclave.domain.model.sync.SyncIndexingPhase

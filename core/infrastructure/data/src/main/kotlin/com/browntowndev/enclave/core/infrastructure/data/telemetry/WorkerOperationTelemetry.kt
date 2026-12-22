@@ -41,16 +41,14 @@ internal data class WorkerFailureContext(
             errorType: OperationErrorType,
             runAttemptCount: Int,
             throwable: Throwable? = null,
-        ): WorkerFailureContext =
-            WorkerFailureContext(errorType, "${errorType.code} after ${runAttemptCount + 1} attempts", throwable)
+        ): WorkerFailureContext = WorkerFailureContext(errorType, "${errorType.code} after ${runAttemptCount + 1} attempts", throwable)
 
         /** Bounded "<code> failures=N" context for collected-failure outcomes. */
         fun forFailureCount(
             errorType: OperationErrorType,
             failureCount: Int,
             throwable: Throwable? = null,
-        ): WorkerFailureContext =
-            WorkerFailureContext(errorType, "${errorType.code} failures=$failureCount", throwable)
+        ): WorkerFailureContext = WorkerFailureContext(errorType, "${errorType.code} failures=$failureCount", throwable)
     }
 }
 
@@ -134,7 +132,7 @@ internal object WorkerOperationTelemetry {
      * `CancellationException` never reaches here: it propagates out of the
      * worker body and emits nothing (WorkManager cancellation).
      */
-    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    // ENC-943 (LongParameterList, 11 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     suspend fun emitForResult(
         telemetryEventPort: TelemetryEventPort,

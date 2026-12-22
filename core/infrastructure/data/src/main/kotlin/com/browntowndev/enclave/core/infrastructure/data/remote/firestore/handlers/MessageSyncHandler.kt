@@ -14,7 +14,6 @@ import com.google.firebase.firestore.DocumentSnapshot
 internal class MessageSyncHandler(
     private val ctx: FirestoreSyncContext,
 ) : EntitySyncAdapter<MessageWithFiles> {
-
     override val collectionPath: String = "messages"
 
     private val optionalsDelegate = MessageSyncHandlerOptionalsDelegate(ctx = ctx, collectionPath = collectionPath)

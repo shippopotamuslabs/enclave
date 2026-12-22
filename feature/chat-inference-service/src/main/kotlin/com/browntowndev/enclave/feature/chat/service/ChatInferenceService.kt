@@ -61,8 +61,8 @@ private data class StartInferenceArgs(
 )
 
 
-// ENC-943 (LargeClass): Large cohesive implementation/facade over delegated logic.
-// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.
+// ENC-943 (LargeClass, 424 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
+// ENC-943 (TooManyFunctions, 22 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("LargeClass", "TooManyFunctions")
 @AndroidEntryPoint
 class ChatInferenceService : Service() {

@@ -90,7 +90,7 @@ internal class HttpFileDownloaderDelegate(
                             verify = streamDelegate::verifyDownloadedFile,
                             rename = streamDelegate::renameTempToTarget,
                         ),
-                    )
+                )
             }
         }
 }

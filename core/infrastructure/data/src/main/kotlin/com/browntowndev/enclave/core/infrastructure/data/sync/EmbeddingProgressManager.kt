@@ -3,9 +3,9 @@ package com.browntowndev.enclave.core.infrastructure.data.sync
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.browntowndev.enclave.application.port.repository.EmbeddingProgressPort
+import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.domain.model.sync.SyncIndexingPhase
 import com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus
-import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

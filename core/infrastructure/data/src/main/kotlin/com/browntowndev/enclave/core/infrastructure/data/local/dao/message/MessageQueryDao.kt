@@ -8,7 +8,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import kotlinx.coroutines.flow.Flow
 
-// ENC-943 (TooManyFunctions): Room DAO contract: one method per query.
+// ENC-943 (TooManyFunctions, 13 functions): Room DAO contract: one method per query.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("TooManyFunctions")
 @Dao
 interface MessageQueryDao {

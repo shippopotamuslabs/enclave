@@ -1,21 +1,21 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
-import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.auth.UserProfile
-import com.browntowndev.enclave.domain.model.settings.DictationStyle
-import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
 import com.browntowndev.enclave.application.usecase.security.StartInitialSyncUseCase
 import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
-import org.junit.jupiter.api.Assertions.assertTrue
+import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
+import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
+import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
+import com.browntowndev.enclave.domain.model.settings.DictationStyle
+import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
@@ -49,9 +49,15 @@ class SettingsGeneralDelegateTest {
                 createVaultUseCase = createVaultUseCase,
                 unlockVaultFromStoredMetadataUseCase = unlockVaultFromStoredMetadataUseCase,
                 startInitialSyncUseCase = startInitialSyncUseCase,
-                vaultCryptoUseCase = com.browntowndev.enclave.application.usecase.security.VaultCryptoUseCase(cryptoManager),
-                vaultMetadataUseCase = com.browntowndev.enclave.application.usecase.security.VaultMetadataUseCase(vaultMetadataPort),
-                cloudSyncControlUseCase = com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(cloudSyncPort),
+                vaultCryptoUseCase =
+                    com.browntowndev.enclave.application.usecase.security
+                        .VaultCryptoUseCase(cryptoManager),
+                vaultMetadataUseCase =
+                    com.browntowndev.enclave.application.usecase.security
+                        .VaultMetadataUseCase(vaultMetadataPort),
+                cloudSyncControlUseCase =
+                    com.browntowndev.enclave.application.usecase.sync
+                        .CloudSyncControlUseCase(cloudSyncPort),
             )
     }
 
@@ -152,7 +158,12 @@ class SettingsGeneralDelegateTest {
             assertEquals(listOf(expectedSalt), vaultMetadataPort.savedSalts)
             assertTrue(vaultMetadataPort.savedSalts.single().startsWith("v2:600000:"))
             assertEquals(listOf(expectedSalt), cloudSyncPort.uploadedVaultMetadata.map { it.salt })
-            assertTrue(cloudSyncPort.uploadedVaultMetadata.single().salt.startsWith("v2:600000:"))
+            assertTrue(
+                cloudSyncPort.uploadedVaultMetadata
+                    .single()
+                    .salt
+                    .startsWith("v2:600000:"),
+            )
             assertEquals(listOf(cryptoManager.encodeBase64(wrappedDek)), vaultMetadataPort.savedWrappedDeks)
             assertEquals(
                 listOf(cryptoManager.encodeBase64(verificationCiphertext)),
@@ -267,14 +278,18 @@ class SettingsGeneralDelegateTest {
                         hasMore = false,
                     ),
                 )
-            val syncOrchestrator = com.browntowndev.enclave.core.testing.FakeSyncOrchestrator()
+            val syncOrchestrator =
+                com.browntowndev.enclave.core.testing
+                    .FakeSyncOrchestrator()
             val realStartUseCase =
                 StartInitialSyncUseCase(
                     syncOrchestrator,
                     com.browntowndev.enclave.core.testing.FakeEntitlementPort(
-                        com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
+                        com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+                            .Entitled(),
                     ),
-                    com.browntowndev.enclave.core.testing.FakeEmbeddingRegenerationEnqueuePort(),
+                    com.browntowndev.enclave.core.testing
+                        .FakeEmbeddingRegenerationEnqueuePort(),
                 )
             val realDelegate =
                 SettingsGeneralDelegate(
@@ -287,9 +302,15 @@ class SettingsGeneralDelegateTest {
                     createVaultUseCase = createVaultUseCase,
                     unlockVaultFromStoredMetadataUseCase = unlockVaultFromStoredMetadataUseCase,
                     startInitialSyncUseCase = realStartUseCase,
-                    vaultCryptoUseCase = com.browntowndev.enclave.application.usecase.security.VaultCryptoUseCase(cryptoManager),
-                    vaultMetadataUseCase = com.browntowndev.enclave.application.usecase.security.VaultMetadataUseCase(vaultMetadataPort),
-                    cloudSyncControlUseCase = com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(cloudSyncPort),
+                    vaultCryptoUseCase =
+                        com.browntowndev.enclave.application.usecase.security
+                            .VaultCryptoUseCase(cryptoManager),
+                    vaultMetadataUseCase =
+                        com.browntowndev.enclave.application.usecase.security
+                            .VaultMetadataUseCase(vaultMetadataPort),
+                    cloudSyncControlUseCase =
+                        com.browntowndev.enclave.application.usecase.sync
+                            .CloudSyncControlUseCase(cloudSyncPort),
                 )
 
             detectVaultReconciliationStateUseCase.result =

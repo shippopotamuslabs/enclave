@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 internal class MediaProvidersCoordinator
-    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -103,24 +103,25 @@ internal class MediaProvidersCoordinator
                                     ByokVaultCredentialMarker.vaultCredentialIdFromAlias(sourceAlias.orEmpty())
                                 var savedId: MediaProviderId? = null
                                 enrollByServerIdAndStoreMarker(
-                                    enrollByServerIdAndStoreMarkerArgs = EnrollByServerIdAndStoreMarkerArgs(
-                                        enrollVaultCredentialByServerIdUseCase = enrollVaultCredentialByServerIdUseCase,
-                                        deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
-                                        loggingPort = loggingPort,
-                                        tag = TAG,
-                                        serverProviderId = ApiProvider.FAL.byokVaultProviderId.orEmpty(),
-                                        label = "fal media",
-                                        pendingKey = typedKey,
-                                        previousVaultCredentialId = previousVaultCredentialId,
-                                        isStillReferenced = ::mediaVaultCredentialStillReferenced,
-                                        storeMarker = { marker ->
-                                        savedId =
-                                            mediaUseCases.saveMediaProvider(
-                                                baseAsset.copy(credentialAlias = marker),
-                                                apiKey = null,
-                                            )
-                                    },
-                                    ),
+                                    enrollByServerIdAndStoreMarkerArgs =
+                                        EnrollByServerIdAndStoreMarkerArgs(
+                                            enrollVaultCredentialByServerIdUseCase = enrollVaultCredentialByServerIdUseCase,
+                                            deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
+                                            loggingPort = loggingPort,
+                                            tag = TAG,
+                                            serverProviderId = ApiProvider.FAL.byokVaultProviderId.orEmpty(),
+                                            label = "fal media",
+                                            pendingKey = typedKey,
+                                            previousVaultCredentialId = previousVaultCredentialId,
+                                            isStillReferenced = ::mediaVaultCredentialStillReferenced,
+                                            storeMarker = { marker ->
+                                                savedId =
+                                                    mediaUseCases.saveMediaProvider(
+                                                        baseAsset.copy(credentialAlias = marker),
+                                                        apiKey = null,
+                                                    )
+                                            },
+                                        ),
                                 )
                                 savedId ?: error("Media vault save did not persist")
                             }
@@ -189,7 +190,7 @@ internal class MediaProvidersCoordinator
             currentApiKey: MutableStateFlow<String>,
         ) = support.fetchModels(scope, mediaState, currentApiKey)
 
-        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
         @Suppress("LongParameterList")
         fun onMediaAssetFieldChange(
             scope: CoroutineScope,

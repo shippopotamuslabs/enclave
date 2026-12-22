@@ -105,8 +105,7 @@ private fun reassignmentConfirmIds(option: ReassignmentOptionUi): ReassignmentId
         mediaProviderId = option.mediaProviderId,
     )
 
-private fun isApiConfigOption(option: ReassignmentOptionUi): Boolean =
-    option.source == ModelSourceUi.API && option.mediaProviderId == null
+private fun isApiConfigOption(option: ReassignmentOptionUi): Boolean = option.source == ModelSourceUi.API && option.mediaProviderId == null
 
 @Composable
 fun DeleteConfirmationDialog(

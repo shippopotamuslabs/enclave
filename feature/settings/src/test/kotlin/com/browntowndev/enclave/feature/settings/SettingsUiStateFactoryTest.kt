@@ -18,12 +18,12 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
-import java.math.BigDecimal
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.math.BigDecimal
 
 class SettingsUiStateFactoryTest {
     private lateinit var factory: SettingsUiStateFactory
@@ -274,43 +274,44 @@ class SettingsUiStateFactoryTest {
         authState: AuthState = AuthState.Loading,
         entitlementState: EntitlementState = EntitlementState.SignedOut,
     ) = create(
-                SettingsUiStateCreateArgs(
-        persistedSettings = defaults.persistedSettings,
-        localAssets = localAssets,
-        apiAssets = emptyList(),
-        ttsAssets = emptyList(),
-        mediaAssets = emptyList(),
-        defaultModels = defaultModels,
-        authState = authState,
-        entitlementState = entitlementState,
-        sheetVisibility = SheetVisibilityState(),
-        memories = emptyList(),
-        feedbackText = "",
-        localModelsState = defaults.localModelsState,
-        apiState = ApiProvidersTransientState(),
-        ttsState = TtsProvidersTransientState(),
-        mediaState = MediaProvidersTransientState(),
-        searchSkillState = SearchSkillTransientState(),
-        assignmentsState = AssignmentDialogTransientState(),
-        deletionState = DeletionTransientState(),
-        memoriesState = MemoriesTransientState(),
-        dataControlsState = DataControlsTransientState(),
-        currentTavilyApiKey = "",
-        currentExaApiKey = "",
-        currentXApiKey = "",
-        xSearchState = XSearchTransientState(),
-        vaultReauthSheet = VaultReauthSheetState.Hidden,
-        usageSpendSummary =
-            UsageSpendSummary(
-                period = UsagePeriod.LIFETIME,
-                periodStartUtcMs = null,
-                periodEndUtcMs = null,
-                totalCostUsd = BigDecimal.ZERO,
-                telemetryBackedTurnCount = 0,
-                missingCostTurnCount = 0,
-                providerBreakdown = emptyList(),
-            ),
-    ))
+        SettingsUiStateCreateArgs(
+            persistedSettings = defaults.persistedSettings,
+            localAssets = localAssets,
+            apiAssets = emptyList(),
+            ttsAssets = emptyList(),
+            mediaAssets = emptyList(),
+            defaultModels = defaultModels,
+            authState = authState,
+            entitlementState = entitlementState,
+            sheetVisibility = SheetVisibilityState(),
+            memories = emptyList(),
+            feedbackText = "",
+            localModelsState = defaults.localModelsState,
+            apiState = ApiProvidersTransientState(),
+            ttsState = TtsProvidersTransientState(),
+            mediaState = MediaProvidersTransientState(),
+            searchSkillState = SearchSkillTransientState(),
+            assignmentsState = AssignmentDialogTransientState(),
+            deletionState = DeletionTransientState(),
+            memoriesState = MemoriesTransientState(),
+            dataControlsState = DataControlsTransientState(),
+            currentTavilyApiKey = "",
+            currentExaApiKey = "",
+            currentXApiKey = "",
+            xSearchState = XSearchTransientState(),
+            vaultReauthSheet = VaultReauthSheetState.Hidden,
+            usageSpendSummary =
+                UsageSpendSummary(
+                    period = UsagePeriod.LIFETIME,
+                    periodStartUtcMs = null,
+                    periodEndUtcMs = null,
+                    totalCostUsd = BigDecimal.ZERO,
+                    telemetryBackedTurnCount = 0,
+                    missingCostTurnCount = 0,
+                    providerBreakdown = emptyList(),
+                ),
+        ),
+    )
 
     @Test
     fun `entitled without expiry maps to subscribed without label`() {

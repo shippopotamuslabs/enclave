@@ -14,7 +14,6 @@ import com.google.firebase.firestore.DocumentSnapshot
 internal class LocalModelConfigSyncHandler(
     private val ctx: FirestoreSyncContext,
 ) : EntitySyncAdapter<LocalModelConfigurationEntity> {
-
     private val delegate = LocalModelConfigSyncHandlerDelegate(ctx)
 
     override suspend fun repairForSync(entity: LocalModelConfigurationEntity): LocalModelConfigurationEntity {
@@ -118,5 +117,4 @@ internal class LocalModelConfigSyncHandler(
     override suspend fun deleteLocal(id: String) {
         ctx.daos.localModelConfigurationsDao.softDeleteById(LocalModelConfigurationId(id))
     }
-
 }

@@ -2,8 +2,8 @@ package com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 internal val telemetryJson =
     Json {

@@ -6,7 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 
-// ENC-943 (TooManyFunctions): Room DAO contract: one method per query.
+// ENC-943 (TooManyFunctions, 19 functions): Room DAO contract: one method per query.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("TooManyFunctions")
 @Dao
 interface ProfileCorpusDao {

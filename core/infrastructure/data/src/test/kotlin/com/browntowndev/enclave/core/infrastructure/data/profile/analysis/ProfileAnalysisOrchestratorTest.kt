@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.profile.analysis
 
+import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import com.browntowndev.enclave.core.infrastructure.data.FakeProfileAnalysisRunDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeProfileCorpusDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeProfileFindingsDao
@@ -7,16 +8,15 @@ import com.browntowndev.enclave.core.infrastructure.data.local.ProfileAnalysisRu
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusConversationEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusMessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsEntity
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeMemoriesPort
+import com.browntowndev.enclave.core.testing.FakeProfileAnalysisInferencePort
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.AgentRawToolCall
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeMemoriesPort
-import com.browntowndev.enclave.core.testing.FakeProfileAnalysisInferencePort
-import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -159,7 +159,14 @@ class ProfileAnalysisOrchestratorTest {
     @Test
     fun `PP-117 orchestrator updates existing PSYCH_PROFILE memory instead of inserting duplicate`() =
         runTest {
-            val existing = Memory(id = "existing-mem-id", category = MemoryCategory.PSYCH_PROFILE, content = "Old content", createdAt = 0L, updatedAt = 0L)
+            val existing =
+                Memory(
+                    id = "existing-mem-id",
+                    category = MemoryCategory.PSYCH_PROFILE,
+                    content = "Old content",
+                    createdAt = 0L,
+                    updatedAt = 0L,
+                )
             memoriesRepository.seed(listOf(existing))
 
             orchestrator.runAnalysis(runId, configId)

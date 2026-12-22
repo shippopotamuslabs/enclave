@@ -4,12 +4,12 @@ import androidx.work.Data
 import androidx.work.ForegroundInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
-import com.google.common.util.concurrent.ListenableFuture
 import com.browntowndev.enclave.application.usecase.download.FinalizeDownloadUseCase
-import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
+import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.util.formatBytesPair
 import com.browntowndev.enclave.domain.util.suspendRunCatching
+import com.google.common.util.concurrent.ListenableFuture
 import java.util.UUID
 
 internal data class FinalizeInputs(

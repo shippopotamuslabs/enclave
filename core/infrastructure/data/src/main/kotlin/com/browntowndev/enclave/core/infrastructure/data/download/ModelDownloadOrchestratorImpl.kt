@@ -1,15 +1,15 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
+import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
+import com.browntowndev.enclave.application.port.download.ModelDownloadOrchestratorPort
+import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
+import com.browntowndev.enclave.application.usecase.download.InitializeFileProgressUseCase
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.DownloadProgressUpdate
 import com.browntowndev.enclave.domain.model.download.DownloadState
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
 import com.browntowndev.enclave.domain.model.download.ModelConfig
-import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
-import com.browntowndev.enclave.application.port.download.ModelDownloadOrchestratorPort
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
-import com.browntowndev.enclave.application.usecase.download.InitializeFileProgressUseCase
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -176,7 +176,6 @@ class ModelDownloadOrchestratorImpl
                 wifiOnly = wifiOnly,
             )
         }
-
 
         override suspend fun updateFromProgressUpdate(update: DownloadProgressUpdate) {
             val now = System.currentTimeMillis()

@@ -20,7 +20,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
  * from the spec policy (`borderStrong` under Neo, `borderSubtle` for the
  * Tonal outlined variant). [EnclavePanel] is the column-oriented grouped variant.
  */
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 fun EnclaveSurface(

@@ -40,7 +40,7 @@ internal class LiteRtTurnRunner(
     private val loggingPort: LoggingPort,
     private val telemetrySupport: InferenceTelemetrySupport?,
 ) {
-    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     internal suspend fun attemptLiteRtInference(
         scope: ProducerScope<InferenceEvent>,
@@ -90,7 +90,7 @@ internal class LiteRtTurnRunner(
         }
     }
 
-    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     internal suspend fun runLiteRtConversationTurn(
         scope: ProducerScope<InferenceEvent>,
@@ -231,7 +231,7 @@ internal class LiteRtTurnRunner(
         }
     }
 
-    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     internal suspend fun emitLiteRtTurnTelemetry(
         scope: ProducerScope<InferenceEvent>,

@@ -20,7 +20,7 @@ object ConversationScorer {
      * @param oldestMs Oldest conversation in the run (used for recency normalisation).
      * @param newestMs Newest conversation in the run (used for recency normalisation).
      */
-    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     fun score(
         userText: String,

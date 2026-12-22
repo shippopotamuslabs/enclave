@@ -30,7 +30,7 @@ class RegenerateEmbeddingsUseCase
         private val memoriesRepository: MemoriesPort,
         private val embeddingEngine: EmbeddingEnginePort,
     ) {
-        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        // ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
         @Suppress("LongParameterList")
         suspend operator fun invoke(
             fullScanPending: Boolean,

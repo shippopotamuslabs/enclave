@@ -54,14 +54,20 @@ internal data class ConnectorEntry(
     val destination: String,
 )
 
-internal data class ConnectorSectionUi(val title: String, val entries: List<ConnectorEntry>)
+internal data class ConnectorSectionUi(
+    val title: String,
+    val entries: List<ConnectorEntry>,
+)
 
 /**
  * Groups entries into Connected then Available, applying [query] first
  * (case-insensitive match on name or description). Empty sections are
  * omitted, so a query matching nothing yields no sections at all.
  */
-internal fun connectorSections(entries: List<ConnectorEntry>, query: String): List<ConnectorSectionUi> {
+internal fun connectorSections(
+    entries: List<ConnectorEntry>,
+    query: String,
+): List<ConnectorSectionUi> {
     val needle = query.trim()
     val filtered =
         if (needle.isEmpty()) {
@@ -81,8 +87,17 @@ internal fun connectorSections(entries: List<ConnectorEntry>, query: String): Li
 
 /** Maps live GitHub state to its entry (ENC-1086); Loading/Hidden yield none, per existing section semantics. */
 internal fun gitHubConnectorEntry(state: GitHubSectionUiState): ConnectorEntry? {
-    fun entry(description: String, connected: Boolean, action: String) = ConnectorEntry(
-        GITHUB_CONNECTOR_ID, Icons.Default.Code, "GitHub", description, connected, action,
+    fun entry(
+        description: String,
+        connected: Boolean,
+        action: String,
+    ) = ConnectorEntry(
+        GITHUB_CONNECTOR_ID,
+        Icons.Default.Code,
+        "GitHub",
+        description,
+        connected,
+        action,
         SettingsDestination.CONNECTOR_GITHUB,
     )
     return when (state) {
@@ -163,17 +178,18 @@ private fun RefreshOnResume(onResume: () -> Unit) {
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, onResume) {
         var resumedAtAttach = lifecycleOwner.lifecycle.currentState == Lifecycle.State.RESUMED
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                if (resumedAtAttach) resumedAtAttach = false else onResume()
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    if (resumedAtAttach) resumedAtAttach = false else onResume()
+                }
             }
-        }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 }
 
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 internal fun ConnectorsScreen(
@@ -222,7 +238,10 @@ internal fun ConnectorsScreen(
 }
 
 @Composable
-private fun ConnectorRow(entry: ConnectorEntry, onClick: () -> Unit) {
+private fun ConnectorRow(
+    entry: ConnectorEntry,
+    onClick: () -> Unit,
+) {
     EnclaveNavRow(
         title = entry.name,
         subtitle = entry.description,

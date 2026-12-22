@@ -1,40 +1,40 @@
 package com.browntowndev.enclave.core.infrastructure.data.toolarguments
 import com.browntowndev.enclave.domain.model.inference.AppendBlocksParams
+import com.browntowndev.enclave.domain.model.inference.AttachedImageInspectParams
 import com.browntowndev.enclave.domain.model.inference.CodingSessionStatusParams
 import com.browntowndev.enclave.domain.model.inference.EditFileParams
-import com.browntowndev.enclave.domain.model.inference.KillProcessParams
-import com.browntowndev.enclave.domain.model.inference.ListCodingEnvironmentsParams
-import com.browntowndev.enclave.domain.model.inference.ListProcessesParams
-import com.browntowndev.enclave.domain.model.inference.ReadFileParams
-import com.browntowndev.enclave.domain.model.inference.ReadProcessLogParams
-import com.browntowndev.enclave.domain.model.inference.RunCommandParams
-import com.browntowndev.enclave.domain.model.inference.SetCodingTodosParams
-import com.browntowndev.enclave.domain.model.inference.StartCodingSessionParams
-import com.browntowndev.enclave.domain.model.inference.StopCodingSessionParams
-import com.browntowndev.enclave.domain.model.inference.WriteFileParams
-import com.browntowndev.enclave.domain.model.inference.AttachedImageInspectParams
 import com.browntowndev.enclave.domain.model.inference.GenerateArtifactParams
 import com.browntowndev.enclave.domain.model.inference.GenerateImageToolParams
 import com.browntowndev.enclave.domain.model.inference.GenerateMusicToolParams
 import com.browntowndev.enclave.domain.model.inference.GenerateVideoToolParams
 import com.browntowndev.enclave.domain.model.inference.GetMessageContextParams
+import com.browntowndev.enclave.domain.model.inference.KillProcessParams
+import com.browntowndev.enclave.domain.model.inference.ListCodingEnvironmentsParams
 import com.browntowndev.enclave.domain.model.inference.ListConversationsParams
+import com.browntowndev.enclave.domain.model.inference.ListProcessesParams
 import com.browntowndev.enclave.domain.model.inference.ManageMemoriesParams
 import com.browntowndev.enclave.domain.model.inference.ProfileAnalysisTools
 import com.browntowndev.enclave.domain.model.inference.ReadContextReferenceParams
 import com.browntowndev.enclave.domain.model.inference.ReadConversationParams
+import com.browntowndev.enclave.domain.model.inference.ReadFileParams
 import com.browntowndev.enclave.domain.model.inference.ReadFindingsParams
+import com.browntowndev.enclave.domain.model.inference.ReadProcessLogParams
 import com.browntowndev.enclave.domain.model.inference.RecordFindingParams
+import com.browntowndev.enclave.domain.model.inference.RunCommandParams
 import com.browntowndev.enclave.domain.model.inference.SearchArtifactParams
 import com.browntowndev.enclave.domain.model.inference.SearchChatHistoryParams
 import com.browntowndev.enclave.domain.model.inference.SearchChatParams
 import com.browntowndev.enclave.domain.model.inference.SearchConversationsParams
 import com.browntowndev.enclave.domain.model.inference.SearchToolsParams
+import com.browntowndev.enclave.domain.model.inference.SetCodingTodosParams
 import com.browntowndev.enclave.domain.model.inference.StartArtifactParams
+import com.browntowndev.enclave.domain.model.inference.StartCodingSessionParams
+import com.browntowndev.enclave.domain.model.inference.StopCodingSessionParams
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolParameters
 import com.browntowndev.enclave.domain.model.inference.WebExtractParams
 import com.browntowndev.enclave.domain.model.inference.WebSearchParams
+import com.browntowndev.enclave.domain.model.inference.WriteFileParams
 import com.browntowndev.enclave.domain.model.inference.XGetThreadParams
 import com.browntowndev.enclave.domain.model.inference.XMentionSearchParams
 import com.browntowndev.enclave.domain.model.inference.XSearchParams
@@ -43,7 +43,9 @@ import com.browntowndev.enclave.domain.model.inference.XUserTweetsParams
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-internal class ToolArgumentsCodecDelegate(private val json: Json) {
+internal class ToolArgumentsCodecDelegate(
+    private val json: Json,
+) {
     fun decodeSecondToolGroup(
         toolName: String,
         normalized: String,

@@ -81,7 +81,7 @@ internal fun applyLocalImageAssignmentEligibility(
     return assets.filter { asset -> asset.imageGenerationPackId !in blockedPackIds }
 }
 
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -117,9 +117,7 @@ fun DefaultAssignmentsCard(
 }
 
 @Composable
-private fun AssignmentAssetCard(
-    assignmentAssetCardArgs: AssignmentAssetCardArgs,
-) {
+private fun AssignmentAssetCard(assignmentAssetCardArgs: AssignmentAssetCardArgs) {
     EnclaveChevronCard(
         title = assignmentAssetCardArgs.title,
         subtitle = assignmentAssetCardArgs.subtitle,
@@ -210,23 +208,25 @@ fun PreviewAssignmentAssetCard() {
     EnclaveTheme {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             AssignmentAssetCard(
-                assignmentAssetCardArgs = AssignmentAssetCardArgs(
-                    title = "Meta Llama 3 8B (Vision)",
-                    subtitle = "meta-llama • GGUF",
-                    presetCount = 3,
-                    isMultimodal = true,
-                    isSelected = false,
-                    onClick = {},
-                ),
+                assignmentAssetCardArgs =
+                    AssignmentAssetCardArgs(
+                        title = "Meta Llama 3 8B (Vision)",
+                        subtitle = "meta-llama • GGUF",
+                        presetCount = 3,
+                        isMultimodal = true,
+                        isSelected = false,
+                        onClick = {},
+                    ),
             )
             AssignmentAssetCard(
-                assignmentAssetCardArgs = AssignmentAssetCardArgs(
-                    title = "Meta Llama 3 8B",
-                    subtitle = "meta-llama • GGUF",
-                    presetCount = 3,
-                    isSelected = true,
-                    onClick = {},
-                ),
+                assignmentAssetCardArgs =
+                    AssignmentAssetCardArgs(
+                        title = "Meta Llama 3 8B",
+                        subtitle = "meta-llama • GGUF",
+                        presetCount = 3,
+                        isSelected = true,
+                        onClick = {},
+                    ),
             )
         }
     }

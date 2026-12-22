@@ -2,11 +2,11 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.browntowndev.enclave.core.ui.cac.GitHubRepoPicker as SharedGitHubRepoPicker
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerCopy
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.core.ui.cac.repoPickerAllowsSubmit
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPicker as SharedGitHubRepoPicker
 
 private val settingsRepoPickerCopy =
     GitHubRepoPickerCopy(
@@ -30,8 +30,10 @@ internal fun GitHubSectionUiState.toRepoPickerUiState(): GitHubRepoPickerUiState
             if (repositories.isEmpty()) GitHubRepoPickerUiState.Empty else GitHubRepoPickerUiState.Ready(repositories)
     }
 
-internal fun cacRepoPickerAllowsSave(state: GitHubSectionUiState?, selectedRepository: String): Boolean =
-    repoPickerAllowsSubmit(state?.toRepoPickerUiState(), selectedRepository)
+internal fun cacRepoPickerAllowsSave(
+    state: GitHubSectionUiState?,
+    selectedRepository: String,
+): Boolean = repoPickerAllowsSubmit(state?.toRepoPickerUiState(), selectedRepository)
 
 @Composable
 internal fun GitHubRepoPicker(

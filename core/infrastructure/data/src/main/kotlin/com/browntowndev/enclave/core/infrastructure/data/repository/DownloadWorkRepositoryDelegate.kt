@@ -26,8 +26,7 @@ internal class DownloadWorkRepositoryDelegate {
                 !it.outputData.getString(DownloadWorkKeys.KEY_SESSION_ID).isNullOrEmpty()
         }
 
-    fun firstNonCancelled(workInfos: List<WorkInfo>): WorkInfo? =
-        workInfos.firstOrNull { it.state != WorkInfo.State.CANCELLED }
+    fun firstNonCancelled(workInfos: List<WorkInfo>): WorkInfo? = workInfos.firstOrNull { it.state != WorkInfo.State.CANCELLED }
 
     fun getStage(info: WorkInfo): String? =
         // Primary: class-name tags populated at enqueue time (always available before worker runs);

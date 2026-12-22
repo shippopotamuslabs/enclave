@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
-import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
+import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.util.ExtractUrlProvenance
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -17,9 +17,7 @@ class AllowedExtractUrlStore
         private val lock = Any()
         private val urlsByChat =
             object : LinkedHashMap<String, LinkedHashSet<String>>(MAX_CHATS, LOAD_FACTOR, true) {
-                override fun removeEldestEntry(
-                    eldest: MutableMap.MutableEntry<String, LinkedHashSet<String>>?,
-                ): Boolean = size > MAX_CHATS
+                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, LinkedHashSet<String>>?): Boolean = size > MAX_CHATS
             }
 
         override fun registerUrls(

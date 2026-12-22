@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 
-import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.application.qualifier.CacHttpClient
+import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -23,9 +23,19 @@ internal fun cacIoDiagnostic(error: IOException): CacConnectionDiagnostic =
     }
 
 internal sealed interface CacHttpCallResult {
-    data class Success(val body: String) : CacHttpCallResult
-    data class HttpError(val code: Int, val body: String = "") : CacHttpCallResult
-    data class Failure(val diagnostic: CacConnectionDiagnostic, val cause: IOException) : CacHttpCallResult
+    data class Success(
+        val body: String,
+    ) : CacHttpCallResult
+
+    data class HttpError(
+        val code: Int,
+        val body: String = "",
+    ) : CacHttpCallResult
+
+    data class Failure(
+        val diagnostic: CacConnectionDiagnostic,
+        val cause: IOException,
+    ) : CacHttpCallResult
 }
 
 /** Shared CAC HTTP execution (ENC-1024): runs [call] on IO, reads a success body, maps IOException once. */

@@ -217,18 +217,58 @@ class CacToolOutcomeJsonTest {
             )
         val environments = json["environments"]?.jsonArray
         assertEquals(2, environments?.size)
-        assertEquals("stratum", environments?.first()?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull)
-        assertEquals("published", environments?.first()?.jsonObject?.get("status")?.jsonPrimitive?.contentOrNull)
-        assertEquals(3, environments?.first()?.jsonObject?.get("version")?.jsonPrimitive?.intOrNull)
-        assertEquals("draft", environments?.last()?.jsonObject?.get("status")?.jsonPrimitive?.contentOrNull)
+        assertEquals(
+            "stratum",
+            environments
+                ?.first()
+                ?.jsonObject
+                ?.get("name")
+                ?.jsonPrimitive
+                ?.contentOrNull,
+        )
+        assertEquals(
+            "published",
+            environments
+                ?.first()
+                ?.jsonObject
+                ?.get("status")
+                ?.jsonPrimitive
+                ?.contentOrNull,
+        )
+        assertEquals(
+            3,
+            environments
+                ?.first()
+                ?.jsonObject
+                ?.get("version")
+                ?.jsonPrimitive
+                ?.intOrNull,
+        )
+        assertEquals(
+            "draft",
+            environments
+                ?.last()
+                ?.jsonObject
+                ?.get("status")
+                ?.jsonPrimitive
+                ?.contentOrNull,
+        )
         assertEquals("stratum", json["default_environment"]?.jsonPrimitive?.contentOrNull)
         assertEquals("enclave", json["default_project"]?.jsonPrimitive?.contentOrNull)
         assertEquals(
             "enclave",
-            json["known_projects"]?.jsonArray?.first()?.jsonPrimitive?.contentOrNull,
+            json["known_projects"]
+                ?.jsonArray
+                ?.first()
+                ?.jsonPrimitive
+                ?.contentOrNull,
         )
         assertTrue(
-            json["project_note"]?.jsonPrimitive?.contentOrNull.orEmpty().contains("owner/repo slug"),
+            json["project_note"]
+                ?.jsonPrimitive
+                ?.contentOrNull
+                .orEmpty()
+                .contains("owner/repo slug"),
             json.toString(),
         )
     }

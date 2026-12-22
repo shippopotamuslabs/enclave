@@ -22,7 +22,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
  * default change cannot silently restyle dialogs). Callers supply only the
  * content slots; buttons stay bridge-fed Material/spec primitives.
  */
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 fun EnclaveAlertDialog(
@@ -61,7 +61,7 @@ fun EnclaveAlertDialog(
  * bespoke needs (bold titles, button test tags, in-flight progress text,
  * a non-error confirm color) keep using [EnclaveAlertDialog] directly.
  */
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 fun EnclaveConfirmDialog(

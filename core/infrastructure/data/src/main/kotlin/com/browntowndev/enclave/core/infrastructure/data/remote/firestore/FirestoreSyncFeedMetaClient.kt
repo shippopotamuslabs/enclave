@@ -12,6 +12,7 @@ internal open class FirestoreSyncFeedMetaClient(
 
     private val firestore: FirebaseFirestore
         get() = firestoreProvider()
+
     open suspend fun readFeedStatus(userId: String): FirestoreSyncFeedStatus? {
         // Recovery decisions (cursor advancement) must not rest on cached
         // metadata (ENC-633): server reads fail rather than serving cache.

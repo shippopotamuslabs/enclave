@@ -15,11 +15,8 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgres
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
-
 @Composable
-internal fun ReDownloadProgressIndicator(
-    reDownloadProgressIndicatorArgs: ReDownloadProgressIndicatorArgs,
-) {
+internal fun ReDownloadProgressIndicator(reDownloadProgressIndicatorArgs: ReDownloadProgressIndicatorArgs) {
     Box(
         modifier = Modifier.size(24.dp),
         contentAlignment = Alignment.Center,

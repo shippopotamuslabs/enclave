@@ -6,7 +6,7 @@ import androidx.room.Upsert
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 
-// ENC-943 (TooManyFunctions): Room DAO contract: one method per query.
+// ENC-943 (TooManyFunctions, 11 functions): Room DAO contract: one method per query.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("TooManyFunctions")
 @Dao
 interface LocalModelConfigurationsDao {

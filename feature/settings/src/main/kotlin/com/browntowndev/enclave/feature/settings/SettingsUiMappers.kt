@@ -10,12 +10,10 @@ import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
 import com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.component.byok.filterDiscoveredModels
-import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
 import com.browntowndev.enclave.domain.model.config.ProvidedCatalogModel
 import com.browntowndev.enclave.domain.model.config.ProvidedModelCatalog
-import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import javax.inject.Inject
 
@@ -136,7 +134,9 @@ internal fun ProvidedCatalogModel.toUi(): ProvidedModelAssetUi =
     )
 
 private fun DefaultModelAssignment.providedLabel(): String? =
-    if (com.browntowndev.enclave.domain.model.config.ProvidedTtsAsset.isProvidedTts(ttsProviderId)) {
+    if (com.browntowndev.enclave.domain.model.config.ProvidedTtsAsset
+            .isProvidedTts(ttsProviderId)
+    ) {
         // ENC-1158: the synthetic Provided TTS asset has no repository
         // row to resolve a display name from.
         com.browntowndev.enclave.domain.model.config.ProvidedTtsAsset.DISPLAY_NAME
@@ -150,8 +150,11 @@ private fun DefaultModelAssignment.providedLabel(): String? =
 
 private val DefaultModelAssignment.hasConfigTarget: Boolean
     get() =
-        localConfigId != null || apiConfigId != null || ttsProviderId != null ||
-            mediaProviderId != null || liveVoiceProviderId != null
+        localConfigId != null ||
+            apiConfigId != null ||
+            ttsProviderId != null ||
+            mediaProviderId != null ||
+            liveVoiceProviderId != null
 
 internal fun DefaultModelAssignment.toUi(isMultimodal: Boolean = false): DefaultModelAssignmentUi {
     val providedLabel = providedLabel()
@@ -192,4 +195,3 @@ internal fun blankApiModelAssetDraft(): ApiModelAssetUi =
 
 internal fun blankApiPresetDraft(openRouterRouting: OpenRouterRoutingConfiguration = OpenRouterRoutingConfiguration()): ApiModelConfigUi =
     ApiModelConfigUi(openRouterRouting = openRouterRouting.toAssignmentUi())
-

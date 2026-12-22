@@ -226,28 +226,30 @@ private fun SearchSkillTabContent(
     ) {
         if (selectedTab == 0) {
             WebSearchTabContent(
-                webSearchTabContentArgs = WebSearchTabContentArgs(
-                    searchState = searchState,
-                    onSearchEnabledChange = actions.onSearchEnabledChange,
-                    onSearchProviderChange = actions.onSearchProviderChange,
-                    onTavilyApiKeyChange = actions.onTavilyApiKeyChange,
-                    onClearTavilyApiKey = actions.onClearTavilyApiKey,
-                    onExaApiKeyChange = actions.onExaApiKeyChange,
-                    onClearExaApiKey = actions.onClearExaApiKey,
-                    onSave = actions.onSaveWebSearch,
-                    onDismiss = onDismiss,
-                ),
+                webSearchTabContentArgs =
+                    WebSearchTabContentArgs(
+                        searchState = searchState,
+                        onSearchEnabledChange = actions.onSearchEnabledChange,
+                        onSearchProviderChange = actions.onSearchProviderChange,
+                        onTavilyApiKeyChange = actions.onTavilyApiKeyChange,
+                        onClearTavilyApiKey = actions.onClearTavilyApiKey,
+                        onExaApiKeyChange = actions.onExaApiKeyChange,
+                        onClearExaApiKey = actions.onClearExaApiKey,
+                        onSave = actions.onSaveWebSearch,
+                        onDismiss = onDismiss,
+                    ),
             )
         } else {
             XSearchTabContent(
-                xSearchTabContentArgs = XSearchTabContentArgs(
-                    xSearchState = xSearchState,
-                    onEnabledChange = actions.onXSearchEnabledChange,
-                    onApiKeyChange = actions.onXApiKeyChange,
-                    onClearApiKey = actions.onClearXApiKey,
-                    onSave = actions.onSaveXSearch,
-                    onDismiss = onDismiss,
-                ),
+                xSearchTabContentArgs =
+                    XSearchTabContentArgs(
+                        xSearchState = xSearchState,
+                        onEnabledChange = actions.onXSearchEnabledChange,
+                        onApiKeyChange = actions.onXApiKeyChange,
+                        onClearApiKey = actions.onClearXApiKey,
+                        onSave = actions.onSaveXSearch,
+                        onDismiss = onDismiss,
+                    ),
             )
         }
     }
@@ -275,9 +277,7 @@ private data class WebSearchTabContentArgs(
 )
 
 @Composable
-private fun WebSearchTabContent(
-    webSearchTabContentArgs: WebSearchTabContentArgs,
-) {
+private fun WebSearchTabContent(webSearchTabContentArgs: WebSearchTabContentArgs) {
     Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16)) {
         EnclaveToggleRow(
             title = "Enable Web Search",
@@ -289,14 +289,15 @@ private fun WebSearchTabContent(
 
         if (webSearchTabContentArgs.searchState.enabled) {
             SearchProviderSection(
-                searchProviderSectionArgs = SearchProviderSectionArgs(
-                    searchState = webSearchTabContentArgs.searchState,
-                    onSearchProviderChange = webSearchTabContentArgs.onSearchProviderChange,
-                    onTavilyApiKeyChange = webSearchTabContentArgs.onTavilyApiKeyChange,
-                    onClearTavilyApiKey = webSearchTabContentArgs.onClearTavilyApiKey,
-                    onExaApiKeyChange = webSearchTabContentArgs.onExaApiKeyChange,
-                    onClearExaApiKey = webSearchTabContentArgs.onClearExaApiKey,
-                ),
+                searchProviderSectionArgs =
+                    SearchProviderSectionArgs(
+                        searchState = webSearchTabContentArgs.searchState,
+                        onSearchProviderChange = webSearchTabContentArgs.onSearchProviderChange,
+                        onTavilyApiKeyChange = webSearchTabContentArgs.onTavilyApiKeyChange,
+                        onClearTavilyApiKey = webSearchTabContentArgs.onClearTavilyApiKey,
+                        onExaApiKeyChange = webSearchTabContentArgs.onExaApiKeyChange,
+                        onClearExaApiKey = webSearchTabContentArgs.onClearExaApiKey,
+                    ),
             )
         }
 
@@ -323,9 +324,7 @@ private data class SearchProviderSectionArgs(
 )
 
 @Composable
-private fun SearchProviderSection(
-    searchProviderSectionArgs: SearchProviderSectionArgs,
-) {
+private fun SearchProviderSection(searchProviderSectionArgs: SearchProviderSectionArgs) {
     EnclaveSectionHeader(text = "Search Provider")
 
     SearchProviderChipsRow(

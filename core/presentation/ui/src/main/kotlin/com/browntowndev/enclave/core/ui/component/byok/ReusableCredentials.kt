@@ -8,7 +8,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.ReusableApiCredenti
 import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 
-// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+// ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 fun reusableCredentialsForProvider(
     provider: ApiProviderUi,

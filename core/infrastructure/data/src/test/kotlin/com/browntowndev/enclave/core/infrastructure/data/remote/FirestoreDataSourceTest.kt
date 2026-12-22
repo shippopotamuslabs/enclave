@@ -14,23 +14,18 @@ import com.browntowndev.enclave.core.infrastructure.data.FakeFirestoreSyncPlaceh
 import com.browntowndev.enclave.core.infrastructure.data.FakeMessageDaos
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
-import com.browntowndev.enclave.core.infrastructure.data.local.ChatSummaryDao
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
-import com.browntowndev.enclave.core.infrastructure.data.local.FirestoreSyncPlaceholderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageWithFiles
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
+import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.google.android.gms.tasks.Tasks
-import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
@@ -58,9 +53,9 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import java.util.Date
 import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.junit.jupiter.RobolectricExtension
+import java.util.Date
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(RobolectricExtension::class)
@@ -84,7 +79,6 @@ class FirestoreDataSourceTest {
 
     @BeforeEach
     fun setup() {
-
         cryptoManager.hasCachedKeyValue = true
         cryptoManager.encryptResult = Result.success("encrypted".toByteArray())
 
@@ -819,12 +813,16 @@ class FirestoreDataSourceTest {
         @Test
         fun `SCN-LIVE-001 listener attaches to sync events only`() =
             runTest {
-                val harness = EventFeedHarness(userId = "alice", vaultUnlocked = true, lastAppliedSequence = 7,
-                            chatDao = FakeChatDao().also { it.countActiveChatsResult = 1 },
-                            eventDispatcher = RecordOnlyDispatcher(),
-                            syncStateStore = FakeFirestoreSyncStateStore(sequence = 7),
-                            externalScope = testScope,
-                        )
+                val harness =
+                    EventFeedHarness(
+                        userId = "alice",
+                        vaultUnlocked = true,
+                        lastAppliedSequence = 7,
+                        chatDao = FakeChatDao().also { it.countActiveChatsResult = 1 },
+                        eventDispatcher = RecordOnlyDispatcher(),
+                        syncStateStore = FakeFirestoreSyncStateStore(sequence = 7),
+                        externalScope = testScope,
+                    )
 
                 harness.dataSource.startListening()
                 advanceUntilIdle()
@@ -1086,12 +1084,16 @@ class FirestoreDataSourceTest {
         @Test
         fun `SCN-PURGE-001 purge detaches event listener`() =
             runTest {
-                val harness = EventFeedHarness(userId = "alice", vaultUnlocked = true, lastAppliedSequence = 0,
-                            chatDao = FakeChatDao().also { it.countActiveChatsResult = 1 },
-                            eventDispatcher = RecordOnlyDispatcher(),
-                            syncStateStore = FakeFirestoreSyncStateStore(sequence = 0),
-                            externalScope = testScope,
-                        )
+                val harness =
+                    EventFeedHarness(
+                        userId = "alice",
+                        vaultUnlocked = true,
+                        lastAppliedSequence = 0,
+                        chatDao = FakeChatDao().also { it.countActiveChatsResult = 1 },
+                        eventDispatcher = RecordOnlyDispatcher(),
+                        syncStateStore = FakeFirestoreSyncStateStore(sequence = 0),
+                        externalScope = testScope,
+                    )
                 harness.stubSuccessfulUserDelete()
 
                 harness.dataSource.startListening()

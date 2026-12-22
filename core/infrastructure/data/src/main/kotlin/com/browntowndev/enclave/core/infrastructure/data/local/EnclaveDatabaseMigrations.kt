@@ -188,5 +188,4 @@ object EnclaveDatabaseMigrations {
 
     /** Current schema version, derived from the chain tail (never hand-maintained separately). */
     val CURRENT_VERSION: Int = ALL_MIGRATIONS.last().endVersion
-
 }

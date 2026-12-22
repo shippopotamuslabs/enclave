@@ -18,7 +18,7 @@ class ParsedVaultSalt(
     override fun hashCode(): Int = 31 * salt.contentHashCode() + iterations
 }
 
-// ENC-943 (TooManyFunctions): Port contract: the method set is the interface surface.
+// ENC-943 (TooManyFunctions, 19 functions): Port contract: the method set is the interface surface.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("TooManyFunctions")
 interface CryptoManagerPort {
     /**

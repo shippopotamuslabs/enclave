@@ -37,7 +37,7 @@ import javax.inject.Inject
  * 4. Uses buffer(64) for backpressure handling.
  */
 open class GenerateChatResponseUseCase
-    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    // ENC-943 (LongParameterList, 12 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -79,7 +79,7 @@ open class GenerateChatResponseUseCase
                 embeddingEngine = embeddingEngine,
             )
 
-        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
         @Suppress("LongParameterList")
         open operator fun invoke(
             prompt: String,
@@ -133,7 +133,7 @@ open class GenerateChatResponseUseCase
                 )
             }.buffer(FLOW_BUFFER_SIZE).flowOn(defaultDispatcher)
 
-        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
         @Suppress("LongParameterList")
         private suspend fun FlowCollector<AccumulatedMessages>.collectAndFinalizeTurn(
             baseFlow: Flow<MessageGenerationState>,
@@ -187,7 +187,7 @@ open class GenerateChatResponseUseCase
          * terminal/finished progress, publishes the snapshot (foreground only), and
          * returns the accumulated messages to emit.
          */
-        // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
         @Suppress("LongParameterList")
         private suspend fun handleCollectedState(
             state: MessageGenerationState,

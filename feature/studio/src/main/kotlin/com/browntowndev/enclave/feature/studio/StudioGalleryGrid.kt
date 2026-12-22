@@ -31,7 +31,7 @@ import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPack
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.studio.components.PromptHeaderDivider
 
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 14 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -97,7 +97,7 @@ internal data class StudioGalleryListArgs(
     val onMediaLongClick: (String) -> Unit,
 )
 
-// ENC-943 (LongMethod): Compose screen body: declarative layout in reading order.
+// ENC-943 (LongMethod, 61 lines): Compose screen body: declarative layout in reading order.; grouping rejected: extracting would fragment the declarative reading order.
 @Suppress("LongMethod")
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

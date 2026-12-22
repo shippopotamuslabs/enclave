@@ -1,4 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers
+import com.browntowndev.enclave.application.port.security.decryptLegacyFallback
 import com.browntowndev.enclave.core.infrastructure.data.local.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.mappers.*
@@ -7,9 +8,10 @@ import com.browntowndev.enclave.core.infrastructure.data.security.decryptApiCred
 import com.browntowndev.enclave.domain.model.chat.*
 import com.browntowndev.enclave.domain.model.config.*
 import com.browntowndev.enclave.domain.model.inference.*
-import com.browntowndev.enclave.application.port.security.decryptLegacyFallback
 
-internal class ApiCredentialsSyncHandlerDelegate(private val ctx: FirestoreSyncContext) {
+internal class ApiCredentialsSyncHandlerDelegate(
+    private val ctx: FirestoreSyncContext,
+) {
     suspend fun persistRepaired(entity: ApiCredentialsEntity) {
         ctx.daos.apiCredentialsDao.upsert(entity)
     }

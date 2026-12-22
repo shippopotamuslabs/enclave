@@ -17,7 +17,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
  * delegated to the use case layer to keep this interface agnostic
  * of transaction lifecycle.
  */
-// ENC-943 (TooManyFunctions): Port contract: the method set is the interface surface.
+// ENC-943 (TooManyFunctions, 15 functions): Port contract: the method set is the interface surface.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("TooManyFunctions")
 interface MessagePort {
     /**

@@ -68,7 +68,7 @@ private fun StandardTrailingActionTint.resolvedIconTint(enabled: Boolean): Color
  * trailing-action size. For top bars, headers, and row overflow icons use
  * `EnclaveIconButton` directly.
  */
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 fun StandardTrailingAction(
@@ -96,7 +96,7 @@ fun StandardTrailingAction(
  * trailingAction slot; same contract as the ImageVector overload
  * (ENC-976): no container, state carried by the icon tint alone.
  */
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 fun StandardTrailingAction(

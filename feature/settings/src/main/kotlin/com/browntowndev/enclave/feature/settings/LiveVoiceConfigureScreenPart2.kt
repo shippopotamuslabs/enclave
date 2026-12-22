@@ -10,9 +10,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ModelSelectionSheetIfVisible(
-    modelSelectionSheetIfVisibleArgs: ModelSelectionSheetIfVisibleArgs,
-) {
+internal fun ModelSelectionSheetIfVisible(modelSelectionSheetIfVisibleArgs: ModelSelectionSheetIfVisibleArgs) {
     if (!modelSelectionSheetIfVisibleArgs.show) return
     val discovery = modelSelectionSheetIfVisibleArgs.uiState.liveVoiceProviderEditor.discovery
     ModelSelectionBottomSheet(
@@ -26,8 +24,12 @@ internal fun ModelSelectionSheetIfVisible(
         onClearProviderFilters = modelSelectionSheetIfVisibleArgs.onClearModelProviderFilters,
         onUpdateSortOption = modelSelectionSheetIfVisibleArgs.onUpdateModelSortOption,
         onModelSelected = { selectedModelId ->
-            modelSelectionSheetIfVisibleArgs.onLiveVoiceAssetFieldChange(modelSelectionSheetIfVisibleArgs.draft.copy(modelName =
-                selectedModelId))
+            modelSelectionSheetIfVisibleArgs.onLiveVoiceAssetFieldChange(
+                modelSelectionSheetIfVisibleArgs.draft.copy(
+                    modelName =
+                    selectedModelId,
+                ),
+            )
         },
         onDismissRequest = modelSelectionSheetIfVisibleArgs.onDismiss,
     )

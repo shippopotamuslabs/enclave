@@ -1,14 +1,14 @@
 package com.browntowndev.enclave.core.infrastructure.data.inference
 
+import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
+import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageCommittedInferencePromptDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageCommittedInferencePromptEntity
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptionLockedException
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceLockedException
-import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.qualifier.ApplicationScope
+import com.browntowndev.enclave.domain.model.chat.MessageId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,9 +18,9 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
-@Singleton
 // ENC-780: sanctioned per the rule's contract record - the committed-prompt port is synchronous; runBlocking bridges its
 // suspend DAO work at these two sites only.
+@Singleton
 class RoomCommittedInferencePromptStore
     @Inject
     constructor(

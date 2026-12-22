@@ -22,8 +22,8 @@ import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
-import org.robolectric.shadows.ShadowContentResolver
 import org.robolectric.junit.jupiter.RobolectricExtension
+import org.robolectric.shadows.ShadowContentResolver
 import java.io.File
 
 @ExtendWith(RobolectricExtension::class)

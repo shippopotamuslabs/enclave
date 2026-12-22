@@ -26,10 +26,10 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.io.TempDir
-import java.nio.file.Path
 import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.io.TempDir
 import org.robolectric.junit.jupiter.RobolectricExtension
+import java.nio.file.Path
 
 /**
  * Pipeline coverage for the new `SearchToolSettingsSyncHandler` riding the

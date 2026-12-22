@@ -23,7 +23,7 @@ import dagger.assisted.AssistedInject
  */
 @HiltWorker
 class MessageFileCloudSyncWorker
-    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    // ENC-943 (LongParameterList, 8 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @AssistedInject
     constructor(
@@ -42,6 +42,7 @@ class MessageFileCloudSyncWorker
         override val telemetryRetryFallbackMessage: String = "messagefile_sync_retry"
 
         override val telemetryFailureFallbackMessage: String = "messagefile_sync_failed"
+
         companion object {
             private const val TAG = "MessageFileSyncWorker"
             const val OPERATION_NAME = "messagefile.cloud.sync"
@@ -82,5 +83,4 @@ class MessageFileCloudSyncWorker
                 }
             }
         }
-
     }

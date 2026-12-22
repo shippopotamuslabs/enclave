@@ -14,7 +14,6 @@ import com.google.firebase.firestore.DocumentSnapshot
 internal class StudioMediaSyncHandler(
     private val ctx: FirestoreSyncContext,
 ) : EntitySyncAdapter<StudioMediaEntity> {
-
     private val delegate = StudioMediaSyncHandlerDelegate(ctx)
 
     override suspend fun repairForSync(entity: StudioMediaEntity): StudioMediaEntity {

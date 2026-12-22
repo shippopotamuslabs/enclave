@@ -2,7 +2,6 @@ package com.browntowndev.enclave.core.infrastructure.data
 
 import android.app.Application
 import android.database.sqlite.SQLiteDatabase
-
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.atomic.AtomicBoolean

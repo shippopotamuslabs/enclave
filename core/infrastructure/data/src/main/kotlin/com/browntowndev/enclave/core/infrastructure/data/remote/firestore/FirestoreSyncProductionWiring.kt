@@ -37,6 +37,7 @@ internal class FirestoreBackedSyncEventQueryGateway(
 
     private val firestore: FirebaseFirestore
         get() = firestoreProvider()
+
     override suspend fun fetchEvents(queryShape: FirestoreSyncEventFeedClient.QueryShape): List<FirestoreSyncEvent> {
         val snapshot = buildQuery(queryShape).get().await()
         return snapshot.documents.map { doc ->
@@ -137,6 +138,7 @@ internal class FirestoreBackedSyncSourceDocumentStore(
 
     private val firestore: FirebaseFirestore
         get() = firestoreProvider()
+
     override suspend fun getDocument(path: String): Map<String, Any?>? {
         val cached = cache?.getCachedSnapshot(path)
         if (cached != null) {
@@ -162,7 +164,7 @@ internal class FirestoreBackedSyncSourceDocumentStore(
  * [EmbeddingRegenerationCoordinator] for message/document content changes — mirroring the
  * existing per-collection handler behavior.
  */
-// ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+// ENC-943 (LongParameterList, 12 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal class RoomFirestoreSyncLocalStore(
     private val database: EnclaveDatabase,
@@ -179,7 +181,7 @@ internal class RoomFirestoreSyncLocalStore(
     // decrypt the bytes for media that arrived as metadata-only (remote URL, no local file).
     private val mediaDownloadTrigger: () -> Unit = {},
 ) : FirestoreSyncLocalStore {
-    // ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+    // ENC-943 (LongParameterList, 12 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     constructor(
         database: EnclaveDatabase,
@@ -209,6 +211,7 @@ internal class RoomFirestoreSyncLocalStore(
 
     private val firestore: FirebaseFirestore
         get() = firestoreProvider()
+
     override suspend fun upsert(
         collectionPath: String,
         entityId: String,

@@ -6,7 +6,7 @@ import com.google.ai.edge.litertlm.Engine
 internal class ConversationEngineCreatorHolder {
     var override: LiteRtEngineCreator? = null
 
-    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     fun create(
         modelPath: String,

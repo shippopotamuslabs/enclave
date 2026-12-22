@@ -47,7 +47,7 @@ import androidx.compose.ui.unit.Velocity
  * @param dragHandle Optional visual marker to indicate that the sheet can be swiped.
  * @param content The content to be displayed inside the bottom sheet.
  */
-// ENC-943 (LongParameterList): Compose hoisting: parameters are this composable's state/callback surface.
+// ENC-943 (LongParameterList, 10 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

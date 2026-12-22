@@ -38,6 +38,5 @@ class FirebaseCacGatewayUrlProvider
     constructor(
         @ApplicationContext private val context: Context,
     ) : CacGatewayUrlProvider {
-        override fun gatewayUrl(): String? =
-            FirebaseAvailability.configBackedProjectId(context)?.let(::cacGatewayUrl)
+        override fun gatewayUrl(): String? = FirebaseAvailability.configBackedProjectId(context)?.let(::cacGatewayUrl)
     }

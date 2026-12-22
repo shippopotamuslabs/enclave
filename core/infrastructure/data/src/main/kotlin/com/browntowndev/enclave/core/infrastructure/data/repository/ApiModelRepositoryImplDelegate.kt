@@ -1,4 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.port.security.decryptLegacyFallback
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.buildApiCredentialsIdentityHmacSignature
@@ -11,8 +13,6 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.application.port.security.CryptoManagerPort
-import com.browntowndev.enclave.application.port.security.decryptLegacyFallback
 
 internal class ApiModelRepositoryImplDelegate(
     private val syncTrigger: CloudSyncTrigger,
@@ -78,7 +78,7 @@ internal class ApiModelRepositoryImplDelegate(
             else -> existingEntity?.apiKeySignature
         }
 
-    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     suspend fun persistCredentialEntity(
         credentials: ApiCredentials,
@@ -123,7 +123,7 @@ internal class ApiModelRepositoryImplDelegate(
         }
     }
 
-    // ENC-943 (LongParameterList): Cohesive input contract for this single operation.
+    // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     fun buildCredentialEntity(
         credentials: ApiCredentials,

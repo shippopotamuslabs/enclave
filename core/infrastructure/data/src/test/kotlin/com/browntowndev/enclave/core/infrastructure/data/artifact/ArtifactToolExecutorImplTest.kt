@@ -1,19 +1,18 @@
 package com.browntowndev.enclave.core.infrastructure.data.artifact
 
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
+import com.browntowndev.enclave.core.infrastructure.data.FakeDocumentDao
+import com.browntowndev.enclave.core.infrastructure.data.FakeEmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.DocumentEntity
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.security.CryptoAtRestEncryptionService
+import com.browntowndev.enclave.core.testing.FakeDocumentValidationPort
+import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.core.infrastructure.data.FakeDocumentDao
-import com.browntowndev.enclave.core.infrastructure.data.FakeEmbeddingDao
-import com.browntowndev.enclave.core.testing.FakeDocumentValidationPort
-import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals

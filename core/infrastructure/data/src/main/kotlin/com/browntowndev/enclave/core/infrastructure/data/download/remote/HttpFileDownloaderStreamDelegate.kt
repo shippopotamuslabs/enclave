@@ -13,7 +13,9 @@ import java.nio.channels.FileChannel
 import java.security.DigestInputStream
 import java.security.MessageDigest
 
-internal class HttpFileDownloaderStreamDelegate(private val logger: LoggingPort) {
+internal class HttpFileDownloaderStreamDelegate(
+    private val logger: LoggingPort,
+) {
     fun verifyDownloadedFile(
         digest: MessageDigest,
         config: FileDownloaderPort.FileDownloadConfig,

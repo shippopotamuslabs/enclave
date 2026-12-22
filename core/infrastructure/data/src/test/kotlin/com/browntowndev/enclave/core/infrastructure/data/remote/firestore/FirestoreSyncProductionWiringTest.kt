@@ -29,7 +29,9 @@ class FirestoreSyncProductionWiringTest {
         // Fully-qualified core.data fake: its withTransaction executes the block
         // and its DAO getters return shared fakes (the same-package legacy
         // FakeEnclaveDatabase throws on open and returns fresh DAOs per getter).
-        database = com.browntowndev.enclave.core.infrastructure.data.FakeEnclaveDatabase()
+        database =
+            com.browntowndev.enclave.core.infrastructure.data
+                .FakeEnclaveDatabase()
     }
 
     @Test

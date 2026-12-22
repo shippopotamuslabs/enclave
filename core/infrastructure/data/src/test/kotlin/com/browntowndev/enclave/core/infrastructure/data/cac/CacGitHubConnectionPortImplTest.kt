@@ -9,22 +9,29 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+
 /** ENC-1024: dashboard account routes over the scripted interceptor stub. */
 class CacGitHubConnectionPortImplTest {
     private val server = StubCacServer()
-    private fun portWith(provider: FirebaseIdTokenProvider) = CacGitHubConnectionPortImpl(
-        server.okHttpClient,
-        CacEndpointResolver(
-            provider,
-            CacGatewayUrlProvider { null },
-            CacDaemonOverrideProvider { null },
-        ),
-        BASE,
-    )
+
+    private fun portWith(provider: FirebaseIdTokenProvider) =
+        CacGitHubConnectionPortImpl(
+            server.okHttpClient,
+            CacEndpointResolver(
+                provider,
+                CacGatewayUrlProvider { null },
+                CacDaemonOverrideProvider { null },
+            ),
+            BASE,
+        )
 
     private val port = portWith(FirebaseIdTokenProvider { "test-id-token" })
 
-    private fun enqueueSummary(login: String? = "octocat", repos: String = "[\"a/repo\"]", connected: Boolean = true) {
+    private fun enqueueSummary(
+        login: String? = "octocat",
+        repos: String = "[\"a/repo\"]",
+        connected: Boolean = true,
+    ) {
         val loginJson = login?.let { "\"$it\"" } ?: "null"
         server.enqueue(
             StubResponse(
@@ -33,6 +40,7 @@ class CacGitHubConnectionPortImplTest {
             ),
         )
     }
+
     @Test
     fun connectedPayload_connectedStateAndBearerHeader() =
         runTest {
@@ -46,6 +54,7 @@ class CacGitHubConnectionPortImplTest {
             assertEquals("$BASE/api/account/github-installation", req.url)
             assertEquals("Bearer test-id-token", req.authorization)
         }
+
     @Test
     fun disconnectedWhenRevokedOrLoginMissing() =
         runTest {
@@ -54,12 +63,14 @@ class CacGitHubConnectionPortImplTest {
             enqueueSummary(login = null)
             assertEquals(GitHubConnectionResult.Success(GitHubConnectionState.Disconnected), port.getConnectionState())
         }
+
     @Test
     fun missingRepositories_isEmptyList() =
         runTest {
             server.enqueue(StubResponse(200, """{"accountLogin":"octocat","connected":true}"""))
             assertEquals(GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", emptyList())), port.getConnectionState())
         }
+
     @Test
     fun unauthorizedAndServerError_areFailuresNotDisconnected() =
         runTest {
@@ -84,6 +95,7 @@ class CacGitHubConnectionPortImplTest {
                 port.getConnectionState(),
             )
         }
+
     @Test
     fun malformedJson_isFailure() =
         runTest {
@@ -92,6 +104,7 @@ class CacGitHubConnectionPortImplTest {
             server.enqueue(StubResponse(200, """{"accountLogin":{},"repositories":[{}],"connected":true}"""))
             assertEquals(GitHubConnectionResult.Success(GitHubConnectionState.Disconnected), port.getConnectionState())
         }
+
     @Test
     fun signedOut_isNotConfiguredAndNoRequestSent() =
         runTest {
@@ -101,6 +114,7 @@ class CacGitHubConnectionPortImplTest {
             val failing = portWith(FirebaseIdTokenProvider { throw java.io.IOException("net") })
             assertEquals(GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO), failing.getConnectionState())
         }
+
     @Test
     fun connectUrl_returnsUrlStringFrom201() =
         runTest {
@@ -108,6 +122,7 @@ class CacGitHubConnectionPortImplTest {
             assertEquals(GitHubConnectionResult.Success("https://github.com/login/oauth/authorize?x=1"), port.getConnectUrl())
             assertEquals("$BASE/api/account/github/connect", server.requests.single().url)
         }
+
     @Test
     fun disconnect_okAndNotRegistered404_areSuccess_unauthorizedIsFailure() =
         runTest {
@@ -121,6 +136,7 @@ class CacGitHubConnectionPortImplTest {
                 port.disconnect(),
             )
         }
+
     @Test
     fun dto_unknownFieldsIgnored_installationIdDropped() {
         val dto =

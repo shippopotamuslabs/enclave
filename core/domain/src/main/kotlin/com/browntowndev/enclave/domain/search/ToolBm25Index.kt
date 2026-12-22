@@ -9,7 +9,7 @@ import kotlin.math.ln
 /**
  * Pure Kotlin BM25 index over tokenized [ToolSearchDocument] rows.
  */
-// ENC-943 (LongParameterList): Hilt DI constructor: each parameter is a distinct port/use case.
+// ENC-943 (LongParameterList, 10 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
 @Suppress("LongParameterList")
 class ToolBm25Index private constructor(
     private val documents: List<ToolSearchDocument>,

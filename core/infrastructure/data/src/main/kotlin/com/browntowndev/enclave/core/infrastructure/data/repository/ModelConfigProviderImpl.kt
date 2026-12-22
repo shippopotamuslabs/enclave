@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import android.content.Context
-import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.application.port.repository.ModelConfigProviderPort
+import com.browntowndev.enclave.domain.model.download.ModelConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject

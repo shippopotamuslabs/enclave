@@ -15,7 +15,6 @@ import com.google.firebase.firestore.DocumentSnapshot
 internal class ApiCredentialsSyncHandler(
     private val ctx: FirestoreSyncContext,
 ) : EntitySyncAdapter<ApiCredentialsEntity> {
-
     private val delegate = ApiCredentialsSyncHandlerDelegate(ctx)
 
     override suspend fun repairForSync(entity: ApiCredentialsEntity): ApiCredentialsEntity {

@@ -20,8 +20,7 @@ internal class WorkProgressParserRunningDelegate(
         val speedMBs: Double,
     )
 
-    fun firstFailedFile(files: List<FileProgress>): FileProgress? =
-        files.firstOrNull { it.status == FileStatus.FAILED }
+    fun firstFailedFile(files: List<FileProgress>): FileProgress? = files.firstOrNull { it.status == FileStatus.FAILED }
 
     fun failedDownloadMessage(file: FileProgress): String = "Failed to download ${file.filename}"
 
