@@ -114,6 +114,33 @@ internal fun StudioGalleryList(
                 generationPlaceholderCount = generationPlaceholderCount,
             )
         }
+    // Single derivation per group, partitioned once into visible rows and
+    // remaining placeholder rows; the LazyColumn body consumes these pairs
+    // instead of rebuilding the same rows inside the DSL.
+    val galleryRowsByGroup =
+        remember(
+            groupedGallery,
+            isGenerating,
+            activeGenerationPrompt,
+            generationPlaceholderCount,
+        ) {
+            groupedGallery.map { group ->
+                val isActiveGenerationGroup =
+                    isStudioActiveGenerationGroup(
+                        groupPrompt = group.prompt,
+                        isGenerating = isGenerating,
+                        activeGenerationPrompt = activeGenerationPrompt,
+                    )
+                buildStudioGalleryRows(
+                    group = group,
+                    placeholderCount = if (isActiveGenerationGroup) generationPlaceholderCount else 0,
+                ).partition { it.mediaItems.isNotEmpty() }
+            }
+        }
+    val generationPlaceholderRows =
+        remember(generationPlaceholderCount) {
+            (0 until generationPlaceholderCount).chunked(GRID_COLUMNS)
+        }
     var stickyHeaderHeightPx by remember { mutableIntStateOf(0) }
     var expandedPromptHeaderKeys by rememberSaveable { mutableStateOf(emptyList<String>()) }
     LaunchedEffect(promptHeaders) {
@@ -150,18 +177,8 @@ internal fun StudioGalleryList(
                 bottom = ShippopotamusSpacing.s4,
             ),
     ) {
-        groupedGallery.forEachIndexed { index, group ->
-            val isActiveGenerationGroup =
-                isStudioActiveGenerationGroup(
-                    groupPrompt = group.prompt,
-                    isGenerating = isGenerating,
-                    activeGenerationPrompt = activeGenerationPrompt,
-                )
-            val galleryRows =
-                buildStudioGalleryRows(
-                    group = group,
-                    placeholderCount = if (isActiveGenerationGroup) generationPlaceholderCount else 0,
-                )
+        groupedGallery.zip(galleryRowsByGroup).forEachIndexed { index, (group, rowsPartition) ->
+            val (visibleRows, remainingPlaceholderRows) = rowsPartition
 
             val headerKey = studioPromptHeaderKey(groupIndex = index, prompt = group.prompt)
             item(key = headerKey) {
@@ -187,7 +204,7 @@ internal fun StudioGalleryList(
             }
 
             items(
-                items = galleryRows.filter { it.mediaItems.isNotEmpty() },
+                items = visibleRows,
                 key = { row -> studioGalleryRowKey(row.mediaItems) },
                 contentType = { GALLERY_ROW_CONTENT_TYPE },
             ) { row ->
@@ -200,7 +217,6 @@ internal fun StudioGalleryList(
                 )
             }
 
-            val remainingPlaceholderRows = galleryRows.filter { it.mediaItems.isEmpty() }
             if (remainingPlaceholderRows.isNotEmpty()) {
                 itemsIndexed(
                     items = remainingPlaceholderRows,
@@ -250,7 +266,7 @@ internal fun StudioGalleryList(
                 )
             }
             items(
-                items = (0 until generationPlaceholderCount).chunked(GRID_COLUMNS),
+                items = generationPlaceholderRows,
                 key = { row -> "$PLACEHOLDER_ROW_KEY_PREFIX${row.first()}" },
                 contentType = { GALLERY_PLACEHOLDER_ROW_CONTENT_TYPE },
             ) { row ->
