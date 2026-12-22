@@ -88,7 +88,7 @@ open class VaultReconciler
         open suspend fun startSync(uploadLocalFirst: Boolean): VaultReconcileResult =
             when (val result = startInitialSyncUseCase(uploadLocalFirst)) {
                 is StartCloudSyncResult.Started -> VaultReconcileResult.SyncStarted()
-                is StartCloudSyncResult.SubscriptionRequired -> VaultReconcileResult.SyncSubscriptionRequired
+                is StartCloudSyncResult.SubscriptionRequired -> VaultReconcileResult.SyncSubscriptionRequired()
                 is StartCloudSyncResult.Failed -> VaultReconcileResult.SyncFailed(result.cause)
             }
 

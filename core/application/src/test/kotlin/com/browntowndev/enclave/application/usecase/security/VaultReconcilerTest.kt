@@ -135,6 +135,41 @@ class VaultReconcilerTest {
         }
 
     @Test
+    fun `no cloud vault with cached dek reports bootstrap failure on sync failure`() =
+        runTest {
+            val bootstrapBoom = IllegalStateException("bootstrap boom")
+            val syncBoom = IllegalStateException("replay boom")
+            detect.result = Result.success(VaultReconciliationOutcome.NoCloudVault)
+            bootstrap.result = Result.failure(bootstrapBoom)
+            startSync.result = StartCloudSyncResult.Failed(syncBoom)
+
+            val result = reconciler.reconcile("password", dekAlreadyCached = true)
+
+            assertEquals(listOf("detect", "bootstrap", "startSync"), events)
+            assertTrue(result is VaultReconcileResult.SyncFailed)
+            assertSame(syncBoom, (result as VaultReconcileResult.SyncFailed).cause)
+            assertSame(bootstrapBoom, (result as VaultReconcileResult.SyncFailed).bootstrapCause)
+        }
+
+    @Test
+    fun `no cloud vault with cached dek reports bootstrap failure on subscription required`() =
+        runTest {
+            val bootstrapBoom = IllegalStateException("bootstrap boom")
+            detect.result = Result.success(VaultReconciliationOutcome.NoCloudVault)
+            bootstrap.result = Result.failure(bootstrapBoom)
+            startSync.result = StartCloudSyncResult.SubscriptionRequired
+
+            val result = reconciler.reconcile("password", dekAlreadyCached = true)
+
+            assertEquals(listOf("detect", "bootstrap", "startSync"), events)
+            assertTrue(result is VaultReconcileResult.SyncSubscriptionRequired)
+            assertSame(
+                bootstrapBoom,
+                (result as VaultReconcileResult.SyncSubscriptionRequired).bootstrapCause,
+            )
+        }
+
+    @Test
     fun `no cloud vault reauth with local material bootstraps unlocks then syncs`() =
         runTest {
             detect.result = Result.success(VaultReconciliationOutcome.NoCloudVault)

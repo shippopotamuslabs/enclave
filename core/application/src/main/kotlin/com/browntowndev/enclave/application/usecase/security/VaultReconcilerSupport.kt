@@ -24,10 +24,13 @@ internal suspend fun VaultReconciler.unlockThenStartSync(
 internal suspend fun VaultReconciler.bootstrapThenStartSync(): VaultReconcileResult {
     val bootstrapCause = bootstrapCloudVaultFromLocalUseCase().exceptionOrNull()
     val started = startSync(uploadLocalFirst = true)
-    return if (started is VaultReconcileResult.SyncStarted) {
-        VaultReconcileResult.SyncStarted(bootstrapCause = bootstrapCause)
-    } else {
-        started
+    return when (started) {
+        is VaultReconcileResult.SyncStarted ->
+            VaultReconcileResult.SyncStarted(bootstrapCause = bootstrapCause)
+        is VaultReconcileResult.SyncFailed -> started.copy(bootstrapCause = bootstrapCause)
+        is VaultReconcileResult.SyncSubscriptionRequired ->
+            VaultReconcileResult.SyncSubscriptionRequired(bootstrapCause = bootstrapCause)
+        else -> started
     }
 }
 

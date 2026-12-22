@@ -498,8 +498,16 @@ private fun setVaultUnlocking() {
                     }
                     markCloudSyncStarted()
                 }
-                is VaultReconcileResult.SyncSubscriptionRequired -> markCloudSyncStarted()
+                is VaultReconcileResult.SyncSubscriptionRequired -> {
+                    result.bootstrapCause?.let { cause ->
+                        loggingPort.error(TAG, "reconcileWithCloudIfNeeded: bootstrap failed", cause)
+                    }
+                    markCloudSyncStarted()
+                }
                 is VaultReconcileResult.SyncFailed -> {
+                    result.bootstrapCause?.let { cause ->
+                        loggingPort.error(TAG, "reconcileWithCloudIfNeeded: bootstrap failed", cause)
+                    }
                     loggingPort.error(
                         TAG,
                         "startCloudSyncAndListen: cloud sync worker failed: ${result.cause?.message}",

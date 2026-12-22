@@ -10,19 +10,23 @@ package com.browntowndev.enclave.application.usecase.security
 sealed interface VaultReconcileResult {
     /**
      * Cloud sync (and its listener) started. [bootstrapCause] is non-null only on the
-     * already-unlocked `NoCloudVault` path when the best-effort cloud bootstrap failed
-     * but sync still started; callers may log it. It is always null on re-auth paths,
-     * where bootstrap failure returns [BootstrapFailed] instead.
+     * already-unlocked `NoCloudVault` path when the best-effort cloud bootstrap failed;
+     * from that path it is carried on [SyncStarted], [SyncSubscriptionRequired], and
+     * [SyncFailed] alike so callers may log it unconditionally. It is always null on
+     * re-auth paths, where bootstrap failure returns [BootstrapFailed] instead.
      */
     data class SyncStarted(
         val bootstrapCause: Throwable? = null,
     ) : VaultReconcileResult
 
     /** Entitlement gate stopped sync cleanly; no upload, replay, or listener started. */
-    data object SyncSubscriptionRequired : VaultReconcileResult
+    data class SyncSubscriptionRequired(
+        val bootstrapCause: Throwable? = null,
+    ) : VaultReconcileResult
 
     data class SyncFailed(
         val cause: Throwable?,
+        val bootstrapCause: Throwable? = null,
     ) : VaultReconcileResult
 
     data class DetectorFailed(
