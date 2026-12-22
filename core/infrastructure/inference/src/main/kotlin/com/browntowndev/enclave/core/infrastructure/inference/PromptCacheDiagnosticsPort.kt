@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.PromptCacheDiagnosticsContext
-import com.browntowndev.enclave.core.infrastructure.inference.telemetry.PromptCacheSidecarDiagnostics
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.SidecarWireCapture
 import com.browntowndev.enclave.domain.model.inference.AgentRawToolCall
 import com.openai.models.chat.completions.ChatCompletionMessageParam
 
@@ -31,7 +31,7 @@ interface PromptCacheDiagnosticsPort {
         val appendOnlyLastClearReason: String?,
         val diagnosticsContext: PromptCacheDiagnosticsContext,
         val wireJsonBody: String,
-        val sidecarCapture: PromptCacheSidecarDiagnostics.SidecarWireCapture,
+        val sidecarCapture: SidecarWireCapture,
     )
 
     fun logPromptCacheDiagnostics(turn: Turn)

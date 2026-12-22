@@ -14,6 +14,7 @@ import com.browntowndev.enclave.core.infrastructure.inference.appendonly.toAppen
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.toToolsFingerprint
 import com.browntowndev.enclave.core.infrastructure.inference.openai.PreRetrievalContextSidecar
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.PromptCacheSidecarDiagnostics
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.SidecarWireCapture
 import com.browntowndev.enclave.core.infrastructure.inference.wire.AgentLoopRowKind
 import com.browntowndev.enclave.core.infrastructure.inference.wire.COMPACT_SUMMARY_WIRE_LABEL
 import com.browntowndev.enclave.core.infrastructure.inference.wire.classify
@@ -31,7 +32,7 @@ internal data class PreparedOpenAiChatTurn(
     val messages: List<ChatCompletionMessageParam>,
     val responseWireSegments: List<ResponseWireSegment>,
     val chatParams: ChatCompletionCreateParams,
-    val sidecarCaptureForDiagnostics: PromptCacheSidecarDiagnostics.SidecarWireCapture,
+    val sidecarCaptureForDiagnostics: SidecarWireCapture,
     val appendOnlyClears: Int,
     val appendOnlyLastClearReason: String?,
     val requestModelId: String,
@@ -590,7 +591,7 @@ internal class OpenAiChatRequestAssembler(
         livePreRetrievalSidecarText: String?,
         tailInsertIndex: Int,
         mappedBodySize: Int,
-    ): PromptCacheSidecarDiagnostics.SidecarWireCapture {
+    ): SidecarWireCapture {
         val frozenOnWire =
             appendOnly.frozenSidecarsForWireReplay().map { snapshot ->
                 PromptCacheSidecarDiagnostics.slotFrom(
@@ -598,7 +599,7 @@ internal class OpenAiChatRequestAssembler(
                     text = snapshot.text,
                 )
             }
-        return PromptCacheSidecarDiagnostics.SidecarWireCapture(
+        return SidecarWireCapture(
             frozenOnWire = frozenOnWire,
             liveSidecarText = wireSidecar?.text,
             preRetrievalSidecarText = livePreRetrievalSidecarText,
@@ -612,8 +613,8 @@ internal class OpenAiChatRequestAssembler(
         appendOnly: ProviderAppendOnlyContext,
         wireSidecar: ResolvedSidecar?,
         tailInsertIndex: Int,
-        sidecarWireCapture: PromptCacheSidecarDiagnostics.SidecarWireCapture,
-    ): PromptCacheSidecarDiagnostics.SidecarWireCapture {
+        sidecarWireCapture: SidecarWireCapture,
+    ): SidecarWireCapture {
         if (wireSidecar != null) {
             appendOnly.endTurnFreezeSidecar(
                 sidecarText = wireSidecar.text,

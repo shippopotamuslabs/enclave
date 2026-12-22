@@ -121,23 +121,10 @@ class PromptCacheDiagnosticsCharacterizationTest {
     fun noopPort_turnsSucceedWithNoPromptCacheLogs() =
         runTest {
             val service =
-                object : DeepSeekInferenceServiceImpl(
-                    client = client,
-                    modelId = "deepseek-v4-flash",
-                    modelType = ModelType.FAST,
-                    baseUrl = "https://api.deepseek.com",
-                    loggingPort = loggingPort,
-                    toolStreamGatePort = FakeToolStreamGatePort(),
+                deepSeekService(
+                    cannedResponse(),
                     promptCacheDiagnostics = NoopPromptCacheDiagnosticsPort,
-                ) {
-                    override suspend fun streamChatCompletions(
-                        params: ChatCompletionCreateParams,
-                        chatId: ChatId?,
-                        userMessageId: MessageId?,
-                        assistantMessageId: MessageId?,
-                        emitEvent: suspend (InferenceEvent) -> Unit,
-                    ): StreamedOpenAiResponse = cannedResponse()
-                }
+                )
             val chatId = ChatId("diagnostics-noop-test")
             runTurn(service, chatId, firstTurnMessages())
             runTurn(service, chatId, secondTurnMessages())
@@ -147,7 +134,10 @@ class PromptCacheDiagnosticsCharacterizationTest {
             assertFalse(logMessages.any { it.startsWith("PROMPT_CACHE") })
         }
 
-    private fun deepSeekService(response: StreamedOpenAiResponse): DeepSeekInferenceServiceImpl =
+    private fun deepSeekService(
+        response: StreamedOpenAiResponse,
+        promptCacheDiagnostics: PromptCacheDiagnosticsPort? = null,
+    ): DeepSeekInferenceServiceImpl =
         object : DeepSeekInferenceServiceImpl(
             client = client,
             modelId = "deepseek-v4-flash",
@@ -155,6 +145,7 @@ class PromptCacheDiagnosticsCharacterizationTest {
             baseUrl = "https://api.deepseek.com",
             loggingPort = loggingPort,
             toolStreamGatePort = FakeToolStreamGatePort(),
+            promptCacheDiagnostics = promptCacheDiagnostics,
         ) {
             override suspend fun streamChatCompletions(
                 params: ChatCompletionCreateParams,
