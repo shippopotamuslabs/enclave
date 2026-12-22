@@ -216,7 +216,7 @@ private fun rememberSelectedAssignmentTab(
     availableTabs: List<AssignmentSelectionTab>,
     initialTab: AssignmentSelectionTab?,
 ): androidx.compose.runtime.MutableState<AssignmentSelectionTab?> =
-    remember(availableTabs) {
+    remember(availableTabs, initialTab) {
         mutableStateOf(initialTab?.takeIf { it in availableTabs } ?: availableTabs.firstOrNull())
     }
 

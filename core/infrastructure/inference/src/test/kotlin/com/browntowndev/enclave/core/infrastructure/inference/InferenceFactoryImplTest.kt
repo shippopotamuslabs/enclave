@@ -1154,9 +1154,7 @@ class InferenceFactoryImplTest {
 
             // closeSession ran in the finally after the block: the wrapped
             // service cleared the history the block installed.
-            val historyField = RustLoopInferenceService::class.java.getDeclaredField("conversationHistory")
-            historyField.isAccessible = true
-            assertTrue((historyField.get(first) as List<*>).isEmpty())
+            assertHistoryCleared(first)
 
             val second = factory.withProvidedServiceForModel(configId) { it }
 
@@ -1205,9 +1203,7 @@ class InferenceFactoryImplTest {
             assertSame(boom, thrown)
             assertEquals(listOf(InferenceType.BYOK), inferenceLockManager.acquiredTypes)
             assertEquals(listOf(InferenceType.BYOK), inferenceLockManager.releasedTypes)
-            val historyField = RustLoopInferenceService::class.java.getDeclaredField("conversationHistory")
-            historyField.isAccessible = true
-            assertTrue((historyField.get(captured) as List<*>).isEmpty())
+            assertHistoryCleared(captured)
 
             // The lock is free again: the next acquire succeeds.
             val next = factory.withProvidedServiceForModel(configId) { it }
@@ -1215,4 +1211,11 @@ class InferenceFactoryImplTest {
             assertEquals(listOf(InferenceType.BYOK, InferenceType.BYOK), inferenceLockManager.releasedTypes)
         }
 
+    // closeSession must clear the wrapped service history, so a closed
+    // service retains no conversation between provided-service calls.
+    private fun assertHistoryCleared(service: com.browntowndev.enclave.application.port.inference.LlmInferencePort?) {
+        val historyField = RustLoopInferenceService::class.java.getDeclaredField("conversationHistory")
+        historyField.isAccessible = true
+        assertTrue((historyField.get(service) as List<*>).isEmpty())
+    }
 }
