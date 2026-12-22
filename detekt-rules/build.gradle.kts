@@ -42,6 +42,9 @@ tasks.register<Test>("architectureTest") {
                 "feature/*/src/main/**/*.kt",
                 "core/domain/src/main/**/*.kt",
                 "core/application/src/main/**/*.kt",
+                "core/infrastructure/*/src/main/**/*.kt",
+                "core/presentation/ui/src/main/**/*.kt",
+                "core/support/*/src/main/**/*.kt",
             )
         },
     )
