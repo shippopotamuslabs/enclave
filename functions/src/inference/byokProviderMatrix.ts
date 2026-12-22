@@ -1,0 +1,148 @@
+/**
+ * ENC-1159: BYOK provider matrix for the vault and proxy.
+ *
+ * One row per vaultable provider: the canonical base URL the proxy
+ * forwards to, the provider's normal auth-header shape, and the exact
+ * POST paths the proxy will forward. Anything not listed here is
+ * rejected before any credential is decrypted or any upstream call is
+ * made. Providers mirror the Android `ApiProvider` enum; `fal` is
+ * excluded (media-only queue API, no chat surface) and `zai` pins the
+ * public endpoint (the coding-plan endpoint is a second base URL and
+ * joins later if needed).
+ */
+
+export const BYOK_PROVIDER_IDS = [
+    'openai',
+    'anthropic',
+    'google',
+    'openrouter',
+    'xai',
+    'zai',
+    'deepseek',
+] as const;
+export type ByokProviderId = (typeof BYOK_PROVIDER_IDS)[number];
+
+export type ByokAuthHeaderKind = 'bearer' | 'x-api-key' | 'x-goog-api-key';
+
+export interface ByokProviderSpec {
+    /** Canonical upstream base URL (no trailing slash). */
+    baseUrl: string;
+    authHeader: ByokAuthHeaderKind;
+    /** Exact allowlisted POST paths, relative to baseUrl. */
+    exactPaths: readonly string[];
+    /**
+     * Allowlisted path prefixes for models-in-path APIs (Google
+     * generateContent). A prefix match must still satisfy
+     * `pathSuffixPattern` when present.
+     */
+    pathPrefixes: readonly string[];
+    pathSuffixPattern?: RegExp;
+    /** Extra fixed headers the provider requires on every call. */
+    fixedHeaders?: Readonly<Record<string, string>>;
+}
+
+const CHAT_COMPLETIONS = '/chat/completions';
+
+export const BYOK_PROVIDER_MATRIX: Record<ByokProviderId, ByokProviderSpec> = {
+    openai: {
+        baseUrl: 'https://api.openai.com/v1',
+        authHeader: 'bearer',
+        exactPaths: [CHAT_COMPLETIONS, '/embeddings', '/audio/speech', '/images/generations'],
+        pathPrefixes: [],
+    },
+    anthropic: {
+        baseUrl: 'https://api.anthropic.com/v1',
+        authHeader: 'x-api-key',
+        exactPaths: ['/messages', '/messages/count_tokens'],
+        pathPrefixes: [],
+        fixedHeaders: { 'anthropic-version': '2023-06-01' },
+    },
+    google: {
+        baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+        authHeader: 'x-goog-api-key',
+        exactPaths: [],
+        pathPrefixes: ['/models/'],
+        pathSuffixPattern: /:(generateContent|streamGenerateContent)$/,
+    },
+    openrouter: {
+        baseUrl: 'https://openrouter.ai/api/v1',
+        authHeader: 'bearer',
+        exactPaths: [CHAT_COMPLETIONS, '/embeddings'],
+        pathPrefixes: [],
+    },
+    xai: {
+        baseUrl: 'https://api.x.ai/v1',
+        authHeader: 'bearer',
+        exactPaths: [CHAT_COMPLETIONS, '/embeddings'],
+        pathPrefixes: [],
+    },
+    zai: {
+        baseUrl: 'https://api.z.ai/api/paas/v4',
+        authHeader: 'bearer',
+        exactPaths: [CHAT_COMPLETIONS],
+        pathPrefixes: [],
+    },
+    deepseek: {
+        baseUrl: 'https://api.deepseek.com',
+        authHeader: 'bearer',
+        exactPaths: [CHAT_COMPLETIONS],
+        pathPrefixes: [],
+    },
+};
+
+export function isByokProviderId(value: unknown): value is ByokProviderId {
+    // Own-property check, not `in`: prototype keys ('constructor',
+    // 'toString', ...) must not validate as providers.
+    return (
+        typeof value === 'string' &&
+        Object.prototype.hasOwnProperty.call(BYOK_PROVIDER_MATRIX, value)
+    );
+}
+
+/**
+ * True when `path` is on the provider's POST allowlist. Paths carrying a
+ * query string, traversal segments, or backslashes never match: the
+ * caller supplies a bare provider path and the proxy owns the URL join.
+ */
+export function isByokProxyPathAllowed(provider: ByokProviderId, path: string): boolean {
+    const lowerPath = path.toLowerCase();
+    if (
+        lowerPath.includes('%2e') ||
+        lowerPath.includes('%2f') ||
+        lowerPath.includes('%5c') ||
+        path.length === 0 ||
+        !path.startsWith('/') ||
+        path.includes('?') ||
+        path.includes('#') ||
+        path.includes('\\') ||
+        path.includes('//') ||
+        path.split('/').includes('..')
+    ) {
+        return false;
+    }
+    const spec = BYOK_PROVIDER_MATRIX[provider];
+    if (spec.exactPaths.includes(path)) {
+        return true;
+    }
+    return spec.pathPrefixes.some(
+        (prefix) =>
+            path.startsWith(prefix) &&
+            path.length > prefix.length &&
+            (spec.pathSuffixPattern?.test(path) ?? true),
+    );
+}
+
+export function byokAuthHeader(
+    provider: ByokProviderId,
+    apiKey: string,
+): Record<string, string> {
+    const kind = BYOK_PROVIDER_MATRIX[provider].authHeader;
+    switch (kind) {
+        case 'bearer':
+            return { Authorization: `Bearer ${apiKey}` };
+        case 'x-api-key':
+            return { 'x-api-key': apiKey };
+        case 'x-goog-api-key':
+            return { 'x-goog-api-key': apiKey };
+    }
+}
