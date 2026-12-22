@@ -92,6 +92,7 @@ fun AssignmentSelectionContent(
     onSelect: (AssignmentSelection) -> Unit,
     providedAssets: List<ProvidedModelAssetUi> = emptyList(),
     selectedProvidedModelId: String? = null,
+    initialSelectedTabIndex: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     // Single sealed selection (F5). Preselection is gated on visible
@@ -107,7 +108,7 @@ fun AssignmentSelectionContent(
     val hasProvidedTab = providedAssets.isNotEmpty()
     val selectedTabIndexState =
         remember(hasLocalTab, hasApiTab, hasTtsTab, hasLiveVoiceTab, hasMediaTab, hasProvidedTab) {
-            mutableIntStateOf(0)
+            mutableIntStateOf(initialSelectedTabIndex)
         }
     var viewState by remember { mutableStateOf<AssignmentSelectionView>(AssignmentSelectionView.AssetList) }
 
@@ -178,7 +179,7 @@ private fun assignmentTabTitles(
     return buildList {
         if (assignmentTabTitlesArgs.hasLocalTab) add("Local Models")
         if (assignmentTabTitlesArgs.hasApiTab) add("API Models")
-        if (assignmentTabTitlesArgs.hasProvidedTab) add("Provided Models")
+        if (assignmentTabTitlesArgs.hasProvidedTab) add("Enclave Cloud")
         if (assignmentTabTitlesArgs.hasTtsTab) add("TTS Providers")
         if (assignmentTabTitlesArgs.hasLiveVoiceTab) add("Live Voice Providers")
         if (assignmentTabTitlesArgs.hasMediaTab) add("Media Providers")
@@ -371,7 +372,7 @@ private fun AssignmentAssetListContent(
                         .selection, assignmentAssetListContentArgs.onOpenLocalConfig)
                     "API Models" -> assignmentApiItems(assignmentAssetListContentArgs.lists, assignmentAssetListContentArgs
                         .selection, assignmentAssetListContentArgs.onOpenApiConfig)
-                    "Provided Models" -> assignmentProvidedItems(assignmentAssetListContentArgs.lists, assignmentAssetListContentArgs
+                    "Enclave Cloud" -> assignmentProvidedItems(assignmentAssetListContentArgs.lists, assignmentAssetListContentArgs
                         .selection, assignmentAssetListContentArgs.onSelectionChange)
                     "TTS Providers" -> assignmentTtsItems(assignmentAssetListContentArgs.lists, assignmentAssetListContentArgs
                         .selection, assignmentAssetListContentArgs.onSelectionChange)

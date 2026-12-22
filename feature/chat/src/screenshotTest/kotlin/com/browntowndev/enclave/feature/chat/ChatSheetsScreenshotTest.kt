@@ -224,6 +224,9 @@ private fun ModelOverrideSheetWithProvidedSample() {
                     ),
                 ),
             selectedProvidedModelId = "openai/gpt-5",
+            // Local (0), API (1), Enclave Cloud (2): show the Provided tab
+            // content (incl. the partner-infrastructure line) in goldens.
+            initialSelectedTabIndex = 2,
             onDismiss = {},
             onSelect = {},
         )

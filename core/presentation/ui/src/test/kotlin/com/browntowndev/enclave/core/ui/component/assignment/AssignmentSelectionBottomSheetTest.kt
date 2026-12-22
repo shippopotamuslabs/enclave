@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.ui.component.assignment
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
@@ -104,6 +105,7 @@ class AssignmentSelectionBottomSheetTest {
         }
 
         composeExtension.onNodeWithText("Confirm").assertIsNotEnabled()
+        composeExtension.onNodeWithText("Runs on partner infrastructure via OpenRouter").assertIsDisplayed()
 
         composeExtension.onNodeWithText("OpenAI: GPT-5").performClick()
         composeExtension.onNodeWithText("Confirm").assertIsEnabled().performClick()
@@ -131,6 +133,49 @@ class AssignmentSelectionBottomSheetTest {
         }
 
         composeExtension.onNodeWithText("Confirm").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `Enclave Cloud tab label replaces Provided Models and partner line shows on selection`() {
+        composeExtension.setContent {
+            AssignmentSelectionContent(
+                slotLabel = "Other",
+                localAssets =
+                    listOf(
+                        LocalModelAssetUi(
+                            metadataId = "local-1",
+                            huggingFaceModelName = "huggingface/Qwen-3-8B",
+                            friendlyName = "Qwen 3 8B",
+                            providerName = "HuggingFace",
+                            format = "GGUF",
+                            remoteFileName = "qwen-3-8b.gguf",
+                            sizeInBytes = 42L,
+                            configurations = listOf(LocalModelConfigUi(id = "cfg-1", displayName = "Fast Preset")),
+                        ),
+                    ),
+                apiAssets = emptyList(),
+                ttsAssets = emptyList(),
+                liveVoiceAssets = emptyList(),
+                mediaAssets = emptyList(),
+                providedAssets =
+                    listOf(
+                        ProvidedModelAssetUi(
+                            modelId = "openai/gpt-5",
+                            displayName = "OpenAI: GPT-5",
+                            isMultimodal = true,
+                        ),
+                    ),
+                selectedProvidedModelId = null,
+                initialSelectedTabIndex = 1,
+                onDismiss = {},
+                onSelect = {},
+            )
+        }
+
+        // Tab label and card footer both read "Enclave Cloud".
+        composeExtension.onAllNodesWithText("Enclave Cloud")[0].assertIsDisplayed()
+        composeExtension.onNodeWithText("Provided Models").assertDoesNotExist()
+        composeExtension.onNodeWithText("Runs on partner infrastructure via OpenRouter").assertIsDisplayed()
     }
 
     @Test
