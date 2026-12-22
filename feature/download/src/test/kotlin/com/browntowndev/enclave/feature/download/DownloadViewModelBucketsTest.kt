@@ -11,6 +11,7 @@ import com.browntowndev.enclave.domain.model.download.DownloadWorkSnapshot
 import com.browntowndev.enclave.domain.model.download.FileProgress
 import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.LocalImagePackIds
+import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -45,8 +46,8 @@ class DownloadViewModelBucketsTest {
     @Test
     fun `auto-starts only essentials and never auto-starts optional packs`() =
         runTest {
-            val whisper = essentialWhisperAsset()
-            val sdxl = optionalSdxlAsset()
+            val whisper = ModelPackTestFixtures.essentialWhisperAsset()
+            val sdxl = ModelPackTestFixtures.optionalSdxlAsset()
             val mixed =
                 DownloadModelsResult(
                     allModels = emptyMap(),
@@ -82,7 +83,7 @@ class DownloadViewModelBucketsTest {
     @Test
     fun `optional-only result does not auto-start and keeps screen open until user continues`() =
         runTest {
-            val sdxl = optionalSdxlAsset()
+            val sdxl = ModelPackTestFixtures.optionalSdxlAsset()
             val optionalOnly =
                 DownloadModelsResult(
                     allModels = emptyMap(),
@@ -103,8 +104,8 @@ class DownloadViewModelBucketsTest {
     @Test
     fun `tapping Download on optional pack queues while essentials run then starts when essentials finish`() =
         runTest {
-            val whisper = essentialWhisperAsset()
-            val sdxl = optionalSdxlAsset()
+            val whisper = ModelPackTestFixtures.essentialWhisperAsset()
+            val sdxl = ModelPackTestFixtures.optionalSdxlAsset()
             val mixed =
                 DownloadModelsResult(
                     allModels = emptyMap(),
@@ -139,8 +140,8 @@ class DownloadViewModelBucketsTest {
     @Test
     fun `skip bottom sheet defaults remember checked, writes decline, and abandons active download`() =
         runTest {
-            val sdxl = optionalSdxlAsset()
-            val chat = optionalChatAsset()
+            val sdxl = ModelPackTestFixtures.optionalSdxlAsset()
+            val chat = ModelPackTestFixtures.optionalChatAsset()
             val result =
                 DownloadModelsResult(
                     allModels = mapOf(ModelType.MAIN to chat),
@@ -186,8 +187,8 @@ class DownloadViewModelBucketsTest {
     @Test
     fun `terminal failure in PR 394 work pipeline fails only that optional pack and keeps Continue enabled`() =
         runTest {
-            val sdxl = optionalSdxlAsset()
-            val chat = optionalChatAsset()
+            val sdxl = ModelPackTestFixtures.optionalSdxlAsset()
+            val chat = ModelPackTestFixtures.optionalChatAsset()
             val result =
                 DownloadModelsResult(
                     allModels = mapOf(ModelType.MAIN to chat),
@@ -271,8 +272,8 @@ class DownloadViewModelBucketsTest {
 
     @Test
     fun `toUi and toDomain preserve requirement and localZipInstallModels`() {
-        val whisper = essentialWhisperAsset()
-        val sdxl = optionalSdxlAsset()
+        val whisper = ModelPackTestFixtures.essentialWhisperAsset()
+        val sdxl = ModelPackTestFixtures.optionalSdxlAsset()
         val original =
             DownloadModelsResult(
                 allModels = emptyMap(),
@@ -294,9 +295,9 @@ class DownloadViewModelBucketsTest {
     @Test
     fun `returning sign-in shape offers carried optionals, auto-starts only essentials, and optional failure never blocks entry`() =
         runTest {
-            val whisper = essentialWhisperAsset()
-            val sdxl = optionalSdxlAsset()
-            val chat = optionalChatAsset()
+            val whisper = ModelPackTestFixtures.essentialWhisperAsset()
+            val sdxl = ModelPackTestFixtures.optionalSdxlAsset()
+            val chat = ModelPackTestFixtures.optionalChatAsset()
             // Chosen in a previous session, download failed: row stays offerable as IDLE.
             decisionPort.setDecision("asset:chat.gguf", OptionalPackDecision.CHOSEN)
             val result = returningSignInResult(whisper, sdxl, chat)
@@ -345,8 +346,8 @@ class DownloadViewModelBucketsTest {
     @Test
     fun `returning sign-in shape hides declined pack and skip with remember on persists DECLINED`() =
         runTest {
-            val sdxl = optionalSdxlAsset()
-            val chat = optionalChatAsset()
+            val sdxl = ModelPackTestFixtures.optionalSdxlAsset()
+            val chat = ModelPackTestFixtures.optionalChatAsset()
             decisionPort.setDecision(LocalImagePackIds.SDXL, OptionalPackDecision.DECLINED)
             val result =
                 DownloadModelsResult(

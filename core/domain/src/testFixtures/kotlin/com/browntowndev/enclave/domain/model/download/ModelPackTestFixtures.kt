@@ -105,6 +105,77 @@ object ModelPackTestFixtures {
             configurations = emptyList(),
         )
 
+    /**
+     * Shared optional chat-model asset fixture (ENC-784), consolidating the former
+     * per-module `optionalChatAsset()` copies. Defaults reproduce the former
+     * `feature/download` copy; pass overrides for the fields on which the former
+     * domain/application copies differed to reproduce those copies exactly.
+     */
+    fun optionalChatAsset(
+        id: String = "chat-1",
+        displayName: String = "Local Chat",
+        huggingFaceModelName: String = "test/chat",
+        remoteFileName: String = "chat.gguf",
+        localFileName: String = "chat.gguf",
+        sha256: String = "chat-sha",
+        sizeInBytes: Long = 256L,
+        modelFileFormat: ModelFileFormat = ModelFileFormat.GGUF,
+        configurations: List<LocalModelConfiguration> = emptyList(),
+    ): LocalModelAsset =
+        LocalModelAsset(
+            metadata =
+                LocalModelMetadata(
+                    id = LocalModelId(id),
+                    displayName = displayName,
+                    huggingFaceModelName = huggingFaceModelName,
+                    remoteFileName = remoteFileName,
+                    localFileName = localFileName,
+                    sha256 = sha256,
+                    sizeInBytes = sizeInBytes,
+                    modelFileFormat = modelFileFormat,
+                    requirement = CatalogAssetRequirement.OPTIONAL,
+                ),
+            configurations = configurations,
+        )
+
+    /** Shared essential Whisper asset used by the download ViewModel suites. */
+    fun essentialWhisperAsset(): LocalModelAsset =
+        LocalModelAsset(
+            metadata =
+                LocalModelMetadata(
+                    id = LocalModelId("whisper"),
+                    displayName = "Speech Recognition",
+                    huggingFaceModelName = "ggerganov/whisper.cpp",
+                    remoteFileName = "ggml-base.en.bin",
+                    localFileName = "ggml-base.en.bin",
+                    sha256 = "whisper-sha",
+                    sizeInBytes = 147_964_211L,
+                    modelFileFormat = ModelFileFormat.BIN,
+                    utilityType = com.browntowndev.enclave.domain.model.config.UtilityType.WHISPER,
+                    requirement = CatalogAssetRequirement.ESSENTIAL,
+                ),
+            configurations = emptyList(),
+        )
+
+    /** Shared optional SDXL asset used by the download ViewModel suites. */
+    fun optionalSdxlAsset(): LocalModelAsset =
+        LocalModelAsset(
+            metadata =
+                LocalModelMetadata(
+                    id = LocalModelId("sdxl-qnn"),
+                    displayName = "Stable Diffusion XL (NPU)",
+                    huggingFaceModelName = "xororz/sdxl-qnn",
+                    remoteFileName = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
+                    localFileName = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
+                    sha256 = "sdxl-zip-sha",
+                    sizeInBytes = 3_504_486_107L,
+                    modelFileFormat = ModelFileFormat.BIN,
+                    utilityType = com.browntowndev.enclave.domain.model.config.UtilityType.SDXL_QNN_PACK,
+                    requirement = CatalogAssetRequirement.OPTIONAL,
+                ),
+            configurations = emptyList(),
+        )
+
     fun vaeAsset(): LocalModelAsset =
         utilityAsset(
             fileName = "AnythingV5_qnn2.28_8gen2.zip",

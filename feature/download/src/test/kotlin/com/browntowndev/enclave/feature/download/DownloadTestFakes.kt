@@ -10,16 +10,10 @@ import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.download.FakeDownloadWorkObserverPort
 import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.config.CatalogAssetRequirement
-import com.browntowndev.enclave.domain.model.config.LocalModelAsset
-import com.browntowndev.enclave.domain.model.config.LocalModelId
-import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
-import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.DownloadProgressUpdate
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.download.FileProgress
-import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
@@ -94,60 +88,4 @@ fun emptyResult(): DownloadModelsResult =
         utilityAssets = emptyList(),
         modelsToDownload = emptyList(),
         scanResult = ModelScanResult(missingModels = emptyList(), partialDownloads = emptyMap(), allValid = true),
-    )
-
-/** Shared essential Whisper asset used by the download ViewModel suites. */
-fun essentialWhisperAsset(): LocalModelAsset =
-    LocalModelAsset(
-        metadata =
-            LocalModelMetadata(
-                id = LocalModelId("whisper"),
-                displayName = "Speech Recognition",
-                huggingFaceModelName = "ggerganov/whisper.cpp",
-                remoteFileName = "ggml-base.en.bin",
-                localFileName = "ggml-base.en.bin",
-                sha256 = "whisper-sha",
-                sizeInBytes = 147_964_211L,
-                modelFileFormat = ModelFileFormat.BIN,
-                utilityType = UtilityType.WHISPER,
-                requirement = CatalogAssetRequirement.ESSENTIAL,
-            ),
-        configurations = emptyList(),
-    )
-
-/** Shared optional SDXL asset used by the download ViewModel suites. */
-fun optionalSdxlAsset(): LocalModelAsset =
-    LocalModelAsset(
-        metadata =
-            LocalModelMetadata(
-                id = LocalModelId("sdxl-qnn"),
-                displayName = "Stable Diffusion XL (NPU)",
-                huggingFaceModelName = "xororz/sdxl-qnn",
-                remoteFileName = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
-                localFileName = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
-                sha256 = "sdxl-zip-sha",
-                sizeInBytes = 3_504_486_107L,
-                modelFileFormat = ModelFileFormat.BIN,
-                utilityType = UtilityType.SDXL_QNN_PACK,
-                requirement = CatalogAssetRequirement.OPTIONAL,
-            ),
-        configurations = emptyList(),
-    )
-
-/** Shared optional chat asset used by the download ViewModel suites. */
-fun optionalChatAsset(): LocalModelAsset =
-    LocalModelAsset(
-        metadata =
-            LocalModelMetadata(
-                id = LocalModelId("chat-1"),
-                displayName = "Local Chat",
-                huggingFaceModelName = "test/chat",
-                remoteFileName = "chat.gguf",
-                localFileName = "chat.gguf",
-                sha256 = "chat-sha",
-                sizeInBytes = 256L,
-                modelFileFormat = ModelFileFormat.GGUF,
-                requirement = CatalogAssetRequirement.OPTIONAL,
-            ),
-        configurations = emptyList(),
     )

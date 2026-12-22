@@ -11,14 +11,11 @@ import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
 import com.browntowndev.enclave.core.testing.FakeModelFileScanner
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.CatalogAssetRequirement
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
-import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
-import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.download.DownloadState
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
 import com.browntowndev.enclave.domain.model.download.FeaturePackScope
@@ -159,7 +156,8 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
     @Test
     fun `chat without configured chat model offers catalog optional chat model and stays silent on BYOK`() =
         runTest {
-            val chatAsset = optionalChatAsset()
+            val chatAsset =
+                gemmaChatAsset()
             modelConfigFetcher.persistedCatalogResult =
                 Result.success(
                     ParsedModelCatalog(
@@ -189,7 +187,8 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
     @Test
     fun `chat with assigned local model missing on disk surfaces repair offer with affected slots`() =
         runTest {
-            val chatAsset = optionalChatAsset()
+            val chatAsset =
+                gemmaChatAsset()
             localModelPort.upsertLocalAsset(chatAsset)
             val configId = localModelPort.upsertLocalConfiguration(chatAsset.configurations.first())
             defaultModelPort.emitDefaults(
@@ -274,7 +273,8 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
     fun `chosen studio or chat pack already complete on disk returns null instead of re-offering`() =
         runTest {
             val catalog = ModelPackTestFixtures.parsedCatalogWithSdxl()
-            val chatAsset = optionalChatAsset()
+            val chatAsset =
+                gemmaChatAsset()
             modelConfigFetcher.persistedCatalogResult =
                 Result.success(
                     ParsedModelCatalog(
@@ -309,36 +309,33 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
             }
         }
 
-    private fun optionalChatAsset(): LocalModelAsset =
-        LocalModelAsset(
-            metadata =
-                LocalModelMetadata(
-                    id = LocalModelId("gemma-chat"),
+    private fun gemmaChatAsset(): LocalModelAsset =
+        ModelPackTestFixtures.optionalChatAsset(
+            id = "gemma-chat",
+            displayName = "Gemma 4 E4B",
+            huggingFaceModelName = "google/gemma-4",
+            remoteFileName = "gemma-4.litertlm",
+            localFileName = "gemma-4.litertlm",
+            sha256 = "sha-gemma-chat",
+            sizeInBytes = 3_486_040_064L,
+            modelFileFormat = ModelFileFormat.LITERTLM,
+            configurations = gemmaChatConfigurations,
+        )
+
+    private val gemmaChatConfigurations =
+        listOf(
+            LocalModelConfiguration(
+                id = LocalModelConfigurationId("gemma-fast"),
+                localModelId = LocalModelId("gemma-chat"),
                     displayName = "Gemma 4 E4B",
-                    huggingFaceModelName = "google/gemma-4",
-                    remoteFileName = "gemma-4.litertlm",
-                    localFileName = "gemma-4.litertlm",
-                    sha256 = "sha-gemma-chat",
-                    sizeInBytes = 3_486_040_064L,
-                    modelFileFormat = ModelFileFormat.LITERTLM,
-                    source = DownloadSource.HUGGING_FACE,
-                    requirement = CatalogAssetRequirement.OPTIONAL,
-                ),
-            configurations =
-                listOf(
-                    LocalModelConfiguration(
-                        id = LocalModelConfigurationId("gemma-fast"),
-                        localModelId = LocalModelId("gemma-chat"),
-                        displayName = "Gemma 4 E4B",
-                        maxTokens = 4096,
-                        contextWindow = 32768,
-                        temperature = 0.7,
-                        topP = 0.95,
-                        topK = 40,
-                        repetitionPenalty = 1.1,
-                        systemPrompt = "",
-                        defaultAssignments = listOf(ModelType.FAST),
-                    ),
-                ),
+                maxTokens = 4096,
+                contextWindow = 32768,
+                temperature = 0.7,
+                topP = 0.95,
+                topK = 40,
+                repetitionPenalty = 1.1,
+                systemPrompt = "",
+                defaultAssignments = listOf(ModelType.FAST),
+            ),
         )
 }

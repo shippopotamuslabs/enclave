@@ -17,7 +17,8 @@ class DownloadScreenPolicyTest {
         val whisper = ModelPackTestFixtures.whisperAsset()
         val sdxlDiffusion = ModelPackTestFixtures.sdxlDiffusionAsset()
         val sdxlQnnUtility = ModelPackTestFixtures.sdxlQnnPackUtilityAsset()
-        val chat = optionalChatAsset()
+        val chat =
+            chatAsset()
 
         val result =
             DownloadModelsResult(
@@ -125,23 +126,6 @@ class DownloadScreenPolicyTest {
         assertFalse(DownloadScreenPlanner.shouldAutoNavigate(hasOptionalPacks = true, canLeave = true))
     }
 
-    private fun optionalChatAsset(): LocalModelAsset =
-        LocalModelAsset(
-            metadata =
-                LocalModelMetadata(
-                    id = LocalModelId("chat"),
-                    displayName = "Chat Model",
-                    huggingFaceModelName = "test/chat",
-                    remoteFileName = "chat.gguf",
-                    localFileName = "chat.gguf",
-                    sha256 = "chat-sha",
-                    sizeInBytes = 512L,
-                    modelFileFormat = ModelFileFormat.GGUF,
-                    requirement = CatalogAssetRequirement.OPTIONAL,
-                ),
-            configurations = emptyList(),
-        )
-
     @Test
     fun `buildPlan preserves existing essentials and handles blank remoteFileName and shared mmproj artifacts`() {
         val presentEssential =
@@ -232,7 +216,8 @@ class DownloadScreenPolicyTest {
     @Test
     fun `sliceForAssets marks valid non-empty slice true and does not take fast path on duplicate non-covering target list`() {
         val assetA = ModelPackTestFixtures.whisperAsset()
-        val assetB = optionalChatAsset()
+        val assetB =
+            chatAsset()
         val result =
             DownloadModelsResult(
                 allModels = emptyMap(),
@@ -258,7 +243,8 @@ class DownloadScreenPolicyTest {
     fun `buildPlan offers optionals carried in optionalModelsToDownload when demand is essentials-only`() {
         val whisper = ModelPackTestFixtures.whisperAsset()
         val sdxlQnnUtility = ModelPackTestFixtures.sdxlQnnPackUtilityAsset()
-        val chat = optionalChatAsset()
+        val chat =
+            chatAsset()
         // Returning sign-in production shape (ENC-910): startup demand is essentials-only.
         val result =
             DownloadModelsResult(
@@ -284,7 +270,8 @@ class DownloadScreenPolicyTest {
     @Test
     fun `buildPlan does not offer installed optionals`() {
         val whisper = ModelPackTestFixtures.whisperAsset()
-        val chat = optionalChatAsset()
+        val chat =
+            chatAsset()
         val result =
             DownloadModelsResult(
                 allModels = mapOf(ModelType.MAIN to chat),
@@ -357,4 +344,11 @@ class DownloadScreenPolicyTest {
         assertTrue(slice.scanResult.missingModels.isEmpty())
         assertFalse(slice.scanResult.allValid)
     }
+
+    private fun chatAsset(): LocalModelAsset =
+        ModelPackTestFixtures.optionalChatAsset(
+            id = "chat",
+            displayName = "Chat Model",
+            sizeInBytes = 512L,
+        )
 }
