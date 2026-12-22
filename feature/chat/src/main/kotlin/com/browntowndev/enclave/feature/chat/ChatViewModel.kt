@@ -92,7 +92,7 @@ class ChatViewModel
         private val toolDeps: ChatToolDeps,
         private val savedStateHandle: SavedStateHandle,
     ) : ViewModel() {
-        internal val chatUseCases: ChatUseCases
+        private val chatUseCases: ChatUseCases
             get() = coreDeps.chatUseCases
 
         private val chatSessionInteractor: ChatSessionInteractor
@@ -187,7 +187,7 @@ class ChatViewModel
 
         val artifactExportMessages = artifactExportCoordinator.artifactExportMessages
         val shareUiEvents = chatShareCoordinator.shareUiEvents
-        internal val _chatErrorMessages = Channel<Int>(Channel.BUFFERED)
+        private val _chatErrorMessages = Channel<Int>(Channel.BUFFERED)
         val chatErrorMessages: Flow<Int> = _chatErrorMessages.receiveAsFlow()
 
         private val pendingOutboundToolConfirmationFlow: StateFlow<OutboundToolConfirmationUi?> =
@@ -347,6 +347,8 @@ class ChatViewModel
                 started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
                 initialValue = ChatUiState(),
             )
+
+        internal fun chatErrorMessagesChannel(): Channel<Int> = _chatErrorMessages
 
         internal fun mutableModelOverrideSheetVisibleFlow(): MutableStateFlow<Boolean> =
             _isModelOverrideSheetVisible

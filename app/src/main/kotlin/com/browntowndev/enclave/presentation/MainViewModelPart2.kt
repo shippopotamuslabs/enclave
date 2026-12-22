@@ -1,48 +1,10 @@
 package com.browntowndev.enclave.presentation
 
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.core.ui.component.vault.VaultAuthUiState
-import com.browntowndev.enclave.core.ui.component.vault.toVaultAuthUiState
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.core.ui.error.ViewModelOperationNames
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
-import com.browntowndev.enclave.domain.model.update.LatestRelease
-import com.browntowndev.enclave.application.port.auth.AuthState
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
-import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
-import com.browntowndev.enclave.application.usecase.download.InitializeModelsUseCase
 import com.browntowndev.enclave.application.usecase.security.CreateVaultUseCase
-import com.browntowndev.enclave.application.usecase.security.DecryptBiometricDekUseCase
-import com.browntowndev.enclave.application.usecase.security.GetBiometricDecryptCipherUseCase
-import com.browntowndev.enclave.application.usecase.security.GetBiometricEncryptCipherUseCase
-import com.browntowndev.enclave.application.usecase.security.StoreBiometricDekUseCase
-import com.browntowndev.enclave.application.usecase.inference.ResumePendingIndexingUseCase
-import com.browntowndev.enclave.application.usecase.security.VaultSessionInteractor
-import com.browntowndev.enclave.application.usecase.security.UnlockVaultUseCase
-import com.browntowndev.enclave.application.usecase.security.VaultReconcileResult
-import com.browntowndev.enclave.application.usecase.security.VaultReconciler
-import com.browntowndev.enclave.application.usecase.update.AppUpdateResult
-import com.browntowndev.enclave.application.usecase.update.CheckForAppUpdateUseCase
-import com.browntowndev.enclave.application.usecase.update.DismissAppUpdateUseCase
-import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
-import com.browntowndev.enclave.domain.util.suspendRunCatching
-import com.browntowndev.enclave.presentation.navigation.Routes
-import com.browntowndev.enclave.presentation.navigation.requiresDownloadScreen
-import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import com.browntowndev.enclave.application.port.security.BiometricCipherHandle
-import javax.inject.Inject
 
 /**
  * Password-unlock flow split out of [MainViewModel] so the class stays under the TooManyFunctions
@@ -96,7 +58,7 @@ internal fun MainViewModel.setVaultUnlocking() {
             }
         }
 
-internal fun MainViewModel.clearVaultUnlockingAfterPasswordFailure() {
+private fun MainViewModel.clearVaultUnlockingAfterPasswordFailure() {
     mutableStartupStateFlow().update {
         if (it is AppStartupState.Ready && it.isUnlocking) {
             it.copy(
@@ -110,7 +72,7 @@ internal fun MainViewModel.clearVaultUnlockingAfterPasswordFailure() {
     }
 }
 
-internal suspend fun MainViewModel.createNewVault(
+private suspend fun MainViewModel.createNewVault(
     password: String,
     salt: ByteArray,
     saltBase64: String,
@@ -134,7 +96,7 @@ internal suspend fun MainViewModel.createNewVault(
     return true
 }
 
-internal suspend fun MainViewModel.unlockExistingVault(
+private suspend fun MainViewModel.unlockExistingVault(
     password: String,
     salt: ByteArray,
     saltBase64: String,
@@ -168,7 +130,7 @@ internal suspend fun MainViewModel.unlockExistingVault(
     return true
 }
 
-internal suspend fun MainViewModel.finishPasswordUnlock(
+private suspend fun MainViewModel.finishPasswordUnlock(
     password: String,
     enableBiometric: Boolean,
 ) {
@@ -213,7 +175,7 @@ internal suspend fun MainViewModel.finishPasswordUnlock(
     commitVaultUnlocked()
 }
 
-internal fun MainViewModel.verifyMagicOrFail(verificationCiphertext: String?): Boolean {
+private fun MainViewModel.verifyMagicOrFail(verificationCiphertext: String?): Boolean {
     if (vaultSession.verifyMagic(verificationCiphertext)) return true
     loggingPort.error(MainViewModel.TAG, "verifyMagicOrFail: Verification mismatch — DEK does not decrypt magic string")
     vaultSession.clearCachedKey()

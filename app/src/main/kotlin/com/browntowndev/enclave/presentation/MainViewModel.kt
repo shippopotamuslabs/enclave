@@ -123,10 +123,10 @@ class MainViewModel
         internal val vaultReconciler: VaultReconciler
             get() = vaultDeps.vaultReconciler
 
-        internal val getBiometricEncryptCipherUseCase: GetBiometricEncryptCipherUseCase
+        private val getBiometricEncryptCipherUseCase: GetBiometricEncryptCipherUseCase
             get() = biometricDeps.getBiometricEncryptCipherUseCase
 
-        internal val getBiometricDecryptCipherUseCase: GetBiometricDecryptCipherUseCase
+        private val getBiometricDecryptCipherUseCase: GetBiometricDecryptCipherUseCase
             get() = biometricDeps.getBiometricDecryptCipherUseCase
 
         internal val storeBiometricDekUseCase: StoreBiometricDekUseCase
