@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,7 +54,10 @@ internal fun MessageListItem(
     modifier: Modifier = Modifier,
 ) {
     var reserveCrewGeneratingSlot by remember(message.id) { mutableStateOf(value = false) }
-    LaunchedEffect(message.id, chatMode, message.indicatorState) {
+    // Synchronous one-way latch: SideEffect, not LaunchedEffect (ENC-1108).
+    // The block never suspends, and re-running it on every composition is
+    // harmless because the write is idempotent and never reverses.
+    SideEffect {
         if ((chatMode == ChatModeUi.COUNCIL) && (message.indicatorState is IndicatorState.Generating)) {
             reserveCrewGeneratingSlot = true
         }
