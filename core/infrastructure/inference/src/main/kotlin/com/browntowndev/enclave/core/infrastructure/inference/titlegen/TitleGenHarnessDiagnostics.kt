@@ -2,14 +2,14 @@ package com.browntowndev.enclave.core.infrastructure.inference.titlegen
 
 import ai.onnxruntime.OrtEnvironment
 import android.content.Context
+import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
+import com.browntowndev.enclave.core.infrastructure.inference.shortSha256Hex
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.ModelConfig
-import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.domain.util.ChatTitleSanitizer
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import java.io.File
-import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -77,7 +77,7 @@ object TitleGenHarnessDiagnostics {
         val tokenizerPath = utilityModelFilePort.resolveUtilityModelPath(UtilityType.TITLE_GENERATOR_TOKENIZER)
         val encoderFile = encoderPath?.let(::File)
         val encoderSize = encoderFile?.takeIf { it.exists() }?.length()
-        val encoderShaPrefix = encoderFile?.takeIf { it.exists() }?.let { sha256Prefix(it) }
+        val encoderShaPrefix = encoderFile?.takeIf { it.exists() }?.let { it.shortSha256Hex() }
 
         val unresolved =
             when {
@@ -285,21 +285,6 @@ object TitleGenHarnessDiagnostics {
             failureDetail = detail,
         )
 
-    private fun sha256Prefix(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-            while (true) {
-                val read = input.read(buffer)
-                if (read <= 0) break
-                digest.update(buffer, 0, read)
-            }
-        }
-        return digest.digest().joinToString(separator = "") { byte ->
-            "%02x".format(byte)
-        }.take(16)
-    }
-
     private fun describeTitleAssetsOnDisk(context: Context): String {
         val modelsDir = File(context.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
         if (!modelsDir.exists()) {
@@ -319,7 +304,7 @@ object TitleGenHarnessDiagnostics {
             return "no title-generator files under ${modelsDir.absolutePath}"
         }
         return titleFiles.joinToString(prefix = "onDisk=[", postfix = "]") { file ->
-            "${file.name}:${file.length()}b:${sha256Prefix(file)}"
+            "${file.name}:${file.length()}b:${file.shortSha256Hex()}"
         }
     }
 

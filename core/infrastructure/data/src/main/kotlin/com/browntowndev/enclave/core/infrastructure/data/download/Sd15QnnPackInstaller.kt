@@ -19,7 +19,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
-import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
@@ -117,7 +116,7 @@ class Sd15QnnPackInstaller
                 logger.warning(TAG, "$label QNN pack zip missing: ${zipFile.absolutePath}")
                 return false
             }
-            val zipSha256 = sha256Hex(zipFile)
+            val zipSha256 = zipFile.sha256Hex()
             if (!zipSha256.equals(metadata.sha256, ignoreCase = true)) {
                 logger.warning(TAG, "$label QNN pack zip hash mismatch: expected=${metadata.sha256} actual=$zipSha256")
                 return false
@@ -291,16 +290,4 @@ class Sd15QnnPackInstaller
             }
         }
 
-        private fun sha256Hex(file: File): String {
-            val digest = MessageDigest.getInstance("SHA-256")
-            file.inputStream().buffered().use { input ->
-                val buffer = ByteArray(COPY_BUFFER_BYTES)
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    digest.update(buffer, 0, read)
-                }
-            }
-            return digest.digest().joinToString("") { byte -> "%02x".format(byte) }
-        }
     }

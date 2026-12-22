@@ -1,12 +1,12 @@
 package com.browntowndev.enclave.core.infrastructure.inference.telemetry
 
 import com.browntowndev.enclave.domain.util.SharedTextPatterns
+import com.browntowndev.enclave.domain.util.shortSha256Hex
 import com.openai.models.chat.completions.ChatCompletionAssistantMessageParam
 import com.openai.models.chat.completions.ChatCompletionMessageParam
 import com.openai.models.chat.completions.ChatCompletionSystemMessageParam
 import com.openai.models.chat.completions.ChatCompletionToolMessageParam
 import com.openai.models.chat.completions.ChatCompletionUserMessageParam
-import java.security.MessageDigest
 
 /**
  * Hashes the portions of an OpenAI-compatible request that influence implicit
@@ -54,9 +54,9 @@ internal object PromptCachePrefixDiagnostics {
         liveSidecarPresent: Boolean,
     ): PrefixShape =
         PrefixShape(
-            systemHash = shortHash(systemPrompt),
-            toolsHash = shortHash(toolNames.sorted().joinToString(",")),
-            wireHash = shortHash(messages.toWireFingerprint()),
+            systemHash = systemPrompt.shortSha256Hex(),
+            toolsHash = toolNames.sorted().joinToString(",").shortSha256Hex(),
+            wireHash = messages.toWireFingerprint().shortSha256Hex(),
             frozenSidecarCount = frozenSidecarCount,
             liveSidecarPresent = liveSidecarPresent,
             wireMessageCount = messages.size,
@@ -237,10 +237,4 @@ internal object PromptCachePrefixDiagnostics {
             isArrayOfContentParts() -> asArrayOfContentParts().joinToString("|") { it.textOrThrow() }
             else -> "content_parts"
         }
-
-    private fun shortHash(value: String): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val bytes = digest.digest(value.toByteArray(Charsets.UTF_8))
-        return bytes.take(8).joinToString("") { "%02x".format(it) }
-    }
 }

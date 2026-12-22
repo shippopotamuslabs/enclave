@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
 import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
-import com.browntowndev.enclave.application.port.download.HashingPort
 import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase
 import com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelPackUseCase
@@ -43,29 +42,14 @@ import java.io.File
 
 @Tag("slow")
 class ModelPackVerifierImplTest {
-    /** Hand-written [HashingPort] fake (ENC-28) with a scripted SHA-256 result and call recording. */
-    private class FakeHashingPort : HashingPort {
-        var sha256Result: String = ""
-        val sha256Calls = mutableListOf<String>()
-
-        override fun calculateMd5(filePath: String): String = ""
-
-        override fun calculateSha256(filePath: String): String {
-            sha256Calls += filePath
-            return sha256Result
-        }
-    }
-
     @TempDir
     lateinit var externalFilesDir: File
 
-    private lateinit var hashingPort: FakeHashingPort
     private lateinit var verifier: ModelPackVerifierImpl
     private lateinit var capabilityPort: FakeLocalImageGenerationCapability
 
     @BeforeEach
     fun setup() {
-        hashingPort = FakeHashingPort()
         capabilityPort = FakeLocalImageGenerationCapability()
         capabilityPort.capabilities =
             LocalImageGenerationCapabilities(
@@ -80,7 +64,6 @@ class ModelPackVerifierImplTest {
         verifier =
             ModelPackVerifierImpl(
                 ExternalFilesDirectoryPort { externalFilesDir.absolutePath },
-                hashingPort,
             )
     }
 
@@ -95,13 +78,12 @@ class ModelPackVerifierImplTest {
             val modelFile = File(modelsDir, fileName)
             modelFile.writeBytes(ByteArray(expectedSize.toInt()) { 0xAB.toByte() })
 
-            hashingPort.sha256Result = "definitely-not-matching"
-
+            // Default pack SHA ("abc123") does not match the file bytes, so
+            // completion at SIZE_ON_DISK proves no hash was computed.
             val pack = testPack(fileName, expectedSize)
             val result = verifier.verifyPack(pack, capabilityPort.getCapabilities(), ModelPackVerificationDepth.SIZE_ON_DISK)
 
             assertTrue(result.isComplete)
-            assertEquals(0, hashingPort.sha256Calls.size)
         }
 
     @Test
@@ -114,13 +96,10 @@ class ModelPackVerifierImplTest {
             modelsDir.mkdirs()
             File(modelsDir, fileName).writeBytes(ByteArray(expectedSize.toInt()))
 
-            hashingPort.sha256Result = "wrong-hash"
-
             val pack = testPack(fileName, expectedSize, sha256 = "expected-hash")
             val result = verifier.verifyPack(pack, capabilityPort.getCapabilities(), ModelPackVerificationDepth.SHA256_INTEGRITY)
 
             assertFalse(result.isComplete)
-            assertEquals(1, hashingPort.sha256Calls.size)
         }
 
     @Test
@@ -136,7 +115,6 @@ class ModelPackVerifierImplTest {
             val result = verifier.verifyPack(sd15QnnPack(), capabilityPort.getCapabilities(), ModelPackVerificationDepth.SHA256_INTEGRITY)
 
             assertTrue(result.isComplete)
-            assertEquals(0, hashingPort.sha256Calls.size)
         }
 
     @Test
@@ -161,7 +139,6 @@ class ModelPackVerifierImplTest {
             val result = verifier.verifyPack(sdxlQnnPack(), capabilityPort.getCapabilities(), ModelPackVerificationDepth.SHA256_INTEGRITY)
 
             assertTrue(result.isComplete)
-            assertEquals(0, hashingPort.sha256Calls.size)
         }
 
     @Test
@@ -453,9 +430,9 @@ class ModelPackVerifierImplTest {
     fun `sdxl full pack with extracted files deleted and verified zip kept reports ZIP_READY_TO_INSTALL`() =
         runTest {
             val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR).apply { mkdirs() }
-            File(modelsDir, ModelPackTestFixtures.SDXL_QNN_PACK_FILE).writeBytes(ByteArray(64))
-            hashingPort.sha256Result = ModelPackTestFixtures.SDXL_QNN_PACK_SHA
-            val pack = resizedSdxlPack(sizeInBytes = 64L)
+            val zipFile =
+                File(modelsDir, ModelPackTestFixtures.SDXL_QNN_PACK_FILE).apply { writeBytes(ByteArray(64)) }
+            val pack = resizedSdxlPack(sizeInBytes = 64L, sha256 = zipFile.sha256Hex())
 
             val result = verifier.verifyPack(pack, capabilityPort.getCapabilities(), ModelPackVerificationDepth.SIZE_ON_DISK)
 
@@ -469,7 +446,8 @@ class ModelPackVerifierImplTest {
         runTest {
             val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR).apply { mkdirs() }
             File(modelsDir, ModelPackTestFixtures.SDXL_QNN_PACK_FILE).writeBytes(ByteArray(64))
-            hashingPort.sha256Result = "mismatched-corrupted-sha"
+            // Pack SHA stays the catalog constant, which the zero bytes do
+            // not hash to, so the same-size zip is corrupt.
             val pack = resizedSdxlPack(sizeInBytes = 64L)
 
             val result = verifier.verifyPack(pack, capabilityPort.getCapabilities(), ModelPackVerificationDepth.SIZE_ON_DISK)
@@ -500,12 +478,18 @@ class ModelPackVerifierImplTest {
             LocalImageGenerationPaths.REQUIRED_SDXL_QNN_FILES.forEach { name ->
                 File(packDir, name).writeBytes(byteArrayOf(1))
             }
-            File(modelsDir, ModelPackTestFixtures.JUGGERNAUT_QNN_PACK_FILE).writeBytes(ByteArray(64))
+            val zipFile =
+                File(modelsDir, ModelPackTestFixtures.JUGGERNAUT_QNN_PACK_FILE).apply { writeBytes(ByteArray(64)) }
             val basePack = juggernautQnnPack()
-            hashingPort.sha256Result = basePack.members.single().asset.metadata.sha256
             val smallZipMember =
                 basePack.members.single().let { member ->
-                    member.copy(asset = member.asset.copy(metadata = member.asset.metadata.copy(sizeInBytes = 64L)))
+                    member.copy(
+                        asset =
+                            member.asset.copy(
+                                metadata =
+                                    member.asset.metadata.copy(sizeInBytes = 64L, sha256 = zipFile.sha256Hex()),
+                            ),
+                    )
                 }
             val pack = basePack.copy(members = listOf(smallZipMember))
 
@@ -520,12 +504,18 @@ class ModelPackVerifierImplTest {
     fun `juggernaut pack with base artifacts absent and verified zip on disk reports ZIP_READY_TO_INSTALL`() =
         runTest {
             val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR).apply { mkdirs() }
-            File(modelsDir, ModelPackTestFixtures.JUGGERNAUT_QNN_PACK_FILE).writeBytes(ByteArray(64))
+            val zipFile =
+                File(modelsDir, ModelPackTestFixtures.JUGGERNAUT_QNN_PACK_FILE).apply { writeBytes(ByteArray(64)) }
             val basePack = juggernautQnnPack()
-            hashingPort.sha256Result = basePack.members.single().asset.metadata.sha256
             val smallZipMember =
                 basePack.members.single().let { member ->
-                    member.copy(asset = member.asset.copy(metadata = member.asset.metadata.copy(sizeInBytes = 64L)))
+                    member.copy(
+                        asset =
+                            member.asset.copy(
+                                metadata =
+                                    member.asset.metadata.copy(sizeInBytes = 64L, sha256 = zipFile.sha256Hex()),
+                            ),
+                    )
                 }
             val pack = basePack.copy(members = listOf(smallZipMember))
 
@@ -605,10 +595,14 @@ class ModelPackVerifierImplTest {
             val basePack = juggernautQnnPack()
             val smallMember =
                 basePack.members.single().let { m ->
-                    m.copy(asset = m.asset.copy(metadata = m.asset.metadata.copy(sizeInBytes = 64L)))
+                    m.copy(
+                        asset =
+                            m.asset.copy(
+                                metadata = m.asset.metadata.copy(sizeInBytes = 64L, sha256 = zipFile.sha256Hex()),
+                            ),
+                    )
                 }
             val pack = basePack.copy(members = listOf(smallMember))
-            hashingPort.sha256Result = smallMember.asset.metadata.sha256
 
             val scheduler = FakeDownloadWorkSchedulerPort()
             val fetcher =

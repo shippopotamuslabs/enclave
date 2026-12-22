@@ -6,7 +6,7 @@ import com.browntowndev.enclave.domain.model.cac.CacEnvironmentApprovalSummary
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentDraft
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
-import java.security.MessageDigest
+import com.browntowndev.enclave.domain.util.sha256Hex
 
 /**
  * In-memory fake for [CacEnvironmentManagementPort] enforcing SHA-256 script hashing
@@ -48,17 +48,15 @@ class FakeCacEnvironmentManagementPort : CacEnvironmentManagementPort {
     override suspend fun saveEnvironmentDraft(draft: CacEnvironmentDraft): CacEnvironmentApprovalSummary {
         remoteError?.let { throw it }
         val normalized = draft.normalized()
-        val scriptHash = sha256Hex(normalized.setupScript)
+        val scriptHash = normalized.setupScript.sha256Hex()
         val revisionToken =
-            sha256Hex(
-                listOf(
-                    normalized.name,
-                    normalized.repoSlug,
-                    normalized.computeSpec.vcpu.toString(),
-                    normalized.computeSpec.ramGb.toString(),
-                    scriptHash,
-                ).joinToString("\u0000"),
-            )
+            listOf(
+                normalized.name,
+                normalized.repoSlug,
+                normalized.computeSpec.vcpu.toString(),
+                normalized.computeSpec.ramGb.toString(),
+                scriptHash,
+            ).joinToString("\u0000").sha256Hex()
         val summary =
             CacEnvironmentApprovalSummary.Daemon(
                 name = normalized.name,
@@ -147,8 +145,4 @@ class FakeCacEnvironmentManagementPort : CacEnvironmentManagementPort {
         environments[key] as? CacEnvironmentApprovalSummary.Daemon
             ?: throw IllegalStateException("Environment '$key' not found")
 
-    private fun sha256Hex(input: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }
-    }
 }

@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.local
 
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.util.toLowercaseHex
 import java.security.MessageDigest
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
@@ -33,7 +34,7 @@ internal fun buildApiCredentialsIdentitySignature(
 ): String {
     val input = buildApiCredentialsIdentityInput(provider, baseUrl, apiKey)
     val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray())
-    return digest.joinToString(separator = "") { byte -> "%02x".format(byte) }
+    return digest.toLowercaseHex()
 }
 
 internal fun buildApiCredentialsIdentitySignature(
@@ -63,7 +64,7 @@ internal fun buildApiCredentialsIdentityHmacSignature(
     val mac = Mac.getInstance("HmacSHA256")
     mac.init(SecretKeySpec(dek, "HmacSHA256"))
     val digest = mac.doFinal(input.toByteArray(Charsets.UTF_8))
-    return HMAC_SIGNATURE_PREFIX + digest.joinToString(separator = "") { byte -> "%02x".format(byte) }
+    return HMAC_SIGNATURE_PREFIX + digest.toLowercaseHex()
 }
 
 internal fun buildApiCredentialsIdentityHmacSignature(

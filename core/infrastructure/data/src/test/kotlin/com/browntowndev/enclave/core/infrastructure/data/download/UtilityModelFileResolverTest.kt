@@ -314,7 +314,6 @@ class UtilityModelFileResolverTest {
         UtilityModelFileResolver(
             externalFilesDirectory = ExternalFilesDirectoryPort { tempDir.absolutePath },
             utilityModelRepository = repository,
-            hashingPort = HashingService(),
             manifestStore = QnnPackManifestStore(internalFilesDir()),
         )
 

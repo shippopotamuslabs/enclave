@@ -10,6 +10,7 @@ import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationC
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProviderPort
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.AutomaticErrorTrackingGateImpl
 import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
+import com.browntowndev.enclave.domain.util.sha256Hex
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -19,8 +20,6 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
-import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -111,10 +110,6 @@ class TelemetryCorrelationProviderImpl
             const val INSTALL_SALT = "enclave-telemetry-install-v1"
 
             /** Full lowercase-hex SHA-256 of `"$INSTALL_SALT:$installId"`. */
-            fun hashInstallId(installId: String): String =
-                MessageDigest
-                    .getInstance("SHA-256")
-                    .digest("$INSTALL_SALT:$installId".toByteArray(StandardCharsets.UTF_8))
-                    .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xFF) }
+            fun hashInstallId(installId: String): String = "$INSTALL_SALT:$installId".sha256Hex()
         }
     }

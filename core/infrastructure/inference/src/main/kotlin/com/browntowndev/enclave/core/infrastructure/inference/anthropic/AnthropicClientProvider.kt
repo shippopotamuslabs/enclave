@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.anthropic
 import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.browntowndev.enclave.core.infrastructure.inference.ApiClientCache
-import com.browntowndev.enclave.core.infrastructure.inference.sha256Hex
+import com.browntowndev.enclave.domain.util.sha256Hex
 import javax.inject.Inject
 import javax.inject.Singleton
 

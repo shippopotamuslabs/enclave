@@ -1,35 +1,23 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
-import com.browntowndev.enclave.application.port.download.HashingPort
+import com.browntowndev.enclave.domain.util.sha256Hex
 import org.junit.jupiter.api.Assertions.assertDoesNotThrow
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
-import java.security.MessageDigest
 
 class ModelFileIntegrityVerifierImplTest {
     @TempDir
     lateinit var tempDir: File
 
-    private val realHashingPort =
-        object : HashingPort {
-            override fun calculateMd5(filePath: String): String = ""
-
-            override fun calculateSha256(filePath: String): String =
-                MessageDigest
-                    .getInstance("SHA-256")
-                    .digest(File(filePath).readBytes())
-                    .joinToString("") { "%02x".format(it) }
-        }
-
-    private val verifier = ModelFileIntegrityVerifierImpl(realHashingPort)
+    private val verifier = ModelFileIntegrityVerifierImpl()
 
     @Test
     fun `verifyFile accepts valid file matching size and sha256 case-insensitively`() {
         val bytes = "valid-model-weights".toByteArray()
         val file = File(tempDir, "model.gguf").apply { writeBytes(bytes) }
-        val sha256 = sha256Hex(bytes).uppercase()
+        val sha256 = bytes.sha256Hex().uppercase()
 
         assertDoesNotThrow {
             verifier.verifyFile(
@@ -43,7 +31,7 @@ class ModelFileIntegrityVerifierImplTest {
     @Test
     fun `verifyFile rejects missing blank tampered or size-mismatched files`() {
         val bytes = "valid-model-weights".toByteArray()
-        val sha256 = sha256Hex(bytes)
+        val sha256 = bytes.sha256Hex()
         val missing = File(tempDir, "missing.gguf")
         val tampered = File(tempDir, "tampered.gguf").apply { writeBytes("tampered-model-weight".toByteArray()) }
         val mismatchedSize = File(tempDir, "short.gguf").apply { writeBytes(bytes) }
@@ -61,7 +49,4 @@ class ModelFileIntegrityVerifierImplTest {
             verifier.verifyFile(mismatchedSize.absolutePath, sha256, bytes.size.toLong() + 1)
         }
     }
-
-    private fun sha256Hex(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 }

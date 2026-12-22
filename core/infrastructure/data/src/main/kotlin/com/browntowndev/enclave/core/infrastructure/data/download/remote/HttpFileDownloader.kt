@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.download.FileDownloaderPort
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadMetaFile
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.error.FileDownloadException
+import com.browntowndev.enclave.domain.util.toLowercaseHex
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
@@ -222,7 +223,7 @@ class HttpFileDownloader
                     ensureActive()
 
                     // Verify SHA-256 hash after download completes
-                    val computedHash = digest.digest().joinToString("") { "%02x".format(it) }
+                    val computedHash = digest.digest().toLowercaseHex()
                     val expectedHash = config.expectedSha256.lowercase()
                     if (computedHash != expectedHash) {
                         logger.error(TAG, "SHA-256 mismatch for ${config.filename}. Expected: $expectedHash, Got: $computedHash")
@@ -344,7 +345,7 @@ class HttpFileDownloader
                     ensureActive()
 
                     // Verify SHA-256 hash after download completes
-                    val computedHash = digest.digest().joinToString("") { "%02x".format(it) }
+                    val computedHash = digest.digest().toLowercaseHex()
                     val expectedHash = config.expectedSha256.lowercase()
                     if (computedHash != expectedHash) {
                         logger.error(TAG, "SHA-256 mismatch for ${config.filename}. Expected: $expectedHash, Got: $computedHash")

@@ -5,7 +5,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapte
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.mappers.*
-import com.browntowndev.enclave.core.infrastructure.data.remote.sha256
+import com.browntowndev.enclave.domain.util.sha256Hex
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.domain.model.chat.*
 import com.browntowndev.enclave.domain.model.config.*
@@ -70,7 +70,7 @@ internal class MemoriesSyncHandler(
         if (existing == null || entity.updatedAt >= existing.updatedAt) {
             ctx.daos.memoriesDao.insertMemory(entity.copy(pendingSync = 0))
 
-            val hash = entity.content.sha256()
+            val hash = entity.content.sha256Hex()
             val existingMeta = ctx.daos.embeddingDao.getEmbeddingMetadata(entity.id)
             if (existingMeta?.contentHash != hash) {
                 ctx.embeddingCoordinator.enqueueMemory(entity.id)

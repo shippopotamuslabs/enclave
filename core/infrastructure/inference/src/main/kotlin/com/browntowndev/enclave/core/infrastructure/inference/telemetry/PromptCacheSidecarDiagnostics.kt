@@ -2,9 +2,9 @@ package com.browntowndev.enclave.core.infrastructure.inference.telemetry
 
 import com.browntowndev.enclave.domain.model.inference.appendonly.SidecarMarkerSpan
 import com.browntowndev.enclave.domain.model.inference.appendonly.findNextSidecarMarkerSpan
+import com.browntowndev.enclave.domain.util.shortSha256Hex
 import com.openai.models.chat.completions.ChatCompletionMessageParam
 import com.openai.models.chat.completions.ChatCompletionSystemMessageParam
-import java.security.MessageDigest
 
 /**
  * Sidecar-focused prompt-cache diagnostics. Sidecar freeze/replay is the leading
@@ -97,17 +97,17 @@ internal object PromptCacheSidecarDiagnostics {
         stableSystemPrompt: String,
         messages: List<ChatCompletionMessageParam>,
     ): SidecarManifest {
-        val stableHash = shortHash(stableSystemPrompt)
+        val stableHash = stableSystemPrompt.shortSha256Hex()
         val frozenHashes = frozenOnWire.map { it.textHash }.toSet()
-        val liveHash = liveSidecarText?.let(::shortHash)
-        val preRetrievalHash = preRetrievalSidecarText?.let(::shortHash)
+        val liveHash = liveSidecarText?.let { it.shortSha256Hex() }
+        val preRetrievalHash = preRetrievalSidecarText?.let { it.shortSha256Hex() }
         val wirePlacements =
             messages.mapIndexedNotNull { index, param ->
                 if (!param.isSystem()) {
                     return@mapIndexedNotNull null
                 }
                 val text = param.asSystem().contentOrThrow().wireContentText()
-                val hash = shortHash(text)
+                val hash = text.shortSha256Hex()
                 val kind =
                     when {
                         hash == stableHash -> "stable_system"
@@ -159,7 +159,7 @@ internal object PromptCacheSidecarDiagnostics {
                 spans += UserContentSidecarSpan(
                     wireIndex = wireIndex,
                     markerId = currentSpan.markerId,
-                    bodyHash = shortHash(blockText),
+                    bodyHash = blockText.shortSha256Hex(),
                     length = blockText.length,
                 )
                 span = findNextSidecarMarkerSpan(text, startIndex = currentSpan.blockEndInclusive + 1)
@@ -267,7 +267,7 @@ internal object PromptCacheSidecarDiagnostics {
         val probe = wireJsonBody.substring(contentStart, probeEnd)
         return SystemJsonSpan(
             roleCharOffset = roleIndex,
-            contentHash = shortHash(probe),
+            contentHash = probe.shortSha256Hex(),
             contentLength = estimateJsonStringLength(wireJsonBody, contentStart),
         )
     }
@@ -345,7 +345,7 @@ internal object PromptCacheSidecarDiagnostics {
 
     fun formatBlock0(wireJsonBody: String): String {
         val block = wireJsonBody.take(CACHE_BLOCK_CHAR_ESTIMATE)
-        return "block0Len=${block.length} block0Hash=${shortHash(block)}"
+        return "block0Len=${block.length} block0Hash=${block.shortSha256Hex()}"
     }
 
     fun formatEarlyJsonBreak(
@@ -375,7 +375,7 @@ internal object PromptCacheSidecarDiagnostics {
     ): SidecarSlotCapture =
         SidecarSlotCapture(
             mappedInsertIndex = mappedInsertIndex,
-            textHash = shortHash(text),
+            textHash = text.shortSha256Hex(),
             textLength = text.length,
         )
 
@@ -426,10 +426,4 @@ internal object PromptCacheSidecarDiagnostics {
             isArrayOfContentParts() -> asArrayOfContentParts().joinToString("|") { it.textOrThrow() }
             else -> "content_parts"
         }
-
-    private fun shortHash(value: String): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val bytes = digest.digest(value.toByteArray(Charsets.UTF_8))
-        return bytes.take(8).joinToString("") { "%02x".format(it) }
-    }
 }

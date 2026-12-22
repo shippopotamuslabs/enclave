@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.inference
 import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.browntowndev.enclave.domain.model.inference.GoogleApiConstants
+import com.browntowndev.enclave.domain.util.sha256Hex
 import com.browntowndev.enclave.core.infrastructure.inference.anthropic.AnthropicSdkBaseUrl
 import com.google.genai.Client
 import com.google.genai.types.HttpOptions

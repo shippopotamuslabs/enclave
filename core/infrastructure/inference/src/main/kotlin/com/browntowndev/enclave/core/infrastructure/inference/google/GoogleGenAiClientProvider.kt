@@ -6,7 +6,7 @@ import com.google.genai.types.HttpOptions
 import com.google.genai.types.ListModelsConfig
 import com.google.genai.types.Model
 import com.browntowndev.enclave.core.infrastructure.inference.ApiClientCache
-import com.browntowndev.enclave.core.infrastructure.inference.sha256Hex
+import com.browntowndev.enclave.domain.util.sha256Hex
 import javax.inject.Inject
 import javax.inject.Singleton
 

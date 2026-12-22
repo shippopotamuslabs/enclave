@@ -18,7 +18,6 @@ import com.browntowndev.enclave.domain.model.download.Sd15QnnPackCatalog
 import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities
 import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
-import com.browntowndev.enclave.application.port.download.HashingPort
 import com.browntowndev.enclave.application.port.download.ModelPackVerifierPort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -31,7 +30,6 @@ class ModelPackVerifierImpl
     @Inject
     constructor(
         private val externalFilesDirectory: ExternalFilesDirectoryPort,
-        private val hashingPort: HashingPort,
     ) : ModelPackVerifierPort {
         override suspend fun verifyPack(
             pack: ModelPack,
@@ -224,7 +222,7 @@ class ModelPackVerifierImpl
                     when (depth) {
                         ModelPackVerificationDepth.SIZE_ON_DISK -> true
                         ModelPackVerificationDepth.SHA256_INTEGRITY ->
-                            hashingPort.calculateSha256(file.absolutePath).equals(expectedSha256, ignoreCase = true)
+                            file.sha256Hex().equals(expectedSha256, ignoreCase = true)
                     }
                 }
             } catch (_: Exception) {

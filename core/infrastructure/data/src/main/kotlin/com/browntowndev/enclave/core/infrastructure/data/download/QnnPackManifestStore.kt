@@ -3,7 +3,6 @@ package com.browntowndev.enclave.core.infrastructure.data.download
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
-import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -45,7 +44,7 @@ class QnnPackManifestStore internal constructor(
                             .append('\t')
                             .append(file.length())
                             .append('\t')
-                            .append(sha256Hex(file))
+                            .append(file.sha256Hex())
                             .append('\n')
                     }
                 }
@@ -84,7 +83,7 @@ class QnnPackManifestStore internal constructor(
                     file != null &&
                         file.isFile &&
                         file.length() == entry.sizeBytes &&
-                        sha256Hex(file).equals(entry.sha256, ignoreCase = true)
+                        file.sha256Hex().equals(entry.sha256, ignoreCase = true)
                 }
         }
 
@@ -127,19 +126,6 @@ class QnnPackManifestStore internal constructor(
             return File(dir, "$safeName.sha256")
         }
 
-        private fun sha256Hex(file: File): String {
-            val digest = MessageDigest.getInstance("SHA-256")
-            file.inputStream().buffered(HASH_BUFFER_BYTES).use { input ->
-                val buffer = ByteArray(HASH_BUFFER_BYTES)
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    digest.update(buffer, 0, read)
-                }
-            }
-            return digest.digest().joinToString("") { byte -> "%02x".format(byte) }
-        }
-
         private data class ManifestEntry(
             val sizeBytes: Long,
             val sha256: String,
@@ -153,6 +139,5 @@ class QnnPackManifestStore internal constructor(
         private companion object {
             private const val MANIFEST_DIR_NAME = "model_manifests"
             private const val PACK_HASH_PREFIX = "pack_sha256="
-            private const val HASH_BUFFER_BYTES = 64 * 1024
         }
     }

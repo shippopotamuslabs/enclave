@@ -1,20 +1,18 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
-import com.browntowndev.enclave.application.port.download.HashingPort
 import com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Fail-closed [ModelFileIntegrityVerifierPort] backed by [HashingPort].
+ * Fail-closed [ModelFileIntegrityVerifierPort] backed by the shared
+ * streamed `File.sha256Hex()` loop.
  */
 @Singleton
 class ModelFileIntegrityVerifierImpl
     @Inject
-    constructor(
-        private val hashingPort: HashingPort,
-    ) : ModelFileIntegrityVerifierPort {
+    constructor() : ModelFileIntegrityVerifierPort {
         override fun verifyFile(
             filePath: String,
             expectedSha256: String,
@@ -33,7 +31,7 @@ class ModelFileIntegrityVerifierImpl
             }
             val actualHash =
                 try {
-                    hashingPort.calculateSha256(file.absolutePath)
+                    file.sha256Hex()
                 } catch (e: Exception) {
                     throw SecurityException("Unable to hash model file ${file.name}", e)
                 }

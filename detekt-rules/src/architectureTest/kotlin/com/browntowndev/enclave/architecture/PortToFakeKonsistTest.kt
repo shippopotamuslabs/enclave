@@ -206,7 +206,6 @@ class PortToFakeKonsistTest {
                 "com.browntowndev.enclave.application.port.docgen.DocumentGeneratorPort",
                 "com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort",
                 "com.browntowndev.enclave.application.port.download.FileDownloaderPort",
-                "com.browntowndev.enclave.application.port.download.HashingPort",
                 "com.browntowndev.enclave.application.port.download.ModelUrlProviderPort",
                 "com.browntowndev.enclave.application.port.inference.AgentLoopPort",
                 "com.browntowndev.enclave.application.port.inference.AgentPolicyPort",

@@ -8,7 +8,6 @@ import com.browntowndev.enclave.domain.model.download.Sd15QnnPackCatalog
 import com.browntowndev.enclave.domain.model.download.SdxlQnnPackCatalog
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
 import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
-import com.browntowndev.enclave.application.port.download.HashingPort
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.application.port.repository.UtilityModelPort
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +22,6 @@ class UtilityModelFileResolver
     constructor(
         private val externalFilesDirectory: ExternalFilesDirectoryPort,
         private val utilityModelRepository: UtilityModelPort,
-        private val hashingPort: HashingPort,
         private val manifestStore: QnnPackManifestStore,
     ) : UtilityModelFilePort {
         override suspend fun resolveUtilityModelPath(utilityType: UtilityType): String? =
@@ -144,7 +142,7 @@ class UtilityModelFileResolver
             try {
                 exists() &&
                     length() == expectedSizeInBytes &&
-                    hashingPort.calculateSha256(absolutePath).equals(expectedSha256, ignoreCase = true)
+                    sha256Hex().equals(expectedSha256, ignoreCase = true)
             } catch (_: Exception) {
                 false
             }
