@@ -11,8 +11,10 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -116,5 +118,63 @@ class ApiAssignmentResolverVaultRoutingTest {
                 )
             val resolution = resolver.resolve(ModelType.MAIN, configId)
             assertTrue(resolution is ApiAssignmentResolution.Mismatch, "$resolution")
+        }
+
+    @Test
+    fun `vaulted Anthropic mismatch carries the dedicated unsupported reason and copy`() =
+        runTest {
+            val (resolver, configId) =
+                resolverWith(
+                    creds(
+                        alias = ByokVaultCredentialMarker.aliasFor("cred-7"),
+                        provider = ApiProvider.ANTHROPIC,
+                    ),
+                    deviceKey = null,
+                )
+            val resolution = resolver.resolve(ModelType.MAIN, configId) as ApiAssignmentResolution.Mismatch
+
+            assertEquals(OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED, resolution.errorType)
+            assertNotEquals(OperationErrorType.AUTH_UNAUTHENTICATED, resolution.errorType)
+            assertTrue(
+                resolution.logMessage.contains("BYOK vault provider unsupported"),
+                resolution.logMessage,
+            )
+            assertTrue(
+                resolution.userMessage.contains("cannot be used for chat yet"),
+                resolution.userMessage,
+            )
+        }
+
+    @Test
+    fun `vaulted credential short-circuits the keystore lookup`() =
+        runTest {
+            val repository = FakeApiModelPort()
+            val vaultCreds = creds(alias = ByokVaultCredentialMarker.aliasFor("cred-42"))
+            repository.saveCredentials(vaultCreds, "")
+            val config =
+                ApiModelConfiguration(
+                    id = ApiModelConfigurationId("cfg-1"),
+                    apiCredentialsId = vaultCreds.id,
+                    modelId = "gpt-5",
+                    displayName = "GPT-5",
+                )
+            val configId = repository.saveConfiguration(config)
+            val keyProvider =
+                FakeApiKeyProvider().apply {
+                    // Even a stray keystore entry under the vault alias must be ignored.
+                    saveApiKey(vaultCreds.credentialAlias, "sk-stray")
+                }
+            val resolver =
+                ApiAssignmentResolver(
+                    apiModelRepository = repository,
+                    apiKeyProvider = keyProvider,
+                    loggingPort = FakeLoggingPort(),
+                    telemetryEventPort = FakeTelemetryEventPort(),
+                )
+
+            val resolution = resolver.resolve(ModelType.MAIN, configId)
+
+            assertTrue(resolution is ApiAssignmentResolution.Vaulted, "$resolution")
+            assertTrue(keyProvider.getApiKeyCalls.isEmpty(), "${keyProvider.getApiKeyCalls}")
         }
 }

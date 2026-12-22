@@ -13,7 +13,6 @@ class FakeByokVaultPort(
             label = "Main",
             createdAtMs = 42L,
         ),
-    var listResult: List<ByokVaultCredential> = emptyList(),
 ) : ByokVaultPort {
     val enrollCalls = mutableListOf<Triple<ApiProvider, String, String>>()
     val deleteCalls = mutableListOf<String>()
@@ -29,8 +28,6 @@ class FakeByokVaultPort(
         enrollFailure?.let { throw it }
         return enrolled
     }
-
-    override suspend fun list(): List<ByokVaultCredential> = listResult.ifEmpty { listOf(enrolled) }
 
     override suspend fun delete(vaultCredentialId: String) {
         deleteCalls += vaultCredentialId

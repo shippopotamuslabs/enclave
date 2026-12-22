@@ -42,37 +42,52 @@ val ApiCredentials.isByokVaulted: Boolean
     get() = byokVaultCredentialId != null && encryptedApiKey == null
 
 /**
+ * The single vault-proxy eligibility predicate (ENC-1159): the key lives
+ * in the server vault AND the provider's chat can be driven through the
+ * BYOK proxy today. Alias-plus-local-key rows are never eligible:
+ * [isByokVaulted] is false for them (a device key blob is present), so
+ * they keep resolving through the direct device-key path.
+ */
+val ApiCredentials.isByokVaultProxyEligible: Boolean
+    get() = isByokVaulted && provider.supportsByokVaultProxyChat
+
+/** Per-provider vault facts: the server vault id plus proxy-chat support. */
+private data class ByokVaultProviderInfo(
+    val serverId: String?,
+    val supportsProxyChat: Boolean,
+)
+
+/**
+ * The one provider table behind the vault derivations below. Anthropic
+ * and Google speak native wire formats, so their vaulted chat routing
+ * joins when a native-format proxy client lands (the server allowlist
+ * already accepts their paths); fal.ai is media-only with no chat
+ * surface and cannot be vaulted at all.
+ */
+private val BYOK_VAULT_PROVIDER_INFO: Map<ApiProvider, ByokVaultProviderInfo> =
+    mapOf(
+        ApiProvider.ANTHROPIC to ByokVaultProviderInfo(serverId = "anthropic", supportsProxyChat = false),
+        ApiProvider.OPENAI to ByokVaultProviderInfo(serverId = "openai", supportsProxyChat = true),
+        ApiProvider.OPENROUTER to ByokVaultProviderInfo(serverId = "openrouter", supportsProxyChat = true),
+        ApiProvider.XAI to ByokVaultProviderInfo(serverId = "xai", supportsProxyChat = true),
+        ApiProvider.GOOGLE to ByokVaultProviderInfo(serverId = "google", supportsProxyChat = false),
+        ApiProvider.ZAI to ByokVaultProviderInfo(serverId = "zai", supportsProxyChat = true),
+        ApiProvider.DEEPSEEK to ByokVaultProviderInfo(serverId = "deepseek", supportsProxyChat = true),
+        ApiProvider.FAL to ByokVaultProviderInfo(serverId = null, supportsProxyChat = false),
+        ApiProvider.PROVIDED to ByokVaultProviderInfo(serverId = null, supportsProxyChat = false),
+    )
+
+/**
  * Server vault provider id for the proxy allowlist, or null when the
  * provider cannot be vaulted (fal.ai is media-only with no chat surface).
  */
 val ApiProvider.byokVaultProviderId: String?
-    get() =
-        when (this) {
-            ApiProvider.ANTHROPIC -> "anthropic"
-            ApiProvider.OPENAI -> "openai"
-            ApiProvider.OPENROUTER -> "openrouter"
-            ApiProvider.XAI -> "xai"
-            ApiProvider.GOOGLE -> "google"
-            ApiProvider.ZAI -> "zai"
-            ApiProvider.DEEPSEEK -> "deepseek"
-            ApiProvider.FAL, ApiProvider.PROVIDED -> null
-        }
+    get() = BYOK_VAULT_PROVIDER_INFO[this]?.serverId
 
-/**
- * Providers whose chat wire format is OpenAI Chat Completions, so the
- * device-side BYOK proxy client can drive them today. Anthropic and
- * Google speak native wire formats; their vaulted chat routing joins
- * when a native-format proxy client lands (the server allowlist already
- * accepts their paths).
- */
+/** True when this provider's chat can be driven through the BYOK proxy today. */
 val ApiProvider.supportsByokVaultProxyChat: Boolean
-    get() =
-        when (this) {
-            ApiProvider.OPENAI,
-            ApiProvider.OPENROUTER,
-            ApiProvider.XAI,
-            ApiProvider.ZAI,
-            ApiProvider.DEEPSEEK,
-            -> true
-            ApiProvider.ANTHROPIC, ApiProvider.GOOGLE, ApiProvider.FAL, ApiProvider.PROVIDED -> false
-        }
+    get() = BYOK_VAULT_PROVIDER_INFO[this]?.supportsProxyChat ?: false
+
+/** The provider for a server vault id, or null when the id is not a vault provider. */
+fun apiProviderForByokVaultServerId(serverId: String?): ApiProvider? =
+    serverId?.let { id -> BYOK_VAULT_PROVIDER_INFO.entries.firstOrNull { it.value.serverId == id }?.key }

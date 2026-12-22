@@ -16,10 +16,7 @@ import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
@@ -28,8 +25,6 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /**
  * BYOK-through-proxy inference client (ENC-1159): for a vaulted
@@ -152,7 +147,7 @@ class ByokProxyInferenceServiceImpl(
         val response = ProvidedHttpSupport.executeCall(okHttpClient.newCall(request))
         return response.use { resp ->
             if (!resp.isSuccessful) throw mapHttpError(resp)
-            consumeSse(resp, onTextToken, onThinkingToken)
+            sseParser.consumeSse(resp, onTextToken, onThinkingToken)
         }
     }
 
@@ -167,45 +162,6 @@ class ByokProxyInferenceServiceImpl(
             else -> ProvidedInferenceException.Upstream(response.code, info.code.ifBlank { "upstream_error" })
         }.also { if (info.message.isNotBlank()) loggingPort.debug(TAG, "BYOK proxy error: ${info.message}") }
     }
-
-    private suspend fun consumeSse(
-        response: Response,
-        onTextToken: suspend (String) -> Unit,
-        onThinkingToken: suspend (String) -> Unit,
-    ): AgentModelTurnResult {
-        val source = response.body.source()
-        val state = ProvidedSseParser.SseState()
-        try {
-            var done = false
-            while (!done) {
-                val line = readSseLine(response, source) ?: break
-                done = sseParser.processSseLine(line, state, onTextToken, onThinkingToken)
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: IOException) {
-            throw ProvidedInferenceException.StreamEndedUnexpectedly(e)
-        }
-        return sseParser.run { state.toResult() }
-    }
-
-    private suspend fun readSseLine(
-        response: Response,
-        source: okio.BufferedSource,
-    ): String? =
-        withContext(Dispatchers.IO) {
-            suspendCancellableCoroutine<String?> { cont ->
-                cont.invokeOnCancellation {
-                    runCatching { response.body.close() }
-                    runCatching { response.close() }
-                }
-                try {
-                    if (cont.isActive) cont.resume(source.readUtf8Line()) {}
-                } catch (e: Throwable) {
-                    if (cont.isActive) cont.resumeWithException(e)
-                }
-            }
-        }
 
     private companion object {
         const val TAG = "ByokProxyInference"

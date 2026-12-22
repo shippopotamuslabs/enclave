@@ -2,12 +2,12 @@ package com.browntowndev.enclave.core.infrastructure.data.byok
 
 import com.browntowndev.enclave.application.port.inference.BYOK_CREDENTIAL_DELETE_FUNCTION
 import com.browntowndev.enclave.application.port.inference.BYOK_CREDENTIAL_ENROLL_FUNCTION
-import com.browntowndev.enclave.application.port.inference.BYOK_CREDENTIAL_LIST_FUNCTION
 import com.browntowndev.enclave.application.port.inference.ByokVaultPort
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredential
+import com.browntowndev.enclave.domain.model.config.apiProviderForByokVaultServerId
 import com.browntowndev.enclave.domain.model.config.byokVaultProviderId
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
@@ -20,7 +20,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
@@ -36,14 +35,20 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * HTTP client for the BYOK vault functions (ENC-1159): `byokCredentialEnroll`,
- * `byokCredentialList`, `byokCredentialDelete`. Mirrors the Provided
- * clients' discipline — Firebase ID token as bearer (signed-out throws
+ * HTTP client for the BYOK vault functions (ENC-1159): `byokCredentialEnroll`
+ * and `byokCredentialDelete`. Mirrors the Provided clients' discipline —
+ * Firebase ID token as bearer (signed-out throws
  * [ProvidedInferenceException.Unauthenticated], never an invented
  * request), endpoint derived from the shipped project id, HTTP failures
  * mapped onto the typed Provided exception vocabulary. The enrolled API
- * key is sent once over the bearer-authed TLS channel and never logged;
- * list responses are metadata-only by server contract.
+ * key is sent once over the bearer-authed TLS channel and never logged.
+ *
+ * HTTP classification deliberately mirrors `ProvidedHttpSupport` /
+ * `ProvidedHttpErrorKind` in `:core:infrastructure:inference` rather
+ * than consuming it: this module must not depend on the inference
+ * module (sibling infrastructure modules compose in `:app`, and the
+ * inference module drags in the native engines). The mapping semantics
+ * stay in lockstep — see [mapHttpError].
  */
 @Singleton
 class ByokVaultPortImpl
@@ -72,23 +77,18 @@ class ByokVaultPortImpl
                 }
             val text = executeAuthorized(BYOK_CREDENTIAL_ENROLL_FUNCTION, body.toString())
             val root = parseObject(text)
-            return parseMetadata(root, provider)
+            return parseMetadata(root)
                 ?: throw ProvidedInferenceException.Upstream(HTTP_OK, "malformed_response")
-        }
-
-        override suspend fun list(): List<ByokVaultCredential> {
-            val text = executeAuthorized(BYOK_CREDENTIAL_LIST_FUNCTION, "{}")
-            val root = parseObject(text)
-            val credentials = root["credentials"]?.jsonArray ?: return emptyList()
-            return credentials.mapNotNull { element ->
-                val obj = element.jsonObject
-                parseMetadata(obj, fallbackProvider(obj))
-            }
         }
 
         override suspend fun delete(vaultCredentialId: String) {
             val body = buildJsonObject { put("credentialId", vaultCredentialId) }
-            executeAuthorized(BYOK_CREDENTIAL_DELETE_FUNCTION, body.toString())
+            try {
+                executeAuthorized(BYOK_CREDENTIAL_DELETE_FUNCTION, body.toString())
+            } catch (e: ProvidedInferenceException.Upstream) {
+                // Idempotent delete: already gone server-side is success.
+                if (e.status != HTTP_NOT_FOUND || e.code != CREDENTIAL_NOT_FOUND_CODE) throw e
+            }
         }
 
         private suspend fun buildAuthorizedRequest(
@@ -148,6 +148,14 @@ class ByokVaultPortImpl
                 }
             }
 
+        /**
+         * Classification locked to `ProvidedHttpErrorKind.from` in
+         * `:core:infrastructure:inference` (see the class doc for why
+         * this is a mirror, not a dependency), with one narrowing: an
+         * entitlement error requires the `entitlement_required` or
+         * `key_not_provisioned` code — a bare 403 with any other code is
+         * an upstream error, not an entitlement failure.
+         */
         private fun mapHttpError(
             status: Int,
             bodyText: String,
@@ -160,8 +168,10 @@ class ByokVaultPortImpl
             return when {
                 status == HTTP_UNAUTHORIZED || code == "unauthenticated" ->
                     ProvidedInferenceException.Unauthenticated()
-                status == HTTP_FORBIDDEN || code == "entitlement_required" ->
-                    ProvidedInferenceException.EntitlementRequired(code.ifBlank { "entitlement_required" })
+                status == HTTP_PAYMENT_REQUIRED || code == "allowance_exhausted" ->
+                    ProvidedInferenceException.AllowanceExhausted()
+                code == "entitlement_required" || code == "key_not_provisioned" ->
+                    ProvidedInferenceException.EntitlementRequired(code)
                 status == HTTP_TOO_MANY_REQUESTS || code == "rate_limited" ->
                     ProvidedInferenceException.RateLimited()
                 else -> ProvidedInferenceException.Upstream(status, code.ifBlank { "upstream_error" })
@@ -175,34 +185,24 @@ class ByokVaultPortImpl
             return code to message
         }
 
-        private fun parseMetadata(
-            obj: JsonObject,
-            fallbackProvider: ApiProvider,
-        ): ByokVaultCredential? {
+        /**
+         * Parses enroll metadata. The server provider id is read once
+         * and resolved through the domain provider table; a missing or
+         * unknown provider yields null (the credential is dropped as
+         * malformed) rather than guessing a fallback provider.
+         */
+        private fun parseMetadata(obj: JsonObject): ByokVaultCredential? {
             val id = (obj["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+            val provider =
+                apiProviderForByokVaultServerId((obj["provider"] as? JsonPrimitive)?.contentOrNull)
+                    ?: return null
             return ByokVaultCredential(
                 id = id,
-                provider = providerFromServerId((obj["provider"] as? JsonPrimitive)?.contentOrNull) ?: fallbackProvider,
+                provider = provider,
                 label = (obj["label"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
                 createdAtMs = (obj["createdAtMs"] as? JsonPrimitive)?.longOrNull ?: 0L,
             )
         }
-
-        private fun fallbackProvider(obj: JsonObject): ApiProvider =
-            providerFromServerId((obj["provider"] as? JsonPrimitive)?.contentOrNull)
-                ?: ApiProvider.OPENAI
-
-        private fun providerFromServerId(serverId: String?): ApiProvider? =
-            when (serverId) {
-                "anthropic" -> ApiProvider.ANTHROPIC
-                "openai" -> ApiProvider.OPENAI
-                "openrouter" -> ApiProvider.OPENROUTER
-                "xai" -> ApiProvider.XAI
-                "google" -> ApiProvider.GOOGLE
-                "zai" -> ApiProvider.ZAI
-                "deepseek" -> ApiProvider.DEEPSEEK
-                else -> null
-            }
 
         private fun parseObject(text: String): JsonObject =
             try {
@@ -216,8 +216,10 @@ class ByokVaultPortImpl
             const val TAG = "ByokVault"
             const val HTTP_OK = 200
             const val HTTP_UNAUTHORIZED = 401
-            const val HTTP_FORBIDDEN = 403
+            const val HTTP_PAYMENT_REQUIRED = 402
+            const val HTTP_NOT_FOUND = 404
             const val HTTP_TOO_MANY_REQUESTS = 429
+            const val CREDENTIAL_NOT_FOUND_CODE = "credential_not_found"
             val JSON_MEDIA_TYPE = "application/json".toMediaType()
         }
     }

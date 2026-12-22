@@ -2,7 +2,6 @@ package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.application.port.inference.BYOK_CREDENTIAL_DELETE_FUNCTION
 import com.browntowndev.enclave.application.port.inference.BYOK_CREDENTIAL_ENROLL_FUNCTION
-import com.browntowndev.enclave.application.port.inference.BYOK_CREDENTIAL_LIST_FUNCTION
 import com.browntowndev.enclave.application.port.inference.BYOK_PROXY_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_EXA_CONTENTS_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_EXA_SEARCH_FUNCTION
@@ -40,7 +39,6 @@ class FakeProvidedEndpointsPort(
     var ttsUrl: String? = "https://example.test/providedTts",
     var byokProxyUrl: String? = "https://example.test/byokProxy",
     var byokEnrollUrl: String? = "https://example.test/byokCredentialEnroll",
-    var byokListUrl: String? = "https://example.test/byokCredentialList",
     var byokDeleteUrl: String? = "https://example.test/byokCredentialDelete",
 ) : ProvidedEndpointsPort {
     override fun url(functionName: String): String? =
@@ -56,7 +54,6 @@ class FakeProvidedEndpointsPort(
             PROVIDED_TTS_FUNCTION -> ttsUrl
             BYOK_PROXY_FUNCTION -> byokProxyUrl
             BYOK_CREDENTIAL_ENROLL_FUNCTION -> byokEnrollUrl
-            BYOK_CREDENTIAL_LIST_FUNCTION -> byokListUrl
             BYOK_CREDENTIAL_DELETE_FUNCTION -> byokDeleteUrl
             else -> null
         }

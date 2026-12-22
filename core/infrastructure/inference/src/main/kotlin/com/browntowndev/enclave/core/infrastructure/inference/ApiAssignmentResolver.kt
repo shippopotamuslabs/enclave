@@ -8,8 +8,8 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.byokVaultCredentialId
+import com.browntowndev.enclave.domain.model.config.isByokVaultProxyEligible
 import com.browntowndev.enclave.domain.model.config.isByokVaulted
-import com.browntowndev.enclave.domain.model.config.supportsByokVaultProxyChat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -60,6 +60,40 @@ internal class ApiAssignmentResolver(
     ): ApiAssignmentResolution {
         val apiConfig = apiModelRepository.getConfigurationById(apiConfigId)
         val apiCreds = apiConfig?.let { apiModelRepository.getCredentialsById(it.apiCredentialsId) }
+
+        // ENC-1159 routing decision, checked BEFORE the device-key path:
+        // a vaulted row (metadata-only, no device key) never resolves a
+        // keystore key — that lookup is a guaranteed miss — and routes
+        // through the BYOK proxy when the provider supports proxy chat.
+        // Alias-plus-local-key rows are not vaulted (see the domain
+        // predicate) and keep the direct device-key path below.
+        if (apiConfig != null && apiCreds != null && apiCreds.isByokVaulted) {
+            val vaultCredentialId =
+                requireNotNull(apiCreds.byokVaultCredentialId) {
+                    "Vaulted credential must carry a vault credential id"
+                }
+            if (apiCreds.isByokVaultProxyEligible) {
+                return ApiAssignmentResolution.Vaulted(
+                    apiConfig = apiConfig,
+                    apiCreds = apiCreds,
+                    vaultCredentialId = vaultCredentialId,
+                )
+            }
+            // Vaulted but the provider cannot be driven through the
+            // proxy yet (Anthropic/Google native formats, fal media):
+            // a dedicated mismatch, not the generic missing-key one.
+            val detail =
+                "modelType=$modelType apiConfigId=${apiConfigId.value} " +
+                    "provider=${apiCreds.provider.name}"
+            return ApiAssignmentResolution.Mismatch(
+                errorType = OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED,
+                logMessage = "Assignment mismatch: BYOK vault provider unsupported ($detail)",
+                userMessage =
+                    "${apiCreds.provider.displayName} credentials in the BYOK vault cannot be used for chat yet. " +
+                        "Use a device API key for this provider in Settings.",
+            )
+        }
+
         val apiKey = apiCreds?.let { apiKeyProvider.getApiKey(it.credentialAlias) }
 
         if (apiConfig != null && apiCreds != null && apiKey != null) {
@@ -67,26 +101,6 @@ internal class ApiAssignmentResolver(
                 apiConfig = apiConfig,
                 apiCreds = apiCreds,
                 apiKey = apiKey,
-            )
-        }
-
-        // ENC-1159 routing decision: a vaulted credential (metadata-only
-        // row, no device key) routes through the BYOK proxy for
-        // OpenAI-compatible providers. Native-format providers
-        // (Anthropic/Google) fall through to the mismatch below until a
-        // native-format proxy client lands.
-        val vaultCredentialId = apiCreds?.byokVaultCredentialId
-        val vaultedProxyEligible =
-            apiConfig != null &&
-                apiCreds?.encryptedApiKey == null &&
-                apiCreds?.provider?.supportsByokVaultProxyChat == true &&
-                apiKey == null &&
-                vaultCredentialId != null
-        if (vaultedProxyEligible) {
-            return ApiAssignmentResolution.Vaulted(
-                apiConfig = apiConfig,
-                apiCreds = apiCreds,
-                vaultCredentialId = vaultCredentialId,
             )
         }
 

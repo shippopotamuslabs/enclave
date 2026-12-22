@@ -18,7 +18,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint
 import com.browntowndev.enclave.domain.model.config.byokVaultCredentialId
-import com.browntowndev.enclave.domain.model.config.isByokVaulted
+import com.browntowndev.enclave.domain.model.config.isByokVaultProxyEligible
 import com.browntowndev.enclave.domain.model.inference.ApiModelParameterSupport
 import com.browntowndev.enclave.domain.model.inference.ApiReasoningControlStyle
 import com.browntowndev.enclave.domain.model.inference.ApiReasoningPolicy
@@ -68,7 +68,7 @@ class ApiModelAssetUiMapper
                 credentialAlias = asset.credentials.credentialAlias,
                 configurations = asset.configurations.map(::mapConfig),
                 byokVaultCredentialId =
-                    asset.credentials.byokVaultCredentialId.takeIf { asset.credentials.isByokVaulted },
+                    asset.credentials.byokVaultCredentialId.takeIf { asset.credentials.isByokVaultProxyEligible },
             )
 
         fun mapReusable(asset: ApiModelAsset): ReusableApiCredentialUi =

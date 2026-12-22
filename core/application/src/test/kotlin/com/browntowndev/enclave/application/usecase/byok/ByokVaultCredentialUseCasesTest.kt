@@ -1,10 +1,14 @@
 package com.browntowndev.enclave.application.usecase.byok
 
+import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeByokVaultPort
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.domain.model.config.ByokVaultCredential
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
+import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -18,13 +22,13 @@ class ByokVaultCredentialUseCasesTest {
         runTest {
             val repository = FakeApiModelPort()
             val vaultPort = FakeByokVaultPort()
-            val useCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository)
+            val useCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, FakeApiKeyProvider())
 
-            val result = useCase(ApiProvider.OPENAI, "Main", "sk-device-key")
+            val result = useCase(ApiProvider.OPENAI, "Main", "sk-test")
 
             assertEquals("cred-1", result.id)
             assertEquals(
-                listOf(Triple(ApiProvider.OPENAI, "Main", "sk-device-key")),
+                listOf(Triple(ApiProvider.OPENAI, "Main", "sk-test")),
                 vaultPort.enrollCalls,
             )
             val saved = repository.saveCredentialsCalls.single()
@@ -41,15 +45,7 @@ class ByokVaultCredentialUseCasesTest {
         runTest {
             val repository = FakeApiModelPort()
             val vaultPort = FakeByokVaultPort()
-            val localRow =
-                ApiCredentials(
-                    id = ApiCredentialsId("local-9"),
-                    displayName = "Main",
-                    provider = ApiProvider.OPENAI,
-                    credentialAlias = ByokVaultCredentialMarker.aliasFor("cred-1"),
-                    encryptedApiKey = null,
-                )
-            repository.saveCredentials(localRow, "")
+            repository.saveCredentials(vaultedLocalRow(), "")
             val useCase = DeleteByokVaultCredentialUseCaseImpl(vaultPort, repository)
 
             useCase("cred-1")
@@ -57,4 +53,146 @@ class ByokVaultCredentialUseCasesTest {
             assertEquals(listOf("cred-1"), vaultPort.deleteCalls)
             assertTrue(repository.deleteCredentialsCalls.contains(ApiCredentialsId("local-9")))
         }
+
+    @Test
+    fun `enroll rejects a provider without vault proxy chat before any server call`() =
+        runTest {
+            val repository = FakeApiModelPort()
+            val vaultPort = FakeByokVaultPort()
+            val useCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, FakeApiKeyProvider())
+
+            val thrown = runCatching { useCase(ApiProvider.ANTHROPIC, "Main", "sk-ant") }.exceptionOrNull()
+
+            assertTrue(thrown is InferenceModelNotConfiguredException, "$thrown")
+            assertTrue(
+                thrown?.message.orEmpty().contains("vault proxy chat is not supported"),
+                thrown?.message,
+            )
+            assertTrue(vaultPort.enrollCalls.isEmpty())
+        }
+
+    @Test
+    fun `enroll rejects reusing a row that already holds a device key blob`() =
+        runTest {
+            val repository = FakeApiModelPort()
+            val vaultPort = FakeByokVaultPort()
+            val existing =
+                ApiCredentials(
+                    id = ApiCredentialsId("local-9"),
+                    displayName = "Main",
+                    provider = ApiProvider.OPENAI,
+                    credentialAlias = "api-local-9",
+                    encryptedApiKey = byteArrayOf(1, 2, 3),
+                )
+            repository.saveCredentials(existing, "sk-device")
+            val useCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, FakeApiKeyProvider())
+
+            val thrown =
+                runCatching {
+                    useCase(ApiProvider.OPENAI, "Main", "sk-new", existingCredentialsId = ApiCredentialsId("local-9"))
+                }.exceptionOrNull()
+
+            assertTrue(thrown is InferenceModelNotConfiguredException, "$thrown")
+            assertTrue(
+                thrown?.message.orEmpty().contains("already holds a device API key"),
+                thrown?.message,
+            )
+            assertTrue(vaultPort.enrollCalls.isEmpty())
+        }
+
+    @Test
+    fun `enroll rejects reusing a row whose alias resolves a keystore key`() =
+        runTest {
+            val repository = FakeApiModelPort()
+            val vaultPort = FakeByokVaultPort()
+            val keyProvider = FakeApiKeyProvider()
+            val existing =
+                ApiCredentials(
+                    id = ApiCredentialsId("local-9"),
+                    displayName = "Main",
+                    provider = ApiProvider.OPENAI,
+                    credentialAlias = "api-local-9",
+                    encryptedApiKey = null,
+                )
+            repository.saveCredentials(existing, "")
+            keyProvider.saveApiKey("api-local-9", "sk-keystore")
+            val useCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, keyProvider)
+
+            val thrown =
+                runCatching {
+                    useCase(ApiProvider.OPENAI, "Main", "sk-new", existingCredentialsId = ApiCredentialsId("local-9"))
+                }.exceptionOrNull()
+
+            assertTrue(thrown is InferenceModelNotConfiguredException, "$thrown")
+            assertTrue(vaultPort.enrollCalls.isEmpty())
+        }
+
+    @Test
+    fun `enroll allows rotation onto an existing vaulted row`() =
+        runTest {
+            val repository = FakeApiModelPort()
+            val vaultPort = FakeByokVaultPort(enrolled = vaultPortCredential("cred-2"))
+            repository.saveCredentials(vaultedLocalRow(), "")
+            val useCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, FakeApiKeyProvider())
+
+            useCase(ApiProvider.OPENAI, "Main", "sk-new", existingCredentialsId = ApiCredentialsId("local-9"))
+
+            val saved = repository.saveCredentialsCalls.last()
+            assertEquals(
+                ByokVaultCredentialMarker.aliasFor("cred-2"),
+                saved.credentials.credentialAlias,
+            )
+        }
+
+    @Test
+    fun `delete treats a server 404 credential_not_found as success and removes the local row`() =
+        runTest {
+            val repository = FakeApiModelPort()
+            val vaultPort =
+                FakeByokVaultPort().apply {
+                    deleteFailure = ProvidedInferenceException.Upstream(404, "credential_not_found")
+                }
+            repository.saveCredentials(vaultedLocalRow(), "")
+            val useCase = DeleteByokVaultCredentialUseCaseImpl(vaultPort, repository)
+
+            useCase("cred-1")
+
+            assertTrue(repository.deleteCredentialsCalls.contains(ApiCredentialsId("local-9")))
+            assertTrue(repository.getAllCredentials().isEmpty())
+        }
+
+    @Test
+    fun `delete surfaces a server 500 and keeps the local row`() =
+        runTest {
+            val repository = FakeApiModelPort()
+            val vaultPort =
+                FakeByokVaultPort().apply {
+                    deleteFailure = ProvidedInferenceException.Upstream(500, "upstream_error")
+                }
+            repository.saveCredentials(vaultedLocalRow(), "")
+            val useCase = DeleteByokVaultCredentialUseCaseImpl(vaultPort, repository)
+
+            val thrown = runCatching { useCase("cred-1") }.exceptionOrNull()
+
+            assertTrue(thrown is ProvidedInferenceException.Upstream, "$thrown")
+            assertTrue(repository.deleteCredentialsCalls.isEmpty())
+            assertEquals(listOf("local-9"), repository.getAllCredentials().map { it.id.value })
+        }
+
+    private fun vaultedLocalRow() =
+        ApiCredentials(
+            id = ApiCredentialsId("local-9"),
+            displayName = "Main",
+            provider = ApiProvider.OPENAI,
+            credentialAlias = ByokVaultCredentialMarker.aliasFor("cred-1"),
+            encryptedApiKey = null,
+        )
+
+    private fun vaultPortCredential(id: String) =
+        ByokVaultCredential(
+            id = id,
+            provider = ApiProvider.OPENAI,
+            label = "Main",
+            createdAtMs = 42L,
+        )
 }
