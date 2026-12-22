@@ -22,9 +22,9 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDivider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveStepper
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSurface
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwitch
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.component.EnclaveShimmer
 import com.browntowndev.enclave.core.ui.component.EnclaveSkeletonBox
 import com.browntowndev.enclave.core.ui.component.rememberEnclaveShimmer
@@ -267,40 +267,42 @@ private fun VideoSettingsSection(
     }
 
     capabilities?.let { caps ->
-        GroupedSettingsCard {
-            val durationOptions =
-                caps.supportedVideoDurationTokens.ifEmpty {
-                    caps.supportedVideoDurations.map { "${it}s" }
+        SettingsCard {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                val durationOptions =
+                    caps.supportedVideoDurationTokens.ifEmpty {
+                        caps.supportedVideoDurations.map { "${it}s" }
+                    }
+                if (durationOptions.isNotEmpty()) {
+                    SettingRow(
+                        label = "Duration",
+                        controlFullWidth = true,
+                    ) {
+                        VideoDurationControl(
+                            settings = settings,
+                            durationOptions = durationOptions,
+                            onUpdateSettings = { updated -> onUpdateSettings(updated) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
-            if (durationOptions.isNotEmpty()) {
-                SettingRow(
-                    label = "Duration",
-                    controlFullWidth = true,
-                ) {
-                    VideoDurationControl(
-                        settings = settings,
-                        durationOptions = durationOptions,
-                        onUpdateSettings = { updated -> onUpdateSettings(updated) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                if (durationOptions.isNotEmpty() && caps.supportedVideoResolutions.isNotEmpty()) {
+                    SettingsGroupDivider()
                 }
-            }
-            if (durationOptions.isNotEmpty() && caps.supportedVideoResolutions.isNotEmpty()) {
-                SettingsGroupDivider()
-            }
-            if (caps.supportedVideoResolutions.isNotEmpty()) {
-                SettingRow(
-                    label = "Resolution",
-                    controlFullWidth = true,
-                ) {
-                    PillSelector(
-                        selected = settings.videoResolution,
-                        options = caps.supportedVideoResolutions,
-                        onSelected = { res ->
-                            onUpdateSettings(settings.copy(videoResolution = res))
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                if (caps.supportedVideoResolutions.isNotEmpty()) {
+                    SettingRow(
+                        label = "Resolution",
+                        controlFullWidth = true,
+                    ) {
+                        PillSelector(
+                            selected = settings.videoResolution,
+                            options = caps.supportedVideoResolutions,
+                            onSelected = { res ->
+                                onUpdateSettings(settings.copy(videoResolution = res))
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
         }
@@ -327,90 +329,92 @@ private fun ImageSettingsSection(
     capabilities?.let { caps ->
         val qualityOptions = caps.supportedImageQualities.map { it.displayName }
         val resolutionOptions = caps.supportedImageResolutions
-        GroupedSettingsCard {
-            if (qualityOptions.isNotEmpty()) {
-                SettingRow(
-                    label = "Quality",
-                    subLabel = "Speed for faster generations; Quality for higher fidelity.",
-                    controlFullWidth = true,
-                ) {
-                    PillSelector(
-                        selected = settings.quality.displayName,
-                        options = qualityOptions,
-                        onSelected = { qualityDisplayName ->
-                            val quality =
-                                caps.supportedImageQualities.first {
-                                    it.displayName == qualityDisplayName
-                                }
-                            onUpdateSettings(settings.copy(quality = quality))
+        SettingsCard {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (qualityOptions.isNotEmpty()) {
+                    SettingRow(
+                        label = "Quality",
+                        subLabel = "Speed for faster generations; Quality for higher fidelity.",
+                        controlFullWidth = true,
+                    ) {
+                        PillSelector(
+                            selected = settings.quality.displayName,
+                            options = qualityOptions,
+                            onSelected = { qualityDisplayName ->
+                                val quality =
+                                    caps.supportedImageQualities.first {
+                                        it.displayName == qualityDisplayName
+                                    }
+                                onUpdateSettings(settings.copy(quality = quality))
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    SettingsGroupDivider()
+                }
+                if (resolutionOptions.isNotEmpty()) {
+                    SettingRow(
+                        label = "Resolution",
+                        controlFullWidth = true,
+                    ) {
+                        PillSelector(
+                            selected =
+                                settings.imageResolution?.takeIf { it in resolutionOptions }
+                                    ?: resolutionOptions.first(),
+                            options = resolutionOptions,
+                            onSelected = { resolution ->
+                                onUpdateSettings(settings.copy(imageResolution = resolution))
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    SettingsGroupDivider()
+                }
+                if (caps.supportedImageSteps.isNotEmpty()) {
+                    val stepOptions = caps.supportedImageSteps.map(Int::toString)
+                    val selectedStep =
+                        (settings.diffusionSteps ?: caps.defaultImageStep ?: caps.supportedImageSteps.first())
+                            .toString()
+                    SettingRow(
+                        label = "Diffusion Steps",
+                        controlFullWidth = true,
+                    ) {
+                        PillSelector(
+                            selected = selectedStep,
+                            options = stepOptions,
+                            onSelected = { step ->
+                                onUpdateSettings(settings.copy(diffusionSteps = step.toInt()))
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    SettingsGroupDivider()
+                }
+                if (settings.referenceImageUri != null) {
+                    Img2ImgDenoiseSetting(
+                        settings = settings,
+                        onUpdateSettings = onUpdateSettings,
+                    )
+                    SettingsGroupDivider()
+                }
+                SettingRow(label = "Generation Count") {
+                    GenerationCountPicker(
+                        count = settings.generationCount,
+                        onCountChange = { newValue ->
+                            onUpdateSettings(settings.copy(generationCount = newValue))
                         },
-                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 SettingsGroupDivider()
-            }
-            if (resolutionOptions.isNotEmpty()) {
                 SettingRow(
-                    label = "Resolution",
-                    controlFullWidth = true,
+                    label = "Generative Scrolling",
+                    subLabel = "Generate new images as you scroll.",
                 ) {
-                    PillSelector(
-                        selected =
-                            settings.imageResolution?.takeIf { it in resolutionOptions }
-                                ?: resolutionOptions.first(),
-                        options = resolutionOptions,
-                        onSelected = { resolution ->
-                            onUpdateSettings(settings.copy(imageResolution = resolution))
-                        },
-                        modifier = Modifier.fillMaxWidth(),
+                    EnclaveSwitch(
+                        checked = continualMode,
+                        onCheckedChange = onContinualModeChange,
                     )
                 }
-                SettingsGroupDivider()
-            }
-            if (caps.supportedImageSteps.isNotEmpty()) {
-                val stepOptions = caps.supportedImageSteps.map(Int::toString)
-                val selectedStep =
-                    (settings.diffusionSteps ?: caps.defaultImageStep ?: caps.supportedImageSteps.first())
-                        .toString()
-                SettingRow(
-                    label = "Diffusion Steps",
-                    controlFullWidth = true,
-                ) {
-                    PillSelector(
-                        selected = selectedStep,
-                        options = stepOptions,
-                        onSelected = { step ->
-                            onUpdateSettings(settings.copy(diffusionSteps = step.toInt()))
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                SettingsGroupDivider()
-            }
-            if (settings.referenceImageUri != null) {
-                Img2ImgDenoiseSetting(
-                    settings = settings,
-                    onUpdateSettings = onUpdateSettings,
-                )
-                SettingsGroupDivider()
-            }
-            SettingRow(label = "Generation Count") {
-                GenerationCountPicker(
-                    count = settings.generationCount,
-                    onCountChange = { newValue ->
-                        onUpdateSettings(settings.copy(generationCount = newValue))
-                    },
-                )
-            }
-            SettingsGroupDivider()
-            SettingRow(
-                label = "Generative Scrolling",
-                subLabel = "Generate new images as you scroll.",
-            ) {
-                EnclaveSwitch(
-                    checked = continualMode,
-                    onCheckedChange = onContinualModeChange,
-                )
             }
         }
     }
@@ -710,18 +714,6 @@ private fun MusicSliderSetting(
 }
 
 @Composable
-private fun GroupedSettingsCard(
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    SettingsCard(modifier = modifier) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            content()
-        }
-    }
-}
-
-@Composable
 private fun SettingsGroupDivider() {
     EnclaveDivider(
         modifier = Modifier.padding(horizontal = 16.dp),
@@ -736,17 +728,15 @@ private fun SettingsCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val borderColor = enclaveBorderColor()
-    Box(
+    EnclaveSurface(
         modifier =
             modifier
                 .fillMaxWidth()
-                .enclaveSurface(
-                    backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
-                    borderColor = borderColor,
-                    withShadow = false,
-                    shape = shape,
-                ).clip(shape),
+                .clip(shape),
+        color = EnclaveThemeAccessor.colors.surfaceRaised,
+        borderColor = enclaveBorderColor(),
+        withShadow = false,
+        shape = shape,
     ) {
         content()
     }
