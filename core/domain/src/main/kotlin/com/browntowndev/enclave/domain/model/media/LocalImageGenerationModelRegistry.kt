@@ -123,6 +123,21 @@ object LocalImageGenerationModelRegistry {
         descriptors.firstOrNull { it.catalogConfigId == configId }?.packId
 
     /**
+     * Pack identity for an installed asset: the registry descriptor's pack id when the
+     * persisted SHA matches a pin, else the pack id for a catalog config id the asset
+     * still carries (the persisted SHA may have drifted). Null for non-diffusion assets.
+     * This is the single diffusion-identity signal for pickers and list filters.
+     */
+    fun packIdFor(asset: LocalModelAsset): String? =
+        descriptorFor(asset)?.packId
+            ?: asset.configurations.firstNotNullOfOrNull { config ->
+                packIdForConfigId(config.id.value)
+            }
+
+    /** True when [asset] is an on-device diffusion model (any registered pack). */
+    fun isImageGenerationAsset(asset: LocalModelAsset): Boolean = packIdFor(asset) != null
+
+    /**
      * Authoritative slot membership for a local image-generation asset. The catalog declares a
      * single default via `defaultAssignments`, but that field is not persisted to the local
      * registry, so the settings UI must derive the *assignable* slots from the descriptor instead.
