@@ -8,7 +8,6 @@ import com.browntowndev.enclave.domain.model.inference.AgentContextReference
 import com.browntowndev.enclave.domain.model.inference.AgentLoopAgentConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopContextPolicyTier
-import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.AgentLoopWireKeys
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionCapabilities
@@ -16,10 +15,6 @@ import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionIoParams
 import com.browntowndev.enclave.domain.model.inference.AgentLoopToolSchemaEntry
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
-import com.browntowndev.enclave.domain.model.inference.AgentSummaryRequest
-import com.browntowndev.enclave.domain.model.inference.AgentSummaryResult
-import com.browntowndev.enclave.domain.model.inference.AgentToolCall
-import com.browntowndev.enclave.domain.model.inference.AgentToolResult
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -177,107 +172,26 @@ class RustLoopInferenceService(
                 val harnessOutputBuffer = HarnessOutputSanitizer.StreamBuffer()
                 val modelTurnInProgress = AtomicBoolean(false)
 
-                var telemetrySequenceIndex = 0
+                val telemetrySequenceIndex = AtomicInteger(0)
                 val host =
-                    object : AgentLoopHostCallbacks {
-                        override suspend fun completeModelTurn(
-                            sessionMessages: List<AgentLoopMessage>,
-                            systemPrompt: String,
-                            activeToolNames: List<String>,
-                            allowToolCall: Boolean,
-                            contextReferenceIds: List<String>,
-                            cacheHints: List<String>,
-                            transcriptRevision: Long,
-                            onTextToken: suspend (String) -> Unit,
-                            onThinkingToken: suspend (String) -> Unit,
-                        ): AgentModelTurnResult {
-                            // Reset on this producer coroutine, which owns every buffer
-                            // append. The collector coroutine lags the producer, so
-                            // resetting from its TurnStarted handling raced these appends.
-                            harnessOutputBuffer.reset()
-                            modelTurnInProgress.set(true)
-                            val turnOptions =
-                                options.copy(
-                                    assistantMessageId = options.assistantMessageId,
-                                    chatId = options.chatId,
-                                    telemetrySequenceIndex = telemetrySequenceIndex,
-                                    transcriptRevision = transcriptRevision,
-                                )
-                            logCacheHintsIfPresent(cacheHints)
-                            val result =
-                                try {
-                                    inner.completeSingleTurn(
-                                        sessionMessages = sessionMessages,
-                                        systemPrompt = systemPrompt,
-                                        contextSidecars =
-                                            buildContextSidecars(
-                                                contextReferenceIds = contextReferenceIds,
-                                            ),
-                                        availableTools =
-                                            wireToolsForRequest(
-                                                options = options,
-                                                activeToolNames = activeToolNames,
-                                            ),
-                                        allowToolCall = allowToolCall,
-                                        onTextToken = { token ->
-                                            val cleaned = harnessOutputBuffer.append(token)
-                                            if (cleaned.isNotEmpty()) {
-                                                onTextToken(cleaned)
-                                            }
-                                        },
-                                        onThinkingToken = onThinkingToken,
-                                        options = turnOptions,
-                                        onLifecycleEvent = { event -> send(event) },
-                                    )
-                                } finally {
-                                    val trailingHarnessText = harnessOutputBuffer.flush()
-                                    if (trailingHarnessText.isNotEmpty()) {
-                                        onTextToken(trailingHarnessText)
-                                    }
-                                    modelTurnInProgress.set(false)
-                                }
-                            latestProviderTranscript = transcriptBuilder.buildProviderTranscript(sessionMessages, result)
-                            result.telemetry?.let { telemetry ->
-                                send(InferenceEvent.TelemetryCaptured(telemetry, modelType))
-                            }
-                            telemetrySequenceIndex++
-                            return result
-                        }
-
-                        override suspend fun executeTools(calls: List<AgentToolCall>): List<AgentToolResult> =
-                            rustLoopToolExecutor.executeToolsWithTaintGuard(calls, options, taintTracker)
-
-                        override suspend fun onToolResult(
-                            toolName: String,
-                            argumentsJson: String,
-                            resultJson: String,
-                        ) {
-                            rustLoopToolExecutor.emitToolSideEffects(toolName, argumentsJson, resultJson, options) { send(it) }
-                        }
-
-                        override suspend fun summarize(request: AgentSummaryRequest): AgentSummaryResult {
-                            val messages = request.messagesToSummarize.map { it.toChatMessage() }
-                            val prompt =
-                                rollingSummarizer.buildAgentSummaryPrompt(
-                                    messages = messages,
-                                    instruction = request.instruction,
-                                    focusInstruction = request.focusInstruction,
-                                    historyRef = request.historyRef,
-                                    stateLedger = request.stateLedger,
-                                    trigger = request.trigger,
-                                )
-                            val summaryText =
-                                compactionSummarizerDelegate.summarizeCompaction(
-                                    messages = messages,
-                                    prompt = prompt,
-                                    request = request,
-                                )
-                            return AgentSummaryResult(
-                                summaryText = summaryText.orEmpty(),
-                                lastMessageId = request.lastMessageId,
-                            )
-                        }
-                    }
+                    RustLoopAgentLoopHost(
+                        inner = inner,
+                        options = options,
+                        taintTracker = taintTracker,
+                        rustLoopToolExecutor = rustLoopToolExecutor,
+                        compactionSummarizerDelegate = compactionSummarizerDelegate,
+                        rollingSummarizer = rollingSummarizer,
+                        transcriptBuilder = transcriptBuilder,
+                        modelType = modelType,
+                        loggingPort = loggingPort,
+                        toolActivationRegistry = toolActivationRegistry,
+                        harnessOutputBuffer = harnessOutputBuffer,
+                        modelTurnInProgress = modelTurnInProgress,
+                        telemetrySequenceIndex = telemetrySequenceIndex,
+                        buildContextSidecars = { ids -> buildContextSidecars(ids) },
+                        onProviderTranscript = { latestProviderTranscript = it },
+                        sendEvent = { event -> send(event) },
+                    )
 
                 val sessionContext = buildSessionContext(options)
                 agentLoopPort
@@ -519,24 +433,6 @@ class RustLoopInferenceService(
                 ),
         )
 
-    /**
-     * Session append-only wire registry: preload ∪ tools activated via [tool_discovery_tool] this prompt.
-     */
-    private fun wireToolsForRequest(
-        options: GenerationOptions,
-        activeToolNames: List<String>,
-    ): List<ToolDefinition> {
-        val poolByName = toolDefinitionLookupPool(options).associateBy { it.name }
-        // Wire tools are seeded once per prompt from the host activation
-        // registry (preparer preloads + search activations during the prompt)
-        // and sorted for prompt-cache stability across turns. Engine active
-        // names (ENC-305) only seed the wire list when the registry is empty
-        // (callers driving the callback without a seeded registry).
-        val registryNames = toolActivationRegistry.orderedActiveNames()
-        val names = if (registryNames.isNotEmpty()) registryNames else activeToolNames
-        return names.sorted().mapNotNull { poolByName[it] }
-    }
-
     private fun buildSessionContext(options: GenerationOptions): AgentLoopSessionContext =
         AgentLoopSessionContext(
             chatId = options.chatId?.value,
@@ -579,14 +475,6 @@ class RustLoopInferenceService(
                 }
             }
         }.trimEnd()
-    }
-
-    private fun logCacheHintsIfPresent(cacheHints: List<String>) {
-        if (cacheHints.isEmpty()) return
-        loggingPort.debug(
-            tag = "PROMPT_CACHE",
-            message = cacheHints.joinToString(),
-        )
     }
 
     private fun buildUserContent(
