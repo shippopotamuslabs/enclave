@@ -55,6 +55,8 @@ private class StubSettingsPreferencesUseCases(
     override val clearCacMcpPassword: ClearCacMcpPasswordUseCase get() = unused()
     override val saveCacConfig: SaveCacConfigUseCase get() = unused()
     override val clearCacConfig: ClearCacConfigUseCase get() = unused()
+    override val updateTranscriptionMode: UpdateTranscriptionModeUseCase get() = unused()
+    override val updateDictationStyle: UpdateDictationStyleUseCase get() = unused()
 }
 
 private class StubSettingsLocalModelUseCases : SettingsLocalModelUseCases {

@@ -145,6 +145,8 @@ data class SettingsHomeUiState(
     val themeFamily: ThemeFamilyUi = ThemeFamilyUi.Tonal,
     val hapticResponse: Boolean = true,
     val backgroundInferenceEnabled: Boolean = true,
+    val transcriptionMode: TranscriptionModeUi = TranscriptionModeUi.LOCAL,
+    val dictationStyle: DictationStyleUi = DictationStyleUi.RAW,
     val auth: AuthStateUi = AuthStateUi.Loading,
     val subscription: SubscriptionUiState = SubscriptionUiState.Hidden,
     val isLocalModelsSheetOpen: Boolean = false,

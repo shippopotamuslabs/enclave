@@ -73,6 +73,8 @@ fun SettingsScreen(
     onThemeFamilyChange: (ThemeFamilyUi) -> Unit = {},
     onHapticResponseChange: (Boolean) -> Unit,
     onBackgroundInferenceChange: (Boolean) -> Unit,
+    onTranscriptionModeChange: (TranscriptionModeUi) -> Unit = {},
+    onDictationStyleChange: (DictationStyleUi) -> Unit = {},
     onShowDataControlsSheet: (Boolean) -> Unit,
     onAutomaticErrorTrackingChange: (Boolean) -> Unit,
     onRequestDeleteAllChats: () -> Unit,
@@ -233,6 +235,17 @@ fun SettingsScreen(
                         onCheckedChange = onBackgroundInferenceChange,
                     )
                 }
+            }
+
+            item {
+                EnclaveSectionHeader(text = "Dictation")
+                DictationSettingsSection(
+                    transcriptionMode = uiState.home.transcriptionMode,
+                    dictationStyle = uiState.home.dictationStyle,
+                    isSignedIn = uiState.home.auth is AuthStateUi.Authenticated,
+                    onTranscriptionModeChange = onTranscriptionModeChange,
+                    onDictationStyleChange = onDictationStyleChange,
+                )
             }
 
             item {

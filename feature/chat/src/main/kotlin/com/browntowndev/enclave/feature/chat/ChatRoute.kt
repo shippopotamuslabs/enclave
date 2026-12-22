@@ -272,6 +272,7 @@ fun ChatRoute(
             onDismissModelOverrideSheet = viewModel::onDismissModelOverrideSheet,
             onModelOverrideSelected = viewModel::onModelOverrideSelected,
             onInputChange = viewModel::onInputChange,
+            onUndoDictationCleanup = viewModel::onUndoDictationCleanup,
             onEditMessage = viewModel::onEditMessage,
             onPlayAudio = viewModel::onPlayTts,
             onPauseAudio = viewModel::onPauseTts,

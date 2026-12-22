@@ -118,6 +118,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import com.browntowndev.enclave.application.port.inference.ProvidedTranscriptionPort
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.domain.model.inference.ProvidedTranscriptionResult
 
 // ---------- Ports ----------
 
@@ -446,12 +449,23 @@ class FakeProcessFileAttachmentUseCase :
 
 /** Recording [ListenToSpeechUseCase] fake (ENC-28), mirroring the studio fake. */
 class FakeListenToSpeechUseCase :
-    ListenToSpeechUseCase(FakeAudioCapture(), FakeWhisperInference(), FakeUtilityModelFile(), TestClock()) {
+    ListenToSpeechUseCase(
+        FakeAudioCapture(),
+        FakeWhisperInference(),
+        FakeUtilityModelFile(),
+        TestClock(),
+        FakeSettingsPort(),
+        ProvidedTranscriptionPort { ProvidedTranscriptionResult.SignedOut },
+    ) {
     val events = MutableSharedFlow<SpeechState>(extraBufferCapacity = 8)
     var callCount = 0
     val stopSignals = mutableListOf<StateFlow<Boolean>>()
 
-    override fun invoke(initialText: String, stopSignal: StateFlow<Boolean>): Flow<SpeechState> {
+    override fun invoke(
+        initialText: String,
+        stopSignal: StateFlow<Boolean>,
+        isPromptMode: Boolean,
+    ): Flow<SpeechState> {
         callCount++
         stopSignals += stopSignal
         return events
@@ -753,6 +767,8 @@ class FakeChatSettingsPreferencesUseCases(
     override val clearCacMcpPassword: com.browntowndev.enclave.application.usecase.settings.ClearCacMcpPasswordUseCase get() = unused()
     override val saveCacConfig: com.browntowndev.enclave.application.usecase.settings.SaveCacConfigUseCase get() = unused()
     override val clearCacConfig: com.browntowndev.enclave.application.usecase.settings.ClearCacConfigUseCase get() = unused()
+    override val updateTranscriptionMode: com.browntowndev.enclave.application.usecase.settings.UpdateTranscriptionModeUseCase get() = unused()
+    override val updateDictationStyle: com.browntowndev.enclave.application.usecase.settings.UpdateDictationStyleUseCase get() = unused()
 }
 
 /** [SettingsUseCases] umbrella fake for chat tests (ENC-28). */

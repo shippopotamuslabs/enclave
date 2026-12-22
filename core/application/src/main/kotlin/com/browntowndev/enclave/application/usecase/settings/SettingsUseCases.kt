@@ -44,6 +44,8 @@ interface SettingsPreferencesUseCases {
     val clearCacMcpPassword: ClearCacMcpPasswordUseCase
     val saveCacConfig: SaveCacConfigUseCase
     val clearCacConfig: ClearCacConfigUseCase
+    val updateTranscriptionMode: UpdateTranscriptionModeUseCase
+    val updateDictationStyle: UpdateDictationStyleUseCase
 }
 
 interface SettingsLocalModelUseCases {

@@ -235,6 +235,8 @@ class SettingsViewModelTest {
                         clearCacMcpPassword = clearCacMcpPasswordUseCase,
                         saveCacConfig = saveCacConfigUseCase,
                         clearCacConfig = clearCacConfigUseCase,
+                        updateTranscriptionMode = FakeUpdateTranscriptionModeUseCase(),
+                        updateDictationStyle = FakeUpdateDictationStyleUseCase(),
                     ),
                 localModels =
                     SettingsLocalModelUseCasesImpl(

@@ -3,7 +3,9 @@ package com.browntowndev.enclave.core.testing
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
+import com.browntowndev.enclave.domain.model.settings.DictationStyle
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
+import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import kotlinx.coroutines.flow.Flow
@@ -100,6 +102,10 @@ class FakeSettingsPort(
     override suspend fun saveCacConfig(config: CacConfig) = mutate { it.copy(cacConfig = config) }
 
     override suspend fun clearCacConfig() = mutate { it.copy(cacConfig = CacConfig()) }
+
+    override suspend fun updateTranscriptionMode(mode: TranscriptionMode) = mutate { it.copy(transcriptionMode = mode) }
+
+    override suspend fun updateDictationStyle(style: DictationStyle) = mutate { it.copy(dictationStyle = style) }
 }
 
 /** Consolidated test factory (ENC-784): a [FakeSettingsPort] seeded with [settings]. */

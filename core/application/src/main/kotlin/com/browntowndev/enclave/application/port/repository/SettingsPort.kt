@@ -3,7 +3,9 @@ package com.browntowndev.enclave.application.port.repository
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
+import com.browntowndev.enclave.domain.model.settings.DictationStyle
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
+import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -29,6 +31,8 @@ data class SettingsData(
     val automaticErrorTrackingEnabled: Boolean = false,
     val cacConfig: CacConfig = CacConfig(),
     val cacPasswordPresent: Boolean = false,
+    val transcriptionMode: TranscriptionMode = TranscriptionMode.LOCAL,
+    val dictationStyle: DictationStyle = DictationStyle.RAW,
 ) {
     /**
      * Whether the selected web-search backend can run: the toggle is on and
@@ -102,4 +106,8 @@ interface SettingsPort {
     suspend fun saveCacConfig(config: CacConfig)
 
     suspend fun clearCacConfig()
+
+    suspend fun updateTranscriptionMode(mode: TranscriptionMode)
+
+    suspend fun updateDictationStyle(style: DictationStyle)
 }

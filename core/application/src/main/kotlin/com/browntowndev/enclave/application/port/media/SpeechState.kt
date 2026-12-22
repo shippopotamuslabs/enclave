@@ -16,6 +16,12 @@ sealed class SpeechState {
 
     data class FinalText(
         val text: String,
+        // Transcript exactly as recognized (ENC-1157); [text] may carry a
+        // prompt-mode-only cleanup, so undo restores this raw value.
+        val rawText: String = text,
+        // True when cloud transcription failed/unavailable and the same
+        // buffered utterance was transcribed by local Whisper instead.
+        val usedLocalFallback: Boolean = false,
     ) : SpeechState()
 
     data class Error(

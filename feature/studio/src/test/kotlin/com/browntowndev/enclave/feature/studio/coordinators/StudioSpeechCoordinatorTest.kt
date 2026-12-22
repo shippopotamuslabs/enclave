@@ -17,6 +17,9 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import com.browntowndev.enclave.application.port.inference.ProvidedTranscriptionPort
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.domain.model.inference.ProvidedTranscriptionResult
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class StudioSpeechCoordinatorTest {
@@ -26,10 +29,13 @@ class StudioSpeechCoordinatorTest {
             FakeWhisperInference(),
             FakeUtilityModelFile(),
             TestClock(),
+            FakeSettingsPort(),
+            ProvidedTranscriptionPort { ProvidedTranscriptionResult.SignedOut },
         ) {
             override operator fun invoke(
                 initialText: String,
                 stopSignal: StateFlow<Boolean>,
+                isPromptMode: Boolean,
             ): Flow<SpeechState> =
                 flow {
                     throw IllegalStateException("mic boom")

@@ -226,6 +226,7 @@ class ChatViewModel
                 chatInputCoordinator.selectedImageUris,
                 chatInputCoordinator.selectedFileName,
                 speechInputCoordinator.speechState,
+                speechInputCoordinator.canUndoCleanup,
             ) { args: Array<Any?> ->
                 UiInputs(
                     settings = args[0] as SettingsData,
@@ -235,6 +236,7 @@ class ChatViewModel
                     selectedImageUris = args[4] as List<String>,
                     selectedFileName = args[5] as String?,
                     speechState = args[6] as SpeechState,
+                    canUndoDictationCleanup = args[7] as Boolean,
                 )
             }
 
@@ -397,6 +399,7 @@ class ChatViewModel
 
             inferenceOrchestrator.promptTooLargeFailures
                 .onEach { failure ->
+                    speechInputCoordinator.onInputChanged(failure.prompt)
                     chatInputCoordinator.onInputChange(failure.prompt)
                     _chatErrorMessages.send(R.string.chat_prompt_too_large)
                 }.launchIn(viewModelScope)
@@ -476,9 +479,22 @@ class ChatViewModel
             )
         }
 
-        fun onInputChange(inputText: String) = chatInputCoordinator.onInputChange(inputText)
+        fun onInputChange(inputText: String) {
+            speechInputCoordinator.onInputChanged(inputText)
+            chatInputCoordinator.onInputChange(inputText)
+        }
 
-        fun onEditMessage(message: String) = chatInputCoordinator.onInputChange(message)
+        /** ENC-1157: revert a dictation cleanup back to the raw transcript in one tap. */
+        fun onUndoDictationCleanup() {
+            speechInputCoordinator.undoCleanup()?.let { rawText ->
+                chatInputCoordinator.onInputChange(rawText)
+            }
+        }
+
+        fun onEditMessage(message: String) {
+            speechInputCoordinator.onInputChanged(message)
+            chatInputCoordinator.onInputChange(message)
+        }
 
         fun onPlayTts(text: String) {
             ttsController.onPlayTts(
@@ -709,7 +725,10 @@ class ChatViewModel
                     selectedImageUris = selectedImageUris,
                     fileAttachments = fileAttachments,
                     initialChatId = initialChatId,
-                    onInputCleared = { chatInputCoordinator.clearInput() },
+                    onInputCleared = {
+                        speechInputCoordinator.clearUndoState()
+                        chatInputCoordinator.clearInput()
+                    },
                 )
             }
         }
@@ -973,6 +992,7 @@ private fun buildReduceParams(
         modelDisplayNames = inputs.modelDisplayNames,
         hasConfiguredChatModel = inputs.hasConfiguredChatModel,
         liveVoiceState = inputs.liveVoiceState,
+        canUndoDictationCleanup = uiInputs.canUndoDictationCleanup,
         hasLiveVoiceProviderAssigned = inputs.hasLiveVoiceProviderAssigned,
         hapticState = hapticState,
     )
@@ -986,6 +1006,7 @@ private data class UiInputs(
     val selectedImageUris: List<String>,
     val selectedFileName: String?,
     val speechState: SpeechState,
+    val canUndoDictationCleanup: Boolean = false,
 )
 
 private data class ModelOverrideSheetAssets(
