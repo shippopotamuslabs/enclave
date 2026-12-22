@@ -93,6 +93,76 @@ class EnabledModelsStateTest {
     }
 
     @Test
+    fun `withModelEnabled applies unseeded baseline before disabling`() {
+        val updated =
+            EnabledModelsState().withModelEnabled(
+                modelId = "openai/gpt-5",
+                enabled = false,
+                unseededBaselineIds = setOf(" openai/gpt-5 ", "anthropic/claude-sonnet-4.5"),
+            )
+
+        assertEquals(
+            EnabledModelsState(enabledModelIds = setOf("anthropic/claude-sonnet-4.5"), isSeeded = true),
+            updated,
+        )
+    }
+
+    @Test
+    fun `withModelEnabled applies unseeded baseline before enabling`() {
+        val updated =
+            EnabledModelsState().withModelEnabled(
+                modelId = "openai/gpt-5",
+                enabled = true,
+                unseededBaselineIds = setOf("anthropic/claude-sonnet-4.5"),
+            )
+
+        assertEquals(
+            EnabledModelsState(
+                enabledModelIds = setOf("openai/gpt-5", "anthropic/claude-sonnet-4.5"),
+                isSeeded = true,
+            ),
+            updated,
+        )
+    }
+
+    @Test
+    fun `withModelEnabled ignores baseline when already seeded`() {
+        val initial = EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true)
+
+        val updated =
+            initial.withModelEnabled(
+                modelId = "anthropic/claude-sonnet-4.5",
+                enabled = true,
+                unseededBaselineIds = setOf("google/gemini-3-flash-preview"),
+            )
+
+        assertEquals(
+            EnabledModelsState(
+                enabledModelIds = setOf("openai/gpt-5", "anthropic/claude-sonnet-4.5"),
+                isSeeded = true,
+            ),
+            updated,
+        )
+    }
+
+    @Test
+    fun `seedOutcome reports seeded already seeded and empty starter ids`() {
+        assertEquals(
+            SeedEnabledModelsOutcome.Seeded,
+            EnabledModelsState().seedOutcome(setOf("openai/gpt-5")),
+        )
+        assertEquals(
+            SeedEnabledModelsOutcome.AlreadySeeded,
+            EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true)
+                .seedOutcome(setOf("anthropic/claude-sonnet-4.5")),
+        )
+        assertEquals(
+            SeedEnabledModelsOutcome.EmptyStarterIds,
+            EnabledModelsState().seedOutcome(setOf("", "   ")),
+        )
+    }
+
+    @Test
     fun `withModelEnabled rejects blank model id`() {
         assertFailsWith<IllegalArgumentException> {
             EnabledModelsState().withModelEnabled("   ", enabled = true)

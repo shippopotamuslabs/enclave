@@ -6,7 +6,6 @@ import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalog
 import com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase
 import com.browntowndev.enclave.application.usecase.media.LocalStableDiffusionTargetResolver
 import com.browntowndev.enclave.application.usecase.media.SelectLocalImageGenerationBackendUseCase
-import com.browntowndev.enclave.application.usecase.settings.EnabledModelsGuard
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
@@ -105,19 +104,17 @@ class SetDefaultModelUseCaseTest {
         resolveModelCatalog: ResolveModelCatalogUseCase,
         decisionPort: com.browntowndev.enclave.application.port.download.OptionalPackDecisionPort = optionalPackDecisionPort,
     ): SetDefaultModelUseCase =
-        SetDefaultModelUseCaseImpl(
-            repository,
-            apiModelRepository,
-            localModelRepository,
-            VerifyModelPackCompletenessUseCase(modelPackVerifier, resolveModelCatalog, capabilityPort),
-            resolveModelCatalog,
-            gpuCapabilityPort,
-            capabilityPort,
-            localStableDiffusionTargetResolver,
-            decisionPort,
-            FakeQnnModelDirectoryPort(),
-            enabledModelsGuard,
-        )
+        SetDefaultModelTestFixture(enabledModelsGuard = enabledModelsGuard).apply {
+            defaultModelRepository = repository
+            apiModelRepository = this@SetDefaultModelUseCaseTest.apiModelRepository
+            localModelRepository = this@SetDefaultModelUseCaseTest.localModelRepository
+            modelPackVerifierPort = modelPackVerifier
+            this.resolveModelCatalog = resolveModelCatalog
+            gpuCapabilityPort = this@SetDefaultModelUseCaseTest.gpuCapabilityPort
+            capabilityPort = this@SetDefaultModelUseCaseTest.capabilityPort
+            localStableDiffusionTargetResolver = this@SetDefaultModelUseCaseTest.localStableDiffusionTargetResolver
+            optionalPackDecisionPort = decisionPort
+        }.build()
 
     @Test
     fun `set FAST slot to API source`() =

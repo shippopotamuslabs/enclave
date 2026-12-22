@@ -12,10 +12,15 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
  * Validating at construction would also break deriving targets from
  * stored assignments whose catalog entry has since been removed.
  */
-internal suspend fun providedAssignmentRejection(
+/**
+ * Synchronous pure rejection check for a `PROVIDED` assignment: slot
+ * eligibility and catalog membership only. Runs before the allowlist lock so
+ * statically invalid assignments never touch allowlist storage. The allowlist
+ * check ([providedAllowlistRejection]) stays inside the lock.
+ */
+internal fun providedStaticRejection(
     modelType: ModelType,
     providedModelId: String,
-    enabledStateProvider: suspend () -> EnabledModelsState,
 ): SetDefaultModelOutcome {
     if (!modelType.isProvidedEligible) {
         return SetDefaultModelOutcome.InvalidAssignment(
@@ -27,14 +32,21 @@ internal suspend fun providedAssignmentRejection(
             "Provided model '$providedModelId' is not in the available catalog.",
         )
     }
-    val enabledModelsState = enabledStateProvider()
-    if (enabledModelsState.isSeeded && !enabledModelsState.isEnabled(providedModelId)) {
-        return SetDefaultModelOutcome.InvalidAssignment(
-            "Model '$providedModelId' is not enabled.",
-        )
-    }
     return SetDefaultModelOutcome.Success
 }
+
+/** Allowlist rejection for a `PROVIDED` assignment against already-read [enabledModelsState]. */
+internal fun providedAllowlistRejection(
+    enabledModelsState: EnabledModelsState,
+    providedModelId: String,
+): SetDefaultModelOutcome =
+    if (enabledModelsState.isSeeded && !enabledModelsState.isEnabled(providedModelId)) {
+        SetDefaultModelOutcome.InvalidAssignment(
+            "Model '$providedModelId' is not enabled.",
+        )
+    } else {
+        SetDefaultModelOutcome.Success
+    }
 
 internal fun ttsTargetOutcome(modelType: ModelType): SetDefaultModelOutcome =
     when (modelType) {

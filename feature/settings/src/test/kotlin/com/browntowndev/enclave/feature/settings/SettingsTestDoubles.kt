@@ -11,6 +11,7 @@ import com.browntowndev.enclave.application.usecase.byok.ClearDefaultModelUseCas
 import com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCase
 import com.browntowndev.enclave.application.usecase.byok.EnrollByokVaultCredentialUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCase
+import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
 import com.browntowndev.enclave.application.usecase.download.ObserveFailedDownloadShasUseCase
 import com.browntowndev.enclave.application.usecase.download.ObserveOptionalPackDecisionsUseCase
@@ -97,6 +98,7 @@ import com.browntowndev.enclave.core.testing.FakeCleanupRepository
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeDownloadWorkSchedulerPort
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelsUseCase
@@ -1034,6 +1036,7 @@ class FakeLogoutUseCase :
         com.browntowndev.enclave.core.testing
             .FakeBiometricPort(),
         FakeVaultMetadataPort(),
+        EnabledModelsGuard(FakeEnabledModelsPort()),
     ) {
     var callCount = 0
     var result: Result<Unit> = Result.success(Unit)
@@ -1244,6 +1247,7 @@ class FakeDeleteAccountUseCase :
             GetMediaProvidersUseCase(FakeMediaProviderPort()),
             FakeLocalImageGenerationCapability(),
         ),
+        EnabledModelsGuard(FakeEnabledModelsPort()),
     ) {
     var callCount = 0
     var result: Result<Unit> = Result.success(Unit)

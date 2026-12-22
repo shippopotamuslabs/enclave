@@ -2,26 +2,15 @@ package com.browntowndev.enclave.application.usecase.settings
 
 import app.cash.turbine.test
 import com.browntowndev.enclave.application.port.repository.EnabledModelsPort
+import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
-import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCaseImpl
-import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase
-import com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase
-import com.browntowndev.enclave.application.usecase.media.LocalStableDiffusionTargetResolver
-import com.browntowndev.enclave.application.usecase.media.SelectLocalImageGenerationBackendUseCase
-import com.browntowndev.enclave.core.testing.FakeApiModelPort
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelTestFixture
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
-import com.browntowndev.enclave.core.testing.FakeGpuCapability
-import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
-import com.browntowndev.enclave.core.testing.FakeLocalModelPort
-import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
-import com.browntowndev.enclave.core.testing.FakeModelPackVerifierPort
-import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
-import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
-import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
+import com.browntowndev.enclave.domain.model.config.SeedEnabledModelsOutcome
 import com.browntowndev.enclave.domain.model.config.SetEnabledModelOutcome
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.CompletableDeferred
@@ -32,6 +21,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -59,17 +49,27 @@ class EnabledModelsUseCasesTest {
         }
 
     @Test
-    fun `seedIfUnseeded leaves store unseeded when starter ids are empty`() =
+    fun `seed with empty starter ids returns EmptyStarterIds and leaves store unseeded`() =
         runTest {
             val enabledPort = FakeEnabledModelsPort()
             val seed = SeedEnabledModelsUseCase(EnabledModelsGuard(enabledPort), FakeDefaultModelPort())
 
-            assertFalse(seed(emptySet()))
+            assertEquals(SeedEnabledModelsOutcome.EmptyStarterIds, seed(starterModelIds = emptySet()))
             assertFalse(enabledPort.getState().isSeeded)
         }
 
     @Test
-    fun `seedIfUnseeded unions active Provided assignments with normalized starter ids`() =
+    fun `seed with blank-only starter ids returns EmptyStarterIds and leaves store unseeded`() =
+        runTest {
+            val enabledPort = FakeEnabledModelsPort()
+            val seed = SeedEnabledModelsUseCase(EnabledModelsGuard(enabledPort), FakeDefaultModelPort())
+
+            assertEquals(SeedEnabledModelsOutcome.EmptyStarterIds, seed(starterModelIds = setOf("", "   ")))
+            assertEquals(EnabledModelsState(), enabledPort.getState())
+        }
+
+    @Test
+    fun `seed unions active Provided assignments with normalized starter ids`() =
         runTest {
             val enabledPort = FakeEnabledModelsPort()
             val defaultPort =
@@ -85,7 +85,10 @@ class EnabledModelsUseCasesTest {
                 }
             val seed = SeedEnabledModelsUseCase(EnabledModelsGuard(enabledPort), defaultPort)
 
-            assertTrue(seed(setOf("openai/gpt-5", " google/gemini-3-flash-preview ")))
+            assertEquals(
+                SeedEnabledModelsOutcome.Seeded,
+                seed(setOf("openai/gpt-5", " google/gemini-3-flash-preview ")),
+            )
             assertEquals(
                 EnabledModelsState(
                     enabledModelIds =
@@ -97,7 +100,7 @@ class EnabledModelsUseCasesTest {
         }
 
     @Test
-    fun `seedIfUnseeded does not overwrite an already seeded store`() =
+    fun `seed does not overwrite an already seeded store`() =
         runTest {
             val enabledPort =
                 FakeEnabledModelsPort(
@@ -105,7 +108,10 @@ class EnabledModelsUseCasesTest {
                 )
             val seed = SeedEnabledModelsUseCase(EnabledModelsGuard(enabledPort), FakeDefaultModelPort())
 
-            assertFalse(seed(setOf("anthropic/claude-sonnet-4.5")))
+            assertEquals(
+                SeedEnabledModelsOutcome.AlreadySeeded,
+                seed(setOf("anthropic/claude-sonnet-4.5")),
+            )
             assertEquals(setOf("openai/gpt-5"), enabledPort.getState().enabledModelIds)
         }
 
@@ -117,6 +123,45 @@ class EnabledModelsUseCasesTest {
 
             assertEquals(SetEnabledModelOutcome.InvalidModelId, setEnabled("   ", enabled = true))
             assertFalse(enabledPort.getState().isSeeded)
+        }
+
+    @Test
+    fun `setModelEnabled trims untrimmed model id before storing`() =
+        runTest {
+            val enabledPort = FakeEnabledModelsPort()
+            val setEnabled = SetModelEnabledUseCase(EnabledModelsGuard(enabledPort), FakeDefaultModelPort())
+
+            assertEquals(
+                SetEnabledModelOutcome.Updated,
+                setEnabled(modelId = " openai/gpt-5 ", enabled = true),
+            )
+            assertEquals(setOf("openai/gpt-5"), enabledPort.getState().enabledModelIds)
+        }
+
+    @Test
+    fun `toggling an unseeded store emits exactly one state`() =
+        runTest {
+            val enabledPort = FakeEnabledModelsPort()
+            val observe = ObserveEnabledModelsUseCase(enabledPort)
+            val setEnabled = SetModelEnabledUseCase(EnabledModelsGuard(enabledPort), FakeDefaultModelPort())
+
+            observe().test {
+                assertEquals(EnabledModelsState(), awaitItem())
+                assertEquals(
+                    SetEnabledModelOutcome.Updated,
+                    setEnabled(
+                        modelId = "openai/gpt-5",
+                        enabled = false,
+                        baselineModelIds = setOf("openai/gpt-5", "anthropic/claude-sonnet-4.5"),
+                    ),
+                )
+                assertEquals(
+                    EnabledModelsState(enabledModelIds = setOf("anthropic/claude-sonnet-4.5"), isSeeded = true),
+                    awaitItem(),
+                )
+                expectNoEvents()
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
     @Test
@@ -281,74 +326,27 @@ class EnabledModelsUseCasesTest {
                 FakeEnabledModelsPort(
                     EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true),
                 )
-            val firstReadStarted = CompletableDeferred<Unit>()
-            val releaseFirstRead = CompletableDeferred<Unit>()
-            val gatedPort =
-                object : EnabledModelsPort {
-                    private var gatedOnce = false
-
-                    override fun observeState(): Flow<EnabledModelsState> = delegate.observeState()
-
-                    override suspend fun getState(): EnabledModelsState {
-                        if (!gatedOnce) {
-                            gatedOnce = true
-                            firstReadStarted.complete(Unit)
-                            releaseFirstRead.await()
-                        }
-                        return delegate.getState()
-                    }
-
-                    override suspend fun setModelEnabled(
-                        modelId: String,
-                        enabled: Boolean,
-                    ) = delegate.setModelEnabled(modelId, enabled)
-
-                    override suspend fun seedIfUnseeded(starterModelIds: Set<String>): Boolean =
-                        delegate.seedIfUnseeded(starterModelIds)
-
-                    override suspend fun clear() = delegate.clear()
-                }
+            val gatedPort = GatedEnabledModelsPort(delegate)
             val guard = EnabledModelsGuard(gatedPort)
             val defaultPort = FakeDefaultModelPort()
             val setEnabled = SetModelEnabledUseCase(guard, defaultPort)
-            val resolveModelCatalog = ResolveModelCatalogUseCase(FakeModelConfigFetcher())
-            val capabilityPort = FakeLocalImageGenerationCapability()
             val setDefault =
-                SetDefaultModelUseCaseImpl(
-                    defaultModelRepository = defaultPort,
-                    apiModelRepository = FakeApiModelPort(),
-                    localModelRepository = FakeLocalModelPort(),
-                    verifyModelPackCompleteness =
-                        VerifyModelPackCompletenessUseCase(FakeModelPackVerifierPort(), resolveModelCatalog, capabilityPort),
-                    resolveModelCatalog = resolveModelCatalog,
-                    gpuCapabilityPort = FakeGpuCapability(),
-                    capabilityPort = capabilityPort,
-                    localStableDiffusionTargetResolver =
-                        LocalStableDiffusionTargetResolver(
-                            FakeLocalModelPort(),
-                            FakeUtilityModelFile(),
-                            FakeGpuCapability(),
-                            capabilityPort,
-                            SelectLocalImageGenerationBackendUseCase(),
-                            FakeQnnModelDirectoryPort(),
-                        ),
-                    optionalPackDecisionPort = FakeOptionalPackDecisionPort(),
-                    qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
-                    enabledModelsGuard = guard,
-                )
+                SetDefaultModelTestFixture(enabledModelsGuard = guard).apply {
+                    defaultModelRepository = defaultPort
+                }.build()
 
             coroutineScope {
                 val assignJob =
                     async {
                         setDefault(ModelType.FAST, DefaultModelTarget.Provided("openai/gpt-5"))
                     }
-                firstReadStarted.await()
+                gatedPort.firstReadStarted.await()
                 val disableJob =
                     async {
                         setEnabled("openai/gpt-5", enabled = false)
                     }
                 kotlinx.coroutines.yield()
-                releaseFirstRead.complete(Unit)
+                gatedPort.releaseFirstRead.complete(Unit)
                 val results = awaitAll(assignJob, disableJob)
 
                 assertEquals(SetDefaultModelOutcome.Success, results[0])
@@ -360,4 +358,76 @@ class EnabledModelsUseCasesTest {
                 assertTrue("openai/gpt-5" in delegate.getState().enabledModelIds)
             }
         }
+
+    @Test
+    fun `disable first then assign of disabled model is rejected under shared guard`() =
+        runTest {
+            val delegate =
+                FakeEnabledModelsPort(
+                    EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true),
+                )
+            val gatedPort = GatedEnabledModelsPort(delegate)
+            val guard = EnabledModelsGuard(gatedPort)
+            val defaultPort = FakeDefaultModelPort()
+            val setEnabled = SetModelEnabledUseCase(guard, defaultPort)
+            val setDefault =
+                SetDefaultModelTestFixture(enabledModelsGuard = guard).apply {
+                    defaultModelRepository = defaultPort
+                }.build()
+
+            coroutineScope {
+                val disableJob =
+                    async {
+                        setEnabled("openai/gpt-5", enabled = false)
+                    }
+                gatedPort.firstReadStarted.await()
+                val assignJob =
+                    async {
+                        setDefault(ModelType.FAST, DefaultModelTarget.Provided("openai/gpt-5"))
+                    }
+                kotlinx.coroutines.yield()
+                gatedPort.releaseFirstRead.complete(Unit)
+                val results = awaitAll(disableJob, assignJob)
+
+                assertEquals(SetEnabledModelOutcome.Updated, results[0])
+                assertTrue(results[1] is SetDefaultModelOutcome.InvalidAssignment)
+                assertNull(defaultPort.getDefault(ModelType.FAST)?.providedModelId)
+                assertFalse("openai/gpt-5" in delegate.getState().enabledModelIds)
+            }
+        }
+
+    /** Port delegating to [delegate] whose first state read blocks until released. */
+    private class GatedEnabledModelsPort(
+        private val delegate: FakeEnabledModelsPort,
+    ) : EnabledModelsPort {
+        val firstReadStarted = CompletableDeferred<Unit>()
+        val releaseFirstRead = CompletableDeferred<Unit>()
+        private var gatedOnce = false
+
+        override fun observeState(): Flow<EnabledModelsState> = delegate.observeState()
+
+        override suspend fun getState(): EnabledModelsState {
+            if (!gatedOnce) {
+                gatedOnce = true
+                firstReadStarted.complete(Unit)
+                releaseFirstRead.await()
+            }
+            return delegate.getState()
+        }
+
+        override suspend fun setModelEnabled(
+            modelId: String,
+            enabled: Boolean,
+            unseededBaselineIds: Set<String>,
+        ) = delegate.setModelEnabled(
+            modelId = modelId,
+            enabled = enabled,
+            unseededBaselineIds = unseededBaselineIds,
+        )
+
+        override suspend fun seedIfUnseeded(starterModelIds: Set<String>): SeedEnabledModelsOutcome =
+            delegate.seedIfUnseeded(starterModelIds)
+
+        override suspend fun clear() = delegate.clear()
+    }
 }

@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.port.repository
 
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
+import com.browntowndev.enclave.domain.model.config.SeedEnabledModelsOutcome
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -16,20 +17,24 @@ interface EnabledModelsPort {
     /**
      * Enables or disables [modelId] and marks the store as seeded.
      *
-     * Requires [modelId] to be non-blank and already trimmed.
+     * Requires [modelId] to be non-blank and already trimmed. When the store
+     * is unseeded, [unseededBaselineIds] is applied as the base set in the same
+     * atomic write so observers see exactly one emission; a seeded store
+     * ignores [unseededBaselineIds].
      */
     suspend fun setModelEnabled(
         modelId: String,
         enabled: Boolean,
+        unseededBaselineIds: Set<String> = emptySet(),
     )
 
     /**
      * One-time idempotent seeding with normalized [starterModelIds].
      *
-     * Returns `false` without marking seeded when already seeded or when
-     * [starterModelIds] normalizes to empty.
+     * Returns [SeedEnabledModelsOutcome.EmptyStarterIds] without marking seeded
+     * when [starterModelIds] normalizes to empty.
      */
-    suspend fun seedIfUnseeded(starterModelIds: Set<String>): Boolean
+    suspend fun seedIfUnseeded(starterModelIds: Set<String>): SeedEnabledModelsOutcome
 
     /** Clears persisted ids and resets the store to the unseeded state. */
     suspend fun clear()

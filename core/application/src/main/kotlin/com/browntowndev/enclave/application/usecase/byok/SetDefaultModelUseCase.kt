@@ -12,7 +12,6 @@ import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.port.download.QnnModelDirectoryPort
-import com.browntowndev.enclave.application.usecase.settings.EnabledModelsGuard
 import javax.inject.Inject
 
 
@@ -166,18 +165,26 @@ class SetDefaultModelUseCaseImpl
         private suspend fun assignProvidedTarget(
             modelType: ModelType,
             target: DefaultModelTarget.Provided,
-        ): SetDefaultModelOutcome =
-            enabledModelsGuard.withLock {
-                val outcome =
-                    providedAssignmentRejection(
-                        modelType = modelType,
+        ): SetDefaultModelOutcome {
+            val staticRejection =
+                providedStaticRejection(
+                    modelType = modelType,
+                    providedModelId = target.catalogId,
+                )
+            if (staticRejection != SetDefaultModelOutcome.Success) {
+                return staticRejection
+            }
+            return enabledModelsGuard.withLock {
+                val allowlistRejection =
+                    providedAllowlistRejection(
+                        enabledModelsState = state(),
                         providedModelId = target.catalogId,
-                        enabledStateProvider = enabledModelsGuard::state,
                     )
-                if (outcome != SetDefaultModelOutcome.Success) {
-                    return@withLock outcome
+                if (allowlistRejection != SetDefaultModelOutcome.Success) {
+                    return@withLock allowlistRejection
                 }
                 defaultModelRepository.setDefault(modelType, target = target)
                 SetDefaultModelOutcome.Success
             }
+        }
     }

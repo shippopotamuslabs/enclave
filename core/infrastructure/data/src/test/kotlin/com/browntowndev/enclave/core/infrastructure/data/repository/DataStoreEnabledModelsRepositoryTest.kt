@@ -1,16 +1,17 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import app.cash.turbine.test
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.browntowndev.enclave.application.port.repository.EnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
+import com.browntowndev.enclave.domain.model.config.SeedEnabledModelsOutcome
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -39,7 +40,10 @@ abstract class EnabledModelsPortContractTest {
         runTest {
             val port = createPort(backgroundScope, "seed-once")
 
-            assertTrue(port.seedIfUnseeded(setOf(" openai/gpt-5 ", "google/gemini-3-flash-preview", " ")))
+            assertEquals(
+                SeedEnabledModelsOutcome.Seeded,
+                port.seedIfUnseeded(starterModelIds = setOf(" openai/gpt-5 ", "google/gemini-3-flash-preview", " ")),
+            )
             assertEquals(
                 EnabledModelsState(
                     enabledModelIds = setOf("openai/gpt-5", "google/gemini-3-flash-preview"),
@@ -53,9 +57,12 @@ abstract class EnabledModelsPortContractTest {
     fun `seedIfUnseeded does not overwrite later edits`() =
         runTest {
             val port = createPort(backgroundScope, "seed-no-overwrite")
-            port.seedIfUnseeded(setOf("openai/gpt-5"))
+            port.seedIfUnseeded(starterModelIds = setOf("openai/gpt-5"))
 
-            assertFalse(port.seedIfUnseeded(setOf("anthropic/claude-sonnet-4.5")))
+            assertEquals(
+                SeedEnabledModelsOutcome.AlreadySeeded,
+                port.seedIfUnseeded(starterModelIds = setOf("anthropic/claude-sonnet-4.5")),
+            )
             assertEquals(
                 EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true),
                 port.getState(),
@@ -66,48 +73,120 @@ abstract class EnabledModelsPortContractTest {
     fun `seedIfUnseeded does not reseed empty seeded state`() =
         runTest {
             val port = createPort(backgroundScope, "seed-empty-seeded")
-            port.seedIfUnseeded(setOf("openai/gpt-5"))
-            port.setModelEnabled("openai/gpt-5", enabled = false)
+            port.seedIfUnseeded(starterModelIds = setOf("openai/gpt-5"))
+            port.setModelEnabled(modelId = "openai/gpt-5", enabled = false)
 
-            assertFalse(port.seedIfUnseeded(setOf("openai/gpt-5")))
+            assertEquals(
+                SeedEnabledModelsOutcome.AlreadySeeded,
+                port.seedIfUnseeded(starterModelIds = setOf("openai/gpt-5")),
+            )
             assertEquals(EnabledModelsState(enabledModelIds = emptySet(), isSeeded = true), port.getState())
         }
 
     @Test
-    fun `seedIfUnseeded with empty or blank starter ids stays unseeded`() =
+    fun `seedIfUnseeded with empty starter ids stays unseeded`() =
         runTest {
-            val port = createPort(backgroundScope, "seed-blank")
+            val port = createPort(backgroundScope, "seed-empty")
 
-            assertFalse(port.seedIfUnseeded(emptySet()))
-            assertFalse(port.seedIfUnseeded(setOf("", "   ")))
+            assertEquals(
+                SeedEnabledModelsOutcome.EmptyStarterIds,
+                port.seedIfUnseeded(starterModelIds = emptySet()),
+            )
             assertEquals(EnabledModelsState(enabledModelIds = emptySet(), isSeeded = false), port.getState())
         }
 
     @Test
-    fun `setModelEnabled adds and removes id and marks seeded`() =
+    fun `seedIfUnseeded with blank-only starter ids stays unseeded`() =
         runTest {
-            val port = createPort(backgroundScope, "toggle")
+            val port = createPort(backgroundScope, "seed-blank")
 
-            port.setModelEnabled("anthropic/claude-sonnet-4.5", enabled = true)
+            assertEquals(
+                SeedEnabledModelsOutcome.EmptyStarterIds,
+                port.seedIfUnseeded(starterModelIds = setOf("", "   ")),
+            )
+            assertEquals(EnabledModelsState(enabledModelIds = emptySet(), isSeeded = false), port.getState())
+        }
+
+    @Test
+    fun `setModelEnabled enable adds id and marks seeded`() =
+        runTest {
+            val port = createPort(backgroundScope, "toggle-enable")
+
+            port.setModelEnabled(modelId = "anthropic/claude-sonnet-4.5", enabled = true)
+
             assertEquals(
                 EnabledModelsState(enabledModelIds = setOf("anthropic/claude-sonnet-4.5"), isSeeded = true),
                 port.getState(),
             )
+        }
 
-            port.setModelEnabled("anthropic/claude-sonnet-4.5", enabled = false)
+    @Test
+    fun `setModelEnabled disable removes id and stays seeded`() =
+        runTest {
+            val port = createPort(backgroundScope, "toggle-disable")
+            port.setModelEnabled(modelId = "anthropic/claude-sonnet-4.5", enabled = true)
+
+            port.setModelEnabled(modelId = "anthropic/claude-sonnet-4.5", enabled = false)
+
             assertEquals(EnabledModelsState(enabledModelIds = emptySet(), isSeeded = true), port.getState())
         }
 
     @Test
-    fun `setModelEnabled rejects blank or untrimmed id without mutating state`() =
+    fun `setModelEnabled applies unseeded baseline atomically with toggle`() =
         runTest {
-            val port = createPort(backgroundScope, "toggle-invalid")
+            val port = createPort(backgroundScope, "toggle-baseline")
+
+            port.setModelEnabled(
+                modelId = "openai/gpt-5",
+                enabled = false,
+                unseededBaselineIds = setOf(" openai/gpt-5 ", "anthropic/claude-sonnet-4.5"),
+            )
+
+            assertEquals(
+                EnabledModelsState(enabledModelIds = setOf("anthropic/claude-sonnet-4.5"), isSeeded = true),
+                port.getState(),
+            )
+        }
+
+    @Test
+    fun `setModelEnabled ignores baseline once seeded`() =
+        runTest {
+            val port = createPort(backgroundScope, "toggle-seeded-baseline")
+            port.seedIfUnseeded(starterModelIds = setOf("openai/gpt-5"))
+
+            port.setModelEnabled(
+                modelId = "anthropic/claude-sonnet-4.5",
+                enabled = true,
+                unseededBaselineIds = setOf("google/gemini-3-flash-preview"),
+            )
+
+            assertEquals(
+                EnabledModelsState(
+                    enabledModelIds = setOf("openai/gpt-5", "anthropic/claude-sonnet-4.5"),
+                    isSeeded = true,
+                ),
+                port.getState(),
+            )
+        }
+
+    @Test
+    fun `setModelEnabled rejects blank id without mutating state`() =
+        runTest {
+            val port = createPort(backgroundScope, "toggle-blank")
 
             assertFailsWith<IllegalArgumentException> {
-                port.setModelEnabled("   ", enabled = true)
+                port.setModelEnabled(modelId = "   ", enabled = true)
             }
+            assertEquals(EnabledModelsState(enabledModelIds = emptySet(), isSeeded = false), port.getState())
+        }
+
+    @Test
+    fun `setModelEnabled rejects untrimmed id without mutating state`() =
+        runTest {
+            val port = createPort(backgroundScope, "toggle-untrimmed")
+
             assertFailsWith<IllegalArgumentException> {
-                port.setModelEnabled(" openai/gpt-5 ", enabled = true)
+                port.setModelEnabled(modelId = " openai/gpt-5 ", enabled = true)
             }
             assertEquals(EnabledModelsState(enabledModelIds = emptySet(), isSeeded = false), port.getState())
         }
@@ -116,7 +195,7 @@ abstract class EnabledModelsPortContractTest {
     fun `clear resets ids and seeded marker`() =
         runTest {
             val port = createPort(backgroundScope, "clear")
-            port.seedIfUnseeded(setOf("openai/gpt-5"))
+            port.seedIfUnseeded(starterModelIds = setOf("openai/gpt-5"))
             assertTrue(port.observeState().first().isSeeded)
 
             port.clear()
@@ -135,16 +214,39 @@ class DataStoreEnabledModelsRepositoryTest : EnabledModelsPortContractTest() {
     ): EnabledModelsPort = DataStoreEnabledModelsRepository(createStore(scope, name))
 
     @Test
-    fun `existing id set key without seeded boolean is treated as seeded`() =
+    fun `observeState emits on change and suppresses unchanged decoded state`() =
         runTest {
-            val store = createStore(backgroundScope, "legacy-key")
-            store.edit { it[stringSetPreferencesKey("enabled_provided_model_ids")] = setOf("openai/gpt-5") }
+            val store = createStore(backgroundScope, "emissions")
             val repo = DataStoreEnabledModelsRepository(store)
 
-            assertEquals(
-                EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true),
-                repo.getState(),
-            )
+            repo.observeState().test {
+                assertEquals(EnabledModelsState(), awaitItem())
+
+                repo.setModelEnabled(modelId = "openai/gpt-5", enabled = true, unseededBaselineIds = emptySet())
+                assertEquals(
+                    EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true),
+                    awaitItem(),
+                )
+
+                // Unrelated preference write: decoded state is unchanged, so
+                // distinctUntilChanged must suppress it. The next awaitItem
+                // proves suppression by returning the following real change.
+                store.edit { prefs -> prefs[booleanPreferencesKey("unrelated_marker")] = true }
+
+                repo.setModelEnabled(
+                    modelId = "anthropic/claude-sonnet-4.5",
+                    enabled = true,
+                    unseededBaselineIds = emptySet(),
+                )
+                assertEquals(
+                    EnabledModelsState(
+                        enabledModelIds = setOf("openai/gpt-5", "anthropic/claude-sonnet-4.5"),
+                        isSeeded = true,
+                    ),
+                    awaitItem(),
+                )
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
     private fun createStore(
@@ -174,15 +276,55 @@ class FakeEnabledModelsPortContractTest : EnabledModelsPortContractTest() {
         }
 
     @Test
-    fun `configured failure is thrown by port operations`() =
+    fun `configured failure is thrown by getState`() =
         runTest {
             val boom = IOException("storage unavailable")
             val fake = FakeEnabledModelsPort().apply { failure = boom }
 
             assertSame(boom, assertFailsWith<IOException> { fake.getState() })
+        }
+
+    @Test
+    fun `configured failure is thrown by observeState`() =
+        runTest {
+            val boom = IOException("storage unavailable")
+            val fake = FakeEnabledModelsPort().apply { failure = boom }
+
             assertSame(boom, assertFailsWith<IOException> { fake.observeState().first() })
-            assertSame(boom, assertFailsWith<IOException> { fake.setModelEnabled("openai/gpt-5", enabled = true) })
-            assertSame(boom, assertFailsWith<IOException> { fake.seedIfUnseeded(setOf("openai/gpt-5")) })
+        }
+
+    @Test
+    fun `configured failure is thrown by setModelEnabled`() =
+        runTest {
+            val boom = IOException("storage unavailable")
+            val fake = FakeEnabledModelsPort().apply { failure = boom }
+
+            assertSame(
+                boom,
+                assertFailsWith<IOException> {
+                    fake.setModelEnabled(modelId = "openai/gpt-5", enabled = true, unseededBaselineIds = emptySet())
+                },
+            )
+        }
+
+    @Test
+    fun `configured failure is thrown by seedIfUnseeded`() =
+        runTest {
+            val boom = IOException("storage unavailable")
+            val fake = FakeEnabledModelsPort().apply { failure = boom }
+
+            assertSame(
+                boom,
+                assertFailsWith<IOException> { fake.seedIfUnseeded(starterModelIds = setOf("openai/gpt-5")) },
+            )
+        }
+
+    @Test
+    fun `configured failure is thrown by clear`() =
+        runTest {
+            val boom = IOException("storage unavailable")
+            val fake = FakeEnabledModelsPort().apply { failure = boom }
+
             assertSame(boom, assertFailsWith<IOException> { fake.clear() })
         }
 }

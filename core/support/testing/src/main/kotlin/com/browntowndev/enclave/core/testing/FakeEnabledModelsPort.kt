@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.application.port.repository.EnabledModelsPort
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
+import com.browntowndev.enclave.domain.model.config.SeedEnabledModelsOutcome
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -38,20 +39,27 @@ class FakeEnabledModelsPort(
     override suspend fun setModelEnabled(
         modelId: String,
         enabled: Boolean,
+        unseededBaselineIds: Set<String>,
     ) {
         failure?.let { throw it }
-        state.update { current -> current.withModelEnabled(modelId, enabled) }
+        state.update { current ->
+            current.withModelEnabled(
+                modelId = modelId,
+                enabled = enabled,
+                unseededBaselineIds = unseededBaselineIds,
+            )
+        }
     }
 
-    override suspend fun seedIfUnseeded(starterModelIds: Set<String>): Boolean {
+    override suspend fun seedIfUnseeded(starterModelIds: Set<String>): SeedEnabledModelsOutcome {
         failure?.let { throw it }
-        var seeded = false
+        var outcome: SeedEnabledModelsOutcome = SeedEnabledModelsOutcome.Seeded
         state.update { current ->
-            val (updated, didSeed) = current.seededWith(starterModelIds)
-            seeded = didSeed
+            outcome = current.seedOutcome(starterModelIds)
+            val (updated, _) = current.seededWith(starterModelIds)
             updated
         }
-        return seeded
+        return outcome
     }
 
     override suspend fun clear() {

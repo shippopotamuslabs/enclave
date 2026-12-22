@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.usecase.settings
 
+import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase
@@ -11,12 +12,14 @@ import com.browntowndev.enclave.core.testing.FakeCleanupRepository
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
 import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
+import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -49,6 +52,10 @@ class DeleteAccountUseCaseTest {
     private val biometricPort = FakeBiometricPort()
     private val vaultMetadataPort = FakeVaultMetadataPort()
     private val autoAssignLocalModelsUseCase = FakeAutoAssignLocalModelsUseCase()
+    private val enabledModelsPort =
+        FakeEnabledModelsPort(
+            EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true),
+        )
     private val useCase =
         DeleteAccountUseCase(
             cloudSyncPort = cloudSyncPort,
@@ -58,6 +65,7 @@ class DeleteAccountUseCaseTest {
             biometricPort = biometricPort,
             vaultMetadataPort = vaultMetadataPort,
             autoAssignLocalModelsUseCase = autoAssignLocalModelsUseCase,
+            enabledModelsGuard = EnabledModelsGuard(enabledModelsPort),
         )
 
     @Test
@@ -75,6 +83,7 @@ class DeleteAccountUseCaseTest {
             assertEquals(0, cleanupRepository.clearUserContentCallCount)
             assertEquals(1, cloudSyncPort.count("clearLocalPersistence"))
             assertEquals(1, autoAssignLocalModelsUseCase.invokeCallCount)
+            assertEquals(EnabledModelsState(), enabledModelsPort.getState())
         }
 
     @Test
@@ -93,6 +102,7 @@ class DeleteAccountUseCaseTest {
             assertEquals(1, cleanupRepository.clearAllDataCallCount)
             assertEquals(1, cloudSyncPort.count("clearLocalPersistence"))
             assertEquals(1, autoAssignLocalModelsUseCase.invokeCallCount)
+            assertEquals(EnabledModelsState(), enabledModelsPort.getState())
         }
 
     @Test
@@ -111,5 +121,9 @@ class DeleteAccountUseCaseTest {
             assertEquals(0, cleanupRepository.clearAllDataCallCount)
             assertEquals(0, cloudSyncPort.count("clearLocalPersistence"))
             assertEquals(0, autoAssignLocalModelsUseCase.invokeCallCount)
+            assertEquals(
+                EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true),
+                enabledModelsPort.getState(),
+            )
         }
 }

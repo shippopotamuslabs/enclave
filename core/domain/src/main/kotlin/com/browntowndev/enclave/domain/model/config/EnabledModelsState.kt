@@ -42,22 +42,41 @@ data class EnabledModelsState(
      *
      * Requires [modelId] to be already trimmed and non-blank so normalization
      * stays owned by the caller entry boundary rather than being silently repaired here.
+     *
+     * When this state is unseeded, [unseededBaselineIds] (normalized here) forms
+     * the base set so the caller's seed baseline and the toggle land in one
+     * atomic state transition; a seeded state ignores [unseededBaselineIds].
      */
     fun withModelEnabled(
         modelId: String,
         enabled: Boolean,
+        unseededBaselineIds: Set<String> = emptySet(),
     ): EnabledModelsState {
         require(modelId.isNotEmpty() && modelId == modelId.trim()) {
             "modelId must be non-blank and trimmed"
         }
+        val baseIds =
+            if (isSeeded) {
+                enabledModelIds
+            } else {
+                enabledModelIds + EnabledModelsPolicy.normalizeIds(unseededBaselineIds)
+            }
         val updated =
             if (enabled) {
-                enabledModelIds + modelId
+                baseIds + modelId
             } else {
-                enabledModelIds - modelId
+                baseIds - modelId
             }
         return EnabledModelsState(enabledModelIds = updated, isSeeded = true)
     }
+
+    /** Reports the [SeedEnabledModelsOutcome] [seededWith] would produce for [starterModelIds]. */
+    fun seedOutcome(starterModelIds: Set<String>): SeedEnabledModelsOutcome =
+        when {
+            isSeeded -> SeedEnabledModelsOutcome.AlreadySeeded
+            EnabledModelsPolicy.normalizeIds(starterModelIds).isEmpty() -> SeedEnabledModelsOutcome.EmptyStarterIds
+            else -> SeedEnabledModelsOutcome.Seeded
+        }
 
     /**
      * Applies one-time seeding with [starterModelIds].
@@ -100,6 +119,20 @@ sealed interface SetEnabledModelOutcome {
     ) : SetEnabledModelOutcome
 
     data object InvalidModelId : SetEnabledModelOutcome
+}
+
+/**
+ * Outcome of attempting one-time starter seeding of the Enabled Models allowlist.
+ *
+ * [EmptyStarterIds] reports input that normalized to empty; the store stays
+ * unseeded so callers retry once a real catalog is loaded.
+ */
+sealed interface SeedEnabledModelsOutcome {
+    data object Seeded : SeedEnabledModelsOutcome
+
+    data object AlreadySeeded : SeedEnabledModelsOutcome
+
+    data object EmptyStarterIds : SeedEnabledModelsOutcome
 }
 
 /**
