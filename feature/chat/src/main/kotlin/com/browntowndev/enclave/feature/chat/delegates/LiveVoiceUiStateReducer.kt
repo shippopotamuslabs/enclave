@@ -57,6 +57,9 @@ internal sealed interface LiveVoiceUiEvent {
  * only dispatches events.
  */
 internal object LiveVoiceUiStateReducer {
+    internal fun isListeningAfterAssistantAllowed(state: LiveVoiceUiState): Boolean =
+        state is LiveVoiceUiState.AssistantSpeaking || state is LiveVoiceUiState.Listening
+
     fun reduce(
         state: LiveVoiceUiState,
         event: LiveVoiceUiEvent,
@@ -77,13 +80,18 @@ internal object LiveVoiceUiStateReducer {
                 }
         }
 
-    private fun onConnected(snapshot: LiveVoiceUiSnapshot): LiveVoiceUiState =
+    private fun listening(
+        snapshot: LiveVoiceUiSnapshot,
+        micLevel: Float,
+    ): LiveVoiceUiState.Listening =
         LiveVoiceUiState.Listening(
             userCaption = snapshot.userCaption,
             assistantCaption = snapshot.assistantCaption,
             isMuted = snapshot.isMuted,
-            micLevel = 0f,
+            micLevel = micLevel,
         )
+
+    private fun onConnected(snapshot: LiveVoiceUiSnapshot): LiveVoiceUiState = listening(snapshot, 0f)
 
     private fun onAssistantAudio(snapshot: LiveVoiceUiSnapshot): LiveVoiceUiState =
         LiveVoiceUiState.AssistantSpeaking(
@@ -95,24 +103,14 @@ internal object LiveVoiceUiStateReducer {
         )
 
     private fun onListeningActivated(snapshot: LiveVoiceUiSnapshot): LiveVoiceUiState =
-        LiveVoiceUiState.Listening(
-            userCaption = snapshot.userCaption,
-            assistantCaption = snapshot.assistantCaption,
-            isMuted = snapshot.isMuted,
-            micLevel = snapshot.micLevel,
-        )
+        listening(snapshot, snapshot.micLevel)
 
     private fun onListeningAfterAssistant(
         state: LiveVoiceUiState,
         snapshot: LiveVoiceUiSnapshot,
     ): LiveVoiceUiState =
-        if (state is LiveVoiceUiState.AssistantSpeaking || state is LiveVoiceUiState.Listening) {
-            LiveVoiceUiState.Listening(
-                userCaption = snapshot.userCaption,
-                assistantCaption = snapshot.assistantCaption,
-                isMuted = snapshot.isMuted,
-                micLevel = snapshot.micLevel,
-            )
+        if (isListeningAfterAssistantAllowed(state)) {
+            listening(snapshot, snapshot.micLevel)
         } else {
             state
         }

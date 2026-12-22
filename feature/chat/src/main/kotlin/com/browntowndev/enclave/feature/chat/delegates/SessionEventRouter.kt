@@ -31,7 +31,7 @@ internal fun LiveVoiceCoordinator.handleConnected() {
 
 internal fun LiveVoiceCoordinator.handleUserTranscriptDelta(event: LiveVoiceEvent.UserTranscriptDelta) {
     userCaption += event.text
-    dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Refresh(liveVoiceUiSnapshot()))
+    refreshLiveVoiceUiState()
 }
 
 internal fun LiveVoiceCoordinator.handleUserTranscriptDone(event: LiveVoiceEvent.UserTranscriptDone) {
@@ -46,7 +46,7 @@ internal fun LiveVoiceCoordinator.handleUserTranscriptDone(event: LiveVoiceEvent
     if (event.text.isNotBlank()) {
         registerAllowedExtractUrlsUseCase(chatId, event.text)
     }
-    dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Refresh(liveVoiceUiSnapshot()))
+    refreshLiveVoiceUiState()
 }
 
 internal fun LiveVoiceCoordinator.handleAssistantTranscriptDelta(event: LiveVoiceEvent.AssistantTranscriptDelta) {
@@ -57,7 +57,7 @@ internal fun LiveVoiceCoordinator.handleAssistantTranscriptDelta(event: LiveVoic
         beginAssistantTurn()
     }
     assistantCaption += event.text
-    dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Refresh(liveVoiceUiSnapshot()))
+    refreshLiveVoiceUiState()
 }
 
 internal suspend fun LiveVoiceCoordinator.handleAssistantTranscriptDone(event: LiveVoiceEvent.AssistantTranscriptDone) {
@@ -70,7 +70,7 @@ internal suspend fun LiveVoiceCoordinator.handleAssistantTranscriptDone(event: L
         turnPersisted = false
         assistantTranscriptFinalized = false
     }
-    dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Refresh(liveVoiceUiSnapshot()))
+    refreshLiveVoiceUiState()
 }
 
 internal suspend fun LiveVoiceCoordinator.handleAssistantAudioChunk(event: LiveVoiceEvent.AssistantAudioChunk) {

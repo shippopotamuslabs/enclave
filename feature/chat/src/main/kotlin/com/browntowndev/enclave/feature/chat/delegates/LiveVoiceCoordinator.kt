@@ -164,7 +164,7 @@ class LiveVoiceCoordinator
 
         fun toggleMute() {
             isMuted = !isMuted
-            dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Refresh(liveVoiceUiSnapshot()))
+            refreshLiveVoiceUiState()
         }
 
         fun cancel() {
@@ -263,7 +263,7 @@ class LiveVoiceCoordinator
 
             maybeInterruptForBargeIn(micLevel)
 
-            dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Refresh(liveVoiceUiSnapshot()))
+            refreshLiveVoiceUiState()
             if (isMuted) return
 
             val mayUploadMic =
@@ -338,9 +338,7 @@ class LiveVoiceCoordinator
         }
 
         internal fun transitionToListeningAfterAssistant() {
-            if (_state.value !is LiveVoiceUiState.AssistantSpeaking &&
-                _state.value !is LiveVoiceUiState.Listening
-            ) {
+            if (!LiveVoiceUiStateReducer.isListeningAfterAssistantAllowed(_state.value)) {
                 return
             }
             if (!userBargeInActive) {
@@ -378,6 +376,10 @@ class LiveVoiceCoordinator
 
         internal fun dispatchLiveVoiceUiEvent(event: LiveVoiceUiEvent) {
             _state.value = LiveVoiceUiStateReducer.reduce(_state.value, event)
+        }
+
+        internal fun refreshLiveVoiceUiState() {
+            dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Refresh(liveVoiceUiSnapshot()))
         }
 
         internal fun liveVoiceUiSnapshot(): LiveVoiceUiSnapshot =
@@ -536,7 +538,7 @@ class LiveVoiceCoordinator
                     }
                 }
                 activeToolCallBanner = ToolCallBannerMapper.toStartedBanner(event.name)
-                dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Refresh(liveVoiceUiSnapshot()))
+                refreshLiveVoiceUiState()
                 val result =
                     withContext(toolExecutionDispatcher) {
                         executeToolCallUseCase.execute(
@@ -599,7 +601,7 @@ class LiveVoiceCoordinator
                 toolJobs.remove(callId, currentCoroutineContext()[Job])
                 if (toolJobs.isEmpty()) {
                     activeToolCallBanner = null
-                    dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Refresh(liveVoiceUiSnapshot()))
+                    refreshLiveVoiceUiState()
                 }
             }
         }
