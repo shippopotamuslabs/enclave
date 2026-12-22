@@ -66,7 +66,7 @@ import org.junit.jupiter.api.Test
  *   an existing one; when one gains a parameter it enters this
  *   gate immediately.
  *
- * Ratchet (ENC-785 slice-1 / Room-isolation pattern): the 66
+ * Ratchet (ENC-785 slice-1 / Room-isolation pattern): the 65
  * current violations are pinned by exact signature in
  * [ALLOWED_MODIFIER_VIOLATIONS]. The gate fails on any violation
  * not pinned (new or signature-changed), and on any pinned entry
@@ -83,6 +83,9 @@ import org.junit.jupiter.api.Test
  * landed after the census and were pinned when found, and the
  * module has grown since: on current main the census is 168
  * scoped / 114 modifier-bearing / 48 complying / 66 violating.
+ * One of those 66 (`EnclaveOutlinedTextField`) was fixed by
+ * moving `modifier` last and deleting its pin after its
+ * signature drifted post-census, leaving 65 pinned.
  * The slice-1 census reported 116 gaps module-wide; under this
  * contract the count at census base was 114 (62 misplaced + 52
  * with no modifier parameter), the difference being base drift
@@ -917,14 +920,6 @@ class ModifierLastKonsistTest {
                     "ing=,onClick:()->Unit=,modifier:Modifier=Modifier,subtitle:String?=null,ic" +
                     "on:ImageVector?=null,leadingContent:(()->Unit)?=null,trailingContent:(()->" +
                     "Unit)?=null)",
-                "com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextFiel" +
-                    "d(value:String=,onValueChange:(String)->Unit=,modifier:Modifier=Modifier,e" +
-                    "nabled:Boolean=true,readOnly:Boolean=false,label:(()->Unit)?=null,placehol" +
-                    "der:(()->Unit)?=null,supportingText:(()->Unit)?=null,leadingIcon:(()->Unit" +
-                    ")?=null,trailingIcon:(()->Unit)?=null,singleLine:Boolean=true,minLines:Int" +
-                    "=1,maxLines:Int=if(singleLine)1elseInt.MAX_VALUE,visualTransformation:Visu" +
-                    "alTransformation=None,keyboardOptions:KeyboardOptions=KeyboardOptions.Defa" +
-                    "ult,colors:TextFieldColors=enclaveOutlinedTextFieldColors())",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel(modifier:M" +
                     "odifier=Modifier,outlined:Boolean=false,content:ColumnScope.()->Unit=)",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton(te" +

@@ -43,7 +43,6 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 fun EnclaveOutlinedTextField(
     value: String,
     onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     readOnly: Boolean = false,
     label: @Composable (() -> Unit)? = null,
@@ -59,6 +58,7 @@ fun EnclaveOutlinedTextField(
     colors: TextFieldColors = enclaveOutlinedTextFieldColors(),
     isError: Boolean = false,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    modifier: Modifier = Modifier,
 ) {
     // Multiline intent (see KDoc) overrides any single-line default:
     // effective values are derived once here so Material never receives a
