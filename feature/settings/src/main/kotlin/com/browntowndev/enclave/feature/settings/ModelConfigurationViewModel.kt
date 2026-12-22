@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -36,6 +37,7 @@ internal class ModelConfigurationViewModel
         private val assignmentsDelegate: SettingsAssignmentsDelegate,
         settingsUseCases: SettingsUseCases,
         private val settingsUiStateFactory: SettingsUiStateFactory,
+        observeDownloadWorkUseCase: ObserveDownloadWorkUseCase,
         internal val assignmentHolder: AssignmentStateHolder,
         internal val byokState: ByokConfigureStateHolder,
     ) : ViewModel() {
@@ -57,6 +59,9 @@ internal class ModelConfigurationViewModel
                     authState = settingsUseCases.auth.getAuthState(),
                     apiState = byokState.apiState,
                     assignmentsState = assignmentHolder.assignmentsState,
+                    localAssets = settingsUseCases.localModels.getLocalModelAssets(),
+                    modelPackRows = localModelPackRowsFlow(settingsUseCases.localModels, observeDownloadWorkUseCase),
+                    localModelPresence = localModelPresenceFlow(settingsUseCases.localModels, observeDownloadWorkUseCase),
                     searchSkillState = byokState.searchSkillState,
                     deletionState = byokState.deletionState,
                     currentTavilyApiKey = byokState.currentTavilyApiKey,

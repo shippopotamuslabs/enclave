@@ -30,7 +30,6 @@ import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.theme.ThemeFamily
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,7 +38,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -47,8 +45,8 @@ import javax.inject.Inject
 
 private const val STATE_SHARING_TIMEOUT_MS = 5_000L
 
-// ENC-943 (TooManyFunctions, 98 functions): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
-// ENC-943 (LargeClass, 432 lines): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
+// ENC-943 (TooManyFunctions, 97 functions): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
+// ENC-943 (LargeClass, 390 lines): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
 // ENC-943 (LongParameterList, 24 params): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
 @Suppress("TooManyFunctions", "LargeClass", "LongParameterList")
 @HiltViewModel
@@ -99,58 +97,10 @@ internal class SettingsViewModel
         private val getAuthStateUseCase = settingsUseCases.auth.getAuthState
 
         private val localModelAssetsFlow = localModelUseCases.getLocalModelAssets()
-        private val utilityModelsFlow = localModelUseCases.observeActiveUtilityModels()
-        private val downloadTerminalEventsFlow =
-            observeDownloadWorkUseCase()
-                .map { snapshot ->
-                    snapshot != null && (snapshot.isTerminalSuccess || snapshot.isTerminalFailure)
-                }.distinctUntilChanged()
 
-        private val optionalPackDecisionsFlow = localModelUseCases.observeOptionalPackDecisions()
-        private val failedDownloadShasFlow = localModelUseCases.observeFailedDownloadShas()
+        private val modelPackRowsFlow = localModelPackRowsFlow(localModelUseCases, observeDownloadWorkUseCase)
 
-        /**
-         * Shared retrigger skeleton for one-shot settings snapshots: each new
-         * trigger value cancels the in-flight fetch and emits a fresh snapshot.
-         */
-        @OptIn(ExperimentalCoroutinesApi::class)
-        private fun <T, R> retriggerOnDownloadInputs(
-            trigger: Flow<T>,
-            fetch: suspend (T) -> R,
-        ): Flow<R> =
-            trigger.flatMapLatest { value ->
-                flow { emit(fetch(value)) }
-            }
-
-        private val modelPackRowsFlow =
-            retriggerOnDownloadInputs(
-                trigger =
-                    combine(
-                        localModelAssetsFlow,
-                        utilityModelsFlow,
-                        downloadTerminalEventsFlow,
-                        optionalPackDecisionsFlow,
-                        failedDownloadShasFlow,
-                    ) { _, _, _, _, failedShas ->
-                        failedShas
-                    },
-            ) { failedShas ->
-                localModelUseCases.getModelPacksForSettings(failedShas)
-            }
-
-        private val localModelPresenceFlow =
-            retriggerOnDownloadInputs(
-                trigger =
-                    combine(
-                        localModelAssetsFlow,
-                        downloadTerminalEventsFlow,
-                        failedDownloadShasFlow,
-                    ) { assets, _, failedShas ->
-                        assets to failedShas
-                    },
-            ) { (assets, failedShas) ->
-                localModelUseCases.getLocalModelPresenceForSettings(assets, failedShas)
-            }
+        private val localModelPresenceFlow = localModelPresenceFlow(localModelUseCases, observeDownloadWorkUseCase)
         private val memoriesFlow =
             memoriesUseCases.getAllMemoriesFlow().map { memories ->
                 memories.map { StoredMemory(it.id, it.content, it.category.toUi()) }

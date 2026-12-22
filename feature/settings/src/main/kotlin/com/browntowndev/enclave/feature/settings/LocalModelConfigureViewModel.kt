@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -35,6 +36,7 @@ internal class LocalModelConfigureViewModel
         private val localModelsDelegate: SettingsLocalModelsDelegate,
         settingsUseCases: SettingsUseCases,
         private val settingsUiStateFactory: SettingsUiStateFactory,
+        observeDownloadWorkUseCase: ObserveDownloadWorkUseCase,
         internal val localModelHolder: LocalModelConfigureStateHolder,
         internal val byokState: ByokConfigureStateHolder,
     ) : ViewModel() {
@@ -56,6 +58,9 @@ internal class LocalModelConfigureViewModel
                     authState = settingsUseCases.auth.getAuthState(),
                     apiState = byokState.apiState,
                     localModelsState = localModelHolder.localModelsState,
+                    localAssets = settingsUseCases.localModels.getLocalModelAssets(),
+                    modelPackRows = localModelPackRowsFlow(settingsUseCases.localModels, observeDownloadWorkUseCase),
+                    localModelPresence = localModelPresenceFlow(settingsUseCases.localModels, observeDownloadWorkUseCase),
                     searchSkillState = byokState.searchSkillState,
                     deletionState = byokState.deletionState,
                     currentTavilyApiKey = byokState.currentTavilyApiKey,

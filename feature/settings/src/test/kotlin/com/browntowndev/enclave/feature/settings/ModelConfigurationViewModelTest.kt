@@ -1,11 +1,13 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
 import com.browntowndev.enclave.application.usecase.settings.*
 import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCasesImpl
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
+import com.browntowndev.enclave.core.testing.download.FakeDownloadWorkObserverPort
 import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
@@ -16,7 +18,12 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
+import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
+import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.LocalModelId
+import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
+import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -28,6 +35,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -278,6 +286,7 @@ class ModelConfigurationViewModelTest {
             assignmentsDelegate = assignmentsDelegate,
             settingsUseCases = settingsUseCases,
             settingsUiStateFactory = buildSettingsUiStateFactory(),
+            observeDownloadWorkUseCase = ObserveDownloadWorkUseCase(FakeDownloadWorkObserverPort()),
             assignmentHolder = holder,
             byokState = byokState,
         )
@@ -326,5 +335,45 @@ class ModelConfigurationViewModelTest {
 
             assertEquals(AssignmentDialogTransientState(), assignmentHolder.assignmentsState.value)
         }
-}
 
+    @Test
+    fun `localModelsSheet contains real local assets`() =
+        runTest {
+            localModelAssetsStateFlow.value = listOf(liteRtAsset())
+            advanceUntilIdle()
+
+            assertTrue(
+                viewModel.uiState.value.localModelsSheet.models.any { it.metadataId == "gemma" },
+            )
+        }
+
+    private fun liteRtAsset(): LocalModelAsset =
+        LocalModelAsset(
+            metadata =
+                LocalModelMetadata(
+                    id = LocalModelId("gemma"),
+                    displayName = "Gemma 4 E4B",
+                    huggingFaceModelName = "litert-community/gemma-4-E4B-it-litert-lm",
+                    remoteFileName = "gemma-4-E4B-it.litertlm",
+                    localFileName = "gemma-4-E4B-it.litertlm",
+                    sha256 = "gemma-sha",
+                    sizeInBytes = 100L,
+                    modelFileFormat = ModelFileFormat.LITERTLM,
+                ),
+            configurations =
+                listOf(
+                    LocalModelConfiguration(
+                        id = LocalModelConfigurationId("cfg-1"),
+                        localModelId = LocalModelId("gemma"),
+                        displayName = "Fast",
+                        maxTokens = 2048,
+                        contextWindow = 8192,
+                        temperature = 0.7,
+                        topP = 0.9,
+                        topK = 40,
+                        repetitionPenalty = 1.0,
+                        systemPrompt = "",
+                    ),
+                ),
+        )
+}
