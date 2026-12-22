@@ -42,26 +42,23 @@ class OssLicensesBottomSheetTest {
                     preferencesUseCases = preferencesUseCases,
                     authUseCases = authUseCases,
                     errorHandler = errorHandler,
-                    detectVaultReconciliationStateUseCase = FakeDetectVaultReconciliationStateUseCase(),
-                    adoptCloudVaultUseCase = FakeAdoptCloudVaultUseCase(),
-                    bootstrapCloudVaultFromLocalUseCase = FakeBootstrapCloudVaultFromLocalUseCase(),
-                    createVaultUseCase = FakeCreateVaultUseCase(),
-                    unlockVaultFromStoredMetadataUseCase = FakeUnlockVaultFromStoredMetadataUseCase(),
-                    startInitialSyncUseCase = FakeStartInitialSyncUseCase(),
-                    vaultCryptoUseCase =
-                        com.browntowndev.enclave.application.usecase.security.VaultCryptoUseCase(
-                            com.browntowndev.enclave.core.testing
-                                .FakeCryptoManagerPort(),
-                        ),
-                    vaultMetadataUseCase =
-                        com.browntowndev.enclave.application.usecase.security.VaultMetadataUseCase(
-                            com.browntowndev.enclave.core.testing
-                                .FakeVaultMetadataPort(),
-                        ),
-                    cloudSyncControlUseCase =
-                        com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(
-                            com.browntowndev.enclave.core.testing
-                                .FakeCloudSyncPort(),
+                    vaultReconciler =
+                        com.browntowndev.enclave.application.usecase.security.VaultReconciler(
+                            cryptoManager =
+                                com.browntowndev.enclave.core.testing
+                                    .FakeCryptoManagerPort(),
+                            cloudSyncPort =
+                                com.browntowndev.enclave.core.testing
+                                    .FakeCloudSyncPort(),
+                            vaultMetadataPort =
+                                com.browntowndev.enclave.core.testing
+                                    .FakeVaultMetadataPort(),
+                            detectVaultReconciliationStateUseCase = FakeDetectVaultReconciliationStateUseCase(),
+                            bootstrapCloudVaultFromLocalUseCase = FakeBootstrapCloudVaultFromLocalUseCase(),
+                            unlockVaultFromStoredMetadataUseCase = FakeUnlockVaultFromStoredMetadataUseCase(),
+                            createVaultUseCase = FakeCreateVaultUseCase(),
+                            adoptCloudVaultUseCase = FakeAdoptCloudVaultUseCase(),
+                            startInitialSyncUseCase = FakeStartInitialSyncUseCase(),
                         ),
                 )
             sheetVisibility = MutableStateFlow(SheetVisibilityState())
@@ -518,18 +515,17 @@ private fun buildMinimalViewModel(): SettingsViewModel {
             settingsUseCases.preferences,
             settingsUseCases.auth,
             errorHandler,
-            detectVaultReconciliationStateUseCase,
-            adoptCloudVaultUseCase,
-            bootstrapCloudVaultFromLocalUseCase,
-            createVaultUseCase,
-            FakeUnlockVaultFromStoredMetadataUseCase(),
-            FakeStartInitialSyncUseCase(),
-            com.browntowndev.enclave.application.usecase.security
-                .VaultCryptoUseCase(cryptoManager),
-            com.browntowndev.enclave.application.usecase.security
-                .VaultMetadataUseCase(vaultMetadataPort),
-            com.browntowndev.enclave.application.usecase.sync
-                .CloudSyncControlUseCase(cloudSyncPort),
+            com.browntowndev.enclave.application.usecase.security.VaultReconciler(
+                cryptoManager = cryptoManager,
+                cloudSyncPort = cloudSyncPort,
+                vaultMetadataPort = vaultMetadataPort,
+                detectVaultReconciliationStateUseCase = detectVaultReconciliationStateUseCase,
+                bootstrapCloudVaultFromLocalUseCase = bootstrapCloudVaultFromLocalUseCase,
+                unlockVaultFromStoredMetadataUseCase = FakeUnlockVaultFromStoredMetadataUseCase(),
+                createVaultUseCase = createVaultUseCase,
+                adoptCloudVaultUseCase = adoptCloudVaultUseCase,
+                startInitialSyncUseCase = FakeStartInitialSyncUseCase(),
+            ),
         )
 
     val localModelAssetUiMapper = LocalModelAssetUiMapper()

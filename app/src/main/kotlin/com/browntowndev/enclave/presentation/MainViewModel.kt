@@ -14,8 +14,6 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
 import com.browntowndev.enclave.application.usecase.download.InitializeModelsUseCase
-import com.browntowndev.enclave.application.usecase.security.AdoptCloudVaultUseCase
-import com.browntowndev.enclave.application.usecase.security.BootstrapCloudVaultFromLocalUseCase
 import com.browntowndev.enclave.application.usecase.security.CreateVaultUseCase
 import com.browntowndev.enclave.application.usecase.security.DecryptBiometricDekUseCase
 import com.browntowndev.enclave.application.usecase.security.GetBiometricDecryptCipherUseCase
@@ -23,8 +21,9 @@ import com.browntowndev.enclave.application.usecase.security.GetBiometricEncrypt
 import com.browntowndev.enclave.application.usecase.security.StoreBiometricDekUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResumePendingIndexingUseCase
 import com.browntowndev.enclave.application.usecase.security.VaultSessionInteractor
-import com.browntowndev.enclave.application.usecase.security.DetectVaultReconciliationStateUseCase
 import com.browntowndev.enclave.application.usecase.security.UnlockVaultUseCase
+import com.browntowndev.enclave.application.usecase.security.VaultReconcileResult
+import com.browntowndev.enclave.application.usecase.security.VaultReconciler
 import com.browntowndev.enclave.application.usecase.update.AppUpdateResult
 import com.browntowndev.enclave.application.usecase.update.CheckForAppUpdateUseCase
 import com.browntowndev.enclave.application.usecase.update.DismissAppUpdateUseCase
@@ -102,9 +101,7 @@ class MainViewModel
         private val decryptBiometricDekUseCase: DecryptBiometricDekUseCase,
         private val createVaultUseCase: CreateVaultUseCase,
         private val unlockVaultUseCase: UnlockVaultUseCase,
-        private val detectVaultReconciliationStateUseCase: DetectVaultReconciliationStateUseCase,
-        private val adoptCloudVaultUseCase: AdoptCloudVaultUseCase,
-        private val bootstrapCloudVaultFromLocalUseCase: BootstrapCloudVaultFromLocalUseCase,
+        private val vaultReconciler: VaultReconciler,
         private val loggingPort: LoggingPort,
         private val errorHandler: ViewModelErrorHandler,
         private val checkForAppUpdateUseCase: CheckForAppUpdateUseCase,
@@ -299,8 +296,7 @@ class MainViewModel
                     return@launch
                 }
                 // UID changed or vault locked: drop any cached DEK and require password unlock + vault reconciliation.
-                vaultSession.clearCachedKey()
-                vaultSession.stopCloudListening()
+                vaultReconciler.prepareForReauth()
                 _startupState.update {
                     if (it is AppStartupState.Ready) {
                         it.copy(
@@ -482,52 +478,38 @@ private fun setVaultUnlocking() {
         }
 
         /**
-         * Branches on the detector outcome:
-         *  - `AlreadyMatching` / `NoLocalVault` → start cloud sync immediately.
-         *  - `NoCloudVault` → bootstrap cloud from local, then start cloud sync.
-         *  - `MismatchRequiresClobber` → set `pendingVaultReconciliation` and **do not start
+         * Maps the shared [VaultReconciler] outcome to startup state. Sequencing lives in
+         * the reconciler; this function only logs and records state:
+         *  - sync started (or stopped cleanly by the entitlement gate) → clear deferred/error.
+         *  - `RequiresClobber` → set `pendingVaultReconciliation` and **do not start
          *    sync** until the user explicitly confirms via [confirmAdoptCloud].
-         *  - `PasswordMismatch` → log only; the local unlock has already succeeded against the
-         *    local wrappedDek so the user is functional locally.
+         *  - `PasswordMismatch` / detector failure → log only; the local unlock has already
+         *    succeeded against the local wrappedDek so the user is functional locally.
          */
         private suspend fun reconcileWithCloudIfNeeded(password: String) {
-            val outcome = detectVaultReconciliationStateUseCase(password).getOrNull()
-            if (outcome == null) {
-                loggingPort.error(TAG, "reconcileWithCloudIfNeeded: detector failed; deferring sync this session")
-                return
-            }
-            when (outcome) {
-                is VaultReconciliationOutcome.AlreadyMatching,
-                is VaultReconciliationOutcome.NoLocalVault,
-                -> {
-                    startCloudSyncAndListen(initialUpload = true)
+            val result =
+                withUnlockSyncProgress {
+                    vaultReconciler.reconcile(password, dekAlreadyCached = true)
                 }
-                is VaultReconciliationOutcome.NoCloudVault -> {
-                    val bootstrap = bootstrapCloudVaultFromLocalUseCase()
-                    if (bootstrap.isFailure) {
-                        loggingPort.error(
-                            TAG,
-                            "reconcileWithCloudIfNeeded: bootstrap failed",
-                            bootstrap.exceptionOrNull(),
-                        )
+            when (result) {
+                is VaultReconcileResult.SyncStarted -> {
+                    result.bootstrapCause?.let { cause ->
+                        loggingPort.error(TAG, "reconcileWithCloudIfNeeded: bootstrap failed", cause)
                     }
-                    startCloudSyncAndListen(initialUpload = true)
+                    markCloudSyncStarted()
                 }
-                is VaultReconciliationOutcome.MismatchRequiresClobber -> {
-                    loggingPort.info(
+                is VaultReconcileResult.SyncSubscriptionRequired -> markCloudSyncStarted()
+                is VaultReconcileResult.SyncFailed -> {
+                    loggingPort.error(
                         TAG,
-                        "reconcileWithCloudIfNeeded: cloud DEK differs from local; awaiting user confirmation",
+                        "startCloudSyncAndListen: cloud sync worker failed: ${result.cause?.message}",
                     )
-                    pendingVaultReconciliationPayload = outcome
-                    _startupState.update {
-                        if (it is AppStartupState.Ready) {
-                            it.copy(pendingVaultReconciliation = PendingReconciliation())
-                        } else {
-                            it
-                        }
-                    }
+                    markCloudSyncStartFailed()
                 }
-                is VaultReconciliationOutcome.PasswordMismatch -> {
+                is VaultReconcileResult.DetectorFailed -> {
+                    loggingPort.error(TAG, "reconcileWithCloudIfNeeded: detector failed; deferring sync this session")
+                }
+                is VaultReconcileResult.PasswordMismatch -> {
                     loggingPort.error(
                         TAG,
                         "reconcileWithCloudIfNeeded: password does not unwrap cloud DEK; deferring sync",
@@ -536,10 +518,66 @@ private fun setVaultUnlocking() {
                         if (it is AppStartupState.Ready) it.copy(cloudSyncDeferred = true) else it
                     }
                 }
+                is VaultReconcileResult.RequiresClobber -> {
+                    loggingPort.info(
+                        TAG,
+                        "reconcileWithCloudIfNeeded: cloud DEK differs from local; awaiting user confirmation",
+                    )
+                    pendingVaultReconciliationPayload = result.payload
+                    _startupState.update {
+                        if (it is AppStartupState.Ready) {
+                            it.copy(pendingVaultReconciliation = PendingReconciliation())
+                        } else {
+                            it
+                        }
+                    }
+                }
+                is VaultReconcileResult.UnlockFailed,
+                is VaultReconcileResult.BootstrapFailed,
+                is VaultReconcileResult.CreateVaultFailed,
+                is VaultReconcileResult.VaultNotInitialized,
+                is VaultReconcileResult.AdoptFailed,
+                -> {
+                    // Unreachable with dekAlreadyCached = true; defer sync defensively.
+                    loggingPort.error(TAG, "reconcileWithCloudIfNeeded: unexpected reconcile result")
+                    _startupState.update {
+                        if (it is AppStartupState.Ready) it.copy(cloudSyncDeferred = true) else it
+                    }
+                }
             }
         }
 
-        private suspend fun startCloudSyncAndListen(initialUpload: Boolean): Boolean {
+        private fun markCloudSyncStarted() {
+            _startupState.update {
+                if (it is AppStartupState.Ready) {
+                    it.copy(
+                        cloudSyncDeferred = false,
+                        vaultErrorMessage = null,
+                        unlockSyncProgress = null,
+                        unlockSyncStatus = null,
+                    )
+                } else {
+                    it
+                }
+            }
+        }
+
+        private fun markCloudSyncStartFailed() {
+            _startupState.update {
+                if (it is AppStartupState.Ready) {
+                    it.copy(
+                        cloudSyncDeferred = true,
+                        vaultErrorMessage = "Failed to start cloud sync",
+                        unlockSyncProgress = null,
+                        unlockSyncStatus = null,
+                    )
+                } else {
+                    it
+                }
+            }
+        }
+
+        private suspend fun <T> withUnlockSyncProgress(block: suspend () -> T): T {
             val progressJob =
                 vaultSession.syncProgress
                     .onEach { progress ->
@@ -554,43 +592,41 @@ private fun setVaultUnlocking() {
                             }
                         }
                     }.launchIn(viewModelScope)
-
-            val result = vaultSession.startInitialSync(initialUpload)
-            progressJob.cancel()
-
-            val isSuccess = result.isSuccess
-            val failureMessage = result.exceptionOrNull()?.message
-
-            if (isSuccess) {
-                _startupState.update {
-                    if (it is AppStartupState.Ready) {
-                        it.copy(
-                            cloudSyncDeferred = false,
-                            vaultErrorMessage = null,
-                            unlockSyncProgress = null,
-                            unlockSyncStatus = null,
-                        )
-                    } else {
-                        it
-                    }
-                }
-                return true
+            return try {
+                block()
+            } finally {
+                progressJob.cancel()
             }
+        }
 
-            loggingPort.error(TAG, "startCloudSyncAndListen: cloud sync worker failed: $failureMessage")
-            _startupState.update {
-                if (it is AppStartupState.Ready) {
-                    it.copy(
-                        cloudSyncDeferred = true,
-                        vaultErrorMessage = "Failed to start cloud sync",
-                        unlockSyncProgress = null,
-                        unlockSyncStatus = null,
+        private suspend fun startCloudSyncAndListen(initialUpload: Boolean): Boolean {
+            val result =
+                withUnlockSyncProgress {
+                    vaultReconciler.startSync(uploadLocalFirst = initialUpload)
+                }
+            return when (result) {
+                is VaultReconcileResult.SyncStarted -> {
+                    markCloudSyncStarted()
+                    true
+                }
+                is VaultReconcileResult.SyncSubscriptionRequired -> {
+                    markCloudSyncStarted()
+                    true
+                }
+                is VaultReconcileResult.SyncFailed -> {
+                    loggingPort.error(
+                        TAG,
+                        "startCloudSyncAndListen: cloud sync worker failed: ${result.cause?.message}",
                     )
-                } else {
-                    it
+                    markCloudSyncStartFailed()
+                    false
+                }
+                else -> {
+                    loggingPort.error(TAG, "startCloudSyncAndListen: unexpected sync result")
+                    markCloudSyncStartFailed()
+                    false
                 }
             }
-            return false
         }
 
         /**
@@ -635,19 +671,37 @@ private fun setVaultUnlocking() {
             pending: PendingReconciliation,
             payload: VaultReconciliationOutcome.MismatchRequiresClobber,
         ): Boolean {
-            val result = adoptCloudVaultUseCase(payload)
-            if (result.isFailure) {
-                loggingPort.error(TAG, "confirmAdoptCloud: adoption failed", result.exceptionOrNull())
-                failCloudAdoption(pending, "Failed to replace local data with cloud")
-                return false
+            // Adoption skips the local upload — Room is empty after clearAllData; nothing to push.
+            val result =
+                withUnlockSyncProgress {
+                    vaultReconciler.confirmAdoption(payload)
+                }
+            return when (result) {
+                is VaultReconcileResult.SyncStarted,
+                is VaultReconcileResult.SyncSubscriptionRequired,
+                -> {
+                    pendingVaultReconciliationPayload = null
+                    true
+                }
+                is VaultReconcileResult.SyncFailed -> {
+                    loggingPort.error(
+                        TAG,
+                        "startCloudSyncAndListen: cloud sync worker failed: ${result.cause?.message}",
+                    )
+                    pendingVaultReconciliationPayload = null
+                    failCloudAdoption(pending, null)
+                    false
+                }
+                is VaultReconcileResult.AdoptFailed -> {
+                    loggingPort.error(TAG, "confirmAdoptCloud: adoption failed", result.cause)
+                    failCloudAdoption(pending, "Failed to replace local data with cloud")
+                    false
+                }
+                else -> {
+                    failCloudAdoption(pending, null)
+                    false
+                }
             }
-            // Skip syncAllLocalDataToCloud — Room is empty after clearAllData; nothing to push.
-            pendingVaultReconciliationPayload = null
-            if (!startCloudSyncAndListen(initialUpload = false)) {
-                failCloudAdoption(pending, null)
-                return false
-            }
-            return true
         }
 
         private fun failCloudAdoption(

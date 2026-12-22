@@ -1,29 +1,17 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.port.auth.AuthState
-import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase.Companion.VAULT_VERIFICATION_MAGIC_STRING
-import com.browntowndev.enclave.application.usecase.security.AdoptCloudVaultUseCase
-import com.browntowndev.enclave.application.usecase.security.BootstrapCloudVaultFromLocalUseCase
-import com.browntowndev.enclave.application.usecase.security.CreateVaultUseCase
-import com.browntowndev.enclave.application.usecase.security.DetectVaultReconciliationStateUseCase
-import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
-import com.browntowndev.enclave.application.usecase.security.StartInitialSyncUseCase
-import com.browntowndev.enclave.application.usecase.security.UnlockVaultFromStoredMetadataUseCase
-import com.browntowndev.enclave.application.usecase.security.VaultCryptoUseCase
-import com.browntowndev.enclave.application.usecase.security.VaultMetadataUseCase
+import com.browntowndev.enclave.application.usecase.security.VaultReconcileResult
+import com.browntowndev.enclave.application.usecase.security.VaultReconciler
 import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
 import com.browntowndev.enclave.application.usecase.settings.SettingsAuthUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
-import com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.core.ui.error.ViewModelOperationNames
-import com.browntowndev.enclave.domain.model.security.VaultAadContexts
-import com.browntowndev.enclave.domain.model.security.VaultMetadata
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.DictationStyle
 import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -34,32 +22,23 @@ import javax.inject.Inject
  * Settings-screen counterpart to `MainViewModel`'s vault flow. Owns the two-phase login:
  *  1. `onLoginWithGoogle` performs sign-in then opens the [VaultReauthSheetState] bottom
  *     sheet. Cloud sync is NOT started yet — the listener would race the reconciliation.
- *  2. `onSubmitVaultReauthPassword` runs [DetectVaultReconciliationStateUseCase] and
- *     branches to bootstrap, start cloud sync, surface a confirmation, or close out.
+ *  2. `onSubmitVaultReauthPassword` runs [VaultReconciler] and maps its result to sheet
+ *     state: dismiss, inline error, or a confirmation gated behind explicit user consent
+ *     in [onConfirmAdoptCloud].
  *
- * This keeps the destructive [AdoptCloudVaultUseCase] gated behind explicit user consent in
- * [onConfirmAdoptCloud].
+ * All vault sequencing (clear key, stop listening, detect, unlock, sync start) lives in
+ * [VaultReconciler]; this delegate only maps results to sheet state.
  */
 // ENC-943 (LargeClass, 382 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
 // ENC-943 (TooManyFunctions, 28 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("LargeClass", "TooManyFunctions")
 internal class SettingsGeneralDelegate
-    // ENC-943 (LongParameterList, 12 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
-    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val preferencesUseCases: SettingsPreferencesUseCases,
         private val authUseCases: SettingsAuthUseCases,
         private val errorHandler: ViewModelErrorHandler,
-        private val detectVaultReconciliationStateUseCase: DetectVaultReconciliationStateUseCase,
-        private val adoptCloudVaultUseCase: AdoptCloudVaultUseCase,
-        internal val bootstrapCloudVaultFromLocalUseCase: BootstrapCloudVaultFromLocalUseCase,
-        private val createVaultUseCase: CreateVaultUseCase,
-        private val unlockVaultFromStoredMetadataUseCase: UnlockVaultFromStoredMetadataUseCase,
-        private val startInitialSyncUseCase: StartInitialSyncUseCase,
-        private val vaultCryptoUseCase: VaultCryptoUseCase,
-        internal val vaultMetadataUseCase: VaultMetadataUseCase,
-        private val cloudSyncControlUseCase: CloudSyncControlUseCase,
+        private val vaultReconciler: VaultReconciler,
     ) {
         internal var pendingCloudClobberPayload: VaultReconciliationOutcome.MismatchRequiresClobber? = null
 
@@ -165,10 +144,10 @@ internal class SettingsGeneralDelegate
             ) {
                 authUseCases.loginWithGoogle().getOrThrow()
                 pendingCloudClobberPayload = null
-                // Drop any in-memory DEK so Application-level auth listeners cannot sync with a
-                // stale local key while the user re-enters their vault password.
-                vaultCryptoUseCase.clearKey()
-                cloudSyncControlUseCase.stopListening()
+                // Drop any in-memory DEK and stop listening before the re-auth sheet opens,
+                // so Application-level auth listeners cannot sync with a stale local key
+                // while the user re-enters their vault password.
+                vaultReconciler.prepareForReauth()
                 vaultReauthSheet.value = VaultReauthSheetState.EnterPassword()
             }
         }
@@ -187,15 +166,14 @@ internal class SettingsGeneralDelegate
         }
 
         /**
-         * Phase 2 — user supplied their vault password in the re-auth sheet. Run the detector
-         * and branch:
-         *   - `AlreadyMatching` / `NoLocalVault` — start sync + listener and dismiss sheet.
-         *   - `NoCloudVault` — bootstrap if local vault material exists, or create the first
-         *     vault on a fresh install, then start sync + listener and dismiss sheet.
-         *   - `MismatchRequiresClobber` — flip the sheet to [VaultReauthSheetState.ConfirmClobber]
+         * Phase 2 — user supplied their vault password in the re-auth sheet. The reconciler
+         * detects, unlocks, and starts sync + listener as needed; this maps its result:
+         *   - sync started — dismiss sheet.
+         *   - `RequiresClobber` — flip the sheet to [VaultReauthSheetState.ConfirmClobber]
          *     so the dialog overlay can request user confirmation. Adoption only happens after
          *     [onConfirmAdoptCloud].
-         *   - `PasswordMismatch` — show inline "Incorrect Vault Password" error, sheet stays open.
+         *   - password, unlock, bootstrap, creation, and sync failures — inline error,
+         *     sheet stays open.
          */
         fun onSubmitVaultReauthPassword(
             scope: CoroutineScope,
@@ -215,12 +193,29 @@ internal class SettingsGeneralDelegate
                     classification = FailureClassification.EXPECTED,
                 ),
             ) {
-                val outcome =
-                    detectVaultReconciliationStateUseCase(password).getOrElse {
+                when (val result = vaultReconciler.reconcile(password, dekAlreadyCached = false)) {
+                    is VaultReconcileResult.SyncStarted -> vaultReauthSheet.value = VaultReauthSheetState.Hidden
+                    is VaultReconcileResult.SyncSubscriptionRequired ->
+                        showReauthError(vaultReauthSheet, "Cloud sync needs an Enclave subscription.")
+                    is VaultReconcileResult.SyncFailed ->
+                        showReauthError(vaultReauthSheet, "Failed to start cloud sync")
+                    is VaultReconcileResult.DetectorFailed ->
                         showReauthError(vaultReauthSheet, "Reconciliation failed. Try again.")
-                        return@launch
+                    is VaultReconcileResult.PasswordMismatch,
+                    is VaultReconcileResult.UnlockFailed,
+                    -> showReauthError(vaultReauthSheet, "Incorrect Vault Password")
+                    is VaultReconcileResult.BootstrapFailed,
+                    is VaultReconcileResult.VaultNotInitialized,
+                    -> showReauthError(vaultReauthSheet, "Vault not initialized yet")
+                    is VaultReconcileResult.CreateVaultFailed ->
+                        showReauthError(vaultReauthSheet, "Failed to initialize vault")
+                    is VaultReconcileResult.RequiresClobber -> {
+                        pendingCloudClobberPayload = result.payload
+                        vaultReauthSheet.value = VaultReauthSheetState.ConfirmClobber()
                     }
-                applyReconciliationOutcome(outcome, password, vaultReauthSheet)
+                    is VaultReconcileResult.AdoptFailed ->
+                        showReauthError(vaultReauthSheet, "Reconciliation failed. Try again.")
+                }
             }
         }
 
@@ -246,20 +241,23 @@ internal class SettingsGeneralDelegate
                     classification = FailureClassification.EXPECTED,
                 ),
             ) {
-                val result = adoptCloudVaultUseCase(payload)
-                if (result.isFailure) {
-                    vaultReauthSheet.value =
-                        VaultReauthSheetState.EnterPassword(
-                            isUnlocking = false,
-                            errorMessage = "Failed to replace local data with cloud",
-                        )
-                    return@launch
+                when (val result = vaultReconciler.confirmAdoption(payload)) {
+                    is VaultReconcileResult.SyncStarted -> {
+                        pendingCloudClobberPayload = null
+                        vaultReauthSheet.value = VaultReauthSheetState.Hidden
+                    }
+                    is VaultReconcileResult.SyncSubscriptionRequired -> {
+                        pendingCloudClobberPayload = null
+                        showReauthError(vaultReauthSheet, "Cloud sync needs an Enclave subscription.")
+                    }
+                    is VaultReconcileResult.SyncFailed -> {
+                        pendingCloudClobberPayload = null
+                        showReauthError(vaultReauthSheet, "Failed to start cloud sync")
+                    }
+                    is VaultReconcileResult.AdoptFailed ->
+                        showReauthError(vaultReauthSheet, "Failed to replace local data with cloud")
+                    else -> showReauthError(vaultReauthSheet, "Failed to replace local data with cloud")
                 }
-                pendingCloudClobberPayload = null
-                if (!startCloudSync(uploadLocalFirst = false, vaultReauthSheet = vaultReauthSheet)) {
-                    return@launch
-                }
-                vaultReauthSheet.value = VaultReauthSheetState.Hidden
             }
         }
 
@@ -278,87 +276,7 @@ internal class SettingsGeneralDelegate
                     classification = FailureClassification.EXPECTED,
                 ),
             ) {
-                startInitialSyncUseCase.retrySyncAndIndexing()
-            }
-        }
-
-        internal suspend fun initializeVaultFromScratch(password: String): Result<Unit> =
-            suspendRunCatching {
-                val salt = vaultCryptoUseCase.generateSalt()
-                val saltBase64 =
-                    vaultCryptoUseCase.encodeSalt(salt)
-                val wrappedDek = createVaultUseCase(password, salt).getOrThrow()
-                val wrappedDekBase64 = vaultCryptoUseCase.encodeBase64(wrappedDek)
-
-                vaultMetadataUseCase.saveVaultSalt(saltBase64)
-                vaultMetadataUseCase.saveWrappedDek(wrappedDekBase64)
-
-                val verificationBase64 = ensureVerificationStored()
-                runCatching {
-                    cloudSyncControlUseCase.uploadVaultMetadata(
-                        VaultMetadata(
-                            salt = saltBase64,
-                            verification = verificationBase64,
-                            wrappedDek = wrappedDekBase64,
-                        ),
-                    )
-                }
-                Unit
-            }
-
-        internal suspend fun unlockVaultAndStartCloudSync(
-            password: String,
-            vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
-        ): Boolean {
-            val unlockResult = unlockVaultFromStoredMetadataUseCase(password)
-            if (unlockResult.isFailure) {
-                vaultReauthSheet.value =
-                    VaultReauthSheetState.EnterPassword(
-                        isUnlocking = false,
-                        errorMessage = "Incorrect Vault Password",
-                    )
-                return false
-            }
-            if (!startCloudSync(uploadLocalFirst = true, vaultReauthSheet = vaultReauthSheet)) {
-                return false
-            }
-            return true
-        }
-
-        internal suspend fun startCloudSync(
-            uploadLocalFirst: Boolean,
-            vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
-        ): Boolean =
-            when (startInitialSyncUseCase(uploadLocalFirst = uploadLocalFirst)) {
-                is StartCloudSyncResult.Started -> true
-                is StartCloudSyncResult.SubscriptionRequired -> {
-                    vaultReauthSheet.value =
-                        VaultReauthSheetState.EnterPassword(
-                            isUnlocking = false,
-                            errorMessage = "Cloud sync needs an Enclave subscription.",
-                        )
-                    false
-                }
-                is StartCloudSyncResult.Failed -> {
-                    vaultReauthSheet.value =
-                        VaultReauthSheetState.EnterPassword(
-                            isUnlocking = false,
-                            errorMessage = "Failed to start cloud sync",
-                        )
-                    false
-                }
-            }
-
-        private suspend fun ensureVerificationStored(): String? {
-            val existing = vaultMetadataUseCase.getVaultVerificationData()?.takeIf { it.isNotBlank() }
-            if (existing != null) return existing
-
-            val encryptResult =
-                vaultCryptoUseCase.encrypt(VAULT_VERIFICATION_MAGIC_STRING, VaultAadContexts.vaultVerification)
-            return encryptResult.getOrNull()?.let { ciphertext ->
-                val base64Ciphertext = vaultCryptoUseCase.encodeBase64(ciphertext)
-                vaultMetadataUseCase.saveVaultVerificationData(base64Ciphertext)
-                base64Ciphertext
+                vaultReconciler.retrySyncAndIndexing()
             }
         }
 
@@ -479,14 +397,6 @@ internal class SettingsGeneralDelegate
         }
     }
 
-private data class LocalVaultMaterial(
-    val salt: String?,
-    val wrappedDek: String?,
-) {
-    val hasBoth: Boolean get() = salt != null && wrappedDek != null
-    val hasNone: Boolean get() = salt == null && wrappedDek == null
-}
-
 private fun SettingsGeneralDelegate.showReauthError(
     vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
     message: String,
@@ -496,77 +406,4 @@ private fun SettingsGeneralDelegate.showReauthError(
             isUnlocking = false,
             errorMessage = message,
         )
-}
-
-private suspend fun SettingsGeneralDelegate.applyReconciliationOutcome(
-    outcome: VaultReconciliationOutcome,
-    password: String,
-    vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
-) {
-    when (outcome) {
-        is VaultReconciliationOutcome.AlreadyMatching,
-        is VaultReconciliationOutcome.NoLocalVault,
-        -> {
-            if (unlockVaultAndStartCloudSync(password, vaultReauthSheet)) {
-                vaultReauthSheet.value = VaultReauthSheetState.Hidden
-            }
-        }
-        is VaultReconciliationOutcome.NoCloudVault -> {
-            if (!handleNoCloudVault(password, vaultReauthSheet)) {
-                vaultReauthSheet.value = VaultReauthSheetState.Hidden
-            }
-        }
-        is VaultReconciliationOutcome.PasswordMismatch -> {
-            showReauthError(vaultReauthSheet, "Incorrect Vault Password")
-        }
-        is VaultReconciliationOutcome.MismatchRequiresClobber -> {
-            pendingCloudClobberPayload = outcome
-            vaultReauthSheet.value = VaultReauthSheetState.ConfirmClobber()
-        }
-    }
-}
-
-private suspend fun SettingsGeneralDelegate.localVaultMaterial(): LocalVaultMaterial =
-    LocalVaultMaterial(
-        salt = vaultMetadataUseCase.getVaultSalt()?.takeIf { it.isNotBlank() },
-        wrappedDek = vaultMetadataUseCase.getWrappedDek()?.takeIf { it.isNotBlank() },
-    )
-
-private suspend fun SettingsGeneralDelegate.handleNoCloudVault(
-    password: String,
-    vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
-): Boolean {
-    val material = localVaultMaterial()
-    return when {
-        material.hasBoth -> bootstrapExistingVault(password, vaultReauthSheet)
-        material.hasNone -> createFreshVault(password, vaultReauthSheet)
-        else -> {
-            showReauthError(vaultReauthSheet, "Vault not initialized yet")
-            true
-        }
-    }
-}
-
-private suspend fun SettingsGeneralDelegate.bootstrapExistingVault(
-    password: String,
-    vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
-): Boolean {
-    val bootstrap = bootstrapCloudVaultFromLocalUseCase()
-    if (bootstrap.isFailure) {
-        showReauthError(vaultReauthSheet, "Vault not initialized yet")
-        return true
-    }
-    return !unlockVaultAndStartCloudSync(password, vaultReauthSheet)
-}
-
-private suspend fun SettingsGeneralDelegate.createFreshVault(
-    password: String,
-    vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
-): Boolean {
-    val createResult = initializeVaultFromScratch(password)
-    if (createResult.isFailure) {
-        showReauthError(vaultReauthSheet, "Failed to initialize vault")
-        return true
-    }
-    return !startCloudSync(uploadLocalFirst = false, vaultReauthSheet = vaultReauthSheet)
 }

@@ -43,21 +43,18 @@ class SettingsGeneralDelegateTest {
                 preferencesUseCases = preferencesUseCases,
                 authUseCases = authUseCases,
                 errorHandler = errorHandler,
-                detectVaultReconciliationStateUseCase = detectVaultReconciliationStateUseCase,
-                adoptCloudVaultUseCase = adoptCloudVaultUseCase,
-                bootstrapCloudVaultFromLocalUseCase = bootstrapCloudVaultFromLocalUseCase,
-                createVaultUseCase = createVaultUseCase,
-                unlockVaultFromStoredMetadataUseCase = unlockVaultFromStoredMetadataUseCase,
-                startInitialSyncUseCase = startInitialSyncUseCase,
-                vaultCryptoUseCase =
-                    com.browntowndev.enclave.application.usecase.security
-                        .VaultCryptoUseCase(cryptoManager),
-                vaultMetadataUseCase =
-                    com.browntowndev.enclave.application.usecase.security
-                        .VaultMetadataUseCase(vaultMetadataPort),
-                cloudSyncControlUseCase =
-                    com.browntowndev.enclave.application.usecase.sync
-                        .CloudSyncControlUseCase(cloudSyncPort),
+                vaultReconciler =
+                    com.browntowndev.enclave.application.usecase.security.VaultReconciler(
+                        cryptoManager = cryptoManager,
+                        cloudSyncPort = cloudSyncPort,
+                        vaultMetadataPort = vaultMetadataPort,
+                        detectVaultReconciliationStateUseCase = detectVaultReconciliationStateUseCase,
+                        bootstrapCloudVaultFromLocalUseCase = bootstrapCloudVaultFromLocalUseCase,
+                        unlockVaultFromStoredMetadataUseCase = unlockVaultFromStoredMetadataUseCase,
+                        createVaultUseCase = createVaultUseCase,
+                        adoptCloudVaultUseCase = adoptCloudVaultUseCase,
+                        startInitialSyncUseCase = startInitialSyncUseCase,
+                    ),
             )
     }
 
@@ -296,21 +293,18 @@ class SettingsGeneralDelegateTest {
                     preferencesUseCases = preferencesUseCases,
                     authUseCases = authUseCases,
                     errorHandler = errorHandler,
-                    detectVaultReconciliationStateUseCase = detectVaultReconciliationStateUseCase,
-                    adoptCloudVaultUseCase = adoptCloudVaultUseCase,
-                    bootstrapCloudVaultFromLocalUseCase = bootstrapCloudVaultFromLocalUseCase,
-                    createVaultUseCase = createVaultUseCase,
-                    unlockVaultFromStoredMetadataUseCase = unlockVaultFromStoredMetadataUseCase,
-                    startInitialSyncUseCase = realStartUseCase,
-                    vaultCryptoUseCase =
-                        com.browntowndev.enclave.application.usecase.security
-                            .VaultCryptoUseCase(cryptoManager),
-                    vaultMetadataUseCase =
-                        com.browntowndev.enclave.application.usecase.security
-                            .VaultMetadataUseCase(vaultMetadataPort),
-                    cloudSyncControlUseCase =
-                        com.browntowndev.enclave.application.usecase.sync
-                            .CloudSyncControlUseCase(cloudSyncPort),
+                    vaultReconciler =
+                        com.browntowndev.enclave.application.usecase.security.VaultReconciler(
+                            cryptoManager = cryptoManager,
+                            cloudSyncPort = cloudSyncPort,
+                            vaultMetadataPort = vaultMetadataPort,
+                            detectVaultReconciliationStateUseCase = detectVaultReconciliationStateUseCase,
+                            bootstrapCloudVaultFromLocalUseCase = bootstrapCloudVaultFromLocalUseCase,
+                            unlockVaultFromStoredMetadataUseCase = unlockVaultFromStoredMetadataUseCase,
+                            createVaultUseCase = createVaultUseCase,
+                            adoptCloudVaultUseCase = adoptCloudVaultUseCase,
+                            startInitialSyncUseCase = realStartUseCase,
+                        ),
                 )
 
             detectVaultReconciliationStateUseCase.result =
