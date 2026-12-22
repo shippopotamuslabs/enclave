@@ -491,23 +491,21 @@ private fun setVaultUnlocking() {
                 withUnlockSyncProgress {
                     vaultReconciler.reconcile(password, dekAlreadyCached = true)
                 }
+            applyReconcileResult(result)
+        }
+
+        private fun applyReconcileResult(result: VaultReconcileResult) {
             when (result) {
                 is VaultReconcileResult.SyncStarted -> {
-                    result.bootstrapCause?.let { cause ->
-                        loggingPort.error(TAG, "reconcileWithCloudIfNeeded: bootstrap failed", cause)
-                    }
+                    logBootstrapCause(result.bootstrapCause)
                     markCloudSyncStarted()
                 }
                 is VaultReconcileResult.SyncSubscriptionRequired -> {
-                    result.bootstrapCause?.let { cause ->
-                        loggingPort.error(TAG, "reconcileWithCloudIfNeeded: bootstrap failed", cause)
-                    }
+                    logBootstrapCause(result.bootstrapCause)
                     markCloudSyncStarted()
                 }
                 is VaultReconcileResult.SyncFailed -> {
-                    result.bootstrapCause?.let { cause ->
-                        loggingPort.error(TAG, "reconcileWithCloudIfNeeded: bootstrap failed", cause)
-                    }
+                    logBootstrapCause(result.bootstrapCause)
                     loggingPort.error(
                         TAG,
                         "startCloudSyncAndListen: cloud sync worker failed: ${result.cause?.message}",
@@ -553,6 +551,10 @@ private fun setVaultUnlocking() {
                     }
                 }
             }
+        }
+
+        private fun logBootstrapCause(cause: Throwable?) {
+            cause?.let { loggingPort.error(TAG, "reconcileWithCloudIfNeeded: bootstrap failed", it) }
         }
 
         private fun markCloudSyncStarted() {
