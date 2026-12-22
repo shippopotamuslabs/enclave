@@ -58,6 +58,7 @@ import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -165,6 +166,7 @@ class SettingsViewModelTest {
     private val clearXApiKeyCallCount get() = clearXApiKeyUseCase.callCount
 
     private lateinit var viewModel: SettingsViewModel
+    private lateinit var byokState: ByokConfigureStateHolder
     private lateinit var apiAssetsFlow: MutableStateFlow<List<ApiModelAsset>>
     private lateinit var createUnsubscribedViewModel: () -> SettingsViewModel
 
@@ -367,6 +369,7 @@ class SettingsViewModelTest {
         val assignmentsDelegate = SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler)
 
         createUnsubscribedViewModel = {
+            byokState = ByokConfigureStateHolder()
             SettingsViewModel(
                 settingsUseCases = settingsUseCases,
                 settingsUiStateFactory =
@@ -402,7 +405,7 @@ class SettingsViewModelTest {
                     ),
                 observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(themePreferencesPort),
                 setThemeFamilyUseCase = SetThemeFamilyUseCase(themePreferencesPort),
-                byokState = ByokConfigureStateHolder(),
+                byokState = byokState,
             )
         }
         viewModel = createUnsubscribedViewModel()
@@ -439,6 +442,18 @@ class SettingsViewModelTest {
             assertEquals("$12.5", section.tokensLabel)
             assertEquals("$3.25", section.computeLabel)
             assertEquals("$0.75", section.reservedLabel)
+        }
+
+    @Test
+    fun `snackbar messages sent to holder channel deliver through viewModel flow`() =
+        runTest {
+            val received = mutableListOf<String>()
+            backgroundScope.launch { viewModel.snackbarMessages.collect { received += it } }
+
+            byokState.snackbarChannel.trySend("from-holder")
+            advanceUntilIdle()
+
+            assertEquals(listOf("from-holder"), received)
         }
 
     @Test

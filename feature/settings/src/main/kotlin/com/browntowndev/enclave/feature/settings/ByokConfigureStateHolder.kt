@@ -25,8 +25,10 @@ import javax.inject.Singleton
  * configure delegate work can leave stale transient state for the next
  * settings entry. The main sheet overwrites the selection draft before
  * configure opens again, so the residual exposure is stale discovery state.
- * [reset] never closes the snackbar channel, so messages queued before a
- * destination pops still deliver when MAIN recomposes.
+ * [reset] drains the queued snackbar messages and clears every key flow,
+ * including the Tavily key flow, so a later settings session never shows a
+ * stale message from a previous session. [reset] never closes the snackbar
+ * channel, so messages sent after a reset still deliver normally.
  */
 @Singleton
 internal class ByokConfigureStateHolder
@@ -42,6 +44,10 @@ internal class ByokConfigureStateHolder
         val snackbarMessages: Flow<String> = snackbarChannel.receiveAsFlow()
 
         fun reset() {
+            // Drain queued snackbar messages so a message buffered in this
+            // session never surfaces in a later settings session.
+            while (snackbarChannel.tryReceive().isSuccess) {
+            }
             apiState.value = ApiProvidersTransientState()
             searchSkillState.value = SearchSkillTransientState()
             deletionState.value = DeletionTransientState()

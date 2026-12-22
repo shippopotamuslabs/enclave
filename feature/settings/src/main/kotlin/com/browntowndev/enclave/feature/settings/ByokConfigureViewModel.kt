@@ -175,7 +175,7 @@ internal class ByokConfigureViewModel
                 byokState.searchSkillState,
                 byokState.currentTavilyApiKey,
                 byokState.currentExaApiKey,
-                getAuthStateUseCase().value is AuthState.Authenticated,
+                { getAuthStateUseCase().value is AuthState.Authenticated },
                 onSuccess,
             )
 

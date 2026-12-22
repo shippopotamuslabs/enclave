@@ -466,6 +466,19 @@ class ByokConfigureViewModelTest {
         }
 
     @Test
+    fun `holder reset drains queued snackbar messages`() =
+        runTest {
+            val received = mutableListOf<String>()
+            backgroundScope.launch { byokState.snackbarMessages.collect { received += it } }
+
+            byokState.snackbarChannel.trySend("stale-message")
+            byokState.reset()
+            advanceUntilIdle()
+
+            assertEquals(emptyList<String>(), received)
+        }
+
+    @Test
     fun `snackbar messages sent to holder channel deliver through viewModel flow`() =
         runTest {
             val received = mutableListOf<String>()
@@ -496,5 +509,24 @@ class ByokConfigureViewModelTest {
 
             viewModel.onDeleteCustomHeader(0)
             assertEquals(0, byokState.apiState.value.presetDraft?.customHeaders?.size)
+        }
+
+    @Test
+    fun `second viewModel instance over same holder observes custom header mutation`() =
+        runTest {
+            val preset = MockSettingsData.apiModels.first().configurations.first()
+            byokState.apiState.value = ApiProvidersTransientState(presetDraft = preset.copy(customHeaders = emptyList()))
+            val secondViewModel = createViewModel(byokState)
+
+            viewModel.onAddCustomHeader()
+            viewModel.onCustomHeaderChange(0, CustomHeaderUi(key = "X-Api-Key", value = "secret"))
+
+            subscribe(secondViewModel)
+            runCurrent()
+
+            val customHeaders = secondViewModel.uiState.value.apiProviderEditor.presetDraft?.customHeaders
+            assertEquals(1, customHeaders?.size)
+            assertEquals("X-Api-Key", customHeaders?.firstOrNull()?.key)
+            assertEquals("secret", customHeaders?.firstOrNull()?.value)
         }
 }

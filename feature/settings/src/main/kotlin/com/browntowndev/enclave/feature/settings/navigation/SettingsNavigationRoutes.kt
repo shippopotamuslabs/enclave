@@ -89,10 +89,11 @@ internal fun NavGraphBuilder.settingsByokConfigureRoute(
                 onNavigateToCustomHeaders = {
                     onNavigate(SettingsDestination.BYOK_CUSTOM_HEADERS)
                 },
-                // ENC-521: destination-scoped ByokConfigureViewModel (plain
-                // hiltViewModel on this entry); the custom-headers route
-                // below resolves this same entry so both destinations share
-                // one instance and the preset draft round-trips.
+                // ENC-521: each BYOK destination binds its own
+                // destination-scoped ByokConfigureViewModel instance (plain
+                // hiltViewModel on this entry); preset draft sharing across
+                // the configure ↔ custom-headers round trip comes from the
+                // shared @Singleton ByokConfigureStateHolder.
                 viewModel = hiltViewModel<ByokConfigureViewModel>(),
             )
         }

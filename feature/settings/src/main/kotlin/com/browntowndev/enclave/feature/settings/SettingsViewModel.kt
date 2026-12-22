@@ -792,7 +792,7 @@ internal class SettingsViewModel
                 byokState.searchSkillState,
                 byokState.currentTavilyApiKey,
                 byokState.currentExaApiKey,
-                getAuthStateUseCase().value is AuthState.Authenticated,
+                { getAuthStateUseCase().value is AuthState.Authenticated },
                 onSuccess,
             )
 

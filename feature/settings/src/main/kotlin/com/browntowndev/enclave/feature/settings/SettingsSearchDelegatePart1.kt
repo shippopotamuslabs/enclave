@@ -140,7 +140,7 @@ internal fun SettingsSearchDelegate.onSaveSearchSkillSettings(
     transientSearchSkillState: MutableStateFlow<SearchSkillTransientState>,
     currentTavilyApiKey: MutableStateFlow<String>,
     currentExaApiKey: MutableStateFlow<String>,
-    isSignedIn: Boolean,
+    isSignedInProvider: () -> Boolean,
     onSuccess: () -> Unit,
 ) {
     scope.launch(
@@ -152,6 +152,7 @@ internal fun SettingsSearchDelegate.onSaveSearchSkillSettings(
         ),
     ) {
         val persisted = persistedSettings.first()
+        val isSignedIn = isSignedInProvider()
         onSaveSearchSkillSettings(
             scope,
             buildSearchSkillEditorState(
