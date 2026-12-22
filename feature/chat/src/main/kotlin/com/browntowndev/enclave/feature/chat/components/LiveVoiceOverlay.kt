@@ -43,9 +43,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -53,11 +50,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Devices
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.component.WaveformBarMetrics
+import com.browntowndev.enclave.core.ui.component.WaveformHistory
+import com.browntowndev.enclave.core.ui.component.drawWaveformBars
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
+import com.browntowndev.enclave.core.ui.component.waveformBarStepPx
+import com.browntowndev.enclave.core.ui.component.waveformMaxBars
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
@@ -131,7 +133,7 @@ fun LiveVoiceOverlay(
                 )
 
                 LiveVoiceWaveform(
-                    volumes = audioMotion.waveVolumes,
+                    history = audioMotion.waveHistory,
                     wavePhase = audioMotion.wavePhase,
                     isActive = isAudioMotionActive,
                     isAssistantSpeaking = isAssistantSpeaking,
@@ -246,7 +248,7 @@ private fun LiveVoiceControlsRow(
 
 private data class LiveVoiceAudioMotion(
     val displayLevel: Float,
-    val waveVolumes: List<Float>,
+    val waveHistory: WaveformHistory,
     val wavePhase: Int,
 )
 
@@ -257,13 +259,13 @@ private fun rememberLiveVoiceAudioMotion(
 ): LiveVoiceAudioMotion {
     val latestLevel = rememberUpdatedState(audioLevel)
     var displayLevel by remember { mutableFloatStateOf(0f) }
-    var waveVolumes by remember { mutableStateOf(emptyList<Float>()) }
+    val waveHistory = remember { WaveformHistory(WAVE_HISTORY_SIZE) }
     var wavePhase by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(isActive) {
         if (!isActive) {
             displayLevel = 0f
-            waveVolumes = emptyList()
+            waveHistory.clear()
             wavePhase = 0
             return@LaunchedEffect
         }
@@ -272,7 +274,7 @@ private fun rememberLiveVoiceAudioMotion(
             val target = (latestLevel.value * LIVE_VOICE_LEVEL_GAIN).coerceIn(0f, 1f)
             smoothedLevel += (target - smoothedLevel) * LEVEL_SMOOTHING_ALPHA
             displayLevel = smoothedLevel
-            waveVolumes = (waveVolumes + smoothedLevel).takeLast(WAVE_HISTORY_SIZE)
+            waveHistory.append(smoothedLevel)
             wavePhase += 1
             delay(WAVE_SAMPLE_INTERVAL_MS)
         }
@@ -280,7 +282,7 @@ private fun rememberLiveVoiceAudioMotion(
 
     return LiveVoiceAudioMotion(
         displayLevel = displayLevel,
-        waveVolumes = waveVolumes,
+        waveHistory = waveHistory,
         wavePhase = wavePhase,
     )
 }
@@ -418,7 +420,7 @@ private fun LiveVoiceOrb(
 
 @Composable
 private fun LiveVoiceWaveform(
-    volumes: List<Float>,
+    history: WaveformHistory,
     wavePhase: Int,
     isActive: Boolean,
     isAssistantSpeaking: Boolean,
@@ -442,32 +444,26 @@ private fun LiveVoiceWaveform(
 
     Canvas(modifier = modifier.fillMaxSize()) {
         val idlePulse = idlePulseState?.value
-        val barWidth = 4.dp.toPx()
-        val spacing = 3.dp.toPx()
-        val maxBars = (size.width / (barWidth + spacing)).toInt().coerceAtLeast(1)
-        val displayVolumes =
-            if (isActive) {
-                volumes.takeLast(maxBars)
-            } else {
-                List(maxBars) { index ->
+        val barStepPx =
+            waveformBarStepPx(WaveformBarMetrics.barWidth.toPx(), WaveformBarMetrics.spacing.toPx())
+        val maxBars = waveformMaxBars(size.width, barStepPx, minimumOne = true)
+        // Window-relative indices preserve the modulateBarVolume phase alignment.
+        val displayCount = if (isActive) minOf(history.size, maxBars) else maxBars
+        val windowStart = history.windowStart(displayCount)
+
+        drawWaveformBars(
+            displayCount = displayCount,
+            activeColor = activeColor,
+            silenceColor = silenceColor,
+        ) { index ->
+            val volume =
+                if (isActive) {
+                    history[windowStart + index]
+                } else {
                     val phase = index.toFloat() / maxBars
                     (idlePulse ?: IDLE_WAVE_LEVEL) * (0.6f + phase * 0.4f)
                 }
-            }
-        val startX = size.width - displayVolumes.size * (barWidth + spacing)
-
-        displayVolumes.forEachIndexed { index, volume ->
-            val modulatedVolume = modulateBarVolume(volume, index, wavePhase)
-            val h = (modulatedVolume * size.height).coerceIn(4.dp.toPx(), size.height)
-            val x = startX + index * (barWidth + spacing)
-            val y = (size.height - h) / 2f
-
-            drawRoundRect(
-                color = if (modulatedVolume > SILENCE_THRESHOLD) activeColor else silenceColor,
-                topLeft = Offset(x, y),
-                size = Size(barWidth, h),
-                cornerRadius = CornerRadius(barWidth / 2, barWidth / 2),
-            )
+            modulateBarVolume(volume, index, wavePhase)
         }
     }
 }
@@ -640,7 +636,6 @@ private const val MIN_LISTENING_ORB_PULSE = 0.1f
 private const val CONNECTING_ORB_PULSE_INITIAL_VALUE = 0.25f
 private const val CONNECTING_ORB_PULSE_TARGET_VALUE = 0.85f
 private const val CONNECTING_ORB_PULSE_DURATION_MS = 900
-private const val SILENCE_THRESHOLD = 0.01f
 private const val IDLE_WAVE_LEVEL = 0.04f
 private const val IDLE_WAVE_PULSE_TARGET_VALUE = 0.14f
 private const val IDLE_WAVE_PULSE_DURATION_MS = 700

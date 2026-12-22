@@ -58,9 +58,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -621,41 +618,39 @@ fun UniversalVoiceTrailingAction(
     }
 }
 
+private const val SOUND_WAVE_HISTORY_SIZE = 100
+
 @Composable
 fun SoundWave(
     state: SpeechState.Listening,
     modifier: Modifier = Modifier,
 ) {
-    var volumes by remember { mutableStateOf(listOf<Float>()) }
+    val history = remember { WaveformHistory(SOUND_WAVE_HISTORY_SIZE) }
     val primaryColor = MaterialTheme.colorScheme.primary
     val silenceColor = MaterialTheme.colorScheme.surfaceVariant
 
     LaunchedEffect(state.volume) {
         val amplified = (state.volume * 8f).coerceIn(0f, 1f)
-        volumes = (volumes + listOf(amplified, amplified)).takeLast(100)
+        // Each emission is recorded twice, matching the previous append.
+        history.append(amplified)
+        history.append(amplified)
     }
 
     Canvas(
         modifier = modifier.fillMaxSize(),
     ) {
-        val barWidth = 4.dp.toPx()
-        val spacing = 3.dp.toPx()
-        val maxBars = (size.width / (barWidth + spacing)).toInt()
+        val barStepPx =
+            waveformBarStepPx(WaveformBarMetrics.barWidth.toPx(), WaveformBarMetrics.spacing.toPx())
+        val maxBars = waveformMaxBars(size.width, barStepPx, minimumOne = false)
+        val displayCount = minOf(history.size, maxBars)
+        val windowStart = history.windowStart(displayCount)
 
-        val displayVolumes = volumes.takeLast(maxBars)
-        val startX = size.width - displayVolumes.size * (barWidth + spacing)
-
-        displayVolumes.forEachIndexed { index, vol ->
-            val h = (vol * size.height).coerceIn(4.dp.toPx(), size.height)
-            val x = startX + index * (barWidth + spacing)
-            val y = (size.height - h) / 2f
-
-            drawRoundRect(
-                color = if (vol <= 0.01f) silenceColor else primaryColor,
-                topLeft = Offset(x, y),
-                size = Size(barWidth, h),
-                cornerRadius = CornerRadius(barWidth / 2, barWidth / 2),
-            )
+        drawWaveformBars(
+            displayCount = displayCount,
+            activeColor = primaryColor,
+            silenceColor = silenceColor,
+        ) { index ->
+            history[windowStart + index]
         }
     }
 }
