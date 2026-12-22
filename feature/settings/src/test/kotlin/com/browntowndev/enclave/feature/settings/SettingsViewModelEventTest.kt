@@ -187,6 +187,7 @@ class SettingsViewModelEventTest {
                     ),
                 observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(themePreferencesPort),
                 setThemeFamilyUseCase = SetThemeFamilyUseCase(themePreferencesPort),
+                byokState = ByokConfigureStateHolder(),
             )
     }
 

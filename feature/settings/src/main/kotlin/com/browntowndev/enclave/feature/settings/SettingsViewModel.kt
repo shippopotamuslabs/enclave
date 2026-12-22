@@ -13,14 +13,12 @@ import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
-import com.browntowndev.enclave.core.ui.component.assignment.CustomHeaderUi
 import com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
-import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
@@ -28,7 +26,6 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
@@ -56,7 +53,7 @@ private const val STATE_SHARING_TIMEOUT_MS = 5_000L
 
 // ENC-943 (TooManyFunctions, 148 functions): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
 // ENC-943 (LargeClass, 874 lines): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
-// ENC-943 (LongParameterList, 18 params): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
+// ENC-943 (LongParameterList, 19 params): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
 @Suppress("TooManyFunctions", "LargeClass", "LongParameterList")
 @HiltViewModel
 internal class SettingsViewModel
@@ -80,18 +77,16 @@ internal class SettingsViewModel
         private val observeDownloadWorkUseCase: ObserveDownloadWorkUseCase,
         private val observeThemePreferencesUseCase: ObserveThemePreferencesUseCase,
         private val setThemeFamilyUseCase: SetThemeFamilyUseCase,
+        private val byokState: ByokConfigureStateHolder,
     ) : ViewModel() {
         private val _sheetVisibility = MutableStateFlow(SheetVisibilityState())
         private val _memoriesState = MutableStateFlow(MemoriesTransientState())
         private val _feedbackText = MutableStateFlow("")
         private val _localModelsState = MutableStateFlow(LocalModelsTransientState())
-        private val _apiState = MutableStateFlow(ApiProvidersTransientState())
-        private val _searchSkillState = MutableStateFlow(SearchSkillTransientState())
         private val _ttsState = MutableStateFlow(TtsProvidersTransientState())
         private val _liveVoiceState = MutableStateFlow(LiveVoiceProvidersTransientState())
         private val _mediaState = MutableStateFlow(MediaProvidersTransientState())
         private val _assignmentState = MutableStateFlow(AssignmentDialogTransientState())
-        private val _deletionState = MutableStateFlow(DeletionTransientState())
         private val _dataControlsState = MutableStateFlow(DataControlsTransientState())
         private val _xSearchState = MutableStateFlow(XSearchTransientState())
         private val _vaultReauthSheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
@@ -99,9 +94,6 @@ internal class SettingsViewModel
         private val _providedUsageOpenRequests = MutableStateFlow(0)
         private val _snackbarMessages = Channel<String>(Channel.BUFFERED)
 
-        private val _currentApiKey = MutableStateFlow("")
-        private val _currentTavilyApiKey = MutableStateFlow("")
-        private val _currentExaApiKey = MutableStateFlow("")
         private val _currentXApiKey = MutableStateFlow("")
 
         val snackbarMessages: Flow<String> = _snackbarMessages.receiveAsFlow()
@@ -209,17 +201,17 @@ internal class SettingsViewModel
                         memories = memoriesFlow,
                         feedbackText = _feedbackText,
                         localModelsState = _localModelsState,
-                        apiState = _apiState,
+                        apiState = byokState.apiState,
                         ttsState = _ttsState,
                         liveVoiceState = _liveVoiceState,
                         mediaState = _mediaState,
-                        searchSkillState = _searchSkillState,
+                        searchSkillState = byokState.searchSkillState,
                         assignmentsState = _assignmentState,
-                        deletionState = _deletionState,
+                        deletionState = byokState.deletionState,
                         memoriesState = _memoriesState,
                         dataControlsState = _dataControlsState,
-                        currentTavilyApiKey = _currentTavilyApiKey,
-                        currentExaApiKey = _currentExaApiKey,
+                        currentTavilyApiKey = byokState.currentTavilyApiKey,
+                        currentExaApiKey = byokState.currentExaApiKey,
                         currentXApiKey = _currentXApiKey,
                         xSearchState = _xSearchState,
                         syncIndexingStatus = observeEmbeddingProgress.syncIndexingStatus,
@@ -231,7 +223,7 @@ internal class SettingsViewModel
                     ),
                 ),
                 themeFamilyFlow,
-                _currentApiKey,
+                byokState.currentApiKey,
             ) { state, family, apiKey ->
                 state.copy(home = state.home.copy(themeFamily = family), currentApiKey = apiKey)
             }.stateIn(
@@ -378,10 +370,10 @@ internal class SettingsViewModel
         fun onDeleteLocalModelConfig(
             id: LocalModelConfigurationId,
             onSuccess: () -> Unit,
-        ) = localModelsDelegate.onDeleteLocalModelConfig(viewModelScope, _deletionState, id, onSuccess)
+        ) = localModelsDelegate.onDeleteLocalModelConfig(viewModelScope, byokState.deletionState, id, onSuccess)
 
         fun onDeleteLocalModelAsset(id: com.browntowndev.enclave.domain.model.config.LocalModelId) =
-            localModelsDelegate.onDeleteLocalModelAsset(viewModelScope, _deletionState, id)
+            localModelsDelegate.onDeleteLocalModelAsset(viewModelScope, byokState.deletionState, id)
 
         fun onReDownloadLocalModel(id: com.browntowndev.enclave.domain.model.config.LocalModelId) =
             localModelsDelegate.onReDownloadLocalModel(viewModelScope, id)
@@ -390,58 +382,19 @@ internal class SettingsViewModel
 
         fun onReDownloadModelPack(packId: String) = localModelsDelegate.onReDownloadModelPack(viewModelScope, packId)
 
-        fun onDeleteModelPack(packId: String) = localModelsDelegate.onDeleteModelPack(viewModelScope, _deletionState, packId)
+        fun onDeleteModelPack(packId: String) = localModelsDelegate.onDeleteModelPack(viewModelScope, byokState.deletionState, packId)
 
         fun onClearSelectedLocalModel() {
             _localModelsState.value = _localModelsState.value.copy(selectedAsset = null, configDraft = null)
         }
 
         // --- API Providers (BYOK) ---
-        fun onShowByokSheet(show: Boolean) = apiProvidersDelegate.onShowByokSheet(_apiState, show)
-
-        fun onShowOpenRouterProvidersSheet(
-            show: Boolean,
-            modelId: String = "",
-        ) {
-            viewModelScope.launch {
-                apiProvidersDelegate.onShowOpenRouterProvidersSheet(
-                    scope = this,
-                    apiState = _apiState,
-                    show = show,
-                    modelId = modelId,
-                )
-            }
-        }
+        fun onShowByokSheet(show: Boolean) = apiProvidersDelegate.onShowByokSheet(byokState.apiState, show)
 
         fun onSelectApiModelAsset(asset: ApiModelAssetUi?) =
-            apiProvidersDelegate.onSelectApiProviderAsset(viewModelScope, _apiState, _currentApiKey, asset)
+            apiProvidersDelegate.onSelectApiProviderAsset(viewModelScope, byokState.apiState, byokState.currentApiKey, asset)
 
-        fun onApiProviderAssetDraftChange(asset: ApiModelAssetUi) =
-            apiProvidersDelegate.onApiProviderAssetDraftChange(viewModelScope, _apiState, _currentApiKey, asset)
-
-        fun onApiModelAssetFieldChange(asset: ApiModelAssetUi) =
-            apiProvidersDelegate.onApiProviderAssetDraftChange(viewModelScope, _apiState, _currentApiKey, asset)
-
-        fun onApiModelConfigFieldChange(config: ApiModelConfigUi) = apiProvidersDelegate.onApiModelConfigFieldChange(_apiState, config)
-
-        fun onSelectApiModelConfig(config: ApiModelConfigUi?) = apiProvidersDelegate.onSelectApiModelConfig(_apiState, config)
-
-        fun onFetchApiModels() = apiProvidersDelegate.onFetchApiModels(viewModelScope, _apiState, _currentApiKey)
-
-        fun onTestApiProviderConnection() =
-            apiProvidersDelegate.onTestApiProviderConnection(viewModelScope, _apiState, _currentApiKey) {
-                _snackbarMessages.trySend(it)
-            }
-
-        fun onSaveApiCredentials(onSuccess: (ApiModelAssetUi, ApiModelConfigUi?) -> Unit) =
-            apiProvidersDelegate.onSaveApiCredentials(
-                viewModelScope,
-                _apiState,
-                _currentApiKey,
-                onSuccess,
-                { _snackbarMessages.trySend(it) },
-                isSignedIn = getAuthStateUseCase().value is AuthState.Authenticated,
-            )
+        fun onSelectApiModelConfig(config: ApiModelConfigUi?) = apiProvidersDelegate.onSelectApiModelConfig(byokState.apiState, config)
 
         fun onDeleteVaultedApiModelAsset(
             id: ApiCredentialsId,
@@ -449,22 +402,22 @@ internal class SettingsViewModel
             onSuccess: () -> Unit = {},
         ) = apiProvidersDelegate.onDeleteVaultedApiModelAsset(
             viewModelScope,
-            _deletionState,
+            byokState.deletionState,
             id,
             vaultCredentialId,
             { _snackbarMessages.trySend(it) },
             onSuccess,
         )
 
-        fun onStartCreateApiModelAsset() = apiProvidersDelegate.onStartCreateApiModelAsset(_apiState)
+        fun onStartCreateApiModelAsset() = apiProvidersDelegate.onStartCreateApiModelAsset(byokState.apiState)
 
         fun onShowTtsProvidersSheet(show: Boolean) = apiProvidersDelegate.onShowTtsProvidersSheet(_ttsState, show)
 
         fun onShowLiveVoiceProvidersSheet(show: Boolean) = apiProvidersDelegate.onShowLiveVoiceProvidersSheet(_liveVoiceState, show)
 
-        fun onFetchTtsModels() = apiProvidersDelegate.onFetchTtsModels(viewModelScope, _ttsState, _currentApiKey)
+        fun onFetchTtsModels() = apiProvidersDelegate.onFetchTtsModels(viewModelScope, _ttsState, byokState.currentApiKey)
 
-        fun onFetchLiveVoiceModels() = apiProvidersDelegate.onFetchLiveVoiceModels(viewModelScope, _liveVoiceState, _currentApiKey)
+        fun onFetchLiveVoiceModels() = apiProvidersDelegate.onFetchLiveVoiceModels(viewModelScope, _liveVoiceState, byokState.currentApiKey)
 
         fun onStartCreateTtsProviderAsset() = apiProvidersDelegate.onStartCreateTtsProviderAsset(_ttsState)
 
@@ -474,7 +427,7 @@ internal class SettingsViewModel
             apiProvidersDelegate.onTtsAssetFieldChange(
                 viewModelScope,
                 _ttsState,
-                _currentApiKey,
+                byokState.currentApiKey,
                 assignmentsUseCases = assignmentUseCases,
                 asset = asset,
             )
@@ -483,19 +436,19 @@ internal class SettingsViewModel
             apiProvidersDelegate.onSaveTtsProvider(
                 viewModelScope,
                 _ttsState,
-                _currentApiKey,
+                byokState.currentApiKey,
                 assignmentsUseCases = assignmentUseCases,
                 onSuccess = onSuccess,
             )
 
         fun onSelectTtsProviderAsset(asset: TtsProviderAssetUi?) =
-            apiProvidersDelegate.onSelectTtsProviderAsset(viewModelScope, _ttsState, _currentApiKey, asset)
+            apiProvidersDelegate.onSelectTtsProviderAsset(viewModelScope, _ttsState, byokState.currentApiKey, asset)
 
         fun onLiveVoiceAssetFieldChange(asset: LiveVoiceProviderAssetUi) =
             apiProvidersDelegate.onLiveVoiceAssetFieldChange(
                 viewModelScope,
                 _liveVoiceState,
-                _currentApiKey,
+                byokState.currentApiKey,
                 assignmentsUseCases = assignmentUseCases,
                 asset = asset,
             )
@@ -504,13 +457,13 @@ internal class SettingsViewModel
             apiProvidersDelegate.onSaveLiveVoiceProvider(
                 viewModelScope,
                 _liveVoiceState,
-                _currentApiKey,
+                byokState.currentApiKey,
                 assignmentsUseCases = assignmentUseCases,
                 onSuccess = onSuccess,
             )
 
         fun onSelectLiveVoiceProviderAsset(asset: LiveVoiceProviderAssetUi?) =
-            apiProvidersDelegate.onSelectLiveVoiceProviderAsset(viewModelScope, _liveVoiceState, _currentApiKey, asset)
+            apiProvidersDelegate.onSelectLiveVoiceProviderAsset(viewModelScope, _liveVoiceState, byokState.currentApiKey, asset)
 
         fun onDeleteLiveVoiceProviderAsset(id: com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId) =
             apiProvidersDelegate.onDeleteLiveVoiceProviderAsset(viewModelScope, id, assignmentUseCases)
@@ -523,22 +476,22 @@ internal class SettingsViewModel
             apiProvidersDelegate.onMediaAssetFieldChange(
                 viewModelScope,
                 _mediaState,
-                _apiState,
-                _currentApiKey,
+                byokState.apiState,
+                byokState.currentApiKey,
                 assignmentsUseCases = assignmentUseCases,
                 asset = asset,
             )
 
-        fun onFetchMediaModels() = apiProvidersDelegate.onFetchMediaModels(viewModelScope, _mediaState, _currentApiKey)
+        fun onFetchMediaModels() = apiProvidersDelegate.onFetchMediaModels(viewModelScope, _mediaState, byokState.currentApiKey)
 
         fun onSelectMediaProviderAsset(asset: MediaProviderAssetUi?) =
-            apiProvidersDelegate.onSelectMediaProviderAsset(viewModelScope, _mediaState, _apiState, _currentApiKey, asset)
+            apiProvidersDelegate.onSelectMediaProviderAsset(viewModelScope, _mediaState, byokState.apiState, byokState.currentApiKey, asset)
 
         fun onSaveMediaProvider(onSuccess: () -> Unit) =
             apiProvidersDelegate.onSaveMediaProvider(
                 viewModelScope,
                 _mediaState,
-                _currentApiKey,
+                byokState.currentApiKey,
                 assignmentsUseCases = assignmentUseCases,
                 onSuccess = onSuccess,
             )
@@ -546,52 +499,19 @@ internal class SettingsViewModel
         fun onDeleteApiModelAsset(
             id: ApiCredentialsId,
             onSuccess: () -> Unit = {},
-        ) = apiProvidersDelegate.onDeleteApiModelAsset(viewModelScope, _deletionState, id, onSuccess)
+        ) = apiProvidersDelegate.onDeleteApiModelAsset(viewModelScope, byokState.deletionState, id, onSuccess)
 
         fun onDeleteApiModelConfig(
             id: ApiModelConfigurationId,
             onSuccess: () -> Unit,
-        ) = apiProvidersDelegate.onDeleteApiModelConfig(viewModelScope, _deletionState, id, onSuccess)
+        ) = apiProvidersDelegate.onDeleteApiModelConfig(viewModelScope, byokState.deletionState, id, onSuccess)
 
         fun onDeleteTtsProviderAsset(id: TtsProviderId) = apiProvidersDelegate.onDeleteTtsProviderAsset(viewModelScope, id)
 
         fun onDeleteMediaProviderAsset(id: MediaProviderId) = apiProvidersDelegate.onDeleteMediaProviderAsset(viewModelScope, id)
 
         fun onApiKeyChange(key: String) {
-            apiProvidersDelegate.onApiKeyChange(_apiState, _currentApiKey, key)
-        }
-
-        fun onSaveApiModelConfig(onSuccess: () -> Unit) = apiProvidersDelegate.onSaveApiModelConfig(viewModelScope, _apiState, onSuccess)
-
-        fun onSelectReusableApiCredential(credentialAlias: String?) {
-            val provider =
-                _apiState.value.assetDraft
-                    ?.provider
-                    ?.toDomain() ?: return
-            viewModelScope.launch(
-                errorHandler.coroutineExceptionHandler(
-                    "settings.api.reusableCredential.select",
-                    "Failed to select reusable API credential",
-                    "",
-                    classification = FailureClassification.EXPECTED,
-                ),
-            ) {
-                val reusableCredential = findReusableCredential(provider, credentialAlias)
-                if (_apiState.value.assetDraft
-                        ?.provider
-                        ?.toDomain() != provider
-                ) {
-                    return@launch
-                }
-                _currentApiKey.value = ""
-                _apiState.update { state ->
-                    state.copy(
-                        selectedReusableApiCredentialAlias = reusableCredential?.credentialAlias,
-                        selectedReusableApiCredentialName = reusableCredential?.displayName,
-                        connectionTestStatus = ApiConnectionTestStatus.IDLE,
-                    )
-                }
-            }
+            apiProvidersDelegate.onApiKeyChange(byokState.apiState, byokState.currentApiKey, key)
         }
 
         fun onSelectReusableLiveVoiceApiCredential(credentialAlias: String?) {
@@ -611,7 +531,15 @@ internal class SettingsViewModel
                     classification = FailureClassification.EXPECTED,
                 ),
             ) {
-                val reusableCredential = findReusableCredential(provider, credentialAlias)
+                val reusableCredential =
+                    findReusableCredentialMatch(
+                        apiModelAssetsFlow,
+                        mediaProviderAssetsFlow,
+                        ttsProviderAssetsFlow,
+                        liveVoiceProviderAssetsFlow,
+                        provider,
+                        credentialAlias,
+                    )
                 val currentProvider =
                     _liveVoiceState.value.assetDraft
                         ?.provider
@@ -620,7 +548,7 @@ internal class SettingsViewModel
                             ?.provider
                             ?.toDomain()
                 if (currentProvider != provider) return@launch
-                _currentApiKey.value = ""
+                byokState.currentApiKey.value = ""
                 _liveVoiceState.update { state ->
                     state.copy(
                         selectedReusableApiCredentialAlias = reusableCredential?.credentialAlias,
@@ -653,7 +581,15 @@ internal class SettingsViewModel
                     classification = FailureClassification.EXPECTED,
                 ),
             ) {
-                val reusableCredential = findReusableCredential(provider, credentialAlias)
+                val reusableCredential =
+                    findReusableCredentialMatch(
+                        apiModelAssetsFlow,
+                        mediaProviderAssetsFlow,
+                        ttsProviderAssetsFlow,
+                        liveVoiceProviderAssetsFlow,
+                        provider,
+                        credentialAlias,
+                    )
                 val currentProvider =
                     _ttsState.value.assetDraft
                         ?.provider
@@ -662,8 +598,8 @@ internal class SettingsViewModel
                             ?.provider
                             ?.toDomain()
                 if (currentProvider != provider) return@launch
-                _currentApiKey.value = ""
-                _apiState.update { state ->
+                byokState.currentApiKey.value = ""
+                byokState.apiState.update { state ->
                     state.copy(
                         discoveredApiModels = emptyList(),
                         discoveredApiModelScope = null,
@@ -695,7 +631,11 @@ internal class SettingsViewModel
                 ),
             ) {
                 val reusableCredential =
-                    findReusableCredential(
+                    findReusableCredentialMatch(
+                        apiAssets = apiModelAssetsFlow,
+                        mediaAssets = mediaProviderAssetsFlow,
+                        ttsAssets = ttsProviderAssetsFlow,
+                        liveVoiceAssets = liveVoiceProviderAssetsFlow,
                         provider = provider,
                         credentialAlias = credentialAlias,
                         excludeMediaProviderId = excludeMediaProviderId,
@@ -706,7 +646,7 @@ internal class SettingsViewModel
                 ) {
                     return@launch
                 }
-                _currentApiKey.value = ""
+                byokState.currentApiKey.value = ""
                 _mediaState.update { state ->
                     state.copy(
                         selectedReusableApiCredentialAlias = reusableCredential?.credentialAlias,
@@ -725,63 +665,6 @@ internal class SettingsViewModel
             }
         }
 
-        private suspend fun findReusableCredential(
-            provider: ApiProvider,
-            credentialAlias: String?,
-            excludeMediaProviderId: MediaProviderId? = null,
-        ): ReusableCredentialMatch? {
-            if (credentialAlias.isNullOrBlank()) return null
-            return apiModelAssetsFlow
-                .first()
-                .firstOrNull { asset ->
-                    asset.credentials.provider == provider &&
-                        asset.credentials.credentialAlias == credentialAlias
-                }?.let { asset ->
-                    ReusableCredentialMatch(
-                        credentialAlias = asset.credentials.credentialAlias,
-                        displayName = asset.credentials.displayName,
-                    )
-                }
-                ?: mediaProviderAssetsFlow
-                    .first()
-                    .firstOrNull { asset ->
-                        asset.provider == provider &&
-                            asset.id != excludeMediaProviderId &&
-                            asset.credentialAlias == credentialAlias
-                    }?.let { asset ->
-                        ReusableCredentialMatch(
-                            credentialAlias = asset.credentialAlias,
-                            displayName = asset.displayName,
-                        )
-                    }
-                ?: ttsProviderAssetsFlow
-                    .first()
-                    .firstOrNull { asset ->
-                        asset.provider == provider &&
-                            asset.credentialAlias == credentialAlias
-                    }?.let { asset ->
-                        ReusableCredentialMatch(
-                            credentialAlias = asset.credentialAlias,
-                            displayName = asset.displayName,
-                        )
-                    }
-                ?: liveVoiceProviderAssetsFlow
-                    .first()
-                    .firstOrNull { asset ->
-                        asset.provider == provider &&
-                            asset.credentialAlias == credentialAlias
-                    }?.let { asset ->
-                        ReusableCredentialMatch(
-                            credentialAlias = asset.credentialAlias,
-                            displayName = asset.displayName,
-                        )
-                    }
-        }
-
-        fun onUpdateModelSearchQuery(query: String) {
-            _apiState.value = _apiState.value.copy(modelSearchQuery = query)
-        }
-
         fun onUpdateTtsModelSearchQuery(query: String) {
             _ttsState.value = _ttsState.value.copy(modelSearchQuery = query)
         }
@@ -792,14 +675,6 @@ internal class SettingsViewModel
 
         fun onUpdateMediaModelSearchQuery(query: String) {
             _mediaState.value = _mediaState.value.copy(modelSearchQuery = query)
-        }
-
-        fun onToggleModelProviderFilter(provider: String) {
-            val filters = _apiState.value.modelProviderFilters
-            _apiState.value =
-                _apiState.value.copy(
-                    modelProviderFilters = if (filters.contains(provider)) filters - provider else filters + provider,
-                )
         }
 
         fun onToggleTtsModelProviderFilter(provider: String) {
@@ -826,10 +701,6 @@ internal class SettingsViewModel
                 )
         }
 
-        fun onClearModelProviderFilters() {
-            _apiState.value = _apiState.value.copy(modelProviderFilters = emptySet())
-        }
-
         fun onClearTtsModelProviderFilters() {
             _ttsState.value = _ttsState.value.copy(modelProviderFilters = emptySet())
         }
@@ -840,10 +711,6 @@ internal class SettingsViewModel
 
         fun onClearMediaModelProviderFilters() {
             _mediaState.value = _mediaState.value.copy(modelProviderFilters = emptySet())
-        }
-
-        fun onUpdateModelSortOption(option: ModelSortOption) {
-            _apiState.value = _apiState.value.copy(modelSortOption = option)
         }
 
         fun onUpdateTtsModelSortOption(option: ModelSortOption) {
@@ -858,40 +725,8 @@ internal class SettingsViewModel
             _mediaState.value = _mediaState.value.copy(modelSortOption = option)
         }
 
-        fun onAddCustomHeader() {
-            val draft = _apiState.value.presetDraft ?: return
-            _apiState.value = _apiState.value.copy(presetDraft = draft.copy(customHeaders = draft.customHeaders + CustomHeaderUi()))
-        }
-
-        fun onDeleteCustomHeader(index: Int) {
-            val draft = _apiState.value.presetDraft ?: return
-            _apiState.value =
-                _apiState.value.copy(
-                    presetDraft = draft.copy(customHeaders = draft.customHeaders.toMutableList().apply { removeAt(index) }),
-                )
-        }
-
-        fun onCustomHeaderChange(
-            index: Int,
-            header: CustomHeaderUi,
-        ) {
-            val draft = _apiState.value.presetDraft ?: return
-            _apiState.value =
-                _apiState.value.copy(
-                    presetDraft = draft.copy(customHeaders = draft.customHeaders.toMutableList().apply { this[index] = header }),
-                )
-        }
-
-        fun onCleanupCustomHeaders() {
-            val draft = _apiState.value.presetDraft ?: return
-            _apiState.value =
-                _apiState.value.copy(
-                    presetDraft = draft.copy(customHeaders = draft.customHeaders.filter { it.key.isNotBlank() && it.value.isNotBlank() }),
-                )
-        }
-
         fun onBackToMediaList() {
-            _currentApiKey.value = ""
+            byokState.currentApiKey.value = ""
             _mediaState.value =
                 _mediaState.value.copy(
                     selectedAsset = null,
@@ -908,10 +743,10 @@ internal class SettingsViewModel
 
         fun onSearchSkillTabChange(index: Int) = generalDelegate.onSearchSkillTabChange(_sheetVisibility, index)
 
-        fun onSearchEnabledChange(enabled: Boolean) = searchDelegate.onSearchEnabledChange(_searchSkillState, enabled)
+        fun onSearchEnabledChange(enabled: Boolean) = searchDelegate.onSearchEnabledChange(byokState.searchSkillState, enabled)
 
         fun onTavilyApiKeyChange(key: String) {
-            _currentTavilyApiKey.value = key
+            byokState.currentTavilyApiKey.value = key
             if (key.isBlank()) {
                 viewModelScope.launch(
                     errorHandler.coroutineExceptionHandler(
@@ -922,11 +757,11 @@ internal class SettingsViewModel
                     ),
                 ) {
                     val persisted = persistedSettingsFlow.first()
-                    val latestKey = _currentTavilyApiKey.value
+                    val latestKey = byokState.currentTavilyApiKey.value
                     if (latestKey.isBlank()) {
                         searchDelegate.onTavilyApiKeyChange(
-                            _currentTavilyApiKey,
-                            _searchSkillState,
+                            byokState.currentTavilyApiKey,
+                            byokState.searchSkillState,
                             persisted.tavilyKeyPresent,
                             latestKey,
                         )
@@ -935,10 +770,10 @@ internal class SettingsViewModel
             }
         }
 
-        fun onClearTavilyApiKey() = searchDelegate.onClearTavilyApiKey(viewModelScope, _currentTavilyApiKey)
+        fun onClearTavilyApiKey() = searchDelegate.onClearTavilyApiKey(viewModelScope, byokState.currentTavilyApiKey)
 
         fun onExaApiKeyChange(key: String) {
-            _currentExaApiKey.value = key
+            byokState.currentExaApiKey.value = key
             if (key.isBlank()) {
                 viewModelScope.launch(
                     errorHandler.coroutineExceptionHandler(
@@ -949,11 +784,11 @@ internal class SettingsViewModel
                     ),
                 ) {
                     val persisted = persistedSettingsFlow.first()
-                    val latestKey = _currentExaApiKey.value
+                    val latestKey = byokState.currentExaApiKey.value
                     if (latestKey.isBlank()) {
                         searchDelegate.onExaApiKeyChange(
-                            _currentExaApiKey,
-                            _searchSkillState,
+                            byokState.currentExaApiKey,
+                            byokState.searchSkillState,
                             persisted.exaKeyPresent,
                             latestKey,
                         )
@@ -962,9 +797,9 @@ internal class SettingsViewModel
             }
         }
 
-        fun onClearExaApiKey() = searchDelegate.onClearExaApiKey(viewModelScope, _currentExaApiKey)
+        fun onClearExaApiKey() = searchDelegate.onClearExaApiKey(viewModelScope, byokState.currentExaApiKey)
 
-        fun onSearchProviderChange(provider: SearchProviderUi) = searchDelegate.onSearchProviderChange(_searchSkillState, provider)
+        fun onSearchProviderChange(provider: SearchProviderUi) = searchDelegate.onSearchProviderChange(byokState.searchSkillState, provider)
 
         fun onUpdateShowSearchProviderSwitchAlert(show: Boolean) =
             searchDelegate.onUpdateShowSearchProviderSwitchAlert(viewModelScope, show)
@@ -981,10 +816,15 @@ internal class SettingsViewModel
                 val persisted = persistedSettingsFlow.first()
                 searchDelegate.onSaveSearchSkillSettings(
                     viewModelScope,
-                    buildSearchSkillEditorState(persisted),
-                    _searchSkillState,
-                    _currentTavilyApiKey,
-                    _currentExaApiKey,
+                    buildSearchSkillEditorState(
+                        persisted,
+                        byokState.searchSkillState.value,
+                        byokState.currentTavilyApiKey.value,
+                        byokState.currentExaApiKey.value,
+                    ),
+                    byokState.searchSkillState,
+                    byokState.currentTavilyApiKey,
+                    byokState.currentExaApiKey,
                     getAuthStateUseCase().value is AuthState.Authenticated,
                     onSuccess,
                 )
@@ -1018,31 +858,12 @@ internal class SettingsViewModel
             }
         }
 
-        private fun buildSearchSkillEditorState(persisted: SettingsData): SearchSkillEditorUiState {
-            val transient = _searchSkillState.value
-            return SearchSkillEditorUiState(
-                isEditing = transient.isEditing,
-                enabled = transient.enabled ?: persisted.searchEnabled,
-                selectedProvider = transient.selectedProvider ?: persisted.searchProvider.toUi(),
-                tavilyKeyPresent = persisted.tavilyKeyPresent,
-                exaKeyPresent = persisted.exaKeyPresent,
-                currentTavilyApiKey = _currentTavilyApiKey.value,
-                currentExaApiKey = _currentExaApiKey.value,
-                showSwitchAlert = persisted.showSearchProviderSwitchAlert,
-            )
-        }
-
         private fun buildXSearchEditorState(persisted: SettingsData): XSearchEditorUiState =
             XSearchEditorUiState(
                 enabled = _xSearchState.value.enabled ?: persisted.xSearchEnabled,
                 apiKeyPresent = persisted.xApiKeyPresent,
                 currentApiKey = _currentXApiKey.value,
             )
-
-        private data class ReusableCredentialMatch(
-            val credentialAlias: String,
-            val displayName: String,
-        )
 
         // --- Assignments ---
         fun onSelectModelType(modelType: ModelType) {
@@ -1056,7 +877,9 @@ internal class SettingsViewModel
                 ),
             ) {
                 val selection = assignmentUseCases.resolveAssignedModelSelection(modelType) ?: return@launch
-                selection.apiAsset?.let { apiProvidersDelegate.onSelectApiAsset(viewModelScope, _apiState, _currentApiKey, it) }
+                selection.apiAsset?.let {
+                    apiProvidersDelegate.onSelectApiAsset(viewModelScope, byokState.apiState, byokState.currentApiKey, it)
+                }
             }
         }
 
@@ -1082,35 +905,37 @@ internal class SettingsViewModel
             replacementMediaProviderId: MediaProviderId? = null,
         ) = deletionHelper.onConfirmDeletionWithReassignment(
             viewModelScope,
-            _deletionState,
+            byokState.deletionState,
             replacementLocalConfigId,
             replacementApiConfigId,
             replacementMediaProviderId,
         )
 
-        fun onDismissDeletionSafety() = deletionHelper.onDismissDeletionSafety(_deletionState)
+        fun onDismissDeletionSafety() = deletionHelper.onDismissDeletionSafety(byokState.deletionState)
 
         // --- Navigation / Multi-State Resets ---
         fun onClearSelectedModel() {
             localModelsDelegate.onSelectLocalModelAsset(_localModelsState, null)
-            apiProvidersDelegate.onSelectApiProviderAsset(viewModelScope, _apiState, _currentApiKey, null)
-        }
-
-        fun onBackToByokList() {
-            _currentApiKey.value = ""
-            _currentTavilyApiKey.value = ""
-            _currentExaApiKey.value = ""
-            _searchSkillState.value = SearchSkillTransientState()
+            apiProvidersDelegate.onSelectApiProviderAsset(viewModelScope, byokState.apiState, byokState.currentApiKey, null)
         }
 
         fun onBackToTtsList() {
-            _currentApiKey.value = ""
+            byokState.currentApiKey.value = ""
             _ttsState.value = TtsProvidersTransientState()
         }
 
         fun onBackToLiveVoiceList() {
-            _currentApiKey.value = ""
+            byokState.currentApiKey.value = ""
             _liveVoiceState.value = LiveVoiceProvidersTransientState()
+        }
+
+        override fun onCleared() {
+            // ENC-521: the shared BYOK holder outlives this graph-scoped
+            // ViewModel only until the settings graph is popped; reset it so
+            // the next settings entry starts clean, as the old graph-scoped
+            // flows did.
+            byokState.reset()
+            super.onCleared()
         }
     }
 

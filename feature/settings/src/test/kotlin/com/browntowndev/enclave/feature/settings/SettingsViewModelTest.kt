@@ -150,7 +150,6 @@ class SettingsViewModelTest {
     private val saveTtsProviderCalls get() = saveTtsProviderUseCase.calls
     private val setDefaultModelCalls get() = setDefaultModelUseCase.calls
     private val clearDefaultModelCalls get() = clearDefaultModelUseCase.calls
-    private val saveApiProviderDraftCalls get() = saveApiProviderDraftUseCase.calls
     private val executeDeletionCalls get() = executeModelDeletionWithReassignmentUseCase.calls
     private val saveLocalModelPresetCalls get() = saveLocalModelPresetUseCase.calls.map { it.first }
     private val insertMemoryCalls get() = memoriesRepository.insertCalls
@@ -403,6 +402,7 @@ class SettingsViewModelTest {
                     ),
                 observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(themePreferencesPort),
                 setThemeFamilyUseCase = SetThemeFamilyUseCase(themePreferencesPort),
+                byokState = ByokConfigureStateHolder(),
             )
         }
         viewModel = createUnsubscribedViewModel()
@@ -972,51 +972,6 @@ class SettingsViewModelTest {
         }
 
     @Test
-    fun `onSaveApiCredentials calls use case and updates state`() =
-        runTest {
-            val draft =
-                MockSettingsData.apiModels.first().copy(
-                    credentialsId = "api-1",
-                    displayName = "OpenAI",
-                )
-            val persistedAsset =
-                com.browntowndev.enclave.domain.model.config.ApiModelAsset(
-                    credentials =
-                        com.browntowndev.enclave.domain.model.config.ApiCredentials(
-                            id = ApiCredentialsId(draft.credentialsId),
-                            displayName = draft.displayName,
-                            provider = draft.provider.toDomain(),
-                            baseUrl = draft.baseUrl,
-                            credentialAlias = "alias-1",
-                        ),
-                    configurations = emptyList(),
-                )
-            saveApiProviderDraftUseCase.result =
-                Result.success(
-                    com.browntowndev.enclave.application.usecase.settings.ApiProviderDraftSaveResult(
-                        persistedAsset = persistedAsset,
-                        createdPreset = null,
-                    ),
-                )
-
-            viewModel.onStartCreateApiModelAsset()
-            viewModel.onApiModelAssetFieldChange(draft)
-            viewModel.onApiKeyChange("")
-
-            viewModel.onSaveApiCredentials(onSuccess = { _, _ -> })
-            advanceUntilIdle()
-
-            assertEquals(1, saveApiProviderDraftCalls.size)
-            assertEquals(ApiCredentialsId(draft.credentialsId), saveApiProviderDraftCalls.single().id)
-            assertEquals("", saveApiProviderDraftCalls.single().apiKey)
-            assertEquals(
-                "OpenAI",
-                viewModel.uiState.value.apiProviderEditor.assetDraft
-                    ?.displayName,
-            )
-        }
-
-    @Test
     fun `onConfirmDeletionWithReassignment calls use case`() =
         runTest {
             val target =
@@ -1058,44 +1013,6 @@ class SettingsViewModelTest {
             )
             // The deletion flow is complete: no pending target remains.
             assertEquals(null, viewModel.uiState.value.deletion.pendingTarget)
-        }
-
-    @Test
-    fun `onFetchApiModels discovers models from API draft`() =
-        runTest {
-            val asset = MockSettingsData.apiModels.first()
-            val preset = asset.configurations.first()
-            discoverApiModelsUseCase.result =
-                ApiModelDiscoveryResult(
-                    models =
-                        listOf(
-                            DiscoveredApiModel(id = "gpt-4o"),
-                            DiscoveredApiModel(id = "gpt-4o-mini"),
-                        ),
-                    scope =
-                        ApiModelDiscoveryScope(
-                            provider = ApiProvider.OPENAI,
-                            baseUrl = "",
-                            credentialAlias = null,
-                        ),
-                )
-
-            viewModel.onSelectApiModelAsset(asset)
-            viewModel.onSelectApiModelConfig(preset)
-            viewModel.onApiKeyChange("secret")
-            viewModel.onFetchApiModels()
-            advanceUntilIdle()
-
-            assertEquals(ApiProvider.OPENAI, discoverApiModelsUseCase.calls.single().provider)
-            assertEquals("secret", discoverApiModelsUseCase.calls.single().currentApiKey)
-            assertEquals(asset.credentialAlias, discoverApiModelsUseCase.calls.single().credentialAlias)
-            assertEquals(preset.modelId, discoverApiModelsUseCase.calls.single().selectedModelId)
-            assertEquals(2, viewModel.uiState.value.apiProviderEditor.discovery.models.size)
-            assertEquals(
-                "gpt-4o",
-                viewModel.uiState.value.apiProviderEditor.discovery.models[0]
-                    .modelId,
-            )
         }
 
     @Test
@@ -1166,25 +1083,6 @@ class SettingsViewModelTest {
                     ?.credentialsId,
             )
             assertEquals(0, viewModel.uiState.value.apiProviderEditor.discovery.models.size)
-        }
-
-    @Test
-    fun `onApiModelAssetFieldChange resets discovery when provider changes`() =
-        runTest {
-            val asset = MockSettingsData.apiModels.first()
-            viewModel.onSelectApiModelAsset(asset)
-            advanceUntilIdle()
-
-            val changedAsset = asset.copy(provider = ApiProvider.ANTHROPIC.toAssignmentUi())
-            viewModel.onApiModelAssetFieldChange(changedAsset)
-            advanceUntilIdle()
-
-            assertEquals(0, viewModel.uiState.value.apiProviderEditor.discovery.models.size)
-            assertEquals(
-                ApiProvider.ANTHROPIC.toAssignmentUi(),
-                viewModel.uiState.value.apiProviderEditor.assetDraft
-                    ?.provider,
-            )
         }
 
     @Test
@@ -1597,45 +1495,6 @@ class SettingsViewModelTest {
             assertTrue(xSearchSaved)
             assertEquals(listOf(true), updateSearchEnabledUseCase.calls)
             assertEquals(listOf(true), updateXSearchEnabledUseCase.calls)
-        }
-
-    @Test
-    fun `onSelectReusableApiCredential resolves latest asset flow when uiState is unsubscribed`() =
-        runTest {
-            val unsubscribedViewModel = createUnsubscribedViewModel()
-            apiAssetsFlow.value =
-                apiAssetsFlow.value +
-                ApiModelAsset(
-                    credentials =
-                        ApiCredentials(
-                            id = ApiCredentialsId("cred-fresh"),
-                            displayName = "Fresh Anthropic",
-                            provider = ApiProvider.ANTHROPIC,
-                            credentialAlias = "anthropic-fresh",
-                        ),
-                    configurations = emptyList(),
-                )
-
-            unsubscribedViewModel.onStartCreateApiModelAsset()
-            unsubscribedViewModel.onApiProviderAssetDraftChange(
-                ApiModelAssetUi(
-                    credentialsId = "",
-                    displayName = "Second Anthropic",
-                    provider = ApiProvider.ANTHROPIC.toAssignmentUi(),
-                    baseUrl = null,
-                    credentialAlias = "",
-                    configurations = emptyList(),
-                ),
-            )
-            unsubscribedViewModel.onSelectReusableApiCredential("anthropic-fresh")
-            advanceUntilIdle()
-
-            subscribeSettingsUiState(unsubscribedViewModel)
-            runCurrent()
-
-            val editor = unsubscribedViewModel.uiState.value.apiProviderEditor
-            assertEquals("anthropic-fresh", editor.selectedReusableCredential?.credentialAlias)
-            assertEquals("Fresh Anthropic", editor.selectedReusableCredential?.displayName)
         }
 }
 

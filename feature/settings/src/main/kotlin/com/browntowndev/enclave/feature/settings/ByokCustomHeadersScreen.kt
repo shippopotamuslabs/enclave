@@ -17,7 +17,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 @Composable
 internal fun ByokCustomHeadersRoute(
     onNavigateBack: () -> Unit,
-    viewModel: SettingsViewModel = hiltViewModel(),
+    viewModel: ByokConfigureViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -32,8 +32,8 @@ internal fun ByokCustomHeadersRoute(
     ByokCustomHeadersScreen(
         headers = headers,
         onNavigateBack = handleBack,
-        onAddHeader = viewModel::onAddCustomHeader,
-        onDeleteHeader = viewModel::onDeleteCustomHeader,
+        onAddHeader = viewModel.onAddCustomHeader,
+        onDeleteHeader = viewModel.onDeleteCustomHeader,
         onHeaderChange = viewModel::onCustomHeaderChange,
     )
 

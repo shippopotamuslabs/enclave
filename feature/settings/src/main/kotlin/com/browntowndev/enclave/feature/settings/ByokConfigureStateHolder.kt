@@ -1,0 +1,37 @@
+package com.browntowndev.enclave.feature.settings
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Single source of truth for the BYOK/search transient form state (ENC-521).
+ *
+ * The settings main sheet selects an asset or preset on [SettingsViewModel]
+ * and then navigates to the BYOK configure destination, which reads the same
+ * draft. Holding the flows here (instead of per-ViewModel instances) keeps
+ * that handoff and the configure ↔ custom-headers draft sharing identical
+ * to the pre-split graph-scoped ViewModel, while [ByokConfigureViewModel]
+ * stays destination-scoped. [SettingsViewModel.onCleared] resets the holder
+ * when the settings graph is popped, matching the old graph-scoped lifetime.
+ */
+@Singleton
+internal class ByokConfigureStateHolder
+    @Inject
+    constructor() {
+        val apiState = MutableStateFlow(ApiProvidersTransientState())
+        val searchSkillState = MutableStateFlow(SearchSkillTransientState())
+        val deletionState = MutableStateFlow(DeletionTransientState())
+        val currentApiKey = MutableStateFlow("")
+        val currentTavilyApiKey = MutableStateFlow("")
+        val currentExaApiKey = MutableStateFlow("")
+
+        fun reset() {
+            apiState.value = ApiProvidersTransientState()
+            searchSkillState.value = SearchSkillTransientState()
+            deletionState.value = DeletionTransientState()
+            currentApiKey.value = ""
+            currentTavilyApiKey.value = ""
+            currentExaApiKey.value = ""
+        }
+    }
