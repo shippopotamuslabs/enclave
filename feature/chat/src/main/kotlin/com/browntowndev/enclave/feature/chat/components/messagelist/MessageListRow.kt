@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.chat.components.messagelist
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.Dp
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ChatModeUi
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
@@ -31,8 +32,8 @@ internal fun MessageListRow(
     heightTracker: MessageListHeightTracker,
     showBottomSpacer: Boolean,
     activeTurnMessageHeightKeys: List<String>,
-    targetMinHeightPx: Float,
-    itemSpacingPx: Float,
+    verticalContentPadding: Dp,
+    itemSpacing: Dp,
 ) {
     val heightKey = message.messageListHeightKey()
     Column {
@@ -52,8 +53,8 @@ internal fun MessageListRow(
             MessageListBottomSpacer(
                 heightTracker = heightTracker,
                 activeTurnMessageHeightKeys = activeTurnMessageHeightKeys,
-                targetMinHeightPx = targetMinHeightPx,
-                itemSpacingPx = itemSpacingPx,
+                verticalContentPadding = verticalContentPadding,
+                itemSpacing = itemSpacing,
             )
         }
     }
