@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.security
 
 import com.browntowndev.enclave.application.port.security.decryptBytesLegacyFallback
 import com.browntowndev.enclave.application.port.security.decryptLegacyFallback
+import com.browntowndev.enclave.application.port.security.hmacSha256
 import com.browntowndev.enclave.core.infrastructure.data.security.CryptoManagerImpl
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -96,5 +97,30 @@ class CryptoManagerImplAadTest {
         val c2 = crypto.encrypt(plaintext, aad2).getOrThrow()
 
         assertFalse(Arrays.equals(c1, c2))
+    }
+
+    // Characterization (ENC-1025): DEK-keyed HMAC-SHA256 matches RFC 4231 test
+    // case 1 (key = 20 bytes of 0x0b, data = "Hi There").
+    @Test
+    fun hmacSha256_matchesRfc4231TestCase1() {
+        val key = ByteArray(20) { 0x0b.toByte() }
+        val data = "Hi There".toByteArray(Charsets.UTF_8)
+        val expected =
+            java.util.HexFormat
+                .of()
+                .parseHex("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7")
+
+        val result = crypto.hmacSha256(key, data).getOrThrow()
+
+        assertTrue(result.contentEquals(expected))
+    }
+
+    // Characterization (ENC-1025): an empty key cannot build a MAC and surfaces
+    // as a failed Result carrying the cause, not a thrown exception.
+    @Test
+    fun hmacSha256_emptyKey_returnsFailure() {
+        val result = crypto.hmacSha256(ByteArray(0), byteArrayOf(1, 2, 3))
+
+        assertTrue(result.isFailure)
     }
 }
