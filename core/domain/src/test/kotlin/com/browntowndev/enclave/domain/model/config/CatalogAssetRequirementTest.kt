@@ -21,8 +21,6 @@ class CatalogAssetRequirementTest {
             )
         val optionalTypes =
             setOf(
-                UtilityType.FLUX2_VAE,
-                UtilityType.QWEN3_TEXT_ENCODER,
                 UtilityType.SD15_QNN_PACK,
                 UtilityType.SDXL_QNN_PACK,
                 UtilityType.JUGGERNAUT_XL_QNN_PACK,

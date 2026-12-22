@@ -10,6 +10,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.RemoteModelAsset
 import com.browntowndev.enclave.domain.model.config.RemoteModelPack
 import com.browntowndev.enclave.domain.model.config.RemoteModelPackMember
+import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.config.effectiveDisplayName
 import com.browntowndev.enclave.domain.model.config.resolvedModelFileFormat
 import com.browntowndev.enclave.domain.model.download.CatalogFileIdentity
@@ -82,10 +83,18 @@ class ModelConfigFetcherImpl
                 discardStaleCatalogCacheIfNeeded()
                 try {
                     val bodyString = fetchRemoteConfigBody()
-                    val catalog = parseCatalogFromJson(bodyString)
-                    lastSuccessfulCatalog = catalog
-                    persistCatalogJson(bodyString)
-                    Result.success(catalog)
+                    val parsed = parseCatalogFromJson(bodyString)
+                    lastSuccessfulCatalog = parsed.catalog
+                    if (parsed.droppedCount == 0) {
+                        persistCatalogJson(bodyString)
+                    } else {
+                        loggingPort.warning(
+                            TAG,
+                            "Not persisting degraded model catalog " +
+                                "(${parsed.droppedCount} skipped for unknown utility_type)",
+                        )
+                    }
+                    Result.success(parsed.catalog)
                 } catch (e: Exception) {
                     loggingPort.error(TAG, "Failed to fetch model config: ${e.message}", e)
                     resolveCatalogAfterFetchFailure(e)
@@ -158,20 +167,55 @@ class ModelConfigFetcherImpl
                 return null
             }
             return runCatching {
-                parseCatalogFromJson(body)
+                parseCatalogFromJson(body).catalog
             }.onFailure { error ->
                 loggingPort.warning(TAG, "Failed to parse model catalog cache: ${error.message}")
             }.getOrNull()
         }
 
-        private fun parseCatalogFromJson(bodyString: String): ParsedModelCatalog {
+        private data class ParsedCatalogOutcome(
+            val catalog: ParsedModelCatalog,
+            val droppedCount: Int,
+        )
+
+        private fun parseCatalogFromJson(bodyString: String): ParsedCatalogOutcome {
             val configResponse = json.decodeFromString<RemoteConfigResponse>(bodyString)
-            val remoteAssets = configResponse.assets.map(RemoteModelCatalogMapper::mapAsset)
-            val remotePacks = configResponse.modelPacks.map(RemoteModelCatalogMapper::mapPack)
+            val skippedAssets =
+                configResponse.assets.filter { dto ->
+                    dto.utilityType != null && UtilityType.fromApiValue(dto.utilityType) == null
+                }
+            skippedAssets.forEach { dto ->
+                loggingPort.warning(
+                    TAG,
+                    "Skipped catalog asset '${dto.fileName}' with unknown utility_type '${dto.utilityType}'",
+                )
+            }
+            val remoteAssets = configResponse.assets.mapNotNull(RemoteModelCatalogMapper::mapAsset)
+            val skippedPacks =
+                configResponse.modelPacks.filter { dto ->
+                    dto.members.any { member ->
+                        member.utilityType != null && UtilityType.fromApiValue(member.utilityType) == null
+                    }
+                }
+            skippedPacks.forEach { dto ->
+                val droppedMembers =
+                    dto.members
+                        .filter { member ->
+                            member.utilityType != null && UtilityType.fromApiValue(member.utilityType) == null
+                        }.joinToString(", ") { member -> "'${member.fileName}'='${member.utilityType}'" }
+                loggingPort.warning(
+                    TAG,
+                    "Skipped catalog pack '${dto.packId}' with unknown-utility member(s): $droppedMembers",
+                )
+            }
+            val remotePacks = configResponse.modelPacks.mapNotNull(RemoteModelCatalogMapper::mapPack)
             val assets = toLocalModelAssets(remoteAssets)
             val packs = buildModelPacks(remotePacks, assets)
             loggingPort.info(TAG, "Parsed ${remoteAssets.size} model assets, ${packs.size} packs")
-            return ParsedModelCatalog(assets = assets, packs = packs)
+            return ParsedCatalogOutcome(
+                catalog = ParsedModelCatalog(assets = assets, packs = packs),
+                droppedCount = skippedAssets.size + skippedPacks.size,
+            )
         }
 
         private fun fetchRemoteConfigBody(): String {

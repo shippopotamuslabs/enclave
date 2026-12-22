@@ -41,4 +41,90 @@ class DownloadModelsResultResolutionTest {
         assertEquals(mapOf("model.gguf" to 42L), resolved.scanResult.partialDownloads)
         assertEquals(false, resolved.scanResult.allValid)
     }
+
+    @Test
+    fun `ui result drops assets with unresolvable utilityType`() {
+        fun asset(
+            fileName: String,
+            utilityType: String?,
+        ) = DownloadLocalModelAssetUi(
+            metadata =
+                DownloadLocalModelMetadataUi(
+                    id = fileName,
+                    huggingFaceModelName = "org/model",
+                    remoteFileName = fileName,
+                    localFileName = fileName,
+                    sha256 = "abc123",
+                    sizeInBytes = 1L,
+                    modelFileFormat = "GGUF",
+                    source = "HUGGING_FACE",
+                    utilityType = utilityType,
+                    requirement = "ESSENTIAL",
+                ),
+            configurations = emptyList(),
+        )
+
+        val dropped = asset("retired.zip", "RETIRED_UTILITY_TYPE")
+        val kept = asset("model.gguf", null)
+        val ui =
+            DownloadModelsResultUi(
+                allModels = mapOf("MAIN" to dropped, "FAST" to kept),
+                utilityAssets = listOf(dropped),
+                modelsToDownload = listOf(dropped, kept),
+                scanResult =
+                    ModelScanResultUi(
+                        missingModels = listOf(dropped, kept),
+                        partialDownloads = emptyMap(),
+                        allValid = false,
+                    ),
+                optionalModelsToDownload = listOf(dropped),
+                availableToRedownload = listOf(dropped),
+            )
+
+        val resolved = ui.toDomainOrFallback()
+
+        assertEquals(listOf("FAST"), resolved.allModels.keys.map { it.name })
+        assertTrue(resolved.utilityAssets.isEmpty())
+        assertEquals(listOf("model.gguf"), resolved.modelsToDownload.map { it.metadata.localFileName })
+        assertEquals(listOf("model.gguf"), resolved.scanResult.missingModels.map { it.metadata.localFileName })
+        assertTrue(resolved.optionalModelsToDownload.isEmpty())
+        assertTrue(resolved.availableToRedownload.isEmpty())
+    }
+
+    @Test
+    fun `ui result keeps assets with resolvable utilityType name`() {
+        val kept =
+            DownloadLocalModelAssetUi(
+                metadata =
+                    DownloadLocalModelMetadataUi(
+                        id = "whisper.bin",
+                        huggingFaceModelName = "org/model",
+                        remoteFileName = "whisper.bin",
+                        localFileName = "whisper.bin",
+                        sha256 = "abc123",
+                        sizeInBytes = 1L,
+                        modelFileFormat = "GGUF",
+                        source = "HUGGING_FACE",
+                        utilityType = "WHISPER",
+                        requirement = "ESSENTIAL",
+                    ),
+                configurations = emptyList(),
+            )
+        val ui =
+            DownloadModelsResultUi(
+                allModels = emptyMap(),
+                utilityAssets = listOf(kept),
+                modelsToDownload = emptyList(),
+                scanResult =
+                    ModelScanResultUi(
+                        missingModels = emptyList(),
+                        partialDownloads = emptyMap(),
+                        allValid = true,
+                    ),
+            )
+
+        val resolved = ui.toDomainOrFallback()
+
+        assertEquals(listOf("whisper.bin"), resolved.utilityAssets.map { it.metadata.localFileName })
+    }
 }

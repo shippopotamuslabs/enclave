@@ -15,8 +15,6 @@ class ParsedModelCatalogTest {
         val catalog = ModelPackTestFixtures.parsedCatalog()
         val slice = filterForDownload(catalog, suppressImageGenerationSlot = false)
 
-        assertFalse(slice.utilityAssets.any { it.metadata.utilityType == UtilityType.FLUX2_VAE })
-        assertFalse(slice.utilityAssets.any { it.metadata.utilityType == UtilityType.QWEN3_TEXT_ENCODER })
         assertEquals(
             ModelPackTestFixtures.DIFFUSION_FILE,
             slice.slotAssignments[ModelType.IMAGE_GENERATION]?.metadata?.localFileName,
@@ -31,17 +29,6 @@ class ParsedModelCatalogTest {
 
         assertEquals(ModelPackTestFixtures.TOTAL_MEMBERS, shas.size)
         assertTrue(ModelPackTestFixtures.DIFFUSION_SHA in shas)
-    }
-
-    @Test
-    @DisplayName("MPK-022 Pack utilities must not appear in standalone utility download list")
-    fun mpk022_packUtilitiesExcludedFromStandaloneUtilityList() {
-        val catalog = ModelPackTestFixtures.parsedCatalog()
-        val slice = filterForDownload(catalog, suppressImageGenerationSlot = false)
-        val utilityTypes = slice.utilityAssets.map { it.metadata.utilityType }
-
-        assertFalse(utilityTypes.contains(UtilityType.FLUX2_VAE))
-        assertFalse(utilityTypes.contains(UtilityType.QWEN3_TEXT_ENCODER))
     }
 
     @Test

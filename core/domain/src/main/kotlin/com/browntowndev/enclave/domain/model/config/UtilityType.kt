@@ -17,10 +17,6 @@ enum class UtilityType(
 
     TITLE_GENERATOR_TOKENIZER("title_generator_tokenizer"),
 
-    FLUX2_VAE("flux2_vae"),
-
-    QWEN3_TEXT_ENCODER("qwen3_text_encoder"),
-
     SD15_QNN_PACK("sd15_qnn_pack"),
 
     SDXL_QNN_PACK("sdxl_qnn_pack"),
@@ -44,8 +40,6 @@ enum class UtilityType(
                 TITLE_GENERATOR_DECODER,
                 TITLE_GENERATOR_TOKENIZER,
                 -> true
-                FLUX2_VAE,
-                QWEN3_TEXT_ENCODER,
                 SD15_QNN_PACK,
                 SDXL_QNN_PACK,
                 JUGGERNAUT_XL_QNN_PACK,
@@ -79,8 +73,6 @@ enum class UtilityType(
             TITLE_GENERATOR_ENCODER -> "Chat Title Model"
             TITLE_GENERATOR_DECODER -> "Chat Title Weights"
             TITLE_GENERATOR_TOKENIZER -> "Chat Title Tokenizer"
-            FLUX2_VAE -> "Flux.2 VAE"
-            QWEN3_TEXT_ENCODER -> "Qwen3 Text Encoder"
             SD15_QNN_PACK -> "SD 1.5 NPU weights"
             SDXL_QNN_PACK -> "SDXL NPU weights"
             JUGGERNAUT_XL_QNN_PACK -> "Juggernaut XL NPU weights"
