@@ -96,8 +96,6 @@ internal object DaoDispatcherDetector {
     private val FUN_REGEX = Regex("""fun\s+(?:<[^>]*>\s*)?([\w.]+)\s*\(([^()]*)\)""")
     private val CLASS_DECL_REGEX = Regex("""\b(?:class|interface)\s+(\w+)""")
     private val OBJECT_DECL_REGEX = Regex("""\bobject(?:\s+(\w+))?\s*(?::|\{)""")
-    private val ANNOTATION_REGEX = Regex("""@[\w.]+(?:\([^()]*\))?\s*""")
-    private val WHITESPACE_REGEX = Regex("""\s+""")
 
     fun countIoBlocks(sourceText: String, context: DaoResolutionContext): Int =
         ArchitectureTestSupport.stripCommentsAndStrings(sourceText).let { stripped ->
@@ -328,12 +326,9 @@ internal object DaoDispatcherDetector {
             match.groupValues[2]
                 .split(',')
                 .map { raw ->
-                    raw
-                        .substringBefore('=')
-                        .substringAfter(':', "")
-                        .replace(ANNOTATION_REGEX, "")
-                        .trim()
-                        .replace(WHITESPACE_REGEX, "")
+                    ArchitectureTestSupport.normalizeTypeText(
+                        raw.substringBefore('=').substringAfter(':', ""),
+                    )
                 }.filter { it.isNotEmpty() }
                 .joinToString(",")
         return "$name($params)"
