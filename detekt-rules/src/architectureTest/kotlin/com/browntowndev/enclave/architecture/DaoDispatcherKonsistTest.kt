@@ -16,8 +16,8 @@ import org.junit.jupiter.api.Test
  * whose receiver resolves to an `@Dao` type textually inside the block:
  * exactly 3 at slice 1, all in `CleanupRepositoryImpl` via
  * `database.cleanupDao()`. Slice 2 (ENC-785) unwrapped those calls, so
- * the data module is now natively compliant and [EXEMPT_VIOLATIONS] is
- * empty: no exemptions remain. The other sites wrap genuine
+ * the data module is now natively compliant with zero exemptions:
+ * any violation simply fails this gate. The other sites wrap genuine
  * file/hash/network IO only, apart from sites that are
  * mixed/transitive (they call repository/port helpers that may reach a
  * DAO indirectly, e.g. `ModelFileScanner` -> `LocalModelPort`); those
@@ -43,8 +43,8 @@ import org.junit.jupiter.api.Test
  * helper functions called from inside the block are not flagged.
  *
  * The pure detector lives in [DaoDispatcherDetector]; this class owns
- * only Konsist loading, the integration gate, exemptions, and the
- * synthetic regression tests.
+ * only Konsist loading, the integration gate, and the synthetic
+ * regression tests. Zero tolerance: there are no exemptions.
  */
 class DaoDispatcherKonsistTest {
     private val dataScope: KoScope by lazy {
@@ -107,7 +107,6 @@ class DaoDispatcherKonsistTest {
     @Test
     fun `dao calls are never wrapped in withContext IO`() {
         var ioBlockCount = 0
-        val foundKeys = mutableSetOf<ViolationIdentity>()
         val violations = mutableListOf<ViolationIdentity>()
 
         dataScope.files.forEach { file ->
@@ -130,14 +129,11 @@ class DaoDispatcherKonsistTest {
                         enclosingFunction = hit.enclosingFunction,
                         daoMethod = hit.daoMethod,
                     )
-                foundKeys += key
-                if (key !in EXEMPT_VIOLATIONS) violations += key
+                violations += key
             }
         }
 
         assertTrue(ioBlockCount >= 30, "Expected at least 30 withContext(Dispatchers.IO) sites, found $ioBlockCount")
-        val stale = EXEMPT_VIOLATIONS - foundKeys
-        assertTrue(stale.isEmpty(), "Stale DAO dispatcher exemptions (sites already fixed? empty this entry): $stale")
         assertTrue(
             violations.isEmpty(),
             "DAO calls must not be wrapped in `withContext(Dispatchers.IO)` — Room owns its dispatcher:\n" +
@@ -448,13 +444,5 @@ class DaoDispatcherKonsistTest {
                 "        withContext(Dispatchers.IO) { chatDao.deleteAll() }\n" +
                 "    }\n" +
                 "}\n"
-
-        /**
-         * Census exemptions (ENC-785): empty — slice 2 unwrapped the last
-         * three direct DAO-in-IO calls in `CleanupRepositoryImpl`, so the
-         * data module complies natively with no exemptions. Do not extend
-         * this set; fix new sites instead.
-         */
-        private val EXEMPT_VIOLATIONS: Set<ViolationIdentity> = emptySet()
     }
 }

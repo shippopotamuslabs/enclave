@@ -20,14 +20,10 @@ import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEnt
 import com.browntowndev.enclave.core.infrastructure.data.local.messageDao
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncStateStore
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.testEmbeddingRegenerationCoordinator
-import com.browntowndev.enclave.core.infrastructure.data.inertWorkManager
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
-import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.sync.PendingWork
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
-import com.browntowndev.enclave.core.testing.FakeEntitlementPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -426,31 +422,19 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             )
             val mediaFiles = seedLocalMediaFiles()
             var documentPresentAtPurge: Boolean? = null
-            val cutoffTrigger =
-                CutoffRecordingCloudSyncTrigger {
-                    documentPresentAtPurge =
-                        runBlocking { database.documentDao().getDocumentById("doc-1") } != null
-                }
-            val repo =
-                CleanupRepositoryImpl(
-                    context = context,
-                    database = database,
-                    apiKeyManager = apiKeyManager,
-                    syncTrigger = cutoffTrigger,
-                    preferencesDataStore = preferencesDataStore,
-                    searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
-                    studioRepository = studioRepository,
-                    embeddingRegenerationCoordinator = embeddingCoordinator,
-                )
+            syncTrigger.onCloudArtifactsPurge = {
+                documentPresentAtPurge =
+                    runBlocking { database.documentDao().getDocumentById("doc-1") } != null
+            }
 
             val before = System.currentTimeMillis()
-            repo.deleteAllArtifacts()
+            cleanupRepository.deleteAllArtifacts()
             val after = System.currentTimeMillis()
 
-            assertEquals(1, cutoffTrigger.purgeCutoffs.size)
+            assertEquals(1, syncTrigger.purgeCutoffs.size)
             assertTrue(
-                cutoffTrigger.purgeCutoffs.single() in before..after,
-                "Expected purge cutoff within [$before, $after], was ${cutoffTrigger.purgeCutoffs.single()}",
+                syncTrigger.purgeCutoffs.single() in before..after,
+                "Expected purge cutoff within [$before, $after], was ${syncTrigger.purgeCutoffs.single()}",
             )
             // Ordering pin: the local documents are already deleted when the
             // cloud purge is triggered.
@@ -467,16 +451,4 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             mediaFiles.forEach { assertTrue(it.exists(), "Expected ${it.absolutePath} to survive") }
             assertEquals(0, studioRepository.clearInMemoryCachesCallCount)
         }
-}
-
-/** Records purge cutoffs and runs [onPurge] synchronously at purge time. */
-private class CutoffRecordingCloudSyncTrigger(
-    private val onPurge: () -> Unit = {},
-) : CloudSyncTrigger(inertWorkManager(), FakeLoggingPort(), FakeEntitlementPort(), { "test-user" }) {
-    val purgeCutoffs = mutableListOf<Long>()
-
-    override fun triggerCloudArtifactsPurge(cutoffMillis: Long) {
-        purgeCutoffs += cutoffMillis
-        onPurge()
-    }
 }

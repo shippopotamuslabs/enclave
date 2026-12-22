@@ -30,10 +30,11 @@ class CleanupRepositoryImpl
         private val embeddingRegenerationCoordinator: EmbeddingRegenerationCoordinator,
     ) : CleanupPort {
         override suspend fun clearAllData() {
-            withContext(Dispatchers.IO) {
-                syncTrigger.cancelAllSyncWork()
-                embeddingRegenerationCoordinator.clearPending()
-            }
+            // cancelAllSyncWork is thread-safe WorkManager API (async internally);
+            // clearPending is in-memory state plus a suspending DataStore edit
+            // (DataStore owns its IO). Neither blocks the caller on disk IO.
+            syncTrigger.cancelAllSyncWork()
+            embeddingRegenerationCoordinator.clearPending()
             // Room owns its dispatcher: the DAO call stays outside IO, in its
             // original position between the surrounding statements.
             database.cleanupDao().clearUserData()
@@ -76,8 +77,7 @@ class CleanupRepositoryImpl
         override suspend fun deleteAllArtifacts() {
             val purgeCutoffMillis = System.currentTimeMillis()
             database.cleanupDao().deleteDocuments()
-            withContext(Dispatchers.IO) {
-                syncTrigger.triggerCloudArtifactsPurge(purgeCutoffMillis)
-            }
+            // WorkManager enqueue is thread-safe and async internally.
+            syncTrigger.triggerCloudArtifactsPurge(purgeCutoffMillis)
         }
     }
