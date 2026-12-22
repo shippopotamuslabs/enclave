@@ -41,7 +41,7 @@ class MainViewModelTestFixture {
     val cipherPort = FakeBiometricCipherPort()
     val createVaultUseCase = FakeCreateVaultUseCase()
     val unlockVaultUseCase = FakeUnlockVaultUseCase()
-    val detectVaultReconciliationStateUseCase = FakeDetectVaultReconciliationStateUseCase()
+    val detectVaultReconciliationStateUseCase = FakeDetectVaultReconciliationStateUseCase(events)
     val adoptCloudVaultUseCase = FakeAdoptCloudVaultUseCase(events)
     val bootstrapCloudVaultFromLocalUseCase = FakeBootstrapCloudVaultFromLocalUseCase(events)
     val startCloudSyncListeningUseCase = FakeStartCloudSyncListeningUseCase(events)
