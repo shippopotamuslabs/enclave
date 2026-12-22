@@ -10,8 +10,9 @@ import java.io.File
  * Cross-module real-AST Room isolation checks for Enclave (ENC-904 slice 1,
  * bullet 1).
  *
- * All Android production sources (`app`, `core/*`, `core/*/*`, `feature/*`
- * `src/main/kotlin`) are loaded once with Konsist and every check below runs
+ * All Android production sources (the `app` shell, every `core` subproject,
+ * and every `feature` subproject under `src/main/kotlin`) are loaded once
+ * with Konsist and every check below runs
  * over that scope:
  * 1. `@Entity` and `@Dao` declarations live only in
  *    `:core:infrastructure:data`.
