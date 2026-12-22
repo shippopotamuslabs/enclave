@@ -5,8 +5,8 @@ name: Chomp Review
 # the master job; re-pushes run verification instead of a new review.
 # Requires repo secrets: OPENROUTER_API_KEY, FORGE_APP_PRIVATE_KEY
 # (passed to the workflow under its new CHOMP_APP_PRIVATE_KEY name).
-# Optional: LINEAR_API_KEY (org-level secret) - Chomp's ticket step
-# fetches linked Linear tickets with it; absence changes nothing.
+# Optional: PLANE_API_KEY (org-level secret) - Chomp's ticket step
+# fetches linked Plane tickets with it; absence changes nothing.
 #
 # ENC-717 (2026-12-12): Chomp reviews PRs again. This caller replaces
 # the retired post-merge range review (the old chomp-range-review.yml
@@ -146,7 +146,7 @@ jobs:
       group: chomp-review-${{ github.event.pull_request.number || github.event.issue.number }}
       cancel-in-progress: false
       queue: max
-    uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-review.yml@1e09e9d7c00748e6137241bfb40745fb15ade717 # v2.8.3
+    uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-review.yml@f2c5b55927d7e9d0b6f7b9c8d908029aeb8610e3 # v2.8.4
     with:
       chomp_agent: "on"
       force_review: ''
@@ -154,7 +154,7 @@ jobs:
     secrets:
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       CHOMP_APP_PRIVATE_KEY: ${{ secrets.FORGE_APP_PRIVATE_KEY }}
-      LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+      PLANE_API_KEY: ${{ secrets.PLANE_API_KEY }}
 
   chomp-fresh-review:
     needs: chomp-guard
@@ -165,7 +165,7 @@ jobs:
     concurrency:
       group: chomp-review-${{ github.event.pull_request.number || github.event.issue.number }}
       cancel-in-progress: true
-    uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-review.yml@1e09e9d7c00748e6137241bfb40745fb15ade717 # v2.8.3
+    uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-review.yml@f2c5b55927d7e9d0b6f7b9c8d908029aeb8610e3 # v2.8.4
     with:
       chomp_agent: "on"
       force_review: 'true'
@@ -173,4 +173,4 @@ jobs:
     secrets:
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       CHOMP_APP_PRIVATE_KEY: ${{ secrets.FORGE_APP_PRIVATE_KEY }}
-      LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+      PLANE_API_KEY: ${{ secrets.PLANE_API_KEY }}
