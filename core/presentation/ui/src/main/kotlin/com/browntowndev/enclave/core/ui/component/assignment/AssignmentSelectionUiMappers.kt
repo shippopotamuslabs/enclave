@@ -230,6 +230,7 @@ fun com.browntowndev.enclave.domain.model.inference.ApiProvider.toAssignmentUi()
         com.browntowndev.enclave.domain.model.inference.ApiProvider.FAL -> ApiProviderUi.FAL
         com.browntowndev.enclave.domain.model.inference.ApiProvider.ZAI -> ApiProviderUi.ZAI
         com.browntowndev.enclave.domain.model.inference.ApiProvider.DEEPSEEK -> ApiProviderUi.DEEPSEEK
+        com.browntowndev.enclave.domain.model.inference.ApiProvider.PROVIDED -> ApiProviderUi.PROVIDED
     }
 
 fun com.browntowndev.enclave.domain.model.config.MediaCapability.toAssignmentUi(): MediaCapabilityUi =
@@ -306,6 +307,7 @@ fun ApiProviderUi.toDomain(): com.browntowndev.enclave.domain.model.inference.Ap
         ApiProviderUi.FAL -> com.browntowndev.enclave.domain.model.inference.ApiProvider.FAL
         ApiProviderUi.ZAI -> com.browntowndev.enclave.domain.model.inference.ApiProvider.ZAI
         ApiProviderUi.DEEPSEEK -> com.browntowndev.enclave.domain.model.inference.ApiProvider.DEEPSEEK
+        ApiProviderUi.PROVIDED -> com.browntowndev.enclave.domain.model.inference.ApiProvider.PROVIDED
     }
 
 fun MediaCapabilityUi.toDomain(): com.browntowndev.enclave.domain.model.config.MediaCapability =

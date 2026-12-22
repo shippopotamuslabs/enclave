@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.settings
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCase
+import com.browntowndev.enclave.domain.model.config.ProvidedTtsAsset
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
@@ -49,6 +50,11 @@ open class ResolveAssignedModelSelectionUseCase
             }
 
             assignment.ttsProviderId?.let { ttsProviderId ->
+                // Provided TTS (ENC-1158) is a synthetic asset with no
+                // repository row; its reserved id resolves directly.
+                if (ProvidedTtsAsset.isProvidedTts(ttsProviderId)) {
+                    return ResolvedAssignedModelSelection(ttsAsset = ProvidedTtsAsset.asset)
+                }
                 val asset =
                     getTtsProvidersUseCase()
                         .first()

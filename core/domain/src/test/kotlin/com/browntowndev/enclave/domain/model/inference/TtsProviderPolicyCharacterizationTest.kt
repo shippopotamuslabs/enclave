@@ -91,6 +91,9 @@ class TtsProviderPolicyCharacterizationTest {
                     Triple<String?, Boolean, Boolean>("fal-ai/minimax/speech-02-hd", true, true),
                 ApiProvider.ZAI to Triple<String?, Boolean, Boolean>(null, false, false),
                 ApiProvider.DEEPSEEK to Triple<String?, Boolean, Boolean>(null, false, false),
+                // ENC-1158: Provided has no BYOK TTS policy row (no discovery,
+                // no custom base URL, no editor default model).
+                ApiProvider.PROVIDED to Triple<String?, Boolean, Boolean>(null, false, false),
             )
         assertEquals(ApiProvider.entries.toSet(), expected.keys)
         expected.forEach { (provider, table) ->

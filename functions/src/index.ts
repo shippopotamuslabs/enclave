@@ -26,6 +26,7 @@ export {
     providedXSearch,
 } from './inference/providedSearch';
 export { providedTranscription } from './inference/providedTranscription';
+export { providedTts } from './inference/providedTts';
 
 admin.initializeApp();
 

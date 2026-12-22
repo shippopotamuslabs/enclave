@@ -183,7 +183,12 @@ fun ModelConfigurationScreen(
                     isTtsSlot || isLiveVoiceSlot || isMediaSlot -> emptyList()
                     else -> uiState.apiProvidersSheet.assets
                 }
-            val ttsAssets = if (isTtsSlot) uiState.ttsProvidersSheet.assets else emptyList()
+            val ttsAssets =
+                if (isTtsSlot) {
+                    uiState.ttsProvidersSheet.pickerAssets
+                } else {
+                    emptyList()
+                }
             val liveVoiceAssets =
                 if (isLiveVoiceSlot) {
                     uiState.liveVoiceProvidersSheet.assets

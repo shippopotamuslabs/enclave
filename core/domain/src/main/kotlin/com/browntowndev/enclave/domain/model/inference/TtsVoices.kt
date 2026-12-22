@@ -52,6 +52,9 @@ object TtsVoices {
             ApiProvider.XAI -> xAiVoices
             ApiProvider.GOOGLE -> googleVoices
             ApiProvider.FAL -> falVoices
+            // Provided TTS streams through the same OpenAI speech upstream
+            // the BYOK OpenAI client uses (ENC-1158), so its voice set mirrors it.
+            ApiProvider.PROVIDED -> openAiVoices
             else -> emptyList()
         }
 }

@@ -105,6 +105,29 @@ internal fun selectableProvidedAssetsForSlot(
         emptyList()
     }
 
+/**
+ * Provided TTS picker entry (ENC-1158): the synthetic Provided asset,
+ * offered only when signed in — the same signed-in gate as the
+ * Provided chat picker, because Provided TTS authenticates with the
+ * account token. Signed-out users get null (no cloud entry; local and
+ * BYOK assignment untouched). [isDefault] is true only when the
+ * persisted TTS assignment already points at the Provided asset, so a
+ * BYOK/local default is never displaced.
+ */
+internal fun providedTtsAssetUi(
+    ttsProviderAssetUiMapper: TtsProviderAssetUiMapper,
+    isSignedIn: Boolean,
+    isDefault: Boolean,
+): com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi? =
+    if (isSignedIn) {
+        ttsProviderAssetUiMapper.map(
+            asset = com.browntowndev.enclave.domain.model.config.ProvidedTtsAsset.asset,
+            isDefault = isDefault,
+        )
+    } else {
+        null
+    }
+
 internal fun ProvidedCatalogModel.toUi(): ProvidedModelAssetUi =
     ProvidedModelAssetUi(
         modelId = modelId,
@@ -113,7 +136,11 @@ internal fun ProvidedCatalogModel.toUi(): ProvidedModelAssetUi =
     )
 
 private fun DefaultModelAssignment.providedLabel(): String? =
-    if (source != ModelSource.PROVIDED) {
+    if (com.browntowndev.enclave.domain.model.config.ProvidedTtsAsset.isProvidedTts(ttsProviderId)) {
+        // ENC-1158: the synthetic Provided TTS asset has no repository
+        // row to resolve a display name from.
+        com.browntowndev.enclave.domain.model.config.ProvidedTtsAsset.DISPLAY_NAME
+    } else if (source != ModelSource.PROVIDED) {
         null
     } else {
         ProvidedModelCatalog.findByModelId(providedModelId)?.displayName

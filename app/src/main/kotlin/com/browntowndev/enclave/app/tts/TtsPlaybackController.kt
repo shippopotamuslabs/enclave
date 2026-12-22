@@ -84,7 +84,8 @@ class TtsPlaybackController
                             return@launch
                         }
 
-                        val apiKey = getApiKeyUseCase.getApiKey(ttsAsset.credentialAlias)
+                        val apiKey =
+                            getApiKeyUseCase.getApiKeyForProvider(ttsAsset.provider, ttsAsset.credentialAlias)
                         if (apiKey == null) {
                             statusFlow.value = TtsPlaybackStatus.Error("API key not found for TTS provider: ${ttsAsset.displayName}")
                             return@launch

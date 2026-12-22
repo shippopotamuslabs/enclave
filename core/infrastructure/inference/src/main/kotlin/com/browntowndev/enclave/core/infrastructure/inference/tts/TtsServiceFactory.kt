@@ -21,6 +21,7 @@ class TtsServiceFactory
         private val googleClientProvider: GoogleGenAiClientProviderPort,
         private val logger: LoggingPort,
         private val falService: FalService,
+        private val providedTtsClient: ProvidedTtsClient,
     ) : TtsServiceFactoryPort {
         override fun create(
             provider: ApiProvider,
@@ -52,6 +53,9 @@ class TtsServiceFactory
                         apiKey = apiKey,
                         baseUrl = baseUrl,
                     )
+                // Provided (ENC-1158): no user key — the client
+                // authenticates with the signed-in ID token instead.
+                ApiProvider.PROVIDED -> providedTtsService()
                 else -> throw IllegalArgumentException("TTS not supported for provider: $provider")
             }
 
@@ -76,9 +80,16 @@ class TtsServiceFactory
                     )
                 // Google TTS via Gemini GenAI SDK does not support streaming audio generation
                 // with the current API surface. Falls back to batch mode.
+                ApiProvider.PROVIDED -> providedTtsService()
                 ApiProvider.GOOGLE,
                 ApiProvider.FAL,
                 -> null
                 else -> null
             }
+
+        private fun providedTtsService(): ProvidedTtsService =
+            ProvidedTtsService(
+                client = providedTtsClient,
+                logger = logger,
+            )
     }

@@ -136,13 +136,15 @@ class ProvidedInferenceServiceImpl(
     private suspend fun mapHttpError(response: Response): ProvidedInferenceException {
         val info = ProvidedHttpSupport.readErrorInfo(response, loggingPort, TAG)
         loggingPort.warning(TAG, "Provided inference HTTP ${response.code} code=${info.code}")
-        return when {
-            response.code == HTTP_UNAUTHORIZED || info.code == "unauthenticated" -> ProvidedInferenceException.Unauthenticated()
-            response.code == HTTP_PAYMENT_REQUIRED || info.code == "allowance_exhausted" -> ProvidedInferenceException.AllowanceExhausted()
-            response.code == HTTP_FORBIDDEN || info.code == "entitlement_required" || info.code == "key_not_provisioned" ->
+        return when (info.kind) {
+            ProvidedHttpErrorKind.UNAUTHENTICATED -> ProvidedInferenceException.Unauthenticated()
+            ProvidedHttpErrorKind.ALLOWANCE_EXHAUSTED -> ProvidedInferenceException.AllowanceExhausted()
+            ProvidedHttpErrorKind.ENTITLEMENT_REQUIRED ->
                 ProvidedInferenceException.EntitlementRequired(info.code.ifBlank { "entitlement_required" })
-            response.code == HTTP_TOO_MANY_REQUESTS || info.code == "rate_limited" -> ProvidedInferenceException.RateLimited()
-            else -> ProvidedInferenceException.Upstream(response.code, info.code.ifBlank { "upstream_error" })
+
+            ProvidedHttpErrorKind.RATE_LIMITED -> ProvidedInferenceException.RateLimited()
+            ProvidedHttpErrorKind.UPSTREAM ->
+                ProvidedInferenceException.Upstream(response.code, info.code.ifBlank { "upstream_error" })
         }.also { if (info.message.isNotBlank()) loggingPort.debug(TAG, "Provided inference error: ${info.message}") }
     }
 
@@ -192,9 +194,5 @@ class ProvidedInferenceServiceImpl(
 
     private companion object {
         const val TAG = "ProvidedInference"
-        const val HTTP_UNAUTHORIZED = 401
-        const val HTTP_PAYMENT_REQUIRED = 402
-        const val HTTP_FORBIDDEN = 403
-        const val HTTP_TOO_MANY_REQUESTS = 429
     }
 }

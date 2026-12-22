@@ -278,6 +278,14 @@ data class TtsProvidersSheetUiState(
     val isVisible: Boolean = false,
     val assets: List<TtsProviderAssetUi> = emptyList(),
     val selectedAsset: TtsProviderAssetUi? = null,
+    /**
+     * Picker-only combined TTS list (ENC-1158): [assets] plus the
+     * synthetic Provided TTS entry when signed in, assembled in
+     * `SettingsUiStateAssembler`. The synthetic entry stays out of
+     * [assets] so the BYOK manage/edit sheet never tries to edit a
+     * credential-less synthetic row.
+     */
+    val pickerAssets: List<TtsProviderAssetUi> = emptyList(),
 )
 
 @Immutable
@@ -701,6 +709,15 @@ object MockSettingsData {
             ttsProvidersSheet =
                 TtsProvidersSheetUiState(
                     assets =
+                        listOf(
+                            TtsProviderAssetUi(
+                                id = "tts-1",
+                                displayName = "Default OpenAI TTS",
+                                provider = com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.OPENAI,
+                                voiceName = "alloy",
+                            ),
+                        ),
+                    pickerAssets =
                         listOf(
                             TtsProviderAssetUi(
                                 id = "tts-1",

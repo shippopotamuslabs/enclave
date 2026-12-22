@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.inference.PROVIDED_EXA_CONTENTS
 import com.browntowndev.enclave.application.port.inference.PROVIDED_EXA_SEARCH_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_INFERENCE_PROXY_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_TRANSCRIPTION_FUNCTION
+import com.browntowndev.enclave.application.port.inference.PROVIDED_TTS_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_USAGE_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_WEB_EXTRACT_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_WEB_SEARCH_FUNCTION
@@ -30,6 +31,7 @@ class FakeProvidedEndpointsPort(
     var exaContentsUrl: String? = "https://example.test/providedExaContents",
     var xSearchUrl: String? = "https://example.test/providedXSearch",
     var transcriptionUrl: String? = "https://example.test/providedTranscription",
+    var ttsUrl: String? = "https://example.test/providedTts",
 ) : ProvidedEndpointsPort {
     override fun url(functionName: String): String? =
         when (functionName) {
@@ -41,6 +43,7 @@ class FakeProvidedEndpointsPort(
             PROVIDED_EXA_CONTENTS_FUNCTION -> exaContentsUrl
             PROVIDED_X_SEARCH_FUNCTION -> xSearchUrl
             PROVIDED_TRANSCRIPTION_FUNCTION -> transcriptionUrl
+            PROVIDED_TTS_FUNCTION -> ttsUrl
             else -> null
         }
 }

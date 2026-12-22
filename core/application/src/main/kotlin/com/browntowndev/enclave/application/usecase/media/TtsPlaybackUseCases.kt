@@ -6,6 +6,7 @@ import com.browntowndev.enclave.application.port.media.TtsPlaybackRegistryPort
 import com.browntowndev.enclave.application.port.media.TtsPlaybackRequest
 import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
 import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
+import com.browntowndev.enclave.application.port.security.getApiKeyForProvider
 import javax.inject.Inject
 
 /**
@@ -48,7 +49,7 @@ class OpenTtsMediaStreamUseCase
     ) {
         suspend operator fun invoke(request: TtsPlaybackRequest): TtsMediaStream {
             val apiKey =
-                apiKeyProvider.getApiKey(request.credentialAlias)
+                apiKeyProvider.getApiKeyForProvider(request.provider, request.credentialAlias)
                     ?: throw IllegalStateException("API key not found for credential alias: ${request.credentialAlias}")
             val streamService =
                 mediaStreamFactory.create(

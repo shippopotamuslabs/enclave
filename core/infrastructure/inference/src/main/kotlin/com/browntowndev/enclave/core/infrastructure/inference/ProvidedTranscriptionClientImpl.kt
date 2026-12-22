@@ -86,20 +86,20 @@ class ProvidedTranscriptionClientImpl
         ): ProvidedTranscriptionResult {
             val info = ProvidedHttpSupport.parseErrorInfo(status, body, loggingPort, TAG)
             loggingPort.warning(TAG, "Provided transcription HTTP $status code=${info.code}")
-            return when {
-                status == HTTP_UNAUTHORIZED || info.code == "unauthenticated" ->
+            return when (info.kind) {
+                ProvidedHttpErrorKind.UNAUTHENTICATED ->
                     ProvidedTranscriptionResult.Unauthenticated
 
-                status == HTTP_FORBIDDEN || info.code == "entitlement_required" ->
-                    ProvidedTranscriptionResult.EntitlementRequired(info.code.ifBlank { "entitlement_required" })
-
-                status == HTTP_TOO_MANY_REQUESTS || info.code == "rate_limited" ->
-                    ProvidedTranscriptionResult.RateLimited
-
-                status == HTTP_PAYMENT_REQUIRED || info.code == "allowance_exhausted" ->
+                ProvidedHttpErrorKind.ALLOWANCE_EXHAUSTED ->
                     ProvidedTranscriptionResult.AllowanceExhausted
 
-                else ->
+                ProvidedHttpErrorKind.ENTITLEMENT_REQUIRED ->
+                    ProvidedTranscriptionResult.EntitlementRequired(info.code.ifBlank { "entitlement_required" })
+
+                ProvidedHttpErrorKind.RATE_LIMITED ->
+                    ProvidedTranscriptionResult.RateLimited
+
+                ProvidedHttpErrorKind.UPSTREAM ->
                     ProvidedTranscriptionResult.Unavailable(info.code.ifBlank { "upstream_error" })
             }
         }
@@ -107,10 +107,6 @@ class ProvidedTranscriptionClientImpl
         private companion object {
             const val TAG = "ProvidedTranscription"
             const val HTTP_OK = 200
-            const val HTTP_UNAUTHORIZED = 401
-            const val HTTP_FORBIDDEN = 403
-            const val HTTP_TOO_MANY_REQUESTS = 429
-            const val HTTP_PAYMENT_REQUIRED = 402
             const val CODE_NOT_CONFIGURED = "not_configured"
             const val CODE_NETWORK = "network_error"
             const val CODE_MALFORMED = "malformed_response"

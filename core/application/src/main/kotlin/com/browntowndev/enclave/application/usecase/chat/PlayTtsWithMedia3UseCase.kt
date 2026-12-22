@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.application.port.security.getApiKeyForProvider
 import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedModelSelectionUseCase
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.media.TtsPlaybackControllerPort
@@ -47,7 +48,8 @@ class PlayTtsWithMedia3UseCase
                     return@flow
                 }
 
-                val apiKey = apiKeyProvider.getApiKey(ttsAsset.credentialAlias)
+                val apiKey =
+                    apiKeyProvider.getApiKeyForProvider(ttsAsset.provider, ttsAsset.credentialAlias)
                 if (apiKey == null) {
                     emit(TtsPlaybackStatus.Error("API key not found for TTS provider: ${ttsAsset.displayName}"))
                     return@flow

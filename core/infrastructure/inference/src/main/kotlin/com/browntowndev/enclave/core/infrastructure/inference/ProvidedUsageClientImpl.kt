@@ -126,17 +126,21 @@ class ProvidedUsageClientImpl
         ): ProvidedMonthlyUsageResult {
             val info = ProvidedHttpSupport.parseErrorInfo(status, body, loggingPort, TAG)
             loggingPort.warning(TAG, "Provided usage HTTP $status code=${info.code}")
-            return when {
-                status == HTTP_UNAUTHORIZED || info.code == "unauthenticated" ->
+            return when (info.kind) {
+                ProvidedHttpErrorKind.UNAUTHENTICATED ->
                     ProvidedMonthlyUsageResult.Unauthenticated
 
-                status == HTTP_FORBIDDEN || info.code == "entitlement_required" ->
+                ProvidedHttpErrorKind.ENTITLEMENT_REQUIRED ->
                     ProvidedMonthlyUsageResult.EntitlementRequired(info.code.ifBlank { "entitlement_required" })
 
-                status == HTTP_TOO_MANY_REQUESTS || info.code == "rate_limited" ->
+                ProvidedHttpErrorKind.RATE_LIMITED ->
                     ProvidedMonthlyUsageResult.RateLimited
 
-                else ->
+                // No dedicated allowance variant: allowance exhaustion
+                // stays the generic Unavailable carrying the server code.
+                ProvidedHttpErrorKind.ALLOWANCE_EXHAUSTED,
+                ProvidedHttpErrorKind.UPSTREAM,
+                ->
                     ProvidedMonthlyUsageResult.Unavailable(info.code.ifBlank { "upstream_error" })
             }
         }
@@ -144,9 +148,6 @@ class ProvidedUsageClientImpl
         private companion object {
             const val TAG = "ProvidedUsage"
             const val HTTP_OK = 200
-            const val HTTP_UNAUTHORIZED = 401
-            const val HTTP_FORBIDDEN = 403
-            const val HTTP_TOO_MANY_REQUESTS = 429
             const val CODE_NOT_CONFIGURED = "not_configured"
             const val CODE_NETWORK = "network_error"
             const val CODE_MALFORMED = "malformed_response"
